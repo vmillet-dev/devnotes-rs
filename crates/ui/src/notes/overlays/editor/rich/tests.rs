@@ -672,3 +672,184 @@ fn the_down_arrow_on_the_last_line_of_a_final_code_block_opens_a_paragraph() {
         "```rust\nlet x = 1;\nlet y = 2;\n```\n\nAprès"
     );
 }
+
+/// Where the painted `words` show their char at `offset`, in the window.
+fn point_in(harness: &Harness<'_>, words: &str, offset: usize) -> egui::Pos2 {
+    let shapes = &harness.output().shapes;
+    let found = shapes.iter().find_map(|clipped| match &clipped.shape {
+        egui::Shape::Text(text) if text.galley.text() == words => {
+            let at = text
+                .galley
+                .pos_from_cursor(egui::text::CCursor::new(offset));
+            Some(text.pos + at.center().to_vec2())
+        }
+        _ => None,
+    });
+    found.unwrap_or_else(|| panic!("{words:?} is painted"))
+}
+
+/// `count` clicks at `at`. The bench gives each release a frame of its own, a quarter of a
+/// second: egui's delay between two clicks is stretched to count them as one gesture.
+fn clicks(harness: &mut Harness<'_>, at: egui::Pos2, count: usize, modifiers: Modifiers) {
+    harness
+        .ctx
+        .options_mut(|options| options.input_options.max_double_click_delay = 0.7);
+    // A second of frames first: no click before this gesture counts in it.
+    for _ in 0..4 {
+        harness.step();
+    }
+    harness.event(egui::Event::PointerMoved(at));
+    harness.event(egui::Event::ModifiersChanged(modifiers));
+    harness.step();
+    for _ in 0..count {
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers,
+            });
+        }
+    }
+    settle(harness);
+    harness.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+    harness.step();
+}
+
+#[test]
+fn a_double_click_takes_the_word_and_a_triple_the_paragraph() {
+    let (mut harness, id) = note("hello world\n\nsecond line");
+    let world = point_in(&harness, "hello world", 8);
+    clicks(&mut harness, world, 2, Modifiers::NONE);
+    type_in(&mut harness, "there");
+    assert_eq!(surface_text(&harness), "hello there\nsecond line");
+
+    let second = point_in(&harness, "second line", 2);
+    clicks(&mut harness, second, 3, Modifiers::NONE);
+    type_in(&mut harness, "third");
+    click_id(&mut harness, "editor-close");
+    assert_eq!(stored(&harness, &id), "hello there\n\nthird");
+}
+
+#[test]
+fn shift_and_a_double_click_stretch_the_selection_to_the_word() {
+    let (mut harness, _) = note("alpha beta gamma");
+    let alpha = point_in(&harness, "alpha beta gamma", 0);
+    clicks(&mut harness, alpha, 1, Modifiers::NONE);
+    let beta = point_in(&harness, "alpha beta gamma", 8);
+    clicks(&mut harness, beta, 2, Modifiers::SHIFT);
+    type_in(&mut harness, "Z");
+    assert_eq!(surface_text(&harness), "Z gamma");
+}
+
+/// What the last frames put on the clipboard.
+fn clipboard(harness: &mut Harness<'_>) -> Option<String> {
+    let mut copied = None;
+    for _ in 0..5 {
+        harness.step();
+        copied = copied.or_else(|| {
+            let commands = &harness.output().platform_output.commands;
+            commands.iter().find_map(|command| match command {
+                egui::OutputCommand::CopyText(text) => Some(text.clone()),
+                _ => None,
+            })
+        });
+    }
+    copied
+}
+
+#[test]
+fn a_copied_list_keeps_its_markers_and_drops_the_inline_marks() {
+    let (mut harness, _) = note("- one **bold**\n- two\n\n1. first\n2. second");
+    click_id(&mut harness, "editor-rich");
+    press(&mut harness, Modifiers::COMMAND, Key::A);
+    harness.event(egui::Event::Copy);
+    assert_eq!(
+        clipboard(&mut harness).as_deref(),
+        Some("- one bold\n- two\n1. first\n2. second")
+    );
+}
+
+/// Clicked, the frame left to `clipboard`: its copy is read there.
+fn menu_entry(harness: &Harness<'_>, author_id: &str) {
+    harness
+        .get_by(|node| node.author_id() == Some(author_id))
+        .click();
+}
+
+#[test]
+fn ctrl_shift_c_and_the_menu_copy_the_selection_as_markdown() {
+    let (mut harness, _) = note("- one **bold**\n- two");
+    click_id(&mut harness, "editor-rich");
+    press(&mut harness, Modifiers::COMMAND, Key::A);
+    // Pressed alone: kittest gives a release a pass of its own, whose output would be the frame's.
+    let held = Modifiers::COMMAND | Modifiers::SHIFT;
+    harness.event(egui::Event::ModifiersChanged(held));
+    harness.event(egui::Event::Key {
+        key: Key::C,
+        physical_key: Some(Key::C),
+        pressed: true,
+        repeat: false,
+        modifiers: held,
+    });
+    assert_eq!(
+        clipboard(&mut harness).as_deref(),
+        Some("- one **bold**\n- two")
+    );
+    harness.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+
+    harness
+        .get_by(|node| node.author_id() == Some("editor-rich"))
+        .click_secondary();
+    settle(&mut harness);
+    menu_entry(&harness, "rich-menu-copy-markdown");
+    assert_eq!(
+        clipboard(&mut harness).as_deref(),
+        Some("- one **bold**\n- two")
+    );
+    harness
+        .get_by(|node| node.author_id() == Some("editor-rich"))
+        .click_secondary();
+    settle(&mut harness);
+    menu_entry(&harness, "rich-menu-copy");
+    assert_eq!(
+        clipboard(&mut harness).as_deref(),
+        Some("- one bold\n- two")
+    );
+}
+
+#[test]
+fn select_all_lights_every_row_of_a_wrapped_item() {
+    let long = "a sentence long enough to wrap ".repeat(12);
+    let (mut harness, _) = note(&format!("- {}\n- short", long.trim_end()));
+    click_id(&mut harness, "editor-rich");
+    press(&mut harness, Modifiers::COMMAND, Key::A);
+
+    let shapes = &harness.output().shapes;
+    let item = shapes
+        .iter()
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if text.galley.text().starts_with("a sentence") => Some(
+                text.galley
+                    .rows
+                    .iter()
+                    .map(|row| row.rect().translate(text.pos.to_vec2())),
+            ),
+            _ => None,
+        })
+        .expect("the item is painted")
+        .collect::<Vec<_>>();
+    assert!(item.len() >= 3, "wrapped on {} rows", item.len());
+    let lit = crate::theme::palette(&harness.ctx)
+        .amber_fill
+        .gamma_multiply(0.3);
+    for row in &item {
+        let covered = shapes.iter().any(|clipped| {
+            matches!(&clipped.shape, egui::Shape::Rect(shape)
+                if shape.fill == lit
+                    && (shape.rect.center().y - row.center().y).abs() < 1.0
+                    && shape.rect.width() > row.width() * 0.9)
+        });
+        assert!(covered, "row {row:?} is lit");
+    }
+}

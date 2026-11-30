@@ -257,6 +257,8 @@ fn the_update_prompt() {
     click(&mut harness, "update-later");
     settle(&mut harness);
     capture(&mut harness, "update-dot");
+    click(&mut harness, "about-open");
+    capture(&mut harness, "about-menu-update-known");
 }
 
 /// A library holding `API Paiements`, the HTTP area shown.
@@ -2001,4 +2003,150 @@ fn reports_in_the_corner() {
     harness.state_mut().state.errors.notify(failed);
     settle(&mut harness);
     capture(&mut harness, "error-toast");
+}
+
+#[test]
+fn an_empty_folder_opened() {
+    use engine::folders::model::FolderDraft;
+    let profile = tempfile::tempdir().unwrap();
+    let mut harness = launch(profile.path());
+    type_into(&mut harness, "vault-passphrase", PASSPHRASE);
+    type_into(&mut harness, "vault-confirmation", PASSPHRASE);
+    click(&mut harness, "vault-submit");
+    settle(&mut harness);
+    let backend = &harness.state().backend;
+    engine::db::run_here(backend.engine(), |engine| {
+        let space = engine::spaces::list_spaces(engine)?.remove(0);
+        let draft = FolderDraft {
+            space_id: space.id,
+            name: "Brouillons".to_owned(),
+            parent_id: None,
+        };
+        engine::folders::create_folder(engine, &draft)
+    })
+    .unwrap();
+    harness.state_mut().state.revision.bump();
+    settle(&mut harness);
+    harness
+        .get_by(|node| {
+            node.author_id() == Some("folder-option")
+                && node.label().as_deref() == Some("Brouillons")
+        })
+        .click();
+    settle(&mut harness);
+    capture(&mut harness, "folder-empty");
+}
+
+#[test]
+fn a_wrapped_list_selected_whole() {
+    use engine::notes::kind::NoteKind;
+    use engine::notes::language::Language;
+    let profile = tempfile::tempdir().unwrap();
+    let mut harness = launch(profile.path());
+    type_into(&mut harness, "vault-passphrase", PASSPHRASE);
+    type_into(&mut harness, "vault-confirmation", PASSPHRASE);
+    click(&mut harness, "vault-submit");
+    settle(&mut harness);
+    let backend = &harness.state().backend;
+    let space = crate::testing::note(backend, "seed").space_id.clone();
+    let long =
+        "Une tâche assez longue pour tenir sur plusieurs lignes de la Note ouverte. ".repeat(3);
+    let content = format!(
+        "- {}\n- Relire la procédure\n- {}",
+        long.trim_end(),
+        long.trim_end()
+    );
+    engine::db::run_here(backend.engine(), move |engine| {
+        let draft = engine::notes::model::NoteDraft {
+            kind: NoteKind::Note,
+            language: Language::Txt,
+            content,
+            ..crate::testing::snippet(space, "Mise en production".to_owned())
+        };
+        engine::notes::create_note(engine, draft)
+    })
+    .unwrap();
+    harness.state_mut().state.revision.bump();
+    settle(&mut harness);
+    harness
+        .get_by(|node| {
+            node.author_id() == Some("note-card-open")
+                && node.label().as_deref() == Some("Mise en production")
+        })
+        .click();
+    settle(&mut harness);
+    click(&mut harness, "editor-rich");
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    settle(&mut harness);
+    capture(&mut harness, "note-list-selected");
+    harness
+        .get_by(|node| node.author_id() == Some("editor-rich"))
+        .click_secondary();
+    settle(&mut harness);
+    capture(&mut harness, "note-menu");
+}
+
+#[test]
+fn an_update_found_at_the_gate() {
+    use crate::services::updates::UpdateState;
+    use crate::services::updates::fake::FakeUpdater;
+    let profile = tempfile::tempdir().unwrap();
+    let mut creating = launch(profile.path());
+    type_into(&mut creating, "vault-passphrase", PASSPHRASE);
+    type_into(&mut creating, "vault-confirmation", PASSPHRASE);
+    click(&mut creating, "vault-submit");
+    settle(&mut creating);
+    crate::testing::close_library(&creating.state().backend);
+    drop(creating);
+
+    let mut harness = launch(profile.path());
+    harness.state_mut().state.updates = UpdateState::with(FakeUpdater::offering("1.2.2"));
+    let app = harness.state_mut();
+    app.state.updates.check(&app.backend, true);
+    settle(&mut harness);
+    capture(&mut harness, "gate-update");
+}
+
+/// The options of a space and of a folder, their deletion asked: what each does to its notes.
+#[test]
+fn deleting_a_space_and_a_folder() {
+    let profile = tempfile::tempdir().unwrap();
+    let mut harness = launch(profile.path());
+    type_into(&mut harness, "vault-passphrase", PASSPHRASE);
+    type_into(&mut harness, "vault-confirmation", PASSPHRASE);
+    click(&mut harness, "vault-submit");
+    settle(&mut harness);
+    let backend = &harness.state().backend;
+    crate::notes::bench::space(backend, "Archives");
+    harness.state_mut().state.revision.bump();
+    settle(&mut harness);
+    let options = |harness: &mut Harness<'static, DevNotesApp>, author_id: &str, name: &str| {
+        harness
+            .get_by(|node| {
+                node.author_id() == Some(author_id)
+                    && node.label().is_some_and(|label| label.ends_with(name))
+            })
+            .click();
+        settle(harness);
+    };
+    // The samples space, whatever the system language names it.
+    let samples = crate::notes::bench::spaces_of_backend(&harness.state().backend)
+        .into_iter()
+        .find(|space| space.name != "Archives")
+        .unwrap()
+        .name;
+    options(&mut harness, "space-edit", &samples);
+    click(&mut harness, "space-delete");
+    capture(&mut harness, "space-delete");
+    click(&mut harness, "space-delete-held");
+    click(&mut harness, "space-delete-held-1");
+    capture(&mut harness, "space-delete-trash");
+    harness.key_press(egui::Key::Escape);
+    settle(&mut harness);
+    options(&mut harness, "folder-edit", "Snippets");
+    click(&mut harness, "folder-delete");
+    capture(&mut harness, "folder-delete");
+    click(&mut harness, "folder-delete-held");
+    click(&mut harness, "folder-delete-held-1");
+    capture(&mut harness, "folder-delete-trash");
 }

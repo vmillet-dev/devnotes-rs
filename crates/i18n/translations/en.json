@@ -21,6 +21,13 @@
     "deleteSpaceConfirm": "Confirm?",
     "deleteSpaceNotes": "{count, plural, one {Its note goes} other {Its # notes go}} to “{{refuge}}”, out of any folder.",
     "deleteSpaceNoNotes": "It holds no note.",
+    "deleteSpaceTrashNotes": "{count, plural, one {Its note goes to the trash; restored, it comes back in “{{refuge}}”.} other {Its # notes go to the trash; restored, they come back in “{{refuge}}”.}}",
+    "heldNotes": "Its notes",
+    "keepNotes": "Keep them",
+    "trashNotes": "Put them in the trash",
+    "restoreNotesIn": "Restore them in",
+    "spaceDeleted": "{count, plural, =0 {Space deleted.} one {Space deleted: its note is in “{{refuge}}”.} other {Space deleted: its # notes are in “{{refuge}}”.}}",
+    "spaceDeletedTrashed": "{count, plural, =0 {Space deleted.} one {Space deleted: its note is in the trash.} other {Space deleted: its # notes are in the trash.}}",
     "deleteSpaceFolders": "{count, plural, one {Its folder goes with it.} other {Its # folders go with it.}}",
     "deleteSpaceNeedsAnother": "Create a second space before deleting this one: its notes need somewhere to go.",
     "noteOptionsLabel": "Options for note {{title}}",
@@ -186,7 +193,12 @@
     },
     "delete": "Delete folder",
     "deleteConfirm": "Confirm?",
-    "deleteKeepsNotes": "Its notes and sub-folders stay, one level up.",
+    "deleteKeepNotes": "{count, plural, =0 {It holds no note.} one {Its note stays, one level up.} other {Its # notes stay, one level up.}}",
+    "deleteKeepFolders": "{count, plural, one {So does its sub-folder.} other {So do its # sub-folders.}}",
+    "deleteTrashNotes": "{count, plural, =0 {It holds no note.} one {Its note goes to the trash; restored, it comes back in the space, out of any folder.} other {Its # notes go to the trash; restored, they come back in the space, out of any folder.}}",
+    "deleteTrashFolders": "{count, plural, one {Its sub-folder goes with it.} other {Its # sub-folders go with it.}}",
+    "deleted": "{count, plural, =0 {Folder deleted.} one {Folder deleted: its note stays in the space.} other {Folder deleted: its # notes stay in the space.}}",
+    "deletedTrashed": "{count, plural, =0 {Folder deleted.} one {Folder deleted: its note is in the trash.} other {Folder deleted: its # notes are in the trash.}}",
     "breadcrumbLabel": "Folder breadcrumb",
     "selectNotes": "Select {count, plural, one {the note} other {all # notes}}"
   },
@@ -441,6 +453,7 @@
     "menu": {
       "cut": "Cut",
       "copy": "Copy",
+      "copyMarkdown": "Copy as Markdown",
       "paste": "Paste",
       "selectAll": "Select all"
     },
@@ -693,7 +706,8 @@
     "whatsNew": "What's new",
     "documentation": "Documentation",
     "shortcuts": "Keyboard shortcuts",
-    "updateWaiting": "An update is available"
+    "updateWaiting": "An update is available",
+    "updateAvailable": "An update is available: {{version}}"
   },
   "trash": {
     "title": "Trash",
@@ -733,7 +747,9 @@
     "merge": "Merge",
     "delete": "Delete",
     "hint": "Renaming onto an existing tag merges the two.",
-    "selectionHint": "Select the tags to merge, then type their common name.",
+    "selectionHint": "Tick a tag: its name comes into the field, to be corrected. Tick several to merge them under one name.",
+    "noName": "Type the new name.",
+    "sameName": "That is already its name.",
     "confirmRename": "Rename #{{tag}} to #{{into}} on {count, plural, one {# note} other {# notes}}?",
     "confirmMerge": "⚠️ Merge {{tags}} tags into #{{into}} across {count, plural, one {# note} other {# notes}}? A merge cannot be undone: once they are one, nothing knows which note carried which.",
     "confirmDelete": "Strip {tags, plural, one {# tag} other {# tags}} from {count, plural, one {# note} other {# notes}}? The notes themselves stay.",
@@ -1012,6 +1028,7 @@
       "taskList": "Task list",
       "quote": "Quote",
       "codeBlock": "Code block",
+      "copyMarkdown": "Copy as Markdown",
       "markdown": "Typed at the start of a line, then a space: heading, list, numbered list, task, quote, code block"
     },
     "palette": {
@@ -1209,6 +1226,7 @@
     "close": "Close"
   },
   "vault": {
+    "updateAvailable": "{{app}} {{version}} is available",
     "library": "Library",
     "switchLibrary": "Open another library",
     "createTitle": "Protect this library",

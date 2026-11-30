@@ -240,6 +240,53 @@ impl RichEditor {
         }
     }
 
+    /// The word holding the `char` at `at`, as the code editor reads a word; `extend`, the
+    /// selection stretched to it.
+    fn select_word(&mut self, at: Position, extend: bool) {
+        let text = match tree::leaf(&self.document, &at.path) {
+            Some(tree::Leaf::Inlines(content)) => inlines::plain(content),
+            Some(tree::Leaf::Code(text)) => text.clone(),
+            None => return,
+        };
+        let word = text::word_around(&text, at.offset);
+        let start = Position {
+            path: at.path.clone(),
+            offset: word.start,
+        };
+        let end = Position {
+            path: at.path,
+            offset: word.end,
+        };
+        if extend {
+            let head = if start >= self.selection.anchor {
+                end
+            } else {
+                start
+            };
+            self.move_head(head, true);
+        } else {
+            self.move_head(start, false);
+            self.move_head(end, true);
+        }
+        self.goal_x = None;
+    }
+
+    /// The whole paragraph, heading, item's line, cell or code block at `path`.
+    fn select_leaf(&mut self, path: Vec<usize>) {
+        let Some(len) = tree::leaf(&self.document, &path).map(|leaf| leaf.len()) else {
+            return;
+        };
+        self.move_head(
+            Position {
+                path: path.clone(),
+                offset: 0,
+            },
+            false,
+        );
+        self.move_head(Position { path, offset: len }, true);
+        self.goal_x = None;
+    }
+
     fn move_head(&mut self, head: Position, extend: bool) {
         self.picked = None;
         if extend {
@@ -263,17 +310,32 @@ impl RichEditor {
         Some(local.translate(laid.origin.to_vec2()))
     }
 
-    /// The place under a point: the leaf whose lines it is on, or the nearest one.
-    fn position_at(&self, point: Pos2) -> Option<Position> {
-        let laid = self
-            .laid
+    /// The leaf whose lines a point is on, or the nearest one.
+    fn laid_at(&self, point: Pos2) -> Option<&Laid> {
+        self.laid
             .iter()
-            .min_by(|a, b| distance(a, point).total_cmp(&distance(b, point)))?;
-        let local = point - laid.origin;
-        let offset = laid.galley.cursor_from_pos(local).index.0;
+            .min_by(|a, b| distance(a, point).total_cmp(&distance(b, point)))
+    }
+
+    /// The place under a point: the boundary between two `char`s nearest it.
+    fn position_at(&self, point: Pos2) -> Option<Position> {
+        let laid = self.laid_at(point)?;
+        let offset = laid.galley.cursor_from_pos(point - laid.origin).index.0;
         Some(Position {
             path: laid.path.clone(),
             offset,
+        })
+    }
+
+    /// The `char` under a point: before the nearest boundary when the point is left of it.
+    fn char_at(&self, point: Pos2) -> Option<Position> {
+        let laid = self.laid_at(point)?;
+        let local = point - laid.origin;
+        let cursor = laid.galley.cursor_from_pos(local);
+        let before = local.x < laid.galley.pos_from_cursor(cursor).center().x;
+        Some(Position {
+            path: laid.path.clone(),
+            offset: cursor.index.0.saturating_sub(usize::from(before)),
         })
     }
 
@@ -454,6 +516,7 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
         surface.request_focus();
     }
     pointer(ui, view, &surface);
+    menu(view, &surface, state.language);
     if focused {
         lock_keys(ui, surface.id);
         shown.code_paste = keys(ui, view, state.clipboard.as_ref());
@@ -509,14 +572,25 @@ fn describe(ui: &Ui, surface: &egui::Response, view: &RichEditor, language: Lang
     });
 }
 
-/// A press places the caret, a drag extends it, Shift extends from where it is.
-/// The keys stay on the surface.
+/// A press places the caret, a drag extends it, Shift extends from where it is; a double click
+/// takes the word, a triple the paragraph. The keys stay on the surface.
 fn pointer(ui: &Ui, view: &mut RichEditor, surface: &egui::Response) {
     let Some(at) = surface.interact_pointer_pos() else {
         return;
     };
     let shift = ui.input(|input| input.modifiers.shift);
-    if (surface.drag_started() || surface.clicked())
+    // egui reports the click of a double click too, and both of a triple: the longest first.
+    if surface.triple_clicked()
+        && let Some(position) = view.position_at(at)
+    {
+        view.select_leaf(position.path);
+        surface.request_focus();
+    } else if surface.double_clicked()
+        && let Some(position) = view.char_at(at)
+    {
+        view.select_word(position, shift);
+        surface.request_focus();
+    } else if (surface.drag_started() || surface.clicked())
         && let Some(position) = view.position_at(at)
     {
         view.move_head(position, shift);
@@ -556,7 +630,7 @@ fn keys(
                 modifiers,
                 ..
             } => {
-                let shortcut = key_pressed(view, key, physical_key, modifiers);
+                let shortcut = key_pressed(ui, view, key, physical_key, modifiers);
                 if shortcut {
                     ran.push((modifiers, key));
                 }
@@ -598,22 +672,72 @@ fn paste(
     None
 }
 
+/// The selection as text, its lists' markers kept.
 fn copy(ui: &Ui, view: &RichEditor) {
     if !view.selection.is_empty() {
         ui.ctx()
-            .copy_text(edit::selected_text(&view.document, &view.selection));
+            .copy_text(edit::copied(&view.document, &view.selection));
     }
+}
+
+fn copy_markdown(ui: &Ui, view: &RichEditor) {
+    if !view.selection.is_empty() {
+        ui.ctx()
+            .copy_text(edit::copied_markdown(&view.document, &view.selection));
+    }
+}
+
+/// Cut, copy, copy as Markdown, paste, select all. Paste asks the window for the clipboard: it
+/// arrives at the next frame as an event the keys take.
+fn menu(view: &mut RichEditor, surface: &egui::Response, language: Language) {
+    use i18n::keys::editor::menu as words;
+    let popup = egui::Popup::context_menu(surface).frame(crate::widgets::menu_frame(&surface.ctx));
+    popup.show(|ui| {
+        crate::widgets::fitted_menu(ui, 0.0, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let entries = [
+                (words::CUT, "rich-menu-cut"),
+                (words::COPY, "rich-menu-copy"),
+                (words::COPY_MARKDOWN, "rich-menu-copy-markdown"),
+                (words::PASTE, "rich-menu-paste"),
+                (words::SELECT_ALL, "rich-menu-select-all"),
+            ];
+            for (key, author_id) in entries {
+                let label = i18n::translate(language, key, &[]);
+                if !crate::widgets::menu_entry(ui, &label, author_id, false, false, false).clicked()
+                {
+                    continue;
+                }
+                match author_id {
+                    "rich-menu-cut" if !view.selection.is_empty() => {
+                        copy(ui, view);
+                        view.change(Step::Other, edit::delete_selection);
+                    }
+                    "rich-menu-copy" => copy(ui, view),
+                    "rich-menu-copy-markdown" => copy_markdown(ui, view),
+                    "rich-menu-paste" => ui
+                        .ctx()
+                        .send_viewport_cmd(egui::ViewportCommand::RequestPaste),
+                    "rich-menu-select-all" => view.select_all(),
+                    _ => {}
+                }
+                ui.close();
+                surface.request_focus();
+            }
+        });
+    });
 }
 
 /// `true` when the key was one of the text's shortcuts.
 fn key_pressed(
+    ui: &Ui,
     view: &mut RichEditor,
     key: Key,
     physical: Option<Key>,
     modifiers: Modifiers,
 ) -> bool {
     if let Some(command) = shortcuts::find(key, physical, modifiers) {
-        run_command(view, command);
+        run_command(ui, view, command);
         return true;
     }
     if let Some(shortcut) = images::key_pressed(view, key, modifiers) {
@@ -634,7 +758,7 @@ fn key_pressed(
     false
 }
 
-fn run_command(view: &mut RichEditor, command: shortcuts::Command) {
+fn run_command(ui: &Ui, view: &mut RichEditor, command: shortcuts::Command) {
     use shortcuts::Command;
     use toolbar::Tool;
     match command {
@@ -659,6 +783,7 @@ fn run_command(view: &mut RichEditor, command: shortcuts::Command) {
         Command::Undo => view.undo(false),
         Command::Redo => view.undo(true),
         Command::SelectAll => view.select_all(),
+        Command::CopyMarkdown => copy_markdown(ui, view),
     }
 }
 

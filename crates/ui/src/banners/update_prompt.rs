@@ -29,8 +29,14 @@ pub(crate) struct UpdateView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ask {
     Check,
+    /// The known update's offer, put away by « Later », shown again.
+    Reopen,
+    /// The menu closed: what its check found is not said again.
+    ForgetCheck,
     Install,
-    Later { skip: bool },
+    Later {
+        skip: bool,
+    },
 }
 
 pub(crate) fn id() -> Id {
@@ -43,7 +49,7 @@ pub(crate) fn show(
     view: &mut UpdateView,
     actions: &mut Actions,
 ) {
-    let Some(update) = state.updates.offered() else {
+    let Some(update) = state.updates.offered().filter(|_| state.gate.is_open()) else {
         return;
     };
     let cross = i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]);

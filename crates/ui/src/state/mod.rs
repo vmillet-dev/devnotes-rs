@@ -282,13 +282,17 @@ impl AppState {
         self.dialogs.begin_frame(ctx);
         self.help.update();
         self.updates.update(&self.settings, &mut self.errors);
-        let offered = self.updates.offered().is_some();
+        // The unlock card says the offer: no dialog takes the keys from the passphrase.
+        let offered = self.updates.offered().is_some() && self.gate.is_open();
         let prompt = crate::banners::update_prompt::id();
         self.dialogs.follow(ctx, Layer::Update, prompt, offered);
         if self
             .gate
             .update(backend, &mut self.status, &mut self.errors)
         {
+            if self.gate.is_open() {
+                self.updates.put_away();
+            }
             self.reset_library_scope(ctx, backend);
         }
         if self.autostart.update(backend, &mut self.settings) {
@@ -379,15 +383,13 @@ impl AppState {
         }
         self.caches.thumbnails.update(ctx, backend);
         self.caches.pictures.update(ctx, backend);
-        let mut moved = self
-            .spaces
-            .update(backend, &mut self.revision, &mut self.errors);
+        let notifiers = (&mut self.status, &mut self.errors);
+        let mut moved = self.spaces.update(backend, &mut self.revision, notifiers);
         if moved {
             self.folders.leave();
         }
-        let answered = self
-            .folders
-            .update(backend, &mut self.revision, &mut self.errors);
+        let notifiers = (&mut self.status, &mut self.errors);
+        let answered = self.folders.update(backend, &mut self.revision, notifiers);
         for done in answered.done {
             self.undo.record(done, time);
         }

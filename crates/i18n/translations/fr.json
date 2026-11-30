@@ -21,6 +21,13 @@
     "deleteSpaceConfirm": "Confirmer ?",
     "deleteSpaceNotes": "{count, plural, one {Sa note ira} other {Ses # notes iront}} dans « {{refuge}} », hors de tout dossier.",
     "deleteSpaceNoNotes": "Il ne contient aucune note.",
+    "deleteSpaceTrashNotes": "{count, plural, one {Sa note ira à la corbeille ; restaurée, elle reviendra dans « {{refuge}} ».} other {Ses # notes iront à la corbeille ; restaurées, elles reviendront dans « {{refuge}} ».}}",
+    "heldNotes": "Ses notes",
+    "keepNotes": "Les garder",
+    "trashNotes": "Les mettre à la corbeille",
+    "restoreNotesIn": "Les restaurer dans",
+    "spaceDeleted": "{count, plural, =0 {Espace supprimé.} one {Espace supprimé : sa note est dans « {{refuge}} ».} other {Espace supprimé : ses # notes sont dans « {{refuge}} ».}}",
+    "spaceDeletedTrashed": "{count, plural, =0 {Espace supprimé.} one {Espace supprimé : sa note est dans la corbeille.} other {Espace supprimé : ses # notes sont dans la corbeille.}}",
     "deleteSpaceFolders": "{count, plural, one {Son dossier part avec lui.} other {Ses # dossiers partent avec lui.}}",
     "deleteSpaceNeedsAnother": "Créez un second espace pour pouvoir supprimer celui-ci : ses notes doivent aller quelque part.",
     "noteOptionsLabel": "Options de la note {{title}}",
@@ -186,7 +193,12 @@
     },
     "delete": "Supprimer le dossier",
     "deleteConfirm": "Confirmer ?",
-    "deleteKeepsNotes": "Ses notes et ses sous-dossiers restent, un niveau plus haut.",
+    "deleteKeepNotes": "{count, plural, =0 {Il ne contient aucune note.} one {Sa note reste, un niveau plus haut.} other {Ses # notes restent, un niveau plus haut.}}",
+    "deleteKeepFolders": "{count, plural, one {Son sous-dossier aussi.} other {Ses # sous-dossiers aussi.}}",
+    "deleteTrashNotes": "{count, plural, =0 {Il ne contient aucune note.} one {Sa note ira à la corbeille ; restaurée, elle reviendra dans l’espace, hors dossier.} other {Ses # notes iront à la corbeille ; restaurées, elles reviendront dans l’espace, hors dossier.}}",
+    "deleteTrashFolders": "{count, plural, one {Son sous-dossier part avec lui.} other {Ses # sous-dossiers partent avec lui.}}",
+    "deleted": "{count, plural, =0 {Dossier supprimé.} one {Dossier supprimé : sa note reste dans l’espace.} other {Dossier supprimé : ses # notes restent dans l’espace.}}",
+    "deletedTrashed": "{count, plural, =0 {Dossier supprimé.} one {Dossier supprimé : sa note est dans la corbeille.} other {Dossier supprimé : ses # notes sont dans la corbeille.}}",
     "breadcrumbLabel": "Fil d’Ariane du dossier",
     "selectNotes": "Sélectionner {count, plural, one {la note} other {les # notes}}"
   },
@@ -441,6 +453,7 @@
     "menu": {
       "cut": "Couper",
       "copy": "Copier",
+      "copyMarkdown": "Copier en Markdown",
       "paste": "Coller",
       "selectAll": "Tout sélectionner"
     },
@@ -693,7 +706,8 @@
     "whatsNew": "Nouveautés",
     "documentation": "Documentation",
     "shortcuts": "Raccourcis clavier",
-    "updateWaiting": "Une mise à jour est disponible"
+    "updateWaiting": "Une mise à jour est disponible",
+    "updateAvailable": "Une mise à jour est disponible : {{version}}"
   },
   "trash": {
     "title": "Corbeille",
@@ -733,7 +747,9 @@
     "merge": "Fusionner",
     "delete": "Supprimer",
     "hint": "Renommer vers un tag existant fusionne les deux.",
-    "selectionHint": "Sélectionnez les tags à fusionner, puis saisissez leur nom commun.",
+    "selectionHint": "Cochez un tag : son nom vient dans le champ, à corriger. Cochez-en plusieurs pour les fusionner sous un nom commun.",
+    "noName": "Saisissez le nouveau nom.",
+    "sameName": "C’est déjà son nom.",
     "confirmRename": "Renommer #{{tag}} en #{{into}} sur {count, plural, one {# note} other {# notes}} ?",
     "confirmMerge": "⚠️ Fusionner {{tags}} tags en #{{into}} sur {count, plural, one {# note} other {# notes}} ? Une fusion ne s’annule pas : une fois réunis, plus rien ne sait quel tag portait quelle note.",
     "confirmDelete": "Retirer {tags, plural, one {# tag} other {# tags}} de {count, plural, one {# note} other {# notes}} ? Les notes, elles, restent.",
@@ -1012,6 +1028,7 @@
       "taskList": "Liste de tâches",
       "quote": "Citation",
       "codeBlock": "Bloc de code",
+      "copyMarkdown": "Copier en Markdown",
       "markdown": "Tapés en début de ligne, suivis d’une espace : titre, liste, liste numérotée, tâche, citation, bloc de code"
     },
     "palette": {
@@ -1209,6 +1226,7 @@
     "close": "Fermer"
   },
   "vault": {
+    "updateAvailable": "{{app}} {{version}} est disponible",
     "library": "Bibliothèque",
     "switchLibrary": "Ouvrir une autre bibliothèque",
     "createTitle": "Protéger cette bibliothèque",
