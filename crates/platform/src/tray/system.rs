@@ -3,10 +3,7 @@
 
 use std::sync::Arc;
 
-use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-
-use super::{Asked, CAPTURE, Labels, NEW_NOTE, OPEN, PALETTE, Picture, QUIT, Tray, asked_by};
+use super::{Asked, Labels, Picture, Tray};
 
 type Listener = Arc<dyn Fn(Asked) + Send + Sync>;
 
@@ -17,70 +14,20 @@ pub fn system(
     labels: &Labels,
     on_asked: impl Fn(Asked) + Send + Sync + 'static,
 ) -> Box<dyn Tray> {
-    listen(Arc::new(on_asked));
-    native::start(picture, labels)
-}
-
-fn listen(on_asked: Listener) {
-    let on_menu = Arc::clone(&on_asked);
-    MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
-        if let Some(asked) = asked_by(event.id().as_ref()) {
-            on_menu(asked);
-        }
-    }));
-    TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
-        if let TrayIconEvent::Click {
-            button: MouseButton::Left,
-            button_state: MouseButtonState::Up,
-            ..
-        } = event
-        {
-            on_asked(Asked::Reveal);
-        }
-    }));
-}
-
-fn menu(labels: &Labels) -> Result<Menu, tray_icon::menu::Error> {
-    let item = |id: &str, label: &str| MenuItem::with_id(id, label, true, None);
-    Menu::with_items(&[
-        &item(OPEN, &labels.open),
-        &item(NEW_NOTE, &labels.new_note),
-        &item(CAPTURE, &labels.capture),
-        &item(PALETTE, &labels.palette),
-        &PredefinedMenuItem::separator(),
-        &item(QUIT, &labels.quit),
-    ])
-}
-
-fn build(picture: Picture, labels: &Labels) -> Result<TrayIcon, String> {
-    let icon = Icon::from_rgba(picture.rgba, picture.width, picture.height)
-        .map_err(|error| error.to_string())?;
-    let menu = menu(labels).map_err(|error| error.to_string())?;
-    TrayIconBuilder::new()
-        .with_icon(icon)
-        .with_tooltip(&labels.tooltip)
-        .with_menu(Box::new(menu))
-        // The menu stays on the right click, where Windows expects it.
-        .with_menu_on_left_click(false)
-        .build()
-        .map_err(|error| error.to_string())
-}
-
-fn replace_menu(tray: &TrayIcon, labels: &Labels) {
-    match menu(labels) {
-        Ok(menu) => tray.set_menu(Some(Box::new(menu))),
-        Err(error) => log::warn!("The tray menu was not updated: {error}"),
-    }
+    native::start(picture, labels, Arc::new(on_asked))
 }
 
 #[cfg(not(target_os = "linux"))]
 mod native {
     use std::cell::RefCell;
 
-    use tray_icon::TrayIcon;
+    use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+    use tray_icon::{
+        Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
+    };
 
-    use super::super::{Labels, NoTray, Picture, Tray};
-    use super::{build, replace_menu};
+    use super::super::{Asked, Labels, NoTray, Picture, Tray, asked_by, entries};
+    use super::Listener;
 
     struct System(RefCell<Option<TrayIcon>>);
 
@@ -100,7 +47,8 @@ mod native {
         }
     }
 
-    pub(super) fn start(picture: Picture, labels: &Labels) -> Box<dyn Tray> {
+    pub(super) fn start(picture: Picture, labels: &Labels, on_asked: Listener) -> Box<dyn Tray> {
+        listen(on_asked);
         match build(picture, labels) {
             Ok(tray) => Box::new(System(RefCell::new(Some(tray)))),
             Err(error) => {
@@ -109,24 +57,124 @@ mod native {
             }
         }
     }
+
+    fn listen(on_asked: Listener) {
+        let on_menu = std::sync::Arc::clone(&on_asked);
+        MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+            if let Some(asked) = asked_by(event.id().as_ref()) {
+                on_menu(asked);
+            }
+        }));
+        TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                on_asked(Asked::Reveal);
+            }
+        }));
+    }
+
+    fn menu(labels: &Labels) -> Result<Menu, tray_icon::menu::Error> {
+        let menu = Menu::new();
+        for entry in entries(labels) {
+            match entry {
+                Some((id, label)) => menu.append(&MenuItem::with_id(id, label, true, None))?,
+                None => menu.append(&PredefinedMenuItem::separator())?,
+            }
+        }
+        Ok(menu)
+    }
+
+    fn build(picture: Picture, labels: &Labels) -> Result<TrayIcon, String> {
+        let icon = Icon::from_rgba(picture.rgba, picture.width, picture.height)
+            .map_err(|error| error.to_string())?;
+        let menu = menu(labels).map_err(|error| error.to_string())?;
+        TrayIconBuilder::new()
+            .with_icon(icon)
+            .with_tooltip(&labels.tooltip)
+            .with_menu(Box::new(menu))
+            // The menu stays on the right click, where Windows expects it.
+            .with_menu_on_left_click(false)
+            .build()
+            .map_err(|error| error.to_string())
+    }
+
+    fn replace_menu(tray: &TrayIcon, labels: &Labels) {
+        match menu(labels) {
+            Ok(menu) => tray.set_menu(Some(Box::new(menu))),
+            Err(error) => log::warn!("The tray menu was not updated: {error}"),
+        }
+    }
 }
 
-/// GTK's thread, the only one of the process (D29): the icon, its menu and their loop live on
-/// it, and the rest of the application reaches them by message.
+/// An item the desktop shows, `StatusNotifierItem` and its menu over D-Bus (D29): no GTK in the
+/// process, nor any library opened at run time. It is registered on a thread of its own, the
+/// session bus answering at its pace, and the rest of the application reaches it by message.
 #[cfg(target_os = "linux")]
 mod native {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{self, Receiver, Sender};
-    use std::time::Duration;
 
-    use gtk::glib::{self, ControlFlow};
+    use ksni::blocking::TrayMethods;
+    use ksni::menu::{MenuItem, StandardItem};
 
-    use super::super::{Labels, Picture, Tray};
-    use super::{build, replace_menu};
+    use super::super::{Asked, Labels, Picture, Tray, argb, asked_by, entries};
+    use super::Listener;
 
-    /// How often the loop reads its messages. A change of language, or the exit: never in a hurry.
-    const READ_EVERY: Duration = Duration::from_millis(200);
+    struct Item {
+        icon: ksni::Icon,
+        labels: Labels,
+        on_asked: Listener,
+    }
+
+    impl ksni::Tray for Item {
+        fn id(&self) -> String {
+            "devnotes".to_owned()
+        }
+
+        fn title(&self) -> String {
+            self.labels.tooltip.clone()
+        }
+
+        fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+            vec![self.icon.clone()]
+        }
+
+        fn tool_tip(&self) -> ksni::ToolTip {
+            ksni::ToolTip {
+                title: self.labels.tooltip.clone(),
+                ..ksni::ToolTip::default()
+            }
+        }
+
+        fn activate(&mut self, _x: i32, _y: i32) {
+            (self.on_asked)(Asked::Reveal);
+        }
+
+        fn menu(&self) -> Vec<MenuItem<Self>> {
+            entries(&self.labels)
+                .into_iter()
+                .map(|entry| match entry {
+                    Some((id, label)) => StandardItem {
+                        // A lone underscore marks the access key there.
+                        label: label.replace('_', "__"),
+                        activate: Box::new(move |item: &mut Self| {
+                            if let Some(asked) = asked_by(id) {
+                                (item.on_asked)(asked);
+                            }
+                        }),
+                        ..StandardItem::default()
+                    }
+                    .into(),
+                    None => MenuItem::Separator,
+                })
+                .collect()
+        }
+    }
 
     enum Message {
         Labels(Labels),
@@ -134,8 +182,7 @@ mod native {
     }
 
     struct System {
-        /// Stays false when the thread dies: the indicator library is opened by a panic-prone
-        /// load, and a desktop without it has no tray.
+        /// Stays false where no desktop shows items: none registered to watch them.
         exists: Arc<AtomicBool>,
         messages: Sender<Message>,
     }
@@ -155,26 +202,35 @@ mod native {
         }
     }
 
-    pub(super) fn start(picture: Picture, labels: &Labels) -> Box<dyn Tray> {
-        let labels = labels.clone();
+    pub(super) fn start(picture: Picture, labels: &Labels, on_asked: Listener) -> Box<dyn Tray> {
+        let Picture {
+            rgba,
+            width,
+            height,
+        } = picture;
+        let item = Item {
+            icon: ksni::Icon {
+                width: i32::try_from(width).unwrap_or_default(),
+                height: i32::try_from(height).unwrap_or_default(),
+                data: argb(&rgba),
+            },
+            labels: labels.clone(),
+            on_asked,
+        };
         let exists = Arc::new(AtomicBool::new(false));
         let (messages, inbox) = mpsc::channel();
         let shown = Arc::clone(&exists);
         let started = std::thread::Builder::new()
-            .name(super::super::THREAD.to_owned())
-            .spawn(move || serve(picture, &labels, inbox, &shown));
+            .name("tray".to_owned())
+            .spawn(move || serve(item, &inbox, &shown));
         if let Err(error) = started {
             log::warn!("No system tray: {error}");
         }
         Box::new(System { exists, messages })
     }
 
-    fn serve(picture: Picture, labels: &Labels, inbox: Receiver<Message>, exists: &AtomicBool) {
-        if let Err(error) = gtk::init() {
-            log::warn!("No system tray: {error}");
-            return;
-        }
-        let tray = match build(picture, labels) {
+    fn serve(item: Item, inbox: &Receiver<Message>, exists: &AtomicBool) {
+        let tray = match item.spawn() {
             Ok(tray) => tray,
             Err(error) => {
                 log::warn!("No system tray: {error}");
@@ -182,18 +238,14 @@ mod native {
             }
         };
         exists.store(true, Ordering::Relaxed);
-        glib::timeout_add_local(READ_EVERY, move || {
-            for message in inbox.try_iter() {
-                match message {
-                    Message::Labels(labels) => replace_menu(&tray, &labels),
-                    Message::Remove => {
-                        gtk::main_quit();
-                        return ControlFlow::Break;
-                    }
+        for message in inbox {
+            match message {
+                Message::Labels(labels) => {
+                    tray.update(|item| item.labels = labels);
                 }
+                Message::Remove => break,
             }
-            ControlFlow::Continue
-        });
-        gtk::main();
+        }
+        tray.shutdown().wait();
     }
 }

@@ -29,6 +29,8 @@ sudo apt install ./devnotes_*_amd64.deb   # Debian et Ubuntu
 sudo dnf install ./devnotes-*.x86_64.rpm  # Fedora et RHEL
 ```
 
+L’AppImage prend au système ce que les paquets installent : les pilotes graphiques (Vulkan ou OpenGL, ceux de Mesa sur la plupart des distributions) et `libxkbcommon-x11`. S’il en manque un, DevNotes le dit dans le terminal et nomme le paquet à installer.
+
 > [!TIP]
 > Windows affiche un avertissement SmartScreen au premier lancement : choisissez **Informations complémentaires**, puis **Exécuter quand même**. Il porte sur l’identité de l’éditeur, pas sur le fichier : DevNotes n’a pas de certificat de signature de code. Ses mises à jour, elles, sont signées et vérifiées avant d’être installées.
 

@@ -138,14 +138,19 @@ what the build left in `target/release`. Its configuration is `[package.metadata
 
 Plus `SHA256SUMS.txt` over all of them, and `latest.json` — the manifest the in-app updater
 reads, written by `scripts/latest-json.mjs`. Neither package needs WebView2 or WebKitGTK any
-more; the Linux ones depend on GTK (the tray alone), xkbcommon, Vulkan and the indicator
-library.
+more; the Linux binary links the C library alone (D29), and the deb and rpm depend on xkbcommon
+and Vulkan, which it opens at run time. The AppImage carries no library: it reads the system's,
+its graphics drivers (Vulkan or OpenGL, Mesa on most) and `libxkbcommon-x11` included.
 
 Each package is checked to hold the application alone (one binary; the identity tool's lists are
 compiled into it) before anything is uploaded, and to carry the icon: the hicolor icons and the
 `.desktop` entry on Linux, the `.icns` of the bundle and of the updater's archive on macOS. On
 Windows the icon is a resource of `devnotes.exe` itself, held by
 `crates/app/tests/windows_resources.rs`.
+
+On Linux the AppImage is also checked to carry none of GTK, GLib, libwayland or libxkbcommon
+(their 2022 copies, put ahead of the system's, kept a newer Mesa's drivers from loading), and the
+deb's `Depends` to name no GTK.
 
 **Signatures.** `cargo-packager` signs every package it writes with the minisign key, and the
 `.rpm` is signed by `cargo packager signer sign`. The key and its password are the release

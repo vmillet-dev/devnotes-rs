@@ -62,14 +62,52 @@ fn main() -> ExitCode {
     #[cfg(feature = "profiling")]
     let _profiler = profiler();
 
+    if let Some(library) = missing_library() {
+        log::error!("The window did not open: {library} is not installed.");
+        return ExitCode::FAILURE;
+    }
     match run(locations, instance) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            log::error!("The window did not open: {error}");
+            log::error!("{}", not_opened(&error));
             ExitCode::FAILURE
         }
     }
 }
+
+/// A library the window needs that winit would panic without: under X11 (D15), the keyboard's.
+#[cfg(target_os = "linux")]
+fn missing_library() -> Option<&'static str> {
+    let x11 = std::env::var_os("DISPLAY").is_some();
+    (x11 && xkbcommon_dl::x11::xkbcommon_x11_option().is_none()).then_some(
+        "libxkbcommon-x11 (libxkbcommon-x11-0 on Debian and Ubuntu, libxkbcommon-x11 on Fedora)",
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
+fn missing_library() -> Option<&'static str> {
+    None
+}
+
+/// Why the window did not open, in words that say what to do: wgpu failing to start is the
+/// system's graphics drivers, which the `AppImage` takes from the system as the deb does.
+fn not_opened(error: &eframe::Error) -> String {
+    match error {
+        eframe::Error::Wgpu(_) => format!(
+            "The window did not open: no graphics driver answered, neither Vulkan nor OpenGL \
+             ({error}). {DRIVERS}"
+        ),
+        _ => format!("The window did not open: {error}"),
+    }
+}
+
+#[cfg(target_os = "linux")]
+const DRIVERS: &str = "Install your graphics card's drivers, or Mesa's: mesa-vulkan-drivers and \
+                       libegl-mesa0 on Debian and Ubuntu, mesa-vulkan-drivers and mesa-libEGL on \
+                       Fedora.";
+
+#[cfg(not(target_os = "linux"))]
+const DRIVERS: &str = "Update your graphics card's driver.";
 
 /// The profile is open in another process: it reveals its window, or runs `action`.
 fn hand_over(profile: &Path, action: Option<String>) -> ExitCode {
@@ -231,6 +269,18 @@ mod tests {
         let profile = tempfile::tempdir().unwrap();
 
         assert_eq!(hand_over(profile.path(), None), ExitCode::FAILURE);
+    }
+
+    #[test]
+    fn a_renderer_that_cannot_start_names_the_drivers_to_install() {
+        let no_driver =
+            eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::NoSurfaceFormatsAvailable);
+
+        let said = not_opened(&no_driver);
+
+        assert!(said.contains("neither Vulkan nor OpenGL"), "{said}");
+        assert!(said.ends_with(DRIVERS), "{said}");
+        assert!(!said.contains('\n'), "{said}");
     }
 
     #[test]

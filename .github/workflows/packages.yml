@@ -141,6 +141,25 @@ jobs:
           fi
           .github/scripts/installed.sh 1.0.0
 
+      # Where neither Vulkan nor OpenGL can start (an API Linux lacks, asked for), the AppImage
+      # says what to install and ends with 1: no crash on the way out (139 was seen).
+      - name: Without a renderer the AppImage says so and ends cleanly
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb
+          set +e
+          WGPU_BACKEND=dx12 APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a \
+            "$RUNNER_TEMP/installed/DevNotes.AppImage" --profile "$RUNNER_TEMP/no-renderer" \
+            > /dev/null 2> "$RUNNER_TEMP/no-renderer.txt"
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/no-renderer.txt"
+          if [ "$status" != 1 ]; then
+            echo "::error::the AppImage ended with $status, not 1"
+            exit 1
+          fi
+          grep -q 'neither Vulkan nor OpenGL' "$RUNNER_TEMP/no-renderer.txt"
+
       # What replaces a macOS application is found beside the executable that runs.
       - name: The updater, where it runs from
         run: |
