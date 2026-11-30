@@ -5714,7 +5714,8 @@ maximised one, a full screen never.
 on the thread the window's loop will run on: under Windows that loop serves the tray and the
 keys. Its `Default` answers nothing, so no test touches the session. Each subject is a module of
 `platform` with a trait a test fakes; what only a real desktop can run sits in its `system.rs`
-and is answered for by the manual checklist (`docs/recette/recette.html`), not by coverage.
+(and that file's submodules, as the shortcuts' Wayland ways) and is answered for by the manual
+checklist (`docs/recette/recette.html`), not by coverage.
 
 - `tray`: the icon and its menu, translated in Rust and rebuilt when the language moves. Under
   Linux a StatusNotifierItem over D-Bus (D29), registered on a thread of its own and reached by
