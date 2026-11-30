@@ -257,12 +257,10 @@ mod tests {
 
         let wait = Duration::from_secs(10);
         assert_eq!(hearing.recv_timeout(wait).unwrap(), Message::Reveal);
-        if cfg!(feature = "e2e") {
-            assert_eq!(
-                hearing.recv_timeout(wait).unwrap(),
-                Message::Action("palette".to_string())
-            );
-        }
+        assert_eq!(
+            hearing.recv_timeout(wait).unwrap(),
+            Message::Action("palette".to_string())
+        );
     }
 
     #[test]

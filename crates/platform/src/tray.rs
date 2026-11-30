@@ -1,6 +1,6 @@
 //! The icon of the notification area and its menu. Its labels arrive translated: the language is
-//! the interface's. A desktop without a tray answers `exists() == false`, and the window then
-//! closes as usual: hidden, nothing could call it back.
+//! the interface's. A desktop without a tray answers `exists() == false`; a closed window hides
+//! all the same, and a second launch calls it back.
 
 mod system;
 

@@ -241,9 +241,10 @@ impl DevNotesApp {
         self.state.http_view = view;
     }
 
-    /// Both need a tray: hidden without one, nothing could call the window back.
+    /// Hidden even where no icon shows it: the process stays to answer the global keys, and a
+    /// second launch, from the menu as from a shortcut of the desktop's, brings it back.
     fn hides_on_close(&self) -> bool {
-        !self.state.quitting && self.state.settings.close_to_tray && self.tray.exists()
+        !self.state.quitting && self.state.settings.close_to_tray
     }
 
     /// To the tray; or hidden, its queue drained behind it (`on_exit`); or kept for an answer.
@@ -319,6 +320,7 @@ impl eframe::App for DevNotesApp {
                 }
             }
         }
+        self.state.tray_shown = self.tray.exists();
         self.state.update(ctx, &self.backend);
         self.keep_the_tray_in_the_language();
         let listening = self.state.titlebar_view.listens_for_a_global_key();
@@ -487,7 +489,7 @@ mod tests {
         startup_with(directory, inputs::channel())
     }
 
-    fn startup_with(
+    pub(super) fn startup_with(
         directory: &std::path::Path,
         (inbox, waker, receiver): (Inbox, Waker, Receiver<Input>),
     ) -> Startup {

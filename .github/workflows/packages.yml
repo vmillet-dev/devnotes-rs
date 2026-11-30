@@ -16,6 +16,7 @@ on:
       - 'crates/platform/examples/update.rs'
       - 'scripts/latest-json.mjs'
       - '.github/actions/package/**'
+      - '.github/scripts/close-and-quit.sh'
       - '.github/workflows/packages.yml'
       - '.github/workflows/release.yml'
   workflow_dispatch:
@@ -141,13 +142,26 @@ jobs:
           fi
           .github/scripts/installed.sh 1.0.0
 
+      # Each Linux package as a person launches it, on the runner's software drivers: its window
+      # opens, its close button hides it and the process stays (tray icon or not), a second
+      # launch's `--action quit` ends it with 0, and its terminal holds nothing (Xvfb's DRI3 pair
+      # aside). No tray host runs here: what closing does with one is the OS checklist's.
+      - name: The Linux packages open, close to the tray and quit cleanly
+        if: runner.os == 'Linux'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          sudo apt-get install -y --no-install-recommends dbus xvfb openbox wmctrl
+          sudo apt-get install -y "$GITHUB_WORKSPACE/$(ls old/*.deb)"
+          dbus-run-session -- xvfb-run -a .github/scripts/close-and-quit.sh \
+            devnotes "$RUNNER_TEMP/installed/DevNotes.AppImage"
+
       # Where neither Vulkan nor OpenGL can start (an API Linux lacks, asked for), the AppImage
       # says what to install and ends with 1: no crash on the way out (139 was seen). xvfb-run
       # sends the command's stderr to its stdout: both are read.
       - name: Without a renderer the AppImage says so and ends cleanly
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get install -y --no-install-recommends xvfb
           set +e
           WGPU_BACKEND=dx12 APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a \
             "$RUNNER_TEMP/installed/DevNotes.AppImage" --profile "$RUNNER_TEMP/no-renderer" \
