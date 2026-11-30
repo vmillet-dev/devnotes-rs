@@ -12,6 +12,26 @@ Keep the shape — a `## ` heading per release, `### ` headings for the categori
 bullet per entry — or the entry will not be rendered. It is deliberately untranslated, like
 the release notes the updater hands over.
 
+## [1.2.2] - 2026-11-30
+
+### ✨ Added
+
+- Deletion: a space or a folder can put its notes in the trash (#1685)
+
+### 🔧 Changed
+
+- Unlock screen: an available update is offered there, not in a popup (#1684)
+- Tag filters: tags shown without #, their count apart in a badge (#1679)
+- Tag manager: a ticked tag fills the name field, a refusal is said (#1680)
+
+### 🐛 Fixed
+
+- Note editor: wrapped lines lit when selected, copied lists keep markers (#1682)
+- About menu: no update status until asked; an available update is named (#1683)
+- HTTP: the environment picker keeps the right margin of Save (#1677)
+- Note editor: a double click selects the word, a triple the paragraph (#1681)
+- Folders: an empty folder offers the Paste or create card (#1678)
+
 ## [1.2.1] - 2026-11-27
 
 ### 🐛 Fixed
