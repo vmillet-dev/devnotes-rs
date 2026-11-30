@@ -5723,7 +5723,8 @@ and is answered for by the manual checklist (`docs/recette/recette.html`), not b
   autostart before the panel), restarts or is turned on later gets the item again
   (`assume_sni_available`, `watcher_online` / `watcher_offline`). Windows and macOS keep `tray-icon`; both draw the menu of `tray::entries`.
 - `shortcuts`: the three global keys, first come first served. `GlobalKeys` takes them from the
-  saved settings, says what another application holds, and lets go while a field listens.
+  saved settings, says what another application holds, and lets go while a field listens; under
+  Wayland the desktop holds them (below), and the preferences say who does.
 - `autostart`: the system is read at the launch and the preference follows; the switch is pushed
   only when it differs.
 - `notify`: a toast, never load-bearing. A palette copy over another application is its one use.
@@ -5736,9 +5737,19 @@ The `e2e` flavour takes no global key and writes no autostart entry.
 **What Linux offers, desktop by desktop.** The tray's icon is a StatusNotifierItem: KDE Plasma,
 XFCE, Cinnamon, MATE and Budgie show it; GNOME only with its AppIndicator extension, which Ubuntu
 installs and Debian offers (`gnome-shell-extension-appindicator`). Without it `exists()` stays
-false, and a closed window hides all the same. Global keys are X11's: under a Wayland session
-(the default of Ubuntu, Debian and Fedora) the grab of XWayland fires only while one of its
-windows has the focus, so a desktop's own shortcut running `devnotes --action palette` stands in.
+false, and a closed window hides all the same. Global keys are X11's grab, which under a Wayland
+session (the default of Ubuntu, Debian and Fedora) fires only while a window of XWayland has the
+focus: there, whenever `WAYLAND_DISPLAY` is set, the desktop holds them for us (`Holder`), found
+on a thread of its own in this order. **The global-shortcuts portal** (KDE Plasma from 5.27, GNOME
+from 48): a session bound once per change of the keys, the desktop asking the person in a dialog of
+its own and sending `Activated`; the key is written `CTRL+ALT+p` (`shortcuts::notation`). **GNOME's
+own settings** without it (Ubuntu 24.04's GNOME 46): a custom shortcut `devnotes-<name>` per key,
+named « DevNotes — <action> » and running `devnotes --action <name>`, written with `gsettings` as
+the Keyboard settings would and rewritten with the preference; the person's own are left alone, and
+ours stay if DevNotes is uninstalled, which no package's removal script could reach. **Nobody**
+elsewhere: Preferences → Shortcuts shows the three commands to bind by hand. Neither way lets go
+while a field listens: the desktop would take the key first, and asking again would ask the person
+again.
 
 **Closing is not quitting.** The close button hides the window when « Close to tray » is on,
 whether the desktop shows the icon or not: the process stays to answer the global keys, and a

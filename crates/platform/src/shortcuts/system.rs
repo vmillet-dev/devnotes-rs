@@ -8,6 +8,15 @@ use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 
 use super::{Active, Global, NoShortcuts, Shortcuts, action_of, take_each};
 
+#[cfg(target_os = "linux")]
+mod gnome;
+#[cfg(target_os = "linux")]
+mod portal;
+#[cfg(target_os = "linux")]
+mod wayland;
+
+type Listener = Arc<dyn Fn(Global) + Send + Sync>;
+
 struct System {
     manager: GlobalHotKeyManager,
     active: Active,
@@ -34,8 +43,23 @@ impl Shortcuts for System {
     }
 }
 
-/// ⚠️ Called on the window's thread: on Windows its message loop serves the keys.
-pub fn system(on_pressed: impl Fn(Global) + Send + Sync + 'static) -> Box<dyn Shortcuts> {
+/// ⚠️ Called on the window's thread: on Windows its message loop serves the keys. `described`
+/// names each key where the desktop lists it, under Wayland.
+pub fn system(
+    described: Vec<(Global, String)>,
+    on_pressed: impl Fn(Global) + Send + Sync + 'static,
+) -> Box<dyn Shortcuts> {
+    let on_pressed: Listener = Arc::new(on_pressed);
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        return wayland::start(described, on_pressed);
+    }
+    let _ = described;
+    grabbed(on_pressed)
+}
+
+/// Taken by the application from the system: Windows, macOS, X11.
+fn grabbed(on_pressed: Listener) -> Box<dyn Shortcuts> {
     let manager = match GlobalHotKeyManager::new() {
         Ok(manager) => manager,
         Err(error) => {
