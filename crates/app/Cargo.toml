@@ -42,6 +42,12 @@ package-name = "devnotes"
 section = "devel"
 depends = ["libgtk-3-0", "libxkbcommon0", "libxkbcommon-x11-0", "libvulkan1", "libayatana-appindicator3-1"]
 
+# Where Debian looks for them. The notes are the version's own section, written by the package
+# action before the packager runs.
+[package.metadata.packager.deb.files]
+"packaging/copyright" = "usr/share/doc/devnotes/copyright"
+"../../target/release/notes/changelog.gz" = "usr/share/doc/devnotes/changelog.gz"
+
 # `cargo generate-rpm -p crates/app`: the paths of the deb.
 [package.metadata.generate-rpm]
 name = "devnotes"
@@ -52,6 +58,8 @@ assets = [
     { source = "icons/32x32.png", dest = "/usr/share/icons/hicolor/32x32/apps/devnotes.png", mode = "644" },
     { source = "icons/128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/devnotes.png", mode = "644" },
     { source = "icons/icon.png", dest = "/usr/share/icons/hicolor/512x512/apps/devnotes.png", mode = "644" },
+    { source = "../../LICENSE", dest = "/usr/share/licenses/devnotes/LICENSE", mode = "644" },
+    { source = "target/release/notes/changelog.gz", dest = "/usr/share/doc/devnotes/changelog.gz", mode = "644", doc = true },
 ]
 
 [package.metadata.generate-rpm.requires]
