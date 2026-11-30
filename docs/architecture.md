@@ -5689,7 +5689,12 @@ unwinding tables, and `exit` before the abort keeps the open library's memory ou
 system's crash reports. A second panic, in the dialog, exits at once. No thread is an exception:
 the tray of Linux opens no library at run time any more (D29).
 
-The log (`flexi_logger`, `devnotes.log`, three files of 5 MB) starts before the window. Then the input channel and its `Waker` are made, and
+The log (`flexi_logger`, `devnotes.log`, three files of 5 MB) starts before the window. It
+writes from `info` up; **only errors reach the terminal**: a warning there reads as a fault the
+user can do nothing about, and stays in the file. Two dependencies log an error they also return
+(`cargo_packager_updater`, `eframe::native::run`), which our own line already says: their targets
+are left out of the log, never a whole level. What libraries write themselves on stderr (Mesa,
+libxkbcommon, GTK) goes around the log, and is fixed where it comes from. Then the input channel and its `Waker` are made, and
 eframe opens the window **hidden** at the geometry `platform::window` read back (size, place,
 maximised; never whether it was visible), with eframe's persistence off: it would write egui's
 state, text fields included, in clear on disk. **It draws through one graphics API**
