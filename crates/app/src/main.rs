@@ -161,8 +161,8 @@ fn run(locations: Locations, instance: Instance) -> eframe::Result {
         #[cfg(feature = "e2e")]
         Box::new(move |cc| {
             unpainted::attach(&cc.egui_ctx);
-            sight::attach(&cc.egui_ctx);
-            Ok(Box::new(ui::DevNotesApp::new(cc, startup())?))
+            let app = ui::DevNotesApp::new(cc, startup())?;
+            Ok(Box::new(sight::Watched::new(app)))
         }),
     )
 }

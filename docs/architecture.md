@@ -6735,9 +6735,11 @@ hands over; `platform::dialog::from_scenario`, a file dialog answering the path 
 `DEVNOTES_E2E_DIALOG`. Whether the window is out of sight is `window-shown` or `window-hidden` in
 the tree (`app::sight`), and `window-put-away` how many times it went, read from the commands the
 application sent: the same answer on every system, and Xvfb has no window manager to ask. ⚠️
-macOS minimises a closed window, and a minimised window paints nothing: a scenario reads nothing
-while it is away, `App::act_hiding` takes the « not painting » answer there as the window gone,
-and the count is read once it is back. `43_close_to_tray` closes, hides and brings the
+macOS minimises a closed window, and a minimised window paints nothing: eframe runs `logic` alone
+then, outside any pass, so a wrapper of the application reads the commands after `logic` and
+after `ui`, where a plugin would miss the window brought back; a scenario reads nothing while it
+is away, `App::act_hiding` takes the « not painting » answer there as the window gone, and the
+count is read once it is back. `43_close_to_tray` closes, hides and brings the
 window back by each way on every system; under Linux it also serves a session bus and a
 StatusNotifierWatcher of its own, started after the application, and clicks the item's menu. ⚠️ **Its inspection port has no authentication**: a release
 build of the flavour does not compile (`compile_error!`), and `lint-rust` checks that the
