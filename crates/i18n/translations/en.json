@@ -1186,6 +1186,9 @@
     "shortcuts": {
       "reset": "Reset",
       "globalNote": "These three work everywhere, window closed included, so each needs at least one modifier — without one the key would be swallowed in every application you use. A combination another application already holds is reported under its field, and cannot be typed there: Windows hands it to that application.",
+      "globalPortalNote": "Under Wayland, these three are handed to the desktop, which asked you to accept them in its own window: it may have changed one, and shows them in its shortcut settings. They work everywhere, window closed included.",
+      "globalDesktopNote": "Under Wayland, these three are written into GNOME’s custom shortcuts (Settings, Keyboard), each running “devnotes --action …”: they work everywhere, window closed included, and stay there if the application is uninstalled.",
+      "globalNobodyNote": "Under Wayland, this desktop lets no application listen to the keyboard outside its windows, and offers no way to hand them over: bind these commands yourself in its shortcut settings. A second launch hands the action to the running one.",
       "canvasNote": "These only act on the canvas, never while typing, so a bare letter is enough. Click the field, then press the combination.",
       "areasNote": "This one acts in the three areas — Notes, Tools and HTTP — and, with Ctrl or Alt, while typing too.",
       "fixedNote": "The arrows, Escape, Tab and the Ctrl or Shift clicks do not move: they are the navigation, the way out and the selection, and a library you cannot step back through would be worse than a badly placed key.",

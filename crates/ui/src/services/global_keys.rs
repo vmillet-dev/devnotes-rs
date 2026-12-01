@@ -2,8 +2,8 @@
 //! of the preferences. Taking them at the launch and after a change says what another application
 //! holds; taking them back after a field listened says nothing, it was said when they were set.
 
-use i18n::{Message, keys};
-use platform::shortcuts::{Global, NoShortcuts, Shortcuts};
+use i18n::{Language, Message, keys};
+use platform::shortcuts::{Global, Holder, NoShortcuts, Shortcuts};
 
 use super::errors::ErrorNotifier;
 use super::shortcuts::{self, Bindings, Scope};
@@ -34,6 +34,11 @@ impl GlobalKeys {
     /// What the last taking could not have: another application holds it.
     pub fn held(&self) -> &[String] {
         &self.held
+    }
+
+    /// Who holds them: the application, or under Wayland the desktop, or nobody.
+    pub fn holder(&self) -> Holder {
+        self.system.holder()
     }
 
     /// `listening`: a field of the preferences waits for a keystroke, and Windows would hand it
@@ -73,6 +78,17 @@ fn wanted(bindings: &Bindings) -> Vec<(Global, String)> {
         .iter()
         .filter(|action| action.scope == Scope::Global)
         .filter_map(|action| Some((global(action.id)?, bindings.of(*action).to_owned())))
+        .collect()
+}
+
+/// Each key's action in `language`, as a Wayland desktop lists it.
+pub fn described(language: Language) -> Vec<(Global, String)> {
+    shortcuts::ACTIONS
+        .iter()
+        .filter_map(|action| {
+            let words = i18n::translate(language, action.label, &[]);
+            Some((global(action.id)?, words))
+        })
         .collect()
 }
 

@@ -38,6 +38,8 @@ Yes, as they are. DevNotes is now one native application: no browser engine insi
 
 DevNotes uses X11 whenever it is there, including XWayland. On a Wayland session without XWayland, which is rare, the window’s position is not restored, closing to the tray only minimises, a file cannot be dropped from the file manager, and HTML pasted into a Note keeps its text only.
 
+Global shortcuts are handed to the desktop under Wayland: through its shortcuts portal (KDE Plasma, GNOME 48 and later), which asks you to accept them, or into GNOME’s custom shortcuts before version 48. Elsewhere, *Preferences… → Shortcuts* gives the commands to bind yourself, such as `devnotes --action palette`.
+
 ## Where are my notes?
 
 In your profile folder: `%APPDATA%\com.devnotes.app\` on Windows, `~/Library/Application Support/com.devnotes.app/` on macOS, `~/.local/share/com.devnotes.app/` on Linux. The details are in [Security and backups](safety.md).
