@@ -34,15 +34,6 @@ pub(super) fn gnome(accelerator: &str) -> Option<String> {
     Some(written)
 }
 
-/// As a shell reads it back whole: GNOME splits a custom shortcut's command as a shell does.
-pub(super) fn shell_quoted(word: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+:=@%,".contains(c);
-    if !word.is_empty() && word.chars().all(plain) {
-        return word.to_owned();
-    }
-    format!("'{}'", word.replace('\'', r"'\''"))
-}
-
 /// A string as `GVariant`'s text format writes it, for `gsettings set`.
 pub(super) fn gvariant(text: &str) -> String {
     format!("'{}'", text.replace('\\', r"\\").replace('\'', r"\'"))
@@ -186,15 +177,6 @@ mod tests {
         assert_eq!(portal("Ctrl+Nothing"), None);
         assert_eq!(gnome("Hyper+P"), None);
         assert_eq!(portal("Ctrl+F99"), None);
-    }
-
-    #[test]
-    fn a_path_with_a_space_or_a_quote_stays_one_word() {
-        assert_eq!(shell_quoted("/usr/bin/devnotes"), "/usr/bin/devnotes");
-        assert_eq!(
-            shell_quoted("/home/a b/Dev'Notes.AppImage"),
-            r"'/home/a b/Dev'\''Notes.AppImage'"
-        );
     }
 
     #[test]

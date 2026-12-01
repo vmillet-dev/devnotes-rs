@@ -3,6 +3,7 @@
 //! listens outside its windows: the desktop holds them for it, through its global-shortcuts
 //! portal or in its own settings, or nobody does and the person binds the command by hand.
 
+#[cfg(target_os = "linux")]
 mod notation;
 mod system;
 
@@ -37,6 +38,7 @@ impl Global {
         }
     }
 
+    #[cfg(target_os = "linux")]
     fn named(name: &str) -> Option<Self> {
         [Self::Palette, Self::Capture, Self::NewNote]
             .into_iter()
@@ -86,11 +88,16 @@ pub fn command(global: Global) -> String {
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::current_exe().ok())
         .map_or_else(|| "devnotes".to_owned(), |path| path.display().to_string());
-    format!(
-        "{} --action {}",
-        notation::shell_quoted(&executable),
-        global.name()
-    )
+    format!("{} --action {}", shell_quoted(&executable), global.name())
+}
+
+/// As a shell reads it back whole: GNOME splits a custom shortcut's command as a shell does.
+fn shell_quoted(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+:=@%,".contains(c);
+    if !word.is_empty() && word.chars().all(plain) {
+        return word.to_owned();
+    }
+    format!("'{}'", word.replace('\'', r"'\''"))
 }
 
 /// A list and not three constants: the keys change with the preferences.
@@ -178,12 +185,26 @@ mod tests {
         assert_eq!(unavailable, ["Ctrl+Nothing"]);
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
-    fn each_key_is_named_as_the_command_line_asks_for_it() {
+    fn each_key_is_found_again_by_its_name() {
         for global in [Global::Palette, Global::Capture, Global::NewNote] {
             assert_eq!(Global::named(global.name()), Some(global));
         }
+    }
+
+    #[test]
+    fn each_key_is_named_as_the_command_line_asks_for_it() {
         assert!(command(Global::NewNote).ends_with(" --action new-note"));
+    }
+
+    #[test]
+    fn a_path_with_a_space_or_a_quote_stays_one_word() {
+        assert_eq!(shell_quoted("/usr/bin/devnotes"), "/usr/bin/devnotes");
+        assert_eq!(
+            shell_quoted("/home/a b/Dev'Notes.AppImage"),
+            r"'/home/a b/Dev'\''Notes.AppImage'"
+        );
     }
 
     #[test]
