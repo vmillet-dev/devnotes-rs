@@ -55,6 +55,12 @@ fn type_into(harness: &mut Harness<'_, DevNotesApp>, author_id: &str, words: &st
     settle(harness);
 }
 
+/// The band of filters open: « Manage » is at the foot of the tags' menu.
+fn manage_tags(harness: &mut Harness<'_, DevNotesApp>) {
+    click(harness, "facet-menu-tag");
+    click(harness, "tag-manage");
+}
+
 /// Draws the window as it stands, then again in the other theme, and gives the first one back.
 fn capture(harness: &mut Harness<'_, DevNotesApp>, name: &str) {
     shoot(harness, name, true);
@@ -887,8 +893,9 @@ fn the_canvas_of_an_open_library() {
     capture(&mut harness, "header-switchers");
     click(&mut harness, "space-switcher");
     click(&mut harness, "facets-toggle");
+    click(&mut harness, "facet-menu-kind");
     capture(&mut harness, "facets-panel");
-    click(&mut harness, "tag-manage");
+    manage_tags(&mut harness);
     harness
         .get_all_by(|node| node.author_id() == Some("tag-item"))
         .next()
@@ -1550,7 +1557,7 @@ fn the_tag_manager_with_two_hundred_tags() {
     harness.state_mut().state.revision.bump();
     settle(&mut harness);
     click(&mut harness, "facets-toggle");
-    click(&mut harness, "tag-manage");
+    manage_tags(&mut harness);
     settle(&mut harness);
     capture(&mut harness, "tag-manager-many");
 }

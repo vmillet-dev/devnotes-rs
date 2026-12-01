@@ -30,10 +30,10 @@ Without a mouse: <kbd>X</kbd> ticks cards, then *Move to…* sends them to a fol
 ## Filters, tags and sorting
 
 - **Quick filters**: *All*, *Pinned* and *Untriaged* (the notes that have a due date).
-- **Tags and formats**: the button beside them filters by tag, language, kind of note or priority.
+- **Tags and formats**: the button beside them opens a row of menus, *Type*, *Priority*, *Tags* and *Format*. Each lists its values with how many notes of the space carry them, to tick; several values of one menu add up, *All* unticks them, and the menu says how many are ticked. *Clear the filters* removes them all, with the search.
 - **Sort and group**: by date modified or created, by priority, by format or by title; grouped by date, by priority, by format, or not at all. *Pinned first* keeps the pinned notes on top.
 
-The tags’ *Manage* button opens *Manage tags*: rename a tag on all its notes, merge several, or remove them. Renaming onto an existing tag merges the two.
+*Manage*, at the foot of the *Tags* menu, opens *Manage tags*: rename a tag on all its notes, merge several, or remove them. Renaming onto an existing tag merges the two.
 
 ## Multiple selection
 

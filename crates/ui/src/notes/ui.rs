@@ -145,14 +145,7 @@ pub fn language_hue(ui: &Ui, language: Language) -> Color32 {
 /// The priority as a card's corner has room for it: three bars, its name their tooltip and what
 /// a screen reader says; « Urgent » written out beside them, in red. Nothing for no priority.
 pub fn priority_bars(ui: &mut Ui, priority: Priority, locale: i18n::Language) -> Option<Response> {
-    let p = palette(ui.ctx());
-    let (ink, lit, key) = match priority {
-        Priority::None => return None,
-        Priority::Low => (p.text_2, 1, keys::notes::priority::LOW),
-        Priority::Medium => (p.blue, 2, keys::notes::priority::MEDIUM),
-        Priority::High => (p.amber_text, 3, keys::notes::priority::HIGH),
-        Priority::Urgent => (p.red, 3, keys::notes::priority::URGENT),
-    };
+    let (ink, _, key) = bars_of(ui, priority)?;
     let name = i18n::translate(locale, key, &[]);
     let word = (priority == Priority::Urgent).then(|| {
         widgets::text(
@@ -164,12 +157,42 @@ pub fn priority_bars(ui: &mut Ui, priority: Priority, locale: i18n::Language) ->
             ink,
         )
     });
-    let bars = 3.0 * 2.0 + 2.0;
-    let width = bars + word.as_ref().map_or(0.0, |word| 4.0 + word.size().x);
+    let width = BARS_WIDTH + word.as_ref().map_or(0.0, |word| 4.0 + word.size().x);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 12.0), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &name));
     address(ui, &response, "priority-bars");
-    let bottom = rect.center().y + 5.0;
+    paint_bars(ui, (rect.left(), rect.center().y + 5.0), priority);
+    if let Some(word) = word {
+        let at = Pos2::new(
+            rect.left() + BARS_WIDTH + 4.0,
+            rect.center().y - word.size().y / 2.0,
+        );
+        ui.painter().galley(at, word, ink);
+    }
+    Some(widgets::tooltip(response, &name))
+}
+
+/// Three bars of 2 px, a point apart.
+pub const BARS_WIDTH: f32 = 3.0 * 2.0 + 2.0;
+
+/// A priority's ink, how many of its bars are lit, its name; nothing for no priority.
+fn bars_of(ui: &Ui, priority: Priority) -> Option<(Color32, usize, i18n::Key)> {
+    let p = palette(ui.ctx());
+    match priority {
+        Priority::None => None,
+        Priority::Low => Some((p.text_2, 1, keys::notes::priority::LOW)),
+        Priority::Medium => Some((p.blue, 2, keys::notes::priority::MEDIUM)),
+        Priority::High => Some((p.amber_text, 3, keys::notes::priority::HIGH)),
+        Priority::Urgent => Some((p.red, 3, keys::notes::priority::URGENT)),
+    }
+}
+
+/// The bars alone, 10 px high from `bottom`: painted, never named — where the priority's word
+/// stands beside them (the filters' menu).
+pub fn paint_bars(ui: &Ui, (left, bottom): (f32, f32), priority: Priority) {
+    let Some((ink, lit, _)) = bars_of(ui, priority) else {
+        return;
+    };
     for (bar, height) in [4.0, 7.0, 10.0].into_iter().enumerate() {
         let colour = if bar < lit {
             ink
@@ -177,7 +200,7 @@ pub fn priority_bars(ui: &mut Ui, priority: Priority, locale: i18n::Language) ->
             ink.gamma_multiply(0.28)
         };
         #[expect(clippy::cast_precision_loss, reason = "three bars")]
-        let left = rect.left() + bar as f32 * 3.0;
+        let left = left + bar as f32 * 3.0;
         let shape = Rect::from_min_max(
             Pos2::new(left, bottom - height),
             Pos2::new(left + 2.0, bottom),
@@ -185,14 +208,6 @@ pub fn priority_bars(ui: &mut Ui, priority: Priority, locale: i18n::Language) ->
         ui.painter()
             .rect_filled(shape, CornerRadius::same(radius::MARK), colour);
     }
-    if let Some(word) = word {
-        let at = Pos2::new(
-            rect.left() + bars + 4.0,
-            rect.center().y - word.size().y / 2.0,
-        );
-        ui.painter().galley(at, word, ink);
-    }
-    Some(widgets::tooltip(response, &name))
 }
 
 /// A task's box, drawn rather than typed: ☐ and ☑ are in none of the embedded faces.

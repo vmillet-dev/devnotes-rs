@@ -64,21 +64,25 @@ fn tag_manager() {
     tag(&mut app, &[0], "urgent");
     tag(&mut app, &[2], "preprod");
 
-    step("the rail opens the manager, which lists every tag", || {
-        app.click("facets-toggle");
-        app.click("tag-manage");
-        app.eventually("the scenario's tags are listed", |tree| {
-            ["staging", "urgent", "preprod"]
-                .iter()
-                .all(|tag| listed(tree, tag))
-        });
-        assert!(
-            app.tree()
-                .find("tag-apply")
-                .is_some_and(egui::accesskit::Node::is_disabled),
-            "nothing ticked, nothing to apply"
-        );
-    });
+    step(
+        "the tags' menu opens the manager, which lists every tag",
+        || {
+            app.click("facets-toggle");
+            app.click("facet-menu-tag");
+            app.click("tag-manage");
+            app.eventually("the scenario's tags are listed", |tree| {
+                ["staging", "urgent", "preprod"]
+                    .iter()
+                    .all(|tag| listed(tree, tag))
+            });
+            assert!(
+                app.tree()
+                    .find("tag-apply")
+                    .is_some_and(egui::accesskit::Node::is_disabled),
+                "nothing ticked, nothing to apply"
+            );
+        },
+    );
 
     step(
         "a rename says what it touches, and cancelling writes nothing",
@@ -139,7 +143,7 @@ fn tag_manager() {
         app.eventually("the manager is closed", |tree| {
             !tree.has("tag-manager-close")
         });
-        // The rail takes room from the cards: how many are drawn beside it depends on the window.
+        // The band takes room from the cards: how many are drawn under it depends on the window.
         app.click("facets-toggle");
         app.eventually("every note stays", |tree| tree.count("note-card") == CARDS);
     });

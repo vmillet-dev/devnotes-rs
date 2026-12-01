@@ -4430,14 +4430,25 @@ something is filtered, zero included, and its cross empties the field alone; `Ct
 notes area's key (`keys::NOTES`). The List/Board switch is the board's (below). Arrows in the menu's words (« A → Z ») are painted as icons (`widgets::arrowed`): no
 embedded face has them.
 
-The facets (`notes::header::facets`) are the kind, priority, tag and format rails under the
-header, with the way out of them: shown while their toggle (`facets-toggle`) asks, and held open
-while a chip is pressed — a filter nobody can see is a filter nobody can undo. The chips are
-`NotesQueryState`'s `Facets`, parameters of the same `QueryCell`; the counts are the space's,
-from the core, so pressing one zeroes no other. Escape clears the search and the rails together,
-as « clear the filters » does.
+The facets (`notes::header::facets`) are a band under the header: one menu a group — Type,
+Priority, Tags, Format (`facet-menu-kind`, `-priority`, `-tag`, `-language`) — then « Clear the
+filters », **on one line at every width**. Groups side by side took three lines at 1,100 px with
+the rail shown (the kinds alone take about 610 px) and five at 640; menus take one, and past what
+the line holds « Clear the filters » keeps its cross alone. The band is shown while its toggle
+(`facets-toggle`) asks, and held open while a value is ticked — a filter nobody can see is a
+filter nobody can undo. A menu lists its group's values, each with its count and ticked when on
+(they keep the chips' ids: `kind-chip-*`, `priority-chip-*`, `tag-pill`, `language-chip`), under
+« All », which clears the group; it stays open on a tick, several values of a group being ticked
+together, and its button says how many are. The tags scroll, « Manage » at their foot; a format
+leads with its badge. The values are `NotesQueryState`'s `Facets`, parameters of the same
+`QueryCell`; the counts are the space's, from the core, so ticking one zeroes no other.
 
-The tag rail's « Manage » opens the tag manager (`notes::overlays::tag_manager`,
+A menu is an overlay: Escape closes it and goes no further, the focus back on its button, and the
+next one clears the search and every group together, as « Clear the filters » does. Enter or Space
+opens it, the first value takes the focus, ↑ ↓ walk the values and Space ticks — the menu takes
+the arrows (`walk`), which the canvas under it would otherwise read as moving its cards.
+
+The tags' « Manage » opens the tag manager (`notes::overlays::tag_manager`,
 `state::tags::TagsState`): the library's tags from `list_tags`, ticked, then renamed — a merge
 when several are ticked or the name exists — or deleted. Nothing runs before the core has counted
 the notes it touches (`count_notes_tagged`, each note once), and the confirmation takes the
