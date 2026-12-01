@@ -268,22 +268,26 @@ impl Units {
         }
     }
 
-    /// A pixel's and an `em`'s size follow the sheet's settings.
-    fn unit(&self, unit: UnitId, css: &Css) -> Option<(Decimal, Dim)> {
+    /// Base units in one, as above over below: a pixel's and an `em`'s size follow the sheet's
+    /// settings.
+    fn unit(&self, unit: UnitId, css: &Css) -> Option<(Decimal, Decimal, Dim)> {
         let &(factor, dim) = self.factors.get(&unit)?;
-        Some((css.factor(unit).unwrap_or(factor), dim))
+        let (above, below) = css.factor(unit).unwrap_or((factor, Decimal::ONE));
+        Some((above, below, dim))
     }
 
     /// Base units in one, as above over below, and what it measures.
     fn factor(&self, shown: Shown, css: &Css) -> Option<(Decimal, Decimal, Dim)> {
         match shown {
-            Shown::One(unit) => self
-                .unit(unit, css)
-                .map(|(factor, dim)| (factor, Decimal::ONE, dim)),
+            Shown::One(unit) => self.unit(unit, css),
             Shown::Per(above, below) => {
-                let (top, top_dim) = self.unit(above, css)?;
-                let (bottom, bottom_dim) = self.unit(below, css)?;
-                Some((top, bottom, top_dim.over(bottom_dim)))
+                let (top, top_below, top_dim) = self.unit(above, css)?;
+                let (bottom, bottom_below, bottom_dim) = self.unit(below, css)?;
+                Some((
+                    top.checked_mul(bottom_below)?,
+                    top_below.checked_mul(bottom)?,
+                    top_dim.over(bottom_dim),
+                ))
             }
         }
     }
@@ -665,7 +669,7 @@ impl Walk {
     /// `ppi = 326`, `em = 20 px`: the sheet's setting from this line down. A size in pixels
     /// may be written bare.
     fn set(&mut self, setting: CalcWord, value: &Value) -> Result<Value, CalcError> {
-        let pixel = self.css.factor(UnitId::Pixel).ok_or(CalcError::Overflow)?;
+        let (inch, ppi) = self.css.factor(UnitId::Pixel).ok_or(CalcError::Overflow)?;
         let pixels = match value {
             Value::Quantity(quantity) if quantity.dim.is_none() => quantity.amount,
             Value::Quantity(quantity)
@@ -673,7 +677,8 @@ impl Walk {
             {
                 quantity
                     .amount
-                    .checked_div(pixel)
+                    .checked_mul(ppi)
+                    .and_then(|product| product.checked_div(inch))
                     .ok_or(CalcError::Overflow)?
             }
             other => {
@@ -702,7 +707,10 @@ impl Walk {
             _ => self.css.rem = pixels,
         }
         Ok(Value::Quantity(Quantity {
-            amount: pixels.checked_mul(pixel).ok_or(CalcError::Overflow)?,
+            amount: pixels
+                .checked_mul(inch)
+                .and_then(|product| product.checked_div(ppi))
+                .ok_or(CalcError::Overflow)?,
             dim: Dim::LENGTH,
             unit: Some(Shown::One(UnitId::Pixel)),
             spans: false,
@@ -1253,6 +1261,26 @@ mod tests {
                 "40 Pixel",
                 "18 Pixel",
                 "18 Pixel"
+            ]
+        );
+    }
+
+    #[test]
+    fn an_inch_is_exactly_its_pixels_both_ways() {
+        let sheet = "1 in en px\n96 px en in\n2,54 cm en px\n20 px en px\nppi = 326\n1 in en px\n326 px en in\nem = 20 px\n1 em en px";
+
+        assert_eq!(
+            lines(sheet),
+            [
+                "96 Pixel",
+                "1 Inch",
+                "96 Pixel",
+                "20 Pixel",
+                "326",
+                "326 Pixel",
+                "1 Inch",
+                "20 Pixel",
+                "20 Pixel"
             ]
         );
     }

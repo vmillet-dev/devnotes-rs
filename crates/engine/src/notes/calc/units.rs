@@ -580,15 +580,17 @@ impl Default for Css {
 }
 
 impl Css {
-    /// Metres in one pixel, `em` or `rem`; `None` for a unit the settings do not size.
-    pub fn factor(&self, unit: UnitId) -> Option<Decimal> {
-        let pixel = Decimal::new(254, 4).checked_div(self.ppi)?;
-        match unit {
-            UnitId::Pixel => Some(pixel),
-            UnitId::Em => self.em.checked_mul(pixel),
-            UnitId::Rem => self.rem.checked_mul(pixel),
-            _ => None,
-        }
+    /// Metres in one pixel, `em` or `rem`, as inches over the `ppi`: their quotient is not a
+    /// decimal, and an inch must read back as its 96 pixels. `None` for a unit the settings do
+    /// not size.
+    pub fn factor(&self, unit: UnitId) -> Option<(Decimal, Decimal)> {
+        let pixels = match unit {
+            UnitId::Pixel => Decimal::ONE,
+            UnitId::Em => self.em,
+            UnitId::Rem => self.rem,
+            _ => return None,
+        };
+        Some((Decimal::new(254, 4).checked_mul(pixels)?, self.ppi))
     }
 }
 
