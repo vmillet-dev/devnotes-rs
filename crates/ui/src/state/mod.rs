@@ -580,6 +580,7 @@ impl AppState {
                 self.settings.history_list_width = width;
                 self.save_settings(backend);
             }
+            Action::App(AppAction::Window(asked)) => ctx.send_viewport_cmd(asked.command()),
             Action::App(AppAction::SearchTools) => {
                 if self.gate.is_open() {
                     self.settings.area = Area::Tools;

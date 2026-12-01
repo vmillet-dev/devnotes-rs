@@ -328,10 +328,11 @@ jobs:
           shared-key: e2e-${{ matrix.os }}
           save-if: 'true'
 
-      # The capture needs a rendered window, which xvfb gives without a window manager.
+      # The capture needs a rendered window, which xvfb gives; maximising one is a window
+      # manager's answer (`44_window_controls`), which openbox gives.
       - name: X server
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y --no-install-recommends xvfb
+        run: sudo apt-get install -y --no-install-recommends xvfb openbox
 
       - name: A screen larger than the window
         if: runner.os == 'macOS'
@@ -348,7 +349,8 @@ jobs:
           output="$RUNNER_TEMP/scenarios.log"
           set +e
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" cargo test -p e2e --locked -- --nocapture 2>&1 | tee "$output"
+            xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" \
+              sh -c 'openbox & cargo test -p e2e --locked -- --nocapture' 2>&1 | tee "$output"
             status=${PIPESTATUS[0]}
           else
             cargo test -p e2e --locked -- --nocapture 2>&1 | tee "$output"

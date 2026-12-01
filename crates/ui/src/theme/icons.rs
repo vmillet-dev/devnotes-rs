@@ -109,6 +109,9 @@ pub enum Icon {
     Save,
     /// What is drawn rubbed out, apart from the note's own bin.
     Eraser,
+    /// The window's own controls: a window to fill the screen, and one back in front of another.
+    WindowMaximize,
+    WindowRestore,
 }
 
 impl Icon {
@@ -323,6 +326,13 @@ impl Icon {
             Self::MousePointer => &[
                 "M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z",
             ],
+            Self::WindowMaximize => &[
+                "M6.5 5h11a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 17.5v-11A1.5 1.5 0 0 1 6.5 5z",
+            ],
+            Self::WindowRestore => &[
+                "M5.5 8h9a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 18.5v-9A1.5 1.5 0 0 1 5.5 8z",
+                "M8 8V5.5A1.5 1.5 0 0 1 9.5 4h9A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H16",
+            ],
             Self::Square => {
                 &["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"]
             }
@@ -447,7 +457,7 @@ fn rasterise(icon: Icon, pixels: u32) -> Option<ColorImage> {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 80] = [
+    const ALL: [Icon; 82] = [
         Icon::ArrowLeftRight,
         Icon::MoveHorizontal,
         Icon::Sidebar,
@@ -528,6 +538,8 @@ mod tests {
         Icon::Brush,
         Icon::Save,
         Icon::Eraser,
+        Icon::WindowMaximize,
+        Icon::WindowRestore,
     ];
 
     fn coverage(image: &ColorImage) -> usize {

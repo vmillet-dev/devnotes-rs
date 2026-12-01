@@ -308,6 +308,11 @@ impl eframe::App for DevNotesApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if !self.shown {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            // ⚠️ Asked again once shown: an X11 window manager ignores what a window still
+            // hidden asks, and the window was created maximised that way.
+            if self.geometry.is_some_and(|geometry| geometry.maximized) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+            }
             self.shown = true;
         }
         theme::focus::track(ctx);
@@ -424,6 +429,7 @@ impl eframe::App for DevNotesApp {
         titlebar::dialogs(ui.ctx(), &self.state, &mut view, &mut actions);
         self.state.titlebar_view = view;
         banners::toasts::show(ui.ctx(), &self.state, &mut actions);
+        titlebar::window::show(ui.ctx(), language, &mut actions);
         if let Some(action) = keys::read(&self.state, ui.ctx()) {
             actions.push(action);
         }
@@ -488,6 +494,9 @@ mod prompt_tests;
 
 #[cfg(test)]
 mod window_tests;
+
+#[cfg(test)]
+mod titlebar_tests;
 
 #[cfg(test)]
 mod global_key_tests;

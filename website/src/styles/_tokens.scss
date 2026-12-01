@@ -25,6 +25,8 @@
   --amber-text: var(--amber-fill); // a label
   --amber-dim: #8a662a; // the softer hairline, for a hover
   --amber-ink: #1a1508; // text on solid amber (the "new note" button, say)
+  --red-fill: #c4413f; // the red as a surface: the window's close under the pointer
+  --red-ink: #ffffff; // text on solid red
   --green: #6fbf8b;
   --blue: #6f9bd1;
   --red: #dc8281;
@@ -106,6 +108,7 @@
   --amber-edge: #cf6a08; // 3.10:1 on white — a focus ring has to be findable
   --amber-text: #a8500f; // 4.65:1 on white, which is the ceiling for a warm hue
   --amber-dim: #dda882;
+  --red-fill: #b03a39;
   --green: #297044;
   --blue: #2a5d99;
   --red: #b03a39;

@@ -178,12 +178,13 @@ fn profiler() -> Option<puffin_http::Server> {
 /// Created hidden at the restored geometry, shown by the first frame. eframe's persistence is
 /// off: it would write egui's state, text fields included, in clear on disk.
 fn options(restored: Option<Geometry>) -> eframe::NativeOptions {
-    let mut viewport = egui::ViewportBuilder::default()
+    let viewport = egui::ViewportBuilder::default()
         .with_title(METADATA.name)
         .with_app_id("devnotes")
         .with_inner_size([1_100.0, 720.0])
         .with_min_inner_size([640.0, 480.0])
         .with_visible(false);
+    let mut viewport = own_title_bar(viewport);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../icons/128x128.png")) {
         viewport = viewport.with_icon(icon);
     }
@@ -204,6 +205,21 @@ fn options(restored: Option<Geometry>) -> eframe::NativeOptions {
         wgpu_options: renderer::options(),
         ..Default::default()
     }
+}
+
+/// The application's bar is the title bar (`ui::titlebar`): no system's above it. macOS keeps
+/// its three buttons, drawn over the bar's left end, the content under a transparent title bar.
+#[cfg(target_os = "macos")]
+fn own_title_bar(viewport: egui::ViewportBuilder) -> egui::ViewportBuilder {
+    viewport
+        .with_fullsize_content_view(true)
+        .with_titlebar_shown(false)
+        .with_title_shown(false)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn own_title_bar(viewport: egui::ViewportBuilder) -> egui::ViewportBuilder {
+    viewport.with_decorations(false)
 }
 
 /// D15: under native Wayland, winit 0.30 delivers no dropped file and cannot hide the window,
