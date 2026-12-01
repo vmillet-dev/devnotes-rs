@@ -227,14 +227,15 @@ fn read_text(app: &mut App) {
     );
 }
 
-/// The facets' rails over the samples, then the header at three widths.
+/// The filters' menus over the samples, then the header at three widths.
 fn rails_and_header(app: &mut App) {
     step(
-        "a kind from the rail narrows the cards, and « All » gives them back",
+        "a kind from its menu narrows the cards, and « All » gives them back",
         || {
             app.click("facets-toggle");
+            app.click("facet-menu-kind");
             app.click("kind-chip-note");
-            app.eventually("the Notes alone, and the toggle counts one chip", |tree| {
+            app.eventually("the Notes alone, and the toggle counts one value", |tree| {
                 let cards = tree.count("note-card");
                 cards > 0 && cards < CARDS && tree.text("facets-count").as_deref() == Some("1")
             });
@@ -242,24 +243,39 @@ fn rails_and_header(app: &mut App) {
                 app.tree()
                     .find("facets-toggle")
                     .is_some_and(egui::accesskit::Node::is_disabled),
-                "it refuses to fold while a chip is pressed"
+                "it refuses to fold while a value is ticked"
             );
+            assert!(app.tree().has("kind-chip-all"), "the menu stays open");
             app.capture("facets-kind");
             app.click("kind-chip-all");
             app.eventually("every card is back", |tree| {
                 tree.count("note-card") == CARDS
             });
+            app.press(Key::Escape, Modifiers::NONE);
+            app.eventually("the menu closed", |tree| !tree.has("kind-chip-all"));
         },
     );
 
     step(
         "a tag and a format narrow too, and one click clears them",
         || {
+            app.click("facet-menu-tag");
             app.click("tag-pill");
             app.eventually("fewer cards", |tree| tree.count("note-card") < CARDS);
+            app.click("facet-menu-language");
             app.click_nth("language-chip", 0);
-            app.eventually("two chips pressed", |tree| {
+            app.eventually("two values ticked", |tree| {
                 tree.text("facets-count").as_deref() == Some("2")
+            });
+            app.press(Key::Escape, Modifiers::NONE);
+            app.eventually("the band on one line", |tree| {
+                ["facet-menu-kind", "facet-menu-tag", "clear-filters"]
+                    .iter()
+                    .filter_map(|id| tree.find(id)?.bounds())
+                    .map(|b| f64::midpoint(b.y0, b.y1))
+                    .collect::<Vec<_>>()
+                    .windows(2)
+                    .all(|pair| (pair[0] - pair[1]).abs() < 2.0)
             });
             app.click("clear-filters");
             app.eventually("every card is back, and the way out goes", |tree| {
@@ -270,15 +286,20 @@ fn rails_and_header(app: &mut App) {
         },
     );
 
-    step("Escape lets a chip go", || {
+    step("Escape closes the menu, then lets the value go", || {
+        app.click("facet-menu-kind");
         app.click("kind-chip-note");
         app.eventually("fewer cards", |tree| tree.count("note-card") < CARDS);
+        app.press(Key::Escape, Modifiers::NONE);
+        app.eventually("the menu closed, the value still ticked", |tree| {
+            !tree.has("kind-chip-all") && tree.count("note-card") < CARDS
+        });
         app.press(Key::Escape, Modifiers::NONE);
         app.eventually("every card is back", |tree| {
             tree.count("note-card") == CARDS
         });
         app.click("facets-toggle");
-        app.eventually("the rails fold", |tree| !tree.has("kind-chip-all"));
+        app.eventually("the band folds", |tree| !tree.has("facet-menu-kind"));
     });
 
     step(

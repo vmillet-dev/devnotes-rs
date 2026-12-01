@@ -495,6 +495,7 @@ mod tests {
         .unwrap();
         let mut harness = area(backend, profile);
         click_id(&mut harness, "facets-toggle");
+        click_id(&mut harness, "facet-menu-tag");
         click_id(&mut harness, "tag-manage");
         harness
     }
@@ -568,6 +569,7 @@ mod tests {
         }
         let mut harness = area(backend, profile);
         click_id(&mut harness, "facets-toggle");
+        click_id(&mut harness, "facet-menu-tag");
         click_id(&mut harness, "tag-manage");
         harness
     }

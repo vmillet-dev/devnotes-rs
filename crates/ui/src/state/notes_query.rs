@@ -142,7 +142,7 @@ fn grouping_name(grouping: Grouping) -> &'static str {
     }
 }
 
-/// The rails' choices: a note passes one rail if it matches any of its chips, and every rail.
+/// The groups' choices: a note passes one group if it matches any of its values, and every group.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Facets {
     pub tags: BTreeSet<String>,
@@ -152,22 +152,24 @@ pub struct Facets {
 }
 
 impl Facets {
-    /// How many chips are pressed: the panel's toggle says it, and stays open while any is.
+    /// How many values are ticked: the band's toggle says it, and stays open while any is.
     pub fn count(&self) -> usize {
         self.tags.len() + self.languages.len() + self.kinds.len() + self.priorities.len()
     }
 }
 
-/// A chip pressed or the « All » of its rail.
+/// A value ticked, or the « All » of its group.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Facet {
     Tag(String),
+    AllTags,
     Language(Language),
+    AllLanguages,
     Kind(NoteKind),
     AllKinds,
     Priority(Priority),
     AllPriorities,
-    /// Every rail and the search at once: the way out of them.
+    /// Every group and the search at once: the way out of them.
     Clear,
 }
 
@@ -301,7 +303,9 @@ impl NotesQueryState {
         let facets = &mut self.facets;
         match facet {
             Facet::Tag(tag) => toggle(&mut facets.tags, tag),
+            Facet::AllTags => facets.tags.clear(),
             Facet::Language(language) => toggle(&mut facets.languages, language),
+            Facet::AllLanguages => facets.languages.clear(),
             Facet::Kind(kind) => toggle(&mut facets.kinds, kind),
             Facet::AllKinds => facets.kinds.clear(),
             Facet::Priority(priority) => toggle(&mut facets.priorities, priority),

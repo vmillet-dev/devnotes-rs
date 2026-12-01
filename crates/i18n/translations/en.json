@@ -42,6 +42,9 @@
     "priorities": "Priority",
     "prioritiesGroupLabel": "Filter by priority",
     "priorityAll": "All",
+    "tagAll": "All",
+    "languageAll": "All",
+    "facetTicked": "{{group}}, {{count}} ticked",
     "kindPlural": {
       "snippet": "Snippets",
       "note": "Notes",
