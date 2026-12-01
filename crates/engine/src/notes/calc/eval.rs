@@ -908,8 +908,14 @@ impl<'a> Parser<'a> {
             return Ok(base);
         }
         self.take(TokenKind::Operator);
-        let exponent = self.unary()?;
-        power(base, exponent).map_err(|error| self.blame(error))
+        // From the right, as mathematics reads `2 ^ 3 ^ 2`; a nesting like a bracket's, counted.
+        if self.depth == MAX_NESTING {
+            return Err(self.unreadable());
+        }
+        self.depth += 1;
+        let exponent = self.power();
+        self.depth -= 1;
+        power(base, exponent?).map_err(|error| self.blame(error))
     }
 
     /// Every nesting goes through here: a bracket reads its inside down to a sign or a value.
