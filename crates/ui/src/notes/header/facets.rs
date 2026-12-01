@@ -15,6 +15,7 @@ use engine::notes::view::{FacetCount, NotesView};
 use i18n::{Key as Words, Language, keys};
 
 use crate::action::{Action, Actions};
+use crate::notes::ui::BARS_WIDTH;
 use crate::state::AppState;
 use crate::state::notes_query::{Facet, Facets};
 use crate::theme::icons::{self, Icon};
@@ -267,12 +268,18 @@ fn trigger(
     response
 }
 
-/// What a value carries before its words: a priority's dot, a format's badge.
+/// What a value carries before its words: the marks the cards carry, a kind's tile, a priority's
+/// bars, a format's badge. `Room` keeps their place empty: « All » lines up with its values.
 enum Lead {
     None,
-    Dot(Color32),
+    Room(f32),
+    Kind(NoteKind),
+    Priority(Priority),
     Badge(String, Color32),
 }
+
+/// A kind's tile in a line of the menu.
+const TILE: f32 = 16.0;
 
 /// A line of a group's menu: its box, then its words, its count at the right. Empty and not
 /// ticked, it stays in its place but cannot be ticked.
@@ -440,7 +447,9 @@ fn paint_count(ui: &Ui, figure: &str, (left, middle): (f32, f32), (on, enabled):
 fn lead_width(ui: &Ui, lead: &Lead) -> f32 {
     match lead {
         Lead::None => 0.0,
-        Lead::Dot(_) => 8.0 + gap::SNUG,
+        Lead::Room(width) => width + gap::SNUG,
+        Lead::Kind(_) => TILE + gap::SNUG,
+        Lead::Priority(_) => BARS_WIDTH + gap::SNUG,
         Lead::Badge(words, _) => badge_size(ui, words).x + gap::SNUG,
     }
 }
@@ -460,10 +469,13 @@ fn badge_size(ui: &Ui, words: &str) -> Vec2 {
 fn paint_lead(ui: &Ui, lead: &Lead, left: f32, middle: f32) {
     let p = palette(ui.ctx());
     match lead {
-        Lead::None => {}
-        Lead::Dot(colour) => {
-            ui.painter()
-                .circle_filled(pos2(left + 4.0, middle), 4.0, *colour);
+        Lead::None | Lead::Room(_) => {}
+        Lead::Kind(kind) => {
+            let rect = Rect::from_min_size(pos2(left, middle - TILE / 2.0), Vec2::splat(TILE));
+            crate::notes::ui::kind_tile(ui, rect, *kind);
+        }
+        Lead::Priority(priority) => {
+            crate::notes::ui::paint_bars(ui, (left, middle + 5.0), *priority);
         }
         Lead::Badge(words, hue) => {
             let size = badge_size(ui, words);
@@ -495,7 +507,7 @@ type Counted<'a> = (&'a NotesView, &'a Facets, u32);
 /// « All » at the head of a menu, the line under it: ticked while the group filters nothing.
 fn all(
     ui: &mut Ui,
-    (words, author_id): (&str, &str),
+    (words, author_id, lead): (&str, &str, Lead),
     (count, on): (u32, bool),
     entries: &mut Vec<Id>,
 ) -> bool {
@@ -503,7 +515,7 @@ fn all(
         words,
         author_id,
         count,
-        lead: Lead::None,
+        lead,
         on,
         every: true,
     }
@@ -533,7 +545,12 @@ fn kinds(
         language,
         |ui, entries| {
             let every = tr(keys::notes::KIND_ALL);
-            if all(ui, (&every, "kind-chip-all"), (everything, none), entries) {
+            if all(
+                ui,
+                (&every, "kind-chip-all", Lead::Room(TILE)),
+                (everything, none),
+                entries,
+            ) {
                 press(actions, Facet::AllKinds);
             }
             for counted in &view.kind_counts {
@@ -543,7 +560,7 @@ fn kinds(
                     words: &words,
                     author_id: &author_id,
                     count: counted.count,
-                    lead: Lead::None,
+                    lead: Lead::Kind(counted.value),
                     on: facets.kinds.contains(&counted.value),
                     every: false,
                 };
@@ -583,7 +600,6 @@ fn priorities(
     if none && levels.iter().all(|counted| counted.count == 0) {
         return;
     }
-    let p = palette(ui.ctx());
     let tr = |key| i18n::translate(language, key, &[]);
     let name = tr(keys::notes::PRIORITIES);
     let ticked = facets.priorities.len();
@@ -596,18 +612,18 @@ fn priorities(
             let every = tr(keys::notes::PRIORITY_ALL);
             if all(
                 ui,
-                (&every, "priority-chip-all"),
+                (&every, "priority-chip-all", Lead::Room(BARS_WIDTH)),
                 (everything, none),
                 entries,
             ) {
                 press(actions, Facet::AllPriorities);
             }
             for counted in levels {
-                let (key, dot) = match counted.value {
-                    Priority::Urgent => (keys::notes::priority::URGENT, p.red),
-                    Priority::High => (keys::notes::priority::HIGH, p.amber_text),
-                    Priority::Medium => (keys::notes::priority::MEDIUM, p.blue),
-                    Priority::Low | Priority::None => (keys::notes::priority::LOW, p.text_2),
+                let key = match counted.value {
+                    Priority::Urgent => keys::notes::priority::URGENT,
+                    Priority::High => keys::notes::priority::HIGH,
+                    Priority::Medium => keys::notes::priority::MEDIUM,
+                    Priority::Low | Priority::None => keys::notes::priority::LOW,
                 };
                 let words = tr(key);
                 let author_id = format!("priority-chip-{}", counted.value.as_str());
@@ -615,7 +631,7 @@ fn priorities(
                     words: &words,
                     author_id: &author_id,
                     count: counted.count,
-                    lead: Lead::Dot(dot),
+                    lead: Lead::Priority(counted.value),
                     on: facets.priorities.contains(&counted.value),
                     every: false,
                 };
@@ -648,7 +664,12 @@ fn tags(
         language,
         |ui, entries| {
             let every = tr(keys::notes::TAG_ALL);
-            if all(ui, (&every, "tag-all"), (everything, none), entries) {
+            if all(
+                ui,
+                (&every, "tag-all", Lead::None),
+                (everything, none),
+                entries,
+            ) {
                 press(actions, Facet::AllTags);
             }
             egui::ScrollArea::vertical()
@@ -719,7 +740,12 @@ fn formats(
         language,
         |ui, entries| {
             let every = tr(keys::notes::LANGUAGE_ALL);
-            if all(ui, (&every, "language-all"), (everything, none), entries) {
+            if all(
+                ui,
+                (&every, "language-all", Lead::None),
+                (everything, none),
+                entries,
+            ) {
                 press(actions, Facet::AllLanguages);
             }
             for format in &view.available_languages {
