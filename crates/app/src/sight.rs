@@ -1,7 +1,7 @@
 //! Whether the window is in sight, as the application last asked of the system: `window-shown` or
 //! `window-hidden` in the AccessKit tree of the `e2e` flavour, and `window-put-away`, how many times
 //! it went out of sight. Read from the commands, not from the system: a hidden or minimised window
-//! is the same answer on every one, and Xvfb has no window manager to ask. ⚠️ A minimised window
+//! is the same answer on every one, whatever its window manager does. ⚠️ A minimised window
 //! paints nothing on macOS, where closing minimises: a scenario reads the count once it is back.
 
 use egui::{Context, Sense, Ui, Vec2, ViewportCommand, ViewportId, WidgetInfo};

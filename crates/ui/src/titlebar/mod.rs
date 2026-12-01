@@ -1,13 +1,15 @@
-//! The application's bar: the window keeps the system's decorations, so this is a menu bar
-//! inside it — the menus on the left, the areas beside them while the rail is put away, the name
-//! in the middle, the theme on the right. 38 px on `bg-0`, a `line-soft` underline. What was
-//! just done takes the name's place a while: there it moves nothing and covers nothing.
+//! The window's title bar, the same on every system: the menus on the left, the areas beside
+//! them while the rail is put away, the name in the middle, the theme on the right, then the
+//! window's own controls (`window`; macOS keeps its three buttons, at the left end). Its empty
+//! space moves the window. 38 px on `bg-0`, a `line-soft` underline. What was just done takes
+//! the name's place a while: there it moves nothing and covers nothing.
 
 pub(crate) mod about_menu;
 pub(crate) mod area_switch;
 mod file_menu;
 pub(crate) mod libraries;
 pub(crate) mod preferences;
+pub(crate) mod window;
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::{CornerRadius, FontFamily, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo};
@@ -126,8 +128,17 @@ pub(crate) fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut
         bar.bottom() - 0.5,
         Stroke::new(1.0, p.line_soft),
     );
+    let empty = window::empty_space(ui, bar);
+    if window::dimmed(ui.ctx()) {
+        ui.multiply_opacity(0.5);
+    }
 
-    let inner = bar - gap::margin(gap::GROUPS, 0.0);
+    let mut inner = bar - gap::margin(gap::GROUPS, 0.0);
+    if window::SYSTEM_FRAME {
+        inner.min.x = bar.left() + window::SYSTEM_BUTTONS;
+    } else {
+        inner.max.x = bar.right() - window::controls_width();
+    }
     ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
         ui.horizontal_centered(|ui| {
             // Every entry of the menus acts on the library: none while it is locked.
@@ -140,10 +151,14 @@ pub(crate) fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut
                 area_switch::bar(ui, state.settings.area, language, actions);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !window::SYSTEM_FRAME {
+                    rule(ui);
+                }
                 theme_toggle(ui, language, actions);
             });
         });
     });
+    window::follow_the_empty_space(ui.ctx(), &empty, actions);
 
     // Centred on the window, not on what the two groups leave between them.
     let title = widgets::text(
@@ -277,6 +292,14 @@ fn menu_option(ui: &mut Ui, label: &str, author_id: &str, tone: Tone) -> egui::R
     );
     ui.painter().galley(at, words, ink);
     response
+}
+
+/// Between the theme and the window's controls.
+fn rule(ui: &mut Ui) {
+    let line = palette(ui.ctx()).line_soft;
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(gap::TIGHT, 18.0), Sense::hover());
+    ui.painter()
+        .vline(rect.center().x, rect.y_range(), Stroke::new(1.0, line));
 }
 
 fn separator(ui: &mut Ui) {

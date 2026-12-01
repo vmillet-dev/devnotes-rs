@@ -185,6 +185,33 @@ fn a_full_screen_is_not_the_size_to_reopen_at() {
     assert!((app.geometry.unwrap().width - 800.0).abs() < f32::EPSILON);
 }
 
+/// The window opens hidden, and an X11 window manager ignores what a hidden window asks.
+#[test]
+fn closed_maximised_it_asks_to_be_maximised_once_shown() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut startup = startup(directory.path());
+    startup.geometry = Some(platform::window::Geometry {
+        x: 0.0,
+        y: 0.0,
+        width: 800.0,
+        height: 600.0,
+        maximized: true,
+    });
+    let mut harness = Harness::new_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+    // The first frame again: the harness draws it while it is built, its commands behind us.
+    harness.state_mut().shown = false;
+    harness.step();
+
+    let commands = commands(&harness);
+    let shown = commands
+        .iter()
+        .position(|asked| *asked == Command::Visible(true));
+    let maximized = commands
+        .iter()
+        .position(|asked| *asked == Command::Maximized(true));
+    assert!(shown.is_some() && maximized > shown, "{commands:?}");
+}
+
 #[test]
 fn a_window_that_names_no_place_keeps_its_size() {
     let directory = tempfile::tempdir().unwrap();

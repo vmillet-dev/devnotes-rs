@@ -32,6 +32,9 @@ pub struct Palette {
     pub amber_dim: Color32,
     /// Text drawn on solid amber.
     pub amber_ink: Color32,
+    /// The red as a surface, under `red_ink`: the window's close under the pointer.
+    pub red_fill: Color32,
+    pub red_ink: Color32,
     pub green: Color32,
     pub blue: Color32,
     pub red: Color32,
@@ -66,6 +69,8 @@ pub const DARK: Palette = Palette {
     amber_text: AMBER,
     amber_dim: hex(0x8a662a),
     amber_ink: hex(0x1a1508),
+    red_fill: hex(0xc4413f),
+    red_ink: hex(0xffffff),
     green: hex(0x6fbf8b),
     blue: hex(0x6f9bd1),
     red: hex(0xdc8281),
@@ -90,6 +95,8 @@ pub const LIGHT: Palette = Palette {
     amber_dim: hex(0xdda882),
     amber_fill: AMBER,
     amber_ink: hex(0x1a1508),
+    red_fill: hex(0xb03a39),
+    red_ink: hex(0xffffff),
     green: hex(0x297044),
     blue: hex(0x2a5d99),
     red: hex(0xb03a39),
@@ -324,6 +331,9 @@ mod tests {
             line_no: _,
             amber_dim: _,
             amber_ink: _,
+            // A pair of their own, held below.
+            red_fill: _,
+            red_ink: _,
             backdrop: _,
             shadow_dropdown: _,
             shadow_overlay: _,
@@ -414,6 +424,14 @@ mod tests {
         each_theme(|theme, palette| {
             let ratio = contrast(palette.amber_ink, palette.amber_fill);
             assert!(ratio >= AA, "{theme}: the ink on amber is {ratio:.2}:1");
+        });
+    }
+
+    #[test]
+    fn the_ink_is_legible_on_solid_red() {
+        each_theme(|theme, palette| {
+            let ratio = contrast(palette.red_ink, palette.red_fill);
+            assert!(ratio >= AA, "{theme}: the ink on red is {ratio:.2}:1");
         });
     }
 

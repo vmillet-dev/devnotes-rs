@@ -674,6 +674,12 @@
     "quit": "Quitter {{app}}",
     "palette": "Palette"
   },
+  "window": {
+    "minimize": "Réduire",
+    "maximize": "Agrandir",
+    "restore": "Restaurer",
+    "close": "Fermer"
+  },
   "locale": {
     "system": "Système",
     "fr": "Français",

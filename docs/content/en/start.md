@@ -67,6 +67,8 @@ The title bar switches from one area to another:
 - **Tools** (<kbd>Ctrl 2</kbd>): some thirty offline utilities.
 - **HTTP** (<kbd>Ctrl 3</kbd>): the API client, its collections and environments.
 
+The title bar is DevNotes’ own, the same on every system: its right end minimises, maximises and closes the window (on macOS, the system’s three buttons stay on the left). Drag its empty space to move the window, double-click it to maximise or restore it, and drag the window’s edges to resize it.
+
 ## Updates
 
 DevNotes checks by itself whether a newer version exists and offers it, with its release notes: *Install now*, *Later* or *Do not offer version … again*. The *About* menu also offers to *Check for updates*. Nothing else leaves your machine: the check only asks GitHub whether a new version exists. The Windows installer, the macOS application and the AppImage install the update themselves, signed and verified first; a .deb or .rpm is updated by your package manager.

@@ -67,6 +67,8 @@ La barre de titre passe d’une zone à l’autre :
 - **Outils** (<kbd>Ctrl 2</kbd>) : une trentaine d’utilitaires hors ligne.
 - **HTTP** (<kbd>Ctrl 3</kbd>) : le client API, ses collections et ses environnements.
 
+La barre de titre est celle de DevNotes, la même sur chaque système : son extrémité droite réduit, agrandit et ferme la fenêtre (sous macOS, les trois boutons du système restent à gauche). Glissez son espace vide pour déplacer la fenêtre, double-cliquez-le pour l’agrandir ou la restaurer, et glissez les bords de la fenêtre pour la redimensionner.
+
 ## Les mises à jour
 
 DevNotes vérifie lui-même s’il existe une version plus récente et vous la propose, avec ses notes de version : *Installer maintenant*, *Plus tard* ou *Ne plus me proposer la version …*. Le menu *À propos* propose aussi de *Rechercher les mises à jour*. Rien d’autre ne quitte votre machine : la vérification demande seulement à GitHub si une nouvelle version existe. L’installateur Windows, l’application macOS et l’AppImage installent la mise à jour eux-mêmes, signée et vérifiée d’abord ; un .deb ou un .rpm est mis à jour par votre gestionnaire de paquets.

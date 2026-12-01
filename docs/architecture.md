@@ -175,6 +175,7 @@ in the code.
 | D31 | E2E in CI                    | One job per system, `cargo test -p e2e` running the files one after the other, beside the Rust tests. Split one day by file names and measured times, never by a list kept by hand.                                                                                                                                                       |
 | D32 | The Angular application      | Out of the tree since 1.0.0; the `angular-reference` tag and its pre-release keep all of it. Where egui differs from it by decision rather than by limit, egui is right.                                                                                                                                                                  |
 | D33 | Workspace manifest           | Each dependency declared once, version and common features, in the root `[workspace.dependencies]`; a crate takes `workspace = true` and adds only its own features.                                                                                                                                                                      |
+| D34 | Title bar                    | The application's own on every system: no decorations from the system, minimise, maximise and close at the bar's right end; macOS keeps its three buttons, at the left end. Moving and resizing are the system's (`StartDrag`, `BeginResize`). No way back to the system's bar.                                                           |
 
 ## Interface (egui)
 
@@ -4370,9 +4371,25 @@ how far it got: the views say they are partial until it is whole.
 
 ### The title bar, and the two bands under it
 
-The window keeps the system's decorations, so `ui::titlebar` is a bar inside it, 38 px on
-`bg-0`: the menus on the left, the application's name centred on the window, the theme toggle on
-the right. The area switch (`titlebar::area_switch`) heads each area's rail, three columns of an
+The window has no decorations from the system (D34): `ui::titlebar` is its title bar, the same
+on every system, 38 px on `bg-0`: the menus on the left, the application's name centred on the
+window, the theme toggle on the right, then the window's controls (`titlebar::window`) —
+minimise, maximise or restore (named for what it does), close — flat cells the bar's height,
+46 px wide, `bg-2` under the pointer and the close `red-fill`. They ask what the system's buttons
+did: the close sends `ViewportCommand::Close`, which comes back as the close button's event, so
+`close_asked` decides as before (the tray, the requests left unsaved), and the minimise goes
+through `follow_the_minimize`. The bar's empty space, allocated before what is drawn on it, moves
+the window on a press that moves (`StartDrag`) and maximises or restores it on a double click; a
+band of 4 px along the edges, 8 px squares at the corners, resizes it from the press on
+(`BeginResize`, the cursor saying which way) unless it fills the screen. Moving and resizing are
+handed to the system, which snaps and tiles the window as any other. ⚠️ The controls and the
+edges are drawn in areas of their own above every modal (`Order::Tooltip`), as the system's frame
+was: a dialog open does not hold the window. Each edge is an area: one covering the window would
+take the pointer from everything under it. While another window has the focus, the bar is drawn
+at half its opacity. **macOS** keeps its three buttons: the content runs under a transparent
+title bar (`with_fullsize_content_view`), the system draws them over the bar's left end, which
+keeps 78 px for them, and its frame resizes; the bar's empty space still moves the window there.
+`crates/app`'s `own_title_bar` sets the window up for either. The area switch (`titlebar::area_switch`) heads each area's rail, three columns of an
 icon over its name, and comes to the bar, icons alone, only while the rail is put away: nothing
 else then leads to the other areas. It is drawn only once the library is open — every area acts
 on it. Its options are named for the screen reader and the tooltip (`area-option-notes`, `-tools`,
@@ -6172,8 +6189,9 @@ test does the same for durations, named ones included.
 
 `theme::apply(ctx, appearance, density)` sets egui's style for **both** themes at once
 (`set_style_of`), then the preference (`System`, `Dark`, `Light`): egui switches by itself when
-the system does, so a « system » theme follows live. The window's own title bar is told the
-same (`ViewportCommand::SetTheme`). Dark stays the base: `Appearance::default()` is `System`,
+the system does, so a « system » theme follows live. The system is told the same
+(`ViewportCommand::SetTheme`), for what it still draws: macOS's three buttons, the window's
+shadow. Dark stays the base: `Appearance::default()` is `System`,
 and the window is created hidden, so nothing flashes before the first frame. egui's own
 widgets are restyled from the palette (`Visuals`); the visible components are painted by hand
 from it.
@@ -6760,12 +6778,13 @@ pushed as the same `ViewportEvent::Close`), and `--action tray:<entry>`, what th
 hands over; `platform::dialog::from_scenario`, a file dialog answering the path in
 `DEVNOTES_E2E_DIALOG`. Whether the window is out of sight is `window-shown` or `window-hidden` in
 the tree (`app::sight`), and `window-put-away` how many times it went, read from the commands the
-application sent: the same answer on every system, and Xvfb has no window manager to ask. ⚠️
+application sent: the same answer on every system, whatever its window manager does. ⚠️
 macOS minimises a closed window, and a minimised window paints nothing: eframe runs `logic` alone
 then, outside any pass, so a wrapper of the application reads the commands after `logic` and
 after `ui`, where a plugin would miss the window brought back; a scenario reads nothing while it
 is away, `App::act_hiding` takes the « not painting » answer there as the window gone, and the
-count is read once it is back. `43_close_to_tray` closes, hides and brings the
+count is read once it is back. `44_window_controls` clicks the title bar's own controls:
+maximised then restored, as the next launch remembers, minimised, closed. `43_close_to_tray` closes, hides and brings the
 window back by each way on every system; under Linux it also serves a session bus and a
 StatusNotifierWatcher of its own, started after the application, and clicks the item's menu. ⚠️ **Its inspection port has no authentication**: a release
 build of the flavour does not compile (`compile_error!`), and `lint-rust` checks that the
@@ -6792,7 +6811,8 @@ durations.
 
 In CI, the `e2e` job of `ci.yml` runs once per platform from `changes` on, beside the Rust
 tests: it builds the flavour into its cached `target/`, runs `cargo test -p e2e` — under
-`xvfb-run` with lavapipe on Linux, on WARP on Windows — and uploads `scenarios/`. The scenarios are not split into groups
+`xvfb-run` with lavapipe and openbox on Linux (maximising a window is a window manager's answer,
+which `44_window_controls` reads), on WARP on Windows — and uploads `scenarios/`. The scenarios are not split into groups
 (plan, D31): when the suite grows long, it is split by file name, never by a list kept by hand.
 
 **The first job that fails stops everything**, whichever it is: lint, a Rust leg, Sonar, an e2e
