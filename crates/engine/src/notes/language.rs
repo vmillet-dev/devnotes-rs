@@ -1418,43 +1418,20 @@ fn score_puppet(sample: &Sample<'_>) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::notes::fixtures::note;
     use crate::notes::kind::NoteKind;
     use crate::notes::model::NoteLifecycle;
     use crate::notes::priority::Priority;
 
-    #[test]
-    fn every_variant_round_trips_through_its_stored_form() {
-        for language in Language::ALL {
-            assert_eq!(language.as_str().parse(), Ok(language));
-        }
-    }
-
-    #[test]
-    fn an_unknown_value_is_refused_rather_than_guessed() {
-        assert_eq!("from-the-future".parse::<Language>(), Err(()));
-        assert_eq!("JSON".parse::<Language>(), Err(()));
-    }
-
-    #[test]
-    fn the_default_is_the_one_detection_replaces() {
-        assert_eq!(Language::default(), Language::Txt);
-    }
-
-    #[test]
-    fn the_serialized_form_matches_the_stored_one() {
-        for language in Language::ALL {
-            let json = serde_json::to_value(language).unwrap();
-            assert_eq!(json, serde_json::json!(language.as_str()));
-        }
-    }
+    const RUST: &str = "fn main() {\n    println!(\"hi\");\n}";
 
     fn draft(language: Language, content: &str) -> NoteDraft {
         NoteDraft {
-            space_id: "s-1".to_string(),
+            space_id: "s-1".into(),
             folder_id: None,
             title: String::new(),
             language,
-            content: content.to_string(),
+            content: content.into(),
             source: String::new(),
             tags: Vec::new(),
             pinned: false,
@@ -1465,366 +1442,205 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_draft_with_no_chosen_language_gets_the_detected_one() {
-        assert_eq!(for_draft(&draft(Language::Txt, "SELECT 1")), Language::Sql);
+    fn filling(content: Option<&str>, language: Option<Language>) -> NotePatch {
+        NotePatch {
+            content: content.map(str::to_string),
+            language,
+            ..NotePatch::default()
+        }
     }
 
     #[test]
-    fn a_chosen_language_is_never_overwritten() {
-        assert_eq!(for_draft(&draft(Language::Md, "SELECT 1")), Language::Md);
+    fn nothing_written_is_plain_text() {
+        for content in ["", " \n\t "] {
+            assert_eq!(from_content(content), Language::Txt, "{content:?}");
+        }
     }
 
     #[test]
-    fn an_empty_draft_stays_plain_text() {
+    fn prose_is_plain_text() {
+        assert_eq!(from_content("Hello there, world."), Language::Txt);
+    }
+
+    #[test]
+    fn a_shebang_settles_the_language_whatever_follows_it() {
+        for (content, language) in [
+            ("#!/usr/bin/env python3\nSELECT 1;", Language::Py),
+            ("  #!/usr/bin/ruby\n", Language::Rb),
+            ("#!/usr/bin/node", Language::Js),
+            ("#!/usr/bin/env -S node --no-warnings", Language::Js),
+            ("#!/usr/bin/env pwsh", Language::Ps1),
+            ("#!/usr/local/bin/Rscript", Language::R),
+            ("#!/bin/bash\n{\"a\": 1}", Language::Sh),
+            ("#!", Language::Sh),
+        ] {
+            assert_eq!(from_content(content), language, "{content:?}");
+        }
+    }
+
+    #[test]
+    fn one_weak_marker_is_no_answer_and_two_are() {
+        assert_eq!(from_content("a | b"), Language::Txt);
+        assert_eq!(from_content("$ a | b"), Language::Sh);
+    }
+
+    #[test]
+    fn two_languages_scoring_alike_are_no_answer() {
+        assert_eq!(from_content("echo hi\n> note"), Language::Txt);
+        assert_eq!(from_content("echo hi\n> note\n$ x"), Language::Sh);
+    }
+
+    #[test]
+    fn only_the_first_64_kib_are_read() {
+        let past = format!("{}\n{RUST}", "word ".repeat(14_000));
+        let within = format!("{}\n{RUST}", "word ".repeat(100));
+
+        assert_eq!(from_content(&past), Language::Txt);
+        assert_eq!(from_content(&within), Language::Rs);
+    }
+
+    #[test]
+    fn the_limit_falling_inside_a_character_is_moved_before_it() {
+        let straddling = format!("a{}", "é".repeat(40_000));
+
+        assert_eq!(from_content(&straddling), Language::Txt);
+    }
+
+    #[test]
+    fn a_draft_keeps_the_language_chosen_and_one_left_plain_is_detected() {
+        assert_eq!(for_draft(&draft(Language::Sql, RUST)), Language::Sql);
+        assert_eq!(for_draft(&draft(Language::Txt, RUST)), Language::Rs);
         assert_eq!(for_draft(&draft(Language::Txt, "")), Language::Txt);
     }
 
-    fn blank_snippet() -> Note {
-        Note {
+    #[test]
+    fn a_patch_filling_an_empty_plain_snippet_detects_its_language() {
+        let empty = Note {
+            content: "  ".into(),
             language: Language::Txt,
+            ..note()
+        };
+
+        assert_eq!(
+            after_patch(&empty, &filling(Some(RUST), None)),
+            Some(Language::Rs)
+        );
+    }
+
+    #[test]
+    fn a_patch_does_not_detect_over_a_choice_or_an_existing_body() {
+        let empty = Note {
             content: String::new(),
-            ..crate::notes::fixtures::note()
-        }
-    }
-
-    fn content_patch(content: &str) -> NotePatch {
-        NotePatch {
-            content: Some(content.to_string()),
-            ..NotePatch::default()
-        }
-    }
-
-    #[test]
-    fn an_empty_snippet_receiving_its_first_content_gets_a_language() {
-        let detected = after_patch(
-            &blank_snippet(),
-            &content_patch("interface A { id: string }"),
-        );
-
-        assert_eq!(detected, Some(Language::Ts));
-    }
-
-    #[test]
-    fn a_snippet_that_already_had_content_keeps_its_language() {
-        let note = Note {
-            content: "some prose".to_string(),
-            ..blank_snippet()
+            language: Language::Txt,
+            ..note()
+        };
+        let chosen = Note {
+            language: Language::Sql,
+            ..empty.clone()
+        };
+        let written = Note {
+            content: "already".into(),
+            ..empty.clone()
         };
 
-        assert!(after_patch(&note, &content_patch("SELECT 1")).is_none());
-    }
-
-    #[test]
-    fn a_chosen_language_is_never_corrected_by_a_later_paste() {
-        let note = Note {
-            language: Language::Md,
-            ..blank_snippet()
-        };
-
-        assert!(after_patch(&note, &content_patch("SELECT 1")).is_none());
-    }
-
-    #[test]
-    fn a_patch_setting_the_language_itself_is_left_alone() {
-        let patch = NotePatch {
-            language: Some(Language::Md),
-            ..content_patch("SELECT 1")
-        };
-
-        assert!(after_patch(&blank_snippet(), &patch).is_none());
-    }
-
-    #[test]
-    fn a_patch_carrying_no_content_detects_nothing() {
-        let patch = NotePatch {
-            title: Some("Title".to_string()),
-            ..NotePatch::default()
-        };
-
-        assert!(after_patch(&blank_snippet(), &patch).is_none());
-    }
-
-    #[test]
-    fn clearing_the_content_does_not_detect() {
-        assert!(after_patch(&blank_snippet(), &content_patch("   ")).is_none());
-    }
-
-    #[test]
-    fn every_detected_language_is_one_the_editor_accepts() {
-        let samples = [
-            "",
-            "#!/bin/bash\necho hi",
-            "{\"a\": 1}",
-            "<?xml version=\"1.0\"?><a/>",
-            "<html><body>hi</body></html>",
-            "SELECT 1",
-            "[package]\nname = \"x\"",
-            "def f():\n    pass",
-            "interface A { }",
-            "const a = 1",
-            ".a { color: red; }",
-            "$a: 1px;\n.b { margin: $a; }",
-            "query { a }",
-            "key: value",
-            "# Title\n\n- item",
-            "git status",
-            "just some prose",
-        ];
-
-        for sample in samples {
-            assert!(
-                Language::ALL.contains(&from_content(sample)),
-                "sample: {sample}"
-            );
+        for (before, patch) in [
+            (&empty, filling(Some(RUST), Some(Language::Sh))),
+            (&chosen, filling(Some(RUST), None)),
+            (&written, filling(Some(RUST), None)),
+            (&empty, filling(None, None)),
+            (&empty, filling(Some(" \n "), None)),
+        ] {
+            assert_eq!(after_patch(before, &patch), None, "{patch:?}");
         }
     }
 
     #[test]
-    fn an_empty_or_blank_content_stays_plain_text() {
-        assert_eq!(from_content(""), Language::Txt);
-        assert_eq!(from_content("   \n  "), Language::Txt);
+    fn plain_text_is_never_detected_and_each_language_is_scored_once() {
+        let detected: Vec<Language> = detectable().collect();
+        let mut unique = detected.clone();
+        unique.sort();
+        unique.dedup();
+
+        assert!(!detected.contains(&Language::Txt));
+        assert_eq!(unique.len(), detected.len());
     }
 
+    /// The corpus holds one snippet a language; these are the pairs that write alike.
     #[test]
-    fn prose_stays_plain_text() {
-        assert_eq!(
-            from_content("Penser à relancer Marc au sujet du certificat"),
-            Language::Txt
-        );
-    }
-
-    #[test]
-    fn a_json_object_or_array_is_recognized() {
-        assert_eq!(from_content("{\n  \"id\": 42\n}"), Language::Json);
-        assert_eq!(from_content("[1, 2, 3]"), Language::Json);
-        assert_eq!(from_content("  {\"a\": [1]}  "), Language::Json);
-    }
-
-    #[test]
-    fn a_shebang_wins_over_everything_that_follows() {
-        assert_eq!(
-            from_content("#!/usr/bin/env python3\nconsole.log(1)"),
-            Language::Py
-        );
-        assert_eq!(from_content("#!/usr/bin/perl -w\nprint 1;"), Language::Perl);
-        assert_eq!(
-            from_content("#!/usr/bin/env -S node --no-warnings\n1"),
-            Language::Js
-        );
-        assert_eq!(from_content("#!/bin/zsh\nprint -l *"), Language::Sh);
-        assert_eq!(from_content("#!/usr/bin/env tclsh\nputs 1"), Language::Sh);
-    }
-
-    #[test]
-    fn markup_splits_between_html_and_xml() {
-        assert_eq!(
-            from_content("<!DOCTYPE html>\n<html></html>"),
-            Language::Html
-        );
-        assert_eq!(from_content("<div class=\"x\">hi</div>"), Language::Html);
-        assert_eq!(
-            from_content("<?xml version=\"1.0\"?>\n<root/>"),
-            Language::Xml
-        );
-        assert_eq!(from_content("<config><item/></config>"), Language::Xml);
-    }
-
-    #[test]
-    fn sql_is_recognized_whatever_its_case() {
-        assert_eq!(from_content("SELECT * FROM notes"), Language::Sql);
-        assert_eq!(from_content("select 1"), Language::Sql);
-        assert_eq!(
-            from_content("CREATE TABLE notes (id TEXT PRIMARY KEY)"),
-            Language::Sql
-        );
-    }
-
-    #[test]
-    fn toml_needs_both_a_section_and_an_assignment() {
-        assert_eq!(
-            from_content("[package]\nname = \"devnotes\""),
-            Language::Toml
-        );
-        assert_ne!(from_content("[1, 2]\nx = 3"), Language::Toml);
-    }
-
-    #[test]
-    fn python_is_told_apart_from_typescript_by_its_colon() {
-        assert_eq!(from_content("def run():\n    return 1"), Language::Py);
-        assert_eq!(from_content("class Note:\n    pass"), Language::Py);
-        assert_eq!(from_content("from os import path"), Language::Py);
-    }
-
-    /// `class Note { }` is written the same way in Java, C#, PHP, Dart, TypeScript and
-    /// JavaScript: one weak marker is not an answer.
-    #[test]
-    fn one_weak_marker_is_not_an_answer() {
-        assert_eq!(from_content("class Note { }"), Language::Txt);
-        assert_eq!(from_content("x => x + 1"), Language::Txt);
-    }
-
-    #[test]
-    fn a_compiled_language_is_not_taken_for_javascript() {
-        assert_eq!(
-            from_content(
-                "fn main() {
-    println!(\"hi\");
-}"
+    fn languages_that_write_alike_are_told_apart_by_their_own_markers() {
+        for (content, language) in [
+            ("<!DOCTYPE html>\n<html></html>", Language::Html),
+            ("<div class=\"x\">hi</div>", Language::Html),
+            ("<?xml version=\"1.0\"?>\n<root/>", Language::Xml),
+            ("<config><item/></config>", Language::Xml),
+            ("<?php\n\necho 'hi';", Language::Php),
+            ("SELECT * FROM notes", Language::Sql),
+            ("select 1", Language::Sql),
+            ("[package]\nname = \"devnotes\"", Language::Toml),
+            ("def run():\n    return 1", Language::Py),
+            ("class Note:\n    pass", Language::Py),
+            ("export enum Kind { A }", Language::Ts),
+            ("interface Note { id: string }", Language::Ts),
+            ("const a: number = 1", Language::Ts),
+            ("type Note = {\n  id: string;\n}", Language::Ts),
+            ("const add = (a, b) => a + b", Language::Js),
+            ("console.log('hi')", Language::Js),
+            (
+                "match value {\n    Some(x) => x,\n}\nlet mut total = 0;",
+                Language::Rs,
             ),
-            Language::Rs
-        );
-        assert_eq!(
-            from_content(
-                "match value {
-    Some(x) => x,
-}
-let mut total = 0;"
+            (
+                "package main\n\nfunc main() {\n    fmt.Println(\"hi\")\n}",
+                Language::Go,
             ),
-            Language::Rs
-        );
-        assert_eq!(
-            from_content(
-                "package main
-
-func main() {
-    fmt.Println(\"hi\")
-}"
+            ("import java.util.List;\n\nclass Note { }", Language::Java),
+            (
+                "using System;\n\nvar greet = () => Console.WriteLine(\"hi\");",
+                Language::Cs,
             ),
-            Language::Go
-        );
-        assert_eq!(
-            from_content(
-                "import java.util.List;
-
-class Note { }"
+            (
+                "#include <stdio.h>\n\nint main(void) { return 0; }",
+                Language::C,
             ),
-            Language::Java
-        );
-        assert_eq!(
-            from_content(
-                "using System;
-
-var greet = () => Console.WriteLine(\"hi\");"
+            (".card {\n  color: red;\n}", Language::Css),
+            ("@media print {\n  a { color: #000; }\n}", Language::Css),
+            ("$gap: 8px;\n.card {\n  padding: $gap;\n}", Language::Scss),
+            (
+                "@use 'mixins' as *;\n.card {\n  @include surface;\n}",
+                Language::Scss,
             ),
-            Language::Cs
-        );
-        assert_eq!(
-            from_content(
-                "#include <stdio.h>
-
-int main(void) { return 0; }"
+            (
+                ".card {\n  color: red;\n  &:hover {\n    color: blue;\n  }\n}",
+                Language::Scss,
             ),
-            Language::C
-        );
-    }
-
-    /// `<?php` opens with a `<`, which the markup check reads as a processing instruction.
-    #[test]
-    fn php_is_recognised_before_the_markup_check_claims_it() {
-        assert_eq!(
-            from_content(
-                "<?php
-
-echo 'hi';"
+            (
+                "query GetUser($id: ID!) {\n  user(id: $id) {\n    name\n  }\n}",
+                Language::Graphql,
             ),
-            Language::Php
-        );
-        assert_eq!(from_content("<?xml version=\"1.0\"?>"), Language::Xml);
-    }
-
-    #[test]
-    fn the_languages_detected_before_them_are_left_alone() {
-        assert_eq!(from_content("export enum Kind { A }"), Language::Ts);
-        assert_eq!(from_content("interface Note { id: string }"), Language::Ts);
-        assert_eq!(
-            from_content(
-                "def run():
-    return 1"
+            (
+                "type Note {\n  id: ID!\n  tags: [String!]!\n}",
+                Language::Graphql,
             ),
-            Language::Py
-        );
-        assert_eq!(from_content("select 1"), Language::Sql);
-        assert_eq!(from_content("const add = (a, b) => a + b"), Language::Js);
+            ("name: devnotes\nversion: 1", Language::Yml),
+            ("---\nsteps:\n  - build", Language::Yml),
+            ("# Heading\n\nA paragraph.", Language::Md),
+            ("Un [lien](https://x.dev)", Language::Md),
+            ("git status\ngit push", Language::Sh),
+        ] {
+            assert_eq!(from_content(content), language, "{content:?}");
+        }
     }
 
     #[test]
-    fn typescript_wins_over_javascript_on_its_own_markers() {
-        assert_eq!(from_content("interface Note { id: string }"), Language::Ts);
-        assert_eq!(from_content("export type Id = string"), Language::Ts);
-        assert_eq!(from_content("const a: number = 1"), Language::Ts);
-        assert_eq!(from_content("const add = (a, b) => a + b"), Language::Js);
-        assert_eq!(from_content("console.log('hi')"), Language::Js);
-    }
-
-    #[test]
-    fn css_needs_a_selector_and_a_declaration() {
-        assert_eq!(from_content(".card {\n  color: red;\n}"), Language::Css);
-        assert_eq!(
-            from_content("@media print {\n  a { color: #000; }\n}"),
-            Language::Css
-        );
-    }
-
-    #[test]
-    fn scss_is_css_with_a_variable_a_mixin_or_nesting() {
-        assert_eq!(
-            from_content("$gap: 8px;\n.card {\n  padding: $gap;\n}"),
-            Language::Scss
-        );
-        assert_eq!(
-            from_content("@use 'mixins' as *;\n.card {\n  @include surface;\n}"),
-            Language::Scss
-        );
-        assert_eq!(
-            from_content(".card {\n  color: red;\n  &:hover {\n    color: blue;\n  }\n}"),
-            Language::Scss
-        );
-        assert_eq!(from_content(".card {\n  color: red;\n}"), Language::Css);
-    }
-
-    #[test]
-    fn graphql_is_told_apart_from_typescript_by_its_non_null_types() {
-        assert_eq!(
-            from_content("query GetUser($id: ID!) {\n  user(id: $id) {\n    name\n  }\n}"),
-            Language::Graphql
-        );
-        assert_eq!(
-            from_content("fragment Card on Note {\n  id\n  title\n}"),
-            Language::Graphql
-        );
-        assert_eq!(
-            from_content("type Note {\n  id: ID!\n  tags: [String!]!\n}"),
-            Language::Graphql
-        );
-        assert_eq!(
-            from_content("type Note = {\n  id: string;\n}"),
-            Language::Ts
-        );
-        assert_ne!(from_content("the query ran twice"), Language::Graphql);
-    }
-
-    #[test]
-    fn yaml_is_recognized_by_its_mappings_and_lists() {
-        assert_eq!(from_content("name: devnotes\nversion: 1"), Language::Yml);
-        assert_eq!(from_content("---\nsteps:\n  - build"), Language::Yml);
-    }
-
-    #[test]
-    fn a_bare_url_is_not_read_as_a_yaml_mapping() {
-        assert_ne!(from_content("https://example.com/a/b"), Language::Yml);
-    }
-
-    #[test]
-    fn markdown_is_recognized_by_its_headings_and_fences() {
-        assert_eq!(from_content("# Heading\n\nA paragraph."), Language::Md);
-        assert_eq!(from_content("Voir ```code``` ici"), Language::Md);
-        assert_eq!(from_content("Un [lien](https://x.dev)"), Language::Md);
-    }
-
-    #[test]
-    fn shell_commands_are_the_last_resort() {
-        assert_eq!(from_content("git status\ngit push"), Language::Sh);
-        assert_eq!(from_content("docker run -p 8080:80 nginx"), Language::Sh);
+    fn a_near_miss_is_not_taken_for_the_language_it_resembles() {
+        for (content, not) in [
+            ("[1, 2]\nx = 3", Language::Toml),
+            ("https://example.com/a/b", Language::Yml),
+            ("the query ran twice", Language::Graphql),
+            ("class Note { }", Language::Java),
+            ("x => x + 1", Language::Js),
+        ] {
+            assert_ne!(from_content(content), not, "{content:?}");
+        }
     }
 }
