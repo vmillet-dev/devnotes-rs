@@ -3839,11 +3839,6 @@ render — exactly the second one uses it from another application. They are dec
 though: `ShortcutBindings::defaults()` crosses as the `DEFAULT_SHORTCUTS` constant, next to
 `GLOBAL_ACTION_EVENT` and `APP_METADATA`, and the front re-exports it rather than retyping it.
 
-The same treatment closes the other mirror: `notes::placeholder` exports `FIELD_NAME_PATTERN`,
-and `isVariableName` builds its `RegExp` from it. ⚠️ Rust checks characters rather than
-matching a regex, so the pattern and `is_field_name` are held together by one test —
-`the_pattern_and_the_rule_agree` — and by nothing else.
-
 `AutostartService` reads the system **first** and aligns the preference on what it finds:
 turning the entry off from the task manager has to uncheck the box, not see DevNotes put it back.
 

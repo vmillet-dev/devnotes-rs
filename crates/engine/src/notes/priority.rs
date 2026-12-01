@@ -18,17 +18,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_serialized_form_matches_the_stored_one() {
-        for priority in Priority::ALL {
-            let json = serde_json::to_string(&priority).unwrap();
-
-            assert_eq!(json, format!("\"{}\"", priority.as_str()));
-            assert_eq!(priority.as_str().parse::<Priority>().unwrap(), priority);
-        }
+    fn a_note_of_no_stated_priority_has_none() {
+        assert_eq!(Priority::default(), Priority::None);
     }
 
     #[test]
-    fn a_note_without_one_has_none() {
-        assert_eq!(Priority::default(), Priority::None);
+    fn priorities_rank_from_none_to_urgent() {
+        let mut shuffled = [
+            Priority::High,
+            Priority::None,
+            Priority::Urgent,
+            Priority::Low,
+            Priority::Medium,
+        ];
+        shuffled.sort();
+
+        assert_eq!(shuffled, Priority::ALL);
+    }
+
+    /// Stored in every library and every export: a spelling never changes.
+    #[test]
+    fn each_priority_keeps_its_stored_spelling() {
+        let spellings = Priority::ALL.map(Priority::as_str);
+
+        assert_eq!(spellings, ["none", "low", "medium", "high", "urgent"]);
     }
 }

@@ -203,169 +203,274 @@ impl Out {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_rich_editor_reads_markdown_with_the_same_options() {
-        assert_eq!(OPTIONS, richtext::OPTIONS);
+    fn text(text: &str) -> OutlineLine {
+        OutlineLine::Text { text: text.into() }
     }
 
-    #[test]
-    fn the_syntax_goes_and_the_words_stay() {
-        assert_eq!(
-            plain("# Release\n\nShip **today**, not *tomorrow* — ~~maybe~~ `v2`."),
-            "Release\nShip today, not tomorrow — maybe v2."
-        );
+    fn item(text: &str, depth: u32, marker: &str) -> OutlineLine {
+        OutlineLine::Item {
+            text: text.into(),
+            depth,
+            marker: marker.into(),
+        }
     }
 
-    #[test]
-    fn lists_are_marked_as_a_card_can_show_them() {
-        assert_eq!(
-            plain("- one\n- two\n  - nested\n\n1. first\n2. second"),
-            "• one\n• two\n  • nested\n1. first\n2. second"
-        );
-    }
-
-    #[test]
-    fn a_task_says_whether_it_is_done() {
-        assert_eq!(
-            plain("- [ ] write the notes\n- [x] book the room"),
-            "☐ write the notes\n☑ book the room"
-        );
-    }
-
-    #[test]
-    fn a_link_keeps_its_text_and_a_quote_its_words() {
-        assert_eq!(
-            plain("See [the runbook](https://example.com).\n\n> Measure first."),
-            "See the runbook.\nMeasure first."
-        );
-    }
-
-    #[test]
-    fn a_table_reads_row_by_row() {
-        assert_eq!(
-            plain("| host | port |\n| --- | --- |\n| db | 5432 |"),
-            "host · port\ndb · 5432"
-        );
-    }
-
-    /// What the rich editor escapes, and what a field is, come back as typed.
-    #[test]
-    fn escapes_and_fields_read_as_typed() {
-        assert_eq!(
-            plain("2 \\* 3 and \\[x\\] for {{db_host}}"),
-            "2 * 3 and [x] for {{db_host}}"
-        );
-    }
-
-    /// How the rich editor stores a tab starting a line, which Markdown would read as code.
-    #[test]
-    fn a_tab_written_as_an_entity_reads_as_a_tab() {
-        assert_eq!(plain("&#9;indented"), "\tindented");
-    }
-
-    /// A card shows a code block's lines as written, and a search finds and quotes them.
-    #[test]
-    fn a_code_block_reads_as_its_lines() {
-        assert_eq!(
-            plain(
-                "Check:
-
-```sql
-SELECT 1;
-  -- *not* emphasis
-```
-
-Done."
-            ),
-            "Check:
-SELECT 1;
-  -- *not* emphasis
-Done."
-        );
-    }
-
-    #[test]
-    fn plain_text_stays_plain() {
-        assert_eq!(plain("just a line\nand another"), "just a line and another");
-        assert_eq!(plain(""), "");
+    fn task(text: &str, depth: u32, done: bool) -> OutlineLine {
+        OutlineLine::Task {
+            text: text.into(),
+            depth,
+            done,
+        }
     }
 
     fn node(text: &str, slide: u32, children: Vec<MapNode>) -> MapNode {
         MapNode {
-            text: text.to_string(),
+            text: text.into(),
             slide,
             children,
         }
     }
 
     #[test]
-    fn a_note_is_cut_at_its_sections_and_its_rules_as_the_body_wrote_them() {
-        let presentation = present(
-            "Intro line.\n\n## Why\n\nBecause *so*.\n\n---\n\nA pause.\n\n# Next\n\n### Detail\n\nMore.",
-        );
+    fn each_block_is_one_line_saying_what_it_is() {
+        let lines = outline("# Title\n\nA paragraph.\n\n```sql\nSELECT 1;\n  -- *as is*\n```\n");
 
         assert_eq!(
-            presentation.slides,
+            lines,
             [
-                "Intro line.",
-                "## Why\n\nBecause *so*.",
-                "A pause.",
-                "# Next\n\n### Detail\n\nMore."
+                OutlineLine::Heading {
+                    text: "Title".into()
+                },
+                text("A paragraph."),
+                OutlineLine::Code {
+                    text: "SELECT 1;\n  -- *as is*".into()
+                },
             ]
         );
     }
 
-    /// A `##` in a fence is code, and one in a quote or a list belongs to it.
     #[test]
-    fn a_heading_or_a_rule_inside_a_block_cuts_nothing() {
-        let presentation = present(
-            "## One\n\n```md\n## not a slide\n---\n```\n\n> ## quoted\n\n- item\n\n  ---\n\n  more",
-        );
-
-        assert_eq!(presentation.slides.len(), 1);
+    fn the_rich_editor_reads_markdown_with_the_same_options() {
+        assert_eq!(OPTIONS, richtext::OPTIONS);
     }
 
     #[test]
-    fn nothing_to_cut_is_one_slide_and_nothing_at_all_none() {
-        assert_eq!(present("Just words.").slides, ["Just words."]);
-        assert!(present("  \n\n---\n\n---\n").slides.is_empty());
-        assert!(present("").map.is_empty());
+    fn what_the_rich_editor_escapes_reads_as_typed() {
+        assert_eq!(
+            plain("2 \\* 3 and \\[x\\] for {{db_host}}"),
+            "2 * 3 and [x] for {{db_host}}"
+        );
+        assert_eq!(plain("&#9;indented"), "\tindented");
     }
 
     #[test]
-    fn the_map_holds_each_heading_under_the_one_above_it_with_its_slide() {
-        let presentation = present(
-            "# Plan\n\n## Build\n\n### Rust\n\n### Front\n\n## Ship `v2` **now**\n\n#### Deep\n\n##\n",
-        );
+    fn inline_markup_is_taken_away_and_its_words_kept() {
+        let lines = outline("**bold** _it_ `code` ~~gone~~ [link](https://x.test) ![alt](a.png)");
+
+        assert_eq!(lines, [text("bold it code gone link alt")]);
+    }
+
+    #[test]
+    fn the_lines_of_a_paragraph_are_joined_by_a_space() {
+        assert_eq!(outline("one\ntwo"), [text("one two")]);
+    }
+
+    #[test]
+    fn a_hard_break_starts_a_new_line() {
+        assert_eq!(outline("one  \ntwo"), [text("one"), text("two")]);
+    }
+
+    #[test]
+    fn a_bulleted_item_is_marked_with_a_bullet_and_its_depth() {
+        let lines = outline("- a\n  - b\n    - c\n- d");
 
         assert_eq!(
-            presentation.map,
-            [node(
-                "Plan",
-                0,
-                vec![
-                    node(
-                        "Build",
-                        1,
-                        vec![node("Rust", 1, vec![]), node("Front", 1, vec![])]
-                    ),
-                    node("Ship v2 now", 2, vec![node("Deep", 2, vec![])]),
-                ],
-            )]
-        );
-    }
-
-    /// Two trees side by side when the Note opens on a `##` and a `#` comes later.
-    #[test]
-    fn a_heading_above_the_first_one_starts_a_tree_of_its_own() {
-        let presentation = present("## Before\n\n# After\n\n## Under");
-
-        assert_eq!(
-            presentation.map,
+            lines,
             [
-                node("Before", 0, vec![]),
-                node("After", 1, vec![node("Under", 2, vec![])])
+                item("a", 0, "•"),
+                item("b", 1, "•"),
+                item("c", 2, "•"),
+                item("d", 0, "•"),
             ]
         );
+    }
+
+    #[test]
+    fn a_numbered_item_is_marked_with_its_number_from_the_list_s_first() {
+        let lines = outline("3. c\n4. d\n\n---\n\n1. a\n   1. a.a\n2. b");
+
+        assert_eq!(
+            lines,
+            [
+                item("c", 0, "3."),
+                item("d", 0, "4."),
+                item("a", 0, "1."),
+                item("a.a", 1, "1."),
+                item("b", 0, "2."),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_task_says_whether_it_is_done() {
+        let lines = outline("- [ ] open\n- [x] closed\n  - [X] nested");
+
+        assert_eq!(
+            lines,
+            [
+                task("open", 0, false),
+                task("closed", 0, true),
+                task("nested", 1, true)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_items_of_a_loose_list_are_one_line_each() {
+        assert_eq!(
+            outline("- a\n\n- b"),
+            [item("a", 0, "•"), item("b", 0, "•")]
+        );
+    }
+
+    #[test]
+    fn a_table_row_is_one_line_of_its_cells() {
+        let lines = outline("| a | b |\n|---|---|\n| 1 | 2 |");
+
+        assert_eq!(lines, [text("a · b"), text("1 · 2")]);
+    }
+
+    #[test]
+    fn a_block_with_nothing_readable_gives_no_line() {
+        for markdown in ["", "\n\n", "---", "<div></div>", "- ", "#"] {
+            assert_eq!(outline(markdown), [], "{markdown:?}");
+        }
+    }
+
+    #[test]
+    fn a_quote_reads_as_its_text() {
+        assert_eq!(outline("> said"), [text("said")]);
+    }
+
+    #[test]
+    fn plain_spells_out_each_marker_indented_two_spaces_a_level() {
+        let markdown = "# Plan\n\n- a\n  - b\n\n1. one\n\n- [ ] todo\n  - [x] done";
+
+        assert_eq!(
+            plain(markdown),
+            "Plan\n• a\n  • b\n1. one\n☐ todo\n  ☑ done"
+        );
+    }
+
+    #[test]
+    fn plain_of_an_empty_body_is_empty() {
+        assert_eq!(plain(""), "");
+    }
+
+    #[test]
+    fn a_body_without_heading_or_rule_is_one_slide() {
+        let shown = present("\n  Just text.\n\n- and a list\n\n");
+
+        assert_eq!(shown.slides, ["Just text.\n\n- and a list"]);
+        assert!(shown.map.is_empty());
+    }
+
+    #[test]
+    fn an_empty_body_has_no_slide() {
+        assert_eq!(
+            present("  \n"),
+            Presentation {
+                slides: vec![],
+                map: vec![]
+            }
+        );
+    }
+
+    #[test]
+    fn a_first_or_second_level_heading_starts_a_slide_and_a_third_does_not() {
+        let shown = present("intro\n# One\nbody\n## Two\n### Three\nmore");
+
+        assert_eq!(
+            shown.slides,
+            ["intro", "# One\nbody", "## Two\n### Three\nmore"]
+        );
+    }
+
+    #[test]
+    fn an_underlined_heading_starts_a_slide_too() {
+        let shown = present("intro\n\nTitle\n=====\nbody");
+
+        assert_eq!(shown.slides, ["intro", "Title\n=====\nbody"]);
+    }
+
+    #[test]
+    fn a_rule_ends_a_slide_and_is_not_part_of_either() {
+        let shown = present("one **bold**\n\n---\n\ntwo");
+
+        assert_eq!(shown.slides, ["one **bold**", "two"]);
+    }
+
+    #[test]
+    fn a_heading_or_rule_inside_a_list_a_quote_or_code_cuts_nothing() {
+        for markdown in [
+            "- item\n\n  # not a cut",
+            "> # quoted\n>\n> ---",
+            "```\n# comment\n---\n```",
+            "    # indented code",
+        ] {
+            assert_eq!(present(markdown).slides, [markdown.trim()], "{markdown:?}");
+        }
+    }
+
+    #[test]
+    fn a_slide_with_nothing_in_it_is_dropped() {
+        let shown = present("---\n# One\n\n---\n\n---\n\n# Two\n---\n");
+
+        assert_eq!(shown.slides, ["# One", "# Two"]);
+    }
+
+    #[test]
+    fn the_map_holds_each_heading_under_the_one_above_with_its_slide() {
+        let shown = present("# A\n## A.1\n### A.1.a\n## A.2\n# B\n### B.x");
+
+        assert_eq!(
+            shown.map,
+            [
+                node(
+                    "A",
+                    0,
+                    vec![
+                        node("A.1", 1, vec![node("A.1.a", 1, vec![])]),
+                        node("A.2", 2, vec![]),
+                    ]
+                ),
+                node("B", 3, vec![node("B.x", 3, vec![])]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_deeper_heading_before_any_shallower_one_is_a_root_of_the_map() {
+        let shown = present("### Aside\n# Main");
+
+        assert_eq!(
+            shown.map,
+            [node("Aside", 0, vec![]), node("Main", 1, vec![])]
+        );
+    }
+
+    #[test]
+    fn a_heading_s_words_in_the_map_lose_their_markup() {
+        let shown = present("# The `query_notes` **call**");
+
+        assert_eq!(shown.map, [node("The query_notes call", 0, vec![])]);
+    }
+
+    #[test]
+    fn an_empty_heading_cuts_a_slide_but_is_not_in_the_map() {
+        let shown = present("intro\n\n#\n\nafter");
+
+        assert_eq!(shown.slides, ["intro", "#\n\nafter"]);
+        assert!(shown.map.is_empty());
     }
 }
