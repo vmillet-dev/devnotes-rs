@@ -730,7 +730,8 @@ mod tests {
 
     #[test]
     fn each_field_a_patch_sets_is_written_and_dates_the_edit() {
-        let cases: [(NotePatch, fn(&Note) -> bool); 8] = [
+        type Written = fn(&Note) -> bool;
+        let cases: [(NotePatch, Written); 8] = [
             (
                 NotePatch {
                     title: Some("New".into()),
