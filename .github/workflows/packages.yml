@@ -1,10 +1,5 @@
 name: Packages
 
-# The packages a release publishes, proven before a release depends on them:
-# built and signed as `release.yml` builds them, but with a key made for the run; installed on a
-# clean runner as 1.0.0; offered 1.0.1 by a `latest.json` served on the runner, first altered by
-# one byte — refused, nothing changes — then whole — installed. Both versions package the same
-# binary: what is tested is the package, the manifest, the signature and the client.
 on:
   pull_request:
     branches: [main, 'dev/**']
@@ -16,9 +11,9 @@ on:
       - 'crates/platform/examples/update.rs'
       - 'scripts/latest-json.mjs'
       - '.github/actions/package/**'
-      - '.github/scripts/close-and-quit.sh'
+      - '.github/scripts/**'
+      - '.github/workflows/package.yml'
       - '.github/workflows/packages.yml'
-      - '.github/workflows/release.yml'
   workflow_dispatch:
 
 concurrency:
@@ -28,21 +23,62 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
+  signing-key:
+    name: A signing key for this run alone
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Generate
+        run: |
+          cargo install --locked cargo-packager@0.11.8
+          cargo packager signer generate --ci --path "$RUNNER_TEMP/signing-key/key"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signing-key
+          path: ${{ runner.temp }}/signing-key
+          retention-days: 1
+
+  old:
+    name: Packages as 1.0.0
+    needs: signing-key
+    uses: ./.github/workflows/package.yml
+    with:
+      ref: ${{ github.sha }}
+      version: 1.0.0
+
+  new:
+    name: Packages as 1.0.1
+    needs: signing-key
+    uses: ./.github/workflows/package.yml
+    with:
+      ref: ${{ github.sha }}
+      version: 1.0.1
+
   install-and-update:
-    name: Install and update (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    name: Install and update (${{ matrix.system }})
+    needs: [old, new]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-latest, macos-15-intel]
+        include:
+          - system: linux
+            runner: ubuntu-22.04
+            updated: '*.AppImage'
+          - system: windows
+            runner: windows-latest
+            updated: '*-setup.exe'
+          - system: macos-aarch64
+            runner: macos-latest
+            updated: '*.app.tar.gz'
+          - system: macos-x64
+            runner: macos-15-intel
+            updated: '*.app.tar.gz'
     env:
       SERVED: ${{ github.workspace }}/served
       ORIGIN: http://127.0.0.1:8765
@@ -51,59 +87,39 @@ jobs:
 
       - uses: ./.github/actions/setup-rust
         with:
-          shared-key: packages-${{ matrix.os }}
+          shared-key: packages-${{ matrix.system }}
           save-if: 'true'
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .nvmrc
 
-      # Before the versions change: the client is built against the lockfile as committed.
-      - run: cargo build -p app --release --locked
+      - name: The updater
+        run: cargo build -p platform --example update --release --locked
 
-      - run: cargo build -p platform --example update --release --locked
-
-      - name: A signing key for this run alone
-        id: key
-        run: |
-          cargo install --locked cargo-packager@0.11.8
-          cargo packager signer generate --ci --path "$RUNNER_TEMP/test.key" --password test-only
-          echo "public=$(cat "$RUNNER_TEMP/test.key.pub")" >> "$GITHUB_OUTPUT"
-          {
-            echo 'TEST_PRIVATE_KEY<<KEY_END'
-            cat "$RUNNER_TEMP/test.key"
-            echo
-            echo 'KEY_END'
-          } >> "$GITHUB_ENV"
-
-      # The one line of `[workspace.package]` that starts with `version`; Cargo.lock follows.
-      - name: Version 1.0.0
-        run: perl -pi -e 's/^version = ".*"/version = "1.0.0"/' Cargo.toml && cargo metadata --format-version 1 > /dev/null
-
-      - uses: ./.github/actions/package
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          private-key: ${{ env.TEST_PRIVATE_KEY }}
-          password: test-only
-          out: old
+          name: signing-key
+          path: ${{ runner.temp }}/signing-key
 
-      - name: Version 1.0.1
-        run: perl -pi -e 's/^version = ".*"/version = "1.0.1"/' Cargo.toml && cargo metadata --format-version 1 > /dev/null
-
-      - uses: ./.github/actions/package
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          private-key: ${{ env.TEST_PRIVATE_KEY }}
-          password: test-only
-          out: new
+          name: dist-${{ matrix.system }}-1.0.0
+          path: old
 
-      # Two manifests for 1.0.1: one whose package is altered by one byte after signing, one
-      # whole. Only the platform of this runner is checked; the manifest script wants both.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dist-${{ matrix.system }}-1.0.1
+          path: new
+
       - name: Serve 1.0.1, altered and whole
+        env:
+          UPDATED: ${{ matrix.updated }}
         run: |
           echo '- A test release' > "$RUNNER_TEMP/notes.md"
           for kind in altered whole; do
             mkdir -p "$SERVED/$kind"
             cp new/* "$SERVED/$kind/"
-            # The manifest script refuses a release without Windows: a stand-in, never fetched.
             if [ "$RUNNER_OS" != Windows ]; then
               echo stand-in > "$SERVED/$kind/devnotes_1.0.1_x64-setup.exe"
               echo stand-in > "$SERVED/$kind/devnotes_1.0.1_x64-setup.exe.sig"
@@ -111,71 +127,61 @@ jobs:
             node scripts/latest-json.mjs --dir "$SERVED/$kind" --version 1.0.1 \
               --base "$ORIGIN/$kind" --notes "$RUNNER_TEMP/notes.md"
           done
-          if [ "$RUNNER_OS" = Windows ]; then
-            package=$(ls "$SERVED/altered" | grep -- '-setup\.exe$')
-          elif [ "$RUNNER_OS" = macOS ]; then
-            package=$(ls "$SERVED/altered" | grep '\.app\.tar\.gz$')
-          else
-            package=$(ls "$SERVED/altered" | grep '\.AppImage$')
-          fi
-          python3 -c "import sys; p=sys.argv[1]; b=bytearray(open(p,'rb').read()); b[len(b)//2]^=1; open(p,'wb').write(b)" \
-            "$SERVED/altered/$package"
-          echo "altered: $package"
+          for package in "$SERVED"/altered/$UPDATED; do
+            python3 -c "import sys; p=sys.argv[1]; b=bytearray(open(p,'rb').read()); b[len(b)//2]^=1; open(p,'wb').write(b)" "$package"
+            echo "altered: $package"
+          done
           (cd "$SERVED" && python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &)
           for _ in $(seq 1 30); do curl -sf "$ORIGIN/whole/latest.json" > /dev/null && break; sleep 1; done
           curl -sf "$ORIGIN/whole/latest.json"
 
       - name: A clean install of 1.0.0
+        if: runner.os == 'Windows'
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then
-            pwsh -NoProfile -Command "Start-Process '$(cygpath -w "$(ls old/*-setup.exe)")' -ArgumentList '/S' -Wait"
-          elif [ "$RUNNER_OS" = macOS ]; then
-            # Copied from the image, as a person drags it.
-            mkdir -p "$RUNNER_TEMP/installed"
-            { yes 2> /dev/null || true; } | PAGER=cat hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" "$(ls old/*.dmg)" > /dev/null
-            ditto "$RUNNER_TEMP/image/DevNotes.app" "$RUNNER_TEMP/installed/DevNotes.app"
-            hdiutil detach "$RUNNER_TEMP/image" > /dev/null
-          else
-            mkdir -p "$RUNNER_TEMP/installed"
-            cp old/*.AppImage "$RUNNER_TEMP/installed/DevNotes.AppImage"
-            chmod +x "$RUNNER_TEMP/installed/DevNotes.AppImage"
-          fi
+          pwsh -NoProfile -Command "Start-Process '$(cygpath -w old/*-setup.exe)' -ArgumentList '/S' -Wait"
           .github/scripts/installed.sh 1.0.0
 
-      # Each Linux package as a person launches it, on the runner's software drivers: its window
-      # opens, its close button hides it and the process stays (tray icon or not), a second
-      # launch's `--action quit` ends it with 0, and its terminal holds nothing (Xvfb's DRI3 pair
-      # aside). No tray host runs here: what closing does with one is the OS checklist's.
+      - name: A clean install of 1.0.0
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/installed"
+          { yes 2> /dev/null || true; } | PAGER='cat' hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" old/*.dmg > /dev/null
+          ditto "$RUNNER_TEMP/image/DevNotes.app" "$RUNNER_TEMP/installed/DevNotes.app"
+          hdiutil detach "$RUNNER_TEMP/image" > /dev/null
+          .github/scripts/installed.sh 1.0.0
+
+      - name: A clean install of 1.0.0
+        if: runner.os == 'Linux'
+        run: |
+          echo "APPIMAGE=$RUNNER_TEMP/installed/DevNotes.AppImage" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/installed"
+          cp old/*.AppImage "$RUNNER_TEMP/installed/DevNotes.AppImage"
+          chmod +x "$RUNNER_TEMP/installed/DevNotes.AppImage"
+          .github/scripts/installed.sh 1.0.0
+
       - name: The Linux packages open, close to the tray and quit cleanly
         if: runner.os == 'Linux'
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           sudo apt-get install -y --no-install-recommends dbus xvfb openbox wmctrl
-          sudo apt-get install -y "$GITHUB_WORKSPACE/$(ls old/*.deb)"
-          dbus-run-session -- xvfb-run -a .github/scripts/close-and-quit.sh \
-            devnotes "$RUNNER_TEMP/installed/DevNotes.AppImage"
+          sudo apt-get install -y "$GITHUB_WORKSPACE/$(echo old/*.deb)"
+          dbus-run-session -- xvfb-run -a .github/scripts/close-and-quit.sh devnotes "$APPIMAGE"
 
-      # Where neither Vulkan nor OpenGL can start (an API Linux lacks, asked for), the AppImage
-      # says what to install and ends with 1: no crash on the way out (139 was seen). xvfb-run
-      # sends the command's stderr to its stdout: both are read.
       - name: Without a renderer the AppImage says so and ends cleanly
         if: runner.os == 'Linux'
+        env:
+          WGPU_BACKEND: dx12
+          APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           set +e
-          WGPU_BACKEND=dx12 APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a \
-            "$RUNNER_TEMP/installed/DevNotes.AppImage" --profile "$RUNNER_TEMP/no-renderer" \
-            > "$RUNNER_TEMP/no-renderer.txt" 2>&1
+          xvfb-run -a "$APPIMAGE" --profile "$RUNNER_TEMP/no-renderer" > "$RUNNER_TEMP/no-renderer.txt" 2>&1
           status=$?
           set -e
           cat "$RUNNER_TEMP/no-renderer.txt"
-          if [ "$status" != 1 ]; then
-            echo "::error::the AppImage ended with $status, not 1"
-            exit 1
-          fi
+          test "$status" = 1
           grep -q 'neither Vulkan nor OpenGL' "$RUNNER_TEMP/no-renderer.txt"
 
-      # What replaces a macOS application is found beside the executable that runs.
       - name: The updater, where it runs from
         run: |
           updater=target/release/examples/update
@@ -184,40 +190,35 @@ jobs:
             updater="$RUNNER_TEMP/installed/DevNotes.app/Contents/MacOS/update"
           fi
           echo "UPDATER=$updater" >> "$GITHUB_ENV"
+          echo "PUBLIC_KEY=$(cat "$RUNNER_TEMP/signing-key/key.pub")" >> "$GITHUB_ENV"
 
       - name: The altered 1.0.1 is refused, 1.0.0 stays
         run: |
           set +e
-          APPIMAGE="$RUNNER_TEMP/installed/DevNotes.AppImage" "$UPDATER" 1.0.0 \
-            "$ORIGIN/altered/latest.json" '${{ steps.key.outputs.public }}'
+          "$UPDATER" 1.0.0 "$ORIGIN/altered/latest.json" "$PUBLIC_KEY"
           status=$?
           set -e
-          if [ "$status" != 2 ]; then
-            echo "::error::the altered package was not refused (exit $status)"
-            exit 1
-          fi
+          test "$status" = 2
           .github/scripts/installed.sh 1.0.0
 
       - name: The whole 1.0.1 is installed
         run: |
-          APPIMAGE="$RUNNER_TEMP/installed/DevNotes.AppImage" "$UPDATER" 1.0.0 \
-            "$ORIGIN/whole/latest.json" '${{ steps.key.outputs.public }}'
+          "$UPDATER" 1.0.0 "$ORIGIN/whole/latest.json" "$PUBLIC_KEY"
           .github/scripts/installed.sh 1.0.1
 
       - name: Uninstall
         if: always() && runner.os == 'Windows'
         run: |
-          taskkill //IM devnotes.exe //F 2>/dev/null || true
+          taskkill //IM devnotes.exe //F 2> /dev/null || true
           folder=$(pwsh -NoProfile -Command "(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'DevNotes').InstallLocation" | tr -d '\r"')
-          uninstaller="$folder/uninstall.exe"
-          if [ -f "$uninstaller" ]; then
-            pwsh -NoProfile -Command "Start-Process '$(cygpath -w "$uninstaller")' -ArgumentList '/S' -Wait"
+          if [ -f "$folder/uninstall.exe" ]; then
+            pwsh -NoProfile -Command "Start-Process '$(cygpath -w "$folder/uninstall.exe")' -ArgumentList '/S' -Wait"
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
-          name: packages-${{ matrix.os }}
+          name: packages-${{ matrix.system }}
           path: |
             old
             new

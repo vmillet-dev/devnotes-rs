@@ -1,0 +1,43 @@
+name: NSIS
+description: >-
+  The Windows installer of the build in target/release, per user (D8), signed and checked to
+  install the application alone. Gathered with its signature into `out`.
+
+inputs:
+  private-key:
+    description: The minisign key that signs the installer.
+    required: true
+  password:
+    description: Its password.
+    default: ''
+  out:
+    description: Where the installer and its signature are gathered.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Package
+      shell: bash
+      env:
+        CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ inputs.private-key }}
+        CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ inputs.password }}
+      run: cargo packager -p app --release -f nsis -o "$GITHUB_WORKSPACE/target/packages/nsis"
+
+    - name: It installs the application alone
+      shell: bash
+      run: |
+        installer=$(cygpath -w target/packages/nsis/*-setup.exe)
+        folder=$(cygpath -w "$RUNNER_TEMP/installed")
+        pwsh -NoProfile -Command "Start-Process '$installer' -ArgumentList '/S','/D=$folder' -Wait"
+        executables=$(find "$RUNNER_TEMP/installed" -maxdepth 1 -name '*.exe' -printf '%f\n' | sort | xargs)
+        echo "$executables"
+        test "$executables" = 'devnotes.exe uninstall.exe'
+
+    - name: Gather
+      shell: bash
+      env:
+        OUT: ${{ inputs.out }}
+      run: |
+        mkdir -p "$OUT"
+        cp target/packages/nsis/*-setup.exe target/packages/nsis/*-setup.exe.sig "$OUT/"

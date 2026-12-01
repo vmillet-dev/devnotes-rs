@@ -6310,21 +6310,28 @@ key can produce an installable update. It is the key the Tauri releases were sig
 
 One button: **Actions → Release → Run workflow**, with a `dry_run` checkbox, which stops after
 `prepare` and shows what the release would change (`scripts/release-preview.mjs`). `release.yml`
-carries the whole path — `prepare`, `release-build`, `publish` — and `ci.yml` is only CI.
+carries the whole path — `prepare`, `package`, `finalize` — and `ci.yml` is only CI. **The
+irreversible comes last**: `prepare` writes the changelog section and pushes nothing, `package`
+builds and packages every system with it, and only once every package is built, signed and checked
+does `finalize` commit the section, tag, push both at once (`--atomic`) and publish. A release that
+fails before that leaves nothing on `main` and is run again; `finalize` run again after its push
+finds its tag on the same tree and only publishes (→ `docs/releasing.md`, "If something goes
+wrong").
 
 **Three platforms: Windows, Linux and macOS.** The CI matrix tests `windows-latest`,
 `ubuntu-22.04` and `macos-latest`; the release builds on the same, and on an Intel runner for the
 second macOS file. There is no Mac to try it by hand: what CI does not show of macOS is not known.
 Its packages are signed ad hoc, by nobody, since Gatekeeper's own signature wants a paid Apple
-Developer account: a person opens the first one through the system's settings. ⚠️ A macOS leg that
-fails holds nothing back (`continue-on-error`): the tag is out by then.
+Developer account: a person opens the first one through the system's settings. Its two packages are
+required, as every other: a failed macOS leg costs a run, not a release without them.
 
 Two facts shape that, and neither is negotiable:
 
 - **`CHANGELOG.md` is baked in at compile time.** `include_str!` reads it when the crate is
-  built, so the section for the release being cut has to be written, committed **and tagged
-  before** `release-build` starts. A workflow that generated notes after the tag would ship a
-  binary whose "Nouveautés" panel does not know its own version.
+  built, so the section for the release being cut has to be written **before** `package` starts.
+  The binary depends on the files alone — no commit hash in it — so `package` builds the base
+  commit with the written `CHANGELOG.md` laid over it, and `finalize` checks that the commit it
+  makes holds the very tree `prepare` computed (`git write-tree`): the tag names the bytes built.
 - **A tag pushed with the default `GITHUB_TOKEN` triggers no workflow.** GitHub's anti-loop
   guard means the tag `prepare` creates cannot wake a second run, so the build and the
   publication have to live in the same one. That is the whole reason the release jobs moved
@@ -6335,17 +6342,17 @@ The same property has a price worth stating: **the changelog commit is never see
 the file it just wrote, and `scripts/release-notes.mjs` mirrors, in `assertRenderable`, the
 three invariants `changelog::tests::the_shipped_file_parses_into_something_to_show` asserts.
 
-**The packages** are built by `cargo build -p app --release`, then `.github/actions/package`:
-`cargo packager` (NSIS per user on Windows; AppImage and deb on Linux; a `.dmg` and the updater's
-archive on macOS) and `cargo generate-rpm`,
-each signed with the minisign key, each checked to hold the application alone and to carry the
-icon, the deb and the rpm their licence and this version's notes (→ `docs/releasing.md`, "What
-gets published"). On Windows the icon and the version are
+**The packages** are built by `.github/workflows/package.yml`, a job a system:
+`cargo build -p app --release`, then each of its formats, an action each under
+`.github/actions/package/` (`deb`, `rpm`, `appimage`, `nsis`, `dmg`) — `cargo packager`, and
+`cargo generate-rpm` for the rpm — each signed with the minisign key, each checked one step at a
+time to hold the application alone and to carry the icon, the deb and the rpm their licence and
+this version's notes (→ `docs/releasing.md`, "What gets published"). On Windows the icon and the version are
 resources of `devnotes.exe`, embedded by `crates/app/build.rs` (`winresource`): the shell, the
 installer's shortcuts and the taskbar read the file, whatever the window sets.
-`packages.yml` runs the same action on a pull request that touches packaging, with a key made
-for the run, then installs 1.0.0 on a clean runner, refuses a 1.0.1 altered by one byte and
-installs the whole one through the application's own updater client
+`packages.yml` calls the same workflow on a pull request that touches packaging, as 1.0.0 and as
+1.0.1 with a key made for the run, then installs 1.0.0 on a clean runner, refuses a 1.0.1 altered
+by one byte and installs the whole one through the application's own updater client
 (`crates/platform/examples/update.rs`).
 
 **One version** (D27): `[workspace.package] version`, which every crate inherits;
