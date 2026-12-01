@@ -160,7 +160,10 @@ deb's `Depends` to name no GTK.
 `.rpm` is signed by `cargo packager signer sign`. The key and its password are the release
 environment's secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`,
 passed as `CARGO_PACKAGER_SIGN_PRIVATE_KEY[_PASSWORD]`: the key the published versions were
-signed with, kept (D26). The updater (`cargo-packager-updater`, `crates/platform/src/updater`)
+signed with, kept (D26). ⚠️ `package.yml` is called, and a called workflow sees no secret unless
+its caller says `secrets: inherit`, environment or not: without it the key arrives empty, which
+`package.yml` refuses before building. `packages.yml` signs with a key of its own and cannot
+show it. The updater (`cargo-packager-updater`, `crates/platform/src/updater`)
 installs only the NSIS installer (passive, `/P /R`) and the AppImage (replaced in place), so the
 manifest carries those two, each with its `format`; the `.deb` and `.rpm` are updated by their
 package manager by design, and their signatures are ignored rather than fatal.
