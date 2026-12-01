@@ -12,6 +12,31 @@ Keep the shape — a `## ` heading per release, `### ` headings for the categori
 bullet per entry — or the entry will not be rendered. It is deliberately untranslated, like
 the release notes the updater hands over.
 
+## [1.3.0] - 2026-12-01
+
+### ✨ Added
+
+- Linux: global shortcuts work under Wayland (#1704)
+
+### 🔧 Changed
+
+- Window: the title bar and its controls are the application's own (#1708)
+- Notes filters: one menu per group, all in one row (#1707)
+
+### 🐛 Fixed
+
+- Global shortcuts: a letter is recorded as typed on Windows and Linux (#1706)
+- Linux: closing the window keeps the application in the tray (#1703)
+- Linux: the application starts without errors in the terminal (#1702)
+- AppImage: starts where the deb does; a message instead of a crash (#1701)
+- Linux packages: the deb and rpm carry the licence and release notes (#1700)
+
+### 🧰 Under the hood
+
+- Release workflow: the packages receive the signing key
+- Shortcuts: Linux-only code no longer built on Windows and macOS (#1710)
+- Release workflow: nothing is pushed before every package is ready (#1709)
+
 ## [1.2.2] - 2026-11-30
 
 ### ✨ Added
