@@ -144,7 +144,8 @@ fn group(
                 body(ui, &mut entries);
                 // Opened from the keys, the control still has the focus: the first value takes
                 // it, as it does when the pointer opens the menu.
-                if let (true, Some(first)) = (control.has_focus(), entries.first()) {
+                let keyed = widgets::takes_keys(ui, &control);
+                if let (true, Some(first)) = (keyed, entries.first()) {
                     ui.memory_mut(|memory| memory.request_focus(*first));
                 }
                 widgets::menu_arrows(ui, &entries);
@@ -318,7 +319,8 @@ impl Value<'_> {
         }
         let rect = response.rect;
         let lit = if enabled {
-            hovered(ui, &response).max(if response.has_focus() { 1.0 } else { 0.0 })
+            let focused = widgets::takes_keys(ui, &response);
+            hovered(ui, &response).max(if focused { 1.0 } else { 0.0 })
         } else {
             0.0
         };
