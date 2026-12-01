@@ -36,11 +36,11 @@ installer-mode = "currentUser"
 signing-identity = "-"
 minimum-system-version = "11.0"
 
-# GTK for the tray alone (D29); xkbcommon, Vulkan and the indicator are opened at run time.
+# The binary links the C library alone (D29): xkbcommon and Vulkan are opened at run time.
 [package.metadata.packager.deb]
 package-name = "devnotes"
 section = "devel"
-depends = ["libgtk-3-0", "libxkbcommon0", "libxkbcommon-x11-0", "libvulkan1", "libayatana-appindicator3-1"]
+depends = ["libxkbcommon0", "libxkbcommon-x11-0", "libvulkan1"]
 
 # Where Debian looks for them. The notes are the version's own section, written by the package
 # action before the packager runs.
@@ -63,11 +63,9 @@ assets = [
 ]
 
 [package.metadata.generate-rpm.requires]
-gtk3 = "*"
 libxkbcommon = "*"
 libxkbcommon-x11 = "*"
 vulkan-loader = "*"
-libayatana-appindicator-gtk3 = "*"
 
 [features]
 # The flavour the end-to-end scenarios drive: never in a release.
@@ -91,6 +89,10 @@ puffin_http = { workspace = true, optional = true }
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 # The one eframe uses, for its X11 switch (D15) and for macOS's menu bar.
 winit.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The library winit opens under X11 and panics without: looked for first, to say so instead.
+xkbcommon-dl.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
 toml.workspace = true

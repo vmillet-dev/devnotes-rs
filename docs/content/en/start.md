@@ -29,6 +29,8 @@ sudo apt install ./devnotes_*_amd64.deb   # Debian and Ubuntu
 sudo dnf install ./devnotes-*.x86_64.rpm  # Fedora and RHEL
 ```
 
+The AppImage takes from the system what the packages install: the graphics drivers (Vulkan or OpenGL, Mesa’s on most distributions) and `libxkbcommon-x11`. Should one be missing, DevNotes says so in the terminal and names the package to install.
+
 > [!TIP]
 > Windows shows a SmartScreen warning on first launch: choose **More info**, then **Run anyway**. It is about the publisher’s identity, not the file: DevNotes has no code signing certificate. Its updates, on the other hand, are signed and verified before they are installed.
 

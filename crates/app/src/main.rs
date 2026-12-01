@@ -62,12 +62,51 @@ fn main() -> ExitCode {
     #[cfg(feature = "profiling")]
     let _profiler = profiler();
 
+    if let Some(library) = missing_library() {
+        log::error!("The window did not open: {library} is not installed.");
+        return ExitCode::FAILURE;
+    }
     match run(locations, instance) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            log::error!("The window did not open: {error}");
+            log::error!("{}", not_opened(&error));
             ExitCode::FAILURE
         }
+    }
+}
+
+/// A library the window needs that winit would panic without: under X11 (D15), the keyboard's.
+#[cfg(target_os = "linux")]
+fn missing_library() -> Option<&'static str> {
+    let x11 = std::env::var_os("DISPLAY").is_some();
+    (x11 && xkbcommon_dl::x11::xkbcommon_x11_option().is_none()).then_some(
+        "libxkbcommon-x11 (libxkbcommon-x11-0 on Debian and Ubuntu, libxkbcommon-x11 on Fedora)",
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
+fn missing_library() -> Option<&'static str> {
+    None
+}
+
+/// Why the window did not open, in words that say what to do. Under Linux, no surface or no
+/// adapter means neither Vulkan nor OpenGL could draw: the system's graphics drivers, which the
+/// `AppImage` takes from the system as the deb does. wgpu's error says no more than its text.
+fn not_opened(error: &eframe::Error) -> String {
+    use eframe::egui_wgpu::WgpuError;
+
+    match error {
+        eframe::Error::Wgpu(
+            WgpuError::CreateSurfaceError(_) | WgpuError::RequestAdapterError(_),
+        ) if cfg!(target_os = "linux") => {
+            format!(
+                "The window did not open: no graphics driver answered, neither Vulkan nor OpenGL \
+                 ({error}). Install your graphics card's drivers, or Mesa's: mesa-vulkan-drivers \
+                 and libegl-mesa0 on Debian and Ubuntu, mesa-vulkan-drivers and mesa-libEGL on \
+                 Fedora."
+            )
+        }
+        _ => format!("The window did not open: {error}"),
     }
 }
 
@@ -231,6 +270,36 @@ mod tests {
         let profile = tempfile::tempdir().unwrap();
 
         assert_eq!(hand_over(profile.path(), None), ExitCode::FAILURE);
+    }
+
+    #[test]
+    fn no_adapter_names_the_drivers_to_install_under_linux_alone() {
+        let no_adapter = eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::RequestAdapterError(
+            eframe::wgpu::RequestAdapterError::EnvNotSet,
+        ));
+
+        let said = not_opened(&no_adapter);
+
+        assert_eq!(
+            said.contains("neither Vulkan nor OpenGL"),
+            cfg!(target_os = "linux")
+        );
+        assert_eq!(
+            said.contains("mesa-vulkan-drivers"),
+            cfg!(target_os = "linux")
+        );
+        assert!(!said.contains('\n'), "{said}");
+    }
+
+    #[test]
+    fn another_renderer_error_is_said_as_it_is() {
+        let no_format =
+            eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::NoSurfaceFormatsAvailable);
+
+        let said = not_opened(&no_format);
+
+        assert!(said.starts_with("The window did not open: "), "{said}");
+        assert!(!said.contains("Vulkan"), "{said}");
     }
 
     #[test]

@@ -45,7 +45,7 @@ const FR = {
     "Ouvrez l'image et glissez DevNotes dans Applications. Au premier lancement, macOS le bloque, DevNotes n'ayant pas de certificat d'éditeur : ouvrez Réglages Système, Confidentialité et sécurité, puis Ouvrir quand même.",
   onLinux: 'Sous Linux',
   linux:
-    "Une AppImage se rend exécutable puis se lance ; un paquet s'installe avec le gestionnaire de la distribution.",
+    "Une AppImage se rend exécutable puis se lance, avec les pilotes graphiques du système (Vulkan ou OpenGL, ceux de Mesa sur la plupart) ; un paquet s'installe avec le gestionnaire de la distribution.",
   linuxTitle: 'Installer sous Linux',
   verify: 'Vérifier un fichier',
   verifyLede: "L'empreinte SHA-256 de chaque fichier, telle que la version la publie dans",
@@ -88,7 +88,7 @@ const EN: typeof FR = {
     'Open the image and drag DevNotes to Applications. On first launch, macOS blocks it, DevNotes having no publisher certificate: open System Settings, Privacy & Security, then Open Anyway.',
   onLinux: 'On Linux',
   linux:
-    "An AppImage is made executable then run; a package installs with the distribution's package manager.",
+    "An AppImage is made executable then run, with the system's graphics drivers (Vulkan or OpenGL, Mesa's on most); a package installs with the distribution's package manager.",
   linuxTitle: 'Installing on Linux',
   verify: 'Checking a file',
   verifyLede: 'The SHA-256 fingerprint of each file, as the release publishes it in',

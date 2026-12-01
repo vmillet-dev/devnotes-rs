@@ -189,6 +189,26 @@ runs:
         need rpm "$(rpm -qlp "$rpm")" /usr/share/licenses/devnotes/LICENSE
         need 'rpm documentation' "$(rpm -qdp "$rpm")" /usr/share/doc/devnotes/changelog.gz
 
+    # The binary links the C library alone (D29): the AppImage then carries no library, and the
+    # system's are read as from the deb. Its 2022 copies of these, ahead of the system's, kept a
+    # newer Mesa's drivers from loading and crashed the process at its exit.
+    - name: The Linux packages take their libraries from the system
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        packages="$GITHUB_WORKSPACE/target/release/packages"
+        bundled=$(ls "$RUNNER_TEMP/squashfs-root/usr/lib" 2> /dev/null | grep -E '^lib(gtk|gdk|glib|gio|gobject|wayland|xkbcommon)' || true)
+        if [ -n "$bundled" ]; then
+          echo "::error::the AppImage carries $bundled"
+          exit 1
+        fi
+        depends=$(dpkg-deb -f "$(ls "$packages"/*.deb)" Depends)
+        echo "deb Depends: $depends"
+        if echo "$depends" | grep -qi gtk; then
+          echo "::error::the deb depends on GTK"
+          exit 1
+        fi
+
     # The packages, their signatures, and the standalone executable, renamed so that the two
     # operating systems do not overlap in a release.
     - name: Gather
