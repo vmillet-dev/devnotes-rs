@@ -73,7 +73,8 @@ fn entries(labels: &Labels) -> [Option<(&'static str, &str)>; 6] {
     ]
 }
 
-fn asked_by(item: &str) -> Option<Asked> {
+/// What the menu's entry `item` asks: the system hands its id back, and a scenario names one.
+pub fn asked_by(item: &str) -> Option<Asked> {
     match item {
         OPEN => Some(Asked::Reveal),
         NEW_NOTE => Some(Asked::NewNote),

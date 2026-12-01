@@ -6727,9 +6727,16 @@ real SQLite file — on a blank profile, and knows of it only what it shows. The
 `inspection` feature, the software adapter whatever the machine offers (WARP, lavapipe, as on
 the runners), a window painted only on the frames a capture asks for (`app::unpainted`: the
 driver reads the AccessKit tree, which every pass builds, and a painted frame cost up to 300 ms
-on WARP; `DEVNOTES_E2E_PAINT_ALL` paints every frame, to watch a scenario run), and two doors the protocol has no way through — `--action <name>` from a second
-launch for a global action, and `platform::dialog::from_scenario`, a file dialog answering the
-path in `DEVNOTES_E2E_DIALOG`. ⚠️ **Its inspection port has no authentication**: a release
+on WARP; `DEVNOTES_E2E_PAINT_ALL` paints every frame, to watch a scenario run), and the doors the protocol has no way through — `--action <name>` from a second
+launch for a global action (any flavour hears it, a desktop's shortcut runs it), and in this
+flavour alone `--action close`, the event the close button sends (`ViewportCommand::Close` is
+pushed as the same `ViewportEvent::Close`), and `--action tray:<entry>`, what the tray's menu
+hands over; `platform::dialog::from_scenario`, a file dialog answering the path in
+`DEVNOTES_E2E_DIALOG`. Whether the window is out of sight is `window-shown` or `window-hidden` in
+the tree (`app::sight`), read from the commands the application sent: the same answer on every
+system, and Xvfb has no window manager to ask. `43_close_to_tray` closes, hides and brings the
+window back by each way on every system; under Linux it also serves a session bus and a
+StatusNotifierWatcher of its own, started after the application, and clicks the item's menu. ⚠️ **Its inspection port has no authentication**: a release
 build of the flavour does not compile (`compile_error!`), and `lint-rust` checks that the
 default build does not link `egui_inspection`. Its own target directory keeps every other build
 from overwriting it.

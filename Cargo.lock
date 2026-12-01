@@ -1717,6 +1717,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tungstenite",
+ "zbus",
 ]
 
 [[package]]

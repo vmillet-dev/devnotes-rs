@@ -196,6 +196,30 @@ impl DevNotesApp {
         self.state.apply(Action::Global(action), ctx, &self.backend);
     }
 
+    /// A second launch's `--action`. The `e2e` flavour also hears `close`, the event the close
+    /// button sends, and `tray:<entry>`, what the tray's menu hands over: no scenario reaches the
+    /// system's own button or icon.
+    fn asked_by_name(&mut self, name: &str, ctx: &egui::Context) {
+        #[cfg(feature = "e2e")]
+        if name == "close" {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        #[cfg(feature = "e2e")]
+        if let Some(asked) = name.strip_prefix("tray:").and_then(tray::asked_by) {
+            self.asked_by_tray(asked, ctx);
+            return;
+        }
+        match GlobalAction::named(name) {
+            // What a desktop's own shortcut runs is a global key pressed: the window comes back.
+            Some(
+                action @ (GlobalAction::Palette | GlobalAction::Capture | GlobalAction::NewNote),
+            ) => self.asked_from_outside(action, ctx),
+            Some(action) => self.state.apply(Action::Global(action), ctx, &self.backend),
+            None => log::warn!("A second launch asked for an unknown action"),
+        }
+    }
+
     fn asked_by_tray(&mut self, asked: tray::Asked, ctx: &egui::Context) {
         match asked {
             tray::Asked::Reveal => reveal(ctx),
@@ -291,10 +315,7 @@ impl eframe::App for DevNotesApp {
         for input in inputs.try_iter() {
             match input {
                 Input::Instance(Message::Reveal) => reveal(ctx),
-                Input::Instance(Message::Action(name)) => match GlobalAction::named(&name) {
-                    Some(action) => self.state.apply(Action::Global(action), ctx, &self.backend),
-                    None => log::warn!("A second launch asked for an unknown action"),
-                },
+                Input::Instance(Message::Action(name)) => self.asked_by_name(&name, ctx),
                 Input::Tray(asked) => self.asked_by_tray(asked, ctx),
                 Input::Shortcut(key) => self.asked_by_a_key(key, ctx),
                 Input::NoFileDialog => {
