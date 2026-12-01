@@ -1842,6 +1842,7 @@ mod tests {
                 "error: Unreadable { at: 39 }",
             ),
             ("6 est à 60 8 est à combien", "error: Unreadable { at: 11 }"),
+            ("6 est à 60 ce que 8", "error: Unreadable { at: 19 }"),
         ]);
     }
 
