@@ -81,31 +81,32 @@ pub fn items_of(text: &str) -> Vec<ChecklistItem> {
     checklist::normalize_items(&items)
 }
 
+/// What follows `mark` at the start of `line`, when a space or the end of the line closes it:
+/// `-a` is a word, `-` alone an empty item.
+fn after<'a>(line: &'a str, mark: &str) -> Option<&'a str> {
+    let rest = line.strip_prefix(mark)?;
+    (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim_start())
+}
+
 fn without_marker(line: &str) -> &str {
-    if let Some(rest) = line
-        .strip_prefix("- ")
-        .or_else(|| line.strip_prefix("* "))
-        .or_else(|| line.strip_prefix("+ "))
-    {
-        return rest.trim_start();
+    if let Some(rest) = ["-", "*", "+"].iter().find_map(|mark| after(line, mark)) {
+        return rest;
     }
 
     let digits = line.len() - line.trim_start_matches(|c: char| c.is_ascii_digit()).len();
     if digits > 0
-        && let Some(rest) = line[digits..]
-            .strip_prefix(". ")
-            .or_else(|| line[digits..].strip_prefix(") "))
+        && let Some(rest) = after(&line[digits..], ".").or_else(|| after(&line[digits..], ")"))
     {
-        return rest.trim_start();
+        return rest;
     }
 
     line
 }
 
 fn without_box(line: &str) -> (bool, &str) {
-    for (mark, done) in [("[ ] ", false), ("[x] ", true), ("[X] ", true)] {
-        if let Some(rest) = line.strip_prefix(mark) {
-            return (done, rest.trim_start());
+    for (mark, done) in [("[ ]", false), ("[x]", true), ("[X]", true)] {
+        if let Some(rest) = after(line, mark) {
+            return (done, rest);
         }
     }
 
@@ -340,5 +341,13 @@ mod tests {
         for text in ["", "\n \n\t"] {
             assert!(items_of(text).is_empty(), "{text:?}");
         }
+    }
+
+    /// The rich editor writes an empty task as `- [ ] `.
+    #[test]
+    fn a_line_with_only_a_marker_or_a_box_gives_no_item() {
+        let items = items_of("- [ ] \n- [x]\n-\n*  \n+\n1.\n2)\n[ ]\n[X]\nkept");
+
+        assert_eq!(items, [item("kept", false)]);
     }
 }
