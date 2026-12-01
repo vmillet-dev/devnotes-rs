@@ -64,22 +64,25 @@ fn tag_manager() {
     tag(&mut app, &[0], "urgent");
     tag(&mut app, &[2], "preprod");
 
-    step("the tags' menu opens the manager, which lists every tag", || {
-        app.click("facets-toggle");
-        app.click("facet-menu-tag");
-        app.click("tag-manage");
-        app.eventually("the scenario's tags are listed", |tree| {
-            ["staging", "urgent", "preprod"]
-                .iter()
-                .all(|tag| listed(tree, tag))
-        });
-        assert!(
-            app.tree()
-                .find("tag-apply")
-                .is_some_and(egui::accesskit::Node::is_disabled),
-            "nothing ticked, nothing to apply"
-        );
-    });
+    step(
+        "the tags' menu opens the manager, which lists every tag",
+        || {
+            app.click("facets-toggle");
+            app.click("facet-menu-tag");
+            app.click("tag-manage");
+            app.eventually("the scenario's tags are listed", |tree| {
+                ["staging", "urgent", "preprod"]
+                    .iter()
+                    .all(|tag| listed(tree, tag))
+            });
+            assert!(
+                app.tree()
+                    .find("tag-apply")
+                    .is_some_and(egui::accesskit::Node::is_disabled),
+                "nothing ticked, nothing to apply"
+            );
+        },
+    );
 
     step(
         "a rename says what it touches, and cancelling writes nothing",

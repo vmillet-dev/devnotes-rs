@@ -227,6 +227,19 @@ fn read_text(app: &mut App) {
     );
 }
 
+/// The filters' menus and their way out, side by side.
+fn band_on_one_line(tree: &e2e::Tree) -> bool {
+    let middles: Vec<f64> = ["facet-menu-kind", "facet-menu-tag", "clear-filters"]
+        .iter()
+        .filter_map(|id| tree.find(id)?.bounds())
+        .map(|b| f64::midpoint(b.y0, b.y1))
+        .collect();
+    middles.len() == 3
+        && middles
+            .windows(2)
+            .all(|pair| (pair[0] - pair[1]).abs() < 2.0)
+}
+
 /// The filters' menus over the samples, then the header at three widths.
 fn rails_and_header(app: &mut App) {
     step(
@@ -268,15 +281,7 @@ fn rails_and_header(app: &mut App) {
                 tree.text("facets-count").as_deref() == Some("2")
             });
             app.press(Key::Escape, Modifiers::NONE);
-            app.eventually("the band on one line", |tree| {
-                ["facet-menu-kind", "facet-menu-tag", "clear-filters"]
-                    .iter()
-                    .filter_map(|id| tree.find(id)?.bounds())
-                    .map(|b| f64::midpoint(b.y0, b.y1))
-                    .collect::<Vec<_>>()
-                    .windows(2)
-                    .all(|pair| (pair[0] - pair[1]).abs() < 2.0)
-            });
+            app.eventually("the band on one line", band_on_one_line);
             app.click("clear-filters");
             app.eventually("every card is back, and the way out goes", |tree| {
                 tree.count("note-card") == CARDS
