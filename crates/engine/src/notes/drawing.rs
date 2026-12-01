@@ -62,8 +62,9 @@ fn png(field: &'static str, uri: &str) -> Result<Vec<u8>, ValidationError> {
     let payload = uri
         .strip_prefix(PNG)
         .ok_or_else(|| ValidationError::new(field, "not a PNG data URI"))?;
-    // Measured before decoding: base64 is four characters for three bytes.
-    if payload.len() / 4 * 3 > PICTURE_MAX_BYTES {
+    // Measured before decoding: base64 is four characters for three bytes, less its padding.
+    let padding = payload.len() - payload.trim_end_matches('=').len();
+    if (payload.len() / 4 * 3).saturating_sub(padding) > PICTURE_MAX_BYTES {
         return Err(ValidationError::new(field, "too large"));
     }
     let bytes = BASE64
@@ -202,14 +203,29 @@ mod tests {
     }
 
     #[test]
-    fn a_picture_just_under_the_limit_is_kept() {
-        let largest = png_of(PICTURE_MAX_BYTES - 1);
+    fn a_picture_up_to_the_limit_is_kept() {
+        for size in [
+            PICTURE_MAX_BYTES - 2,
+            PICTURE_MAX_BYTES - 1,
+            PICTURE_MAX_BYTES,
+        ] {
+            let largest = png_of(size);
 
-        let decoded = pictures(&uri_of(&png_of(16)), &uri_of(&largest)).decoded();
+            let decoded = pictures(&uri_of(&png_of(16)), &uri_of(&largest)).decoded();
+
+            assert_eq!(decoded.unwrap().unwrap().picture.len(), size);
+        }
+    }
+
+    #[test]
+    fn a_picture_a_byte_past_the_limit_is_refused() {
+        let past = uri_of(&png_of(PICTURE_MAX_BYTES + 1));
+
+        let refused = pictures(&uri_of(&png_of(16)), &past).decoded().unwrap_err();
 
         assert_eq!(
-            decoded.unwrap().unwrap().picture.len(),
-            PICTURE_MAX_BYTES - 1
+            refused,
+            ValidationError::new("pictures.picture", "too large")
         );
     }
 
