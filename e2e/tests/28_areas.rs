@@ -38,6 +38,33 @@ fn value_of(app: &mut App, author_id: &str) -> String {
         .to_owned()
 }
 
+fn palette_key_shows(app: &mut App, said: &str) {
+    app.eventually(&format!("the palette's field shows {said}"), |tree| {
+        tree.find("shortcut-field-palette")
+            .and_then(egui::accesskit::Node::value)
+            == Some(said)
+    });
+}
+
+/// AZERTY's Q, where QWERTY's A stands: macOS hears the place, the others the letter.
+fn another_layout(app: &mut App) {
+    step(
+        "a key of another layout is kept as the system will hear it",
+        || {
+            app.click("shortcut-field-palette");
+            app.press_laid_out(Key::Q, Key::A, Modifiers::COMMAND | Modifiers::ALT);
+            let heard = if cfg!(target_os = "macos") {
+                "Ctrl+Alt+A"
+            } else {
+                "Ctrl+Alt+Q"
+            };
+            palette_key_shows(app, heard);
+            app.click("shortcut-reset-palette");
+            palette_key_shows(app, "Ctrl+Alt+P");
+        },
+    );
+}
+
 /// The sidebar toggle's box in the area shown, once it holds still.
 fn toggle_box(app: &mut App, author_id: &str) -> (f64, f64, f64, f64) {
     app.at_rest(author_id);
@@ -137,18 +164,12 @@ fn areas() {
 
     step("a free one is taken, and put back", || {
         app.press(Key::J, Modifiers::COMMAND | Modifiers::ALT);
-        app.eventually("the field shows it", |tree| {
-            tree.find("shortcut-field-palette")
-                .and_then(egui::accesskit::Node::value)
-                == Some("Ctrl+Alt+J")
-        });
+        palette_key_shows(&mut app, "Ctrl+Alt+J");
         app.click("shortcut-reset-palette");
-        app.eventually("the field is back", |tree| {
-            tree.find("shortcut-field-palette")
-                .and_then(egui::accesskit::Node::value)
-                == Some("Ctrl+Alt+P")
-        });
+        palette_key_shows(&mut app, "Ctrl+Alt+P");
     });
+
+    another_layout(&mut app);
 
     step("Escape ends the listening, not the panel", || {
         reach(&mut app, "shortcut-field-canvas.pin");

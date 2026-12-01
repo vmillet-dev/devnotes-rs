@@ -36,11 +36,17 @@ installer-mode = "currentUser"
 signing-identity = "-"
 minimum-system-version = "11.0"
 
-# GTK for the tray alone (D29); xkbcommon, Vulkan and the indicator are opened at run time.
+# The binary links the C library alone (D29): xkbcommon and Vulkan are opened at run time.
 [package.metadata.packager.deb]
 package-name = "devnotes"
 section = "devel"
-depends = ["libgtk-3-0", "libxkbcommon0", "libxkbcommon-x11-0", "libvulkan1", "libayatana-appindicator3-1"]
+depends = ["libxkbcommon0", "libxkbcommon-x11-0", "libvulkan1"]
+
+# Where Debian looks for them. The notes are the version's own section, written by the package
+# action before the packager runs.
+[package.metadata.packager.deb.files]
+"packaging/copyright" = "usr/share/doc/devnotes/copyright"
+"../../target/release/notes/changelog.gz" = "usr/share/doc/devnotes/changelog.gz"
 
 # `cargo generate-rpm -p crates/app`: the paths of the deb.
 [package.metadata.generate-rpm]
@@ -52,18 +58,18 @@ assets = [
     { source = "icons/32x32.png", dest = "/usr/share/icons/hicolor/32x32/apps/devnotes.png", mode = "644" },
     { source = "icons/128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/devnotes.png", mode = "644" },
     { source = "icons/icon.png", dest = "/usr/share/icons/hicolor/512x512/apps/devnotes.png", mode = "644" },
+    { source = "../../LICENSE", dest = "/usr/share/licenses/devnotes/LICENSE", mode = "644" },
+    { source = "target/release/notes/changelog.gz", dest = "/usr/share/doc/devnotes/changelog.gz", mode = "644", doc = true },
 ]
 
 [package.metadata.generate-rpm.requires]
-gtk3 = "*"
 libxkbcommon = "*"
 libxkbcommon-x11 = "*"
 vulkan-loader = "*"
-libayatana-appindicator-gtk3 = "*"
 
 [features]
 # The flavour the end-to-end scenarios drive: never in a release.
-e2e = ["eframe/inspection", "platform/e2e"]
+e2e = ["eframe/inspection", "platform/e2e", "ui/e2e"]
 # egui's frames, for `puffin_viewer` on 127.0.0.1:8585: never in a release.
 profiling = ["dep:profiling", "dep:puffin", "dep:puffin_http", "profiling/profile-with-puffin"]
 
@@ -83,6 +89,10 @@ puffin_http = { workspace = true, optional = true }
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 # The one eframe uses, for its X11 switch (D15) and for macOS's menu bar.
 winit.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The library winit opens under X11 and panics without: looked for first, to say so instead.
+xkbcommon-dl.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
 toml.workspace = true

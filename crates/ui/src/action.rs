@@ -35,6 +35,8 @@ pub enum AppAction {
     ToggleRail,
     /// `Ctrl+Shift+T`: the tools' search, from any area.
     SearchTools,
+    /// The title bar's controls, its empty space, the window's edges.
+    Window(crate::titlebar::window::Ask),
 }
 
 /// Asked from outside the window: a global shortcut, the tray, a second launch.

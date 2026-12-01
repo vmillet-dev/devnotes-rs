@@ -1,0 +1,68 @@
+name: rpm
+description: >-
+  The RPM package of the build in target/release, signed and checked: the application alone, its
+  icon, its licence and this version's notes. Gathered with its signature into `out`.
+
+inputs:
+  version:
+    description: The version the package carries.
+    required: true
+  private-key:
+    description: The minisign key that signs the package.
+    required: true
+  password:
+    description: Its password.
+    default: ''
+  out:
+    description: Where the package and its signature are gathered.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Tools
+      shell: bash
+      run: |
+        cargo install --locked cargo-generate-rpm@0.21.1
+        sudo apt-get install -y --no-install-recommends rpm
+
+    - name: Package
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: cargo generate-rpm -p crates/app -o "target/packages/rpm/devnotes-$VERSION.x86_64.rpm"
+
+    - name: Sign
+      shell: bash
+      env:
+        CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ inputs.private-key }}
+        CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ inputs.password }}
+      run: cargo packager signer sign target/packages/rpm/*.rpm
+
+    - name: It holds the application alone
+      shell: bash
+      run: |
+        binaries=$(rpm -qlp target/packages/rpm/*.rpm | grep '^/usr/bin/')
+        echo "$binaries"
+        test "$binaries" = /usr/bin/devnotes
+
+    - name: It carries the icon
+      shell: bash
+      run: |
+        files=$(rpm -qlp target/packages/rpm/*.rpm)
+        grep -qx /usr/share/icons/hicolor/512x512/apps/devnotes.png <<< "$files"
+        grep -qx /usr/share/applications/devnotes.desktop <<< "$files"
+
+    - name: It carries the licence and this version's notes
+      shell: bash
+      run: |
+        grep -qx /usr/share/licenses/devnotes/LICENSE <<< "$(rpm -qlp target/packages/rpm/*.rpm)"
+        grep -qx /usr/share/doc/devnotes/changelog.gz <<< "$(rpm -qdp target/packages/rpm/*.rpm)"
+
+    - name: Gather
+      shell: bash
+      env:
+        OUT: ${{ inputs.out }}
+      run: |
+        mkdir -p "$OUT"
+        cp target/packages/rpm/*.rpm target/packages/rpm/*.rpm.sig "$OUT/"

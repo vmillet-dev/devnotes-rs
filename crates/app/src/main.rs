@@ -9,6 +9,8 @@ mod desktop;
 mod logging;
 mod renderer;
 #[cfg(feature = "e2e")]
+mod sight;
+#[cfg(feature = "e2e")]
 mod unpainted;
 
 // The inspection port answers anyone on the machine, without a password.
@@ -62,12 +64,51 @@ fn main() -> ExitCode {
     #[cfg(feature = "profiling")]
     let _profiler = profiler();
 
+    if let Some(library) = missing_library() {
+        log::error!("The window did not open: {library} is not installed.");
+        return ExitCode::FAILURE;
+    }
     match run(locations, instance) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            log::error!("The window did not open: {error}");
+            log::error!("{}", not_opened(&error));
             ExitCode::FAILURE
         }
+    }
+}
+
+/// A library the window needs that winit would panic without: under X11 (D15), the keyboard's.
+#[cfg(target_os = "linux")]
+fn missing_library() -> Option<&'static str> {
+    let x11 = std::env::var_os("DISPLAY").is_some();
+    (x11 && xkbcommon_dl::x11::xkbcommon_x11_option().is_none()).then_some(
+        "libxkbcommon-x11 (libxkbcommon-x11-0 on Debian and Ubuntu, libxkbcommon-x11 on Fedora)",
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
+fn missing_library() -> Option<&'static str> {
+    None
+}
+
+/// Why the window did not open, in words that say what to do. Under Linux, no surface or no
+/// adapter means neither Vulkan nor OpenGL could draw: the system's graphics drivers, which the
+/// `AppImage` takes from the system as the deb does. wgpu's error says no more than its text.
+fn not_opened(error: &eframe::Error) -> String {
+    use eframe::egui_wgpu::WgpuError;
+
+    match error {
+        eframe::Error::Wgpu(
+            WgpuError::CreateSurfaceError(_) | WgpuError::RequestAdapterError(_),
+        ) if cfg!(target_os = "linux") => {
+            format!(
+                "The window did not open: no graphics driver answered, neither Vulkan nor OpenGL \
+                 ({error}). Install your graphics card's drivers, or Mesa's: mesa-vulkan-drivers \
+                 and libegl-mesa0 on Debian and Ubuntu, mesa-vulkan-drivers and mesa-libEGL on \
+                 Fedora."
+            )
+        }
+        _ => format!("The window did not open: {error}"),
     }
 }
 
@@ -120,7 +161,8 @@ fn run(locations: Locations, instance: Instance) -> eframe::Result {
         #[cfg(feature = "e2e")]
         Box::new(move |cc| {
             unpainted::attach(&cc.egui_ctx);
-            Ok(Box::new(ui::DevNotesApp::new(cc, startup())?))
+            let app = ui::DevNotesApp::new(cc, startup())?;
+            Ok(Box::new(sight::Watched::new(app)))
         }),
     )
 }
@@ -136,12 +178,13 @@ fn profiler() -> Option<puffin_http::Server> {
 /// Created hidden at the restored geometry, shown by the first frame. eframe's persistence is
 /// off: it would write egui's state, text fields included, in clear on disk.
 fn options(restored: Option<Geometry>) -> eframe::NativeOptions {
-    let mut viewport = egui::ViewportBuilder::default()
+    let viewport = egui::ViewportBuilder::default()
         .with_title(METADATA.name)
         .with_app_id("devnotes")
         .with_inner_size([1_100.0, 720.0])
         .with_min_inner_size([640.0, 480.0])
         .with_visible(false);
+    let mut viewport = own_title_bar(viewport);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../icons/128x128.png")) {
         viewport = viewport.with_icon(icon);
     }
@@ -162,6 +205,21 @@ fn options(restored: Option<Geometry>) -> eframe::NativeOptions {
         wgpu_options: renderer::options(),
         ..Default::default()
     }
+}
+
+/// The application's bar is the title bar (`ui::titlebar`): no system's above it. macOS keeps
+/// its three buttons, drawn over the bar's left end, the content under a transparent title bar.
+#[cfg(target_os = "macos")]
+fn own_title_bar(viewport: egui::ViewportBuilder) -> egui::ViewportBuilder {
+    viewport
+        .with_fullsize_content_view(true)
+        .with_titlebar_shown(false)
+        .with_title_shown(false)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn own_title_bar(viewport: egui::ViewportBuilder) -> egui::ViewportBuilder {
+    viewport.with_decorations(false)
 }
 
 /// D15: under native Wayland, winit 0.30 delivers no dropped file and cannot hide the window,
@@ -218,12 +276,10 @@ mod tests {
 
         let wait = Duration::from_secs(10);
         assert_eq!(hearing.recv_timeout(wait).unwrap(), Message::Reveal);
-        if cfg!(feature = "e2e") {
-            assert_eq!(
-                hearing.recv_timeout(wait).unwrap(),
-                Message::Action("palette".to_string())
-            );
-        }
+        assert_eq!(
+            hearing.recv_timeout(wait).unwrap(),
+            Message::Action("palette".to_string())
+        );
     }
 
     #[test]
@@ -231,6 +287,36 @@ mod tests {
         let profile = tempfile::tempdir().unwrap();
 
         assert_eq!(hand_over(profile.path(), None), ExitCode::FAILURE);
+    }
+
+    #[test]
+    fn no_adapter_names_the_drivers_to_install_under_linux_alone() {
+        let no_adapter = eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::RequestAdapterError(
+            eframe::wgpu::RequestAdapterError::EnvNotSet,
+        ));
+
+        let said = not_opened(&no_adapter);
+
+        assert_eq!(
+            said.contains("neither Vulkan nor OpenGL"),
+            cfg!(target_os = "linux")
+        );
+        assert_eq!(
+            said.contains("mesa-vulkan-drivers"),
+            cfg!(target_os = "linux")
+        );
+        assert!(!said.contains('\n'), "{said}");
+    }
+
+    #[test]
+    fn another_renderer_error_is_said_as_it_is() {
+        let no_format =
+            eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::NoSurfaceFormatsAvailable);
+
+        let said = not_opened(&no_format);
+
+        assert!(said.starts_with("The window did not open: "), "{said}");
+        assert!(!said.contains("Vulkan"), "{said}");
     }
 
     #[test]

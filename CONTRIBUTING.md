@@ -14,9 +14,9 @@ tag.
 ## Getting set up
 
 You need Rust via `rustup` — the toolchain is pinned in `rust-toolchain.toml`, so a new stable
-release cannot turn CI red on a commit nobody touched — and, on Linux, what the window and the
-tray link or open (on Ubuntu: `libgtk-3-dev libxkbcommon-x11-0`, plus `mesa-vulkan-drivers` for
-a machine without a GPU driver). Nothing else: no WebView, no Node, to build and run the
+release cannot turn CI red on a commit nobody touched — and, on Linux, what the window opens
+(on Ubuntu: `libxkbcommon-x11-0`, plus `mesa-vulkan-drivers` for a machine without a GPU
+driver). Nothing else: no WebView, no Node, to build and run the
 application.
 
 ```bash

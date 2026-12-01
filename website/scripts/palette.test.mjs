@@ -45,11 +45,20 @@ const EDGES = ['--amber-edge'];
 
 /**
  * Never text and never a line it matters to see: hairlines, the softer accent behind a
- * hover, the accent as a **surface**, and the ink drawn *on* that surface. Listed rather than
+ * hover, the accent and the red as **surfaces**, and the ink drawn *on* them. Listed rather than
  * skipped, so a colour added to the palette fails the last test here until somebody says
  * which of the four it is.
  */
-const NOT_TEXT = ['--line', '--line-soft', '--line-no', '--amber-fill', '--amber-dim', '--amber-ink'];
+const NOT_TEXT = [
+  '--line',
+  '--line-soft',
+  '--line-no',
+  '--amber-fill',
+  '--amber-dim',
+  '--amber-ink',
+  '--red-fill',
+  '--red-ink',
+];
 
 /**
  * The dark palette is the bare `:root`, deliberately — see the comment above it.
@@ -213,6 +222,13 @@ for (const theme of ['dark', 'light']) {
       const ratio = contrast(of('--amber-ink'), of('--amber-fill'));
 
       assert.ok(ratio >= AA, `the ink on amber is ${ratio.toFixed(2)}:1`);
+    });
+
+    /** The window's close under the pointer: its cross inside the red fill. */
+    it('draws the ink legibly on solid red', () => {
+      const ratio = contrast(of('--red-ink'), of('--red-fill'));
+
+      assert.ok(ratio >= AA, `the ink on red is ${ratio.toFixed(2)}:1`);
     });
 
     /**

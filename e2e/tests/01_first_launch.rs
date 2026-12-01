@@ -5,7 +5,8 @@ use e2e::{App, PASSPHRASE, step};
 #[test]
 fn first_launch() {
     let profile = tempfile::tempdir().unwrap();
-    let mut app = App::launch("01_first_launch", profile.path());
+    let terminal = tempfile::NamedTempFile::new().unwrap();
+    let mut app = App::launch_writing_to("01_first_launch", profile.path(), terminal.path());
     // Typed in two goes: the start alone is under the floor of twelve characters.
     let (start, rest) = PASSPHRASE.split_at(7);
 
@@ -17,6 +18,19 @@ fn first_launch() {
             app.capture("gate-create");
         },
     );
+
+    // Only Linux is launched from a terminal often enough for its lines to be read as faults.
+    // Mesa's pair about DRI3 is Xvfb's, which has none: no desktop's X server lacks it.
+    step("the launch wrote nothing in the terminal", || {
+        let said = std::fs::read_to_string(terminal.path()).unwrap();
+        let faults: Vec<&str> = said
+            .lines()
+            .filter(|line| !(line.starts_with("libEGL warning:") && line.contains("DRI3")))
+            .collect();
+        if cfg!(target_os = "linux") {
+            assert!(faults.is_empty(), "the launch wrote:\n{said}");
+        }
+    });
 
     step("a phrase under twelve characters cannot be chosen", || {
         app.fill("vault-passphrase", start);

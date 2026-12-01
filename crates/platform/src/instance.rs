@@ -15,7 +15,8 @@ use sha2::{Digest, Sha256};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Message {
     Reveal,
-    /// A global action by its name: only the `e2e` flavour sends one.
+    /// A global action by its name: `devnotes --action palette`, what a shortcut of the
+    /// desktop's runs, or a scenario in place of a key.
     Action(String),
 }
 
@@ -27,14 +28,12 @@ impl Message {
         }
     }
 
-    /// Any process of the machine can open the channel: an action is heard by the `e2e` flavour
-    /// alone, or anyone could open the palette, capture the clipboard or make a note.
+    /// Read from the same user alone (`same_user`): another could otherwise open the palette,
+    /// capture the clipboard or make a note.
     fn read(line: &str) -> Option<Self> {
         match line.trim_end().split_once(' ') {
             None if line.trim_end() == "reveal" => Some(Self::Reveal),
-            Some(("action", name)) if cfg!(feature = "e2e") && !name.is_empty() => {
-                Some(Self::Action(name.to_string()))
-            }
+            Some(("action", name)) if !name.is_empty() => Some(Self::Action(name.to_string())),
             _ => None,
         }
     }
@@ -120,15 +119,39 @@ impl Instance {
                 // Whole: naming the listener alone would leave the lock behind, and free it.
                 let instance = self;
                 for connection in instance.listener.incoming() {
-                    match connection.map(read_message) {
-                        Ok(Some(message)) => deliver(message),
-                        Ok(None) => log::warn!("A second launch sent nothing readable"),
-                        Err(error) => log::warn!("A second launch could not connect: {error}"),
+                    let stream = match connection {
+                        Ok(stream) => stream,
+                        Err(error) => {
+                            log::warn!("A second launch could not connect: {error}");
+                            continue;
+                        }
+                    };
+                    if !same_user(&stream) {
+                        log::warn!("A launch by another user was refused");
+                        continue;
+                    }
+                    match read_message(stream) {
+                        Some(message) => deliver(message),
+                        None => log::warn!("A second launch sent nothing readable"),
                     }
                 }
             })
             .map(drop)
     }
+}
+
+/// ⚠️ Linux names the socket in the abstract namespace, which any user of the machine reaches:
+/// only a launch by the user running this one is heard. Windows lets other users read the pipe,
+/// never write to it.
+#[cfg(unix)]
+fn same_user(stream: &Stream) -> bool {
+    let asking = stream.peer_creds().ok().and_then(|creds| creds.euid());
+    asking == Some(rustix::process::geteuid().as_raw())
+}
+
+#[cfg(not(unix))]
+fn same_user(_stream: &Stream) -> bool {
+    true
 }
 
 fn read_message(stream: Stream) -> Option<Message> {
@@ -180,30 +203,10 @@ mod tests {
 
         let wait = Duration::from_secs(10);
         assert_eq!(hearing.recv_timeout(wait).unwrap(), Message::Reveal);
-        if cfg!(feature = "e2e") {
-            assert_eq!(
-                hearing.recv_timeout(wait).unwrap(),
-                Message::Action("palette".to_string())
-            );
-        }
-    }
-
-    /// Any process of the machine can open the channel: outside the `e2e` flavour, it can
-    /// show the window and nothing more.
-    #[cfg(not(feature = "e2e"))]
-    #[test]
-    fn outside_the_e2e_flavour_a_connection_asks_for_no_action() {
-        let profile = tempfile::tempdir().unwrap();
-        let (heard, hearing) = mpsc::channel();
-        first(profile.path())
-            .serve(move |message| heard.send(message).unwrap())
-            .unwrap();
-
-        send(profile.path(), &Message::Action("palette".to_string())).unwrap();
-        send(profile.path(), &Message::Reveal).unwrap();
-
-        let wait = Duration::from_secs(10);
-        assert_eq!(hearing.recv_timeout(wait).unwrap(), Message::Reveal);
+        assert_eq!(
+            hearing.recv_timeout(wait).unwrap(),
+            Message::Action("palette".to_string())
+        );
     }
 
     #[cfg(target_os = "macos")]
@@ -244,8 +247,10 @@ mod tests {
     #[test]
     fn only_our_two_messages_are_read() {
         assert_eq!(Message::read("reveal\n"), Some(Message::Reveal));
-        let action = cfg!(feature = "e2e").then(|| Message::Action("new-note".to_string()));
-        assert_eq!(Message::read("action new-note\n"), action);
+        assert_eq!(
+            Message::read("action new-note\n"),
+            Some(Message::Action("new-note".to_string()))
+        );
         assert_eq!(Message::read("action \n"), None);
         assert_eq!(Message::read("quit\n"), None);
     }

@@ -145,36 +145,37 @@ Taken for the egui application, and in force. Comments in the code name them by 
 missing here was the migration's own, and is over. A decision is changed here first, never silently
 in the code.
 
-| #   | About                        | Decided                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| --- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Formatting                   | Prettier itself, in QuickJS (p95 340 ms for 13 kB when measured); native formatters only past 500 ms.                                                                                                                                                                                                                                                                                                                                                          |
-| D2  | Mermaid                      | Not drawn since 1.0.2: its renderer weighed 16.6 MB of a 79 MB binary. A `mermaid` block is a code block, kept as written.                                                                                                                                                                                                                                                                                                                                     |
-| D3  | Spell checker                | Never.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| D7  | `unsafe_code`                | Forbidden in every crate: only dependencies with a safe API.                                                                                                                                                                                                                                                                                                                                                                                                   |
-| D8  | Windows packages             | NSIS alone, no `.msi`.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| D10 | Data rules                   | One rule, one definition, in the core. `engine` depends on no editing crate; `text`, `richtext` and `drawing` take its results as arguments. Shared all the same: the `{{…}}` shield of `text`, and the `pulldown-cmark` options, which a test compares.                                                                                                                                                                                                       |
-| D11 | Work on the database         | One worker: `Engine` owns a queue and the one "db" thread that runs it in order, reads included. `compute` for pure work, tokio for the network. → "The concurrency rules".                                                                                                                                                                                                                                                                                    |
-| D12 | Calls from the UI thread     | Allowed, through `api/`, for a pure function (no lock, no I/O) whose input the screen bounds and which stays under 1 ms at the p95 (the ranges of `{{fields}}` in the lines shown, the check of a variable's name…). Each says so beside it.                                                                                                                                                                                                                   |
-| D13 | Drawing and state            | Each screen has a state (read, changed in `apply`) and a view (changed while drawing: text typed, buffers, menus, scroll, gestures). State is tested on the real `Backend`, with `settle()`.                                                                                                                                                                                                                                                                   |
-| D14 | Keyboard                     | One order: IME → focused widget (`consume_key`) → `keys::dispatch` (modal, area, application), with entries marked `while_typing`. egui's keyboard zoom is off; Tab is egui's, except in the editors; shortcuts are stored as W3C `code`s.                                                                                                                                                                                                                     |
-| D15 | Wayland or X11               | X11 (XWayland) as soon as `DISPLAY` exists, native Wayland otherwise: under native Wayland winit 0.30 delivers neither dropped files nor the window's visibility. There, and rarely, the window's position is not restored, closing to the tray minimises, and HTML pasted into a Note keeps its text only.                                                                                                                                                    |
-| D16 | Profile, single instance     | One application per profile: the instance's socket is named after the profile. `com.devnotes.app` by default, the packages' identifier; `--profile` for tests and development.                                                                                                                                                                                                                                                                                 |
-| D17 | Caches of the interface      | All in `LibraryCaches`, emptied with egui's widget memory when the library changes; not wiped byte by byte, as the threat model says.                                                                                                                                                                                                                                                                                                                          |
-| D18 | Panics                       | A panic on any thread ends the process: the hook, installed first, logs the place and the thread, never the message (a slicing panic quotes the text), says so in a system box (never in the `e2e` flavour), then `exit(101)`. One exception: the tray's thread on Linux, whose library panics when it is missing, is put to sleep and the application goes on without a tray. Nothing is caught; the database is checked at the next open. `panic = "abort"`. |
-| D19 | Quitting during a write      | Window hidden, db queue closed then drained (drafts, import, restore, passphrase), 30 s at most, then an exit that is logged; network sends are cancelled.                                                                                                                                                                                                                                                                                                     |
-| D20 | Waking the UI, start order   | The input channel and the `Waker` (`OnceLock<egui::Context>`) are made by `main` and filled by eframe's creation closure, where `Engine`, `Backend` and `AppState` are born.                                                                                                                                                                                                                                                                                   |
-| D21 | Localised formats            | Written by hand (`i18n::format`, French and English), held by `golden/intl`; no ICU. The system's language by `sys-locale`.                                                                                                                                                                                                                                                                                                                                    |
-| D22 | Highlighting's regex engine  | `onig`: 1 MB of TypeScript in 2.7 s, against 12.9 s for `fancy-regex`. Highlighting never holds the UI thread.                                                                                                                                                                                                                                                                                                                                                 |
-| D23 | A drawing's text and picture | One line break (Fabric's, in `drawing`) for the editor and the pictures; one way to a picture: the export's SVG, rasterised by `resvg`.                                                                                                                                                                                                                                                                                                                        |
-| D24 | Captures                     | PNGs to be looked at by eye; nothing compares pixels.                                                                                                                                                                                                                                                                                                                                                                                                          |
-| D26 | Signature and updates        | Signed by `cargo-packager` with the key of the first releases; updated by `cargo-packager-updater`: the NSIS installer (passive, `/P /R`) and the AppImage (replaced in place). `latest.json` gives each platform its `format`.                                                                                                                                                                                                                                |
-| D27 | Version                      | `[workspace.package] version` alone; `release.yml` compares `Cargo.toml` and `Cargo.lock`.                                                                                                                                                                                                                                                                                                                                                                     |
-| D28 | Images shown                 | PNG, JPEG, GIF (first frame), WebP, BMP and ICO by `image`, SVG by `resvg`; anything else opens in the system's viewer.                                                                                                                                                                                                                                                                                                                                        |
-| D29 | GTK on Linux                 | One GTK thread, the tray's. File dialogs go through the XDG portal (`rfd`, `xdg-portal`).                                                                                                                                                                                                                                                                                                                                                                      |
-| D30 | Writes after a switch        | Each `Library` opened has a number, from a counter of the process. A send notes it as it reads, and writes nothing once it has changed: cancelling at the switch frees the network, correctness does not depend on it.                                                                                                                                                                                                                                         |
-| D31 | E2E in CI                    | One job per system, `cargo test -p e2e` running the files one after the other, beside the Rust tests. Split one day by file names and measured times, never by a list kept by hand.                                                                                                                                                                                                                                                                            |
-| D32 | The Angular application      | Out of the tree since 1.0.0; the `angular-reference` tag and its pre-release keep all of it. Where egui differs from it by decision rather than by limit, egui is right.                                                                                                                                                                                                                                                                                       |
-| D33 | Workspace manifest           | Each dependency declared once, version and common features, in the root `[workspace.dependencies]`; a crate takes `workspace = true` and adds only its own features.                                                                                                                                                                                                                                                                                           |
+| #   | About                        | Decided                                                                                                                                                                                                                                                                                                                                   |
+| --- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Formatting                   | Prettier itself, in QuickJS (p95 340 ms for 13 kB when measured); native formatters only past 500 ms.                                                                                                                                                                                                                                     |
+| D2  | Mermaid                      | Not drawn since 1.0.2: its renderer weighed 16.6 MB of a 79 MB binary. A `mermaid` block is a code block, kept as written.                                                                                                                                                                                                                |
+| D3  | Spell checker                | Never.                                                                                                                                                                                                                                                                                                                                    |
+| D7  | `unsafe_code`                | Forbidden in every crate: only dependencies with a safe API.                                                                                                                                                                                                                                                                              |
+| D8  | Windows packages             | NSIS alone, no `.msi`.                                                                                                                                                                                                                                                                                                                    |
+| D10 | Data rules                   | One rule, one definition, in the core. `engine` depends on no editing crate; `text`, `richtext` and `drawing` take its results as arguments. Shared all the same: the `{{…}}` shield of `text`, and the `pulldown-cmark` options, which a test compares.                                                                                  |
+| D11 | Work on the database         | One worker: `Engine` owns a queue and the one "db" thread that runs it in order, reads included. `compute` for pure work, tokio for the network. → "The concurrency rules".                                                                                                                                                               |
+| D12 | Calls from the UI thread     | Allowed, through `api/`, for a pure function (no lock, no I/O) whose input the screen bounds and which stays under 1 ms at the p95 (the ranges of `{{fields}}` in the lines shown, the check of a variable's name…). Each says so beside it.                                                                                              |
+| D13 | Drawing and state            | Each screen has a state (read, changed in `apply`) and a view (changed while drawing: text typed, buffers, menus, scroll, gestures). State is tested on the real `Backend`, with `settle()`.                                                                                                                                              |
+| D14 | Keyboard                     | One order: IME → focused widget (`consume_key`) → `keys::dispatch` (modal, area, application), with entries marked `while_typing`. egui's keyboard zoom is off; Tab is egui's, except in the editors; shortcuts are stored under W3C `code` names, a global one as the system hears it (the character typed; the position on macOS).      |
+| D15 | Wayland or X11               | X11 (XWayland) as soon as `DISPLAY` exists, native Wayland otherwise: under native Wayland winit 0.30 delivers neither dropped files nor the window's visibility. There, and rarely, the window's position is not restored, closing to the tray minimises, and HTML pasted into a Note keeps its text only.                               |
+| D16 | Profile, single instance     | One application per profile: the instance's socket is named after the profile. `com.devnotes.app` by default, the packages' identifier; `--profile` for tests and development.                                                                                                                                                            |
+| D17 | Caches of the interface      | All in `LibraryCaches`, emptied with egui's widget memory when the library changes; not wiped byte by byte, as the threat model says.                                                                                                                                                                                                     |
+| D18 | Panics                       | A panic on any thread ends the process: the hook, installed first, logs the place and the thread, never the message (a slicing panic quotes the text), says so in a system box (never in the `e2e` flavour), then `exit(101)`. Nothing is caught; the database is checked at the next open. `panic = "abort"`.                            |
+| D19 | Quitting during a write      | Window hidden, db queue closed then drained (drafts, import, restore, passphrase), 30 s at most, then an exit that is logged; network sends are cancelled.                                                                                                                                                                                |
+| D20 | Waking the UI, start order   | The input channel and the `Waker` (`OnceLock<egui::Context>`) are made by `main` and filled by eframe's creation closure, where `Engine`, `Backend` and `AppState` are born.                                                                                                                                                              |
+| D21 | Localised formats            | Written by hand (`i18n::format`, French and English), held by `golden/intl`; no ICU. The system's language by `sys-locale`.                                                                                                                                                                                                               |
+| D22 | Highlighting's regex engine  | `onig`: 1 MB of TypeScript in 2.7 s, against 12.9 s for `fancy-regex`. Highlighting never holds the UI thread.                                                                                                                                                                                                                            |
+| D23 | A drawing's text and picture | One line break (Fabric's, in `drawing`) for the editor and the pictures; one way to a picture: the export's SVG, rasterised by `resvg`.                                                                                                                                                                                                   |
+| D24 | Captures                     | PNGs to be looked at by eye; nothing compares pixels.                                                                                                                                                                                                                                                                                     |
+| D26 | Signature and updates        | Signed by `cargo-packager` with the key of the first releases; updated by `cargo-packager-updater`: the NSIS installer (passive, `/P /R`) and the AppImage (replaced in place). `latest.json` gives each platform its `format`.                                                                                                           |
+| D27 | Version                      | `[workspace.package] version` alone; `release.yml` compares `Cargo.toml` and `Cargo.lock`.                                                                                                                                                                                                                                                |
+| D28 | Images shown                 | PNG, JPEG, GIF (first frame), WebP, BMP and ICO by `image`, SVG by `resvg`; anything else opens in the system's viewer.                                                                                                                                                                                                                   |
+| D29 | No GTK on Linux              | The process loads no GTK and opens no indicator library: the tray is a StatusNotifierItem and its menu, spoken over D-Bus (`ksni`); file dialogs go through the XDG portal (`rfd`, `xdg-portal`), toasts through D-Bus. The binary links the C library alone, so the AppImage carries no library and reads the system's, as the deb does. |
+| D30 | Writes after a switch        | Each `Library` opened has a number, from a counter of the process. A send notes it as it reads, and writes nothing once it has changed: cancelling at the switch frees the network, correctness does not depend on it.                                                                                                                    |
+| D31 | E2E in CI                    | One job per system, `cargo test -p e2e` running the files one after the other, beside the Rust tests. Split one day by file names and measured times, never by a list kept by hand.                                                                                                                                                       |
+| D32 | The Angular application      | Out of the tree since 1.0.0; the `angular-reference` tag and its pre-release keep all of it. Where egui differs from it by decision rather than by limit, egui is right.                                                                                                                                                                  |
+| D33 | Workspace manifest           | Each dependency declared once, version and common features, in the root `[workspace.dependencies]`; a crate takes `workspace = true` and adds only its own features.                                                                                                                                                                      |
+| D34 | Title bar                    | The application's own on every system: no decorations from the system, minimise, maximise and close at the bar's right end; macOS keeps its three buttons, at the left end. Moving and resizing are the system's (`StartDrag`, `BeginResize`). No way back to the system's bar.                                                           |
 
 ## Interface (egui)
 
@@ -289,9 +290,9 @@ left by level — the top modal, the area on screen, the application — and the
 key takes it. Bindings are **tables**, one per level (`keys::APPLICATION`, the canvas's
 `notes::canvas::shortcuts`…), from which the shortcut sheet is drawn, so a key cannot be bound and left
 undocumented. A key is read **by position** (a W3C `code`, so `Ctrl+1` is the same key on AZERTY)
-or **by character**; global shortcuts are stored by `code` too (→ "Shortcuts: two vocabularies,
-two storage paths"). While a text field has the focus only the entries marked `while_typing` are
-read. Every drag has its keyboard twin.
+or **by character**; a global shortcut as the system hears it, by character, by position on macOS
+(→ "Shortcuts: two vocabularies, two storage paths"). While a text field has the focus only the
+entries marked `while_typing` are read. Every drag has its keyboard twin.
 
 ### Syntax highlighting
 
@@ -3884,18 +3885,21 @@ canvas key is one preference of its own, `devnotes.shortcut.<id>`. ⚠️ Only t
 held: a `Rebindable` carries its own fallback, so there is no third place to add a key to. Reading both halves together is also what makes a collision _between_ them
 something the panel can say out loud.
 
-⚠️ **The two halves read the keyboard differently, and it is a deliberate fork.**
+⚠️ **A global key is read as the system will hear it, a canvas key as it is printed.**
 
-|        | reads                                   | may be bare | why                                                                                                                                     |
-| ------ | --------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| global | `event.code` — the key's **position**   | no          | the native parser reads it back by position, and a shortcut with no modifier would swallow that key in every application on the machine |
-| canvas | `event.key` — the **printed** character | yes         | `C` is read off the keycap by someone looking at this window, and the key answers only while the canvas has the keyboard                |
+|        | reads                                                | may be bare | why                                                                                                                                                        |
+| ------ | ---------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| global | the **printed** character; the **position** on macOS | no          | the system hears a keysym or a virtual key, the layout's, and a key code on macOS; a shortcut with no modifier would swallow that key in every application |
+| canvas | the **printed** character                            | yes         | `C` is read off the keycap by someone looking at this window, and the key answers only while the canvas has the keyboard                                   |
 
-On AZERTY the position `KeyA` is the key labelled `Q`. Capturing both halves the same way puts
-one of the two on the wrong key the moment the layout is not QWERTY — which is why
-`acceleratorFromEvent` and `canvasKeystrokeFromEvent` are two functions and the panel picks
-per row. `canvasKeystrokeFromEvent` upper-cases a single character, so a caps-locked keyboard
-answers the same key as a bare one, and folds the Command key into `Ctrl`: `Super` means
+On AZERTY the position `KeyA` is the key labelled `Q`. Recorded by position where the system hears
+characters, a global key answered on the key labelled `Q` when the one labelled `A` was pressed:
+`services::shortcuts::capture` reads it as `platform::shortcuts::BY_POSITION` says. ⚠️ macOS
+names it by its QWERTY place — the key labelled `A` is shown `Q`, and answers — since naming a
+position by the layout's character takes a system call (no `unsafe`, D7). ⚠️ On Windows a
+punctuation mark is heard where the layout puts its virtual key (`VK_OEM_*`), where it is printed
+only on US-like layouts; a mark with no name here (AZERTY's `:`) is refused.
+`canvasKeystrokeFromEvent` upper-cases a single character, so a caps-locked keyboard answers the same key as a bare one, and folds the Command key into `Ctrl`: `Super` means
 something of its own only where a shortcut leaves the window.
 
 ⚠️ **Not every `keydown` is a keystroke.** A suggestion picked from a `<datalist>` — the
@@ -4367,9 +4371,25 @@ how far it got: the views say they are partial until it is whole.
 
 ### The title bar, and the two bands under it
 
-The window keeps the system's decorations, so `ui::titlebar` is a bar inside it, 38 px on
-`bg-0`: the menus on the left, the application's name centred on the window, the theme toggle on
-the right. The area switch (`titlebar::area_switch`) heads each area's rail, three columns of an
+The window has no decorations from the system (D34): `ui::titlebar` is its title bar, the same
+on every system, 38 px on `bg-0`: the menus on the left, the application's name centred on the
+window, the theme toggle on the right, then the window's controls (`titlebar::window`) —
+minimise, maximise or restore (named for what it does), close — flat cells the bar's height,
+46 px wide, `bg-2` under the pointer and the close `red-fill`. They ask what the system's buttons
+did: the close sends `ViewportCommand::Close`, which comes back as the close button's event, so
+`close_asked` decides as before (the tray, the requests left unsaved), and the minimise goes
+through `follow_the_minimize`. The bar's empty space, allocated before what is drawn on it, moves
+the window on a press that moves (`StartDrag`) and maximises or restores it on a double click; a
+band of 4 px along the edges, 8 px squares at the corners, resizes it from the press on
+(`BeginResize`, the cursor saying which way) unless it fills the screen. Moving and resizing are
+handed to the system, which snaps and tiles the window as any other. ⚠️ The controls and the
+edges are drawn in areas of their own above every modal (`Order::Tooltip`), as the system's frame
+was: a dialog open does not hold the window. Each edge is an area: one covering the window would
+take the pointer from everything under it. While another window has the focus, the bar is drawn
+at half its opacity. **macOS** keeps its three buttons: the content runs under a transparent
+title bar (`with_fullsize_content_view`), the system draws them over the bar's left end, which
+keeps 78 px for them, and its frame resizes; the bar's empty space still moves the window there.
+`crates/app`'s `own_title_bar` sets the window up for either. The area switch (`titlebar::area_switch`) heads each area's rail, three columns of an
 icon over its name, and comes to the bar, icons alone, only while the rail is put away: nothing
 else then leads to the other areas. It is drawn only once the library is open — every area acts
 on it. Its options are named for the screen reader and the tooltip (`area-option-notes`, `-tools`,
@@ -4427,14 +4447,25 @@ something is filtered, zero included, and its cross empties the field alone; `Ct
 notes area's key (`keys::NOTES`). The List/Board switch is the board's (below). Arrows in the menu's words (« A → Z ») are painted as icons (`widgets::arrowed`): no
 embedded face has them.
 
-The facets (`notes::header::facets`) are the kind, priority, tag and format rails under the
-header, with the way out of them: shown while their toggle (`facets-toggle`) asks, and held open
-while a chip is pressed — a filter nobody can see is a filter nobody can undo. The chips are
-`NotesQueryState`'s `Facets`, parameters of the same `QueryCell`; the counts are the space's,
-from the core, so pressing one zeroes no other. Escape clears the search and the rails together,
-as « clear the filters » does.
+The facets (`notes::header::facets`) are a band under the header: one menu a group — Type,
+Priority, Tags, Format (`facet-menu-kind`, `-priority`, `-tag`, `-language`) — then « Clear the
+filters », **on one line at every width**. Groups side by side took three lines at 1,100 px with
+the rail shown (the kinds alone take about 610 px) and five at 640; menus take one, and past what
+the line holds « Clear the filters » keeps its cross alone. The band is shown while its toggle
+(`facets-toggle`) asks, and held open while a value is ticked — a filter nobody can see is a
+filter nobody can undo. A menu lists its group's values, each with its count and ticked when on
+(they keep the chips' ids: `kind-chip-*`, `priority-chip-*`, `tag-pill`, `language-chip`), under
+« All », which clears the group; it stays open on a tick, several values of a group being ticked
+together, and its button says how many are. The tags scroll, « Manage » at their foot; a format
+leads with its badge. The values are `NotesQueryState`'s `Facets`, parameters of the same
+`QueryCell`; the counts are the space's, from the core, so ticking one zeroes no other.
 
-The tag rail's « Manage » opens the tag manager (`notes::overlays::tag_manager`,
+A menu is an overlay: Escape closes it and goes no further, the focus back on its button, and the
+next one clears the search and every group together, as « Clear the filters » does. Enter or Space
+opens it, the first value takes the focus, ↑ ↓ walk the values and Space ticks — the menu takes
+the arrows (`walk`), which the canvas under it would otherwise read as moving its cards.
+
+The tags' « Manage » opens the tag manager (`notes::overlays::tag_manager`,
 `state::tags::TagsState`): the library's tags from `list_tags`, ticked, then renamed — a merge
 when several are ticked or the name exists — or deleted. Nothing runs before the core has counted
 the notes it touches (`count_notes_tagged`, each note once), and the confirmation takes the
@@ -5676,7 +5707,7 @@ only. Without it, `platform::paths::Locations::installed` resolves the profile
 Windows, `$XDG_DATA_HOME` and `$XDG_CONFIG_HOME` on Linux, the logs under the local data
 directory. Nothing else is read beside the executable: the identity tool's lists are compiled in.
 
-**One application per profile (D16).** Before the log, `platform::instance::claim` binds a local socket named after a digest of the canonical profile path (a named pipe on Windows, the abstract namespace on Linux). A second launch that cannot bind it connects, sends `reveal` — or `action <name>` from the `e2e` flavour, its way to press a global shortcut — and exits; the first hears it on a thread of its own and brings its window forward. ⚠️ Windows answers a pipe already taken with « access denied », not « address in use ». A claim that fails otherwise stops the launch: a second writer would leave the index silently wrong. Two profiles never collide, so a scenario never meets a development instance.
+**One application per profile (D16).** Before the log, `platform::instance::claim` binds a local socket named after a digest of the canonical profile path (a named pipe on Windows, the abstract namespace on Linux). A second launch that cannot bind it connects, sends `reveal` — or `action <name>` for `devnotes --action <name>` (`palette`, `capture`, `new-note`, `quit`: what a shortcut of the desktop's runs, and a scenario's way to press a global key) — and exits; the first hears it on a thread of its own and brings its window forward, or does what was asked. ⚠️ Any user of the machine reaches a socket of the abstract namespace: the first reads who connected (`SO_PEERCRED`) and hears its own user alone, or another could open the palette or capture the clipboard into a note. Windows lets other users read the pipe, never write to it. ⚠️ Windows answers a pipe already taken with « access denied », not « address in use ». A claim that fails otherwise stops the launch: a second writer would leave the index silently wrong. Two profiles never collide, so a scenario never meets a development instance.
 
 **A panic ends the process (D18)**, on whatever thread. The hook is installed first in `main`,
 before the script host returns: it logs where and on which thread, **never the message** — a
@@ -5686,13 +5717,15 @@ their language, naming the log's folder; set once the preferences are read, neve
 halfway leaves state no one can vouch for, and SQLite's journal keeps what was committed, which
 the next open checks (`db::quick_check`, the gate). The release is `panic = "abort"`: no
 unwinding tables, and `exit` before the abort keeps the open library's memory out of the
-system's crash reports. A second panic, in the dialog, exits at once. One thread is the
-exception: under Linux the tray's (`platform::tray::THREAD`) opens the indicator library by a
-third-party load that panics where it is missing; the hook parks that thread for good and the
-application goes on without a tray, as it did when a panic stopped its thread alone. ⚠️ The parked
-thread holds the hook's lock: nothing sets or takes the hook after start-up.
+system's crash reports. A second panic, in the dialog, exits at once. No thread is an exception:
+the tray of Linux opens no library at run time any more (D29).
 
-The log (`flexi_logger`, `devnotes.log`, three files of 5 MB) starts before the window. Then the input channel and its `Waker` are made, and
+The log (`flexi_logger`, `devnotes.log`, three files of 5 MB) starts before the window. It
+writes from `info` up; **only errors reach the terminal**: a warning there reads as a fault the
+user can do nothing about, and stays in the file. Two dependencies log an error they also return
+(`cargo_packager_updater`, `eframe::native::run`), which our own line already says: their targets
+are left out of the log, never a whole level. What libraries write themselves on stderr (Mesa,
+libxkbcommon, GTK) goes around the log, and is fixed where it comes from. Then the input channel and its `Waker` are made, and
 eframe opens the window **hidden** at the geometry `platform::window` read back (size, place,
 maximised; never whether it was visible), with eframe's persistence off: it would write egui's
 state, text fields included, in clear on disk. **It draws through one graphics API**
@@ -5712,13 +5745,18 @@ maximised one, a full screen never.
 on the thread the window's loop will run on: under Windows that loop serves the tray and the
 keys. Its `Default` answers nothing, so no test touches the session. Each subject is a module of
 `platform` with a trait a test fakes; what only a real desktop can run sits in its `system.rs`
-and is answered for by the manual checklist (`docs/recette/recette.html`), not by coverage.
+(and that file's submodules, as the shortcuts' Wayland ways) and is answered for by the manual
+checklist (`docs/recette/recette.html`), not by coverage.
 
 - `tray`: the icon and its menu, translated in Rust and rebuilt when the language moves. Under
-  Linux on a thread of its own, the only GTK one (D29), reached by message; a desktop without the
-  indicator library answers `exists() == false`.
+  Linux a StatusNotifierItem over D-Bus (D29), registered on a thread of its own and reached by
+  message; where no host watches items (GNOME without its AppIndicator extension) it answers
+  `exists() == false`, and it follows the watcher: one that starts after us (a session's
+  autostart before the panel), restarts or is turned on later gets the item again
+  (`assume_sni_available`, `watcher_online` / `watcher_offline`). Windows and macOS keep `tray-icon`; both draw the menu of `tray::entries`.
 - `shortcuts`: the three global keys, first come first served. `GlobalKeys` takes them from the
-  saved settings, says what another application holds, and lets go while a field listens.
+  saved settings, says what another application holds, and lets go while a field listens; under
+  Wayland the desktop holds them (below), and the preferences say who does.
 - `autostart`: the system is read at the launch and the preference follows; the switch is pushed
   only when it differs.
 - `notify`: a toast, never load-bearing. A palette copy over another application is its one use.
@@ -5728,8 +5766,29 @@ and is answered for by the manual checklist (`docs/recette/recette.html`), not b
 
 The `e2e` flavour takes no global key and writes no autostart entry.
 
-**Closing is not quitting.** The close button hides the window when a tray exists and « Close to
-tray » is on; otherwise it ends the application, as « Quit » always does (`AppState::quitting`).
+**What Linux offers, desktop by desktop.** The tray's icon is a StatusNotifierItem: KDE Plasma,
+XFCE, Cinnamon, MATE and Budgie show it; GNOME only with its AppIndicator extension, which Ubuntu
+installs and Debian offers (`gnome-shell-extension-appindicator`). Without it `exists()` stays
+false, and a closed window hides all the same. Global keys are X11's grab, which under a Wayland
+session (the default of Ubuntu, Debian and Fedora) fires only while a window of XWayland has the
+focus: there, whenever `WAYLAND_DISPLAY` is set, the desktop holds them for us (`Holder`), found
+on a thread of its own in this order. **The global-shortcuts portal** (KDE Plasma from 5.27, GNOME
+from 48): a session bound once per change of the keys, the desktop asking the person in a dialog of
+its own and sending `Activated`; the key is written `CTRL+ALT+p` (`shortcuts::notation`). **GNOME's
+own settings** without it (Ubuntu 24.04's GNOME 46): a custom shortcut `devnotes-<name>` per key,
+named « DevNotes — <action> » and running `devnotes --action <name>`, written with `gsettings` as
+the Keyboard settings would and rewritten with the preference; the person's own are left alone, and
+ours stay if DevNotes is uninstalled, which no package's removal script could reach. **Nobody**
+elsewhere: Preferences → Shortcuts shows the three commands to bind by hand. Neither way lets go
+while a field listens: the desktop would take the key first, and asking again would ask the person
+again.
+
+**Closing is not quitting.** The close button hides the window when « Close to tray » is on,
+whether the desktop shows the icon or not: the process stays to answer the global keys, and a
+second launch (the menu's entry, or a shortcut of the desktop's running `devnotes --action`) brings
+the window back. Off, it ends the application, as « Quit » always does (`AppState::quitting`). The
+preferences say which: `AppState::tray_shown` is read from the tray each frame, and a desktop that
+shows no icon gets a note of its own.
 ⚠️ A hidden window draws nothing, so a close held for a question or for the editor brings it up
 first. `on_exit` runs in this order: the sends cancelled, the plain copies swept and the db queue
 drained (D19, 30 s at most), the keys released, the tray removed, the geometry written, and last
@@ -6032,9 +6091,9 @@ operating system is `platform`, one module per subject with a trait a test fakes
 - **`platform::dialog`** — the file dialog: `None` covers a cancel **and** a dialog the desktop
   could not show, since there is nothing to open either way. Under Linux the XDG portal is asked
   first (D29).
-- **Closing and quitting** stay distinct: the close button **hides** while there is a tray and
-  « Close to tray » is on, the palette hides after copying, and « Quit » is the only path that
-  ends the process (→ "Closing is not quitting").
+- **Closing and quitting** stay distinct: the close button **hides** while « Close to tray » is
+  on, tray icon or not, the palette hides after copying, and « Quit » is the only path that ends
+  the process (→ "Closing is not quitting").
 
 ## i18n
 
@@ -6130,8 +6189,9 @@ test does the same for durations, named ones included.
 
 `theme::apply(ctx, appearance, density)` sets egui's style for **both** themes at once
 (`set_style_of`), then the preference (`System`, `Dark`, `Light`): egui switches by itself when
-the system does, so a « system » theme follows live. The window's own title bar is told the
-same (`ViewportCommand::SetTheme`). Dark stays the base: `Appearance::default()` is `System`,
+the system does, so a « system » theme follows live. The system is told the same
+(`ViewportCommand::SetTheme`), for what it still draws: macOS's three buttons, the window's
+shadow. Dark stays the base: `Appearance::default()` is `System`,
 and the window is created hidden, so nothing flashes before the first frame. egui's own
 widgets are restyled from the palette (`Visuals`); the visible components are painted by hand
 from it.
@@ -6250,21 +6310,28 @@ key can produce an installable update. It is the key the Tauri releases were sig
 
 One button: **Actions → Release → Run workflow**, with a `dry_run` checkbox, which stops after
 `prepare` and shows what the release would change (`scripts/release-preview.mjs`). `release.yml`
-carries the whole path — `prepare`, `release-build`, `publish` — and `ci.yml` is only CI.
+carries the whole path — `prepare`, `package`, `finalize` — and `ci.yml` is only CI. **The
+irreversible comes last**: `prepare` writes the changelog section and pushes nothing, `package`
+builds and packages every system with it, and only once every package is built, signed and checked
+does `finalize` commit the section, tag, push both at once (`--atomic`) and publish. A release that
+fails before that leaves nothing on `main` and is run again; `finalize` run again after its push
+finds its tag on the same tree and only publishes (→ `docs/releasing.md`, "If something goes
+wrong").
 
 **Three platforms: Windows, Linux and macOS.** The CI matrix tests `windows-latest`,
 `ubuntu-22.04` and `macos-latest`; the release builds on the same, and on an Intel runner for the
 second macOS file. There is no Mac to try it by hand: what CI does not show of macOS is not known.
 Its packages are signed ad hoc, by nobody, since Gatekeeper's own signature wants a paid Apple
-Developer account: a person opens the first one through the system's settings. ⚠️ A macOS leg that
-fails holds nothing back (`continue-on-error`): the tag is out by then.
+Developer account: a person opens the first one through the system's settings. Its two packages are
+required, as every other: a failed macOS leg costs a run, not a release without them.
 
 Two facts shape that, and neither is negotiable:
 
 - **`CHANGELOG.md` is baked in at compile time.** `include_str!` reads it when the crate is
-  built, so the section for the release being cut has to be written, committed **and tagged
-  before** `release-build` starts. A workflow that generated notes after the tag would ship a
-  binary whose "Nouveautés" panel does not know its own version.
+  built, so the section for the release being cut has to be written **before** `package` starts.
+  The binary depends on the files alone — no commit hash in it — so `package` builds the base
+  commit with the written `CHANGELOG.md` laid over it, and `finalize` checks that the commit it
+  makes holds the very tree `prepare` computed (`git write-tree`): the tag names the bytes built.
 - **A tag pushed with the default `GITHUB_TOKEN` triggers no workflow.** GitHub's anti-loop
   guard means the tag `prepare` creates cannot wake a second run, so the build and the
   publication have to live in the same one. That is the whole reason the release jobs moved
@@ -6275,16 +6342,17 @@ The same property has a price worth stating: **the changelog commit is never see
 the file it just wrote, and `scripts/release-notes.mjs` mirrors, in `assertRenderable`, the
 three invariants `changelog::tests::the_shipped_file_parses_into_something_to_show` asserts.
 
-**The packages** are built by `cargo build -p app --release`, then `.github/actions/package`:
-`cargo packager` (NSIS per user on Windows; AppImage and deb on Linux; a `.dmg` and the updater's
-archive on macOS) and `cargo generate-rpm`,
-each signed with the minisign key, each checked to hold the application alone and to carry the
-icon (→ `docs/releasing.md`, "What gets published"). On Windows the icon and the version are
+**The packages** are built by `.github/workflows/package.yml`, a job a system:
+`cargo build -p app --release`, then each of its formats, an action each under
+`.github/actions/package/` (`deb`, `rpm`, `appimage`, `nsis`, `dmg`) — `cargo packager`, and
+`cargo generate-rpm` for the rpm — each signed with the minisign key, each checked one step at a
+time to hold the application alone and to carry the icon, the deb and the rpm their licence and
+this version's notes (→ `docs/releasing.md`, "What gets published"). On Windows the icon and the version are
 resources of `devnotes.exe`, embedded by `crates/app/build.rs` (`winresource`): the shell, the
 installer's shortcuts and the taskbar read the file, whatever the window sets.
-`packages.yml` runs the same action on a pull request that touches packaging, with a key made
-for the run, then installs 1.0.0 on a clean runner, refuses a 1.0.1 altered by one byte and
-installs the whole one through the application's own updater client
+`packages.yml` calls the same workflow on a pull request that touches packaging, as 1.0.0 and as
+1.0.1 with a key made for the run, then installs 1.0.0 on a clean runner, refuses a 1.0.1 altered
+by one byte and installs the whole one through the application's own updater client
 (`crates/platform/examples/update.rs`).
 
 **One version** (D27): `[workspace.package] version`, which every crate inherits;
@@ -6710,9 +6778,22 @@ real SQLite file — on a blank profile, and knows of it only what it shows. The
 `inspection` feature, the software adapter whatever the machine offers (WARP, lavapipe, as on
 the runners), a window painted only on the frames a capture asks for (`app::unpainted`: the
 driver reads the AccessKit tree, which every pass builds, and a painted frame cost up to 300 ms
-on WARP; `DEVNOTES_E2E_PAINT_ALL` paints every frame, to watch a scenario run), and two doors the protocol has no way through — `--action <name>` from a second
-launch for a global action, and `platform::dialog::from_scenario`, a file dialog answering the
-path in `DEVNOTES_E2E_DIALOG`. ⚠️ **Its inspection port has no authentication**: a release
+on WARP; `DEVNOTES_E2E_PAINT_ALL` paints every frame, to watch a scenario run), and the doors the protocol has no way through — `--action <name>` from a second
+launch for a global action (any flavour hears it, a desktop's shortcut runs it), and in this
+flavour alone `--action close`, the event the close button sends (`ViewportCommand::Close` is
+pushed as the same `ViewportEvent::Close`), and `--action tray:<entry>`, what the tray's menu
+hands over; `platform::dialog::from_scenario`, a file dialog answering the path in
+`DEVNOTES_E2E_DIALOG`. Whether the window is out of sight is `window-shown` or `window-hidden` in
+the tree (`app::sight`), and `window-put-away` how many times it went, read from the commands the
+application sent: the same answer on every system, whatever its window manager does. ⚠️
+macOS minimises a closed window, and a minimised window paints nothing: eframe runs `logic` alone
+then, outside any pass, so a wrapper of the application reads the commands after `logic` and
+after `ui`, where a plugin would miss the window brought back; a scenario reads nothing while it
+is away, `App::act_hiding` takes the « not painting » answer there as the window gone, and the
+count is read once it is back. `44_window_controls` clicks the title bar's own controls:
+maximised then restored, as the next launch remembers, minimised, closed. `43_close_to_tray` closes, hides and brings the
+window back by each way on every system; under Linux it also serves a session bus and a
+StatusNotifierWatcher of its own, started after the application, and clicks the item's menu. ⚠️ **Its inspection port has no authentication**: a release
 build of the flavour does not compile (`compile_error!`), and `lint-rust` checks that the
 default build does not link `egui_inspection`. Its own target directory keeps every other build
 from overwriting it.
@@ -6737,7 +6818,8 @@ durations.
 
 In CI, the `e2e` job of `ci.yml` runs once per platform from `changes` on, beside the Rust
 tests: it builds the flavour into its cached `target/`, runs `cargo test -p e2e` — under
-`xvfb-run` with lavapipe on Linux, on WARP on Windows — and uploads `scenarios/`. The scenarios are not split into groups
+`xvfb-run` with lavapipe and openbox on Linux (maximising a window is a window manager's answer,
+which `44_window_controls` reads), on WARP on Windows — and uploads `scenarios/`. The scenarios are not split into groups
 (plan, D31): when the suite grows long, it is split by file name, never by a list kept by hand.
 
 **The first job that fails stops everything**, whichever it is: lint, a Rust leg, Sonar, an e2e

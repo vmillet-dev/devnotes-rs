@@ -29,6 +29,8 @@ sudo apt install ./devnotes_*_amd64.deb   # Debian and Ubuntu
 sudo dnf install ./devnotes-*.x86_64.rpm  # Fedora and RHEL
 ```
 
+The AppImage takes from the system what the packages install: the graphics drivers (Vulkan or OpenGL, Mesa’s on most distributions) and `libxkbcommon-x11`. Should one be missing, DevNotes says so in the terminal and names the package to install.
+
 > [!TIP]
 > Windows shows a SmartScreen warning on first launch: choose **More info**, then **Run anyway**. It is about the publisher’s identity, not the file: DevNotes has no code signing certificate. Its updates, on the other hand, are signed and verified before they are installed.
 
@@ -64,6 +66,8 @@ The title bar switches from one area to another:
 - **Notes** (<kbd>Ctrl 1</kbd>): your snippets, notes and lists, in their spaces and folders.
 - **Tools** (<kbd>Ctrl 2</kbd>): some thirty offline utilities.
 - **HTTP** (<kbd>Ctrl 3</kbd>): the API client, its collections and environments.
+
+The title bar is DevNotes’ own, the same on every system: its right end minimises, maximises and closes the window (on macOS, the system’s three buttons stay on the left). Drag its empty space to move the window, double-click it to maximise or restore it, and drag the window’s edges to resize it.
 
 ## Updates
 

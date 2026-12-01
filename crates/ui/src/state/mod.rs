@@ -116,6 +116,10 @@ pub enum Area {
 
 /// The root of the interface's state. Each screen joins it as a pair — its state, which other
 /// screens and the core see, and its view, which only its drawing sees (D13) — as it is ported.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "facts of the frame apart from one another, not the modes of one thing"
+)]
 pub struct AppState {
     /// Nothing else is drawn until it says the library is open.
     pub gate: Gate,
@@ -146,6 +150,9 @@ pub struct AppState {
     pub editor_next: Option<EditorNext>,
     /// « Quit », and not the close button: the window goes whatever the tray preference says.
     pub quitting: bool,
+    /// Whether the desktop shows the tray's icon, as it answers frame after frame: the
+    /// preferences say where a closed window goes.
+    pub tray_shown: bool,
     pub revisions: note_revisions::RevisionsState,
     /// What a Note open can embed, read again at each revision: a drawing may be new.
     pub drawing_choices: QueryCell<Revision, Vec<engine::notes::drawing::DrawingRef>>,
@@ -234,6 +241,7 @@ impl AppState {
             closing_editor: false,
             editor_next: None,
             quitting: false,
+            tray_shown: false,
             revisions: note_revisions::RevisionsState::default(),
             drawing_choices: QueryCell::default(),
             selection: selection::SelectionState::default(),
@@ -572,6 +580,7 @@ impl AppState {
                 self.settings.history_list_width = width;
                 self.save_settings(backend);
             }
+            Action::App(AppAction::Window(asked)) => ctx.send_viewport_cmd(asked.command()),
             Action::App(AppAction::SearchTools) => {
                 if self.gate.is_open() {
                     self.settings.area = Area::Tools;

@@ -171,6 +171,21 @@ impl App {
         Self::start(scenario, profile, command)
     }
 
+    /// As `launch`, on the session bus at `address`: the one a scenario serves itself.
+    pub fn launch_on_bus(scenario: &'static str, profile: &Path, address: &str) -> Self {
+        let mut command = Command::new(binary());
+        command.env("DBUS_SESSION_BUS_ADDRESS", address);
+        Self::start(scenario, profile, command)
+    }
+
+    /// As `launch`, what the process writes on stderr — a terminal's — kept in `terminal`. A
+    /// file and not a pipe: what was written before a frame is there once the frame is.
+    pub fn launch_writing_to(scenario: &'static str, profile: &Path, terminal: &Path) -> Self {
+        let mut command = Command::new(binary());
+        command.stderr(std::fs::File::create(terminal).expect("the terminal's file is created"));
+        Self::start(scenario, profile, command)
+    }
+
     fn start(scenario: &'static str, profile: &Path, mut command: Command) -> Self {
         let alone = ONE_WINDOW
             .lock()
@@ -204,19 +219,58 @@ impl App {
     /// A second launch on the same profile asking for `action`: it hands it to this one and
     /// exits, as the global shortcut's will.
     pub fn act(&mut self, action: &str) {
-        let status = Command::new(binary())
-            .arg("--profile")
-            .arg(&self.profile)
-            .arg("--action")
-            .arg(action)
+        self.hand_over(Some(action));
+        self.ask(&Request::Settle { max_steps: 10 });
+    }
+
+    /// As `act`, for an action that puts the window out of sight. macOS minimises it, and a
+    /// minimised window paints nothing: the frame waited for is answered « not painting » there,
+    /// which says the action was done, the window away and its process alive.
+    pub fn act_hiding(&mut self, action: &str) {
+        self.hand_over(Some(action));
+        let request = Request::Settle { max_steps: 10 };
+        match exchange(&mut self.stream, &request) {
+            Ok(Response::Error { message })
+                if cfg!(target_os = "macos") && message.contains("not painting") => {}
+            Ok(Response::Error { message }) => {
+                panic!("the application refused {request:?}: {message}")
+            }
+            Ok(_) => {}
+            Err(error) => panic!("the application stopped answering {request:?}: {error}"),
+        }
+    }
+
+    /// A second launch asking for nothing, as the menu's entry starts one: the window comes back.
+    pub fn launch_again(&mut self) {
+        self.hand_over(None);
+        self.ask(&Request::Settle { max_steps: 10 });
+    }
+
+    /// A second launch asking for `action`, after which the process ends by itself.
+    pub fn ends_on(self, action: &str) {
+        self.hand_over(Some(action));
+        self.ended();
+    }
+
+    /// Whether the process still runs: a window out of sight is not an application gone.
+    pub fn running(&mut self) -> bool {
+        self.child.try_wait().ok().flatten().is_none()
+    }
+
+    fn hand_over(&self, action: Option<&str>) {
+        let mut command = Command::new(binary());
+        command.arg("--profile").arg(&self.profile);
+        if let Some(action) = action {
+            command.arg("--action").arg(action);
+        }
+        let status = command
             .stdout(Stdio::null())
             .status()
             .expect("the second launch runs");
         assert!(
             status.success(),
-            "the second launch could not hand over {action}"
+            "the second launch could not hand over {action:?}"
         );
-        self.ask(&Request::Settle { max_steps: 10 });
     }
 
     /// Closes the window as `Quit` does, waits for the process to end, and launches it again on
@@ -647,9 +701,15 @@ impl App {
 
     /// A key pressed and released at its place: the area keys read the position, not the letter.
     pub fn press(&mut self, key: Key, modifiers: Modifiers) {
+        self.press_laid_out(key, key, modifiers);
+    }
+
+    /// A key of another layout than QWERTY: `typed` printed on it, standing where `at` does on
+    /// QWERTY (AZERTY's Q is at A).
+    pub fn press_laid_out(&mut self, typed: Key, at: Key, modifiers: Modifiers) {
         let event = |pressed| Event::Key {
-            key,
-            physical_key: Some(key),
+            key: typed,
+            physical_key: Some(at),
             pressed,
             repeat: false,
             modifiers,

@@ -44,7 +44,6 @@ flexi_logger = { version = "0.31.10", default-features = false }
 futures-util = { version = "0.3.33", default-features = false, features = ["sink", "std"] }
 getrandom = "0.4.3"
 global-hotkey = "0.9.0"
-gtk = "0.18.2"
 hmac = "0.13.0"
 html5ever = "0.40.1"
 iana-time-zone = "0.1.65"
@@ -52,6 +51,7 @@ iban_validate = "5.0.1"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "webp"] }
 interprocess = "2.4.7"
 ipnet = "2.12.2"
+ksni = { version = "0.3.8", default-features = false, features = ["async-io", "blocking"] }
 libsqlite3-sys = { version = "0.40.0", features = ["bundled"] }
 log = "0.4.34"
 md-5 = "0.11.0"
@@ -75,6 +75,7 @@ rfd = { version = "0.17.2", default-features = false, features = ["xdg-portal"] 
 ropey = "1.6.1"
 rquickjs = "0.14.0"
 rust_decimal = { version = "1.43.0", default-features = false, features = ["std", "maths"] }
+rustix = { version = "1.1.6", default-features = false, features = ["process", "std"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier = "0.7.0"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -101,6 +102,7 @@ uuid = { version = "1.27.0", features = ["v4"] }
 winit = { version = "0.30.13", default-features = false, features = ["x11"] }
 winresource = { version = "0.1.34", default-features = false }
 winreg = "0.56.0"
+xkbcommon-dl = "0.4.2"
 yaml-rust2 = "0.13.0"
 zbus = "5.19.0"
 zeroize = "1.9.0"

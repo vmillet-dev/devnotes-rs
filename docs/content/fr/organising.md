@@ -30,10 +30,10 @@ Sans souris : <kbd>X</kbd> coche les cartes, puis *Déplacer vers…* les envoie
 ## Filtres, tags et tri
 
 - **Les filtres rapides** : *Tout*, *Épinglées* et *À trier* (les notes qui ont une échéance).
-- **Tags et formats** : le bouton à côté filtre par tag, par langage, par sorte de note ou par priorité.
+- **Tags et formats** : le bouton à côté ouvre une ligne de menus, *Type*, *Priorité*, *Tags* et *Format*. Chacun liste ses valeurs avec le nombre de notes de l’espace, à cocher ; plusieurs valeurs d’un menu s’additionnent, *Tous* les décoche, et le menu dit combien sont cochées. *Effacer les filtres* les retire tous, avec la recherche.
 - **Trier et regrouper** : par date de modification ou de création, par priorité, par format ou par titre ; regroupé par date, par priorité, par format, ou sans groupe. *Épinglées en tête* garde les notes épinglées au-dessus.
 
-Le bouton *Gérer* des tags ouvre *Gérer les tags* : renommer un tag sur toutes ses notes, en fusionner plusieurs, ou les retirer. Renommer vers un tag existant fusionne les deux.
+*Gérer*, au pied du menu *Tags*, ouvre *Gérer les tags* : renommer un tag sur toutes ses notes, en fusionner plusieurs, ou les retirer. Renommer vers un tag existant fusionne les deux.
 
 ## La sélection multiple
 

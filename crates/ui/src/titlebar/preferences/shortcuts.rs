@@ -9,6 +9,8 @@ use egui::{
 use i18n::{Key as Text, Language, Message, keys};
 
 use super::general::{group, note, row};
+use platform::shortcuts::{Global, Holder};
+
 use crate::services::settings::Settings;
 use crate::services::shortcuts::{self, Bindings, Rebindable, Refused, Scope};
 use crate::state::AppState;
@@ -35,12 +37,15 @@ pub(super) fn page(ui: &mut Ui, state: &AppState, settings: &mut Settings, view:
     for (accelerator, actions) in settings.bindings.conflicts() {
         conflict(ui, language, &accelerator, &actions);
     }
+    let holder = state.global_keys.holder();
+    let global_note = match holder {
+        Holder::Application => words::GLOBAL_NOTE,
+        Holder::Portal => words::GLOBAL_PORTAL_NOTE,
+        Holder::DesktopSettings => words::GLOBAL_DESKTOP_NOTE,
+        Holder::Nobody => words::GLOBAL_NOBODY_NOTE,
+    };
     let sections = [
-        (
-            Scope::Global,
-            keys::shortcuts::groups::GLOBAL,
-            words::GLOBAL_NOTE,
-        ),
+        (Scope::Global, keys::shortcuts::groups::GLOBAL, global_note),
         (
             Scope::Canvas,
             keys::shortcuts::groups::CANVAS,
@@ -61,8 +66,23 @@ pub(super) fn page(ui: &mut Ui, state: &AppState, settings: &mut Settings, view:
             });
         }
         note(ui, &tr(said));
+        if scope == Scope::Global && holder == Holder::Nobody {
+            commands(ui);
+        }
     }
     note(ui, &tr(words::FIXED_NOTE));
+}
+
+/// What to bind in the desktop's own shortcuts, one line each, to be selected and copied.
+fn commands(ui: &mut Ui) {
+    for global in [Global::Palette, Global::Capture, Global::NewNote] {
+        ui.add_space(gap::SNUG);
+        let line = RichText::new(platform::shortcuts::command(global))
+            .family(FontFamily::Monospace)
+            .size(font::CONTROL)
+            .color(palette(ui.ctx()).text_1);
+        ui.add(egui::Label::new(line).selectable(true).wrap());
+    }
 }
 
 /// A global key another application took first: pressing it would do nothing, and say nothing.
@@ -227,5 +247,60 @@ fn explain(refused: &Refused, language: Language) -> String {
             .with("accelerator", accelerator.as_str())
             .with("action", i18n::translate(language, by.label, &[]))
             .text(language),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use platform::shortcuts::{Holder, Shortcuts};
+
+    use super::*;
+    use crate::services::global_keys::GlobalKeys;
+    use crate::services::preferences::Preferences;
+
+    /// A Wayland desktop that holds no key for anyone.
+    struct Unheld;
+
+    impl Shortcuts for Unheld {
+        fn set(&self, _wanted: &[(Global, String)]) -> Vec<String> {
+            Vec::new()
+        }
+
+        fn release(&self) {}
+
+        fn holder(&self) -> Holder {
+            Holder::Nobody
+        }
+    }
+
+    fn painted_with(system: Box<dyn Shortcuts>) -> Vec<String> {
+        let mut state = AppState::new(Preferences::default(), true);
+        state.global_keys = GlobalKeys::with(system);
+        let mut settings = state.settings.clone();
+        let mut view = View::default();
+        let mut harness =
+            crate::testing::harness().build_ui(|ui| page(ui, &state, &mut settings, &mut view));
+        harness.run();
+        crate::testing::painted(&harness)
+    }
+
+    #[test]
+    fn where_nobody_holds_the_keys_the_page_gives_the_commands_to_bind() {
+        let painted = painted_with(Box::new(Unheld));
+
+        for name in ["palette", "capture", "new-note"] {
+            let command = format!(" --action {name}");
+            assert!(
+                painted.iter().any(|text| text.ends_with(&command)),
+                "{command} in {painted:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn where_the_application_holds_the_keys_no_command_is_shown() {
+        let painted = painted_with(Box::new(platform::shortcuts::NoShortcuts));
+
+        assert!(!painted.iter().any(|text| text.contains("--action")));
     }
 }

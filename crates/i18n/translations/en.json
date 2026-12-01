@@ -42,6 +42,9 @@
     "priorities": "Priority",
     "prioritiesGroupLabel": "Filter by priority",
     "priorityAll": "All",
+    "tagAll": "All",
+    "languageAll": "All",
+    "facetTicked": "{{group}}, {{count}} ticked",
     "kindPlural": {
       "snippet": "Snippets",
       "note": "Notes",
@@ -671,6 +674,12 @@
     "quit": "Quit {{app}}",
     "palette": "Palette"
   },
+  "window": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close"
+  },
   "locale": {
     "system": "System",
     "fr": "French",
@@ -1137,7 +1146,8 @@
       "startWithSystem": "Start with the system",
       "minimizeToTray": "Minimize to tray",
       "closeToTray": "Close to tray",
-      "trayNote": "Without a system tray the window minimizes and closes as usual: {{app}} refuses to hide where nothing could call it back."
+      "trayNote": "Closed, the window hides and {{app}} stays in the system tray, ready for its global shortcuts. Launching {{app}} again also brings it back.",
+      "noTrayNote": "This desktop shows no system tray icons (GNOME without its AppIndicator extension, for instance): closed, the window hides all the same, and launching {{app}} again or one of its global shortcuts brings it back. Minimized, it stays in the taskbar."
     },
     "quickPaste": {
       "title": "Palette",
@@ -1185,6 +1195,9 @@
     "shortcuts": {
       "reset": "Reset",
       "globalNote": "These three work everywhere, window closed included, so each needs at least one modifier — without one the key would be swallowed in every application you use. A combination another application already holds is reported under its field, and cannot be typed there: Windows hands it to that application.",
+      "globalPortalNote": "Under Wayland, these three are handed to the desktop, which asked you to accept them in its own window: it may have changed one, and shows them in its shortcut settings. They work everywhere, window closed included.",
+      "globalDesktopNote": "Under Wayland, these three are written into GNOME’s custom shortcuts (Settings, Keyboard), each running “devnotes --action …”: they work everywhere, window closed included, and stay there if the application is uninstalled.",
+      "globalNobodyNote": "Under Wayland, this desktop lets no application listen to the keyboard outside its windows, and offers no way to hand them over: bind these commands yourself in its shortcut settings. A second launch hands the action to the running one.",
       "canvasNote": "These only act on the canvas, never while typing, so a bare letter is enough. Click the field, then press the combination.",
       "areasNote": "This one acts in the three areas — Notes, Tools and HTTP — and, with Ctrl or Alt, while typing too.",
       "fixedNote": "The arrows, Escape, Tab and the Ctrl or Shift clicks do not move: they are the navigation, the way out and the selection, and a library you cannot step back through would be worse than a badly placed key.",

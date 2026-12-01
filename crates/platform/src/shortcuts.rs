@@ -1,7 +1,10 @@
 //! Keys taken from the whole machine: first come, first served, and the loser gets no error from
-//! the system, so what could not be taken is answered and said. They do not work under Wayland,
-//! where nothing lets an application listen outside its windows.
+//! the system, so what could not be taken is answered and said. Under Wayland no application
+//! listens outside its windows: the desktop holds them for it, through its global-shortcuts
+//! portal or in its own settings, or nobody does and the person binds the command by hand.
 
+#[cfg(target_os = "linux")]
+mod notation;
 mod system;
 
 use std::str::FromStr;
@@ -11,6 +14,12 @@ use global_hotkey::hotkey::HotKey;
 
 pub use system::system;
 
+/// Whether the system hears a key by its position rather than by the character it types: macOS
+/// registers a key code, Windows a virtual key and X11 or a Wayland desktop a keysym, both the
+/// layout's. A key is recorded as it will be heard, or it answers on another key than the one
+/// pressed (on AZERTY, A and Q swap).
+pub const BY_POSITION: bool = cfg!(target_os = "macos");
+
 /// What a key can be bound to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Global {
@@ -19,12 +28,46 @@ pub enum Global {
     NewNote,
 }
 
+impl Global {
+    /// Its name for `devnotes --action`, which a second launch hands over.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Palette => "palette",
+            Self::Capture => "capture",
+            Self::NewNote => "new-note",
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn named(name: &str) -> Option<Self> {
+        [Self::Palette, Self::Capture, Self::NewNote]
+            .into_iter()
+            .find(|global| global.name() == name)
+    }
+}
+
+/// Who holds the keys, which the preferences say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Holder {
+    /// The application itself, from the system: Windows, macOS, X11.
+    Application,
+    /// A Wayland desktop, through its global-shortcuts portal, which asked the person first.
+    Portal,
+    /// GNOME's own settings, where a custom shortcut runs `devnotes --action <name>`.
+    DesktopSettings,
+    /// Nobody: a Wayland desktop offering neither, where the person binds the command.
+    Nobody,
+}
+
 pub trait Shortcuts {
     /// Takes `wanted` from scratch, or a replaced key would keep firing. Answers the keys it
     /// could not take, as they were written.
     fn set(&self, wanted: &[(Global, String)]) -> Vec<String>;
     /// Lets go of all of them: a key of ours would never reach a field listening for one.
     fn release(&self);
+    fn holder(&self) -> Holder {
+        Holder::Application
+    }
 }
 
 /// Where the system takes no key, and the tests that have no use for one.
@@ -36,6 +79,25 @@ impl Shortcuts for NoShortcuts {
     }
 
     fn release(&self) {}
+}
+
+/// What a shortcut of the desktop's runs for `global`: this executable, an `AppImage` by its own
+/// path, since the image mounted for this run goes with it.
+pub fn command(global: Global) -> String {
+    let executable = std::env::var_os("APPIMAGE")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::current_exe().ok())
+        .map_or_else(|| "devnotes".to_owned(), |path| path.display().to_string());
+    format!("{} --action {}", shell_quoted(&executable), global.name())
+}
+
+/// As a shell reads it back whole: GNOME splits a custom shortcut's command as a shell does.
+fn shell_quoted(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+:=@%,".contains(c);
+    if !word.is_empty() && word.chars().all(plain) {
+        return word.to_owned();
+    }
+    format!("'{}'", word.replace('\'', r"'\''"))
 }
 
 /// A list and not three constants: the keys change with the preferences.
@@ -121,6 +183,28 @@ mod tests {
 
         assert!(taken.is_empty());
         assert_eq!(unavailable, ["Ctrl+Nothing"]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn each_key_is_found_again_by_its_name() {
+        for global in [Global::Palette, Global::Capture, Global::NewNote] {
+            assert_eq!(Global::named(global.name()), Some(global));
+        }
+    }
+
+    #[test]
+    fn each_key_is_named_as_the_command_line_asks_for_it() {
+        assert!(command(Global::NewNote).ends_with(" --action new-note"));
+    }
+
+    #[test]
+    fn a_path_with_a_space_or_a_quote_stays_one_word() {
+        assert_eq!(shell_quoted("/usr/bin/devnotes"), "/usr/bin/devnotes");
+        assert_eq!(
+            shell_quoted("/home/a b/Dev'Notes.AppImage"),
+            r"'/home/a b/Dev'\''Notes.AppImage'"
+        );
     }
 
     #[test]

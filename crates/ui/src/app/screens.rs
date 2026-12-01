@@ -433,7 +433,10 @@ const NOTES: [(&str, Reach); 14] = [
     ("notes-search-empty", |window| {
         search(window, "zzzz introuvable");
     }),
-    ("notes-facets", |window| click(window, "facets-toggle")),
+    ("notes-facets", |window| {
+        click(window, "facets-toggle");
+        click(window, "facet-menu-kind");
+    }),
     ("notes-sort-menu", |window| click(window, "sort-trigger")),
     ("notes-new-kind-menu", |window| {
         click(window, "new-note-kind");
@@ -460,6 +463,7 @@ const NOTES: [(&str, Reach); 14] = [
     }),
     ("notes-tag-manager", |window| {
         click(window, "facets-toggle");
+        click(window, "facet-menu-tag");
         click(window, "tag-manage");
     }),
     ("notes-trash", |window| click(window, "trash-open")),

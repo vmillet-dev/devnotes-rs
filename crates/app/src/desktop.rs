@@ -28,7 +28,7 @@ const UPDATES: Source<'_> = Source {
 pub(crate) fn start(preferences: &Preferences, inbox: &Inbox) -> ui::Desktop {
     ui::Desktop {
         tray: start_tray(preferences, inbox.clone()),
-        shortcuts: take_shortcuts(inbox.clone()),
+        shortcuts: take_shortcuts(preferences, inbox.clone()),
         autostart: autostart(),
         notifier: platform::notify::system(METADATA.name, IDENTIFIER),
         dialog: dialog(inbox.clone()),
@@ -61,15 +61,19 @@ fn start_tray(preferences: &Preferences, inbox: Inbox) -> Box<dyn Tray> {
     )
 }
 
+/// Named in the language of the launch where a Wayland desktop lists them.
 #[cfg(not(feature = "e2e"))]
-fn take_shortcuts(inbox: Inbox) -> Box<dyn Shortcuts> {
-    platform::shortcuts::system(move |key| inbox.post(ui::inputs::Input::Shortcut(key)))
+fn take_shortcuts(preferences: &Preferences, inbox: Inbox) -> Box<dyn Shortcuts> {
+    let language = Settings::read(preferences).locale.language();
+    platform::shortcuts::system(ui::services::global_keys::described(language), move |key| {
+        inbox.post(ui::inputs::Input::Shortcut(key))
+    })
 }
 
 /// A scenario presses no key of the machine (`--action` stands for it), and one held by a
 /// person's own copy would open every run on a banner.
 #[cfg(feature = "e2e")]
-fn take_shortcuts(_inbox: Inbox) -> Box<dyn Shortcuts> {
+fn take_shortcuts(_preferences: &Preferences, _inbox: Inbox) -> Box<dyn Shortcuts> {
     Box::new(platform::shortcuts::NoShortcuts)
 }
 

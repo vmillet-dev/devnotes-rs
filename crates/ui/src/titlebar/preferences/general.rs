@@ -37,7 +37,7 @@ pub(super) fn show(
     cards(ui, language, lines);
     editor(ui, language, &mut settings);
     calculation(ui, language, &mut settings);
-    behaviour(ui, language, &mut settings);
+    behaviour(ui, language, state.tray_shown, &mut settings);
     group(ui, language, keys::settings::quick_paste::TITLE);
     switch_row(
         ui,
@@ -234,7 +234,7 @@ fn number_formats(language: Language) -> Vec<(&'static str, String)> {
     formats
 }
 
-fn behaviour(ui: &mut Ui, language: Language, settings: &mut Settings) {
+fn behaviour(ui: &mut Ui, language: Language, tray_shown: bool, settings: &mut Settings) {
     use keys::settings::behavior;
     group(ui, language, behavior::TITLE);
     switch_row(
@@ -258,10 +258,15 @@ fn behaviour(ui: &mut Ui, language: Language, settings: &mut Settings) {
         "setting-close-to-tray",
         &mut settings.close_to_tray,
     );
-    let said = Message::new(behavior::TRAY_NOTE)
-        .with("app", METADATA.name)
-        .text(language);
-    note(ui, &said);
+    let said = if tray_shown {
+        behavior::TRAY_NOTE
+    } else {
+        behavior::NO_TRAY_NOTE
+    };
+    note(
+        ui,
+        &Message::new(said).with("app", METADATA.name).text(language),
+    );
 }
 
 fn notifications(ui: &mut Ui, language: Language, settings: &mut Settings) {

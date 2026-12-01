@@ -269,14 +269,15 @@ pub enum Refused {
 }
 
 /// What a press means for `action`: a keystroke, or a refusal. `key` is the character on the
-/// keycap, `physical` its position: on AZERTY, `KeyA` is the key labelled `Q`.
+/// keycap, `physical` its position: on AZERTY, `KeyA` is the key labelled `Q`. A global key is
+/// read as the system will hear it (`platform::shortcuts::BY_POSITION`).
 pub fn capture(
     action: Rebindable,
     (key, physical): (Key, Option<Key>),
     modifiers: Modifiers,
     bindings: &Bindings,
 ) -> Result<String, Refused> {
-    let pressed = if action.scope == Scope::Global {
+    let pressed = if action.scope == Scope::Global && platform::shortcuts::BY_POSITION {
         physical.unwrap_or(key)
     } else {
         key
@@ -389,15 +390,40 @@ mod tests {
         assert_eq!(code_of(Key::Backtick).as_deref(), Some("Backquote"));
     }
 
+    /// The key labelled Q on AZERTY is where A stands on QWERTY: the one pressed is the one
+    /// that answers, by position on macOS, by its letter elsewhere.
     #[test]
-    fn a_global_key_is_read_by_position_on_azerty_and_on_qwerty() {
+    fn a_global_key_is_read_as_the_system_hears_it() {
         let bindings = Bindings::default();
-        // The key labelled Q on AZERTY is where A stands on QWERTY.
-        let azerty = capture(GLOBAL, (Key::Q, Some(Key::A)), modified(), &bindings);
-        let qwerty = capture(GLOBAL, (Key::A, Some(Key::A)), modified(), &bindings);
 
-        assert_eq!(azerty.as_deref(), Ok("Ctrl+Alt+A"));
-        assert_eq!(azerty, qwerty);
+        let azerty = capture(GLOBAL, (Key::Q, Some(Key::A)), modified(), &bindings);
+
+        let heard = if platform::shortcuts::BY_POSITION {
+            "Ctrl+Alt+A"
+        } else {
+            "Ctrl+Alt+Q"
+        };
+        assert_eq!(azerty.as_deref(), Ok(heard));
+    }
+
+    /// AZERTY's `:` stands where QWERTY's `.` does: named after that place, it would answer on
+    /// another key wherever the system hears characters.
+    #[test]
+    fn a_mark_with_no_name_here_is_refused_rather_than_named_after_its_place() {
+        let bindings = Bindings::default();
+
+        let colon = capture(
+            GLOBAL,
+            (Key::Colon, Some(Key::Period)),
+            modified(),
+            &bindings,
+        );
+
+        if platform::shortcuts::BY_POSITION {
+            assert_eq!(colon.as_deref(), Ok("Ctrl+Alt+Period"));
+        } else {
+            assert_eq!(colon, Err(Refused::Unknown));
+        }
     }
 
     #[test]
