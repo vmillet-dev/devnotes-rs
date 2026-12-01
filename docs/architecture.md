@@ -156,7 +156,7 @@ in the code.
 | D11 | Work on the database         | One worker: `Engine` owns a queue and the one "db" thread that runs it in order, reads included. `compute` for pure work, tokio for the network. → "The concurrency rules".                                                                                                                                                               |
 | D12 | Calls from the UI thread     | Allowed, through `api/`, for a pure function (no lock, no I/O) whose input the screen bounds and which stays under 1 ms at the p95 (the ranges of `{{fields}}` in the lines shown, the check of a variable's name…). Each says so beside it.                                                                                              |
 | D13 | Drawing and state            | Each screen has a state (read, changed in `apply`) and a view (changed while drawing: text typed, buffers, menus, scroll, gestures). State is tested on the real `Backend`, with `settle()`.                                                                                                                                              |
-| D14 | Keyboard                     | One order: IME → focused widget (`consume_key`) → `keys::dispatch` (modal, area, application), with entries marked `while_typing`. egui's keyboard zoom is off; Tab is egui's, except in the editors; shortcuts are stored as W3C `code`s.                                                                                                |
+| D14 | Keyboard                     | One order: IME → focused widget (`consume_key`) → `keys::dispatch` (modal, area, application), with entries marked `while_typing`. egui's keyboard zoom is off; Tab is egui's, except in the editors; shortcuts are stored under W3C `code` names, a global one as the system hears it (the character typed; the position on macOS).      |
 | D15 | Wayland or X11               | X11 (XWayland) as soon as `DISPLAY` exists, native Wayland otherwise: under native Wayland winit 0.30 delivers neither dropped files nor the window's visibility. There, and rarely, the window's position is not restored, closing to the tray minimises, and HTML pasted into a Note keeps its text only.                               |
 | D16 | Profile, single instance     | One application per profile: the instance's socket is named after the profile. `com.devnotes.app` by default, the packages' identifier; `--profile` for tests and development.                                                                                                                                                            |
 | D17 | Caches of the interface      | All in `LibraryCaches`, emptied with egui's widget memory when the library changes; not wiped byte by byte, as the threat model says.                                                                                                                                                                                                     |
@@ -289,9 +289,9 @@ left by level — the top modal, the area on screen, the application — and the
 key takes it. Bindings are **tables**, one per level (`keys::APPLICATION`, the canvas's
 `notes::canvas::shortcuts`…), from which the shortcut sheet is drawn, so a key cannot be bound and left
 undocumented. A key is read **by position** (a W3C `code`, so `Ctrl+1` is the same key on AZERTY)
-or **by character**; global shortcuts are stored by `code` too (→ "Shortcuts: two vocabularies,
-two storage paths"). While a text field has the focus only the entries marked `while_typing` are
-read. Every drag has its keyboard twin.
+or **by character**; a global shortcut as the system hears it, by character, by position on macOS
+(→ "Shortcuts: two vocabularies, two storage paths"). While a text field has the focus only the
+entries marked `while_typing` are read. Every drag has its keyboard twin.
 
 ### Syntax highlighting
 
@@ -3884,18 +3884,21 @@ canvas key is one preference of its own, `devnotes.shortcut.<id>`. ⚠️ Only t
 held: a `Rebindable` carries its own fallback, so there is no third place to add a key to. Reading both halves together is also what makes a collision _between_ them
 something the panel can say out loud.
 
-⚠️ **The two halves read the keyboard differently, and it is a deliberate fork.**
+⚠️ **A global key is read as the system will hear it, a canvas key as it is printed.**
 
-|        | reads                                   | may be bare | why                                                                                                                                     |
-| ------ | --------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| global | `event.code` — the key's **position**   | no          | the native parser reads it back by position, and a shortcut with no modifier would swallow that key in every application on the machine |
-| canvas | `event.key` — the **printed** character | yes         | `C` is read off the keycap by someone looking at this window, and the key answers only while the canvas has the keyboard                |
+|        | reads                                                | may be bare | why                                                                                                                                                        |
+| ------ | ---------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| global | the **printed** character; the **position** on macOS | no          | the system hears a keysym or a virtual key, the layout's, and a key code on macOS; a shortcut with no modifier would swallow that key in every application |
+| canvas | the **printed** character                            | yes         | `C` is read off the keycap by someone looking at this window, and the key answers only while the canvas has the keyboard                                   |
 
-On AZERTY the position `KeyA` is the key labelled `Q`. Capturing both halves the same way puts
-one of the two on the wrong key the moment the layout is not QWERTY — which is why
-`acceleratorFromEvent` and `canvasKeystrokeFromEvent` are two functions and the panel picks
-per row. `canvasKeystrokeFromEvent` upper-cases a single character, so a caps-locked keyboard
-answers the same key as a bare one, and folds the Command key into `Ctrl`: `Super` means
+On AZERTY the position `KeyA` is the key labelled `Q`. Recorded by position where the system hears
+characters, a global key answered on the key labelled `Q` when the one labelled `A` was pressed:
+`services::shortcuts::capture` reads it as `platform::shortcuts::BY_POSITION` says. ⚠️ macOS
+names it by its QWERTY place — the key labelled `A` is shown `Q`, and answers — since naming a
+position by the layout's character takes a system call (no `unsafe`, D7). ⚠️ On Windows a
+punctuation mark is heard where the layout puts its virtual key (`VK_OEM_*`), where it is printed
+only on US-like layouts; a mark with no name here (AZERTY's `:`) is refused.
+`canvasKeystrokeFromEvent` upper-cases a single character, so a caps-locked keyboard answers the same key as a bare one, and folds the Command key into `Ctrl`: `Super` means
 something of its own only where a shortcut leaves the window.
 
 ⚠️ **Not every `keydown` is a keystroke.** A suggestion picked from a `<datalist>` — the
