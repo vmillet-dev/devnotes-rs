@@ -13,6 +13,12 @@ use global_hotkey::hotkey::HotKey;
 
 pub use system::system;
 
+/// Whether the system hears a key by its position rather than by the character it types: macOS
+/// registers a key code, Windows a virtual key and X11 or a Wayland desktop a keysym, both the
+/// layout's. A key is recorded as it will be heard, or it answers on another key than the one
+/// pressed (on AZERTY, A and Q swap).
+pub const BY_POSITION: bool = cfg!(target_os = "macos");
+
 /// What a key can be bound to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Global {

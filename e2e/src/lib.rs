@@ -701,9 +701,15 @@ impl App {
 
     /// A key pressed and released at its place: the area keys read the position, not the letter.
     pub fn press(&mut self, key: Key, modifiers: Modifiers) {
+        self.press_laid_out(key, key, modifiers);
+    }
+
+    /// A key of another layout than QWERTY: `typed` printed on it, standing where `at` does on
+    /// QWERTY (AZERTY's Q is at A).
+    pub fn press_laid_out(&mut self, typed: Key, at: Key, modifiers: Modifiers) {
         let event = |pressed| Event::Key {
-            key,
-            physical_key: Some(key),
+            key: typed,
+            physical_key: Some(at),
             pressed,
             repeat: false,
             modifiers,
