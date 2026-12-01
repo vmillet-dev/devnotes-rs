@@ -9,6 +9,8 @@ mod desktop;
 mod logging;
 mod renderer;
 #[cfg(feature = "e2e")]
+mod sight;
+#[cfg(feature = "e2e")]
 mod unpainted;
 
 // The inspection port answers anyone on the machine, without a password.
@@ -159,7 +161,8 @@ fn run(locations: Locations, instance: Instance) -> eframe::Result {
         #[cfg(feature = "e2e")]
         Box::new(move |cc| {
             unpainted::attach(&cc.egui_ctx);
-            Ok(Box::new(ui::DevNotesApp::new(cc, startup())?))
+            let app = ui::DevNotesApp::new(cc, startup())?;
+            Ok(Box::new(sight::Watched::new(app)))
         }),
     )
 }
@@ -257,12 +260,10 @@ mod tests {
 
         let wait = Duration::from_secs(10);
         assert_eq!(hearing.recv_timeout(wait).unwrap(), Message::Reveal);
-        if cfg!(feature = "e2e") {
-            assert_eq!(
-                hearing.recv_timeout(wait).unwrap(),
-                Message::Action("palette".to_string())
-            );
-        }
+        assert_eq!(
+            hearing.recv_timeout(wait).unwrap(),
+            Message::Action("palette".to_string())
+        );
     }
 
     #[test]

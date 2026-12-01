@@ -5676,7 +5676,7 @@ only. Without it, `platform::paths::Locations::installed` resolves the profile
 Windows, `$XDG_DATA_HOME` and `$XDG_CONFIG_HOME` on Linux, the logs under the local data
 directory. Nothing else is read beside the executable: the identity tool's lists are compiled in.
 
-**One application per profile (D16).** Before the log, `platform::instance::claim` binds a local socket named after a digest of the canonical profile path (a named pipe on Windows, the abstract namespace on Linux). A second launch that cannot bind it connects, sends `reveal` — or `action <name>` from the `e2e` flavour, its way to press a global shortcut — and exits; the first hears it on a thread of its own and brings its window forward. ⚠️ Windows answers a pipe already taken with « access denied », not « address in use ». A claim that fails otherwise stops the launch: a second writer would leave the index silently wrong. Two profiles never collide, so a scenario never meets a development instance.
+**One application per profile (D16).** Before the log, `platform::instance::claim` binds a local socket named after a digest of the canonical profile path (a named pipe on Windows, the abstract namespace on Linux). A second launch that cannot bind it connects, sends `reveal` — or `action <name>` for `devnotes --action <name>` (`palette`, `capture`, `new-note`, `quit`: what a shortcut of the desktop's runs, and a scenario's way to press a global key) — and exits; the first hears it on a thread of its own and brings its window forward, or does what was asked. ⚠️ Any user of the machine reaches a socket of the abstract namespace: the first reads who connected (`SO_PEERCRED`) and hears its own user alone, or another could open the palette or capture the clipboard into a note. Windows lets other users read the pipe, never write to it. ⚠️ Windows answers a pipe already taken with « access denied », not « address in use ». A claim that fails otherwise stops the launch: a second writer would leave the index silently wrong. Two profiles never collide, so a scenario never meets a development instance.
 
 **A panic ends the process (D18)**, on whatever thread. The hook is installed first in `main`,
 before the script host returns: it logs where and on which thread, **never the message** — a
@@ -5733,8 +5733,19 @@ and is answered for by the manual checklist (`docs/recette/recette.html`), not b
 
 The `e2e` flavour takes no global key and writes no autostart entry.
 
-**Closing is not quitting.** The close button hides the window when a tray exists and « Close to
-tray » is on; otherwise it ends the application, as « Quit » always does (`AppState::quitting`).
+**What Linux offers, desktop by desktop.** The tray's icon is a StatusNotifierItem: KDE Plasma,
+XFCE, Cinnamon, MATE and Budgie show it; GNOME only with its AppIndicator extension, which Ubuntu
+installs and Debian offers (`gnome-shell-extension-appindicator`). Without it `exists()` stays
+false, and a closed window hides all the same. Global keys are X11's: under a Wayland session
+(the default of Ubuntu, Debian and Fedora) the grab of XWayland fires only while one of its
+windows has the focus, so a desktop's own shortcut running `devnotes --action palette` stands in.
+
+**Closing is not quitting.** The close button hides the window when « Close to tray » is on,
+whether the desktop shows the icon or not: the process stays to answer the global keys, and a
+second launch (the menu's entry, or a shortcut of the desktop's running `devnotes --action`) brings
+the window back. Off, it ends the application, as « Quit » always does (`AppState::quitting`). The
+preferences say which: `AppState::tray_shown` is read from the tray each frame, and a desktop that
+shows no icon gets a note of its own.
 ⚠️ A hidden window draws nothing, so a close held for a question or for the editor brings it up
 first. `on_exit` runs in this order: the sends cancelled, the plain copies swept and the db queue
 drained (D19, 30 s at most), the keys released, the tray removed, the geometry written, and last
@@ -6037,9 +6048,9 @@ operating system is `platform`, one module per subject with a trait a test fakes
 - **`platform::dialog`** — the file dialog: `None` covers a cancel **and** a dialog the desktop
   could not show, since there is nothing to open either way. Under Linux the XDG portal is asked
   first (D29).
-- **Closing and quitting** stay distinct: the close button **hides** while there is a tray and
-  « Close to tray » is on, the palette hides after copying, and « Quit » is the only path that
-  ends the process (→ "Closing is not quitting").
+- **Closing and quitting** stay distinct: the close button **hides** while « Close to tray » is
+  on, tray icon or not, the palette hides after copying, and « Quit » is the only path that ends
+  the process (→ "Closing is not quitting").
 
 ## i18n
 
@@ -6716,9 +6727,21 @@ real SQLite file — on a blank profile, and knows of it only what it shows. The
 `inspection` feature, the software adapter whatever the machine offers (WARP, lavapipe, as on
 the runners), a window painted only on the frames a capture asks for (`app::unpainted`: the
 driver reads the AccessKit tree, which every pass builds, and a painted frame cost up to 300 ms
-on WARP; `DEVNOTES_E2E_PAINT_ALL` paints every frame, to watch a scenario run), and two doors the protocol has no way through — `--action <name>` from a second
-launch for a global action, and `platform::dialog::from_scenario`, a file dialog answering the
-path in `DEVNOTES_E2E_DIALOG`. ⚠️ **Its inspection port has no authentication**: a release
+on WARP; `DEVNOTES_E2E_PAINT_ALL` paints every frame, to watch a scenario run), and the doors the protocol has no way through — `--action <name>` from a second
+launch for a global action (any flavour hears it, a desktop's shortcut runs it), and in this
+flavour alone `--action close`, the event the close button sends (`ViewportCommand::Close` is
+pushed as the same `ViewportEvent::Close`), and `--action tray:<entry>`, what the tray's menu
+hands over; `platform::dialog::from_scenario`, a file dialog answering the path in
+`DEVNOTES_E2E_DIALOG`. Whether the window is out of sight is `window-shown` or `window-hidden` in
+the tree (`app::sight`), and `window-put-away` how many times it went, read from the commands the
+application sent: the same answer on every system, and Xvfb has no window manager to ask. ⚠️
+macOS minimises a closed window, and a minimised window paints nothing: eframe runs `logic` alone
+then, outside any pass, so a wrapper of the application reads the commands after `logic` and
+after `ui`, where a plugin would miss the window brought back; a scenario reads nothing while it
+is away, `App::act_hiding` takes the « not painting » answer there as the window gone, and the
+count is read once it is back. `43_close_to_tray` closes, hides and brings the
+window back by each way on every system; under Linux it also serves a session bus and a
+StatusNotifierWatcher of its own, started after the application, and clicks the item's menu. ⚠️ **Its inspection port has no authentication**: a release
 build of the flavour does not compile (`compile_error!`), and `lint-rust` checks that the
 default build does not link `egui_inspection`. Its own target directory keeps every other build
 from overwriting it.

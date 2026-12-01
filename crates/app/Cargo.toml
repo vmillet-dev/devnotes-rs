@@ -69,7 +69,7 @@ vulkan-loader = "*"
 
 [features]
 # The flavour the end-to-end scenarios drive: never in a release.
-e2e = ["eframe/inspection", "platform/e2e"]
+e2e = ["eframe/inspection", "platform/e2e", "ui/e2e"]
 # egui's frames, for `puffin_viewer` on 127.0.0.1:8585: never in a release.
 profiling = ["dep:profiling", "dep:puffin", "dep:puffin_http", "profiling/profile-with-puffin"]
 

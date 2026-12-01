@@ -1137,7 +1137,8 @@
       "startWithSystem": "Démarrer avec le système",
       "minimizeToTray": "Réduire dans la barre système",
       "closeToTray": "Fermer dans la barre système",
-      "trayNote": "Sans barre système, la fenêtre se réduit et se ferme normalement : {{app}} refuse de se cacher là où plus rien ne pourrait la rappeler."
+      "trayNote": "Fermée, la fenêtre se cache et {{app}} reste dans la barre système, prêt pour ses raccourcis globaux. Relancer {{app}} la rappelle aussi.",
+      "noTrayNote": "Ce bureau n’affiche pas d’icônes dans une barre système (GNOME sans son extension AppIndicator, par exemple) : fermée, la fenêtre se cache tout de même, et relancer {{app}} ou l’un de ses raccourcis globaux la rappelle. Réduite, elle reste dans la barre des tâches."
     },
     "quickPaste": {
       "title": "Palette",

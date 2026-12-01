@@ -9,6 +9,10 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# What a scenario asks of the window that no person's launch can: only in the `e2e` flavour.
+e2e = []
+
 [dependencies]
 engine.workspace = true
 text.workspace = true

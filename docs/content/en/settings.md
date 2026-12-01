@@ -18,7 +18,7 @@ Theme, language and density, the editor, how the window behaves, global variable
 | **Palette** | pinned notes first in the palette |
 | **Notifications** | acknowledge each copy, announce updates |
 
-The *Compact* density tightens the spacing, never the text. Without a system tray, the window minimises and closes normally: DevNotes refuses to hide where nothing could call it back.
+The *Compact* density tightens the spacing, never the text. Closed, the window hides and DevNotes stays for its global shortcuts, even on a desktop that shows no system tray icons: launching DevNotes again brings it back. On Linux, GNOME shows those icons only with its AppIndicator extension, which Ubuntu installs and Debian offers (`gnome-shell-extension-appindicator`). Without a system tray, a minimised window stays in the taskbar.
 
 ## Variables
 

@@ -1137,7 +1137,8 @@
       "startWithSystem": "Start with the system",
       "minimizeToTray": "Minimize to tray",
       "closeToTray": "Close to tray",
-      "trayNote": "Without a system tray the window minimizes and closes as usual: {{app}} refuses to hide where nothing could call it back."
+      "trayNote": "Closed, the window hides and {{app}} stays in the system tray, ready for its global shortcuts. Launching {{app}} again also brings it back.",
+      "noTrayNote": "This desktop shows no system tray icons (GNOME without its AppIndicator extension, for instance): closed, the window hides all the same, and launching {{app}} again or one of its global shortcuts brings it back. Minimized, it stays in the taskbar."
     },
     "quickPaste": {
       "title": "Palette",

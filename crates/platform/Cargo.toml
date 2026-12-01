@@ -35,6 +35,10 @@ winreg.workspace = true
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 tray-icon.workspace = true
 
+# Who runs this process, against who asks of it through the instance's socket.
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # The tray, an item the desktop shows over D-Bus (D29).
 ksni.workspace = true
