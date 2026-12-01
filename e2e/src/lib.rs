@@ -171,6 +171,14 @@ impl App {
         Self::start(scenario, profile, command)
     }
 
+    /// As `launch`, what the process writes on stderr — a terminal's — kept in `terminal`. A
+    /// file and not a pipe: what was written before a frame is there once the frame is.
+    pub fn launch_writing_to(scenario: &'static str, profile: &Path, terminal: &Path) -> Self {
+        let mut command = Command::new(binary());
+        command.stderr(std::fs::File::create(terminal).expect("the terminal's file is created"));
+        Self::start(scenario, profile, command)
+    }
+
     fn start(scenario: &'static str, profile: &Path, mut command: Command) -> Self {
         let alone = ONE_WINDOW
             .lock()

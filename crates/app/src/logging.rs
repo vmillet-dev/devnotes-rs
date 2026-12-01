@@ -7,14 +7,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use flexi_logger::{Cleanup, Criterion, Duplicate, FileSpec, Logger, LoggerHandle, Naming};
 
+/// What is written, from `info` up. Two dependencies log an error they also return, which our
+/// own line already says: left out, or the terminal would read each failure twice.
+const WRITTEN: &str = "info, cargo_packager_updater = off, eframe::native::run = off";
+
 /// Kept by `main` until the end: dropping the handle stops the logger. `None` when the
-/// directory cannot be written, and the application runs without a log.
+/// directory cannot be written, and the application runs without a log. Errors alone reach the
+/// terminal: a warning there reads as a fault, and the user can do nothing about it.
 pub(crate) fn start(directory: &Path) -> Option<LoggerHandle> {
     let file = FileSpec::default()
         .directory(directory)
         .basename("devnotes")
         .suppress_timestamp();
-    Logger::try_with_str("info")
+    Logger::try_with_str(WRITTEN)
         .and_then(|logger| {
             logger
                 .log_to_file(file)
@@ -24,7 +29,7 @@ pub(crate) fn start(directory: &Path) -> Option<LoggerHandle> {
                     Naming::Numbers,
                     Cleanup::KeepLogFiles(3),
                 )
-                .duplicate_to_stderr(Duplicate::Warn)
+                .duplicate_to_stderr(Duplicate::Error)
                 .start()
         })
         .inspect_err(|error| eprintln!("devnotes: no log file: {error}"))
@@ -128,6 +133,48 @@ mod tests {
 
         let written = written();
         assert!(written.contains("a line the test looks for"), "{written}");
+    }
+
+    /// Where the process whose terminal the test below reads writes its log.
+    const TERMINAL_IN: &str = "DEVNOTES_TEST_TERMINAL_IN";
+
+    /// Run again as a process of its own: its stderr is the terminal a person reads.
+    #[test]
+    fn only_errors_reach_the_terminal_and_a_dependency_s_echo_not_at_all() {
+        if let Some(directory) = std::env::var_os(TERMINAL_IN) {
+            let _logger = start(Path::new(&directory));
+            log::info!("an info line");
+            log::warn!("a warning line");
+            log::error!("an error line");
+            log::error!(target: "cargo_packager_updater", "the updater's echo");
+            log::error!(target: "eframe::native::run", "eframe's echo");
+            log::logger().flush();
+            std::process::exit(0);
+        }
+        let directory = tempfile::tempdir().unwrap();
+
+        let ended = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "logging::tests::only_errors_reach_the_terminal_and_a_dependency_s_echo_not_at_all",
+            ])
+            .env(TERMINAL_IN, directory.path())
+            .output()
+            .unwrap();
+
+        assert!(ended.status.success(), "{ended:?}");
+        let terminal = String::from_utf8_lossy(&ended.stderr);
+        assert!(terminal.contains("an error line"), "{terminal}");
+        for quiet in ["an info line", "a warning line", "echo"] {
+            assert!(!terminal.contains(quiet), "{quiet} in {terminal}");
+        }
+        let written: String = std::fs::read_dir(directory.path())
+            .unwrap()
+            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect();
+        assert!(written.contains("an info line"), "{written}");
+        assert!(written.contains("a warning line"), "{written}");
+        assert!(!written.contains("echo"), "{written}");
     }
 
     #[test]
