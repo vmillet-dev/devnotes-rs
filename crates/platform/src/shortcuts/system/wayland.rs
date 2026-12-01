@@ -5,7 +5,7 @@
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-use super::super::{Global, Holder, Shortcuts};
+use super::super::{Global, Holder, Shortcuts, notation};
 use super::{Listener, gnome, portal};
 
 type Wanted = Vec<(Global, String)>;
@@ -16,10 +16,19 @@ struct Wayland {
 }
 
 impl Shortcuts for Wayland {
-    /// The portal's refusals are its own dialog's to say, and GNOME refuses nothing.
+    /// Answers the keys no desktop could be handed, said as a key held elsewhere is. What the
+    /// portal refuses is its own dialog's to say, and GNOME refuses nothing.
     fn set(&self, wanted: &[(Global, String)]) -> Vec<String> {
         let _ = self.wanted.send(wanted.to_vec());
-        Vec::new()
+        let unnamed: Vec<String> = wanted
+            .iter()
+            .filter(|(_, accelerator)| notation::portal(accelerator).is_none())
+            .map(|(_, accelerator)| accelerator.clone())
+            .collect();
+        for accelerator in &unnamed {
+            log::warn!("Global shortcut {accelerator} has no name a Wayland desktop reads");
+        }
+        unnamed
     }
 
     /// Never let go: the desktop takes the key before a field could, and asking again would ask

@@ -87,30 +87,37 @@ fn split(accelerator: &str) -> Option<(Vec<Modifier>, String)> {
     Some((modifiers, key))
 }
 
-/// egui's names of the keys that are not a letter, a digit or F1 to F35, and their keysyms.
-const NAMED: [(&str, &str); 19] = [
-    ("Minus", "minus"),
-    ("Equals", "equal"),
-    ("Comma", "comma"),
-    ("Period", "period"),
-    ("Semicolon", "semicolon"),
-    ("Slash", "slash"),
-    ("Backslash", "backslash"),
-    ("OpenBracket", "bracketleft"),
-    ("CloseBracket", "bracketright"),
-    ("Backtick", "grave"),
-    ("Quote", "apostrophe"),
+/// The other names a stored key is written under (`ui::services::shortcuts::name_of`: the W3C
+/// `code` of its position, or near it), and their keysyms.
+const NAMED: [(&str, &str); 25] = [
+    ("Space", "space"),
     ("Enter", "Return"),
     ("Backspace", "BackSpace"),
     ("Delete", "Delete"),
     ("Insert", "Insert"),
     ("Home", "Home"),
     ("End", "End"),
-    ("PageUp", "Prior"),
-    ("PageDown", "Next"),
+    ("PageUp", "Page_Up"),
+    ("PageDown", "Page_Down"),
+    ("ArrowUp", "Up"),
+    ("ArrowDown", "Down"),
+    ("ArrowLeft", "Left"),
+    ("ArrowRight", "Right"),
+    ("Backquote", "grave"),
+    ("Minus", "minus"),
+    ("Equal", "equal"),
+    ("BracketLeft", "bracketleft"),
+    ("BracketRight", "bracketright"),
+    ("Backslash", "backslash"),
+    ("Semicolon", "semicolon"),
+    ("Quote", "apostrophe"),
+    ("Comma", "comma"),
+    ("Period", "period"),
+    ("Slash", "slash"),
+    ("Tab", "Tab"),
 ];
 
-/// The xkb keysym of a key as egui names it.
+/// The xkb keysym of a key as it is stored: a letter, a digit, F1 to F35, or one of `NAMED`.
 fn keysym(name: &str) -> Option<String> {
     let mut chars = name.chars();
     if let (Some(first), None) = (chars.next(), chars.next())
@@ -149,7 +156,29 @@ mod tests {
     fn super_digits_and_punctuation_have_their_keysym() {
         assert_eq!(portal("Super+Alt+1").as_deref(), Some("LOGO+ALT+1"));
         assert_eq!(gnome("Ctrl+Period").as_deref(), Some("<Control>period"));
-        assert_eq!(portal("Ctrl+PageDown").as_deref(), Some("CTRL+Next"));
+        assert_eq!(portal("Ctrl+PageDown").as_deref(), Some("CTRL+Page_Down"));
+        assert_eq!(portal("Ctrl+Alt+Space").as_deref(), Some("CTRL+ALT+space"));
+        assert_eq!(
+            gnome("Ctrl+Alt+Backquote").as_deref(),
+            Some("<Control><Alt>grave")
+        );
+    }
+
+    /// The names `name_of` writes in the preferences: any of them a desktop cannot be handed
+    /// would be dropped there, or its entry reset.
+    #[test]
+    fn every_name_a_stored_key_can_have_reads() {
+        let letters = ('A'..='Z').map(String::from);
+        let digits = ('0'..='9').map(String::from);
+        let functions = (1..=35).map(|n| format!("F{n}"));
+        let named = NAMED.iter().map(|(name, _)| (*name).to_owned());
+        for name in letters.chain(digits).chain(functions).chain(named) {
+            assert!(portal(&format!("Ctrl+Alt+{name}")).is_some(), "{name}");
+            assert!(gnome(&format!("Ctrl+Alt+{name}")).is_some(), "{name}");
+        }
+        for egui_only in ["Equals", "OpenBracket", "CloseBracket", "Backtick"] {
+            assert_eq!(portal(&format!("Ctrl+{egui_only}")), None, "{egui_only}");
+        }
     }
 
     #[test]
