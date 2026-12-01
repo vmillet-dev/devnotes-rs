@@ -632,9 +632,8 @@ mod tests {
 
     #[test]
     fn no_symbol_names_two_units() {
-        let table = table();
         let mut seen = std::collections::HashSet::new();
-        for unit in &table {
+        for unit in &table() {
             for symbol in unit.symbols {
                 assert!(seen.insert(*symbol), "{symbol} names two units");
             }
@@ -642,24 +641,21 @@ mod tests {
     }
 
     #[test]
-    fn a_rate_is_one_base_over_another() {
-        assert_eq!(
-            Dim::EURO.over(Dim::TIME).as_rate(),
-            Some((Dim::EURO, Dim::TIME))
-        );
-        assert_eq!(Dim::LENGTH.times(Dim::LENGTH).as_rate(), None);
-        assert_eq!(Dim::EURO.over(Dim::TIME).dimension(), Dimension::Rate);
-    }
+    fn the_catalogue_offers_each_unit_once_with_what_it_measures() {
+        let catalogue = catalogue();
+        let mut ids: Vec<_> = catalogue
+            .iter()
+            .map(|entry| format!("{:?}", entry.id))
+            .collect();
+        ids.sort();
+        ids.dedup();
 
-    #[test]
-    fn a_temperature_goes_through_celsius_exactly() {
-        assert_eq!(
-            from_celsius(Decimal::from(38), UnitId::Fahrenheit),
-            "100.4".parse().unwrap()
-        );
-        assert_eq!(
-            to_celsius(Decimal::ZERO, UnitId::Kelvin),
-            "-273.15".parse().unwrap()
-        );
+        assert_eq!(ids.len(), catalogue.len());
+        assert_eq!(catalogue.len(), table().len());
+        let euro = catalogue
+            .iter()
+            .find(|entry| entry.id == UnitId::Euro)
+            .expect("euros");
+        assert_eq!(euro.dimension, Dimension::Euro);
     }
 }

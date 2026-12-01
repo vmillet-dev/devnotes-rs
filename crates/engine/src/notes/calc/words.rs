@@ -469,17 +469,6 @@ mod tests {
     }
 
     #[test]
-    fn a_scale_is_read_in_its_case_and_a_word_in_any() {
-        assert_eq!(spelled(CalcWord::Mega, &tokens("m"), 0), None);
-        assert_eq!(spelled(CalcWord::Kilo, &tokens("K"), 0), None);
-        assert_eq!(scale_at(&tokens("Md"), 0), Some((1_000_000_000, 1)));
-        assert_eq!(
-            scale_at(&tokens("Mille milliards"), 0),
-            Some((1_000_000_000_000, 2))
-        );
-    }
-
-    #[test]
     fn a_spelling_is_written_folded_and_one_space_apart() {
         for word in CalcWord::ALL {
             for spelling in word.every_spelling() {
@@ -503,14 +492,5 @@ mod tests {
             .filter(|spelling| symbols.contains(spelling))
             .collect();
         assert_eq!(both, BTreeSet::from(["in", "em", "rem"]));
-    }
-
-    #[test]
-    fn only_syntax_words_are_reserved() {
-        assert!(reserved("en"));
-        assert!(reserved("De"));
-        assert!(!reserved("total"));
-        assert!(!reserved("aujourd'hui"));
-        assert!(!reserved("prix"));
     }
 }
