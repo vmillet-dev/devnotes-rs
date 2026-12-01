@@ -2,9 +2,10 @@
 
 Before a release, pass the manual checklist (`docs/recette/recette.html`) on both operating systems.
 
-A release is a `workflow_dispatch`. One run writes the changelog, commits it, tags, builds
-every bundle and publishes — there is no step to do by hand between them, and no partial
-state to clean up if it stops.
+A release is a `workflow_dispatch`. One run writes the changelog, builds and packages every
+system with it, then commits, tags and publishes — there is no step to do by hand between them.
+**The irreversible comes last**: nothing is pushed until every package is built, signed and
+checked, so a release that stops before that leaves nothing to clean up.
 
 ## The steps
 
@@ -24,8 +25,9 @@ state to clean up if it stops.
    update prompt, and the pull request behind each entry. It builds nothing and changes nothing.
    Read it: this is the only moment where a misfiled entry is free to fix.
 
-3. **Run it again unchecked.** It writes the `CHANGELOG.md` section, commits it, tags,
-   builds the packages and publishes the release.
+3. **Run it again unchecked.** `prepare` writes the `CHANGELOG.md` section and pushes nothing;
+   `package` builds the four systems with it and packages each format; `finalize` commits the
+   section, tags, pushes both at once and publishes the release with its files.
 
 4. **Nothing to do for the website.** `website.yml` runs when the release run completes and
    publishes the site again: its download page offers the files of the latest release, whose
@@ -103,21 +105,24 @@ The sections, in their order: ✨ Added, 🔧 Changed, 🐛 Fixed, 🗑️ Remov
 wears two mapped labels, the first section in that order wins: `dependencies` + `enhancement`
 is an addition.
 
-## Why the changelog is committed before the tag
+## Why the changelog is written before the build
 
 `crates/engine/src/changelog.rs` pulls `CHANGELOG.md` in with `include_str!`, so the file is
 baked into the binary at compile time. A release whose changelog was written after the build
-would ship a binary that cannot show its own release notes in "What's new".
+would ship a binary that cannot show its own release notes in "What's new". So `prepare` writes
+it, `package` builds with it, and `finalize` commits that very file under the tag.
 
 Which is also why the newest section is generated rather than hand-written: editing it by
 hand is fine until the next release regenerates it. Older sections are never touched.
 
 ## What gets published
 
-Per platform, from one matrix build: `cargo build -p app --release`, then
-`cargo packager -p app --release` (`.github/actions/package`), which builds nothing and packages
-what the build left in `target/release`. Its configuration is `[package.metadata.packager]` in
-`crates/app/Cargo.toml`.
+`.github/workflows/package.yml` runs one job a system: `cargo build -p app --release`, then each
+format of that system, one action each under `.github/actions/package/` (`deb`, `rpm`, `appimage`,
+`nsis`, `dmg`): its package, then its checks one step each, then gathered. `cargo packager` builds
+nothing and packages what the build left in `target/release`; its configuration is
+`[package.metadata.packager]` in `crates/app/Cargo.toml`. The release and `packages.yml` both call
+that workflow, so a pull request proves the code a release runs.
 
 - **Windows** — the NSIS installer, per user and without administrator rights
   (`devnotes_<version>_x64-setup.exe`, the only Windows format: no `.msi`, D8), and the
@@ -129,12 +134,11 @@ what the build left in `target/release`. Its configuration is `[package.metadata
   pointing at `/usr/share/common-licenses/GPL-3`) and `changelog.gz`; the rpm installs `LICENSE`
   under `/usr/share/licenses/devnotes/` and `changelog.gz` under `/usr/share/doc/devnotes/`,
   marked as documentation. The notes are this version's section of `CHANGELOG.md`, as the release
-  page shows it (`scripts/release-notes.mjs extract`), gzipped by the package action before the
+  page shows it (`scripts/release-notes.mjs extract`), gzipped by `package.yml` before the
   packagers run (`gzip -9n`: no name, no date, the same bytes each time).
 - **macOS** — one `.dmg` per architecture (`devnotes_<version>_aarch64.dmg` for Apple Silicon,
   `devnotes_<version>_x64.dmg` for Intel), and the archive the updater installs beside each
-  (`….app.tar.gz`). Signed ad hoc. A macOS build that fails leaves the release without its files,
-  and the site without its offer, and holds nothing else back.
+  (`….app.tar.gz`). Signed ad hoc. Required, as every other: no release goes out without them.
 
 Plus `SHA256SUMS.txt` over all of them, and `latest.json` — the manifest the in-app updater
 reads, written by `scripts/latest-json.mjs`. Neither package needs WebView2 or WebKitGTK any
@@ -172,12 +176,24 @@ proposes the new commits; a pull request that brings an action by tag is pinned 
 
 ## If something goes wrong
 
-The workflow is ordered so that everything reversible happens first. The version check, the
-changelog generation and the commit come before the tag; the tag comes before the build; the
-release is published last. A failure before the tag leaves nothing to undo but a branch
-commit.
+`prepare` checks everything that can refuse a release (the version, the tag and the release not
+existing yet, CI green on the commit, the signing key set) and writes the section, but pushes
+nothing. `package` builds the commit with that `CHANGELOG.md` laid over it: the binary depends on
+the files alone (it carries no commit hash, and the changelog through `include_str!`), so it is the
+binary the tag will name. `finalize` makes the commit, checks it holds the very tree `prepare`
+computed, then pushes it to `main` with the tag in one atomic push, and publishes.
 
-A failure after the tag is the awkward one: delete the tag and the draft release, then run
-again. The dry run builds nothing, so what keeps it from happening is CI, green on the commit;
-`packages.yml`, on every pull request that touches packaging (packages, signatures and an update,
-with a key made for the run); and `prepare`, which refuses a release whose signing key is not set.
+| What fails                                   | What it leaves                   | What to do                                                                           |
+| -------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------ |
+| `prepare`, or `package` on any system        | nothing on `main`, no tag        | fix, and run the release again (or « Re-run failed jobs »)                           |
+| `main` moved while the release ran           | the push refused, nothing tagged | run the release again: `prepare` starts from the new `main`                          |
+| `finalize` after the push (the release page) | the tag, no release page yet     | « Re-run failed jobs »: `finalize` finds its tag on the same tree and only publishes |
+
+What keeps a release from failing at all is CI, green on the commit, and `packages.yml`, on every
+pull request that touches packaging: the same `package.yml` with a key made for the run, then an
+install of 1.0.0 on a clean runner, a 1.0.1 altered by one byte refused, and the whole one
+installed through the application's own updater.
+
+**AppImage**: the packager writes `AppRun` with mode 0764, which the current `appimagetool`
+refuses (« some users cannot execute it »). The `appimage` action puts it in the packager's cache
+first, at 0755, from the address the packager reads it from.
