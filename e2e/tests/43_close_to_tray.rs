@@ -9,17 +9,37 @@ use egui::{Key, Modifiers};
 
 const CARDS: usize = 6;
 
-fn hidden(app: &mut App) {
-    app.eventually("the window is out of sight", |tree| {
-        tree.has("window-hidden")
-    });
-    assert!(app.running(), "the application ended instead of hiding");
+/// Closed as its close button does; how many times the window had gone out of sight before.
+/// Nothing is read while it is away: macOS minimises it, and a minimised window paints nothing.
+fn close(app: &mut App) -> u32 {
+    let before = put_away(app);
+    app.act_hiding("close");
+    before
 }
 
-fn shown_with_the_palette(app: &mut App) {
-    app.eventually("the window is back, the palette typing", |tree| {
-        tree.has("window-shown") && tree.focused().starts_with("palette-input")
+fn put_away(app: &mut App) -> u32 {
+    let tree = app.tree();
+    tree.text("window-put-away")
+        .and_then(|count| count.parse().ok())
+        .expect("the e2e flavour counts the window put away")
+}
+
+/// Back in sight, having gone once more: the close hid it, and what brought it back found the
+/// same process, its library still open.
+fn back(app: &mut App, before: u32, also: impl Fn(&e2e::Tree) -> bool) {
+    let once_more = (before + 1).to_string();
+    app.eventually("the window went out of sight once, and is back", |tree| {
+        tree.has("window-shown")
+            && tree.text("window-put-away").as_deref() == Some(once_more.as_str())
+            && also(tree)
     });
+}
+
+fn with_the_palette(tree: &e2e::Tree) -> bool {
+    tree.focused().starts_with("palette-input")
+}
+
+fn close_the_palette(app: &mut App) {
     app.press(Key::Escape, Modifiers::NONE);
     app.eventually("the palette is closed", |tree| !tree.has("palette-input"));
 }
@@ -34,51 +54,41 @@ fn close_to_tray() {
     });
 
     step(
-        "the close button hides the window, and the application stays",
+        "closed, it hides, and a second launch, as the menu's entry, brings it back",
         || {
-            app.act("close");
-            hidden(&mut app);
-        },
-    );
-
-    step(
-        "a second launch, as the menu's entry, brings it back",
-        || {
+            let before = close(&mut app);
             app.launch_again();
-            app.eventually("the window is back", |tree| tree.has("window-shown"));
-            assert!(!app.has("palette-input"));
+            back(&mut app, before, |tree| {
+                tree.count("note-card") == CARDS && !tree.has("palette-input")
+            });
         },
     );
 
     step(
         "hidden, the palette's global action brings it back with the palette",
         || {
-            app.act("close");
-            hidden(&mut app);
+            let before = close(&mut app);
             app.act("palette");
-            shown_with_the_palette(&mut app);
+            back(&mut app, before, with_the_palette);
+            close_the_palette(&mut app);
         },
     );
 
     step("the tray's Palette does the same", || {
-        app.act("close");
-        hidden(&mut app);
+        let before = close(&mut app);
         app.act("tray:palette");
-        shown_with_the_palette(&mut app);
+        back(&mut app, before, with_the_palette);
+        close_the_palette(&mut app);
     });
 
     step("the tray's Open brings the window back as it was", || {
-        app.act("close");
-        hidden(&mut app);
+        let before = close(&mut app);
         app.act("tray:open");
-        app.eventually("the window is back on the cards", |tree| {
-            tree.has("window-shown") && tree.count("note-card") == CARDS
-        });
+        back(&mut app, before, |tree| tree.count("note-card") == CARDS);
     });
 
-    // The tray's Quit, hidden: nothing is left to ask, and the process ends.
-    app.act("close");
-    hidden(&mut app);
+    // The tray's Quit, out of sight: nothing is left to ask, and the process ends.
+    close(&mut app);
     app.ends_on("tray:quit");
 }
 
@@ -120,10 +130,10 @@ fn the_linux_tray_answers_a_watcher_started_after_it() {
     step(
         "hidden, the menu's Palette brings the window back with the palette",
         || {
-            app.act("close");
-            hidden(&mut app);
+            let before = close(&mut app);
             menu.click(menu.entries[3].0);
-            shown_with_the_palette(&mut app);
+            back(&mut app, before, with_the_palette);
+            close_the_palette(&mut app);
         },
     );
 

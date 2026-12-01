@@ -223,6 +223,23 @@ impl App {
         self.ask(&Request::Settle { max_steps: 10 });
     }
 
+    /// As `act`, for an action that puts the window out of sight. macOS minimises it, and a
+    /// minimised window paints nothing: the frame waited for is answered « not painting » there,
+    /// which says the action was done, the window away and its process alive.
+    pub fn act_hiding(&mut self, action: &str) {
+        self.hand_over(Some(action));
+        let request = Request::Settle { max_steps: 10 };
+        match exchange(&mut self.stream, &request) {
+            Ok(Response::Error { message })
+                if cfg!(target_os = "macos") && message.contains("not painting") => {}
+            Ok(Response::Error { message }) => {
+                panic!("the application refused {request:?}: {message}")
+            }
+            Ok(_) => {}
+            Err(error) => panic!("the application stopped answering {request:?}: {error}"),
+        }
+    }
+
     /// A second launch asking for nothing, as the menu's entry starts one: the window comes back.
     pub fn launch_again(&mut self) {
         self.hand_over(None);
