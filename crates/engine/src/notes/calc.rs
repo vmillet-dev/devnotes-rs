@@ -1483,6 +1483,17 @@ mod tests {
     }
 
     #[test]
+    fn a_date_moved_by_years_moves_by_calendar_years() {
+        check(&[
+            ("aujourd'hui - 1 an", "2025-07-25"),
+            ("aujourd'hui + 2 ans", "2028-07-25"),
+            ("today - 1 year", "2025-07-25"),
+            ("29/02/2028 + 1 an", "2029-02-28"),
+            ("aujourd'hui + 0,5 an", "2027-01-25"),
+        ]);
+    }
+
+    #[test]
     fn two_dates_subtract_into_days() {
         check(&[("demain - hier", "2 Day")]);
     }
