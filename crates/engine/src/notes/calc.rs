@@ -1806,4 +1806,123 @@ mod tests {
             ("aujourd'hui = 5", "5"),
         ]);
     }
+
+    // --- Branches the list above did not reach.
+
+    #[test]
+    fn a_function_or_a_bit_operation_refuses_a_quantity() {
+        for line in ["3 km & 1", "hex(3 km)", "7 km mod 2"] {
+            assert!(last(line).starts_with("error: Mismatch"), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_remark_in_parentheses_may_hold_punctuation_or_a_quote() {
+        check(&[
+            ("999 € (pour l'iPhone !)", "999 Euro"),
+            ("999 € (\"iPhone\")", "999 Euro"),
+        ]);
+    }
+
+    #[test]
+    fn a_percentage_rounds_as_a_percentage_and_a_date_does_not_round() {
+        check(&[
+            ("33,333 % à 1 décimale", "33.3 %"),
+            ("aujourd'hui arrondi", "error: Unsupported"),
+        ]);
+    }
+
+    #[test]
+    fn a_change_asked_as_a_multiplier_and_a_proportion_s_third_term() {
+        check(&[
+            ("40 to 90 is what x", "×2.25"),
+            ("5 is to 10 as what is to 80", "40"),
+            (
+                "6 est à 60 ce que combien est à combien",
+                "error: Unreadable { at: 39 }",
+            ),
+            ("6 est à 60 8 est à combien", "error: Unreadable { at: 11 }"),
+        ]);
+    }
+
+    #[test]
+    fn a_number_written_as_a_multiple_of_another_a_base_ten_or_a_percentage() {
+        check(&[
+            ("20 en multiple de 5", "×4"),
+            ("255 en base 10", "255"),
+            ("255 en base 3", "error: Unsupported"),
+            ("0,25 en %", "25 %"),
+            ("20 % en %", "20 %"),
+            (
+                "3 km en %",
+                "error: NotConvertible { from: Length, to: None }",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn a_line_ending_on_an_operator_is_unreadable_at_its_end() {
+        check(&[("2 +", "error: Unreadable { at: 3 }")]);
+    }
+
+    #[test]
+    fn a_number_times_a_quantity_keeps_its_unit() {
+        check(&[("2 * 3 km", "6 Kilometre")]);
+    }
+
+    #[test]
+    fn the_largest_or_smallest_of_a_list_by_commas_of_dates_percentages_or_temperatures() {
+        check(&[
+            ("le plus grand de 3, 9, 4", "9"),
+            ("le plus grand de aujourd'hui et demain", "2026-07-26"),
+            ("le plus petit de 20 % et 10 %", "10 %"),
+            ("le plus grand de 0 °C et 30 °F", "0 Celsius"),
+        ]);
+        assert!(last("le plus grand de 2 m et 3 kg").starts_with("error: Mismatch"));
+    }
+
+    #[test]
+    fn a_finance_line_says_what_it_could_not_read() {
+        check(&[
+            (
+                "1 000 € après 3 ans à 7 % composés bizarrement",
+                "error: Unreadable { at: 35 }",
+            ),
+            (
+                "valeur actuelle de 1 000 € 20 ans à 10 %",
+                "error: Unreadable { at: 27 }",
+            ),
+            (
+                "rendement annuel sur 100 € investis 200 € récupérés en 0 an",
+                "error: DivisionByZero",
+            ),
+        ]);
+        assert!(last("1 000 € après 3 kg à 7 %").starts_with("error: Mismatch { expected: Time"));
+    }
+
+    #[test]
+    fn a_loan_s_interest_and_a_loan_at_no_rate() {
+        assert!(last("intérêts totaux de 10 000 € sur 1 an à 12 %").starts_with("661.85464140"));
+        check(&[("mensualité de 1 200 € sur 1 an à 0 %", "100 Euro")]);
+    }
+
+    #[test]
+    fn a_natural_logarithm_is_whole_where_it_is() {
+        check(&[("ln e", "1"), ("ln 1", "0")]);
+    }
+
+    #[test]
+    fn zero_and_a_whole_mantissa_in_scientific_notation() {
+        check(&[("0 en sci", "0e0"), ("5000 en sci", "5e3")]);
+    }
+
+    #[test]
+    fn an_exponent_or_a_base_prefix_followed_by_a_letter_is_not_a_number() {
+        check(&[
+            ("1e3", "1000"),
+            ("1e3x", "error: Unreadable { at: 1 }"),
+            ("2e", "error: Unreadable { at: 1 }"),
+            ("0xFG", "error: Unreadable { at: 1 }"),
+        ]);
+    }
 }
