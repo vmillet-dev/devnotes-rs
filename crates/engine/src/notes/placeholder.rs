@@ -14,11 +14,6 @@ pub struct Placeholder {
     pub value: String,
 }
 
-/// The rule of [`is_field_name`] as a pattern, which crosses as a constant: the front end
-/// refuses a name in the same terms without keeping a copy. ⚠️ Rust checks characters rather
-/// than matching it, so only `the_pattern_and_the_rule_agree` keeps the two in step.
-pub const FIELD_NAME_PATTERN: &str = "^[A-Za-z0-9_-]+$";
-
 /// Restricted to `[A-Za-z0-9_-]` on purpose: without it a note holding Angular template
 /// code (`{{ user.name }}`) would demand a form on every copy.
 fn is_field_name(name: &str) -> bool {
@@ -236,248 +231,274 @@ impl<'a> Utf16Cursor<'a> {
 
 #[cfg(test)]
 mod tests {
-    /// Every case that distinguishes the pattern from the character check is listed here:
-    /// nothing else stops the two drifting.
-    #[test]
-    fn the_pattern_and_the_rule_agree() {
-        let names = [
-            "host",
-            "HOST",
-            "port_2",
-            "a-b",
-            "_",
-            "-",
-            "0",
-            "",
-            " host",
-            "host ",
-            "user.name",
-            "user name",
-            "café",
-            "хост",
-            "２",
-            "host\n",
-            "{{host}}",
-        ];
-
-        // A hand-rolled reader of the pattern: the crate carries no regex engine.
-        let matches = |name: &str| {
-            let class = super::FIELD_NAME_PATTERN
-                .strip_prefix("^[")
-                .and_then(|rest| rest.strip_suffix("]+$"))
-                .expect("a character class pattern");
-
-            !name.is_empty()
-                && name.chars().all(|c| {
-                    (class.contains("A-Z") && c.is_ascii_uppercase())
-                        || (class.contains("a-z") && c.is_ascii_lowercase())
-                        || (class.contains("0-9") && c.is_ascii_digit())
-                        || (class.contains('_') && c == '_')
-                        || (class.ends_with('-') && c == '-')
-                })
-        };
-
-        for name in names {
-            assert_eq!(
-                super::is_field_name(name),
-                matches(name),
-                "{name:?} is read differently by the rule and by the pattern"
-            );
-        }
-    }
-
     use super::*;
 
-    fn values(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+    fn map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         pairs
             .iter()
-            .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
+            .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
             .collect()
     }
 
     fn names(content: &str) -> Vec<String> {
         parse(content, &BTreeMap::new())
             .into_iter()
-            .map(|placeholder| placeholder.name)
+            .map(|field| field.name)
             .collect()
     }
 
     #[test]
-    fn each_field_is_listed_once_in_order_of_appearance() {
-        assert_eq!(
-            names("psql -h {{host}} -p {{port}} -d {{db}} # {{host}}"),
-            ["host", "port", "db"]
-        );
+    fn a_name_of_ascii_letters_digits_underscores_and_hyphens_is_a_field() {
+        for (content, name) in [
+            ("{{host}}", "host"),
+            ("{{API_KEY}}", "API_KEY"),
+            ("{{api-key}}", "api-key"),
+            ("{{9}}", "9"),
+            ("{{  host  }}", "host"),
+        ] {
+            assert_eq!(names(content), [name], "{content}");
+        }
     }
 
     #[test]
-    fn a_default_value_is_read_after_the_equals_sign() {
-        assert_eq!(
-            parse("{{ port = 5432 }}", &BTreeMap::new()),
-            [Placeholder {
-                name: "port".to_string(),
-                default_value: "5432".to_string(),
-                value: String::new(),
-            }]
-        );
+    fn a_name_with_any_other_character_is_text_and_not_a_field() {
+        for content in [
+            "{{ user.name }}",
+            "{{my host}}",
+            "{{hôte}}",
+            "{{２}}",
+            "{{items[0]}}",
+            "{{a$b}}",
+            "{{}}",
+            "{{   }}",
+            "{{=5432}}",
+            "{{{host}}}",
+        ] {
+            assert!(names(content).is_empty(), "{content}");
+        }
     }
 
     #[test]
-    fn a_field_carries_what_was_already_typed_for_it() {
-        assert_eq!(
-            parse("{{host}}", &values(&[("host", "db.internal")])),
-            [Placeholder {
-                name: "host".to_string(),
-                default_value: String::new(),
-                value: "db.internal".to_string(),
-            }]
-        );
+    fn the_default_is_what_follows_the_first_equals_sign_trimmed() {
+        for (content, default) in [
+            ("{{port=5432}}", "5432"),
+            ("{{ port = 5432 }}", "5432"),
+            ("{{url=a=b}}", "a=b"),
+            ("{{port=}}", ""),
+            ("{{port}}", ""),
+        ] {
+            let fields = parse(content, &BTreeMap::new());
+
+            assert_eq!(fields[0].default_value, default, "{content}");
+        }
+    }
+
+    #[test]
+    fn fields_come_once_each_in_the_order_of_their_first_token() {
+        let fields = parse("{{b}} {{a=1}} {{b=2}} {{a=3}}", &BTreeMap::new());
+
+        let found: Vec<_> = fields
+            .iter()
+            .map(|field| (field.name.as_str(), field.default_value.as_str()))
+            .collect();
+        assert_eq!(found, [("b", ""), ("a", "1")]);
+    }
+
+    #[test]
+    fn a_stored_value_reaches_the_field_of_the_same_name() {
+        let fields = parse("{{host=localhost}}", &map(&[("host", "db.internal")]));
+
+        assert_eq!(fields[0].value, "db.internal");
+        assert_eq!(fields[0].default_value, "localhost");
+    }
+
+    #[test]
+    fn field_names_are_case_sensitive() {
+        let fields = parse("{{Host}} {{host}}", &map(&[("host", "db")]));
+
+        let found: Vec<_> = fields
+            .iter()
+            .map(|field| (field.name.as_str(), field.value.as_str()))
+            .collect();
+        assert_eq!(found, [("Host", ""), ("host", "db")]);
     }
 
     #[test]
     fn a_value_whose_token_left_the_text_is_not_a_field() {
-        let fields = parse("{{hostname}}", &values(&[("host", "db")]));
+        let fields = parse("{{renamed}}", &map(&[("former", "kept")]));
 
-        assert_eq!(names("{{hostname}}"), ["hostname"]);
-        assert!(fields[0].value.is_empty());
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields[0].name, "renamed");
+        assert_eq!(fields[0].value, "");
     }
 
     #[test]
-    fn only_what_can_designate_a_token_is_kept_for_writing() {
-        assert_eq!(
-            normalize_values(values(&[
-                ("host", "db.internal"),
-                ("port", ""),
-                ("user.name", "x"),
-            ])),
-            values(&[("host", "db.internal")])
+    fn an_opening_without_its_closing_ends_the_fields() {
+        assert_eq!(names("{{a}} {{b"), ["a"]);
+        assert_eq!(names("{{a {{b}}"), Vec::<String>::new());
+        assert_eq!(names("}} {{a}}"), ["a"]);
+    }
+
+    #[test]
+    fn a_text_without_tokens_has_no_fields() {
+        for content in ["", "psql -h localhost", "{ {host} }"] {
+            assert!(names(content).is_empty(), "{content}");
+        }
+    }
+
+    #[test]
+    fn normalize_values_keeps_only_non_empty_values_of_field_names() {
+        let values = map(&[
+            ("host", "db"),
+            ("port", ""),
+            ("user.name", "ada"),
+            ("", "orphan"),
+        ]);
+
+        assert_eq!(normalize_values(values), map(&[("host", "db")]));
+    }
+
+    #[test]
+    fn a_note_value_comes_before_the_global_variable() {
+        let cases = [
+            (&[("host", "global")][..], &[("host", "note")][..], "note"),
+            (&[("host", "global")], &[("host", "")], "global"),
+            (&[("host", "global")], &[], "global"),
+            (&[], &[("host", "note")], "note"),
+        ];
+
+        for (globals, values, expected) in cases {
+            let resolved = resolve(&map(globals), &map(values));
+
+            assert_eq!(resolved["host"], expected, "{globals:?} {values:?}");
+        }
+    }
+
+    #[test]
+    fn a_global_variable_comes_before_the_default_written_in_the_text() {
+        let resolved = resolve(&map(&[("port", "6543")]), &BTreeMap::new());
+
+        assert_eq!(fill("{{port=5432}}", &resolved), "6543");
+    }
+
+    #[test]
+    fn an_empty_note_value_over_no_global_resolves_to_nothing() {
+        let resolved = resolve(&BTreeMap::new(), &map(&[("host", "")]));
+
+        assert!(resolved.is_empty());
+    }
+
+    #[test]
+    fn fill_puts_each_value_in_place_of_every_token_of_its_field() {
+        let filled = fill(
+            "psql -h {{host}} -p {{ port = 5432 }} # {{host}}",
+            &map(&[("host", "db"), ("port", "6543")]),
         );
+
+        assert_eq!(filled, "psql -h db -p 6543 # db");
     }
 
     #[test]
-    fn a_template_expression_is_not_a_field() {
-        assert!(names("<p>{{ user.name }}</p> {{ items[0] }}").is_empty());
+    fn fill_falls_back_to_the_default_when_the_value_is_missing_or_empty() {
+        for values in [map(&[]), map(&[("port", "")])] {
+            assert_eq!(fill("-p {{port=5432}}", &values), "-p 5432");
+        }
     }
 
     #[test]
-    fn an_unterminated_token_ends_the_scan_without_panicking() {
-        assert_eq!(names("{{host}} puis {{oops"), ["host"]);
+    fn fill_empties_a_field_with_neither_value_nor_default() {
+        assert_eq!(fill("[{{host}}]", &BTreeMap::new()), "[]");
     }
 
     #[test]
-    fn a_global_variable_fills_a_field_the_note_says_nothing_about() {
-        let globals = values(&[("host", "db.internal")]);
+    fn fill_leaves_what_is_not_a_field_as_written() {
+        for content in [
+            "{{ user.name }}",
+            "{{}}",
+            "{{{host}}}",
+            "echo {{host",
+            "}} closing first",
+            "no token",
+            "",
+        ] {
+            assert_eq!(fill(content, &map(&[("host", "db")])), content);
+        }
+    }
 
+    #[test]
+    fn fill_does_not_read_a_filled_value_as_a_token() {
+        let filled = fill("{{a}}", &map(&[("a", "{{b}}"), ("b", "x")]));
+
+        assert_eq!(filled, "{{b}}");
+    }
+
+    #[test]
+    fn a_span_covers_each_field_token_braces_included() {
         assert_eq!(
-            fill("{{host}}", &resolve(&globals, &BTreeMap::new())),
-            "db.internal"
-        );
-    }
-
-    #[test]
-    fn what_was_typed_on_the_note_wins_over_the_global_variable() {
-        let globals = values(&[("host", "db.internal")]);
-
-        assert_eq!(
-            fill(
-                "{{host}}",
-                &resolve(&globals, &values(&[("host", "localhost")]))
-            ),
-            "localhost"
-        );
-    }
-
-    #[test]
-    fn an_empty_entry_leaves_the_global_variable_in_place() {
-        let globals = values(&[("host", "db.internal")]);
-
-        assert_eq!(
-            fill("{{host}}", &resolve(&globals, &values(&[("host", "")]))),
-            "db.internal"
-        );
-    }
-
-    #[test]
-    fn a_global_variable_wins_over_the_default_written_in_the_text() {
-        let globals = values(&[("port", "6543")]);
-
-        assert_eq!(
-            fill("{{port=5432}}", &resolve(&globals, &BTreeMap::new())),
-            "6543"
-        );
-    }
-
-    #[test]
-    fn filling_substitutes_every_occurrence() {
-        assert_eq!(
-            fill(
-                "{{host}}:{{port}}/{{host}}",
-                &values(&[("host", "db"), ("port", "5432")])
-            ),
-            "db:5432/db"
-        );
-    }
-
-    #[test]
-    fn a_missing_value_falls_back_to_the_default() {
-        assert_eq!(fill("{{port=5432}}", &BTreeMap::new()), "5432");
-    }
-
-    #[test]
-    fn an_empty_value_falls_back_to_the_default_too() {
-        assert_eq!(fill("{{port=5432}}", &values(&[("port", "")])), "5432");
-    }
-
-    #[test]
-    fn a_field_without_value_nor_default_disappears() {
-        assert_eq!(fill("a{{x}}b", &BTreeMap::new()), "ab");
-    }
-
-    #[test]
-    fn what_is_not_a_field_survives_untouched() {
-        let template = "<p>{{ user.name }}</p>";
-
-        assert_eq!(fill(template, &values(&[("user", "x")])), template);
-    }
-
-    /// In the editor's units: `é`, `→` and `😀` are two, three and four bytes, and one, one and
-    /// two UTF-16 units.
-    #[test]
-    fn spans_lie_where_the_editor_counts_them() {
-        let spans = super::spans("é {{host}} → {{port = 5432}} 😀{{x}}");
-
-        assert_eq!(
-            spans,
+            spans("ssh {{user}}@{{host}}"),
             [
-                super::FieldSpan {
-                    from: 2,
-                    to: 10,
-                    default: None
+                FieldSpan {
+                    from: 4,
+                    to: 12,
+                    default: None,
                 },
-                super::FieldSpan {
+                FieldSpan {
                     from: 13,
-                    to: 28,
-                    default: Some((22, 26))
-                },
-                super::FieldSpan {
-                    from: 31,
-                    to: 36,
-                    default: None
+                    to: 21,
+                    default: None,
                 },
             ]
         );
     }
 
     #[test]
-    fn spans_skip_what_is_not_a_field() {
-        let text = "{{ user.name }} {{=x}} {{name=}} {{open";
+    fn a_span_marks_its_default_trimmed() {
+        assert_eq!(
+            spans("{{port = 5432 }}"),
+            [FieldSpan {
+                from: 0,
+                to: 16,
+                default: Some((9, 13)),
+            }]
+        );
+    }
+
+    #[test]
+    fn an_empty_default_marks_no_default() {
+        assert_eq!(spans("{{port=}}")[0].default, None);
+        assert_eq!(spans("{{port= }}")[0].default, None);
+    }
+
+    #[test]
+    fn spans_are_counted_in_utf_16_units() {
+        // é is one unit for two bytes, 😀 two units for four, ü one for two.
+        assert_eq!(
+            spans("é😀 {{a=ü}} {{b}}"),
+            [
+                FieldSpan {
+                    from: 4,
+                    to: 11,
+                    default: Some((8, 9)),
+                },
+                FieldSpan {
+                    from: 12,
+                    to: 17,
+                    default: None,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_token_that_is_not_a_field_has_no_span() {
+        let found = spans("{{ user.name }} {{a}} {{b");
 
         assert_eq!(
-            super::spans(text),
-            [super::FieldSpan {
-                from: 23,
-                to: 32,
-                default: None
+            found,
+            [FieldSpan {
+                from: 16,
+                to: 21,
+                default: None,
             }]
         );
     }

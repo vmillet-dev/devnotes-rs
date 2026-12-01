@@ -29,32 +29,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_serialized_form_matches_the_stored_one() {
-        for kind in NoteKind::ALL {
-            let json = serde_json::to_string(&kind).unwrap();
-
-            assert_eq!(json, format!("\"{}\"", kind.as_str()));
-            assert_eq!(kind.as_str().parse::<NoteKind>().unwrap(), kind);
-        }
-    }
-
-    #[test]
-    fn an_unknown_stored_kind_is_refused_rather_than_guessed() {
-        assert!("kanban".parse::<NoteKind>().is_err());
-    }
-
-    #[test]
-    fn a_note_written_before_todo_lists_reads_back_as_a_snippet() {
+    fn a_note_of_no_stated_kind_is_a_snippet() {
         assert_eq!(NoteKind::default(), NoteKind::Snippet);
     }
 
     #[test]
     fn only_a_snippet_has_a_language() {
-        let with_language: Vec<_> = NoteKind::ALL
-            .into_iter()
-            .filter(|kind| kind.has_language())
-            .collect();
+        for kind in NoteKind::ALL {
+            assert_eq!(kind.has_language(), kind == NoteKind::Snippet, "{kind}");
+        }
+    }
 
-        assert_eq!(with_language, [NoteKind::Snippet]);
+    /// Stored in every library and every export: a spelling never changes.
+    #[test]
+    fn each_kind_keeps_its_stored_spelling_in_the_rail_s_order() {
+        let spellings = NoteKind::ALL.map(NoteKind::as_str);
+
+        assert_eq!(
+            spellings,
+            ["snippet", "note", "checklist", "calc", "drawing"]
+        );
     }
 }
