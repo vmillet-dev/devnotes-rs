@@ -5714,7 +5714,9 @@ and is answered for by the manual checklist (`docs/recette/recette.html`), not b
 - `tray`: the icon and its menu, translated in Rust and rebuilt when the language moves. Under
   Linux a StatusNotifierItem over D-Bus (D29), registered on a thread of its own and reached by
   message; where no host watches items (GNOME without its AppIndicator extension) it answers
-  `exists() == false`. Windows and macOS keep `tray-icon`; both draw the menu of `tray::entries`.
+  `exists() == false`, and it follows the watcher: one that starts after us (a session's
+  autostart before the panel), restarts or is turned on later gets the item again
+  (`assume_sni_available`, `watcher_online` / `watcher_offline`). Windows and macOS keep `tray-icon`; both draw the menu of `tray::entries`.
 - `shortcuts`: the three global keys, first come first served. `GlobalKeys` takes them from the
   saved settings, says what another application holds, and lets go while a field listens.
 - `autostart`: the system is read at the launch and the preference follows; the switch is pushed

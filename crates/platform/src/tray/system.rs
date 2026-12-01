@@ -129,6 +129,9 @@ mod native {
         icon: ksni::Icon,
         labels: Labels,
         on_asked: Listener,
+        /// Follows the watcher: a panel may start after us (a session's autostart), restart, or an
+        /// extension be turned on later, and the item registers again each time.
+        shown: Arc<AtomicBool>,
     }
 
     impl ksni::Tray for Item {
@@ -153,6 +156,17 @@ mod native {
 
         fn activate(&mut self, _x: i32, _y: i32) {
             (self.on_asked)(Asked::Reveal);
+        }
+
+        fn watcher_online(&self) {
+            self.shown.store(true, Ordering::Relaxed);
+        }
+
+        /// Always kept: the watcher may come back.
+        fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
+            log::info!("No system tray for now: {reason:?}");
+            self.shown.store(false, Ordering::Relaxed);
+            true
         }
 
         fn menu(&self) -> Vec<MenuItem<Self>> {
@@ -182,7 +196,7 @@ mod native {
     }
 
     struct System {
-        /// Stays false where no desktop shows items: none registered to watch them.
+        /// False while no desktop watches items, and from the exit on.
         exists: Arc<AtomicBool>,
         messages: Sender<Message>,
     }
@@ -208,6 +222,7 @@ mod native {
             width,
             height,
         } = picture;
+        let exists = Arc::new(AtomicBool::new(false));
         let item = Item {
             icon: ksni::Icon {
                 width: i32::try_from(width).unwrap_or_default(),
@@ -216,28 +231,31 @@ mod native {
             },
             labels: labels.clone(),
             on_asked,
+            shown: Arc::clone(&exists),
         };
-        let exists = Arc::new(AtomicBool::new(false));
         let (messages, inbox) = mpsc::channel();
-        let shown = Arc::clone(&exists);
         let started = std::thread::Builder::new()
             .name("tray".to_owned())
-            .spawn(move || serve(item, &inbox, &shown));
+            .spawn(move || serve(item, &inbox));
         if let Err(error) = started {
             log::warn!("No system tray: {error}");
         }
         Box::new(System { exists, messages })
     }
 
-    fn serve(item: Item, inbox: &Receiver<Message>, exists: &AtomicBool) {
-        let tray = match item.spawn() {
+    /// ⚠️ `shown` is set before `spawn`: a watcher missing at the launch is said by
+    /// `watcher_offline`, on this thread, before `spawn` returns.
+    fn serve(item: Item, inbox: &Receiver<Message>) {
+        let shown = Arc::clone(&item.shown);
+        shown.store(true, Ordering::Relaxed);
+        let tray = match item.assume_sni_available(true).spawn() {
             Ok(tray) => tray,
             Err(error) => {
+                shown.store(false, Ordering::Relaxed);
                 log::warn!("No system tray: {error}");
                 return;
             }
         };
-        exists.store(true, Ordering::Relaxed);
         for message in inbox {
             match message {
                 Message::Labels(labels) => {
