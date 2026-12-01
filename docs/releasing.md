@@ -124,7 +124,13 @@ what the build left in `target/release`. Its configuration is `[package.metadata
   standalone executable (`devnotes-<version>-windows.exe`).
 - **Linux** — the AppImage (`devnotes_<version>_x86_64.AppImage`), the `.deb` (by
   `cargo-packager`), the `.rpm` (by `cargo-generate-rpm`, `[package.metadata.generate-rpm]`),
-  and the standalone binary (`devnotes-<version>-linux`).
+  and the standalone binary (`devnotes-<version>-linux`). The deb installs
+  `/usr/share/doc/devnotes/copyright` (`crates/app/packaging/copyright`, Debian's form: GPL-3.0-only,
+  pointing at `/usr/share/common-licenses/GPL-3`) and `changelog.gz`; the rpm installs `LICENSE`
+  under `/usr/share/licenses/devnotes/` and `changelog.gz` under `/usr/share/doc/devnotes/`,
+  marked as documentation. The notes are this version's section of `CHANGELOG.md`, as the release
+  page shows it (`scripts/release-notes.mjs extract`), gzipped by the package action before the
+  packagers run (`gzip -9n`: no name, no date, the same bytes each time).
 - **macOS** — one `.dmg` per architecture (`devnotes_<version>_aarch64.dmg` for Apple Silicon,
   `devnotes_<version>_x64.dmg` for Intel), and the archive the updater installs beside each
   (`….app.tar.gz`). Signed ad hoc. A macOS build that fails leaves the release without its files,

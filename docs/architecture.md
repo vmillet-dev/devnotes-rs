@@ -6279,7 +6279,8 @@ three invariants `changelog::tests::the_shipped_file_parses_into_something_to_sh
 `cargo packager` (NSIS per user on Windows; AppImage and deb on Linux; a `.dmg` and the updater's
 archive on macOS) and `cargo generate-rpm`,
 each signed with the minisign key, each checked to hold the application alone and to carry the
-icon (→ `docs/releasing.md`, "What gets published"). On Windows the icon and the version are
+icon, the deb and the rpm their licence and this version's notes (→ `docs/releasing.md`, "What
+gets published"). On Windows the icon and the version are
 resources of `devnotes.exe`, embedded by `crates/app/build.rs` (`winresource`): the shell, the
 installer's shortcuts and the taskbar read the file, whatever the window sets.
 `packages.yml` runs the same action on a pull request that touches packaging, with a key made

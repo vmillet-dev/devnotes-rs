@@ -29,6 +29,25 @@ runs:
           sudo apt-get install -y --no-install-recommends rpm
         fi
 
+    # What the deb and the rpm carry beside the licence: this version's notes, its section of the
+    # changelog as the release page shows it, gzipped without a name or a date (the same bytes
+    # from the same section).
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      if: runner.os == 'Linux'
+      with:
+        node-version-file: .nvmrc
+
+    - name: Release notes for the Linux packages
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        version=$(cargo metadata --format-version 1 --no-deps \
+          | jq -r '.packages[] | select(.name == "app") | .version')
+        notes="$GITHUB_WORKSPACE/target/release/notes"
+        mkdir -p "$notes"
+        node scripts/release-notes.mjs extract --version "$version" > "$notes/changelog"
+        gzip -9n -f "$notes/changelog"
+
     # The packager builds nothing: it takes `target/release/devnotes` as the step before left it,
     # and signs every package it writes. The AppImage tools are downloaded from GitHub.
     - name: Packages
@@ -140,6 +159,35 @@ runs:
           need rpm "$(rpm -qlp "$(ls "$packages"/*.rpm)")" "/$icon"
           need AppImage "$(ls -A "$RUNNER_TEMP/squashfs-root")" .DirIcon
         fi
+
+    # The licence and this version's notes, where each distribution looks for them.
+    - name: The Linux packages carry the licence and the notes
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        packages="$GITHUB_WORKSPACE/target/release/packages"
+        version=$(cargo metadata --format-version 1 --no-deps \
+          | jq -r '.packages[] | select(.name == "app") | .version')
+        need() {
+          if ! echo "$2" | grep -qxF -- "$3"; then
+            echo "::error::$1 has no $3"
+            exit 1
+          fi
+          echo "$1: $3"
+        }
+        deb=$(ls "$packages"/*.deb)
+        listed=$(dpkg-deb -c "$deb" | awk '{ print $6 }' | sed 's|^\./||')
+        need deb "$listed" usr/share/doc/devnotes/copyright
+        need deb "$listed" usr/share/doc/devnotes/changelog.gz
+        expected=$(node scripts/release-notes.mjs extract --version "$version")
+        shipped=$(dpkg-deb --fsys-tarfile "$deb" | tar -xO --wildcards '*usr/share/doc/devnotes/changelog.gz' | gunzip)
+        if [ "$shipped" != "$expected" ]; then
+          echo "::error::the deb's changelog is not the section of $version"
+          exit 1
+        fi
+        rpm=$(ls "$packages"/*.rpm)
+        need rpm "$(rpm -qlp "$rpm")" /usr/share/licenses/devnotes/LICENSE
+        need 'rpm documentation' "$(rpm -qdp "$rpm")" /usr/share/doc/devnotes/changelog.gz
 
     # The packages, their signatures, and the standalone executable, renamed so that the two
     # operating systems do not overlap in a release.
