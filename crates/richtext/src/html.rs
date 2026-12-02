@@ -102,7 +102,11 @@ impl TokenSink for Sink {
 }
 
 fn pieces(html: &str) -> Vec<Piece> {
-    let markup = html.find('<').map_or(html, |at| &html[at..]);
+    let markup = if html.starts_with("Version:") {
+        html.find('<').map_or("", |at| &html[at..])
+    } else {
+        html
+    };
     let tokenizer = Tokenizer::new(Sink::default(), TokenizerOpts::default());
     let input = BufferQueue::default();
     input.push_back(StrTendril::from_slice(markup));
@@ -437,6 +441,14 @@ mod tests {
         assert!(!formatted("<pre><code><b>npm</b></code></pre>"));
         assert!(!formatted("<div>du texte</div>"));
         assert!(!formatted("   "));
+    }
+
+    /// Windows hands the fragment alone, which a browser may start with a word.
+    #[test]
+    fn the_words_before_the_first_tag_are_kept() {
+        assert_eq!(crate::write(&from_html("du <b>gras</b>")), "du **gras**");
+        assert_eq!(crate::write(&from_html("du texte")), "du texte");
+        assert_eq!(from_html("Version:0.9\r\n").blocks, []);
     }
 
     #[test]
