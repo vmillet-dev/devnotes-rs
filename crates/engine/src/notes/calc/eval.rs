@@ -1218,11 +1218,11 @@ fn add(left: Value, right: Value, plus: bool) -> Answer {
     }
 }
 
-/// By calendar months for months and years, by whole days otherwise.
+/// By calendar months for months and years, by whole days otherwise. A year is counted in its
+/// twelve months, so half of one moves a date by six.
 fn shift_date(date: NaiveDate, shift: &Quantity, plus: bool) -> Answer {
     let (unit, count) = match shift.unit {
-        Some(Shown::One(UnitId::Month)) => (Decimal::from(2_629_746), true),
-        Some(Shown::One(UnitId::Year)) => (Decimal::from(2_629_746 * 12), true),
+        Some(Shown::One(UnitId::Month | UnitId::Year)) => (Decimal::from(2_629_746), true),
         _ => (Decimal::from(86_400), false),
     };
     let steps = shift.amount.checked_div(unit).ok_or_else(overflow)?;
