@@ -1360,29 +1360,22 @@ impl Sending {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::http::graphql::GraphqlDocument;
-
-    #[test]
-    fn a_send_that_fell_is_not_told_as_cancelled() {
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let (fell, aborted) = runtime.block_on(async {
-            let fell = tokio::spawn(async { panic!("a send fell") }).await;
-            let waiting = tokio::spawn(std::future::pending::<()>());
-            waiting.abort();
-            (fell.unwrap_err(), waiting.await.unwrap_err())
-        });
-
-        assert!(matches!(ended(&fell), SendError::Fell));
-        assert!(matches!(ended(&aborted), SendError::Cancelled));
-    }
-    use crate::http::model::{FormPart, HttpItemKind};
-    use crate::http::settings::{HttpOrigin, InheritedHeader};
+    use crate::http::model::{ContainerSettings, FormPart, HttpItemKind};
+    use crate::http::settings::inherit;
+    use crate::http::transport::TransportSettings;
 
     fn row(key: &str, value: &str) -> KeyValue {
         KeyValue {
             key: key.to_string(),
             value: value.to_string(),
             ..KeyValue::default()
+        }
+    }
+
+    fn off(key: &str) -> KeyValue {
+        KeyValue {
+            enabled: false,
+            ..row(key, "x")
         }
     }
 
@@ -1393,39 +1386,30 @@ mod tests {
         }
     }
 
-    fn nothing() -> Inherited {
-        Inherited {
-            auth: RequestAuth::None,
-            auth_from: None,
-            headers: Vec::new(),
-            transport: crate::http::transport::Transport::default(),
-            limits: Limits::default(),
-            user_agent_off: false,
-            variables: Vec::new(),
-            scripts: Vec::new(),
-        }
-    }
-
-    fn from(kind: HttpItemKind, name: &str) -> HttpOrigin {
+    fn origin(name: &str) -> HttpOrigin {
         HttpOrigin {
-            kind,
+            kind: HttpItemKind::Collection,
             id: name.to_lowercase(),
             name: name.to_string(),
         }
     }
 
-    fn off(key: &str) -> KeyValue {
-        KeyValue {
-            enabled: false,
-            ..row(key, "")
-        }
+    fn above(settings: ContainerSettings) -> Inherited {
+        inherit(&[(origin("Shop"), settings)])
     }
 
-    fn get(document: &RequestDocument, inherited: &Inherited) -> Outgoing {
-        compose(RequestKind::Http, HttpMethod::Get, document, inherited).unwrap()
+    fn headers_above(rows: Vec<KeyValue>) -> Inherited {
+        above(ContainerSettings {
+            headers: rows,
+            ..ContainerSettings::default()
+        })
     }
 
-    fn header<'a>(outgoing: &'a Outgoing, name: &str) -> Option<&'a str> {
+    fn post(document: &RequestDocument, inherited: &Inherited) -> Result<Outgoing, SendError> {
+        compose(RequestKind::Http, HttpMethod::Post, document, inherited)
+    }
+
+    fn value<'a>(outgoing: &'a Outgoing, name: &str) -> Option<&'a str> {
         outgoing
             .headers
             .iter()
@@ -1433,276 +1417,764 @@ mod tests {
             .map(|(_, value)| value.as_str())
     }
 
+    /// Without a scheme, sent over HTTP as a browser would; another scheme, or no host, refused
+    /// by a reason that never repeats the URL — a key or a password may sit in it.
     #[test]
-    fn a_url_without_a_scheme_is_sent_over_http_and_any_other_scheme_is_refused() {
-        let outgoing = compose(
-            RequestKind::Http,
-            HttpMethod::Get,
-            &document("api.example.com/users?page=1"),
-            &nothing(),
-        )
-        .unwrap();
-        assert_eq!(outgoing.url.as_str(), "http://api.example.com/users?page=1");
+    fn a_url_is_sent_over_http_unless_it_says_https_and_anything_else_is_refused() {
+        let bare = post(&document("  api.shop.test/a?x=1 "), &inherit(&[])).unwrap();
+        let secure = post(&document("https://api.shop.test"), &inherit(&[])).unwrap();
 
-        for refused in ["ftp://example.com", "http://", "  "] {
-            assert!(matches!(
-                compose(
-                    RequestKind::Http,
-                    HttpMethod::Get,
-                    &document(refused),
-                    &nothing()
+        assert_eq!(bare.url.as_str(), "http://api.shop.test/a?x=1");
+        assert_eq!(secure.url.scheme(), "https");
+        for url in [
+            "ftp://user:s3cret@shop.test/",
+            "file:///etc/hosts",
+            "https://",
+            "http://:8080/",
+            "not a url with spaces://",
+        ] {
+            match post(&document(url), &inherit(&[])) {
+                Err(SendError::InvalidUrl(reason)) => assert!(
+                    !reason.contains("s3cret") && !reason.contains("hosts"),
+                    "{url}: {reason}"
                 ),
-                Err(SendError::InvalidUrl(_))
-            ));
+                other => panic!("{url}: {other:?}"),
+            }
         }
     }
 
+    /// The first `{{name}}` no level set, in reading order: the request cannot leave with it.
     #[test]
-    fn a_variable_left_anywhere_stops_the_request_by_its_name() {
-        assert_eq!(
-            compose(
-                RequestKind::Http,
-                HttpMethod::Get,
-                &document("{{baseUrl}}/users"),
-                &nothing()
-            ),
-            Err(SendError::Variable("baseUrl".to_string()))
+    fn a_name_left_anywhere_stops_the_request_by_the_first_one() {
+        let mut held = document("https://shop.test/{{path}}");
+        held.headers = vec![row("X-Token", "{{token}}")];
+
+        let in_url = post(&held, &inherit(&[]));
+        held.url = "https://shop.test/".to_string();
+        let in_header = post(&held, &inherit(&[]));
+        let above = post(
+            &document("https://shop.test/"),
+            &headers_above(vec![row("X-Tenant", "{{tenant}}")]),
         );
 
-        let mut bearer = nothing();
-        bearer.auth = RequestAuth::Bearer {
-            token: "{{accessToken}}".to_string(),
-        };
-        assert_eq!(
-            compose(
-                RequestKind::Http,
-                HttpMethod::Get,
-                &document("https://example.com"),
-                &bearer
-            ),
-            Err(SendError::Variable("accessToken".to_string()))
-        );
-
-        // Angular's `{{ user.name }}` is text, not a variable.
-        let mut templated = document("https://example.com");
-        templated.body = RequestBody::Text {
-            text: "{{ user.name }}".to_string(),
-        };
-        assert!(compose(RequestKind::Http, HttpMethod::Post, &templated, &nothing()).is_ok());
+        assert_eq!(in_url, Err(SendError::Variable("path".to_string())));
+        assert_eq!(in_header, Err(SendError::Variable("token".to_string())));
+        assert_eq!(above, Err(SendError::Variable("tenant".to_string())));
     }
 
+    /// The inherited headers, its own over them by name whatever the case; a row switched off or
+    /// unnamed sends nothing.
     #[test]
-    fn its_own_headers_override_the_inherited_ones_by_name_and_a_disabled_one_is_not_sent() {
-        let mut inherited = nothing();
-        inherited.headers = vec![InheritedHeader {
-            header: row("Accept", "text/plain"),
-            from: HttpOrigin {
-                kind: HttpItemKind::Collection,
-                id: "c".to_string(),
-                name: "API".to_string(),
-            },
-        }];
-        let mut own = document("https://example.com");
-        own.headers = vec![
-            row("accept", "application/json"),
-            KeyValue {
-                enabled: false,
-                ..row("X-Debug", "1")
-            },
+    fn its_own_headers_go_over_the_inherited_ones_by_name() {
+        let mut held = document("https://shop.test/");
+        held.headers = vec![
+            row("x-tenant", "mine"),
+            off("X-Debug"),
+            row(" ", "unnamed"),
+            row(" X-Own ", "1"),
         ];
 
-        let outgoing = compose(RequestKind::Http, HttpMethod::Get, &own, &inherited).unwrap();
+        let sent = post(
+            &held,
+            &headers_above(vec![row("X-Tenant", "theirs"), row("X-Debug", "1")]),
+        )
+        .unwrap();
+
+        assert_eq!(value(&sent, "X-Tenant"), Some("mine"));
+        assert_eq!(value(&sent, "X-Debug"), Some("1"));
+        assert_eq!(value(&sent, "X-Own"), Some("1"));
+        assert!(sent.headers.iter().all(|(key, _)| !key.trim().is_empty()));
+    }
+
+    /// Each auth, its own or inherited, becomes its header or a query pair — unless a row of its
+    /// own already writes it — and an API key's name is what the history masks.
+    #[test]
+    fn the_auth_becomes_a_header_or_a_query_pair_unless_a_row_writes_it() {
+        let with = |auth: RequestAuth| RequestDocument {
+            auth,
+            ..document("https://shop.test/a?x=1")
+        };
+        let basic = post(
+            &with(RequestAuth::Basic {
+                username: "ada".to_string(),
+                password: "pw".to_string(),
+            }),
+            &inherit(&[]),
+        )
+        .unwrap();
+        let bearer = post(
+            &with(RequestAuth::Bearer {
+                token: " t0k3n ".to_string(),
+            }),
+            &inherit(&[]),
+        )
+        .unwrap();
+        let header_key = post(
+            &with(RequestAuth::ApiKey {
+                name: " X-Api-Key ".to_string(),
+                value: "k".to_string(),
+                place: KeyPlace::Header,
+            }),
+            &inherit(&[]),
+        )
+        .unwrap();
+        let query_key = post(
+            &with(RequestAuth::ApiKey {
+                name: "api key".to_string(),
+                value: "k&1".to_string(),
+                place: KeyPlace::Query,
+            }),
+            &inherit(&[]),
+        )
+        .unwrap();
+        let unnamed_key = post(
+            &with(RequestAuth::ApiKey {
+                name: " ".to_string(),
+                value: "k".to_string(),
+                place: KeyPlace::Query,
+            }),
+            &inherit(&[]),
+        )
+        .unwrap();
+        let inherited = post(
+            &document("https://shop.test/"),
+            &above(ContainerSettings {
+                auth: RequestAuth::Bearer {
+                    token: "above".to_string(),
+                },
+                ..ContainerSettings::default()
+            }),
+        )
+        .unwrap();
+        let mut typed = with(RequestAuth::Bearer {
+            token: "t".to_string(),
+        });
+        typed.headers = vec![row("authorization", "Custom x")];
+        let typed = post(&typed, &inherit(&[])).unwrap();
+
+        assert_eq!(value(&basic, "Authorization"), Some("Basic YWRhOnB3"));
+        assert_eq!(value(&bearer, "Authorization"), Some("Bearer t0k3n"));
         assert_eq!(
-            outgoing.headers,
-            vec![
-                ("accept".to_string(), "application/json".to_string()),
-                ("User-Agent".to_string(), USER_AGENT.to_string()),
-            ]
+            (
+                value(&header_key, "X-Api-Key"),
+                header_key.secrets.as_slice()
+            ),
+            (Some("k"), ["x-api-key".to_string()].as_slice())
+        );
+        assert_eq!(
+            query_key.url.as_str(),
+            "https://shop.test/a?x=1&api+key=k%261"
+        );
+        assert_eq!(query_key.secrets, ["api key"]);
+        assert_eq!(
+            (unnamed_key.url.as_str(), unnamed_key.secrets.len()),
+            ("https://shop.test/a?x=1", 0)
+        );
+        assert_eq!(value(&inherited, "Authorization"), Some("Bearer above"));
+        assert_eq!(value(&typed, "Authorization"), Some("Custom x"));
+    }
+
+    #[test]
+    fn an_api_key_without_a_name_sends_nothing() {
+        let unnamed = RequestDocument {
+            auth: RequestAuth::ApiKey {
+                name: " ".to_string(),
+                value: "k".to_string(),
+                place: KeyPlace::Header,
+            },
+            ..document("https://shop.test/")
+        };
+
+        let sent = post(&unnamed, &inherit(&[])).unwrap();
+
+        let names: Vec<&str> = sent.headers.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            (names, sent.secrets.len()),
+            (vec!["User-Agent", "Accept"], 0)
         );
     }
 
-    /// « Erreur réseau » for a socket, « Le nom d'hôte ne se résout pas » for a request: the
-    /// same failure, read by two functions. One reads a chain now, whoever built it.
+    /// Its tool alone knows the boundary.
     #[test]
-    fn a_cause_is_read_the_same_whatever_wraps_it() {
-        use std::io::{Error, ErrorKind};
+    fn a_program_is_not_handed_a_multipart_form_s_type() {
+        let with = |body: RequestBody| RequestDocument {
+            body,
+            ..document("https://shop.test/")
+        };
+        let written =
+            |body: RequestBody| written_for_code(RequestKind::Http, &with(body), &inherit(&[]));
 
-        #[derive(Debug)]
-        struct Wrapped(Box<dyn std::error::Error + Send + Sync>);
-        impl std::fmt::Display for Wrapped {
-            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                write!(formatter, "error sending request")
+        assert!(written(RequestBody::Multipart { parts: Vec::new() }).is_empty());
+        assert_eq!(
+            written(RequestBody::Json {
+                text: String::new()
+            }),
+            [("Content-Type".to_string(), "application/json".to_string())]
+        );
+    }
+
+    /// The application names itself and takes anything, unless a row says otherwise; a
+    /// `User-Agent` switched off, here or above, sends none.
+    #[test]
+    fn the_application_names_itself_unless_a_row_says_otherwise() {
+        let plain = post(&document("https://shop.test/"), &inherit(&[])).unwrap();
+        let mut own = document("https://shop.test/");
+        own.headers = vec![
+            row("User-Agent", "curl/8"),
+            row("accept", "application/json"),
+        ];
+        let own = post(&own, &inherit(&[])).unwrap();
+        let mut silenced = document("https://shop.test/");
+        silenced.headers = vec![off("user-agent")];
+        let silenced = post(&silenced, &inherit(&[])).unwrap();
+        let silenced_above = post(
+            &document("https://shop.test/"),
+            &headers_above(vec![off("User-Agent")]),
+        )
+        .unwrap();
+
+        assert_eq!(
+            (value(&plain, "User-Agent"), value(&plain, "Accept")),
+            (Some(USER_AGENT), Some("*/*"))
+        );
+        assert_eq!(
+            (value(&own, "User-Agent"), value(&own, "Accept")),
+            (Some("curl/8"), Some("application/json"))
+        );
+        assert_eq!(value(&silenced, "User-Agent"), None);
+        assert_eq!(value(&silenced_above, "User-Agent"), None);
+        assert!(is_default("user-agent", "DevNotes/0.1.0") && is_default("Accept", "*/*"));
+        assert!(!is_default("User-Agent", "curl/8") && !is_default("Accept", "text/html"));
+    }
+
+    /// Off here, set above: the inherited one still leaves, as any other header would.
+    #[test]
+    fn a_user_agent_switched_off_never_removes_one_set_above() {
+        let mut silenced = document("https://shop.test/");
+        silenced.headers = vec![off("user-agent")];
+
+        let sent = post(&silenced, &headers_above(vec![row("User-Agent", "team/1")])).unwrap();
+
+        assert_eq!(value(&sent, "User-Agent"), Some("team/1"));
+    }
+
+    /// Named, with who wrote it — the request or the level above — rather than blamed on the URL.
+    #[test]
+    fn a_header_that_cannot_be_built_stops_the_request_by_its_name_and_who_wrote_it() {
+        let mut own = document("https://shop.test/");
+        own.headers = vec![row("X Bad", "1")];
+
+        let mine = post(&own, &inherit(&[]));
+        let theirs = post(
+            &document("https://shop.test/"),
+            &headers_above(vec![row("X-Id", "a\nb")]),
+        );
+
+        assert_eq!(
+            mine,
+            Err(SendError::Header {
+                name: "X Bad".to_string(),
+                fault: HeaderFault::Name,
+                set_by: SetBy::Request
+            })
+        );
+        assert_eq!(
+            theirs,
+            Err(SendError::Header {
+                name: "X-Id".to_string(),
+                fault: HeaderFault::Value,
+                set_by: SetBy::Above(origin("Shop"))
+            })
+        );
+    }
+
+    /// Its type unless one is typed; a form encoded from the fields switched on and named; a
+    /// text as typed.
+    #[test]
+    fn a_body_carries_its_type_unless_one_is_typed() {
+        let with = |body: RequestBody| RequestDocument {
+            body,
+            ..document("https://shop.test/")
+        };
+        let json = post(
+            &with(RequestBody::Json {
+                text: "{\"a\":1}".to_string(),
+            }),
+            &inherit(&[]),
+        )
+        .unwrap();
+        let form = post(
+            &with(RequestBody::Form {
+                fields: vec![row(" a b ", "x&y"), off("c"), row("", "z")],
+            }),
+            &inherit(&[]),
+        )
+        .unwrap();
+        let mut typed = with(RequestBody::Text {
+            text: "t".to_string(),
+        });
+        typed.headers = vec![row("content-type", "text/csv")];
+        let typed = post(&typed, &inherit(&[])).unwrap();
+        let none = post(&with(RequestBody::None), &inherit(&[])).unwrap();
+
+        assert_eq!(
+            (value(&json, "Content-Type"), &json.body),
+            (
+                Some("application/json"),
+                &OutgoingBody::Bytes(b"{\"a\":1}".to_vec())
+            )
+        );
+        assert_eq!(
+            (value(&form, "Content-Type"), &form.body),
+            (
+                Some("application/x-www-form-urlencoded"),
+                &OutgoingBody::Bytes(b"a+b=x%26y".to_vec())
+            )
+        );
+        assert_eq!(value(&typed, "Content-Type"), Some("text/csv"));
+        assert_eq!(
+            (value(&none, "Content-Type"), &none.body),
+            (None, &OutgoingBody::None)
+        );
+    }
+
+    /// A file is read when it is sent: a part keeps its file's name, a missing one is named, one
+    /// past the limit refused before it is read; a multipart type is left to the client, which
+    /// alone knows its boundary.
+    #[test]
+    fn a_file_is_read_when_sent_and_one_missing_or_too_heavy_is_named() {
+        let scratch = tempfile::tempdir().unwrap();
+        let file = scratch.path().join("scan.pdf");
+        std::fs::write(&file, b"%PDF").unwrap();
+        let heavy = scratch.path().join("heavy.bin");
+        std::fs::File::create(&heavy)
+            .unwrap()
+            .set_len(SENT_FILE_MEGABYTES * 1024 * 1024 + 1)
+            .unwrap();
+        let path = file.to_str().unwrap().to_string();
+        let part = |key: &str, value: &str, file: bool, enabled: bool| FormPart {
+            enabled,
+            key: key.to_string(),
+            value: value.to_string(),
+            file,
+            ..FormPart::default()
+        };
+        let with = |body: RequestBody| RequestDocument {
+            body,
+            ..document("https://shop.test/")
+        };
+
+        let multipart = post(
+            &with(RequestBody::Multipart {
+                parts: vec![
+                    part(" title ", "Facture", false, true),
+                    part("scan", &path, true, true),
+                    part("off", "x", false, false),
+                    part(" ", "x", false, true),
+                ],
+            }),
+            &inherit(&[]),
+        )
+        .unwrap();
+        let binary = post(
+            &with(RequestBody::Binary { path: path.clone() }),
+            &inherit(&[]),
+        )
+        .unwrap();
+        let missing = scratch
+            .path()
+            .join("missing.bin")
+            .to_str()
+            .unwrap()
+            .to_string();
+
+        assert_eq!(
+            multipart.body,
+            OutgoingBody::Multipart(vec![
+                ("title".to_string(), Part::Text("Facture".to_string())),
+                (
+                    "scan".to_string(),
+                    Part::File {
+                        name: "scan.pdf".to_string(),
+                        bytes: b"%PDF".to_vec()
+                    }
+                )
+            ])
+        );
+        assert_eq!(value(&multipart, "Content-Type"), None);
+        assert_eq!(binary.body, OutgoingBody::Bytes(b"%PDF".to_vec()));
+        assert_eq!(
+            post(
+                &with(RequestBody::Binary {
+                    path: missing.clone()
+                }),
+                &inherit(&[])
+            ),
+            Err(SendError::FileUnreadable(missing))
+        );
+        let heavy = heavy.to_str().unwrap().to_string();
+        assert_eq!(
+            post(
+                &with(RequestBody::Binary {
+                    path: heavy.clone()
+                }),
+                &inherit(&[])
+            ),
+            Err(SendError::FileTooLarge(heavy))
+        );
+    }
+
+    /// A JSON `POST` of the query, or its parts in the query of a `GET` with no body nor type,
+    /// whatever the method held; variables that are no object are refused.
+    #[test]
+    fn a_graphql_request_is_a_json_post_or_a_get_with_its_parts_in_the_query() {
+        let mut held = document("https://shop.test/graphql?v=2");
+        held.graphql.query = "{ me }".to_string();
+        held.graphql.variables = "{\"a\":1}".to_string();
+        held.graphql.operation_name = Some("Me".to_string());
+
+        let posted = compose(
+            RequestKind::Graphql,
+            HttpMethod::Delete,
+            &held,
+            &inherit(&[]),
+        )
+        .unwrap();
+        held.graphql.as_get = true;
+        let got = compose(
+            RequestKind::Graphql,
+            HttpMethod::Delete,
+            &held,
+            &inherit(&[]),
+        )
+        .unwrap();
+        held.graphql.variables = "[1]".to_string();
+        let refused = compose(
+            RequestKind::Graphql,
+            HttpMethod::Delete,
+            &held,
+            &inherit(&[]),
+        );
+
+        assert_eq!(
+            (
+                posted.method,
+                value(&posted, "Content-Type"),
+                posted.graphql
+            ),
+            (HttpMethod::Post, Some("application/json"), true)
+        );
+        assert_eq!(
+            posted.body,
+            OutgoingBody::Bytes(
+                br#"{"query":"{ me }","variables":{"a":1},"operationName":"Me"}"#.to_vec()
+            )
+        );
+        assert_eq!(
+            (got.method, value(&got, "Content-Type"), &got.body),
+            (HttpMethod::Get, None, &OutgoingBody::None)
+        );
+        assert_eq!(
+            got.url.as_str(),
+            "https://shop.test/graphql?v=2&query=%7B+me+%7D&variables=%7B%22a%22%3A1%7D&operationName=Me"
+        );
+        assert!(matches!(refused, Err(SendError::GraphqlVariables(_))));
+    }
+
+    #[test]
+    fn a_graphql_get_names_no_operation_when_none_is_chosen() {
+        let mut held = document("https://shop.test/graphql");
+        held.graphql.as_get = true;
+        held.graphql.query = "{me}".to_string();
+        held.graphql.operation_name = Some(String::new());
+
+        let sent = compose(RequestKind::Graphql, HttpMethod::Get, &held, &inherit(&[])).unwrap();
+
+        assert_eq!(
+            sent.url.as_str(),
+            "https://shop.test/graphql?query=%7Bme%7D"
+        );
+    }
+
+    /// Its own transport over what it inherits, and who set the delay and the redirects a send
+    /// can fail on.
+    #[test]
+    fn a_request_knows_its_transport_and_who_set_its_limits() {
+        let inherited = above(ContainerSettings {
+            transport: TransportSettings {
+                timeout_ms: Some(5_000),
+                max_redirects: Some(3),
+                ..TransportSettings::default()
+            },
+            ..ContainerSettings::default()
+        });
+        let mut own = document("https://shop.test/");
+        own.transport.timeout_ms = Some(1_000);
+
+        let sent = post(&own, &inherited).unwrap();
+
+        assert_eq!(
+            sent.timeout(),
+            Limit {
+                value: 1_000,
+                set_by: SetBy::Request
             }
-        }
-        impl std::error::Error for Wrapped {
-            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-                Some(self.0.as_ref())
+        );
+        assert_eq!(
+            sent.redirects(),
+            Limit {
+                value: 3,
+                set_by: SetBy::Above(origin("Shop"))
             }
+        );
+        assert_eq!(
+            (sent.jar.is_none(), sent.secret_values.is_empty()),
+            (true, true)
+        );
+    }
+
+    fn implied_names(
+        kind: RequestKind,
+        held: &RequestDocument,
+        inherited: &Inherited,
+    ) -> Vec<(String, String, ImpliedSource)> {
+        implied(kind, held, inherited)
+            .into_iter()
+            .map(|header| (header.name, header.value, header.source))
+            .collect()
+    }
+
+    /// What leaves without a row of its own, with who put it there — the body, a level above,
+    /// the application, the URL — never a row of the request's own or its auth.
+    #[test]
+    fn what_leaves_without_a_row_is_listed_with_who_put_it_there() {
+        let mut held = document("https://shop.test:8443/a");
+        held.body = RequestBody::Json {
+            text: "{}".to_string(),
+        };
+        held.headers = vec![row("X-Own", "1")];
+        held.auth = RequestAuth::Bearer {
+            token: "t".to_string(),
+        };
+
+        let listed = implied(
+            RequestKind::Http,
+            &held,
+            &headers_above(vec![row("X-Tenant", "acme")]),
+        );
+
+        let shown: Vec<(&str, ImpliedSource)> = listed
+            .iter()
+            .map(|header| (header.name.as_str(), header.source))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("Content-Type", ImpliedSource::Body),
+                ("X-Tenant", ImpliedSource::Above),
+                ("User-Agent", ImpliedSource::Default),
+                ("Accept", ImpliedSource::Default),
+                ("Host", ImpliedSource::Url)
+            ]
+        );
+        assert_eq!(listed[1].from, Some(origin("Shop")));
+        assert_eq!(listed[4].value, "shop.test:8443");
+    }
+
+    /// A `Host` from the URL only when it reads — not yet typed, a `{{name}}` for host, a row of
+    /// its own — the port only when not its scheme's; a socket read on its own scheme, and
+    /// neither it nor a GraphQL `GET` has a type.
+    #[test]
+    fn the_host_is_listed_only_from_a_url_that_reads() {
+        let host = |kind: RequestKind, held: &RequestDocument| {
+            implied_names(kind, held, &inherit(&[]))
+                .into_iter()
+                .find(|(name, ..)| name == "Host")
+                .map(|(_, value, _)| value)
+        };
+        let mut typed = document("https://shop.test/");
+        typed.headers = vec![row("host", "other.test")];
+        let mut graphql_get = document("https://shop.test/");
+        graphql_get.graphql.as_get = true;
+
+        assert_eq!(
+            host(RequestKind::Http, &document("https://shop.test:443/")),
+            Some("shop.test".to_string())
+        );
+        assert_eq!(host(RequestKind::Http, &document("")), None);
+        assert_eq!(
+            host(RequestKind::Http, &document("https://{{base}}/a")),
+            None
+        );
+        assert_eq!(host(RequestKind::Http, &typed), None);
+        assert_eq!(
+            host(RequestKind::Websocket, &document("wss://live.test:9000/")),
+            Some("live.test:9000".to_string())
+        );
+        assert!(
+            !implied_names(
+                RequestKind::Websocket,
+                &document("wss://live.test/"),
+                &inherit(&[])
+            )
+            .iter()
+            .any(|(name, ..)| name == "Content-Type")
+        );
+        assert!(
+            !implied_names(RequestKind::Graphql, &graphql_get, &inherit(&[]))
+                .iter()
+                .any(|(name, ..)| name == "Content-Type")
+        );
+    }
+
+    /// The request as it left, a secret variable's value written as its name; a body as text
+    /// up to what is shown, as its size when it is no text, as its fields' names for a form.
+    #[test]
+    fn the_exchange_shows_what_left_with_its_secrets_as_their_names() {
+        let mut outgoing = post(&document("https://shop.test/?t=t0k3n"), &inherit(&[])).unwrap();
+        outgoing.headers = vec![("X-Token".to_string(), "t0k3n".to_string())];
+        outgoing.secret_values = vec![("token".to_string(), "t0k3n".to_string())];
+        outgoing.body =
+            OutgoingBody::Bytes(format!("{}{}", "t0k3n ", "a".repeat(SHOWN_LIMIT)).into_bytes());
+
+        let text = exchange(&outgoing);
+        outgoing.body = OutgoingBody::Bytes(vec![0xff, 0xfe, 0x00]);
+        let bytes = exchange(&outgoing);
+        outgoing.body =
+            OutgoingBody::Multipart(vec![("title".to_string(), Part::Text("x".to_string()))]);
+        let form = exchange(&outgoing);
+
+        assert_eq!(text.url, "https://shop.test/?t={{token}}");
+        assert_eq!(text.headers[0].value, "{{token}}");
+        let SentBody::Text { text: shown } = &text.body else {
+            panic!("no text")
+        };
+        assert!(shown.starts_with("{{token}} ") && shown.chars().count() < SHOWN_LIMIT + 10);
+        assert_eq!(bytes.body, SentBody::Bytes { size: 3 });
+        assert_eq!(
+            form.body,
+            SentBody::Multipart {
+                fields: vec!["title".to_string()]
+            }
+        );
+    }
+
+    #[derive(Debug)]
+    struct Wrapped(
+        &'static str,
+        Option<Box<dyn std::error::Error + Send + Sync>>,
+    );
+
+    impl std::fmt::Display for Wrapped {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str(self.0)
         }
+    }
+
+    impl std::error::Error for Wrapped {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            self.1
+                .as_deref()
+                .map(|inner| inner as &(dyn std::error::Error + 'static))
+        }
+    }
+
+    /// One reading of a chain, for a request and a socket alike: refused, timed out when a delay
+    /// was waited, a name that does not resolve or a certificate, whatever wraps it — an
+    /// `io::Error` holding its cause where `source` does not look; nothing known, nothing said.
+    #[test]
+    fn a_failure_is_read_off_the_chain_of_its_causes() {
+        use std::io::{Error, ErrorKind};
         let limit = Limit {
             value: 5_000,
             set_by: SetBy::Request,
         };
-        let read = |error: Error| {
-            let plain = cause_of(&error, Some(&limit));
-            let kind = error.kind();
-            let wrapped = Wrapped(Box::new(Error::new(kind, Wrapped(Box::new(error)))));
-            assert_eq!(
-                cause_of(&wrapped, Some(&limit)).map(|found| std::mem::discriminant(&found)),
-                plain.as_ref().map(std::mem::discriminant),
-            );
-            plain
+        let wrap = |inner: Box<dyn std::error::Error + Send + Sync>| {
+            Wrapped("error sending request", Some(inner))
         };
+        let kind_of = |error: &(dyn std::error::Error + 'static), limit: Option<&Limit>| {
+            cause_of(error, limit).map(|found| std::mem::discriminant(&found))
+        };
+        let refused = SendError::Refused(String::new());
+        let timeout = SendError::Timeout(limit.clone());
+        let unresolved = SendError::Unresolved(String::new());
+        let tls = SendError::Tls(String::new());
 
-        // The three wordings of a name that does not resolve.
+        assert_eq!(
+            kind_of(
+                &wrap(Box::new(Error::from(ErrorKind::ConnectionRefused))),
+                None
+            ),
+            Some(std::mem::discriminant(&refused))
+        );
+        assert_eq!(
+            kind_of(&Error::from(ErrorKind::TimedOut), Some(&limit)),
+            Some(std::mem::discriminant(&timeout))
+        );
+        assert_eq!(kind_of(&Error::from(ErrorKind::TimedOut), None), None);
         for wording in [
-            "dns error: failed to lookup address information",
-            "failed to lookup address information: Name or service not known",
-            "No such host is known. (os error 11001)",
+            "dns error: failed to lookup address",
+            "failed to lookup address information",
+            "No such host is known.",
         ] {
-            assert!(
-                matches!(read(Error::other(wording)), Some(SendError::Unresolved(_))),
+            assert_eq!(
+                kind_of(&wrap(Box::new(Wrapped(wording, None))), None),
+                Some(std::mem::discriminant(&unresolved)),
                 "{wording}"
             );
         }
-        assert!(matches!(
-            read(Error::from(ErrorKind::ConnectionRefused)),
-            Some(SendError::Refused(_))
-        ));
         assert_eq!(
-            read(Error::from(ErrorKind::TimedOut)),
-            Some(SendError::Timeout(limit.clone()))
+            kind_of(
+                &Error::other(Wrapped("invalid peer certificate: UnknownIssuer", None)),
+                None
+            ),
+            Some(std::mem::discriminant(&tls))
         );
-        assert!(matches!(
-            read(Error::other(rustls::Error::HandshakeNotComplete)),
-            Some(SendError::Tls(_))
-        ));
-        assert!(matches!(
-            read(Error::other("invalid peer certificate: UnknownIssuer")),
-            Some(SendError::Tls(_))
-        ));
-        // Nothing known: the caller says « network », with the last cause's own words.
-        assert_eq!(read(Error::other("connection reset by peer")), None);
         assert_eq!(
-            innermost(&Wrapped(Box::new(Error::other("connection reset by peer")))),
-            "connection reset by peer"
+            kind_of(
+                &Error::other(rustls::Error::General("handshake".to_string())),
+                None
+            ),
+            Some(std::mem::discriminant(&tls))
         );
-        // Once open, a socket has no delay of its own to name.
-        assert_eq!(cause_of(&Error::from(ErrorKind::TimedOut), None), None);
+        assert_eq!(kind_of(&Wrapped("something else", None), None), None);
+        assert_eq!(
+            innermost(&wrap(Box::new(Wrapped("the root", None)))),
+            "the root"
+        );
     }
 
-    /// Windows says it in the system's language: « Hôte inconnu » matches no wording.
+    /// Windows words its errors in the system's language: the code names the failure.
     #[cfg(windows)]
     #[test]
     fn a_name_that_does_not_resolve_is_read_by_its_code_on_windows() {
-        for code in [11001, 11002, 11004] {
+        for code in [11001, 11002, 11003, 11004] {
             let error = std::io::Error::from_raw_os_error(code);
             assert!(
                 matches!(cause_of(&error, None), Some(SendError::Unresolved(_))),
                 "{code}"
             );
         }
-        assert_eq!(
-            cause_of(&std::io::Error::from_raw_os_error(10054), None),
-            None
-        );
+        for code in [11000, 11005, 10054] {
+            let error = std::io::Error::from_raw_os_error(code);
+            assert_eq!(cause_of(&error, None), None, "{code}");
+        }
     }
 
-    /// `api.github.com` answers 403 to a request that names no agent, and none was sent.
+    /// A panic is no cancel: the history is still written. Private: a send has no input that
+    /// makes it panic.
     #[test]
-    fn a_request_names_the_application_unless_a_row_says_otherwise_at_any_level() {
-        let plain = document("https://api.github.com/events");
-        let outgoing = get(&plain, &nothing());
-        assert!(USER_AGENT.starts_with("DevNotes/"));
-        assert_eq!(
-            USER_AGENT.strip_prefix("DevNotes/"),
-            Some(env!("CARGO_PKG_VERSION"))
-        );
-        assert_eq!(header(&outgoing, "user-agent"), Some(USER_AGENT));
-        assert_eq!(header(&outgoing, "accept"), Some("*/*"));
-        assert!(
-            outgoing
-                .headers
-                .iter()
-                .all(|(name, value)| is_default(name, value))
-        );
-        assert!(is_default("user-agent", "DevNotes/0.9.0"));
-        assert!(!is_default("User-Agent", "curl/8.5.0") && !is_default("Accept", "text/csv"));
+    fn a_send_that_fell_is_not_told_as_cancelled() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (fell, aborted) = runtime.block_on(async {
+            let fell = tokio::spawn(async { panic!("a send fell") }).await;
+            let waiting = tokio::spawn(std::future::pending::<()>());
+            waiting.abort();
+            (fell.unwrap_err(), waiting.await.unwrap_err())
+        });
 
-        let mut collection = nothing();
-        collection.headers = vec![InheritedHeader {
-            header: row("user-agent", "Équipe/1"),
-            from: from(HttpItemKind::Collection, "API"),
-        }];
-        assert_eq!(
-            header(&get(&plain, &collection), "user-agent"),
-            Some("Équipe/1")
-        );
-
-        let mut own = plain.clone();
-        own.headers = vec![row(" User-Agent ", "curl/8.5.0"), row("Accept", "text/csv")];
-        let outgoing = get(&own, &collection);
-        assert_eq!(header(&outgoing, "user-agent"), Some("curl/8.5.0"));
-        assert_eq!(header(&outgoing, "accept"), Some("text/csv"));
-        assert_eq!(outgoing.headers.len(), 2);
-    }
-
-    /// « Cette URL ne peut pas être envoyée », on a good URL, for a header its folder set.
-    #[test]
-    fn a_header_that_cannot_be_built_stops_the_request_by_its_name_and_who_wrote_it() {
-        let auth = from(HttpItemKind::Folder, "Auth");
-        let mut inherited = nothing();
-        inherited.headers = vec![InheritedHeader {
-            header: row("X-Recette: 1", "rsgfdregr"),
-            from: auth.clone(),
-        }];
-        let plain = document("https://api.exemple.fr");
-        assert_eq!(
-            compose(RequestKind::Http, HttpMethod::Get, &plain, &inherited),
-            Err(SendError::Header {
-                name: "X-Recette: 1".to_string(),
-                fault: HeaderFault::Name,
-                set_by: SetBy::Above(auth),
-            })
-        );
-
-        let mut own = plain.clone();
-        own.headers = vec![row("X-Trace", "a\nb")];
-        assert_eq!(
-            compose(RequestKind::Http, HttpMethod::Get, &own, &nothing()),
-            Err(SendError::Header {
-                name: "X-Trace".to_string(),
-                fault: HeaderFault::Value,
-                set_by: SetBy::Request,
-            })
-        );
-
-        // Its own row of the same name replaces the inherited one, fault and all.
-        own.headers = vec![row("x-recette: 1", "ok"), off("X Off")];
-        assert!(matches!(
-            compose(RequestKind::Http, HttpMethod::Get, &own, &inherited),
-            Err(SendError::Header {
-                set_by: SetBy::Request,
-                ..
-            })
-        ));
-        own.headers = vec![off("X Off")];
-        assert!(compose(RequestKind::Http, HttpMethod::Get, &own, &nothing()).is_ok());
-
-        // The key's own name, when the auth writes the header.
-        let mut keyed = plain;
-        keyed.auth = RequestAuth::ApiKey {
-            name: "X Key".to_string(),
-            value: "s3cret".to_string(),
-            place: KeyPlace::Header,
-        };
-        assert!(matches!(
-            compose(RequestKind::Http, HttpMethod::Get, &keyed, &nothing()),
-            Err(SendError::Header {
-                fault: HeaderFault::Name,
-                ..
-            })
-        ));
+        assert_eq!(ended(&fell), SendError::Fell);
+        assert_eq!(ended(&aborted), SendError::Cancelled);
     }
 
     fn hop(method: reqwest::Method, url: &str, headers: &[(&str, &str)]) -> Hop {
@@ -1717,111 +2189,106 @@ mod tests {
         }
     }
 
-    fn to(location: &str) -> Vec<KeyValue> {
-        vec![row("location", location)]
+    fn location(to: &str) -> Vec<KeyValue> {
+        vec![row("Location", to)]
     }
 
-    /// What the client did when it followed the redirects itself, now that a hop is ours.
+    fn names(hop: &Hop) -> Vec<&str> {
+        hop.headers.iter().map(|(name, _)| name.as_str()).collect()
+    }
+
+    /// The client's own rules, kept now that a hop is ours: a 301, 302 or 303 becomes a `GET`
+    /// without its body, a 307 or 308 keeps both; a `Location` read against what answered; any
+    /// other status, or no `Location`, or one off HTTP, is no redirect. Private: reached only
+    /// over the network.
     #[test]
-    fn a_redirect_is_followed_by_its_status_its_location_read_against_what_answered() {
-        let posted = hop(
+    fn a_redirect_is_followed_by_its_status_and_its_location() {
+        let first = hop(
             reqwest::Method::POST,
-            "https://api.exemple.fr/v1/login?next=1#top",
-            &[("Content-Type", "application/json"), ("X-Trace", "1")],
+            "https://shop.test/a/b",
+            &[("Content-Type", "application/json"), ("X-Keep", "1")],
         );
 
-        for status in [301, 302, 303] {
-            let next = posted.after(status, &to("../me")).unwrap();
-            assert_eq!(next.url.as_str(), "https://api.exemple.fr/me");
-            assert_eq!(next.method, reqwest::Method::GET);
-            assert_eq!(next.body, OutgoingBody::None);
-            assert_eq!(
-                next.headers,
-                vec![
-                    ("X-Trace".to_string(), "1".to_string()),
-                    (
-                        "Referer".to_string(),
-                        "https://api.exemple.fr/v1/login?next=1".to_string()
-                    ),
-                ]
-            );
-        }
-        for status in [307, 308] {
-            let next = posted.after(status, &to("/v2/login")).unwrap();
-            assert_eq!(next.method, reqwest::Method::POST);
-            assert_eq!(next.body, posted.body);
-            assert!(next.headers.iter().any(|(name, _)| name == "Content-Type"));
-        }
-        // A `HEAD` stays one; what is no redirect, or leads nowhere a request goes, is the answer.
-        let head = hop(reqwest::Method::HEAD, "https://exemple.fr/", &[]);
+        let moved = first.after(303, &location("../c?x=1")).unwrap();
+        let kept = first.after(307, &location("https://shop.test/d")).unwrap();
+        let head = hop(reqwest::Method::HEAD, "https://shop.test/", &[])
+            .after(301, &location("/e"))
+            .unwrap();
+
         assert_eq!(
-            head.after(302, &to("/a")).unwrap().method,
-            reqwest::Method::HEAD
+            (moved.method.clone(), moved.url.as_str(), &moved.body),
+            (
+                reqwest::Method::GET,
+                "https://shop.test/c?x=1",
+                &OutgoingBody::None
+            )
         );
-        for status in [200, 300, 304, 305, 404] {
-            assert!(posted.after(status, &to("/a")).is_none(), "{status}");
+        assert_eq!(names(&moved), ["X-Keep", "Referer"]);
+        assert_eq!(
+            (kept.method.clone(), &kept.body),
+            (reqwest::Method::POST, &OutgoingBody::Bytes(b"{}".to_vec()))
+        );
+        assert!(names(&kept).contains(&"Content-Type"));
+        assert_eq!(head.method, reqwest::Method::HEAD);
+        for status in [301, 302, 303, 307, 308] {
+            assert!(first.after(status, &location("/x")).is_some(), "{status}");
         }
-        assert!(posted.after(302, &[]).is_none());
-        assert!(posted.after(302, &to("ftp://exemple.fr/a")).is_none());
-        assert!(posted.after(302, &to("http://")).is_none());
+        for (status, headers) in [
+            (200, location("/x")),
+            (304, location("/x")),
+            (302, Vec::new()),
+            (302, location("ftp://shop.test/x")),
+        ] {
+            assert!(first.after(status, &headers).is_none(), "{status}");
+        }
     }
 
+    /// Another host or port gets neither an auth nor a typed cookie; the page it comes from is
+    /// said without its credentials or fragment, never from a secure page to a plain one.
     #[test]
-    fn another_host_or_port_gets_no_secret_and_a_plain_page_no_referer_from_a_secure_one() {
-        let secret = hop(
+    fn another_host_gets_no_secret_and_a_plain_page_no_referer_from_a_secure_one() {
+        let first = hop(
             reqwest::Method::GET,
-            "https://ada:pw@api.exemple.fr/login",
+            "https://ada:pw@shop.test/a#top",
             &[
-                ("authorization", "Bearer t"),
-                ("Cookie", "typed=1"),
-                ("Proxy-Authorization", "Basic x"),
-                ("Accept", "*/*"),
-                ("Referer", "https://ailleurs.fr/"),
+                ("Authorization", "Bearer t"),
+                ("Cookie", "sid=1"),
+                ("Proxy-Authorization", "x"),
+                ("Referer", "old"),
+                ("X-Keep", "1"),
             ],
         );
-        let names = |next: &Hop| -> Vec<String> {
-            next.headers.iter().map(|(name, _)| name.clone()).collect()
-        };
 
-        let same = secret.after(302, &to("/me")).unwrap();
+        let same = first.after(302, &location("/b")).unwrap();
+        let other_host = first.after(302, &location("https://cdn.test/b")).unwrap();
+        let other_port = first
+            .after(302, &location("https://shop.test:8443/b"))
+            .unwrap();
+        let plain = first.after(302, &location("http://shop.test/b")).unwrap();
+
         assert_eq!(
             names(&same),
             [
-                "authorization",
+                "Authorization",
                 "Cookie",
                 "Proxy-Authorization",
-                "Accept",
+                "X-Keep",
                 "Referer"
             ]
         );
-        // Its credentials are not in what it says it comes from.
-        assert_eq!(
-            same.headers.last().map(|(_, value)| value.as_str()),
-            Some("https://api.exemple.fr/login")
-        );
-
-        for elsewhere in [
-            "https://autre.exemple.fr/me",
-            "https://api.exemple.fr:8443/me",
-        ] {
-            assert_eq!(
-                names(&secret.after(302, &to(elsewhere)).unwrap()),
-                ["Accept", "Referer"],
-                "{elsewhere}"
-            );
-        }
-        assert_eq!(
-            names(&secret.after(302, &to("http://api.exemple.fr/me")).unwrap()),
-            ["Accept"]
-        );
+        assert_eq!(same.headers.last().unwrap().1, "https://shop.test/a");
+        assert_eq!(names(&other_host), ["X-Keep", "Referer"]);
+        assert_eq!(names(&other_port), ["X-Keep", "Referer"]);
+        assert_eq!(names(&plain), ["X-Keep"]);
     }
 
+    /// The jar's line for the hop's own URL, unless a cookie is typed: what is typed wins.
     #[test]
-    fn a_hop_carries_the_jar_s_line_for_its_own_url_unless_a_cookie_is_typed() {
-        let jar = vec![JarCookie {
-            name: "session".to_string(),
-            value: "abc".to_string(),
-            domain: "api.exemple.fr".to_string(),
+    fn a_hop_carries_the_jar_s_line_for_its_url_unless_a_cookie_is_typed() {
+        let jar = [crate::http::cookies::JarCookie {
+            name: "sid".to_string(),
+            value: "1".to_string(),
+            domain: "shop.test".to_string(),
             host_only: true,
             path: "/".to_string(),
             expires: None,
@@ -1830,383 +2297,53 @@ mod tests {
             same_site: None,
             created: None,
         }];
-        let get = |url: &str, headers: &[(&str, &str)]| hop(reqwest::Method::GET, url, headers);
 
         assert_eq!(
-            get("https://api.exemple.fr/me", &[]).cookie(Some(&jar)),
-            Some("session=abc".to_string())
+            hop(reqwest::Method::GET, "https://shop.test/", &[])
+                .cookie(Some(&jar))
+                .as_deref(),
+            Some("sid=1")
         );
-        assert_eq!(get("https://autre.fr/", &[]).cookie(Some(&jar)), None);
         assert_eq!(
-            get("https://api.exemple.fr/me", &[("cookie", "typed=1")]).cookie(Some(&jar)),
+            hop(reqwest::Method::GET, "https://other.test/", &[]).cookie(Some(&jar)),
             None
         );
-        // No jar: the request neither sends nor keeps a cookie.
-        assert_eq!(get("https://api.exemple.fr/me", &[]).cookie(None), None);
-    }
-
-    #[test]
-    fn a_user_agent_row_switched_off_sends_none_and_never_removes_one_set_above() {
-        let mut own = document("https://example.com");
-        own.headers = vec![off("user-agent")];
-        assert_eq!(header(&get(&own, &nothing()), "user-agent"), None);
-
-        let silent = Inherited {
-            user_agent_off: true,
-            ..nothing()
-        };
-        let plain = document("https://example.com");
-        assert_eq!(header(&get(&plain, &silent), "user-agent"), None);
-        assert_eq!(header(&get(&plain, &silent), "accept"), Some("*/*"));
-
-        // Off here, set above: the inherited one still leaves, as any other header would.
-        let mut collection = nothing();
-        collection.headers = vec![InheritedHeader {
-            header: row("User-Agent", "Équipe/1"),
-            from: from(HttpItemKind::Collection, "API"),
-        }];
         assert_eq!(
-            header(&get(&own, &collection), "user-agent"),
-            Some("Équipe/1")
-        );
-    }
-
-    /// The editor's list is read from what `compose` writes: the same headers, less its own rows.
-    #[test]
-    fn what_leaves_without_a_row_is_listed_with_who_put_it_there() {
-        let api = from(HttpItemKind::Collection, "API");
-        let mut inherited = nothing();
-        inherited.auth = RequestAuth::Bearer {
-            token: "t".to_string(),
-        };
-        inherited.headers = vec![
-            InheritedHeader {
-                header: row("X-Client", "web"),
-                from: api.clone(),
-            },
-            InheritedHeader {
-                header: row("X-Trace", "1"),
-                from: api.clone(),
-            },
-        ];
-        let mut posted = document("https://api.exemple.fr:8443/users");
-        posted.headers = vec![row("x-trace", "2")];
-        posted.body = RequestBody::Json {
-            text: "{}".to_string(),
-        };
-
-        let listed = implied(RequestKind::Http, &posted, &inherited);
-
-        let seen: Vec<(&str, &str, ImpliedSource)> = listed
-            .iter()
-            .map(|header| (header.name.as_str(), header.value.as_str(), header.source))
-            .collect();
-        assert_eq!(
-            seen,
-            vec![
-                ("Content-Type", "application/json", ImpliedSource::Body),
-                ("X-Client", "web", ImpliedSource::Above),
-                ("User-Agent", USER_AGENT, ImpliedSource::Default),
-                ("Accept", "*/*", ImpliedSource::Default),
-                ("Host", "api.exemple.fr:8443", ImpliedSource::Url),
-            ]
-        );
-        assert_eq!(listed[1].from, Some(api));
-
-        // Each one written by the request leaves the list; so does the default once switched off.
-        posted.headers = vec![
-            row("Content-Type", "application/vnd.api+json"),
-            row("Accept", "text/csv"),
-            row("Host", "autre.exemple.fr"),
-            off("User-Agent"),
-        ];
-        let names: Vec<String> = implied(RequestKind::Http, &posted, &inherited)
-            .into_iter()
-            .map(|header| header.name)
-            .collect();
-        assert_eq!(names, vec!["X-Client", "X-Trace"]);
-    }
-
-    #[test]
-    fn a_url_that_does_not_read_yet_has_no_host_and_a_socket_or_a_graphql_get_no_type() {
-        let names = |kind, document: &RequestDocument| -> Vec<String> {
-            implied(kind, document, &nothing())
-                .into_iter()
-                .map(|header| header.name)
-                .collect()
-        };
-
-        for unread in [
-            "{{baseUrl}}/users",
-            "https://{{host}}.exemple.fr",
-            "",
-            "ftp://x",
-        ] {
-            assert_eq!(
-                names(RequestKind::Http, &document(unread)),
-                vec!["User-Agent", "Accept"]
-            );
-        }
-        assert_eq!(
-            names(RequestKind::Http, &document("https://example.com")),
-            vec!["User-Agent", "Accept", "Host"]
-        );
-
-        let mut socket = document("wss://echo.exemple.fr/live");
-        socket.body = RequestBody::Json {
-            text: "{}".to_string(),
-        };
-        let listed = implied(RequestKind::Websocket, &socket, &nothing());
-        assert_eq!(
-            listed.last().map(|header| header.value.as_str()),
-            Some("echo.exemple.fr")
-        );
-        assert!(listed.iter().all(|header| header.name != "Content-Type"));
-
-        let mut query = document("https://example.com/graphql");
-        query.graphql.query = "{ viewer { login } }".to_string();
-        assert_eq!(
-            names(RequestKind::Graphql, &query),
-            vec!["Content-Type", "User-Agent", "Accept", "Host"]
-        );
-        query.graphql.as_get = true;
-        assert_eq!(
-            names(RequestKind::Graphql, &query),
-            vec!["User-Agent", "Accept", "Host"]
-        );
-    }
-
-    #[test]
-    fn the_auth_inherited_or_its_own_becomes_a_header_or_a_query_pair() {
-        let mut inherited = nothing();
-        inherited.auth = RequestAuth::Basic {
-            username: "ada".to_string(),
-            password: "lovelace".to_string(),
-        };
-        let outgoing = compose(
-            RequestKind::Http,
-            HttpMethod::Get,
-            &document("https://example.com"),
-            &inherited,
-        )
-        .unwrap();
-        assert_eq!(
-            header(&outgoing, "authorization"),
-            Some("Basic YWRhOmxvdmVsYWNl")
-        );
-
-        let mut keyed = document("https://example.com/?a=1");
-        keyed.auth = RequestAuth::ApiKey {
-            name: "key".to_string(),
-            value: "s e".to_string(),
-            place: KeyPlace::Query,
-        };
-        let outgoing = compose(RequestKind::Http, HttpMethod::Get, &keyed, &inherited).unwrap();
-        assert_eq!(outgoing.url.as_str(), "https://example.com/?a=1&key=s+e");
-        assert_eq!(header(&outgoing, "authorization"), None);
-
-        let mut typed = document("https://example.com");
-        typed.auth = RequestAuth::Bearer {
-            token: "t".to_string(),
-        };
-        typed.headers = vec![row("Authorization", "Token mine")];
-        let outgoing = compose(RequestKind::Http, HttpMethod::Get, &typed, &nothing()).unwrap();
-        assert_eq!(header(&outgoing, "authorization"), Some("Token mine"));
-    }
-
-    #[test]
-    fn the_body_carries_its_type_unless_one_is_typed_and_a_form_is_encoded() {
-        let mut json = document("https://example.com");
-        json.body = RequestBody::Json {
-            text: "{\"a\":1}".to_string(),
-        };
-        let outgoing = compose(RequestKind::Http, HttpMethod::Post, &json, &nothing()).unwrap();
-        assert_eq!(header(&outgoing, "content-type"), Some("application/json"));
-        assert_eq!(outgoing.body, OutgoingBody::Bytes(b"{\"a\":1}".to_vec()));
-
-        json.headers = vec![row("Content-Type", "application/vnd.api+json")];
-        let outgoing = compose(RequestKind::Http, HttpMethod::Post, &json, &nothing()).unwrap();
-        assert_eq!(
-            header(&outgoing, "content-type"),
-            Some("application/vnd.api+json")
-        );
-
-        let mut form = document("https://example.com");
-        form.body = RequestBody::Form {
-            fields: vec![row("q", "a b&c"), row("lang", "fr")],
-        };
-        let outgoing = compose(RequestKind::Http, HttpMethod::Post, &form, &nothing()).unwrap();
-        assert_eq!(
-            outgoing.body,
-            OutgoingBody::Bytes(b"q=a+b%26c&lang=fr".to_vec())
-        );
-    }
-
-    /// Its own value is the request's; one left unset is whoever set it above, or nobody.
-    #[test]
-    fn a_request_knows_who_set_its_timeout_and_its_redirects() {
-        use crate::http::model::HttpItemKind;
-        use crate::http::settings::HttpOrigin;
-
-        let folder = SetBy::Above(HttpOrigin {
-            kind: HttpItemKind::Folder,
-            id: "f".to_string(),
-            name: "Auth".to_string(),
-        });
-        let above = Inherited {
-            transport: Transport {
-                timeout_ms: 2_000,
-                ..Transport::default()
-            },
-            limits: Limits {
-                timeout: folder.clone(),
-                redirects: SetBy::Default,
-            },
-            ..nothing()
-        };
-        let mut own = document("https://api.exemple.fr");
-        own.transport.max_redirects = Some(1);
-
-        let outgoing = compose(RequestKind::Http, HttpMethod::Get, &own, &above).unwrap();
-
-        assert_eq!(
-            outgoing.timeout(),
-            Limit {
-                value: 2_000,
-                set_by: folder
-            }
-        );
-        assert_eq!(
-            outgoing.redirects(),
-            Limit {
-                value: 1,
-                set_by: SetBy::Request
-            }
-        );
-    }
-
-    #[test]
-    fn a_file_is_read_when_sent_and_one_missing_is_named() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("avatar.png");
-        std::fs::write(&path, [1, 2, 3]).unwrap();
-        let path = path.to_string_lossy().into_owned();
-
-        let mut multipart = document("https://example.com");
-        multipart.body = RequestBody::Multipart {
-            parts: vec![
-                FormPart {
-                    key: "name".to_string(),
-                    value: "Ada".to_string(),
-                    ..FormPart::default()
-                },
-                FormPart {
-                    key: "avatar".to_string(),
-                    value: path.clone(),
-                    file: true,
-                    ..FormPart::default()
-                },
-            ],
-        };
-        let outgoing =
-            compose(RequestKind::Http, HttpMethod::Post, &multipart, &nothing()).unwrap();
-        assert_eq!(
-            outgoing.body,
-            OutgoingBody::Multipart(vec![
-                ("name".to_string(), Part::Text("Ada".to_string())),
-                (
-                    "avatar".to_string(),
-                    Part::File {
-                        name: "avatar.png".to_string(),
-                        bytes: vec![1, 2, 3]
-                    }
-                ),
-            ])
-        );
-        assert_eq!(header(&outgoing, "content-type"), None);
-
-        let mut binary = document("https://example.com");
-        let missing = directory
-            .path()
-            .join("gone.bin")
-            .to_string_lossy()
-            .into_owned();
-        binary.body = RequestBody::Binary {
-            path: missing.clone(),
-        };
-        assert_eq!(
-            compose(RequestKind::Http, HttpMethod::Put, &binary, &nothing()),
-            Err(SendError::FileUnreadable(missing))
-        );
-    }
-
-    #[test]
-    fn a_file_past_the_limit_is_refused_before_it_is_read() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("dump.bin");
-        // Sparse: its size is said, nothing is written.
-        std::fs::File::create(&path)
-            .unwrap()
-            .set_len(SENT_FILE_MEGABYTES * 1024 * 1024 + 1)
-            .unwrap();
-        let path = path.to_string_lossy().into_owned();
-        let mut binary = document("https://example.com");
-        binary.body = RequestBody::Binary { path: path.clone() };
-
-        assert_eq!(
-            compose(RequestKind::Http, HttpMethod::Put, &binary, &nothing()),
-            Err(SendError::FileTooLarge(path))
-        );
-    }
-
-    #[test]
-    fn a_graphql_request_is_a_json_post_or_its_parts_in_the_query_of_a_get() {
-        let mut query = document("https://api.exemple.fr/graphql");
-        query.body = RequestBody::Text {
-            text: "ignored".to_string(),
-        };
-        query.graphql = GraphqlDocument {
-            query: "query A { a }".to_string(),
-            variables: "{\"n\": 1}".to_string(),
-            operation_name: Some("A".to_string()),
-            as_get: false,
-        };
-
-        let post = compose(RequestKind::Graphql, HttpMethod::Delete, &query, &nothing()).unwrap();
-        assert_eq!(post.method, HttpMethod::Post);
-        assert_eq!(header(&post, "content-type"), Some("application/json"));
-        assert_eq!(
-            post.body,
-            OutgoingBody::Bytes(
-                br#"{"query":"query A { a }","variables":{"n": 1},"operationName":"A"}"#.to_vec()
+            hop(
+                reqwest::Method::GET,
+                "https://shop.test/",
+                &[("cookie", "typed=1")]
             )
-        );
-        assert!(post.graphql);
-
-        query.graphql.as_get = true;
-        let get = compose(RequestKind::Graphql, HttpMethod::Post, &query, &nothing()).unwrap();
-        assert_eq!(
-            (get.method, &get.body),
-            (HttpMethod::Get, &OutgoingBody::None)
+            .cookie(Some(&jar)),
+            None
         );
         assert_eq!(
-            get.url.as_str(),
-            "https://api.exemple.fr/graphql?query=query+A+%7B+a+%7D&variables=%7B%22n%22%3A+1%7D&operationName=A"
+            hop(reqwest::Method::GET, "https://shop.test/", &[]).cookie(None),
+            None
         );
-
-        query.graphql.variables = "[1]".to_string();
-        assert!(matches!(
-            compose(RequestKind::Graphql, HttpMethod::Post, &query, &nothing()),
-            Err(SendError::GraphqlVariables(_))
-        ));
     }
 
+    /// Text by its type, or failing one by its bytes reading as UTF-8. Private: an answer's body
+    /// is read over the network.
     #[test]
     fn a_body_is_text_by_its_type_or_failing_one_by_its_bytes() {
-        assert!(is_text(Some("application/json; charset=utf-8"), &[0xff]));
-        assert!(is_text(Some("application/problem+xml"), b""));
-        assert!(!is_text(Some("image/png"), b"PNG"));
-        assert!(is_text(None, "héllo".as_bytes()));
-        assert!(!is_text(None, &[0xff, 0xfe, 0x00]));
+        let utf8 = "é".as_bytes();
+        let binary = [0xff, 0x00];
+        for (kind, bytes, text) in [
+            (Some("TEXT/csv; charset=latin1"), &binary[..], true),
+            (Some("application/vnd.api+json"), &binary[..], true),
+            (Some("application/xml"), &binary[..], true),
+            (Some("application/x-www-form-urlencoded"), &binary[..], true),
+            (Some("image/png"), utf8, false),
+            (Some("application/pdf"), utf8, false),
+            (Some("application/zip"), utf8, false),
+            (Some("application/octet-stream"), utf8, false),
+            (Some("application/x-custom"), utf8, true),
+            (Some("application/x-custom"), &binary[..], false),
+            (None, utf8, true),
+            (None, &binary[..], false),
+        ] {
+            assert_eq!(is_text(kind, bytes), text, "{kind:?}");
+        }
     }
 }
