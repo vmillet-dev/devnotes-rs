@@ -105,6 +105,7 @@ fn a_space_deleted_says_what_it_held_and_hands_its_notes_to_the_refuge() {
         .unwrap()
         .note
         .id;
+    session.wait(engine::index::fill);
 
     let held = session.call(|e| count_space_contents(e, &work)).unwrap();
     let moved = session
