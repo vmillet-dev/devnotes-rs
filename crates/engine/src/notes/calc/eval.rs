@@ -41,11 +41,24 @@ pub(super) struct Factor {
 }
 
 impl Factor {
+    const ONE: Self = Self {
+        above: Decimal::ONE,
+        below: Decimal::ONE,
+    };
+
     fn apply(self, number: Decimal) -> Result<Decimal, CalcError> {
         number
             .checked_mul(self.above)
             .and_then(|product| product.checked_div(self.below))
             .ok_or(CalcError::Overflow)
+    }
+
+    /// One unit's over another's: `€/h`.
+    fn over(self, other: Self) -> Option<Self> {
+        Some(Self {
+            above: self.above.checked_mul(other.below)?,
+            below: self.below.checked_mul(other.above)?,
+        })
     }
 }
 
@@ -372,16 +385,22 @@ impl<'a> Parser<'a> {
     }
 
     /// A screen unit's size follows the sheet's `ppi`, `em` and `rem`.
-    fn factor_of(&self, unit: &UnitDef) -> Decimal {
-        self.context.css.factor(unit.id).unwrap_or(unit.factor)
+    fn factor_of(&self, unit: &UnitDef) -> Factor {
+        match self.context.css.factor(unit.id) {
+            Some((above, below)) => Factor { above, below },
+            None => Factor {
+                above: unit.factor,
+                below: Decimal::ONE,
+            },
+        }
     }
 
-    fn unit_factor(&self, unit: UnitId) -> Decimal {
+    fn unit_factor(&self, unit: UnitId) -> Factor {
         self.context
             .units
             .iter()
             .find(|def| def.id == unit)
-            .map_or(Decimal::ONE, |def| self.factor_of(def))
+            .map_or(Factor::ONE, |def| self.factor_of(def))
     }
 
     fn unit_at(&self, index: usize) -> Option<&'a UnitDef> {
@@ -407,21 +426,14 @@ impl<'a> Parser<'a> {
         {
             self.take(TokenKind::Unit);
             self.take(TokenKind::Unit);
-            let factor = Factor {
-                above: self.factor_of(first),
-                below: self.factor_of(second),
-            };
+            let factor = self.factor_of(first).over(self.factor_of(second))?;
             return Some((
                 Shown::Per(first.id, second.id),
                 first.dim.over(second.dim),
                 factor,
             ));
         }
-        let factor = Factor {
-            above: self.factor_of(first),
-            below: Decimal::ONE,
-        };
-        Some((Shown::One(first.id), first.dim, factor))
+        Some((Shown::One(first.id), first.dim, self.factor_of(first)))
     }
 
     fn conversion(&mut self) -> Answer {
@@ -566,13 +578,14 @@ impl<'a> Parser<'a> {
     ) -> Answer {
         match value {
             Value::Quantity(quantity) => {
-                let (above, below) = match quantity.unit {
-                    _ if quantity.dim.has_temperature() => (Decimal::ONE, Decimal::ONE),
-                    Some(Shown::One(unit)) => (self.unit_factor(unit), Decimal::ONE),
-                    Some(Shown::Per(top, bottom)) => {
-                        (self.unit_factor(top), self.unit_factor(bottom))
-                    }
-                    None => (Decimal::ONE, Decimal::ONE),
+                let Factor { above, below } = match quantity.unit {
+                    _ if quantity.dim.has_temperature() => Factor::ONE,
+                    Some(Shown::One(unit)) => self.unit_factor(unit),
+                    Some(Shown::Per(top, bottom)) => self
+                        .unit_factor(top)
+                        .over(self.unit_factor(bottom))
+                        .ok_or_else(overflow)?,
+                    None => Factor::ONE,
                 };
                 let shown = quantity
                     .amount
@@ -1048,9 +1061,7 @@ impl<'a> Parser<'a> {
                 .ok_or_else(overflow)?;
         }
         Ok(Value::Quantity(Quantity {
-            amount: number
-                .checked_mul(self.factor_of(unit))
-                .ok_or_else(overflow)?,
+            amount: self.factor_of(unit).apply(number)?,
             dim: unit.dim,
             unit: Some(Shown::One(unit.id)),
             spans: false,
