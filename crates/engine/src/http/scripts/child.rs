@@ -181,6 +181,19 @@ mod tests {
         }
     }
 
+    /// An application gone: nothing can be written to it.
+    struct Gone;
+
+    impl Write for Gone {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
     fn run_message(source: &str) -> String {
         let job = Job {
             phase: Phase::Before,
@@ -198,55 +211,102 @@ mod tests {
         .unwrap()
     }
 
-    fn written(output: &Shared) -> Vec<FromHost> {
+    fn reply(id: u64) -> String {
+        let answer = serde_json::json!({ "ok": [] }).to_string();
+        serde_json::to_string(&ToHost::Reply { id, answer }).unwrap()
+    }
+
+    /// What the host wrote for these lines, and the code it ended with.
+    fn served(lines: &[String]) -> (Vec<FromHost>, i32) {
+        let output = Shared::default();
+        let code = serve_on(
+            Cursor::new(format!("{}\n", lines.join("\n"))),
+            output.clone(),
+        );
         let bytes = output.0.lock().unwrap().clone();
-        String::from_utf8(bytes)
+        let messages = String::from_utf8(bytes)
             .unwrap()
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())
-            .collect()
+            .collect();
+        (messages, code)
     }
+
+    fn outcome(message: &FromHost) -> &Outcome {
+        match message {
+            FromHost::Done { outcome } => outcome,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    const JAR: &str =
+        "pm.cookies.jar().getAll('https://x.y', (e, all) => env.set('n', all.length));";
 
     #[test]
     fn a_job_is_answered_with_its_logs_its_calls_and_its_outcome_then_the_host_ends() {
-        let reply = serde_json::to_string(&ToHost::Reply {
-            id: 1,
-            answer: serde_json::json!({ "ok": [] }).to_string(),
-        })
-        .unwrap();
-        let input = format!(
-            "{}\nnot json\n{reply}\n",
-            run_message(
-                "console.log('hi'); pm.cookies.jar().getAll('https://x.y', (e, all) => env.set('n', all.length));"
-            )
-        );
-        let output = Shared::default();
-        assert_eq!(serve_on(Cursor::new(input), output.clone()), 0);
+        let (messages, code) =
+            served(&[run_message(&format!("console.log('hi'); {JAR}")), reply(1)]);
 
-        let messages = written(&output);
+        assert_eq!((messages.len(), code), (3, 0));
         assert!(matches!(&messages[0], FromHost::Log { entry } if entry.text == "hi"));
         assert!(matches!(&messages[1], FromHost::Call { id: 1, kind, .. } if kind == "jarAll"));
-        let FromHost::Done { outcome } = &messages[2] else {
-            panic!("{messages:?}");
-        };
-        assert_eq!(outcome.failure, None);
-        assert_eq!(outcome.writes[0].value.as_deref(), Some("0"));
+        let outcome = outcome(&messages[2]);
+        assert_eq!(
+            (&outcome.failure, outcome.writes[0].value.as_deref()),
+            (&None, Some("0"))
+        );
+    }
+
+    #[test]
+    fn a_line_that_does_not_read_and_an_answer_to_another_call_are_passed_over() {
+        let lines = [
+            "not json".to_string(),
+            reply(9),
+            run_message(JAR),
+            "{}".to_string(),
+            reply(7),
+            reply(1),
+        ];
+
+        let (messages, code) = served(&lines);
+
+        assert_eq!((messages.len(), code), (2, 0));
+        assert_eq!(outcome(&messages[1]).failure, None);
+    }
+
+    /// One host a request: what the phase before left is there for the one after.
+    #[test]
+    fn two_jobs_are_answered_in_turn_by_the_same_engine() {
+        let first = run_message("pm.variables.set('kept', 'yes');");
+        let second = run_message("env.set('read', pm.variables.get('kept'));");
+
+        let (messages, _) = served(&[first, second]);
+
+        assert_eq!(messages.len(), 2);
+        assert_eq!(
+            outcome(&messages[1]).writes[0].value.as_deref(),
+            Some("yes")
+        );
     }
 
     #[test]
     fn a_call_left_unanswered_fails_the_script_rather_than_hanging() {
-        let input = format!("{}\n", run_message("await pm.sendRequest('https://x.y');"));
-        let output = Shared::default();
-        serve_on(Cursor::new(input), output.clone());
-        let messages = written(&output);
-        let Some(FromHost::Done { outcome }) = messages.last() else {
-            panic!("{messages:?}");
-        };
+        let (messages, _) = served(&[run_message("await pm.sendRequest('https://x.y');")]);
+
+        let failure = outcome(messages.last().unwrap()).failure.clone().unwrap();
         assert!(
-            outcome
-                .failure
-                .as_ref()
-                .is_some_and(|failure| failure.message.contains("stopped answering"))
+            failure.message.contains("stopped answering"),
+            "{}",
+            failure.message
         );
+    }
+
+    #[test]
+    fn a_host_whose_application_is_gone_ends_as_failed() {
+        let input = |source: &str| Cursor::new(format!("{}\n", run_message(source)));
+
+        assert_eq!(serve_on(input(""), Gone), 1);
+        assert_eq!(serve_on(input(JAR), Gone), 1);
+        assert_eq!(serve_on(Cursor::new(String::new()), Gone), 0);
     }
 }
