@@ -980,6 +980,11 @@ mod tests {
         let mut document = graphql();
         let mut request = ScriptRequest::of(RequestKind::Graphql, HttpMethod::Post, &document);
         assert_eq!(request.body.mode, "graphql");
+        let handed = &request.body.graphql;
+        assert_eq!(
+            (handed.query.as_str(), handed.variables.as_str()),
+            ("{ me { id } }", "{}")
+        );
         request.body.graphql.query = "{ me { name } }".to_string();
         request.body.graphql.variables = "{\"a\":1}".to_string();
 
@@ -1000,6 +1005,7 @@ mod tests {
         let mut request = ScriptRequest::of(RequestKind::Graphql, HttpMethod::Post, &document);
         request.body.mode = "raw".to_string();
         request.body.raw = "x".to_string();
+        request.body.graphql.query = "{ other }".to_string();
 
         request.onto(RequestKind::Graphql, &mut document).unwrap();
 

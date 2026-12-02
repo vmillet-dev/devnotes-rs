@@ -334,8 +334,21 @@ mod tests {
 
         assert_eq!(ids(&around.before), ["folder:f1:before"]);
         assert_eq!(ids(&around.answered()), ["request:request:after"]);
-        assert!(!around.is_empty());
         assert!(Around::of(&scripts(" ", "", ""), "Pay", &settings::inherit(&[])).is_empty());
+    }
+
+    #[test]
+    fn a_request_with_a_script_of_any_kind_is_not_without_one() {
+        for own in [
+            scripts("a()", "", ""),
+            scripts("", "a()", ""),
+            scripts("", "", "a()"),
+        ] {
+            assert!(
+                !Around::of(&own, "Pay", &settings::inherit(&[])).is_empty(),
+                "{own:?}"
+            );
+        }
     }
 
     #[test]
