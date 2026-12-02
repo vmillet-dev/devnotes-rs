@@ -248,3 +248,21 @@ fn the_variables_are_checked_by_the_model_s_rule() {
 
     assert_eq!(faults, [None, Some(VariableFault::Name)]);
 }
+
+/// A set whose sealed document does not read fails the list rather than vanishing from it.
+#[test]
+fn a_set_that_does_not_read_fails_the_list() {
+    let session = Session::open();
+    create(&session, "Prod");
+    {
+        let mut db = session.engine.db().lock().unwrap();
+        let library = db.as_mut().unwrap();
+        let garbage = library.vault().seal("not json").unwrap();
+        diesel::update(table::table)
+            .set(table::document.eq(garbage))
+            .execute(library.db())
+            .unwrap();
+    }
+
+    assert_eq!(code(session.call(http_environments)), ErrorCode::Storage);
+}
