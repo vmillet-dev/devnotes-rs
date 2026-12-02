@@ -199,4 +199,31 @@ mod tests {
             .is_none()
         );
     }
+
+    #[test]
+    fn a_list_none_of_which_reads_is_still_summarised_as_such() {
+        let summary = summary_of("ici");
+
+        assert!(summary.families.is_empty());
+        assert_eq!(summary.unreadable, ["ici"]);
+        let empty = describe(&CidrRequest {
+            list: " ,;\n".to_owned(),
+            ..CidrRequest::default()
+        });
+        assert_eq!(empty.summary, None);
+    }
+
+    /// Alone at the end of its block, or with the whole space to cover.
+    #[test]
+    fn a_range_is_covered_by_the_fewest_blocks() {
+        for (list, blocks) in [
+            ("10.0.0.255", vec!["10.0.0.255/32"]),
+            ("10.0.0.0 - 10.0.0.255", vec!["10.0.0.0/24"]),
+            ("10.0.0.1 - 10.0.0.2", vec!["10.0.0.1/32", "10.0.0.2/32"]),
+            ("0.0.0.0 - 255.255.255.255", vec!["0.0.0.0/0"]),
+            ("::/0", vec!["::/0"]),
+        ] {
+            assert_eq!(summary_of(list).families[0].blocks, blocks, "{list}");
+        }
+    }
 }

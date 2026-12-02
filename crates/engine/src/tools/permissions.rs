@@ -570,4 +570,28 @@ mod tests {
         assert_eq!(refusal("  drwxr-xrw!"), (ModeProblem::Unexpected, 12));
         assert_eq!(refusal("wrxr-xr-x"), (ModeProblem::Unexpected, 1));
     }
+
+    /// Four digits only with a special bit.
+    #[test]
+    fn an_octal_mode_is_written_with_its_special_digit_when_it_has_one() {
+        for (text, octal) in [
+            ("777", "777"),
+            ("0", "000"),
+            ("1000", "1000"),
+            ("4755", "4755"),
+            ("0644", "644"),
+        ] {
+            assert_eq!(mode(text).0.octal, octal, "{text}");
+        }
+    }
+
+    /// `ls -l` writes a mark after its ten letters alone.
+    #[test]
+    fn the_mark_after_a_mode_is_passed_over_only_there() {
+        for mark in ['.', '+', '@'] {
+            assert_eq!(mode(&format!("-rw-r--r--{mark}")).0.octal, "644");
+            refusal(&format!("rw-r--r--{mark}"));
+        }
+        refusal("-rw-r--r--x");
+    }
 }

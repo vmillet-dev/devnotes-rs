@@ -107,4 +107,20 @@ mod tests {
         assert!(masks_of("").is_empty());
         assert!(masks_of("10.0.0.0/33").is_empty());
     }
+
+    #[test]
+    fn an_ipv6_prefix_holds_networks_of_64_bits_down_to_one() {
+        let networks = |prefix: u8| {
+            let masks = masks_of(&format!("2001:db8::/{prefix}"));
+            masks
+                .into_iter()
+                .find(|row| row.prefix == prefix)
+                .unwrap()
+                .networks64
+        };
+
+        assert_eq!(networks(63).as_deref(), Some("2"));
+        assert_eq!(networks(64).as_deref(), Some("1"));
+        assert_eq!(networks(65), None);
+    }
 }
