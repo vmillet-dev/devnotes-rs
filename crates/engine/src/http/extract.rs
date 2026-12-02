@@ -147,72 +147,96 @@ pub fn looks_secret(path: &str) -> bool {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_name_is_proposed_from_the_last_key_in_camel_case() {
-        assert_eq!(variable_name_of("body.access_token"), "accessToken");
-        assert_eq!(variable_name_of("body.data['user-id']"), "userId");
-        assert_eq!(variable_name_of("body.items[0]"), "value");
-        assert_eq!(variable_name_of("body.Id"), "id");
-        assert_eq!(variable_name_of("body['2fa']"), "value2fa");
-    }
+    const ANSWER: &str = r#"{"access_token":"t0k3n","items":[{"id":7},{"id":8}],"a key":"spaced","it's":"quoted","back\\slash":"b","nested":{"ok":true}}"#;
 
+    /// A text as it is, anything else as JSON; a key with a space or a quote reached between
+    /// quotes.
     #[test]
-    fn a_key_that_reads_as_a_secret_is_proposed_as_one() {
-        for path in [
-            "body.access_token",
-            "body.password",
-            "body.apiKey",
-            "body.api_key",
-            "body['x-key']",
-            "body.key",
+    fn a_value_is_read_at_its_path() {
+        for (path, value) in [
+            ("body.access_token", "t0k3n"),
+            ("  body.items[1].id ", "8"),
+            ("body['a key']", "spaced"),
+            ("body['it\\'s']", "quoted"),
+            ("body['back\\\\slash']", "b"),
+            ("body.nested", "{\"ok\":true}"),
+            ("body.nested.ok", "true"),
         ] {
-            assert!(looks_secret(path), "{path}");
+            assert_eq!(extract(ANSWER, path).as_deref(), Some(value), "{path}");
         }
-        for path in ["body.keyboard", "body.monkey", "body.id", "body.items[0]"] {
-            assert!(!looks_secret(path), "{path}");
-        }
+        assert_eq!(extract("[1,2]", "body").as_deref(), Some("[1,2]"));
     }
 
+    /// The variable is then left as it was.
     #[test]
-    fn the_explorer_s_path_becomes_a_rule_s() {
+    fn a_path_leading_nowhere_or_an_answer_not_json_reads_nothing() {
+        for path in [
+            "body.missing",
+            "body.items[5].id",
+            "body.items.id",
+            "access_token",
+            "body.",
+            "body..x",
+            "body[one]",
+            "body[0",
+            "body['open",
+            "body['a key'",
+        ] {
+            assert_eq!(extract(ANSWER, path), None, "{path}");
+        }
+        assert_eq!(extract("not json", "body"), None);
+        assert_eq!(extract(r#"{"":{"x":1}}"#, "body..x"), None);
+    }
+
+    /// What the response's explorer writes, as a rule reads it.
+    #[test]
+    fn the_explorer_s_path_reads_from_the_body() {
         assert_eq!(body_path("$.data.token"), "body.data.token");
         assert_eq!(body_path("$['a key']"), "body['a key']");
-        assert_eq!(body_path("body.id"), "body.id");
+        assert_eq!(body_path("body.x"), "body.x");
     }
 
-    const LOGIN: &str = r#"{"access_token":"eyJ.a.b","expires_in":3600,"scope":null,
-        "user":{"roles":["admin","billing"],"a key":{"it's":true}}}"#;
-
+    /// Its key in camelCase; a name that would not start with a letter is prefixed; an index or
+    /// a bare body proposes `value`.
     #[test]
-    fn reads_a_value_down_its_path_a_text_as_it_is_the_rest_as_json() {
-        assert_eq!(
-            extract(LOGIN, "body.access_token").as_deref(),
-            Some("eyJ.a.b")
-        );
-        assert_eq!(extract(LOGIN, "body.expires_in").as_deref(), Some("3600"));
-        assert_eq!(extract(LOGIN, "body.scope").as_deref(), Some("null"));
-        assert_eq!(
-            extract(LOGIN, "body.user.roles[1]").as_deref(),
-            Some("billing")
-        );
-        assert_eq!(
-            extract(LOGIN, "body.user.roles").as_deref(),
-            Some(r#"["admin","billing"]"#)
-        );
-        assert_eq!(
-            extract(LOGIN, r"body.user['a key']['it\'s']").as_deref(),
-            Some("true")
-        );
-        assert_eq!(extract("[1,2]", "body[0]").as_deref(), Some("1"));
+    fn a_value_is_proposed_a_name_from_its_key() {
+        for (path, name) in [
+            ("body.access_token", "accessToken"),
+            ("body['x-request-id']", "xRequestId"),
+            ("body['a key']", "aKey"),
+            ("body.Token", "token"),
+            ("body.userID", "userID"),
+            ("body['2fa']", "value2fa"),
+            ("body['__']", "value"),
+            ("body.items[0]", "value"),
+            ("body", "value"),
+        ] {
+            assert_eq!(variable_name_of(path), name, "{path}");
+        }
     }
 
+    /// A key that reads as a token, a password or a key; `key` as a word, not inside one.
     #[test]
-    fn a_path_that_no_longer_reads_gives_nothing() {
-        assert_eq!(extract(LOGIN, "body.refresh_token"), None);
-        assert_eq!(extract(LOGIN, "body.user.roles[7]"), None);
-        assert_eq!(extract(LOGIN, "body..x"), None);
-        assert_eq!(extract(LOGIN, "headers.x"), None);
-        assert_eq!(extract(LOGIN, "body['open"), None);
-        assert_eq!(extract("<html>", "body.x"), None);
+    fn a_key_reading_as_a_secret_is_proposed_as_one() {
+        for (path, secret) in [
+            ("body.access_token", true),
+            ("body.Password", true),
+            ("body.pwd", true),
+            ("body.client_secret", true),
+            ("body.sessionId", true),
+            ("body['Set-Cookie']", true),
+            ("body.key", true),
+            ("body.api_key", true),
+            ("body['api-key']", true),
+            ("body.apiKey", true),
+            ("body.monkey", false),
+            ("body.keyboard", false),
+            ("body.APIKey", false),
+            ("body.id", false),
+            ("body.items[0]", false),
+            ("not a path", false),
+        ] {
+            assert_eq!(looks_secret(path), secret, "{path}");
+        }
     }
 }
