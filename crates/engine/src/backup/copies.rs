@@ -367,6 +367,76 @@ mod tests {
         assert_eq!(std::fs::read(&copied).unwrap(), b"png, once");
     }
 
+    /// `attachments/` is flat: a folder found in it is no attachment, and fails nothing.
+    #[test]
+    fn a_folder_inside_the_attachments_is_passed_over() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+        std::fs::create_dir_all(scratch.path().join(ATTACHMENTS).join("stray")).unwrap();
+
+        let target = rotate(scratch.path(), &mut connection, at(0))
+            .unwrap()
+            .unwrap();
+
+        assert!(target.join(ATTACHMENTS).join("a-1.png").is_file());
+        assert!(!target.join(ATTACHMENTS).join("stray").exists());
+    }
+
+    /// A library with no attachment folder yet, and a copy taken before it had one.
+    #[test]
+    fn a_library_without_an_attachments_folder_is_copied_and_put_back() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+        std::fs::remove_dir_all(scratch.path().join(ATTACHMENTS)).unwrap();
+        rotate(scratch.path(), &mut connection, at(0)).unwrap();
+        drop(connection);
+
+        replace(scratch.path(), &layout::stamp(at(0)), at(1)).unwrap();
+
+        assert_eq!(titles_in(scratch.path(), PHRASE), ["Kept"]);
+    }
+
+    /// ⚠️ A failed restore must never leave no library at all: what was set aside goes back,
+    /// directories included, over whatever half of the copy had landed. Private: nothing
+    /// public can fail once the attachments have moved, the copy's files being checked first.
+    #[test]
+    fn putting_back_undoes_a_half_finished_restore() {
+        let scratch = tempfile::tempdir().unwrap();
+        let directory = scratch.path();
+        std::fs::create_dir_all(directory.join(ATTACHMENTS)).unwrap();
+        std::fs::write(directory.join(ATTACHMENTS).join("a-1.png"), b"live").unwrap();
+        std::fs::write(directory.join(KEY_FILE), b"live key").unwrap();
+        let aside = directory.join(REPLACED).join(layout::stamp(at(0)));
+        std::fs::create_dir_all(&aside).unwrap();
+        let mut moved = Vec::new();
+        for name in [KEY_FILE, ATTACHMENTS] {
+            std::fs::rename(directory.join(name), aside.join(name)).unwrap();
+            moved.push((directory.join(name), aside.join(name)));
+        }
+        std::fs::write(directory.join(KEY_FILE), b"half copied").unwrap();
+        std::fs::create_dir_all(directory.join(ATTACHMENTS)).unwrap();
+        std::fs::write(
+            directory.join(ATTACHMENTS).join("from-the-copy.png"),
+            b"half",
+        )
+        .unwrap();
+
+        put_back(&moved, &aside);
+
+        assert_eq!(
+            std::fs::read(directory.join(KEY_FILE)).unwrap(),
+            b"live key"
+        );
+        assert!(directory.join(ATTACHMENTS).join("a-1.png").is_file());
+        assert!(
+            !directory
+                .join(ATTACHMENTS)
+                .join("from-the-copy.png")
+                .exists()
+        );
+        assert!(!aside.exists());
+    }
+
     /// A half-written copy would be the newest, and hold the next rotation off.
     #[test]
     fn a_copy_that_cannot_take_the_key_file_leaves_nothing_behind() {
