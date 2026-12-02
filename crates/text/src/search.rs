@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use regex::{Regex, RegexBuilder};
+use regex::{Captures, Regex, RegexBuilder};
 
 /// Past this many, the count stops: typing in the field stays smooth on a 2 MB snippet.
 pub const COUNT_CAP: usize = 1000;
@@ -50,8 +50,8 @@ impl Query {
         self.search.is_empty() || self.matcher().is_some()
     }
 
-    /// What replaces `found`: `$&` and `$1` name the match and its groups in a regular
-    /// expression, as they did in the reference; a text replaces as it is written.
+    /// What replaces `found`: in a regular expression, `$&` is the match, `$1` its first group
+    /// whatever follows it, `$$` a dollar, as in the reference; a text replaces as it is written.
     pub fn replacement(&self, found: &str) -> String {
         if !self.regexp {
             return self.replace.clone();
@@ -62,11 +62,38 @@ impl Query {
         let Some(captures) = matcher.captures(found) else {
             return self.replace.clone();
         };
-        let template = self.replace.replace("$&", "${0}");
-        let mut out = String::new();
-        captures.expand(&template, &mut out);
-        out
+        expanded(&self.replace, &captures)
     }
+}
+
+/// ⚠️ Not the crate's own expansion, which reads `$1px` as a group named `1px`: nothing.
+fn expanded(template: &str, captures: &Captures<'_>) -> String {
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some(at) = rest.find('$') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        let digits = after.len() - after.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        // The longest number that is a group: `$12` with two groups is the first, then `2`.
+        let group = (1..=digits).rev().find_map(|length| {
+            let number: usize = after[..length].parse().ok()?;
+            (1..captures.len())
+                .contains(&number)
+                .then_some((number, length))
+        });
+        let taken = if let Some((number, length)) = group {
+            out.push_str(captures.get(number).map_or("", |found| found.as_str()));
+            length
+        } else if after.starts_with('&') {
+            out.push_str(&captures[0]);
+            1
+        } else {
+            out.push('$');
+            usize::from(after.starts_with('$'))
+        };
+        rest = &after[taken..];
+    }
+    out + rest
 }
 
 /// Every match of `query` in `text`, up to `cap`.
@@ -170,6 +197,28 @@ mod tests {
             ..query(r"(\w+):(\w+)")
         };
         assert_eq!(swap.replacement("port:5432"), "5432=port (port:5432)");
+        for (template, replaced) in [
+            ("$1px", "portpx"),
+            ("$1_$2", "port_5432"),
+            ("$12", "port2"),
+            ("$01", "port"),
+            ("$3 $0", "$3 $0"),
+            ("$$1 $total $", "$1 $total $"),
+            ("{$&}", "{port:5432}"),
+            ("é$2é", "é5432é"),
+        ] {
+            let query = Query {
+                replace: template.into(),
+                ..swap.clone()
+            };
+            assert_eq!(query.replacement("port:5432"), replaced, "{template}");
+        }
+        let optional = Query {
+            regexp: true,
+            replace: "[$1]".into(),
+            ..query(r"a(b)?")
+        };
+        assert_eq!(optional.replacement("a"), "[]");
         let plain = Query {
             replace: "$1".into(),
             ..query("a")
