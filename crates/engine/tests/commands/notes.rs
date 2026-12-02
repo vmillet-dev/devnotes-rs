@@ -304,7 +304,7 @@ fn deleted_notes_wait_in_the_trash_and_come_back() {
     assert_eq!(session.call(|e| list_trash(e, "")).unwrap().len(), 2);
     assert_eq!(
         session
-            .call(|e| restore_notes(e, &[first.clone()]))
+            .call(|e| restore_notes(e, std::slice::from_ref(&first)))
             .unwrap(),
         1
     );
