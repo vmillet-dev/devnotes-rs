@@ -400,17 +400,12 @@ mod tests {
     #[test]
     fn half_a_surrogate_pair_is_one_replacement_and_what_follows_is_read() {
         for (text, read) in [
-            (r#""�""#, "�"),
-            (r#""�b""#, "�b"),
-            (r#""�Ab""#, "�Ab"),
-            (
-                r#""�
-""#,
-                "�
-",
-            ),
-            (r#""�😀""#, "�😀"),
-            (r#""�A""#, "�A"),
+            (r#""\ud83d""#, "\u{fffd}"),
+            (r#""\ud83db""#, "\u{fffd}b"),
+            (r#""\ud83d\u0041b""#, "\u{fffd}Ab"),
+            (r#""\ud83d\n""#, "\u{fffd}\n"),
+            (r#""\ud83d\ud83d\ude00""#, "\u{fffd}\u{1f600}"),
+            (r#""\ude00\u0041""#, "\u{fffd}A"),
         ] {
             assert_eq!(
                 parse(text).unwrap().value,
