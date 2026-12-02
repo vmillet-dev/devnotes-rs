@@ -64,6 +64,7 @@ fn a_file_is_attached_under_its_own_name_and_read_back_whole() {
     let session = Session::on_disk(&scratch.path().join("library"));
     let note = a_note(&session);
     let path = source(scratch.path(), "report.pdf", b"%PDF-1.7");
+    session.wait(engine::index::fill);
 
     let attached = session
         .wait(|e| attach_file(e, note.clone(), path))
@@ -195,6 +196,7 @@ fn an_attachment_deleted_takes_its_file_with_it() {
     let attached = session
         .call(|e| attach_image(e, note.clone(), "", (1, 1), &RED))
         .unwrap();
+    session.wait(engine::index::fill);
 
     session
         .call(|e| delete_attachment(e, &attached.id))
