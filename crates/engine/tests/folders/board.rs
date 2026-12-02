@@ -275,8 +275,11 @@ fn tidying_everything_lays_the_zones_out_again_and_the_free_cards_under_them() {
     let mut connection = open_in_memory().unwrap();
     let work = space_with_folders(&mut connection);
     filed(&mut connection, &work.id, &work.perf);
-    let trashed = filed(&mut connection, &work.id, &work.docs);
-    trash(&mut connection, &trashed, t1()).unwrap();
+    // In the trash, they take no room in the zone they were in.
+    for _ in 0..3 {
+        let trashed = filed(&mut connection, &work.id, &work.docs);
+        trash(&mut connection, &trashed, t1()).unwrap();
+    }
     let loose = note_in(&mut connection, &work.id).id;
     let by_hand = frame(3_000, 3_000, 900, 900);
     set_frame(connection.db(), &work.infra, by_hand).unwrap();
