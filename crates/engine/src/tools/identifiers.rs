@@ -755,7 +755,7 @@ mod tests {
             IdInspection::CuidV1 { .. } => "cuid",
             IdInspection::OutOfRange { .. } => "outOfRange",
             IdInspection::Possible { .. } => "possible",
-            _ => "unrecognised",
+            IdInspection::Unrecognised => "unrecognised",
         };
         for (text, expected) in [
             ("01ARZ3NDEKTSV4RRFFQ69G5FAV", "ulid"),

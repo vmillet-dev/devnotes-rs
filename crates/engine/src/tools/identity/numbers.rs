@@ -450,4 +450,21 @@ mod tests {
         assert!(routing_number_holds("021000021"));
         assert!(!routing_number_holds("021000022"));
     }
+
+    /// Its consonants, then its vowels, then `X`; a given name of four consonants skips its second.
+    #[test]
+    fn three_letters_of_an_italian_name() {
+        for (name, given, letters) in [
+            ("Rossi", false, "RSS"),
+            ("Marco", true, "MRC"),
+            ("Roberto", true, "RRT"),
+            ("Roberto", false, "RBR"),
+            ("Gianfranco", true, "GFR"),
+            ("Ada", true, "DAA"),
+            ("Fo", false, "FOX"),
+            ("È", true, "EXX"),
+        ] {
+            assert_eq!(italian_name(name, given), letters, "{name}");
+        }
+    }
 }

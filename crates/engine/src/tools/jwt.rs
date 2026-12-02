@@ -595,7 +595,7 @@ mod tests {
         );
         match ask(&token, "", false) {
             JwtAnswer::Decoded { dates, .. } => dates[0].clone(),
-            other => panic!("{other:?}"),
+            other @ JwtAnswer::Malformed { .. } => panic!("{other:?}"),
         }
     }
 
