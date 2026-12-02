@@ -307,7 +307,7 @@ impl Engine {
 mod tests {
     use super::*;
     use crate::http::scripts::model::{
-        LayerScope, Phase, Script, ScriptKind, ScriptLayer, ScriptLevel, ScriptRequest,
+        LayerScope, Phase, Script, ScriptBody, ScriptKind, ScriptLayer, ScriptLevel, ScriptRequest,
         ScriptResponse, ScriptRow, WriteScope,
     };
 
@@ -457,6 +457,30 @@ mod tests {
             assert_eq!(request.headers[2].value, "1");
             assert_eq!(request.body.mode, "raw");
             assert_eq!(request.body.raw, "{\"amount\":2}");
+        });
+    }
+
+    /// Read as a text, its path left in place of the file (#1765).
+    #[test]
+    fn a_form_s_file_part_stays_a_file_through_a_script() {
+        hosted(|| {
+            let mut job = before("pm.request.body.formdata.add({ key: 'note', value: 'x' });");
+            job.request.body = ScriptBody {
+                mode: "formdata".to_string(),
+                formdata: vec![ScriptRow {
+                    key: "scan".to_string(),
+                    value: "/tmp/scan.png".to_string(),
+                    part: Some("file".to_string()),
+                    ..ScriptRow::default()
+                }],
+                ..ScriptBody::default()
+            };
+            let parts = engine().0.run(&job, SECOND).request.unwrap().body.formdata;
+            let parts: Vec<(&str, Option<&str>)> = parts
+                .iter()
+                .map(|part| (part.key.as_str(), part.part.as_deref()))
+                .collect();
+            assert_eq!(parts, [("scan", Some("file")), ("note", Some("text"))]);
         });
     }
 
