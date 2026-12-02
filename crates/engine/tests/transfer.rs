@@ -246,12 +246,14 @@ fn a_note_whose_space_the_file_does_not_carry_is_skipped() {
     assert_eq!((report.notes_imported, report.notes_skipped), (0, 1));
 }
 
-/// Matched by name under the same parent, parents first whatever order the file wrote them in.
+/// Matched by name under the same parent — a "Perf" at the top is not the one under "Infra" —
+/// parents first, whatever order the file wrote them in.
 #[test]
 fn an_import_matches_folders_under_their_parent_and_creates_the_rest_in_order() {
     let mut destination = open_in_memory().unwrap();
     let work = space(&mut destination, "Work");
     let infra = folder_in(&mut destination, &work, None, "Infra");
+    folder_in(&mut destination, &work, None, "Perf");
     let mut bundle = sent(Vec::new(), Vec::new());
     let from = the_space(&bundle);
     bundle.folders = vec![
@@ -269,7 +271,7 @@ fn an_import_matches_folders_under_their_parent_and_creates_the_rest_in_order() 
     assert_eq!(report.folders_created, 2);
     assert_eq!(
         folder_paths(&mut destination),
-        ["Infra", "Infra/Perf", "Infra/Perf/Deep"]
+        ["Infra", "Infra/Perf", "Infra/Perf/Deep", "Perf"]
     );
     let filed = notes::get(&mut destination, "filed").unwrap();
     let deep = folders::list(&mut destination, None)
