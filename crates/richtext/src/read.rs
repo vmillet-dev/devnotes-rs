@@ -197,9 +197,10 @@ impl Reader {
         };
         match open {
             Open::Blocks(blocks) => self.open.push(Open::Blocks(blocks)),
-            Open::Quote(blocks) => self.block(Block::Quote(blocks)),
+            Open::Quote(blocks) => self.block(Block::Quote(typed_in(blocks))),
             Open::List { kind, items } => self.block(Block::List { kind, items }),
-            Open::Item(item) => {
+            Open::Item(mut item) => {
+                item.blocks = typed_in(item.blocks);
                 if let Some(Open::List { items, .. }) = self.open.last_mut() {
                     items.push(item);
                 }
@@ -324,6 +325,14 @@ impl Reader {
     }
 }
 
+/// An item or a quote with nothing in it holds a paragraph to type in.
+fn typed_in(blocks: Vec<Block>) -> Vec<Block> {
+    if blocks.is_empty() {
+        return vec![Block::Paragraph(Vec::new())];
+    }
+    blocks
+}
+
 fn is_block(tag: &Tag<'_>) -> bool {
     matches!(
         tag,
@@ -399,6 +408,28 @@ fn autolinks(text: &str) -> Vec<(&str, Option<String>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_item_or_quote_has_a_paragraph_to_type_in() {
+        let empty = Block::Paragraph(Vec::new());
+        let item = |checked| Item {
+            checked,
+            blocks: vec![empty.clone()],
+        };
+        for (markdown, kind, checked) in [
+            ("-", ListKind::Bullet, false),
+            ("2.", ListKind::Ordered { start: 2 }, false),
+            ("- [x] \n", ListKind::Task, true),
+        ] {
+            let items = vec![item(checked)];
+            assert_eq!(
+                read(markdown).blocks,
+                [Block::List { kind, items }],
+                "{markdown}"
+            );
+        }
+        assert_eq!(read(">").blocks, [Block::Quote(vec![empty])]);
+    }
 
     #[test]
     fn a_break_written_in_html_is_a_break() {

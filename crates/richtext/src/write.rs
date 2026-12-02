@@ -71,7 +71,7 @@ fn list(kind: ListKind, items: &[Item]) -> String {
                 ListKind::Ordered { .. } => " ".repeat(marker.len()),
                 ListKind::Bullet | ListKind::Task => "  ".to_owned(),
             };
-            let body = item_blocks(&item.blocks);
+            let body = item_blocks(kind, &item.blocks);
             let mut lines = body.split('\n');
             let first = lines.next().unwrap_or_default();
             let rest: Vec<String> = lines
@@ -93,8 +93,16 @@ fn list(kind: ListKind, items: &[Item]) -> String {
 }
 
 /// An item's blocks a line apart, one more where the next would be read into the one before.
-fn item_blocks(blocks: &[Block]) -> String {
+fn item_blocks(kind: ListKind, blocks: &[Block]) -> String {
     let mut out = String::new();
+    // A box is followed by text alone, and `- ---` is one rule.
+    let text = matches!(
+        blocks.first(),
+        Some(Block::Paragraph(_) | Block::Image { .. })
+    );
+    if kind == ListKind::Task && !text || blocks.first() == Some(&Block::Rule) {
+        out.push('\n');
+    }
     for (at, each) in blocks.iter().enumerate() {
         if at > 0 {
             let between = if joins(&blocks[at - 1], each) {
@@ -122,8 +130,14 @@ fn joins(before: &Block, after: &Block) -> bool {
         Block::Image { .. } => continued,
         Block::Quote(_) => matches!(before, Block::Quote(_)),
         Block::Rule => paragraph,
-        // Only a list starting at 1 interrupts a paragraph.
-        Block::List { kind, .. } => paragraph && matches!(kind, ListKind::Ordered { start: 2.. }),
+        // Only a list starting at 1, on an item with something in it, interrupts a paragraph.
+        Block::List { kind, items } => {
+            let blank = items.first().is_some_and(|item| match item.blocks.first() {
+                Some(Block::Paragraph(content)) => content.is_empty(),
+                first => first == Some(&Block::Rule),
+            });
+            paragraph && (blank || matches!(kind, ListKind::Ordered { start: 0 | 2.. }))
+        }
         _ => false,
     }
 }
@@ -570,6 +584,9 @@ mod tests {
             ("- a\n\n  b", false),
             ("- a\n\n  ---", false),
             ("- a\n\n  3. b", false),
+            ("- a\n\n  0. b", false),
+            ("- a\n\n  1. ", false),
+            ("- a\n\n  - ", false),
             ("- > a\n\n  b", false),
             ("- > a\n\n  > b", false),
             ("- - a\n\n  b", false),
@@ -586,6 +603,34 @@ mod tests {
             assert_eq!(document.blocks.len(), 1, "{markdown}");
             assert_eq!(!markdown.contains("\n\n"), tight);
         }
+    }
+
+    #[test]
+    fn what_starts_an_item_is_read_in_it() {
+        for markdown in [
+            "- \n  ---",
+            "1. \n   ---\n   a",
+            "- [ ] \n  # a",
+            "- [x] \n  ```\n  a\n  ```",
+            "- [ ] \n  > a",
+            "- [ ] \n  - a",
+            "- [ ] ![a](b)",
+            "- # a",
+            "- > a",
+        ] {
+            let document = read(markdown);
+            assert_eq!(write(&document), markdown);
+            assert_eq!(document.blocks.len(), 1, "{markdown}");
+        }
+        let rule = Block::List {
+            kind: ListKind::Task,
+            items: vec![Item {
+                checked: true,
+                blocks: vec![Block::Rule, Block::Paragraph(vec![run("", "a")])],
+            }],
+        };
+        let document = Document { blocks: vec![rule] };
+        assert_eq!(read(&write(&document)), document);
     }
 
     #[test]
