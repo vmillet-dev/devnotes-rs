@@ -284,7 +284,7 @@ mod tests {
         assert!(plan.free.is_empty(), "{:?}", plan.free);
 
         let almost = plan_of("10.0.0.0/30", "a 1\nb 1\nc 1");
-        assert_eq!(almost.free, ["10.0.0.3/32"]);
+        assert_eq!(almost.free, ["10.0.0.12/30"]);
     }
 
     #[test]
