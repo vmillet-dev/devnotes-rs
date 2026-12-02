@@ -1389,7 +1389,8 @@ and exporting write a Note as the Markdown it is, where a snippet is fenced.
   a test) and written back byte for byte, as `golden/markdown`
   and `golden/markdown-escape` hold. What the schema does not hold is read as what it shows:
   raw HTML as its text, a footnote as its brackets, a reference link inline, a bare `https://`
-  address as a link to itself. `richtext::escape` is `escapeMarkdownText`, ported rule for rule.
+  address as a link to itself. A cell and a heading hold one line: their breaks are `<br>`.
+  `richtext::escape` is `escapeMarkdownText`, ported rule for rule.
   Undo keeps the document and the selection before each transaction (`History`): a Note is a
   few kilobytes.
 - **Editing is `richtext::edit`'s**, the view `overlays/editor/rich.rs`'s. A caret is a path to a

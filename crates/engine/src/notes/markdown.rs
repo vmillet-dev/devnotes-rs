@@ -47,6 +47,8 @@ pub(crate) fn outline(markdown: &str) -> Vec<OutlineLine> {
             }
             Event::Text(text) | Event::Code(text) => out.line.push_str(&text),
             Event::SoftBreak => out.line.push(' '),
+            // A break in a cell or a heading, which hold one line.
+            Event::InlineHtml(tag) if &*tag == "<br>" => out.line.push(' '),
             Event::End(TagEnd::TableCell) => out.line.push_str(" · "),
             Event::End(TagEnd::TableHead | TagEnd::TableRow) => {
                 if out.line.ends_with(" · ") {
@@ -111,6 +113,11 @@ pub(crate) fn present(markdown: &str) -> Presentation {
             Event::Text(words) | Event::Code(words) => {
                 if let Some((_, text)) = heading.as_mut() {
                     text.push_str(&words);
+                }
+            }
+            Event::InlineHtml(tag) if &*tag == "<br>" => {
+                if let Some((_, text)) = heading.as_mut() {
+                    text.push(' ');
                 }
             }
             _ => {}
@@ -472,5 +479,12 @@ mod tests {
 
         assert_eq!(shown.slides, ["intro", "#\n\nafter"]);
         assert!(shown.map.is_empty());
+    }
+
+    #[test]
+    fn a_break_in_a_cell_or_a_heading_is_a_space() {
+        assert_eq!(plain("| a<br>b |\n| --- |"), "a b");
+        assert_eq!(plain("# a<br>b"), "a b");
+        assert_eq!(present("# a<br>b").map[0].text, "a b");
     }
 }

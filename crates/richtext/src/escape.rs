@@ -3,8 +3,8 @@
 //! every `_ * ~ [ ] \` and turns `& < >` into entities: `{{db_host}}` stopped being a field, and
 //! « a -> b » was stored as `a -&gt; b`. A `{{field}}` is left exactly as typed.
 
-/// A tab starting a line is written `&#9;`: Markdown reads it as an indented code block, or
-/// drops it on a line that continues a paragraph.
+/// A tab starting a line is written `&#9;`, and the first of four spaces `&#32;`: Markdown reads
+/// them as an indented code block, or drops them on a line that continues a paragraph.
 pub fn escape(text: &str, starts_line: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -17,8 +17,12 @@ pub fn escape(text: &str, starts_line: bool) -> String {
     if !starts_line {
         return out;
     }
-    let tabs = out.chars().take_while(|glyph| *glyph == '\t').count();
-    format!("{}{}", "&#9;".repeat(tabs), &out[tabs..])
+    let text = out.trim_start_matches([' ', '\t']);
+    let lead = out[..out.len() - text.len()].replace('\t', "&#9;");
+    if lead.starts_with("    ") {
+        return format!("&#32;{}{text}", &lead[1..]);
+    }
+    format!("{lead}{text}")
 }
 
 /// `{{` then anything but braces and line ends, then `}}`.

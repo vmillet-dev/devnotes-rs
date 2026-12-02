@@ -2,8 +2,11 @@
 //! line apart, tight lists, a table padded to its widest cell and set apart by one more blank
 //! line on each side, a hard break as two spaces, and typed text escaped by `escape`.
 
+use std::cmp::Reverse;
+
 use crate::escape::escape;
-use crate::model::{Block, Cell, Document, Inline, Item, ListKind};
+use crate::inlines::{Mark, normalize, put, wears};
+use crate::model::{Block, Cell, Document, Inline, Item, ListKind, Marks};
 
 /// The narrowest column a table writes, as its separator's `---`.
 const MIN_COLUMN: usize = 3;
@@ -22,7 +25,7 @@ fn block(block: &Block) -> String {
     match block {
         Block::Paragraph(content) => inlines(content),
         Block::Heading { level, content } => {
-            format!("{} {}", "#".repeat(usize::from(*level)), inlines(content))
+            format!("{} {}", "#".repeat(usize::from(*level)), one_line(content))
         }
         Block::List { kind, items } => list(*kind, items),
         Block::Quote(inner) => blocks(inner, "\n\n")
@@ -38,11 +41,14 @@ fn block(block: &Block) -> String {
             .join("\n"),
         Block::CodeBlock { language, text } => {
             let newline = if text.is_empty() { "" } else { "\n" };
-            format!("```{language}\n{text}{newline}```")
+            let fence = "`".repeat(longest_backticks(text).max(2) + 1);
+            format!("{fence}{language}\n{text}{newline}{fence}")
         }
         Block::Table(rows) => format!("\n{}\n", table(rows)),
         Block::Image { alt, src, width } => {
-            format!("![{alt}]({})", crate::picture::written(src, *width))
+            let alt = escape(alt, false).replace(']', "\\]");
+            let src = crate::picture::written(src, *width);
+            format!("![{alt}]({})", address(&src))
         }
         Block::Rule => "---".to_owned(),
     }
@@ -65,7 +71,7 @@ fn list(kind: ListKind, items: &[Item]) -> String {
                 ListKind::Ordered { .. } => " ".repeat(marker.len()),
                 ListKind::Bullet | ListKind::Task => "  ".to_owned(),
             };
-            let body = blocks(&item.blocks, "\n");
+            let body = item_blocks(&item.blocks);
             let mut lines = body.split('\n');
             let first = lines.next().unwrap_or_default();
             let rest: Vec<String> = lines
@@ -86,10 +92,46 @@ fn list(kind: ListKind, items: &[Item]) -> String {
         .join("\n")
 }
 
+/// An item's blocks a line apart, one more where the next would be read into the one before.
+fn item_blocks(blocks: &[Block]) -> String {
+    let mut out = String::new();
+    for (at, each) in blocks.iter().enumerate() {
+        if at > 0 {
+            let between = if joins(&blocks[at - 1], each) {
+                "\n\n"
+            } else {
+                "\n"
+            };
+            out.push_str(between);
+        }
+        out.push_str(&block(each));
+    }
+    out
+}
+
+fn joins(before: &Block, after: &Block) -> bool {
+    let paragraph = match before {
+        Block::Paragraph(content) => !content.is_empty(),
+        Block::Image { .. } => true,
+        _ => false,
+    };
+    // Lists and quotes end on a paragraph, which the next line continues.
+    let continued = paragraph || matches!(before, Block::List { .. } | Block::Quote(_));
+    match after {
+        Block::Paragraph(content) => continued && !content.is_empty(),
+        Block::Image { .. } => continued,
+        Block::Quote(_) => matches!(before, Block::Quote(_)),
+        Block::Rule => paragraph,
+        // Only a list starting at 1 interrupts a paragraph.
+        Block::List { kind, .. } => paragraph && matches!(kind, ListKind::Ordered { start: 2.. }),
+        _ => false,
+    }
+}
+
 fn table(rows: &[Vec<Cell>]) -> String {
     let written: Vec<Vec<String>> = rows
         .iter()
-        .map(|row| row.iter().map(|cell| inlines(cell)).collect())
+        .map(|row| row.iter().map(|content| cell(content)).collect())
         .collect();
     let columns = written.iter().map(Vec::len).max().unwrap_or(0);
     let widths: Vec<usize> = (0..columns)
@@ -128,41 +170,182 @@ fn table(rows: &[Vec<Cell>]) -> String {
     out.join("\n")
 }
 
-/// Marked runs: each mark's delimiters around the run that wears it.
+fn cell(content: &[Inline]) -> String {
+    one_line(content).replace('|', "\\|")
+}
+
+/// What a cell and a heading hold: their breaks are `<br>`.
+fn one_line(content: &[Inline]) -> String {
+    inlines(content).replace("  \n", "<br>").replace('\n', " ")
+}
+
+/// Marked runs: a mark is opened before the first run that wears it and closed after the last.
 fn inlines(content: &[Inline]) -> String {
+    let runs = unmarked_edges(content);
     let mut out = String::new();
-    for inline in content {
-        match inline {
-            Inline::HardBreak => out.push_str("  \n"),
-            Inline::Text { text, marks } => {
-                let starts_line = out.is_empty() || out.ends_with('\n');
-                let mut run = if marks.code {
-                    format!("`{text}`")
-                } else {
-                    escape(text, starts_line)
-                };
-                if marks.strike {
-                    run = format!("~~{run}~~");
-                }
-                if marks.italic {
-                    run = format!("*{run}*");
-                }
-                if marks.bold {
-                    run = format!("**{run}**");
-                }
-                if let Some(href) = &marks.link {
-                    run = format!("[{run}]({href})");
-                }
-                out.push_str(&run);
-            }
+    let mut open: Vec<Mark> = Vec::new();
+    for (at, inline) in runs.iter().enumerate() {
+        let Inline::Text { text, marks } = inline else {
+            close(&mut out, &mut open, 0);
+            out.push_str("  \n");
+            continue;
+        };
+        let still = open.iter().take_while(|mark| wears(marks, mark)).count();
+        close(&mut out, &mut open, still);
+        let starts_line = out.is_empty() || out.ends_with('\n');
+        let mut opening = worn(marks);
+        opening.retain(|mark| !open.contains(mark));
+        opening.sort_by_key(|mark| Reverse(lasts(&runs[at..], mark)));
+        for mark in opening {
+            out.push_str(delimiter(&mark));
+            open.push(mark);
+        }
+        if marks.code {
+            out.push_str(&code_span(text));
+            continue;
+        }
+        let text = escape(text, starts_line);
+        if marks.link.is_some() {
+            out.push_str(&text.replace(']', "\\]"));
+        } else {
+            out.push_str(&text);
         }
     }
+    close(&mut out, &mut open, 0);
     out
+}
+
+fn close(out: &mut String, open: &mut Vec<Mark>, still: usize) {
+    for mark in open.drain(still..).rev() {
+        if let Mark::Link(Some(href)) = &mark {
+            out.push_str("](");
+            out.push_str(&address(href));
+            out.push(')');
+        } else {
+            out.push_str(delimiter(&mark));
+        }
+    }
+}
+
+fn delimiter(mark: &Mark) -> &'static str {
+    match mark {
+        Mark::Link(_) => "[",
+        Mark::Bold => "**",
+        Mark::Italic => "*",
+        Mark::Strike => "~~",
+        Mark::Code => "`",
+    }
+}
+
+/// The marks of a run but its code, the outermost first where all last as long.
+fn worn(marks: &Marks) -> Vec<Mark> {
+    let mut worn = Vec::new();
+    if marks.link.is_some() {
+        worn.push(Mark::Link(marks.link.clone()));
+    }
+    for mark in [Mark::Bold, Mark::Italic, Mark::Strike] {
+        if wears(marks, &mark) {
+            worn.push(mark);
+        }
+    }
+    worn
+}
+
+/// How many runs wear the mark, from the first on.
+fn lasts(runs: &[Inline], mark: &Mark) -> usize {
+    runs.iter()
+        .take_while(|run| matches!(run, Inline::Text { marks, .. } if wears(marks, mark)))
+        .count()
+}
+
+/// Emphasis is read as such only against a word: the spaces at its ends go outside it.
+fn unmarked_edges(content: &[Inline]) -> Vec<Inline> {
+    let mut pieces: Vec<Inline> = content.iter().flat_map(around_spaces).collect();
+    for mark in [Mark::Bold, Mark::Italic, Mark::Strike] {
+        unmark_spaces(pieces.iter_mut(), &mark);
+        unmark_spaces(pieces.iter_mut().rev(), &mark);
+    }
+    normalize(&mut pieces);
+    pieces
+}
+
+/// The spaces a run starts with, what is between, and those it ends with.
+fn around_spaces(inline: &Inline) -> Vec<Inline> {
+    let Inline::Text { text, marks } = inline else {
+        return vec![inline.clone()];
+    };
+    if marks.code {
+        return vec![inline.clone()];
+    }
+    let ended = text.trim_end();
+    let word = ended.trim_start();
+    [
+        &ended[..ended.len() - word.len()],
+        word,
+        &text[ended.len()..],
+    ]
+    .into_iter()
+    .map(|text| Inline::Text {
+        text: text.to_owned(),
+        marks: marks.clone(),
+    })
+    .collect()
+}
+
+/// The spaces met before the first word of each run wearing `mark`.
+fn unmark_spaces<'a>(pieces: impl Iterator<Item = &'a mut Inline>, mark: &Mark) {
+    let mut inside = false;
+    for piece in pieces {
+        let Inline::Text { text, marks } = piece else {
+            inside = false;
+            continue;
+        };
+        if !inside && !marks.code && text.trim().is_empty() {
+            put(marks, mark, false);
+        } else {
+            inside = wears(marks, mark);
+        }
+    }
+}
+
+/// Fenced by one backtick more than it holds, set off by a space its own edge would lose.
+fn code_span(text: &str) -> String {
+    let fence = "`".repeat(longest_backticks(text) + 1);
+    let spaced = text.starts_with(' ') && text.ends_with(' ') && !text.trim().is_empty();
+    let set_off = spaced || text.starts_with('`') || text.ends_with('`');
+    let pad = if set_off { " " } else { "" };
+    format!("{fence}{pad}{text}{pad}{fence}")
+}
+
+fn longest_backticks(text: &str) -> usize {
+    text.split(|glyph| glyph != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or(0)
+}
+
+/// Between angle brackets where a space or a lone parenthesis would end it.
+fn address(href: &str) -> String {
+    let mut depth = 0;
+    let mut balanced = true;
+    for glyph in href.chars() {
+        match glyph {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        balanced &= depth >= 0;
+    }
+    if balanced && depth == 0 && !href.starts_with('<') && !href.contains(char::is_whitespace) {
+        return href.to_owned();
+    }
+    format!("<{}>", href.replace('<', "\\<").replace('>', "\\>"))
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{read, write};
+    use super::*;
+    use crate::read;
 
     fn round(markdown: &str) -> String {
         write(&read(markdown))
@@ -192,5 +375,230 @@ mod tests {
             round("**[gras](https://a.fr)**"),
             "[**gras**](https://a.fr)"
         );
+    }
+
+    /// A run wearing the marks named by `worn`: `b`, `i`, `s`, `c`, and `l` a link.
+    fn run(worn: &str, text: &str) -> Inline {
+        let link = worn.contains('l').then(|| "https://a.fr".to_owned());
+        Inline::Text {
+            text: text.to_owned(),
+            marks: Marks {
+                bold: worn.contains('b'),
+                italic: worn.contains('i'),
+                strike: worn.contains('s'),
+                code: worn.contains('c'),
+                link,
+            },
+        }
+    }
+
+    fn paragraph(content: Vec<Inline>) -> Document {
+        Document {
+            blocks: vec![Block::Paragraph(content)],
+        }
+    }
+
+    #[track_caller]
+    fn written(document: &Document, expected: &str) {
+        let markdown = write(document);
+        assert_eq!(markdown, expected);
+        assert_eq!(read(&markdown), *document, "read back");
+    }
+
+    #[test]
+    fn a_mark_is_written_once_around_the_runs_that_wear_it() {
+        for (content, expected) in [
+            (vec![run("b", "a "), run("bi", "b")], "**a *b***"),
+            (vec![run("bi", "a"), run("b", " b")], "***a* b**"),
+            (
+                vec![run("i", "a "), run("bi", "b"), run("i", " c")],
+                "*a **b** c*",
+            ),
+            (vec![run("b", "a"), run("i", "b")], "**a***b*"),
+            (
+                vec![run("b", "x "), run("bl", "a"), run("b", " y")],
+                "**x [a](https://a.fr) y**",
+            ),
+            (
+                vec![run("l", "a"), run("lb", "b")],
+                "[a**b**](https://a.fr)",
+            ),
+            (vec![run("bisl", "a")], "[***~~a~~***](https://a.fr)"),
+            (vec![run("bc", "a"), run("b", "b")], "**`a`b**"),
+        ] {
+            written(&paragraph(content), expected);
+        }
+    }
+
+    #[test]
+    fn a_mark_is_closed_before_a_break_and_opened_after_it() {
+        written(
+            &paragraph(vec![run("b", "a"), Inline::HardBreak, run("b", "b")]),
+            "**a**  \n**b**",
+        );
+    }
+
+    /// `**a **b` is stars and letters, for Markdown.
+    #[test]
+    fn the_spaces_at_the_ends_of_a_mark_are_written_outside_it() {
+        for (content, expected) in [
+            (vec![run("b", "a "), run("", "b")], "**a** b"),
+            (vec![run("", "a"), run("i", " b")], "a *b*"),
+            (vec![run("s", " \u{a0}a "), run("", "b")], " \u{a0}~~a~~ b"),
+            (
+                vec![run("b", "a "), run("bi", " "), run("", "b")],
+                "**a**  b",
+            ),
+            (vec![run("", "a"), run("b", " "), run("", "b")], "a b"),
+        ] {
+            assert_eq!(write(&paragraph(content)), expected);
+        }
+    }
+
+    #[test]
+    fn a_code_span_is_fenced_by_more_backticks_than_it_holds() {
+        for (text, expected) in [
+            ("a`b", "``a`b``"),
+            ("`a", "`` `a ``"),
+            ("a``", "``` a`` ```"),
+            (" a ", "`  a  `"),
+            (" a", "` a`"),
+            ("  ", "`  `"),
+        ] {
+            written(&paragraph(vec![run("c", text)]), expected);
+        }
+    }
+
+    #[test]
+    fn a_code_block_is_fenced_by_more_backticks_than_it_holds() {
+        for (text, fence) in [
+            ("a ` b", "```"),
+            ("```\na\n```", "````"),
+            ("`````", "``````"),
+        ] {
+            let block = Block::CodeBlock {
+                language: "md".to_owned(),
+                text: text.to_owned(),
+            };
+            written(
+                &Document {
+                    blocks: vec![block],
+                },
+                &format!("{fence}md\n{text}\n{fence}"),
+            );
+        }
+    }
+
+    #[test]
+    fn a_cell_holds_one_line_and_its_bars() {
+        for (content, expected) in [
+            (
+                vec![run("", "a"), Inline::HardBreak, run("", "b")],
+                "a<br>b",
+            ),
+            (vec![run("", "a|b")], r"a\|b"),
+            (vec![run("", r"a\|b")], r"a\\\|b"),
+            (vec![run("c", "a|b")], r"`a\|b`"),
+        ] {
+            let table = Block::Table(vec![vec![content, vec![run("", "c")]]]);
+            let dashes = "-".repeat(expected.len());
+            written(
+                &Document {
+                    blocks: vec![table],
+                },
+                &format!("| {expected} | c   |\n| {dashes} | --- |"),
+            );
+        }
+    }
+
+    #[test]
+    fn a_heading_holds_one_line() {
+        let heading = |content| Document {
+            blocks: vec![Block::Heading { level: 2, content }],
+        };
+        written(
+            &heading(vec![run("", "a"), Inline::HardBreak, run("b", "b")]),
+            "## a<br>**b**",
+        );
+        assert_eq!(write(&heading(vec![run("", "a\nb")])), "## a b");
+    }
+
+    #[test]
+    fn a_bracket_stays_in_its_link_or_in_its_image() {
+        for (text, expected) in [
+            ("a]b", r"[a\]b](https://a.fr)"),
+            ("[a]", r"[\[a\]](https://a.fr)"),
+        ] {
+            written(&paragraph(vec![run("l", text)]), expected);
+        }
+        let image = Block::Image {
+            alt: "a]b*c*".to_owned(),
+            src: "x.png".to_owned(),
+            width: None,
+        };
+        written(
+            &Document {
+                blocks: vec![image],
+            },
+            r"![a\]b\*c\*](x.png)",
+        );
+    }
+
+    #[test]
+    fn an_address_ends_where_it_ended() {
+        for (href, expected) in [
+            ("https://a.fr/b_(c)", "https://a.fr/b_(c)"),
+            ("", ""),
+            ("a b", "<a b>"),
+            ("a)", "<a)>"),
+            ("(a", "<(a>"),
+            (")a(", "<)a(>"),
+            ("<a>", r"<\<a\>>"),
+        ] {
+            let mut link = run("", "x");
+            if let Inline::Text { marks, .. } = &mut link {
+                marks.link = Some(href.to_owned());
+            }
+            written(&paragraph(vec![link]), &format!("[x]({expected})"));
+        }
+    }
+
+    /// Tight, as an item is, where what follows would not be read into it.
+    #[test]
+    fn an_item_s_blocks_are_parted_where_the_next_would_continue_the_one_before() {
+        for (markdown, tight) in [
+            ("- a\n\n  b", false),
+            ("- a\n\n  ---", false),
+            ("- a\n\n  3. b", false),
+            ("- > a\n\n  b", false),
+            ("- > a\n\n  > b", false),
+            ("- - a\n\n  b", false),
+            ("- a\n\n  ![b](c)", false),
+            ("- a\n  1. b", true),
+            ("- a\n  - b", true),
+            ("- a\n  > b", true),
+            ("- a\n  # b", true),
+            ("- # a\n  b", true),
+            ("- ```\n  a\n  ```\n  b", true),
+        ] {
+            let document = read(markdown);
+            assert_eq!(write(&document), markdown);
+            assert_eq!(document.blocks.len(), 1, "{markdown}");
+            assert_eq!(!markdown.contains("\n\n"), tight);
+        }
+    }
+
+    #[test]
+    fn four_spaces_that_start_a_paragraph_are_no_code() {
+        for (text, expected) in [
+            ("    a", "&#32;   a"),
+            ("     a", "&#32;    a"),
+            ("\ta", "&#9;a"),
+            (" \ta", " &#9;a"),
+        ] {
+            let markdown = write(&paragraph(vec![run("", text)]));
+            assert_eq!(markdown, expected);
+            assert!(matches!(read(&markdown).blocks[0], Block::Paragraph(_)));
+        }
     }
 }

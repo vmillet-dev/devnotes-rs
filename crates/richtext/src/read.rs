@@ -99,6 +99,7 @@ impl Reader {
                     marks,
                 });
             }
+            Event::InlineHtml(html) if is_break(&html) => self.inline(Inline::HardBreak),
             Event::Html(html) | Event::InlineHtml(html) => {
                 let text = without_tags(&html);
                 self.text(text.trim_end_matches('\n'));
@@ -348,6 +349,12 @@ fn heading_level(level: HeadingLevel) -> u8 {
     }
 }
 
+/// `<br>`, how a cell or a heading writes a break.
+fn is_break(html: &str) -> bool {
+    html.trim_matches(['<', '>', '/', ' '])
+        .eq_ignore_ascii_case("br")
+}
+
 /// HTML read as the text it shows.
 fn without_tags(html: &str) -> String {
     let mut text = String::new();
@@ -387,4 +394,23 @@ fn autolinks(text: &str) -> Vec<(&str, Option<String>)> {
         pieces.push((rest, None));
     }
     pieces
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_break_written_in_html_is_a_break() {
+        for html in ["<br>", "<br/>", "<br />", "<BR>"] {
+            let document = read(&format!("a{html}b"));
+            let expected = vec![Inline::text("a"), Inline::HardBreak, Inline::text("b")];
+            assert_eq!(document.blocks, [Block::Paragraph(expected)], "{html}");
+        }
+        let document = read("a<b>b</b>");
+        assert_eq!(
+            document.blocks,
+            [Block::Paragraph(vec![Inline::text("ab")])]
+        );
+    }
 }
