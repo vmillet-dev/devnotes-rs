@@ -265,6 +265,7 @@ fn the_headers_a_request_sends_unasked_include_what_its_collection_hands_down() 
             .any(|header| header.name == "X-Tenant" && header.value == "acme")
     );
     assert!(!loose.iter().any(|header| header.name == "X-Tenant"));
+    assert!(loose.iter().any(|header| header.name == "User-Agent"));
     assert_eq!(inherited.headers[0].header.key, "X-Tenant");
 }
 

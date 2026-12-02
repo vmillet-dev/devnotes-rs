@@ -404,6 +404,22 @@ fn a_request_moves_to_its_rank_and_the_rest_close_up() {
     )
     .unwrap();
     assert_eq!(read(&mut library), ["API[A Auth[In] B]"]);
+    store::move_item(
+        &mut library,
+        &item(HttpItemKind::Request, &a),
+        &place(&api, Some(&auth), 0),
+    )
+    .unwrap();
+    let tree = store::tree(&mut library).unwrap();
+    let ranks: Vec<u32> = tree.collections[0]
+        .children
+        .iter()
+        .map(|node| match node {
+            HttpNode::Folder { folder, .. } => folder.position,
+            HttpNode::Request { request } => request.position,
+        })
+        .collect();
+    assert_eq!(ranks, [0, 1], "the place left closes up");
 }
 
 /// A folder takes everything below it, into another collection if need be; it cannot move
@@ -707,13 +723,33 @@ fn what_a_newer_version_wrote_degrades_rather_than_hides() {
 
     let tree = store::tree(&mut library).unwrap();
 
-    let HttpNode::Request { request } = &tree.collections[0].children[0] else {
-        panic!("no request")
-    };
+    let odd = tree.collections[0]
+        .children
+        .iter()
+        .find_map(|node| match node {
+            HttpNode::Request { request } if request.name == "Odd" => Some(request),
+            _ => None,
+        })
+        .unwrap();
     assert_eq!(
-        (request.kind, request.method, request.position),
+        (odd.kind, odd.method, odd.position),
         (RequestKind::Http, HttpMethod::Get, 0)
     );
+}
+
+/// Of one rank, a folder comes before a request.
+#[test]
+fn of_one_rank_a_folder_comes_before_a_request() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    request(&mut library, &api, None, "Request");
+    folder(&mut library, &api, None, "Folder");
+    diesel::update(http_folders::table)
+        .set(http_folders::position.eq(0))
+        .execute(library.db())
+        .unwrap();
+
+    assert_eq!(read(&mut library), ["API[Folder[] Request]"]);
 }
 
 /// Found by its sealed URL, and said where it is filed; a document that does not open costs the
