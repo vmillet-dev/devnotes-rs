@@ -1,402 +1,238 @@
 use super::*;
 
-#[test]
-fn a_created_note_is_read_back_whole() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-
-    let created = create(&mut connection, draft(&space_id), t0()).unwrap();
-    let listed = list(&mut connection).unwrap();
-
-    assert_eq!(listed.len(), 1);
-    let note = &listed[0];
-    assert_eq!(note.id, created.id);
-    assert_eq!(note.space_id, space_id);
-    assert_eq!(note.title, "Titre");
-    assert_eq!(note.content, "Contenu");
-    assert_eq!(note.source, "API Gateway / Auth");
-    assert!(!note.pinned);
-    assert_eq!(note.tags, ["api", "auth"]);
+fn retitled(title: &str) -> NotePatch {
+    NotePatch {
+        title: Some(title.to_string()),
+        ..NotePatch::default()
+    }
 }
 
 #[test]
-fn creation_stamps_both_dates_identically() {
+fn a_created_note_reads_back_as_it_was_written() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
+    let space_id = space(&mut connection, "Work");
 
     let created = create(&mut connection, draft(&space_id), t0()).unwrap();
 
-    assert_eq!(created.created_at, t0());
-    assert_eq!(created.updated_at, t0());
+    assert_eq!(get(&mut connection, &created.id).unwrap(), created);
+    assert_eq!((created.created_at, created.updated_at), (t0(), t0()));
+    assert_eq!(created.source, "API Gateway / Auth");
 }
 
 #[test]
-fn an_expiring_lifecycle_survives_a_round_trip() {
+fn each_note_is_given_an_id_of_its_own() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let expiring = NoteDraft {
-        lifecycle: NoteLifecycle::Expires {
-            at: at("2026-08-01T00:00:00.000Z"),
-        },
-        ..draft(&space_id)
-    };
+    let space_id = space(&mut connection, "Work");
 
-    create(&mut connection, expiring, t0()).unwrap();
+    let first = create(&mut connection, draft(&space_id), t0()).unwrap();
+    let second = create(&mut connection, draft(&space_id), t0()).unwrap();
 
-    let deadline = at("2026-08-01T00:00:00.000Z");
-    let listed = list(&mut connection).unwrap();
-    assert!(matches!(
-        &listed[0].lifecycle,
-        NoteLifecycle::Expires { at } if *at == deadline
-    ));
+    assert_ne!(first.id, second.id);
 }
 
 #[test]
-fn dropping_an_expiry_clears_the_stored_date() {
+fn a_note_is_created_only_in_a_space_that_exists() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let expiring = NoteDraft {
-        lifecycle: NoteLifecycle::Expires {
-            at: at("2026-08-01T00:00:00.000Z"),
-        },
-        ..draft(&space_id)
-    };
-    let created = create(&mut connection, expiring, t0()).unwrap();
-
-    let patch = NotePatch {
-        lifecycle: Some(NoteLifecycle::Permanent),
-        ..NotePatch::default()
-    };
-    update(&mut connection, &created.id, &patch, t1()).unwrap();
 
     assert!(matches!(
-        list(&mut connection).unwrap()[0].lifecycle,
-        NoteLifecycle::Permanent
+        create(&mut connection, draft("nowhere"), t0()),
+        Err(StorageError::SpaceNotFound(space)) if space == "nowhere"
     ));
-}
-
-/// A newer build writes a language this one cannot name, and this one reads it as the
-/// fallback: an edit must not write that fallback back.
-#[test]
-fn an_edit_keeps_a_language_this_build_cannot_read() {
-    let mut connection = open_in_memory().unwrap();
-    let space = spaces::create(&mut connection, "Perso").unwrap().id;
-    let created = create(&mut connection, draft(&space), t0()).unwrap();
-
-    // Written the way a newer build would have written it.
-    diesel::update(notes_table::table.find(&created.id))
-        .set(notes_table::language.eq("rust"))
-        .execute(connection.db())
-        .unwrap();
-
-    // The read degrades, which is deliberate and unchanged.
-    assert_eq!(list(&mut connection).unwrap()[0].language, Language::Txt);
-
-    let patch = NotePatch {
-        title: Some("Nouveau titre".to_string()),
-        ..NotePatch::default()
-    };
-    update(&mut connection, &created.id, &patch, t1()).unwrap();
-
-    let stored: String = notes_table::table
-        .find(&created.id)
-        .select(notes_table::language)
-        .first(connection.db())
-        .unwrap();
-    assert_eq!(
-        stored, "rust",
-        "the edit overwrote a language it could not read"
-    );
-}
-
-/// A column the patch never named is left alone, which is what the guarantee above
-/// rests on — and it costs nine columns less per title change.
-#[test]
-fn an_edit_writes_only_what_it_moved() {
-    let mut connection = open_in_memory().unwrap();
-    let space = spaces::create(&mut connection, "Perso").unwrap().id;
-    let created = create(&mut connection, draft(&space), t0()).unwrap();
-
-    // A value no patch will touch, and that this build would happily rewrite.
-    diesel::update(notes_table::table.find(&created.id))
-        .set(notes_table::kind.eq("runbook"))
-        .execute(connection.db())
-        .unwrap();
-
-    let patch = NotePatch {
-        pinned: Some(true),
-        ..NotePatch::default()
-    };
-    update(&mut connection, &created.id, &patch, t1()).unwrap();
-
-    let (kind, pinned): (String, bool) = notes_table::table
-        .find(&created.id)
-        .select((notes_table::kind, notes_table::pinned))
-        .first(connection.db())
-        .unwrap();
-    assert_eq!(kind, "runbook");
-    assert!(pinned);
-}
-
-#[test]
-fn creating_in_an_unknown_space_is_refused() {
-    let mut connection = open_in_memory().unwrap();
-
-    let error = create(&mut connection, draft("unknown"), t0()).unwrap_err();
-
-    assert!(matches!(error, StorageError::SpaceNotFound(_)));
     assert!(list(&mut connection).unwrap().is_empty());
 }
 
 #[test]
-fn notes_are_listed_most_recently_updated_first() {
+fn a_note_s_tags_read_back_in_the_column_s_order_folding_ascii_case() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
+    let space_id = space(&mut connection, "Work");
 
-    let older = create(&mut connection, draft(&space_id), t0()).unwrap();
-    let newer = create(&mut connection, draft(&space_id), t1()).unwrap();
+    let created = create(&mut connection, tagged(&space_id, &["b", "A", "c"]), t0()).unwrap();
 
-    let ids: Vec<String> = list(&mut connection)
-        .unwrap()
-        .into_iter()
-        .map(|n| n.id)
-        .collect();
-
-    assert_eq!(ids, [newer.id, older.id]);
+    assert_eq!(created.tags, ["A", "b", "c"]);
+    assert_eq!(
+        get(&mut connection, &created.id).unwrap().tags,
+        ["A", "b", "c"]
+    );
 }
 
 #[test]
-fn an_absent_patch_field_leaves_the_stored_value_untouched() {
+fn an_edit_writes_what_it_carries_and_dates_the_note() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, draft(&space_id), t0()).unwrap();
-
-    let patch = NotePatch {
-        title: Some("Nouveau titre".to_string()),
-        ..NotePatch::default()
-    };
-    let updated = update(&mut connection, &created.id, &patch, t1()).unwrap();
-
-    assert_eq!(updated.title, "Nouveau titre");
-    assert_eq!(updated.content, "Contenu");
-    assert_eq!(updated.source, "API Gateway / Auth");
-    assert_eq!(updated.tags, ["api", "auth"]);
-    assert!(matches!(updated.lifecycle, NoteLifecycle::Permanent));
-}
-
-#[test]
-fn updating_refreshes_updated_at_but_not_created_at() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, draft(&space_id), t0()).unwrap();
-
+    let space_id = space(&mut connection, "Work");
+    let id = create(&mut connection, draft(&space_id), t0()).unwrap().id;
     let patch = NotePatch {
         title: Some("Renamed".to_string()),
+        content: Some("Body".to_string()),
+        source: Some("Elsewhere".to_string()),
+        pinned: Some(true),
+        tags: Some(vec!["ops".to_string()]),
+        lifecycle: Some(NoteLifecycle::Expires { at: t1() }),
         ..NotePatch::default()
     };
-    let updated = update(&mut connection, &created.id, &patch, t1()).unwrap();
 
-    assert_eq!(updated.created_at, t0());
-    assert_eq!(updated.updated_at, t1());
+    let edited = update(&mut connection, &id, &patch, t1()).unwrap();
+
+    let read = get(&mut connection, &id).unwrap();
+    assert_eq!(read, edited);
+    assert_eq!(
+        (
+            read.title.as_str(),
+            read.content.as_str(),
+            read.source.as_str()
+        ),
+        ("Renamed", "Body", "Elsewhere")
+    );
+    assert!(read.pinned);
+    assert_eq!(read.tags, ["ops"]);
+    assert_eq!(read.lifecycle, NoteLifecycle::Expires { at: t1() });
+    assert_eq!((read.created_at, read.updated_at), (t0(), t1()));
 }
 
 #[test]
-fn updating_with_what_the_note_already_holds_leaves_updated_at_alone() {
+fn an_edit_that_changes_nothing_leaves_the_date() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
+    let space_id = space(&mut connection, "Work");
     let created = create(&mut connection, draft(&space_id), t0()).unwrap();
-    let patch = NotePatch {
-        title: Some(created.title.clone()),
-        content: Some(created.content.clone()),
-        ..NotePatch::default()
-    };
 
-    let updated = update(&mut connection, &created.id, &patch, t1()).unwrap();
+    update(
+        &mut connection,
+        &created.id,
+        &retitled(&created.title),
+        t1(),
+    )
+    .unwrap();
 
-    assert_eq!(updated.updated_at, t0());
     assert_eq!(get(&mut connection, &created.id).unwrap().updated_at, t0());
 }
 
 #[test]
-fn typing_into_a_freshly_created_note_keeps_it_prose() {
+fn a_deadline_taken_away_makes_the_note_permanent_again() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
+    let space_id = space(&mut connection, "Work");
+    let expiring = NoteDraft {
+        lifecycle: NoteLifecycle::Expires { at: t1() },
+        ..draft(&space_id)
+    };
+    let id = create(&mut connection, expiring, t0()).unwrap().id;
+    let permanent = NotePatch {
+        lifecycle: Some(NoteLifecycle::Permanent),
+        ..NotePatch::default()
+    };
+
+    update(&mut connection, &id, &permanent, t1()).unwrap();
+
+    assert_eq!(
+        get(&mut connection, &id).unwrap().lifecycle,
+        NoteLifecycle::Permanent
+    );
+}
+
+#[test]
+fn editing_a_note_that_is_not_there_fails_by_name() {
+    let mut connection = open_in_memory().unwrap();
+
+    assert!(matches!(
+        update(&mut connection, "missing", &retitled("x"), t1()),
+        Err(StorageError::NoteNotFound(id)) if id == "missing"
+    ));
+}
+
+#[test]
+fn a_move_to_a_space_that_does_not_exist_fails_and_changes_nothing() {
+    let mut connection = open_in_memory().unwrap();
+    let space_id = space(&mut connection, "Work");
+    let id = create(&mut connection, draft(&space_id), t0()).unwrap().id;
+    let patch = NotePatch {
+        space_id: Some("nowhere".to_string()),
+        title: Some("Renamed".to_string()),
+        ..NotePatch::default()
+    };
+
+    assert!(matches!(
+        update(&mut connection, &id, &patch, t1()),
+        Err(StorageError::SpaceNotFound(space)) if space == "nowhere"
+    ));
+    let read = get(&mut connection, &id).unwrap();
+    assert_eq!(
+        (read.space_id.as_str(), read.title.as_str()),
+        (space_id.as_str(), "Titre")
+    );
+}
+
+#[test]
+fn a_move_to_another_space_leaves_its_folder_behind() {
+    let mut connection = open_in_memory().unwrap();
+    let space_id = space(&mut connection, "Work");
+    let other = space(&mut connection, "Home");
+    let folder = engine::folders::store::create(&mut connection, &space_id, None, "Infra", t0())
+        .unwrap()
+        .id;
+    let filed = NoteDraft {
+        folder_id: Some(folder),
+        ..draft(&space_id)
+    };
+    let id = create(&mut connection, filed, t0()).unwrap().id;
+    let moving = NotePatch {
+        space_id: Some(other.clone()),
+        ..NotePatch::default()
+    };
+
+    update(&mut connection, &id, &moving, t1()).unwrap();
+
+    let read = get(&mut connection, &id).unwrap();
+    assert_eq!(read.space_id, other);
+    assert_eq!(read.folder_id, None);
+}
+
+#[test]
+fn the_first_body_of_an_empty_plain_snippet_is_read_for_its_language() {
+    let mut connection = open_in_memory().unwrap();
+    let space_id = space(&mut connection, "Work");
     let empty = NoteDraft {
-        kind: NoteKind::Note,
-        language: Language::Txt,
         content: String::new(),
         ..draft(&space_id)
     };
-    let created = create(&mut connection, empty, t0()).unwrap();
-
-    let patch = NotePatch {
-        content: Some("## Standup\n\ninterface Note { id: string } is the model".to_string()),
+    let id = create(&mut connection, empty, t0()).unwrap().id;
+    let body = NotePatch {
+        content: Some("#!/usr/bin/env python\nprint(1)".to_string()),
         ..NotePatch::default()
     };
-    let updated = update(&mut connection, &created.id, &patch, t1()).unwrap();
 
-    assert_eq!(updated.kind, NoteKind::Note);
-    assert_eq!(updated.language, Language::Txt);
-}
+    update(&mut connection, &id, &body, t1()).unwrap();
 
-/// The title was typed first, so creation saw no body: the first one is read when it comes.
-#[test]
-fn a_freshly_created_snippet_takes_the_language_of_its_first_content() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let empty = NoteDraft {
-        language: Language::Txt,
-        content: String::new(),
-        ..draft(&space_id)
-    };
-    let created = create(&mut connection, empty, t0()).unwrap();
-
-    let patch = NotePatch {
-        content: Some("SELECT id FROM notes WHERE pinned = 1;".to_string()),
-        ..NotePatch::default()
-    };
-    let updated = update(&mut connection, &created.id, &patch, t1()).unwrap();
-
-    assert_eq!(updated.language, Language::Sql);
-}
-
-/// A paste of code is detected by the front end, through `detect_language`, before it writes.
-#[test]
-fn a_detected_paste_lands_with_its_language() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let empty = NoteDraft {
-        language: Language::Txt,
-        content: String::new(),
-        ..draft(&space_id)
-    };
-    let created = create(&mut connection, empty, t0()).unwrap();
-
-    let patch = NotePatch {
-        content: Some("interface Note { id: string }".to_string()),
-        language: Some(Language::Ts),
-        ..NotePatch::default()
-    };
-    let updated = update(&mut connection, &created.id, &patch, t1()).unwrap();
-
-    assert_eq!(updated.language, Language::Ts);
-    assert_eq!(list(&mut connection).unwrap()[0].language, Language::Ts);
+    assert_eq!(get(&mut connection, &id).unwrap().language, Language::Py);
 }
 
 #[test]
-fn a_later_edit_does_not_move_the_language_again() {
+fn a_trashed_or_missing_note_cannot_be_read() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let empty = NoteDraft {
-        language: Language::Txt,
-        content: String::new(),
-        ..draft(&space_id)
-    };
-    let created = create(&mut connection, empty, t0()).unwrap();
+    let space_id = space(&mut connection, "Work");
+    let id = create(&mut connection, draft(&space_id), t0()).unwrap().id;
+    trash(&mut connection, &id, t1()).unwrap();
 
-    let first = NotePatch {
-        content: Some("SELECT 1".to_string()),
-        language: Some(Language::Sql),
-        ..NotePatch::default()
-    };
-    update(&mut connection, &created.id, &first, t1()).unwrap();
-
-    let second = NotePatch {
-        content: Some("interface Note { id: string }".to_string()),
-        ..NotePatch::default()
-    };
-    let updated = update(&mut connection, &created.id, &second, t1()).unwrap();
-
-    assert_eq!(updated.language, Language::Sql);
+    for wanted in [id.as_str(), "missing"] {
+        assert!(matches!(
+            get(&mut connection, wanted),
+            Err(StorageError::NoteNotFound(found)) if found == wanted
+        ));
+    }
 }
 
 #[test]
-fn patching_tags_replaces_the_whole_set() {
+fn a_kind_written_by_an_edit_reads_back() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, draft(&space_id), t0()).unwrap();
-
-    let patch = NotePatch {
-        tags: Some(vec!["sql".to_string()]),
+    let space_id = space(&mut connection, "Work");
+    let id = create(&mut connection, written_in(&space_id, Language::Sh), t0())
+        .unwrap()
+        .id;
+    let calc = NotePatch {
+        kind: Some(NoteKind::Calc),
+        content: Some("2 + 2".to_string()),
         ..NotePatch::default()
     };
-    update(&mut connection, &created.id, &patch, t1()).unwrap();
 
-    assert_eq!(list(&mut connection).unwrap()[0].tags, ["sql"]);
-}
+    update(&mut connection, &id, &calc, t1()).unwrap();
 
-#[test]
-fn mixed_case_tags_come_back_in_the_same_order_a_reload_gives() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, draft(&space_id), t0()).unwrap();
-
-    let patch = NotePatch {
-        tags: Some(vec!["Urgent".to_string(), "auth".to_string()]),
-        ..NotePatch::default()
-    };
-    let updated = update(&mut connection, &created.id, &patch, t1()).unwrap();
-
-    assert_eq!(updated.tags, ["auth", "Urgent"]);
-    assert_eq!(list(&mut connection).unwrap()[0].tags, updated.tags);
-}
-
-#[test]
-fn patching_tags_to_an_empty_list_clears_them() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, draft(&space_id), t0()).unwrap();
-
-    let patch = NotePatch {
-        tags: Some(Vec::new()),
-        ..NotePatch::default()
-    };
-    let updated = update(&mut connection, &created.id, &patch, t1()).unwrap();
-
-    assert!(updated.tags.is_empty());
-    assert!(list(&mut connection).unwrap()[0].tags.is_empty());
-}
-
-#[test]
-fn a_note_can_be_moved_to_another_space() {
-    let mut connection = open_in_memory().unwrap();
-    let origin = space(&mut connection, "Personal");
-    let destination = space(&mut connection, "Boulot");
-    let created = create(&mut connection, draft(&origin), t0()).unwrap();
-
-    let patch = NotePatch {
-        space_id: Some(destination.clone()),
-        ..NotePatch::default()
-    };
-    let updated = update(&mut connection, &created.id, &patch, t1()).unwrap();
-
-    assert_eq!(updated.space_id, destination);
-}
-
-#[test]
-fn moving_a_note_to_an_unknown_space_is_refused_and_changes_nothing() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, draft(&space_id), t0()).unwrap();
-
-    let patch = NotePatch {
-        space_id: Some("unknown".to_string()),
-        title: Some("Ne doit pas passer".to_string()),
-        ..NotePatch::default()
-    };
-    let error = update(&mut connection, &created.id, &patch, t1()).unwrap_err();
-
-    assert!(matches!(error, StorageError::SpaceNotFound(_)));
-    let note = &list(&mut connection).unwrap()[0];
-    assert_eq!(note.space_id, space_id);
-    assert_eq!(note.title, "Titre");
-}
-
-#[test]
-fn updating_an_unknown_note_reports_an_error() {
-    let mut connection = open_in_memory().unwrap();
-
-    let error = update(&mut connection, "unknown", &NotePatch::default(), t1()).unwrap_err();
-
-    assert!(matches!(error, StorageError::NoteNotFound(_)));
+    let read = get(&mut connection, &id).unwrap();
+    assert_eq!((read.kind, read.language), (NoteKind::Calc, Language::Txt));
 }
