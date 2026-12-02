@@ -446,4 +446,26 @@ mod tests {
             SizesAnswer::Converted { .. }
         ));
     }
+
+    /// From kilo, which nothing is under.
+    #[test]
+    fn a_quantity_is_of_the_rank_its_bytes_reach() {
+        for (bytes, reached) in [(0, 0), (999_999, 0), (1_000_000, 1), (1_000_000_000, 2)] {
+            assert_eq!(
+                rank(SizeUnit::Bit, Decimal::from(bytes)),
+                reached,
+                "{bytes}"
+            );
+        }
+    }
+
+    /// Minus nothing is nothing.
+    #[test]
+    fn a_negative_zero_is_no_negative_quantity() {
+        assert!(read_quantity("-0", DECIMAL[0]).is_ok());
+        assert_eq!(
+            read_quantity(" -1", DECIMAL[0]),
+            Err(QuantityProblem::Negative(2))
+        );
+    }
 }

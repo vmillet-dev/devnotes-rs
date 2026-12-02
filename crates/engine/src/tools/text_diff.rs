@@ -503,4 +503,130 @@ mod tests {
         assert!(diff(&ask(r#"{"a":1}"#, r#"{"a":2}"#, Granularity::Lines)).both_json);
         assert!(!diff(&ask(r#"{"a":1}"#, "a: 2", Granularity::Lines)).both_json);
     }
+
+    fn side(line: Option<&TextDiffLine>) -> Option<(u32, Vec<(&str, bool)>)> {
+        line.map(|line| {
+            let pieces = line
+                .pieces
+                .iter()
+                .map(|piece| (piece.text.as_str(), piece.changed));
+            (line.number, pieces.collect())
+        })
+    }
+
+    fn sides(answer: &TextDiffAnswer) -> Vec<(Option<u32>, Option<u32>)> {
+        let number = |line: &Option<TextDiffLine>| line.as_ref().map(|line| line.number);
+        answer
+            .rows
+            .iter()
+            .map(|row| (number(&row.left), number(&row.right)))
+            .collect()
+    }
+
+    /// Each line numbered in its own text; a row with one side is a gap on the other.
+    #[test]
+    fn the_lines_left_over_on_one_side_are_removed_or_added() {
+        let shorter = diff(&ask("a\nx\ny\nz\nb", "a\nX\nb", Granularity::Lines));
+        assert_eq!(
+            sides(&shorter),
+            [
+                (Some(1), Some(1)),
+                (Some(2), Some(2)),
+                (Some(3), None),
+                (Some(4), None),
+                (Some(5), Some(3))
+            ]
+        );
+        let longer = diff(&ask("a\nx\nb", "a\nX\nY\nb", Granularity::Lines));
+        assert_eq!(
+            sides(&longer),
+            [
+                (Some(1), Some(1)),
+                (Some(2), Some(2)),
+                (None, Some(3)),
+                (Some(3), Some(4))
+            ]
+        );
+        assert_eq!((longer.added, longer.removed), (2, 1));
+    }
+
+    /// What changed is marked: a whole line added, removed or modified, none of a line kept.
+    #[test]
+    fn a_line_is_marked_when_it_changed() {
+        let answer = diff(&ask(
+            "same\nold\ngone\nend",
+            "same\nnew\nend\nmore",
+            Granularity::Lines,
+        ));
+
+        let rows: Vec<_> = answer
+            .rows
+            .iter()
+            .map(|row| (side(row.left.as_ref()), side(row.right.as_ref())))
+            .collect();
+        assert_eq!(
+            rows[0],
+            (
+                Some((1, vec![("same", false)])),
+                Some((1, vec![("same", false)]))
+            )
+        );
+        assert_eq!(
+            rows[1],
+            (
+                Some((2, vec![("old", true)])),
+                Some((2, vec![("new", true)]))
+            )
+        );
+        assert_eq!(rows[2], (Some((3, vec![("gone", true)])), None));
+        assert_eq!(
+            rows[3],
+            (
+                Some((4, vec![("end", false)])),
+                Some((3, vec![("end", false)]))
+            )
+        );
+        assert_eq!(rows[4], (None, Some((4, vec![("more", true)]))));
+    }
+
+    #[test]
+    fn a_line_modified_by_words_keeps_its_number_on_each_side() {
+        let answer = diff(&ask("a\nb one", "z\na\nb two", Granularity::Words));
+
+        let row = answer.rows.last().unwrap();
+        assert_eq!(
+            side(row.left.as_ref()),
+            Some((2, vec![("b ", false), ("one", true)]))
+        );
+        assert_eq!(
+            side(row.right.as_ref()),
+            Some((3, vec![("b ", false), ("two", true)]))
+        );
+    }
+
+    #[test]
+    fn as_many_rows_as_the_cap_are_all_there() {
+        let answer = diff(&ask(&"line\n".repeat(MAX_ROWS), "", Granularity::Lines));
+
+        assert!(!answer.rows_truncated);
+        assert_eq!(answer.rows.len(), MAX_ROWS);
+    }
+
+    /// A blank side is JSON of nothing.
+    #[test]
+    fn both_sides_have_to_be_json_to_be_compared_as_values() {
+        for (a, b, both) in [
+            ("{}", "[1]", true),
+            ("a", "{}", false),
+            ("{}", "a", false),
+            ("", "{}", false),
+            ("{}", " \n", false),
+        ] {
+            assert_eq!(
+                diff(&ask(a, b, Granularity::Lines)).both_json,
+                both,
+                "{a:?} {b:?}"
+            );
+        }
+    }
 }

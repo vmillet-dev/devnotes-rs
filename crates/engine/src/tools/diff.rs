@@ -1018,4 +1018,158 @@ mod tests {
 
         assert_eq!(summaries(&changes), [(JsonChangeKind::Modified, "$.port")]);
     }
+
+    /// Pretty JSON, two spaces, one line per value.
+    #[test]
+    fn a_document_is_laid_out_as_pretty_json_beside_its_twin() {
+        let text = r#"{"a":[1,{"b":[],"c":{}}],"d":"x"}"#;
+
+        let (_, _, rows, _) = compared(text, text, true, true);
+
+        let pretty =
+            serde_json::to_string_pretty(&serde_json::from_str::<Value>(text).unwrap()).unwrap();
+        for side in [
+            |row: &JsonDiffRow| row.left.clone(),
+            |row: &JsonDiffRow| row.right.clone(),
+        ] {
+            let lines: Vec<_> = rows.iter().map(|row| side(row).unwrap()).collect();
+            let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+            assert_eq!(texts.join("\n"), pretty);
+            assert!(
+                lines
+                    .iter()
+                    .zip(1..)
+                    .all(|(line, number)| line.number == number)
+            );
+        }
+        assert!(rows.iter().all(|row| row.kind == JsonDiffRowKind::Same));
+    }
+
+    /// For a change to scroll to: a container's braces are its own.
+    #[test]
+    fn a_row_names_the_value_it_writes() {
+        let (_, _, rows, _) = compared(r#"{"a":[1,{"b":2}]}"#, "{}", true, true);
+
+        let paths: Vec<&str> = rows
+            .iter()
+            .filter(|row| row.left.is_some())
+            .map(|row| row.path.as_str())
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                "$", "$.a", "$.a[0]", "$.a[1]", "$.a[1].b", "$.a[1]", "$.a", "$"
+            ]
+        );
+    }
+
+    /// Lists meet item for item, as objects do key for key.
+    #[test]
+    fn the_keys_of_an_object_in_a_list_follow_the_other_side_s_order() {
+        let (_, _, rows, _) = compared(r#"[{"a":1,"b":2}]"#, r#"[{"b":2,"a":1}]"#, true, true);
+        assert!(
+            rows.iter().all(|row| row.kind == JsonDiffRowKind::Same),
+            "{rows:?}"
+        );
+
+        let (_, _, rows, _) = compared(r#"[{"a":1,"b":2}]"#, r#"[{"b":2,"a":1}]"#, false, true);
+        assert!(rows.iter().any(|row| row.kind != JsonDiffRowKind::Same));
+    }
+
+    #[test]
+    fn spaces_in_a_string_make_a_row_differ_only_when_they_count() {
+        let kinds = |ignored: bool| -> Vec<JsonDiffRowKind> {
+            let (_, _, rows, _) = compared(r#"{"a":"x  y"}"#, r#"{"a":"x y"}"#, true, ignored);
+            rows.iter().map(|row| row.kind).collect()
+        };
+
+        assert!(
+            kinds(true)
+                .iter()
+                .all(|kind| *kind == JsonDiffRowKind::Same)
+        );
+        assert!(
+            kinds(false)
+                .iter()
+                .any(|kind| *kind != JsonDiffRowKind::Same)
+        );
+    }
+
+    /// Two objects of a list are one when only the order of their keys differs.
+    #[test]
+    fn an_object_of_a_list_is_the_same_whatever_its_order_when_it_is_ignored() {
+        let (ignored, ..) = compared(r#"[{"a":1,"b":2},3]"#, r#"[{"b":2,"a":1},3]"#, true, true);
+        let (counted, ..) = compared(r#"[{"a":1,"b":2},3]"#, r#"[{"b":2,"a":1},3]"#, false, true);
+
+        assert!(ignored.is_empty());
+        assert_eq!(summaries(&counted), [(JsonChangeKind::Reordered, "$[0]")]);
+    }
+
+    #[test]
+    fn an_item_taken_out_of_a_list_is_said_where_it_was() {
+        let (changes, counts, _, patch) = compared("[1,2,3,4]", "[1,4]", true, true);
+
+        assert_eq!(
+            summaries(&changes),
+            [
+                (JsonChangeKind::Removed, "$[1]"),
+                (JsonChangeKind::Removed, "$[2]")
+            ]
+        );
+        assert_eq!(
+            changes[0].before,
+            Some(ValueSummary::Scalar {
+                text: "2".to_owned()
+            })
+        );
+        assert_eq!(counts.removed, 2);
+        let mut document = serde_json::json!([1, 2, 3, 4]);
+        apply(&mut document, &patch);
+        assert_eq!(document, serde_json::json!([1, 4]));
+    }
+
+    #[test]
+    fn several_items_added_in_a_row_are_added_in_their_order() {
+        for (a, b) in [
+            ("[1]", "[1,2,3]"),
+            ("[1,9]", "[0,5,1,7,8,9]"),
+            ("[1,2,3]", "[7,8,9,10,11]"),
+        ] {
+            let (_, _, _, patch) = compared(a, b, true, true);
+            let mut document: Value = serde_json::from_str(a).unwrap();
+            apply(&mut document, &patch);
+            assert_eq!(
+                document,
+                serde_json::from_str::<Value>(b).unwrap(),
+                "{patch}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_rows_are_cut_past_their_cap_and_say_so() {
+        let rows = |items: usize| {
+            let list = vec!["1"; items].join(",");
+            let request = JsonDiffRequest {
+                a: format!("[{list}]"),
+                b: format!("[{list}]"),
+                format_a: None,
+                format_b: None,
+                ignore_key_order: true,
+                ignore_whitespace: true,
+            };
+            match diff(&request) {
+                JsonDiffAnswer::Compared {
+                    rows,
+                    rows_truncated,
+                    ..
+                } => (rows.len(), rows_truncated),
+                other => panic!("{other:?}"),
+            }
+        };
+
+        // The list's two brackets are rows too.
+        assert_eq!(rows(MAX_ROWS - 2), (MAX_ROWS, false));
+        assert_eq!(rows(MAX_ROWS - 1), (MAX_ROWS, true));
+    }
 }
