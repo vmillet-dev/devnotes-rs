@@ -467,6 +467,16 @@ fn an_environment_gone_since_leaves_the_globals_alone() {
     let (port, seen) = serve(1, |_, _| response("200 OK", &[], b""));
     let base = variable("baseUrl", &format!("http://127.0.0.1:{port}"));
     session.call(|e| save_http_globals(e, &[base])).unwrap();
+    let staging = session
+        .call(|e| create_http_environment(e, "Staging"))
+        .unwrap();
+    let elsewhere = EnvironmentPatch {
+        variables: Some(vec![variable("baseUrl", "http://nowhere.invalid")]),
+        ..EnvironmentPatch::default()
+    };
+    session
+        .call(|e| save_http_environment(e, &staging.id, &elsewhere))
+        .unwrap();
     let mut sent = request("{{baseUrl}}/a");
     sent.environment_id = Some("gone".to_string());
 

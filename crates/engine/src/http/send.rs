@@ -2230,6 +2230,9 @@ mod tests {
         );
         assert!(names(&kept).contains(&"Content-Type"));
         assert_eq!(head.method, reqwest::Method::HEAD);
+        for status in [301, 302, 303, 307, 308] {
+            assert!(first.after(status, &location("/x")).is_some(), "{status}");
+        }
         for (status, headers) in [
             (200, location("/x")),
             (304, location("/x")),
@@ -2329,6 +2332,7 @@ mod tests {
         for (kind, bytes, text) in [
             (Some("TEXT/csv; charset=latin1"), &binary[..], true),
             (Some("application/vnd.api+json"), &binary[..], true),
+            (Some("application/xml"), &binary[..], true),
             (Some("application/x-www-form-urlencoded"), &binary[..], true),
             (Some("image/png"), utf8, false),
             (Some("application/pdf"), utf8, false),
