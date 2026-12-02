@@ -193,4 +193,23 @@ mod tests {
         );
         assert_eq!(excerpt(text, "absent"), text);
     }
+
+    /// Whether or not its own text says the word again.
+    #[test]
+    fn a_section_is_found_by_its_heading_alone() {
+        for language in ["fr", "en"] {
+            for section in sections(language) {
+                let word = section
+                    .folded_heading
+                    .split_whitespace()
+                    .find(|word| !section.folded_text.contains(*word));
+                let Some(word) = word else { continue };
+                let hits = search_docs(language, word);
+                assert!(
+                    hits.len() >= AT_MOST || hits.iter().any(|hit| hit.heading == section.heading),
+                    "{language}: {word}"
+                );
+            }
+        }
+    }
 }

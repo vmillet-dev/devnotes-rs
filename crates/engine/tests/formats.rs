@@ -1,13 +1,10 @@
 //! The JSON shape of what the core writes and reads back (an export, its notes, spaces and
-//! attachments), and the codes its errors carry: the compiler checks none of it.
+//! attachments): the compiler checks none of it.
 
 use std::collections::BTreeMap;
 
 use engine::attachments::model::Attachment;
 use engine::db::iso8601;
-use engine::error::StorageError;
-use engine::error::ValidationError;
-use engine::error::{AppError, ErrorCode};
 use engine::notes::checklist::ChecklistItem;
 use engine::notes::kind::NoteKind;
 use engine::notes::language::Language;
@@ -98,32 +95,6 @@ fn a_space_serializes_with_camel_case_keys() {
         json,
         serde_json::json!({ "id": "s-1", "name": "Personal", "pinned": true })
     );
-}
-
-#[test]
-fn every_error_carries_a_non_empty_detail() {
-    let errors = [
-        StorageError::NoteNotFound("n-1".to_string()),
-        StorageError::SpaceNotFound("s-1".to_string()),
-        StorageError::DuplicateSpaceName("Personal".to_string()),
-        StorageError::SchemaTooRecent("2099-01-01-000000".to_string()),
-        StorageError::Migration("base verrouillée".to_string()),
-    ];
-
-    for error in errors {
-        assert!(!AppError::from(error).detail.is_empty());
-    }
-}
-
-#[test]
-fn a_schema_too_recent_degrades_to_storage_rather_than_leaking_a_dead_code() {
-    // It aborts startup, so `storage` is the honest code.
-    let error = AppError::from(StorageError::SchemaTooRecent(
-        "2099-01-01-000000".to_string(),
-    ));
-
-    assert!(matches!(error.code, ErrorCode::Storage));
-    assert!(error.detail.contains("2099-01-01-000000"));
 }
 
 #[test]
@@ -243,24 +214,4 @@ fn the_values_of_the_fields_are_written_as_a_named_map() {
         json["placeholderValues"],
         serde_json::json!({ "host": "db.internal" })
     );
-}
-
-#[test]
-fn an_error_carries_its_code_and_what_to_interpolate() {
-    let duplicate = AppError::from(StorageError::DuplicateSpaceName("Personal".to_string()));
-    assert_eq!(duplicate.code, ErrorCode::DuplicateSpaceName);
-    assert_eq!(duplicate.params["name"], "Personal");
-
-    let missing = AppError::from(StorageError::HttpItemNotFound("r-1".to_string()));
-    assert_eq!(missing.code, ErrorCode::HttpItemNotFound);
-    assert_eq!(missing.params["id"], "r-1");
-
-    let refused = AppError::from(StorageError::from(ValidationError::new(
-        "folderId",
-        "a folder cannot move into itself",
-    )));
-    assert_eq!(refused.code, ErrorCode::InvalidInput);
-    assert_eq!(refused.params["field"], "folderId");
-
-    assert!(AppError::storage_unavailable().params.is_empty());
 }

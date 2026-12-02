@@ -345,3 +345,228 @@ impl From<StorageError> for AppError {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::runner::DataFault;
+    use crate::http::send::SendError;
+
+    fn text(text: &str) -> String {
+        text.to_string()
+    }
+
+    /// Each failure of the storage, with the code it answers and the value its sentence states.
+    fn storage_errors() -> Vec<(StorageError, ErrorCode, Option<&'static str>)> {
+        use ErrorCode as C;
+        use StorageError as E;
+        vec![
+            (E::NoteNotFound(text("x")), C::NoteNotFound, Some("id")),
+            (E::SpaceNotFound(text("x")), C::SpaceNotFound, Some("id")),
+            (
+                E::DuplicateSpaceName(text("x")),
+                C::DuplicateSpaceName,
+                Some("name"),
+            ),
+            (E::FolderNotFound(text("x")), C::FolderNotFound, Some("id")),
+            (
+                E::DuplicateFolderName(text("x")),
+                C::DuplicateFolderName,
+                Some("name"),
+            ),
+            (
+                E::AttachmentNotFound(text("x")),
+                C::AttachmentNotFound,
+                Some("id"),
+            ),
+            (
+                E::HttpItemNotFound(text("x")),
+                C::HttpItemNotFound,
+                Some("id"),
+            ),
+            (
+                E::HttpEnvironmentNotFound(text("x")),
+                C::HttpEnvironmentNotFound,
+                Some("id"),
+            ),
+            (
+                E::DuplicateEnvironmentName(text("x")),
+                C::DuplicateEnvironmentName,
+                Some("name"),
+            ),
+            (
+                E::RevisionNotFound(text("x")),
+                C::RevisionNotFound,
+                Some("id"),
+            ),
+            (
+                E::LibraryNotFound(text("x")),
+                C::LibraryNotFound,
+                Some("id"),
+            ),
+            (E::LibraryOpen, C::LibraryOpen, None),
+            (E::LastLibrary, C::LastLibrary, None),
+            (
+                E::NothingToSetAside(text("x")),
+                C::NothingToSetAside,
+                Some("path"),
+            ),
+            (E::BackupNotFound(text("x")), C::BackupNotFound, Some("id")),
+            (
+                E::BackupUnopenable(text("x")),
+                C::BackupUnopenable,
+                Some("id"),
+            ),
+            (E::File(text("x")), C::FileAccess, None),
+            (E::ImportFormat(text("x")), C::ImportFormat, None),
+            (E::Damaged(text("x")), C::LibraryDamaged, None),
+            (E::WrongPassphrase, C::WrongPassphrase, None),
+            (E::PassphraseRequired, C::PassphraseRequired, None),
+            (E::Unavailable, C::StorageUnavailable, None),
+            (E::Locked, C::Locked, None),
+            // Nothing here gives the interface anything to do beyond reporting the failure.
+            (
+                E::CorruptRow {
+                    id: text("x"),
+                    field: "tags",
+                },
+                C::Storage,
+                None,
+            ),
+            (E::SchemaTooRecent(text("x")), C::Storage, None),
+            (E::Migration(text("x")), C::Storage, None),
+            (E::Vault(text("x")), C::Storage, None),
+            (E::Sqlite(diesel::result::Error::NotFound), C::Storage, None),
+        ]
+    }
+
+    #[test]
+    fn a_failure_of_the_storage_answers_its_code_and_what_its_sentence_states() {
+        for (error, code, named) in storage_errors() {
+            let answered = AppError::from(error);
+
+            assert_eq!(answered.code, code);
+            let stated: Vec<_> = answered
+                .params
+                .iter()
+                .map(|(key, value)| (key.as_str(), value.as_str()))
+                .collect();
+            let expected: Vec<_> = named.iter().map(|key| (*key, "x")).collect();
+            assert_eq!(stated, expected, "{code:?}");
+            assert!(!answered.detail.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_file_too_large_says_its_name_and_the_limit() {
+        let answered = AppError::from(StorageError::TooLarge {
+            name: text("film.mp4"),
+            limit_mb: 25,
+        });
+
+        assert_eq!(answered.code, ErrorCode::FileTooLarge);
+        assert_eq!(
+            (
+                answered.params["name"].as_str(),
+                answered.params["limit"].as_str()
+            ),
+            ("film.mp4", "25")
+        );
+    }
+
+    #[test]
+    fn an_input_refused_names_its_field_wherever_it_was_refused() {
+        let refused = || ValidationError::new("folderId", "a folder cannot move into itself");
+
+        for answered in [
+            AppError::from(refused()),
+            AppError::from(StorageError::from(refused())),
+        ] {
+            assert_eq!(
+                (answered.code, answered.params["field"].as_str()),
+                (ErrorCode::InvalidInput, "folderId")
+            );
+        }
+    }
+
+    /// It aborts startup: `storage` is the honest code, and its version is in the detail.
+    #[test]
+    fn a_schema_too_recent_says_the_migration_it_does_not_know() {
+        let answered = AppError::from(StorageError::SchemaTooRecent(text("2099-01-01-000000")));
+
+        assert_eq!(answered.code, ErrorCode::Storage);
+        assert!(answered.detail.contains("2099-01-01-000000"));
+    }
+
+    #[test]
+    fn a_storage_unavailable_is_the_same_wherever_it_is_said() {
+        assert_eq!(
+            AppError::storage_unavailable().code,
+            AppError::from(StorageError::Unavailable).code
+        );
+        assert!(AppError::storage_unavailable().params.is_empty());
+    }
+
+    /// ⚠️ Never a name, a file, a URL or a script's words: a log is read by others.
+    #[test]
+    fn a_log_never_says_what_was_typed() {
+        let typed = || text("s3cret-typed");
+        let errors = [
+            AppError::from(StorageError::DuplicateSpaceName(typed())),
+            StorageError::DuplicateFolderName(typed()).into(),
+            StorageError::DuplicateEnvironmentName(typed()).into(),
+            StorageError::NothingToSetAside(typed()).into(),
+            StorageError::File(typed()).into(),
+            StorageError::TooLarge {
+                name: typed(),
+                limit_mb: 1,
+            }
+            .into(),
+            StorageError::ImportFormat(typed()).into(),
+            ValidationError::new("title", typed()).into(),
+            SendError::Variable(typed()).into(),
+            SendError::InvalidUrl(typed()).into(),
+            SendError::Unresolved(typed()).into(),
+            SendError::Refused(typed()).into(),
+            SendError::Tls(typed()).into(),
+            SendError::FileUnreadable(typed()).into(),
+            SendError::FileTooLarge(typed()).into(),
+            SendError::GraphqlVariables(typed()).into(),
+            SendError::Network(typed()).into(),
+            SendError::SocketScheme {
+                twin: Some(typed()),
+            }
+            .into(),
+        ];
+        for error in errors {
+            let line = error.for_log();
+            assert!(!line.contains("s3cret"), "{line}");
+            assert_eq!(line, format!("{:?}", error.code));
+        }
+    }
+
+    /// An identifier, an instant, a count: nothing anyone typed.
+    #[test]
+    fn a_log_says_the_detail_of_a_failure_that_holds_nothing_typed() {
+        let errors = [
+            AppError::from(StorageError::NoteNotFound(text("n-1"))),
+            StorageError::BackupNotFound(text("2026-07-25_09-05-07")).into(),
+            StorageError::Locked.into(),
+            StorageError::Damaged(text("page 3")).into(),
+            StorageError::CorruptRow {
+                id: text("n-1"),
+                field: "tags",
+            }
+            .into(),
+            SendError::Handshake(403).into(),
+            SendError::Fell.into(),
+            DataFault::Empty.into(),
+        ];
+        for error in errors {
+            assert_eq!(
+                error.for_log(),
+                format!("{:?}: {}", error.code, error.detail)
+            );
+        }
+    }
+}

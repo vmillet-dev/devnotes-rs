@@ -661,4 +661,42 @@ mod tests {
         assert_eq!(slug("où-vont-mes-notes-"), "ou-vont-mes-notes");
         assert_eq!(slug("L’API : `GET`, « v1 »"), "lapi-get-v1");
     }
+
+    #[test]
+    fn a_link_is_an_address_by_its_scheme_and_a_page_by_its_name() {
+        let to = |href: &str| match body(&format!("[a]({href})")).remove(0) {
+            Block::Paragraph(mut runs) => runs.remove(0),
+            other => panic!("{other:?}"),
+        };
+        for address in ["https://devnotes.fr", "http://localhost:8080"] {
+            assert!(
+                matches!(to(address), Inline::Link { to: Target::Address(found), .. } if found == address)
+            );
+        }
+        for page in ["start.md", "start.md#a"] {
+            assert!(
+                matches!(to(page), Inline::Link { to: Target::Page { id, .. }, .. } if id == "start"),
+                "{page}"
+            );
+        }
+        for nowhere in ["", "start", "a/start.md", "a.b.md", "ftp://a"] {
+            assert!(
+                refused(&format!("[a]({nowhere})")).contains("leads nowhere"),
+                "{nowhere}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_name_is_given_in_its_language_or_in_english() {
+        let names = Names {
+            fr: "Début".to_owned(),
+            en: "Start".to_owned(),
+        };
+
+        assert_eq!(
+            [names.of("fr"), names.of("en"), names.of("de")],
+            ["Début", "Start", "Start"]
+        );
+    }
 }

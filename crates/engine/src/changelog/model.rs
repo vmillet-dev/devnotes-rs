@@ -552,4 +552,25 @@ Everything above the first release is preamble.
             assert!(parse_section("\n  \n").is_empty());
         }
     }
+
+    /// Glued to the entry above, a line of the next section would read as its end.
+    #[test]
+    fn a_heading_closes_the_entry_above_it() {
+        for heading in ["# Titre", "## [0.9.2]"] {
+            let sections = parse_section(&format!("- One.\n{heading}\n  Loose.\n"));
+            assert_eq!(reads(&sections[0]), ["One.", "Loose."], "{heading}");
+        }
+        let sections = parse_section("- One.\n### Fixed\n  Loose.\n");
+        assert_eq!(
+            (reads(&sections[0]), reads(&sections[1])),
+            (vec!["One.".to_owned()], vec!["Loose.".to_owned()])
+        );
+    }
+
+    #[test]
+    fn a_dash_with_nothing_after_it_is_no_entry() {
+        let releases = parse("## 0.1.0\n\n- \n* Starred.\n-\n");
+
+        assert_eq!(reads(&releases[0].sections[0]), ["Starred. -"]);
+    }
 }
