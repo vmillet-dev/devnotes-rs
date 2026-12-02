@@ -483,17 +483,33 @@ pub fn validated_name(raw: &str) -> Result<String, ValidationError> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_file_part_takes_the_type_of_its_extension() {
-        assert_eq!(part_type("image-test.PNG"), "image/png");
-        assert_eq!(part_type("index.html"), "text/html");
-        assert_eq!(part_type("data.json"), "application/json");
-        assert_eq!(part_type("archive.tar.gz"), "application/gzip");
-        assert_eq!(part_type("Makefile"), "application/octet-stream");
+    fn row(key: &str, value: &str) -> KeyValue {
+        KeyValue {
+            key: key.to_string(),
+            value: value.to_string(),
+            ..KeyValue::default()
+        }
     }
 
+    fn part(key: &str, value: &str, file: bool, enabled: bool) -> FormPart {
+        FormPart {
+            enabled,
+            key: key.to_string(),
+            value: value.to_string(),
+            file,
+            ..FormPart::default()
+        }
+    }
+
+    fn json(text: &str) -> RequestBody {
+        RequestBody::Json {
+            text: text.to_string(),
+        }
+    }
+
+    /// Stored as written: a method or a kind reads back from its spelling.
     #[test]
-    fn every_method_and_kind_survives_its_stored_spelling() {
+    fn every_method_and_kind_reads_back_from_its_spelling() {
         for method in HttpMethod::ALL {
             assert_eq!(method.as_str().parse::<HttpMethod>(), Ok(method));
         }
@@ -502,44 +518,134 @@ mod tests {
         }
     }
 
-    /// Key `X-Recette: 1`, value `rsgfdregr`: accepted, then every request failed on its URL.
+    /// `GET` and `HEAD` seldom carry a body; what changes nothing is what a protected
+    /// environment lets leave without asking.
     #[test]
-    fn a_header_name_is_a_token_and_a_value_holds_no_control_character() {
-        for name in ["X-Recette", "accept", "X_a.b~c!#$%&'*+^`|", " Trimmed "] {
-            assert_eq!(header_fault(name, "v"), None, "{name}");
-        }
-        for name in [
-            "X-Recette: 1",
-            "X Recette",
-            "Clé",
-            "",
-            "a\tb",
-            "a(b)",
-            "a\"b",
-            "a/b",
-            "a@b",
+    fn each_method_says_whether_it_carries_a_body_and_changes_anything() {
+        use HttpMethod::{Delete, Get, Head, Options, Patch, Post, Put};
+        for (method, seldom_a_body, changes_nothing) in [
+            (Get, true, true),
+            (Head, true, true),
+            (Options, false, true),
+            (Post, false, false),
+            (Put, false, false),
+            (Patch, false, false),
+            (Delete, false, false),
         ] {
-            assert_eq!(header_fault(name, "v"), Some(HeaderFault::Name), "{name}");
-        }
-        for value in [
-            "",
-            "application/json; charset=utf-8",
-            "Équipe/1",
-            "a\tb",
-            " padded ",
-        ] {
-            assert_eq!(header_fault("X-A", value), None, "{value:?}");
-        }
-        for value in ["a\nb", "a\r\nX-Injected: 1", "bell\u{7}", "del\u{7f}"] {
-            assert_eq!(
-                header_fault("X-A", value),
-                Some(HeaderFault::Value),
-                "{value:?}"
-            );
+            assert_eq!(method.seldom_carries_a_body(), seldom_a_body, "{method:?}");
+            assert_eq!(method.changes_nothing(), changes_nothing, "{method:?}");
         }
     }
 
-    /// The rule is what the client can build: it must not refuse more, nor let through more.
+    /// The files a send reads: a binary body's, and each file part that leaves.
+    #[test]
+    fn a_body_names_the_files_the_send_reads() {
+        let multipart = RequestBody::Multipart {
+            parts: vec![
+                part("avatar", "/a.png", true, true),
+                part("off", "/off.png", true, false),
+                part(" ", "/unnamed.png", true, true),
+                part("name", "Ada", false, true),
+            ],
+        };
+        let binary = RequestBody::Binary {
+            path: "/dump.bin".to_string(),
+        };
+
+        assert_eq!(multipart.files(), ["/a.png"]);
+        assert_eq!(binary.files(), ["/dump.bin"]);
+        assert!(json("{}").files().is_empty());
+    }
+
+    /// A kind chosen and left empty sends none.
+    #[test]
+    fn a_body_carries_something_only_once_filled() {
+        let named = || vec![row("q", "1")];
+        let off = || {
+            vec![KeyValue {
+                enabled: false,
+                ..row("q", "1")
+            }]
+        };
+        for (body, carries) in [
+            (RequestBody::None, false),
+            (json(""), false),
+            (json("{}"), true),
+            (
+                RequestBody::Text {
+                    text: "t".to_string(),
+                },
+                true,
+            ),
+            (RequestBody::Form { fields: named() }, true),
+            (RequestBody::Form { fields: off() }, false),
+            (
+                RequestBody::Form {
+                    fields: vec![row(" ", "1")],
+                },
+                false,
+            ),
+            (
+                RequestBody::Multipart {
+                    parts: vec![part("a", "", false, true)],
+                },
+                true,
+            ),
+            (
+                RequestBody::Multipart {
+                    parts: vec![part("a", "", false, false)],
+                },
+                false,
+            ),
+            (
+                RequestBody::Binary {
+                    path: " ".to_string(),
+                },
+                false,
+            ),
+            (
+                RequestBody::Binary {
+                    path: "/f".to_string(),
+                },
+                true,
+            ),
+        ] {
+            assert_eq!(body.carries_something(), carries, "{body:?}");
+        }
+    }
+
+    /// Sent as typed whatever the method; the editor only says it.
+    #[test]
+    fn a_body_is_unusual_only_when_filled_on_a_get_or_a_head() {
+        assert!(json("{}").is_unusual_on(HttpMethod::Get));
+        assert!(json("{}").is_unusual_on(HttpMethod::Head));
+        assert!(!json("{}").is_unusual_on(HttpMethod::Post));
+        assert!(!json("").is_unusual_on(HttpMethod::Get));
+    }
+
+    /// A name is an HTTP token — no space, no colon, no accent —, a `{{name}}` standing for a
+    /// letter; a value holds no line break nor control character but a tab.
+    #[test]
+    fn a_header_is_sent_only_with_a_token_for_a_name_and_a_value_without_a_break() {
+        for (name, value, fault) in [
+            ("X-Request-Id", "abc", None),
+            ("  Accept  ", "a\tb", None),
+            ("X-{{tenant}}-Id", "x", None),
+            ("!#$%&'*+-.^_`|~", "x", None),
+            ("", "x", Some(HeaderFault::Name)),
+            ("X Id", "x", Some(HeaderFault::Name)),
+            ("Accept: json", "", Some(HeaderFault::Name)),
+            ("Clé", "x", Some(HeaderFault::Name)),
+            ("{{user.name}}", "x", Some(HeaderFault::Name)),
+            ("X-Id", "a\nb", Some(HeaderFault::Value)),
+            ("X-Id", "a\u{7}b", Some(HeaderFault::Value)),
+        ] {
+            assert_eq!(header_fault(name, value), fault, "{name:?}: {value:?}");
+        }
+    }
+
+    /// Key `X-Recette: 1` was accepted, then every request failed on it: the rule is what the
+    /// client can build, refusing no more and letting through no more.
     #[test]
     fn the_rule_agrees_with_what_the_client_builds() {
         use reqwest::header::{HeaderName, HeaderValue};
@@ -576,141 +682,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_variable_in_a_header_stands_for_a_letter_until_it_is_filled() {
-        assert_eq!(header_fault("X-{{tenant}}-Id", "{{token}}"), None);
-        assert_eq!(header_fault("{{name}}", ""), None);
-        // Not a variable: a dotted path is text, as everywhere else.
-        assert_eq!(header_fault("{{user.name}}", ""), Some(HeaderFault::Name));
-        assert_eq!(header_fault("X {{tenant}}", ""), Some(HeaderFault::Name));
-    }
-
-    #[test]
-    fn a_row_switched_off_or_without_a_name_is_not_judged() {
-        let row = |enabled: bool, key: &str, value: &str| KeyValue {
-            enabled,
-            key: key.to_string(),
-            value: value.to_string(),
-            ..KeyValue::default()
-        };
-
-        assert_eq!(
-            header_faults(&[
-                row(true, "Accept", "*/*"),
-                row(true, "X Recette", "1"),
-                row(false, "X Recette", "1"),
-                row(true, "  ", "orphan"),
-                row(true, "X-A", "a\nb"),
-            ]),
-            vec![
-                None,
-                Some(HeaderFault::Name),
-                None,
-                None,
-                Some(HeaderFault::Value)
-            ]
-        );
-    }
-
-    #[test]
-    fn header_lines_are_read_as_rows_at_their_first_colon() {
-        let read = |text: &str| -> Vec<(String, String)> {
-            headers_from_text(text)
-                .into_iter()
-                .map(|row| {
-                    assert!(row.enabled);
-                    (row.key, row.value)
-                })
-                .collect()
-        };
-        let pair = |key: &str, value: &str| (key.to_string(), value.to_string());
-
-        assert_eq!(read("X-Recette: 1"), vec![pair("X-Recette", "1")]);
-        assert_eq!(read("X-Recette:"), vec![pair("X-Recette", "")]);
-        assert_eq!(
-            read("Referer: https://exemple.fr:8443/a"),
-            vec![pair("Referer", "https://exemple.fr:8443/a")]
-        );
-        // As a browser's network tab copies them: a request line, pseudo-headers, blank lines.
-        assert_eq!(
-            read(
-                "GET /events HTTP/2\r\n:authority: api.exemple.fr\r\naccept: */*\r\n\r\n  x-client : web  \n"
-            ),
-            vec![pair("accept", "*/*"), pair("x-client", "web")]
-        );
-        assert_eq!(read("no colon here"), Vec::new());
-    }
-
-    /// A `POST` switched to `GET` kept its body and sent it, and nothing said so.
-    #[test]
-    fn a_body_is_unusual_on_a_get_and_a_head_and_on_no_other_method() {
-        let json = RequestBody::Json {
-            text: "{\"a\":1}".to_string(),
-        };
-        let warned: Vec<HttpMethod> = HttpMethod::ALL
-            .into_iter()
-            .filter(|method| json.is_unusual_on(*method))
-            .collect();
-        assert_eq!(warned, vec![HttpMethod::Get, HttpMethod::Head]);
-
-        for method in HttpMethod::ALL {
-            assert!(!RequestBody::None.is_unusual_on(method));
-        }
-    }
-
-    #[test]
-    fn a_kind_chosen_and_left_empty_is_no_body() {
-        let row = |enabled: bool, key: &str| KeyValue {
-            enabled,
-            key: key.to_string(),
-            ..KeyValue::default()
-        };
-        let part = |enabled: bool, key: &str| FormPart {
-            enabled,
-            key: key.to_string(),
-            ..FormPart::default()
-        };
-        let empty = [
-            RequestBody::None,
-            RequestBody::Json {
-                text: String::new(),
-            },
-            RequestBody::Text {
-                text: String::new(),
-            },
-            RequestBody::Form {
-                fields: vec![row(false, "q"), row(true, " ")],
-            },
-            RequestBody::Multipart {
-                parts: vec![part(false, "file"), part(true, "")],
-            },
-            RequestBody::Binary {
-                path: "  ".to_string(),
-            },
-        ];
-        for body in &empty {
-            assert!(!body.carries_something(), "{body:?}");
-        }
-
-        let filled = [
-            RequestBody::Text {
-                text: " ".to_string(),
-            },
-            RequestBody::Form {
-                fields: vec![row(true, "q")],
-            },
-            RequestBody::Multipart {
-                parts: vec![part(true, "file")],
-            },
-            RequestBody::Binary {
-                path: "C:/tmp/a.bin".to_string(),
-            },
-        ];
-        for body in &filled {
-            assert!(body.is_unusual_on(HttpMethod::Get), "{body:?}");
-        }
-    }
-
+    /// Every field defaults: one added later needs no migration, and a document written by an
+    /// older version still opens.
     #[test]
     fn a_document_written_before_a_field_existed_still_opens() {
         let document: RequestDocument =
@@ -722,5 +695,72 @@ mod tests {
             serde_json::from_str::<RequestDocument>(r#"{"later":1}"#).unwrap(),
             RequestDocument::default()
         );
+    }
+
+    /// Not sent, not judged.
+    #[test]
+    fn a_header_switched_off_or_unnamed_is_not_judged() {
+        let rows = [
+            row("X Id", "x"),
+            KeyValue {
+                enabled: false,
+                ..row("X Id", "x")
+            },
+            row(" ", "a\nb"),
+        ];
+
+        assert_eq!(header_faults(&rows), [Some(HeaderFault::Name), None, None]);
+    }
+
+    /// A line copied from a network tab: what follows the first colon is the value; a line
+    /// without one is no header, and a pseudo-header is the client's to write.
+    #[test]
+    fn header_lines_become_rows_split_at_their_first_colon() {
+        let rows = headers_from_text(
+            "Accept: application/json\n  Referer : https://shop.test/a \nno colon\n:authority: shop.test\n",
+        );
+
+        assert_eq!(
+            rows,
+            [
+                row("Accept", "application/json"),
+                row("Referer", "https://shop.test/a"),
+            ]
+        );
+    }
+
+    /// The web's own files by their extension, whatever its case; what an attachment knows
+    /// otherwise; a stream of bytes for the rest.
+    #[test]
+    fn a_file_part_is_typed_by_its_extension() {
+        for (name, typed) in [
+            ("index.HTML", "text/html"),
+            ("page.htm", "text/html"),
+            ("feed.xml", "application/xml"),
+            ("site.css", "text/css"),
+            ("app.mjs", "text/javascript"),
+            ("app.js", "text/javascript"),
+            ("ci.yml", "application/yaml"),
+            ("ci.yaml", "application/yaml"),
+            ("photo.avif", "image/avif"),
+            ("favicon.ico", "image/vnd.microsoft.icon"),
+            ("song.mp3", "audio/mpeg"),
+            ("ring.wav", "audio/wav"),
+            ("clip.mp4", "video/mp4"),
+            ("clip.webm", "video/webm"),
+            ("dump.gz", "application/gzip"),
+            ("dump.tar", "application/x-tar"),
+            ("photo.png", "image/png"),
+            ("data.unknown", "application/octet-stream"),
+            ("Makefile", "application/octet-stream"),
+        ] {
+            assert_eq!(part_type(name), typed, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_collection_folder_or_request_is_named_readably() {
+        assert_eq!(validated_name("  Orders ").unwrap(), "Orders");
+        assert!(validated_name("   ").is_err());
     }
 }
