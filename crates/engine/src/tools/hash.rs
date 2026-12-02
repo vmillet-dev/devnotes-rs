@@ -717,4 +717,12 @@ mod tests {
             }
         );
     }
+
+    /// Blanks alone are no digest of any length.
+    #[test]
+    fn blanks_have_no_shape() {
+        for expected in ["", "  ", ":", "="] {
+            assert_eq!(shaped(expected), DigestShape::Unknown, "{expected:?}");
+        }
+    }
 }

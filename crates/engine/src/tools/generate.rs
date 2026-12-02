@@ -582,4 +582,133 @@ mod tests {
             GenerateAnswer::NotASchema
         );
     }
+
+    /// `SplitMix64`'s published sequence: what a seed drew yesterday, it draws tomorrow.
+    #[test]
+    fn a_seed_s_sequence_is_split_mix_64_s() {
+        let mut draw = Draw::new(1_234_567);
+
+        let drawn = [draw.next(), draw.next(), draw.next()];
+
+        assert_eq!(
+            drawn,
+            [
+                6_457_827_717_110_365_317,
+                3_203_168_211_198_807_973,
+                9_817_491_932_198_370_423
+            ]
+        );
+    }
+
+    #[test]
+    fn a_draw_stays_within_its_range_and_reaches_both_ends() {
+        let mut draw = Draw::new(1);
+        let drawn: std::collections::BTreeSet<i64> =
+            (0..200).map(|_| draw.between(-1, 1)).collect();
+
+        assert_eq!(drawn, [-1, 0, 1].into());
+        assert_eq!((draw.between(5, 5), draw.between(5, 1)), (5, 5));
+        assert!(!draw.chance(0.0) && draw.chance(1.0));
+    }
+
+    /// FNV-1a's published value.
+    #[test]
+    fn a_word_s_seed_is_its_hash() {
+        assert_eq!(
+            (fnv1a(""), fnv1a("a"), seed_of("7"), seed_of("a")),
+            (0x811c_9dc5, 0xe40c_292c, 7, 0xe40c_292c)
+        );
+    }
+
+    #[test]
+    fn a_text_is_of_the_kind_it_reads_as() {
+        for (example, kind) in [
+            ("01922b6e-4b30-7cc4-9a5c-6f2d8e1b3a77", TextKind::Uuid),
+            ("2026-01-02T03:04:05Z", TextKind::DateTime),
+            ("2026-01-02", TextKind::Date),
+            ("http://a", TextKind::Uri),
+            ("https://a", TextKind::Uri),
+            ("ftp://a", TextKind::Words),
+            ("ada@exemple.fr", TextKind::Email),
+            ("ada@exemple", TextKind::Words),
+            ("exemple.fr", TextKind::Words),
+            ("10.0.0.1", TextKind::Ipv4),
+            ("10.0.0.256", TextKind::Words),
+            ("", TextKind::Words),
+        ] {
+            assert_eq!(kind_of(example), kind, "{example}");
+        }
+    }
+
+    fn drawn_like(example: &Value) -> Vec<Value> {
+        (0..40)
+            .map(|seed| like(example, &mut Draw::new(seed)))
+            .collect()
+    }
+
+    /// A list of about as many items, never none; an empty one stays so.
+    #[test]
+    fn a_list_drawn_is_about_as_long() {
+        let lengths = |items: usize| -> std::collections::BTreeSet<usize> {
+            let example = Value::from(vec![1; items]);
+            drawn_like(&example)
+                .iter()
+                .map(|drawn| drawn.as_array().unwrap().len())
+                .collect()
+        };
+
+        assert_eq!(lengths(0), [0].into());
+        assert_eq!(lengths(1), [1, 2, 3].into());
+        assert_eq!(lengths(4), [3, 4, 5].into());
+    }
+
+    /// Of the same sign, and no more than twice as large — ten at least.
+    #[test]
+    fn a_number_drawn_is_of_the_same_sign_and_size() {
+        let range = |example: Value| {
+            let drawn: Vec<f64> = drawn_like(&example)
+                .iter()
+                .map(|value| value.as_f64().unwrap())
+                .collect();
+            (
+                drawn.iter().copied().fold(f64::MAX, f64::min),
+                drawn.iter().copied().fold(f64::MIN, f64::max),
+            )
+        };
+        for (example, low, high) in [
+            (Value::from(100), 0.0, 200.0),
+            (Value::from(-100), -200.0, 0.0),
+            (Value::from(0), 0.0, 20.0),
+            (Value::from(1.5), 0.0, 3.0),
+            (Value::from(-1.5), -3.0, 0.0),
+            (Value::from(0.0), 0.0, 2.0),
+        ] {
+            let (least, most) = range(example.clone());
+            assert!(
+                least >= low && most <= high && least < most,
+                "{example}: {least}..{most}"
+            );
+        }
+    }
+
+    #[test]
+    fn both_booleans_are_drawn_and_a_capital_is_kept() {
+        let drawn = drawn_like(&Value::Bool(true));
+        assert!(drawn.contains(&Value::Bool(true)) && drawn.contains(&Value::Bool(false)));
+
+        let capitals = |text: &str| {
+            drawn_like(&Value::from(text))
+                .iter()
+                .filter(|drawn| drawn.as_str().unwrap().starts_with(char::is_uppercase))
+                .count()
+        };
+        assert_eq!(
+            (
+                capitals("Two words"),
+                capitals("two words"),
+                capitals("ADA@exemple.fr")
+            ),
+            (40, 0, 0)
+        );
+    }
 }

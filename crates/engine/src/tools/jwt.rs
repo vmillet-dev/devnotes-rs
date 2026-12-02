@@ -561,4 +561,80 @@ mod tests {
             Verification::Valid
         );
     }
+
+    /// At the very second it expires, a token has; at the one it starts, it may be used.
+    #[test]
+    fn a_token_s_state_changes_at_its_own_second() {
+        let dated = |name: &str, seconds: i64| {
+            #[allow(clippy::cast_precision_loss)]
+            let epoch_milliseconds = ((now().timestamp() + seconds) * 1000) as f64;
+            DatedClaim {
+                name: name.to_owned(),
+                epoch_milliseconds,
+                ..dated_claim()
+            }
+        };
+        for (claims, expected) in [
+            (vec![], TokenState::Undated),
+            (vec![dated("exp", 0)], TokenState::Expired),
+            (vec![dated("exp", 1)], TokenState::Valid),
+            (vec![dated("nbf", 0)], TokenState::Valid),
+            (vec![dated("nbf", 1)], TokenState::NotYetValid),
+            (vec![dated("nbf", 1), dated("exp", -1)], TokenState::Expired),
+        ] {
+            assert_eq!(state(&claims, now()), expected, "{claims:?}");
+        }
+    }
+
+    /// A claim of a token that expires in 2100.
+    fn dated_claim() -> DatedClaim {
+        let token = signed(
+            "HS256",
+            &serde_json::json!({ "exp": 4_102_444_800_u64 }),
+            b"k",
+        );
+        match ask(&token, "", false) {
+            JwtAnswer::Decoded { dates, .. } => dates[0].clone(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Counted in the text as pasted: what is before the segment, its dots included.
+    #[test]
+    fn a_segment_that_does_not_read_is_located_in_the_text_as_pasted() {
+        let token = signed("HS256", &serde_json::json!({}), b"k");
+        let parts: Vec<&str> = token.split('.').collect();
+        for (text, segment, at) in [
+            (format!("*.{}.{}", parts[1], parts[2]), Segment::Header, 0),
+            (
+                format!("{}.*.{}", parts[0], parts[2]),
+                Segment::Payload,
+                parts[0].len() + 1,
+            ),
+            (
+                format!("  Bearer {}.*.{}", parts[0], parts[2]),
+                Segment::Payload,
+                parts[0].len() + 1 + 9,
+            ),
+            (
+                format!("{}.{}.*", parts[0], parts[1]),
+                Segment::Signature,
+                parts[0].len() + parts[1].len() + 2,
+            ),
+        ] {
+            let JwtAnswer::Malformed {
+                segment: named,
+                at: located,
+                ..
+            } = ask(&text, "", false)
+            else {
+                panic!("{text}");
+            };
+            assert_eq!(
+                (named, located.map(|at| at as usize)),
+                (Some(segment), Some(at + 1)),
+                "{text}"
+            );
+        }
+    }
 }
