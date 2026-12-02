@@ -124,9 +124,15 @@ fn apply_block(
             edit::set_heading(document, &cleared, Some(level));
             cleared
         }
+        // Typed again in its own quote or list, a marker is only taken out.
+        BlockRule::Quote if edit::in_quote(document, &cleared.head.path) => cleared,
         BlockRule::Quote => edit::toggle_quote(document, &cleared),
         BlockRule::List(kind, checked) => {
-            let listed = edit::toggle_list(document, &cleared, kind);
+            let listed = if in_list(document, &cleared, kind) {
+                cleared
+            } else {
+                edit::toggle_list(document, &cleared, kind)
+            };
             if checked
                 && let Some((list, item, _)) = tree::innermost_item(document, &listed.head.path)
             {
@@ -137,6 +143,15 @@ fn apply_block(
         BlockRule::Code(language) => edit::set_code_block(document, &cleared, language),
         BlockRule::Rule => edit::replace_with_rule(document, &cleared),
     }
+}
+
+fn in_list(document: &Document, selection: &Selection, kind: ListKind) -> bool {
+    let list = tree::innermost_item(document, &selection.head.path);
+    let current = list.and_then(|(list, _, _)| match tree::block(document, &list) {
+        Some(Block::List { kind, .. }) => Some(std::mem::discriminant(kind)),
+        _ => None,
+    });
+    current == Some(std::mem::discriminant(&kind))
 }
 
 /// A mark closed at the end of `text`: the mark, where its opening delimiter starts, the inner

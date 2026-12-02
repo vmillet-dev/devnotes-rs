@@ -54,3 +54,30 @@ fn marks_close_at_the_caret_and_spaced_emphasis_stays_as_typed() {
         "no italic inside a word"
     );
 }
+
+/// Enter has opened the next item already: its marker typed by habit is not a second one.
+#[test]
+fn a_marker_typed_in_its_own_list_or_quote_is_only_taken_out() {
+    for (markdown, marker, after) in [
+        ("- a\n- b", "- ", "- a\n- b\n- c"),
+        ("1. a\n2. b", "3. ", "1. a\n2. b\n3. c"),
+        ("- [ ] a", "[ ] ", "- [ ] a\n- [ ] c"),
+        ("- [ ] a", "[x] ", "- [ ] a\n- [x] c"),
+        ("> a", "> ", "> a\n>\n> c"),
+        ("- a", "[ ] ", "- [ ] a\n- [ ] c"),
+        ("- a", "1. ", "1. a\n2. c"),
+    ] {
+        let mut document = read(markdown);
+        let path = tree::leaves(&document).pop().unwrap();
+        let end = Selection::caret(Position { path, offset: 1 });
+        let mut selection = edit::split(&mut document, &end);
+        for glyph in format!("{marker}c").chars() {
+            let glyph = glyph.to_string();
+            selection = edit::insert_text(&mut document, &selection, &glyph, &Marks::default());
+            if let Some(applied) = after_typing(&mut document, &selection) {
+                selection = applied.selection;
+            }
+        }
+        assert_eq!(write(&document), after, "{marker:?} in {markdown:?}");
+    }
+}
