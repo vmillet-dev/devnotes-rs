@@ -1,11 +1,13 @@
 //! The HTTP collections as data: a tree of collections, folders and requests, sealed, ordered
 //! under each parent, moved, copied and deleted with what they hold.
 
+use diesel::prelude::*;
+use engine::db::schema::{http_folders, http_requests};
 use engine::db::{Library, open_in_memory};
 use engine::error::StorageError;
 use engine::http::model::{
-    HttpItem, HttpItemKind, HttpMethod, HttpNode, HttpPlace, HttpRequestDraft, HttpRequestPatch,
-    HttpTree, RequestDocument, RequestKind,
+    ContainerSettings, HttpItem, HttpItemKind, HttpMethod, HttpNode, HttpPlace, HttpRequestDraft,
+    HttpRequestPatch, HttpTree, KeyValue, RequestAuth, RequestDocument, RequestKind,
 };
 use engine::http::{search, store};
 
@@ -27,26 +29,34 @@ fn folder(
         .id
 }
 
+fn draft(collection_id: &str, folder_id: Option<&str>, name: &str) -> HttpRequestDraft {
+    HttpRequestDraft {
+        collection_id: collection_id.to_string(),
+        folder_id: folder_id.map(str::to_string),
+        name: name.to_string(),
+        kind: RequestKind::Graphql,
+        method: HttpMethod::Patch,
+        document: RequestDocument {
+            url: format!("https://api.exemple.fr/{name}"),
+            ..RequestDocument::default()
+        },
+    }
+}
+
 fn request(
     connection: &mut Library,
     collection_id: &str,
     folder_id: Option<&str>,
     name: &str,
 ) -> String {
-    let draft = HttpRequestDraft {
-        collection_id: collection_id.to_string(),
-        folder_id: folder_id.map(str::to_string),
-        name: name.to_string(),
-        kind: RequestKind::Http,
-        method: HttpMethod::Get,
-        document: RequestDocument {
-            url: format!("https://api.exemple.fr/{name}"),
-            ..RequestDocument::default()
-        },
-    };
-    store::create_request(connection, &draft, name, t0())
-        .unwrap()
-        .id
+    store::create_request(
+        connection,
+        &draft(collection_id, folder_id, name),
+        name,
+        t0(),
+    )
+    .unwrap()
+    .id
 }
 
 fn item(kind: HttpItemKind, id: &str) -> HttpItem {
@@ -88,352 +98,677 @@ fn read(connection: &mut Library) -> Vec<String> {
     outline(&store::tree(connection).unwrap())
 }
 
+fn invalid<T>(answer: &Result<T, StorageError>) -> bool {
+    matches!(answer, Err(StorageError::Invalid(_)))
+}
+
+fn not_found<T>(answer: &Result<T, StorageError>) -> bool {
+    matches!(answer, Err(StorageError::HttpItemNotFound(_)))
+}
+
+/// Collections in the order they were made; under each parent, folders and requests by rank,
+/// a folder before a request of the same rank; a new one last.
 #[test]
 fn a_collection_reads_back_as_a_tree_in_the_order_things_were_made() {
-    let mut connection = open_in_memory().unwrap();
-    let api = collection(&mut connection, "API Paiements");
-    let auth = folder(&mut connection, &api, None, "Auth");
-    request(&mut connection, &api, Some(&auth), "Login");
-    let factures = folder(&mut connection, &api, None, "Factures");
-    request(
-        &mut connection,
-        &api,
-        Some(&factures),
-        "Lister les factures",
-    );
-    request(&mut connection, &api, Some(&factures), "Une facture");
-    request(&mut connection, &api, None, "Santé");
-    collection(&mut connection, "Notifications");
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    collection(&mut library, "Admin");
+    let auth = folder(&mut library, &api, None, "Auth");
+    request(&mut library, &api, Some(&auth), "Login");
+    request(&mut library, &api, None, "Health");
+    folder(&mut library, &api, Some(&auth), "Tokens");
 
     assert_eq!(
-        read(&mut connection),
-        vec![
-            "API Paiements[Auth[Login] Factures[Lister les factures Une facture] Santé]",
-            "Notifications[]",
+        read(&mut library),
+        ["API[Auth[Login Tokens[]] Health]", "Admin[]"]
+    );
+}
+
+/// A request is created where its draft says, read back whole, its kind and method as chosen.
+#[test]
+fn a_request_is_created_where_its_draft_says_and_reads_back_whole() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    let auth = folder(&mut library, &api, None, "Auth");
+
+    let created = store::create_request(
+        &mut library,
+        &draft(&api, Some(&auth), "Login"),
+        "Login",
+        t0(),
+    )
+    .unwrap();
+
+    let read = store::get_request(&mut library, &created.id).unwrap();
+    assert_eq!(read, created);
+    assert_eq!(
+        (read.folder_id.as_deref(), read.kind, read.method),
+        (Some(auth.as_str()), RequestKind::Graphql, HttpMethod::Patch)
+    );
+    assert_eq!((read.created_at, read.updated_at), (t0(), t0()));
+    assert_eq!(read.document.url, "https://api.exemple.fr/Login");
+}
+
+/// A folder of another collection, or one not there, is refused before anything is written.
+#[test]
+fn a_request_or_folder_is_refused_a_parent_of_another_collection() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    let other = collection(&mut library, "Other");
+    let elsewhere = folder(&mut library, &other, None, "Elsewhere");
+
+    assert!(invalid(&store::create_request(
+        &mut library,
+        &draft(&api, Some(&elsewhere), "Lost"),
+        "Lost",
+        t0()
+    )));
+    assert!(invalid(&store::create_folder(
+        &mut library,
+        &api,
+        Some(&elsewhere),
+        "Lost",
+        t0()
+    )));
+    assert!(not_found(&store::create_folder(
+        &mut library,
+        "missing",
+        None,
+        "Lost",
+        t0()
+    )));
+    assert!(not_found(&store::create_request(
+        &mut library,
+        &draft(&api, Some("missing"), "Lost"),
+        "Lost",
+        t0()
+    )));
+    assert_eq!(read(&mut library), ["API[]", "Other[Elsewhere[]]"]);
+}
+
+/// Saved into a new collection, a request is at its root; into a new folder, under the place
+/// the draft names. Refused, it leaves nothing made for it.
+#[test]
+fn a_request_s_first_save_makes_its_collection_or_folder_with_it() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    let auth = folder(&mut library, &api, None, "Auth");
+    let other = collection(&mut library, "Other");
+    let elsewhere = folder(&mut library, &other, None, "Elsewhere");
+
+    store::create_request_in(
+        &mut library,
+        &draft(&api, Some(&auth), "Root"),
+        "Root",
+        Some("New"),
+        None,
+        t0(),
+    )
+    .unwrap();
+    store::create_request_in(
+        &mut library,
+        &draft(&api, Some(&auth), "Deep"),
+        "Deep",
+        None,
+        Some("Tokens"),
+        t0(),
+    )
+    .unwrap();
+    store::create_request_in(
+        &mut library,
+        &draft(&api, None, "Both"),
+        "Both",
+        Some("Fresh"),
+        Some("Inside"),
+        t0(),
+    )
+    .unwrap();
+    let refused = store::create_request_in(
+        &mut library,
+        &draft(&api, Some(&elsewhere), "Lost"),
+        "Lost",
+        None,
+        Some("Never"),
+        t0(),
+    );
+
+    assert!(invalid(&refused));
+    assert_eq!(
+        read(&mut library),
+        [
+            "API[Auth[Tokens[Deep]]]",
+            "Other[Elsewhere[]]",
+            "New[Root]",
+            "Fresh[Inside[Both]]"
         ]
     );
 }
 
-#[test]
-fn names_and_documents_are_sealed_and_the_method_is_not() {
-    use diesel::prelude::*;
-    use engine::db::schema::http_requests;
-
-    let mut connection = open_in_memory().unwrap();
-    let api = collection(&mut connection, "API");
-    let id = request(&mut connection, &api, None, "Login");
-
-    let (name, method, document): (String, String, String) = http_requests::table
-        .find(&id)
-        .select((
-            http_requests::name,
-            http_requests::method,
-            http_requests::document,
-        ))
-        .first(connection.db())
-        .unwrap();
-    assert_ne!(name, "Login");
-    assert!(!document.contains("api.exemple.fr"));
-    assert_eq!(method, "GET");
-
-    let opened = store::get_request(&mut connection, &id).unwrap();
-    assert_eq!(opened.name, "Login");
-    assert_eq!(opened.document.url, "https://api.exemple.fr/Login");
-}
-
+/// What the patch leaves out is untouched; the name apart; the instant moves.
 #[test]
 fn a_saved_request_keeps_what_the_patch_left_out_and_moves_its_instant() {
-    let mut connection = open_in_memory().unwrap();
-    let api = collection(&mut connection, "API");
-    let id = request(&mut connection, &api, None, "Login");
-
-    let patch = HttpRequestPatch {
-        method: Some(HttpMethod::Post),
-        ..HttpRequestPatch::default()
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    let id = request(&mut library, &api, None, "Login");
+    let document = RequestDocument {
+        url: "https://api.exemple.fr/v2/login".to_string(),
+        ..RequestDocument::default()
     };
-    let saved =
-        store::save_request(&mut connection, &id, &patch, Some("Se connecter"), t1()).unwrap();
+
+    let renamed = store::save_request(
+        &mut library,
+        &id,
+        &HttpRequestPatch::default(),
+        Some("Sign in"),
+        t1(),
+    )
+    .unwrap();
+    let saved = store::save_request(
+        &mut library,
+        &id,
+        &HttpRequestPatch {
+            method: Some(HttpMethod::Post),
+            document: Some(document.clone()),
+            ..HttpRequestPatch::default()
+        },
+        None,
+        t1(),
+    )
+    .unwrap();
 
     assert_eq!(
-        (saved.name.as_str(), saved.method),
-        ("Se connecter", HttpMethod::Post)
+        (renamed.name.as_str(), renamed.method, renamed.updated_at),
+        ("Sign in", HttpMethod::Patch, t1())
     );
-    assert_eq!(saved.document.url, "https://api.exemple.fr/Login");
-    assert_eq!((saved.created_at, saved.updated_at), (t0(), t1()));
-    assert!(matches!(
-        store::save_request(&mut connection, "absent", &patch, None, t1()),
-        Err(StorageError::HttpItemNotFound(_))
-    ));
+    assert_eq!(renamed.document.url, "https://api.exemple.fr/Login");
+    assert_eq!(
+        (saved.name.as_str(), saved.method, saved.document),
+        ("Sign in", HttpMethod::Post, document)
+    );
+    assert_eq!(saved.created_at, t0());
+    assert!(not_found(&store::save_request(
+        &mut library,
+        "missing",
+        &HttpRequestPatch::default(),
+        None,
+        t1()
+    )));
+    assert!(not_found(&store::get_request(&mut library, "missing")));
 }
 
+/// Each kind renamed in place; one not there named.
 #[test]
-fn a_request_moves_into_a_folder_at_its_rank_and_the_rest_close_up() {
-    let mut connection = open_in_memory().unwrap();
-    let api = collection(&mut connection, "API");
-    let auth = folder(&mut connection, &api, None, "Auth");
-    request(&mut connection, &api, Some(&auth), "Login");
-    request(&mut connection, &api, Some(&auth), "Logout");
-    let refresh = request(&mut connection, &api, None, "Refresh");
+fn a_collection_a_folder_or_a_request_is_renamed() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    let auth = folder(&mut library, &api, None, "Auth");
+    let login = request(&mut library, &api, Some(&auth), "Login");
 
-    store::move_item(
-        &mut connection,
-        &item(HttpItemKind::Request, &refresh),
-        &place(&api, Some(&auth), 1),
+    store::rename(
+        &mut library,
+        &item(HttpItemKind::Collection, &api),
+        "Payments",
     )
     .unwrap();
-    assert_eq!(
-        read(&mut connection),
-        vec!["API[Auth[Login Refresh Logout]]"]
-    );
-
-    store::move_item(
-        &mut connection,
-        &item(HttpItemKind::Folder, &auth),
-        &place(&api, None, 9),
+    store::rename(&mut library, &item(HttpItemKind::Folder, &auth), "Security").unwrap();
+    store::rename(
+        &mut library,
+        &item(HttpItemKind::Request, &login),
+        "Sign in",
     )
     .unwrap();
+
+    assert_eq!(read(&mut library), ["Payments[Security[Sign in]]"]);
+    for kind in [
+        HttpItemKind::Collection,
+        HttpItemKind::Folder,
+        HttpItemKind::Request,
+    ] {
+        assert!(
+            not_found(&store::rename(&mut library, &item(kind, "missing"), "x")),
+            "{kind:?}"
+        );
+    }
+}
+
+/// What goes with an item is said first — a collection's folders and requests, a folder's
+/// folders below and every request among them — then taken with it.
+#[test]
+fn a_deletion_says_first_what_goes_with_it_then_takes_it() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    let auth = folder(&mut library, &api, None, "Auth");
+    let tokens = folder(&mut library, &api, Some(&auth), "Tokens");
+    request(&mut library, &api, Some(&auth), "Login");
+    let refresh = request(&mut library, &api, Some(&tokens), "Refresh");
+    request(&mut library, &api, None, "Health");
+    let other = collection(&mut library, "Other");
+
+    let of_collection =
+        store::contents(&mut library, &item(HttpItemKind::Collection, &api)).unwrap();
+    let of_folder = store::contents(&mut library, &item(HttpItemKind::Folder, &auth)).unwrap();
+    let of_request = store::contents(&mut library, &item(HttpItemKind::Request, &refresh)).unwrap();
+    assert_eq!((of_collection.folders, of_collection.requests), (2, 3));
+    assert_eq!((of_folder.folders, of_folder.requests), (1, 2));
+    assert_eq!((of_request.folders, of_request.requests), (0, 0));
+
+    store::delete(&mut library, &item(HttpItemKind::Folder, &auth)).unwrap();
+    assert_eq!(read(&mut library), ["API[Health]", "Other[]"]);
+    assert!(not_found(&store::get_request(&mut library, &refresh)));
+    store::delete(&mut library, &item(HttpItemKind::Collection, &other)).unwrap();
+    for kind in [
+        HttpItemKind::Collection,
+        HttpItemKind::Folder,
+        HttpItemKind::Request,
+    ] {
+        assert!(
+            not_found(&store::delete(&mut library, &item(kind, "missing"))),
+            "{kind:?}"
+        );
+        assert!(
+            not_found(&store::contents(&mut library, &item(kind, "missing"))),
+            "{kind:?}"
+        );
+    }
+}
+
+/// Into a folder at its rank, the rest closing up behind; to another rank under its own
+/// parent; a rank past the end is the end.
+#[test]
+fn a_request_moves_to_its_rank_and_the_rest_close_up() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    let auth = folder(&mut library, &api, None, "Auth");
+    let a = request(&mut library, &api, None, "A");
+    request(&mut library, &api, None, "B");
+    request(&mut library, &api, Some(&auth), "In");
+
     store::move_item(
-        &mut connection,
-        &item(HttpItemKind::Request, &refresh),
+        &mut library,
+        &item(HttpItemKind::Request, &a),
+        &place(&api, Some(&auth), 0),
+    )
+    .unwrap();
+    assert_eq!(read(&mut library), ["API[Auth[A In] B]"]);
+    store::move_item(
+        &mut library,
+        &item(HttpItemKind::Request, &a),
+        &place(&api, Some(&auth), 99),
+    )
+    .unwrap();
+    assert_eq!(read(&mut library), ["API[Auth[In A] B]"]);
+    store::move_item(
+        &mut library,
+        &item(HttpItemKind::Request, &a),
         &place(&api, None, 0),
     )
     .unwrap();
-    assert_eq!(
-        read(&mut connection),
-        vec!["API[Refresh Auth[Login Logout]]"]
-    );
+    assert_eq!(read(&mut library), ["API[A Auth[In] B]"]);
 }
 
+/// A folder takes everything below it, into another collection if need be; it cannot move
+/// into itself or below itself, a collection is reordered rather than moved, and a folder of
+/// another collection is no place.
 #[test]
-fn a_folder_cannot_move_into_itself_and_takes_its_contents_to_another_collection() {
-    let mut connection = open_in_memory().unwrap();
-    let api = collection(&mut connection, "API");
-    let other = collection(&mut connection, "Autre");
-    let outer = folder(&mut connection, &api, None, "Outer");
-    let inner = folder(&mut connection, &api, Some(&outer), "Inner");
-    request(&mut connection, &api, Some(&inner), "Deep");
+fn a_folder_moves_with_what_it_holds_but_never_into_itself() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    let other = collection(&mut library, "Other");
+    let auth = folder(&mut library, &api, None, "Auth");
+    let tokens = folder(&mut library, &api, Some(&auth), "Tokens");
+    let refresh = request(&mut library, &api, Some(&tokens), "Refresh");
+    let foreign = folder(&mut library, &other, None, "Foreign");
 
-    for target in [&outer, &inner] {
-        let refused = store::move_item(
-            &mut connection,
-            &item(HttpItemKind::Folder, &outer),
-            &place(&api, Some(target), 0),
-        );
-        assert!(matches!(refused, Err(StorageError::Invalid(error)) if error.field == "folderId"));
+    for (target, index) in [(&auth, 0), (&tokens, 0)] {
+        assert!(invalid(&store::move_item(
+            &mut library,
+            &item(HttpItemKind::Folder, &auth),
+            &place(&api, Some(target), index)
+        )));
     }
-
-    store::move_item(
-        &mut connection,
-        &item(HttpItemKind::Folder, &outer),
-        &place(&other, None, 0),
-    )
-    .unwrap();
-    assert_eq!(
-        read(&mut connection),
-        vec!["API[]", "Autre[Outer[Inner[Deep]]]"]
-    );
-    let moved = store::tree(&mut connection).unwrap();
-    let HttpNode::Folder { children, .. } = &moved.collections[1].children[0] else {
-        panic!("Outer is a folder");
-    };
-    let HttpNode::Folder { children, folder } = &children[0] else {
-        panic!("Inner is a folder");
-    };
-    assert_eq!(folder.collection_id, other);
-    let HttpNode::Request { request } = &children[0] else {
-        panic!("Deep is a request");
-    };
-    assert_eq!(request.collection_id, other);
-}
-
-#[test]
-fn a_request_is_refused_a_folder_of_another_collection() {
-    let mut connection = open_in_memory().unwrap();
-    let api = collection(&mut connection, "API");
-    let other = collection(&mut connection, "Autre");
-    let elsewhere = folder(&mut connection, &other, None, "Ailleurs");
-    let id = request(&mut connection, &api, None, "Login");
-
-    let refused = store::move_item(
-        &mut connection,
-        &item(HttpItemKind::Request, &id),
-        &place(&api, Some(&elsewhere), 0),
-    );
-    assert!(matches!(refused, Err(StorageError::Invalid(error)) if error.field == "folderId"));
-    assert!(matches!(
-        store::create_folder(&mut connection, &api, Some(&elsewhere), "X", t0()),
-        Err(StorageError::Invalid(_))
-    ));
-}
-
-#[test]
-fn a_deletion_says_first_what_goes_with_it_then_takes_it() {
-    let mut connection = open_in_memory().unwrap();
-    let api = collection(&mut connection, "API");
-    let outer = folder(&mut connection, &api, None, "Outer");
-    let inner = folder(&mut connection, &api, Some(&outer), "Inner");
-    request(&mut connection, &api, Some(&outer), "A");
-    request(&mut connection, &api, Some(&inner), "B");
-    request(&mut connection, &api, None, "C");
-
-    let counted = store::contents(&mut connection, &item(HttpItemKind::Folder, &outer)).unwrap();
-    assert_eq!((counted.folders, counted.requests), (1, 2));
-    let whole = store::contents(&mut connection, &item(HttpItemKind::Collection, &api)).unwrap();
-    assert_eq!((whole.folders, whole.requests), (2, 3));
-
-    store::delete(&mut connection, &item(HttpItemKind::Folder, &outer)).unwrap();
-    assert_eq!(read(&mut connection), vec!["API[C]"]);
-
-    store::delete(&mut connection, &item(HttpItemKind::Collection, &api)).unwrap();
-    assert!(read(&mut connection).is_empty());
-    assert!(matches!(
-        store::delete(&mut connection, &item(HttpItemKind::Request, "absent")),
-        Err(StorageError::HttpItemNotFound(_))
-    ));
-}
-
-#[test]
-fn a_copy_sits_after_its_original_with_everything_it_held() {
-    let mut connection = open_in_memory().unwrap();
-    let api = collection(&mut connection, "API");
-    let auth = folder(&mut connection, &api, None, "Auth");
-    let nested = folder(&mut connection, &api, Some(&auth), "Jetons");
-    request(&mut connection, &api, Some(&nested), "Refresh");
-    let login = request(&mut connection, &api, Some(&auth), "Login");
-    request(&mut connection, &api, None, "Santé");
-    collection(&mut connection, "Fin");
-
-    store::duplicate(
-        &mut connection,
-        &item(HttpItemKind::Request, &login),
-        "Login (copie)",
-        t1(),
-    )
-    .unwrap();
-    store::duplicate(
-        &mut connection,
-        &item(HttpItemKind::Folder, &auth),
-        "Auth (copie)",
-        t1(),
-    )
-    .unwrap();
-    let copy = store::duplicate(
-        &mut connection,
+    assert!(invalid(&store::move_item(
+        &mut library,
         &item(HttpItemKind::Collection, &api),
-        "API (copie)",
-        t1(),
+        &place(&other, None, 0)
+    )));
+    assert!(invalid(&store::move_item(
+        &mut library,
+        &item(HttpItemKind::Folder, &auth),
+        &place(&api, Some(&foreign), 0)
+    )));
+    store::move_item(
+        &mut library,
+        &item(HttpItemKind::Folder, &auth),
+        &place(&other, Some(&foreign), 0),
     )
     .unwrap();
 
-    let auth_tree = "Auth[Jetons[Refresh] Login Login (copie)]";
-    let copied_auth = "Auth (copie)[Jetons[Refresh] Login Login (copie)]";
     assert_eq!(
-        read(&mut connection),
-        vec![
-            format!("API[{auth_tree} {copied_auth} Santé]"),
-            format!("API (copie)[{auth_tree} {copied_auth} Santé]"),
-            "Fin[]".to_string(),
-        ]
+        read(&mut library),
+        ["API[]", "Other[Foreign[Auth[Tokens[Refresh]]]]"]
     );
-    assert_eq!(copy.kind, HttpItemKind::Collection);
-    assert_ne!(copy.id, api);
+    assert_eq!(
+        store::get_request(&mut library, &refresh)
+            .unwrap()
+            .collection_id,
+        other
+    );
+    assert_eq!(
+        store::contents(&mut library, &item(HttpItemKind::Collection, &other))
+            .unwrap()
+            .requests,
+        1
+    );
 }
 
+/// To its rank among the collections; a rank past the end is the end.
 #[test]
 fn collections_are_reordered_and_a_rank_past_the_end_is_the_end() {
-    let mut connection = open_in_memory().unwrap();
-    let first = collection(&mut connection, "Un");
-    collection(&mut connection, "Deux");
-    collection(&mut connection, "Trois");
+    let mut library = open_in_memory().unwrap();
+    let a = collection(&mut library, "A");
+    collection(&mut library, "B");
+    let c = collection(&mut library, "C");
 
-    store::reorder_collection(&mut connection, &first, 99).unwrap();
-    assert_eq!(read(&mut connection), vec!["Deux[]", "Trois[]", "Un[]"]);
+    store::reorder_collection(&mut library, &c, 0).unwrap();
+    store::reorder_collection(&mut library, &a, 99).unwrap();
 
-    store::rename(
-        &mut connection,
-        &item(HttpItemKind::Collection, &first),
-        "Premier",
-    )
-    .unwrap();
-    store::reorder_collection(&mut connection, &first, 0).unwrap();
-    assert_eq!(
-        read(&mut connection),
-        vec!["Premier[]", "Deux[]", "Trois[]"]
-    );
+    assert_eq!(read(&mut library), ["C[]", "B[]", "A[]"]);
+    assert!(not_found(&store::reorder_collection(
+        &mut library,
+        "missing",
+        0
+    )));
 }
 
+/// Right after its original, under the name given, with everything it held: a request its
+/// document, kind and method; a folder or a collection all below it, settings included.
 #[test]
-fn a_request_inherits_the_nearest_auth_and_every_header_above_it() {
-    use engine::http::model::{ContainerSettings, KeyValue, RequestAuth};
+fn a_copy_sits_after_its_original_with_everything_it_held() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    let auth = folder(&mut library, &api, None, "Auth");
+    let login = request(&mut library, &api, Some(&auth), "Login");
+    request(&mut library, &api, None, "Health");
+    collection(&mut library, "Last");
+    let settings = ContainerSettings {
+        auth: RequestAuth::Bearer {
+            token: "{{token}}".to_string(),
+        },
+        ..ContainerSettings::default()
+    };
+    store::save_settings(&mut library, &item(HttpItemKind::Folder, &auth), &settings).unwrap();
+    store::save_settings(
+        &mut library,
+        &item(HttpItemKind::Collection, &api),
+        &settings,
+    )
+    .unwrap();
 
-    let mut connection = open_in_memory().unwrap();
-    let api = collection(&mut connection, "API Paiements");
-    let factures = folder(&mut connection, &api, None, "Factures");
-    let archives = folder(&mut connection, &api, Some(&factures), "Archives");
-    let bearer = RequestAuth::Bearer {
-        token: "{{accessToken}}".to_string(),
+    let request_copy = store::duplicate(
+        &mut library,
+        &item(HttpItemKind::Request, &login),
+        "Login 2",
+        t1(),
+    )
+    .unwrap();
+    let folder_copy = store::duplicate(
+        &mut library,
+        &item(HttpItemKind::Folder, &auth),
+        "Auth 2",
+        t1(),
+    )
+    .unwrap();
+    let collection_copy = store::duplicate(
+        &mut library,
+        &item(HttpItemKind::Collection, &api),
+        "API 2",
+        t1(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        read(&mut library),
+        [
+            "API[Auth[Login Login 2] Auth 2[Login Login 2] Health]",
+            "API 2[Auth[Login Login 2] Auth 2[Login Login 2] Health]",
+            "Last[]"
+        ]
+    );
+    let copied = store::get_request(&mut library, &request_copy.id).unwrap();
+    let original = store::get_request(&mut library, &login).unwrap();
+    assert_eq!(
+        (copied.document, copied.kind, copied.method),
+        (original.document, original.kind, original.method)
+    );
+    assert_eq!((copied.created_at, copied.updated_at), (t1(), t1()));
+    assert_eq!(
+        store::settings(&mut library, &folder_copy).unwrap(),
+        settings
+    );
+    assert_eq!(
+        store::settings(&mut library, &collection_copy).unwrap(),
+        settings
+    );
+    assert!(not_found(&store::duplicate(
+        &mut library,
+        &item(HttpItemKind::Request, "missing"),
+        "x",
+        t1()
+    )));
+}
+
+/// A collection's or a folder's own, read back as saved; a request has none of its own.
+#[test]
+fn a_collection_or_a_folder_keeps_settings_and_a_request_has_none() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    let login = request(&mut library, &api, None, "Login");
+    let settings = ContainerSettings {
+        headers: vec![KeyValue {
+            key: "X-Tenant".to_string(),
+            value: "acme".to_string(),
+            ..KeyValue::default()
+        }],
+        ..ContainerSettings::default()
+    };
+
+    assert_eq!(
+        store::settings(&mut library, &item(HttpItemKind::Collection, &api)).unwrap(),
+        ContainerSettings::default()
+    );
+    store::save_settings(
+        &mut library,
+        &item(HttpItemKind::Collection, &api),
+        &settings,
+    )
+    .unwrap();
+
+    assert_eq!(
+        store::settings(&mut library, &item(HttpItemKind::Collection, &api)).unwrap(),
+        settings
+    );
+    assert!(invalid(&store::settings(
+        &mut library,
+        &item(HttpItemKind::Request, &login)
+    )));
+    assert!(invalid(&store::save_settings(
+        &mut library,
+        &item(HttpItemKind::Request, &login),
+        &settings
+    )));
+    assert!(not_found(&store::save_settings(
+        &mut library,
+        &item(HttpItemKind::Folder, "missing"),
+        &settings
+    )));
+    assert!(not_found(&store::settings(
+        &mut library,
+        &item(HttpItemKind::Folder, "missing")
+    )));
+}
+
+/// The collection, then each folder down to the request's own: the nearest auth wins and every
+/// header above is handed down.
+#[test]
+fn a_request_inherits_from_its_collection_down_to_its_folder() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    let auth = folder(&mut library, &api, None, "Auth");
+    let tokens = folder(&mut library, &api, Some(&auth), "Tokens");
+    let header = |key: &str| ContainerSettings {
+        headers: vec![KeyValue {
+            key: key.to_string(),
+            value: "1".to_string(),
+            ..KeyValue::default()
+        }],
+        auth: RequestAuth::Bearer {
+            token: key.to_string(),
+        },
+        ..ContainerSettings::default()
     };
     store::save_settings(
-        &mut connection,
+        &mut library,
         &item(HttpItemKind::Collection, &api),
-        &ContainerSettings {
-            auth: bearer.clone(),
-            headers: vec![KeyValue {
-                key: "Accept".to_string(),
-                value: "application/json".to_string(),
-                ..KeyValue::default()
-            }],
-            ..ContainerSettings::default()
-        },
+        &header("X-Api"),
+    )
+    .unwrap();
+    store::save_settings(
+        &mut library,
+        &item(HttpItemKind::Folder, &tokens),
+        &header("X-Tokens"),
     )
     .unwrap();
 
-    let inherited = store::inherited(&mut connection, &api, Some(&archives)).unwrap();
-    assert_eq!(inherited.auth, bearer);
-    assert_eq!(
-        inherited.auth_from.map(|from| (from.kind, from.name)),
-        Some((HttpItemKind::Collection, "API Paiements".to_string()))
-    );
-    assert_eq!(inherited.headers[0].header.key, "Accept");
+    let inherited = store::inherited(&mut library, &api, Some(&tokens)).unwrap();
 
-    let saved = store::settings(&mut connection, &item(HttpItemKind::Collection, &api)).unwrap();
-    assert_eq!(saved.auth, bearer);
-    assert!(matches!(
-        store::settings(&mut connection, &item(HttpItemKind::Request, "r")),
-        Err(StorageError::Invalid(_))
-    ));
+    let headers: Vec<(&str, &str)> = inherited
+        .headers
+        .iter()
+        .map(|known| (known.header.key.as_str(), known.from.name.as_str()))
+        .collect();
+    assert_eq!(headers, [("X-Api", "API"), ("X-Tokens", "Tokens")]);
+    assert_eq!(
+        inherited.auth,
+        RequestAuth::Bearer {
+            token: "X-Tokens".to_string()
+        }
+    );
+    let layers: Vec<&str> = inherited
+        .variables
+        .iter()
+        .map(|layer| layer.from.as_str())
+        .collect();
+    assert_eq!(layers, ["Tokens", "Auth", "API"]);
+    assert!(not_found(&store::inherited(&mut library, "missing", None)));
 }
 
+/// A damaged library whose folders name each other as parents: every walk up or down ends (a
+/// defect once met).
 #[test]
-fn a_body_and_an_auth_are_kept_in_the_sealed_document() {
-    use engine::http::model::{KeyPlace, RequestAuth, RequestBody};
+fn a_cycle_of_folders_ends_every_walk() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    let a = folder(&mut library, &api, None, "A");
+    let b = folder(&mut library, &api, Some(&a), "B");
+    request(&mut library, &api, Some(&b), "Inside");
+    diesel::update(http_folders::table.find(&a))
+        .set(http_folders::parent_id.eq(&b))
+        .execute(library.db())
+        .unwrap();
 
-    let mut connection = open_in_memory().unwrap();
-    let api = collection(&mut connection, "API");
-    let id = request(&mut connection, &api, None, "Payer");
-    let document = RequestDocument {
-        url: "/pay".to_string(),
-        body: RequestBody::Json {
-            text: r#"{"amount": 4900}"#.to_string(),
-        },
-        auth: RequestAuth::ApiKey {
-            name: "X-Api-Key".to_string(),
-            value: "secret".to_string(),
-            place: KeyPlace::Header,
-        },
-        ..RequestDocument::default()
+    let contents = store::contents(&mut library, &item(HttpItemKind::Folder, &a)).unwrap();
+    let inherited = store::inherited(&mut library, &api, Some(&b)).unwrap();
+    let hits = search::rank(store::search_candidates(&mut library).unwrap(), "inside");
+
+    assert_eq!((contents.folders, contents.requests), (1, 1));
+    assert_eq!(inherited.variables.len(), 3);
+    assert_eq!(hits.len(), 1);
+}
+
+/// A value written by a newer version — a kind, a method — degrades to the default, and a rank
+/// out of range reads as the first, rather than hiding the request.
+#[test]
+fn what_a_newer_version_wrote_degrades_rather_than_hides() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API");
+    request(&mut library, &api, None, "Later");
+    request(&mut library, &api, None, "Odd");
+    diesel::update(http_requests::table)
+        .set((
+            http_requests::kind.eq("grpc"),
+            http_requests::method.eq("PURGE"),
+        ))
+        .execute(library.db())
+        .unwrap();
+    diesel::update(http_requests::table.filter(http_requests::position.eq(1)))
+        .set(http_requests::position.eq(-5))
+        .execute(library.db())
+        .unwrap();
+
+    let tree = store::tree(&mut library).unwrap();
+
+    let HttpNode::Request { request } = &tree.collections[0].children[0] else {
+        panic!("no request")
     };
-    let patch = HttpRequestPatch {
-        document: Some(document.clone()),
-        ..HttpRequestPatch::default()
-    };
-
-    store::save_request(&mut connection, &id, &patch, None, t1()).unwrap();
-
     assert_eq!(
-        store::get_request(&mut connection, &id).unwrap().document,
-        document
+        (request.kind, request.method, request.position),
+        (RequestKind::Http, HttpMethod::Get, 0)
     );
+}
+
+/// Found by its sealed URL, and said where it is filed; a document that does not open costs the
+/// request its URL, not the search.
+#[test]
+fn the_palette_finds_a_request_by_its_sealed_url_and_says_where_it_is_filed() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "API Paiements");
+    let factures = folder(&mut library, &api, None, "Factures");
+    let archives = folder(&mut library, &api, Some(&factures), "Archives");
+    request(&mut library, &api, Some(&archives), "Ancienne facture");
+    let broken = request(&mut library, &api, None, "Santé");
+    let garbage = library.vault().seal("not json").unwrap();
+    diesel::update(http_requests::table.find(&broken))
+        .set(http_requests::document.eq(garbage))
+        .execute(library.db())
+        .unwrap();
+
+    let candidates = store::search_candidates(&mut library).unwrap();
+    let hits = search::rank(candidates.clone(), "exemple.fr/ancienne");
+
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].url, "https://api.exemple.fr/Ancienne facture");
+    assert_eq!(hits[0].place, ["API Paiements", "Factures", "Archives"]);
+    let health = candidates
+        .iter()
+        .find(|candidate| candidate.hit.name == "Santé")
+        .unwrap();
+    assert_eq!(
+        (health.hit.url.as_str(), health.hit.place.as_slice()),
+        ("", ["API Paiements".to_string()].as_slice())
+    );
+}
+
+/// Names and documents are sealed; a request's kind and method are columns, deliberately.
+#[test]
+fn names_and_documents_are_sealed_and_the_method_is_not() {
+    let mut library = open_in_memory().unwrap();
+    let api = collection(&mut library, "zq-collection");
+    let folder_id = folder(&mut library, &api, None, "zq-folder");
+    request(&mut library, &api, Some(&folder_id), "zq-request");
+
+    let rows: Vec<(String, String, String, String)> = http_requests::table
+        .select((
+            http_requests::name,
+            http_requests::document,
+            http_requests::kind,
+            http_requests::method,
+        ))
+        .load(library.db())
+        .unwrap();
+
+    let (name, document, kind, method) = &rows[0];
+    assert!(!name.contains("zq-") && !document.contains("zq-") && !document.contains("exemple"));
+    assert_eq!((kind.as_str(), method.as_str()), ("graphql", "PATCH"));
 }
 
 /// A row of a table, every string of it marked.
@@ -701,26 +1036,4 @@ fn nothing_typed_or_answered_is_readable_in_the_file_it_was_written_to() {
     // decision rather than an accident.
     assert!(haystack.contains("PATCH"));
     assert!(haystack.contains("graphql"));
-}
-
-#[test]
-fn the_palette_finds_a_request_by_its_sealed_url_and_says_where_it_is_filed() {
-    let mut connection = open_in_memory().unwrap();
-    let api = collection(&mut connection, "API Paiements");
-    let factures = folder(&mut connection, &api, None, "Factures");
-    let archives = folder(&mut connection, &api, Some(&factures), "Archives");
-    request(&mut connection, &api, Some(&archives), "Ancienne facture");
-    request(&mut connection, &api, None, "Santé");
-
-    let hits = search::rank(
-        store::search_candidates(&mut connection).unwrap(),
-        "exemple.fr/ancienne",
-    );
-
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].name, "Ancienne facture");
-    assert_eq!(hits[0].url, "https://api.exemple.fr/Ancienne facture");
-    assert_eq!(hits[0].place, ["API Paiements", "Factures", "Archives"]);
-    let everything = search::rank(store::search_candidates(&mut connection).unwrap(), "");
-    assert_eq!(everything.len(), 2);
 }
