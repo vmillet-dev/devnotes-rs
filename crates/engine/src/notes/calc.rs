@@ -921,6 +921,16 @@ mod tests {
     }
 
     #[test]
+    fn a_chain_of_powers_is_read_from_the_right() {
+        check(&[
+            ("2 ^ 3 ^ 2", "512"),
+            ("2 ^ 2 ^ 2 ^ 2", "65536"),
+            ("2 ^ -1 ^ 2", "2"),
+        ]);
+        assert_eq!(evaluate(&"2 ^ ".repeat(50_000), today()).rows.len(), 1);
+    }
+
+    #[test]
     fn a_scale_after_a_number_multiplies_it_m_staying_a_metre() {
         check(&[
             ("5 k", "5000"),
