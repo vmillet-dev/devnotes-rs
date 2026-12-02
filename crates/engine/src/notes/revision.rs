@@ -116,134 +116,98 @@ fn skip(lines: &mut Vec<DiffLine>, count: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::notes::fixtures::note;
 
-    fn snippet(content: &str) -> Note {
-        Note {
-            content: content.to_string(),
-            ..note()
-        }
+    fn kept(text: &str) -> DiffLine {
+        DiffLine::Kept { text: text.into() }
     }
 
-    #[test]
-    fn a_changed_body_is_worth_keeping() {
-        assert!(worth_keeping(&snippet("select 1"), &snippet("select 2")));
-    }
-
-    #[test]
-    fn an_unchanged_or_empty_body_is_not() {
-        assert!(!worth_keeping(&snippet("select 1"), &snippet("select 1")));
-        assert!(!worth_keeping(&snippet(""), &snippet("select 1")));
-    }
-
-    #[test]
-    fn a_checklist_keeps_nothing() {
-        let before = Note {
-            kind: NoteKind::Checklist,
-            ..snippet("select 1")
-        };
-
-        assert!(!worth_keeping(&before, &snippet("select 2")));
-    }
-
-    #[test]
-    fn a_drawing_keeps_nothing() {
-        let drawing = |content| Note {
-            kind: NoteKind::Drawing,
-            ..snippet(content)
-        };
-
-        assert!(!worth_keeping(
-            &drawing(r#"{"scene":{}}"#),
-            &drawing(r#"{"scene":{"objects":[]}}"#)
-        ));
-    }
-
-    #[test]
-    fn a_note_keeps_its_prose() {
-        let note = |content| Note {
-            kind: NoteKind::Note,
-            ..snippet(content)
-        };
-
-        assert!(worth_keeping(
-            &note("## Standup"),
-            &note("## Standup, done")
-        ));
-    }
-
-    fn numbered(count: usize) -> Vec<String> {
-        (1..=count).map(|n| format!("ligne {n}")).collect()
-    }
-
-    fn text_of(line: &DiffLine) -> Option<&str> {
-        match line {
-            DiffLine::Kept { text } | DiffLine::Restored { text } | DiffLine::Dropped { text } => {
-                Some(text)
-            }
-            DiffLine::Skipped { .. } => None,
-        }
+    fn numbered(lines: std::ops::RangeInclusive<u32>) -> String {
+        lines.map(|n| n.to_string()).collect::<Vec<_>>().join("\n")
     }
 
     #[test]
     fn the_same_text_has_nothing_to_show() {
-        assert!(diff("a\nb\n", "a\nb\n").is_empty());
+        assert!(diff("a\nb", "a\nb").is_empty());
+        assert!(diff("", "").is_empty());
     }
 
-    /// The typo in the middle of two hundred lines: the change and its context, the rest folded.
     #[test]
-    fn a_change_is_shown_with_its_context_and_the_rest_is_folded() {
-        let current = numbered(20);
-        let mut version = current.clone();
-        version[9] = "ligne dix".to_string();
-
-        let lines = diff(&current.join("\n"), &version.join("\n"));
-
-        assert_eq!(lines.first(), Some(&DiffLine::Skipped { count: 6 }));
-        assert!(lines.contains(&DiffLine::Dropped {
-            text: "ligne 10".to_string()
-        }));
-        assert!(lines.contains(&DiffLine::Restored {
-            text: "ligne dix".to_string()
-        }));
-        assert_eq!(lines.last(), Some(&DiffLine::Skipped { count: 7 }));
-        assert_eq!(
-            lines
-                .iter()
-                .filter(|line| matches!(line, DiffLine::Kept { .. }))
-                .count(),
-            6
-        );
-    }
-
-    /// Restoring is what is being previewed: a line only the kept body has comes **back**.
-    #[test]
-    fn a_line_only_the_version_holds_is_one_restoring_brings_back() {
-        let lines = diff("select 1\n", "select 1\nwhere id = 2\n");
+    fn a_changed_line_is_dropped_then_restored_between_three_lines_of_context() {
+        let current = numbered(1..=10);
+        let version = current.replace('5', "five");
 
         assert_eq!(
-            lines,
-            vec![
-                DiffLine::Kept {
-                    text: "select 1".to_string()
-                },
+            diff(&current, &version),
+            [
+                DiffLine::Skipped { count: 1 },
+                kept("2"),
+                kept("3"),
+                kept("4"),
+                DiffLine::Dropped { text: "5".into() },
                 DiffLine::Restored {
-                    text: "where id = 2".to_string()
+                    text: "five".into()
                 },
+                kept("6"),
+                kept("7"),
+                kept("8"),
+                DiffLine::Skipped { count: 2 },
             ]
         );
     }
 
     #[test]
-    fn a_line_carries_no_line_ending() {
-        let lines = diff("a\r\nb\r\n", "a\r\nc\r\n");
+    fn a_line_only_the_kept_body_has_is_restored_and_one_only_the_current_has_dropped() {
+        assert_eq!(
+            diff("a\n", "a\nb\n"),
+            [kept("a"), DiffLine::Restored { text: "b".into() }]
+        );
+        assert_eq!(
+            diff("a\nb\n", "a\n"),
+            [kept("a"), DiffLine::Dropped { text: "b".into() }]
+        );
+    }
 
-        assert!(!lines.is_empty());
-        assert!(
+    #[test]
+    fn two_changes_far_apart_are_two_groups_with_the_run_between_folded() {
+        let current = numbered(1..=20);
+        let version = current
+            .replace("\n2\n", "\ntwo\n")
+            .replace("19", "nineteen");
+
+        let lines = diff(&current, &version);
+
+        assert!(lines.contains(&DiffLine::Skipped { count: 10 }));
+        assert_eq!(
             lines
                 .iter()
-                .filter_map(text_of)
-                .all(|text| !text.ends_with(['\n', '\r']))
+                .filter(|line| matches!(line, DiffLine::Restored { .. }))
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_line_s_ending_is_not_part_of_its_text() {
+        assert_eq!(
+            diff("a\r\n", "b\r\n"),
+            [
+                DiffLine::Dropped { text: "a".into() },
+                DiffLine::Restored { text: "b".into() }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_kept_body_is_described_by_its_size_in_characters() {
+        let taken_at = DateTime::<Utc>::UNIX_EPOCH;
+
+        assert_eq!(
+            describe("r".into(), taken_at, "héllo"),
+            Revision {
+                id: "r".into(),
+                taken_at,
+                characters: 5
+            }
         );
     }
 }

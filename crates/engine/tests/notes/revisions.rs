@@ -1,309 +1,296 @@
 use super::*;
 use engine::notes::revision::{KEEP, Revision};
-use engine::notes::store::restore_revision;
-use engine::notes::store::revisions::{compare, content_of, list};
+use engine::notes::store::revisions::{compare, content_of, discard_from, list};
+use engine::notes::store::{convert, restore_revision};
 
 fn body(content: &str) -> NotePatch {
     NotePatch {
         content: Some(content.to_string()),
-        ..Default::default()
+        ..NotePatch::default()
     }
 }
 
-fn snippet(connection: &mut Library) -> String {
-    let space_id = space(connection, "Personal");
-    create(connection, draft(&space_id), t0()).unwrap().id
+fn written(connection: &mut Library, content: &str) -> String {
+    let draft = NoteDraft {
+        content: content.to_string(),
+        ..snippet(&space(connection, &format!("Space of {content}")))
+    };
+    create(connection, draft, t0()).unwrap().id
 }
 
 fn kept(connection: &mut Library, id: &str) -> Vec<Revision> {
-    let (db, vault) = connection.split();
-    list(db, vault, id).unwrap()
+    let (connection, vault) = connection.split();
+    list(connection, vault, id).unwrap()
 }
 
-fn opened(connection: &mut Library, note_id: &str, revision_id: &str) -> String {
-    let (db, vault) = connection.split();
-    content_of(db, vault, note_id, revision_id)
-        .unwrap()
-        .unwrap()
+/// The kept bodies of `id`, newest first, opened.
+fn bodies(connection: &mut Library, id: &str) -> Vec<String> {
+    kept(connection, id)
+        .into_iter()
+        .map(|revision| {
+            let (connection, vault) = connection.split();
+            content_of(connection, vault, id, &revision.id)
+                .unwrap()
+                .unwrap()
+        })
+        .collect()
 }
 
-/// It is the body before the edit that is worth keeping: the version that worked.
+fn edit(connection: &mut Library, id: &str, contents: &[&str]) {
+    for content in contents {
+        update(connection, id, &body(content), t1()).unwrap();
+    }
+}
+
 #[test]
-fn an_edit_keeps_the_body_it_replaced() {
+fn an_edit_of_the_body_keeps_the_body_it_replaced() {
     let mut connection = open_in_memory().unwrap();
-    let id = snippet(&mut connection);
+    let id = written(&mut connection, "select 1");
 
-    update(&mut connection, &id, &body("psql -h prod"), t1()).unwrap();
+    update(&mut connection, &id, &body("select 2"), t1()).unwrap();
 
-    let history = kept(&mut connection, &id);
-    assert_eq!(history.len(), 1);
-    assert_eq!(opened(&mut connection, &id, &history[0].id), "Contenu");
+    let revisions = kept(&mut connection, &id);
+    assert_eq!(revisions.len(), 1);
+    assert_eq!(revisions[0].taken_at, t1());
+    assert_eq!(revisions[0].characters, 8);
+    assert_eq!(bodies(&mut connection, &id), ["select 1"]);
 }
 
-/// Creating a note writes nothing until the first change worth keeping, and that
-/// write is the **title**: the body arrives as a second update, replacing the empty
-/// string the row was born with. Without the guard, every note came out of its first
-/// editing session already carrying a revision of nothing.
 #[test]
-fn the_first_body_typed_replaces_nothing_worth_keeping() {
+fn an_edit_that_leaves_the_body_as_it_was_keeps_nothing() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let id = create(
-        &mut connection,
-        NoteDraft {
-            content: String::new(),
-            ..draft(&space_id)
-        },
-        t0(),
-    )
-    .unwrap()
-    .id;
+    let id = written(&mut connection, "select 1");
+    let title = NotePatch {
+        title: Some("Renamed".to_string()),
+        ..NotePatch::default()
+    };
+
+    update(&mut connection, &id, &title, t1()).unwrap();
+    update(&mut connection, &id, &body("select 1"), t1()).unwrap();
+
+    assert!(kept(&mut connection, &id).is_empty());
+}
+
+#[test]
+fn the_first_body_of_an_empty_note_keeps_nothing() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "");
 
     update(&mut connection, &id, &body("select 1"), t1()).unwrap();
 
     assert!(kept(&mut connection, &id).is_empty());
-
-    // And the one after it is kept, which is the whole point.
-    update(&mut connection, &id, &body("select 2"), t1()).unwrap();
-    assert_eq!(kept(&mut connection, &id).len(), 1);
 }
 
-/// The front end already computes what moved, and the back end agrees: a
-/// title-only edit stores no body.
+/// A checklist's items and a drawing's scene are no body to compare: both kinds keep nothing.
 #[test]
-fn a_title_only_edit_keeps_nothing() {
+fn a_checklist_or_a_drawing_keeps_nothing() {
     let mut connection = open_in_memory().unwrap();
-    let id = snippet(&mut connection);
-
-    update(
+    let space_id = space(&mut connection, "Work");
+    let list_id = create(
         &mut connection,
-        &id,
-        &NotePatch {
-            title: Some("Un autre titre".to_string()),
-            ..Default::default()
-        },
-        t1(),
-    )
-    .unwrap();
-
-    assert!(kept(&mut connection, &id).is_empty());
-}
-
-/// The editor commits on blur *and* on every closing path, so one session writes
-/// the same body several times. Without the skip, each write would push a duplicate
-/// and rotate a genuinely different version out of the cap.
-#[test]
-fn writing_the_same_body_again_keeps_one_copy_of_it() {
-    let mut connection = open_in_memory().unwrap();
-    let id = snippet(&mut connection);
-
-    update(&mut connection, &id, &body("une"), t1()).unwrap();
-    update(&mut connection, &id, &body("deux"), t1()).unwrap();
-    update(&mut connection, &id, &body("deux"), t1()).unwrap();
-
-    // "Contenu" then "une": the third write moved nothing, and the second was
-    // already the newest kept body.
-    let history = kept(&mut connection, &id);
-    assert_eq!(history.len(), 2);
-}
-
-/// A count and not a time window: a body runs to tens of kilobytes.
-#[test]
-fn only_the_last_few_are_kept() {
-    let mut connection = open_in_memory().unwrap();
-    let id = snippet(&mut connection);
-
-    for step in 0..KEEP + 5 {
-        update(
-            &mut connection,
-            &id,
-            &body(&format!("version {step}")),
-            t1(),
-        )
-        .unwrap();
-    }
-
-    assert_eq!(kept(&mut connection, &id).len(), KEEP);
-}
-
-#[test]
-fn a_kept_body_goes_back_onto_the_note() {
-    let mut connection = open_in_memory().unwrap();
-    let id = snippet(&mut connection);
-    update(&mut connection, &id, &body("casse"), t1()).unwrap();
-    let history = kept(&mut connection, &id);
-
-    let note = restore_revision(&mut connection, &id, &history[0].id).unwrap();
-
-    assert_eq!(note.content, "Contenu");
-    assert_eq!(
-        by_ids(&mut connection, &[id]).unwrap()[0].content,
-        "Contenu"
-    );
-}
-
-/// The canvas sorts on `updated_at`, and putting something back is not editing it
-/// — the same line `restore_many`, `restore_placements` and `untag_many` hold.
-#[test]
-fn putting_a_body_back_does_not_float_the_note_to_the_top() {
-    let mut connection = open_in_memory().unwrap();
-    let id = snippet(&mut connection);
-    update(&mut connection, &id, &body("casse"), t1()).unwrap();
-    let before = by_ids(&mut connection, std::slice::from_ref(&id)).unwrap()[0].updated_at;
-    let history = kept(&mut connection, &id);
-
-    restore_revision(&mut connection, &id, &history[0].id).unwrap();
-
-    assert_eq!(
-        by_ids(&mut connection, &[id]).unwrap()[0].updated_at,
-        before
-    );
-}
-
-/// Going back, not adding a row: nothing of the replaced body stays in the history.
-#[test]
-fn a_restore_keeps_nothing_of_what_it_replaced() {
-    let mut connection = open_in_memory().unwrap();
-    let id = snippet(&mut connection);
-    update(&mut connection, &id, &body("casse"), t1()).unwrap();
-    let history = kept(&mut connection, &id);
-
-    restore_revision(&mut connection, &id, &history[0].id).unwrap();
-
-    assert!(kept(&mut connection, &id).is_empty());
-}
-
-/// A → B → C, back to B: C is gone, and so is B from the list, since it is the text now.
-#[test]
-fn going_back_drops_the_version_and_everything_newer() {
-    let mut connection = open_in_memory().unwrap();
-    let id = snippet(&mut connection);
-    update(&mut connection, &id, &body("B"), t1()).unwrap();
-    update(&mut connection, &id, &body("C"), t1()).unwrap();
-    let history = kept(&mut connection, &id);
-    assert_eq!(opened(&mut connection, &id, &history[0].id), "B");
-
-    let note = restore_revision(&mut connection, &id, &history[0].id).unwrap();
-
-    assert_eq!(note.content, "B");
-    let after = kept(&mut connection, &id);
-    assert_eq!(after.len(), 1);
-    assert_eq!(opened(&mut connection, &id, &after[0].id), "Contenu");
-}
-
-/// Going back further takes the newer ones with it, and leaves the older ones.
-#[test]
-fn going_back_to_the_oldest_leaves_nothing_newer() {
-    let mut connection = open_in_memory().unwrap();
-    let id = snippet(&mut connection);
-    update(&mut connection, &id, &body("B"), t1()).unwrap();
-    update(&mut connection, &id, &body("C"), t1()).unwrap();
-    let history = kept(&mut connection, &id);
-
-    restore_revision(&mut connection, &id, &history[1].id).unwrap();
-
-    assert!(kept(&mut connection, &id).is_empty());
-    assert_eq!(
-        by_ids(&mut connection, &[id]).unwrap()[0].content,
-        "Contenu"
-    );
-}
-
-/// The preview compares the kept body with the text it would replace.
-#[test]
-fn the_preview_compares_the_version_with_the_current_text() {
-    let mut connection = open_in_memory().unwrap();
-    let id = snippet(&mut connection);
-    update(&mut connection, &id, &body("casse"), t1()).unwrap();
-    let history = kept(&mut connection, &id);
-
-    let (db, vault) = connection.split();
-    let pair = compare(db, vault, &id, &history[0].id).unwrap();
-
-    assert_eq!(pair, Some(("casse".to_string(), "Contenu".to_string())));
-}
-
-#[test]
-fn a_revision_of_another_note_cannot_be_previewed() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let mine = create(&mut connection, draft(&space_id), t0()).unwrap().id;
-    let theirs = create(&mut connection, draft(&space_id), t0()).unwrap().id;
-    update(&mut connection, &theirs, &body("le leur"), t1()).unwrap();
-    let history = kept(&mut connection, &theirs);
-
-    let (db, vault) = connection.split();
-    assert_eq!(compare(db, vault, &mine, &history[0].id).unwrap(), None);
-}
-
-/// An id comes from the front end: one note's history must not be reachable
-/// through another note.
-#[test]
-fn a_revision_of_another_note_is_not_reachable() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let mine = create(&mut connection, draft(&space_id), t0()).unwrap().id;
-    let theirs = create(&mut connection, draft(&space_id), t0()).unwrap().id;
-    update(&mut connection, &theirs, &body("le leur"), t1()).unwrap();
-    let history = kept(&mut connection, &theirs);
-
-    let refused = restore_revision(&mut connection, &mine, &history[0].id);
-
-    assert!(matches!(refused, Err(StorageError::RevisionNotFound(_))));
-}
-
-/// Said out loud rather than shipped silently: a checklist's items live in
-/// `note_items`, a second table to snapshot and a two-step restore. Half the note
-/// kinds get nothing from this first version.
-#[test]
-fn a_checklist_keeps_nothing_yet() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let id = create(
-        &mut connection,
-        NoteDraft {
-            kind: NoteKind::Checklist,
-            content: String::new(),
-            items: vec![ChecklistItem {
-                text: "un item".to_string(),
-                done: false,
-            }],
-            ..draft(&space_id)
-        },
+        checklist(&space_id, vec![item("a", false)]),
         t0(),
     )
     .unwrap()
     .id;
+    let drawing = NoteDraft {
+        kind: NoteKind::Drawing,
+        content: r#"{"scene":{"objects":[]}}"#.to_string(),
+        ..snippet(&space_id)
+    };
+    let drawing_id = create(&mut connection, drawing, t0()).unwrap().id;
 
-    update(&mut connection, &id, &body("un corps"), t1()).unwrap();
+    let items = NotePatch {
+        items: Some(vec![item("b", true)]),
+        ..NotePatch::default()
+    };
+    update(&mut connection, &list_id, &items, t1()).unwrap();
+    edit(
+        &mut connection,
+        &drawing_id,
+        &[r#"{"scene":{"objects":[{}]}}"#],
+    );
 
-    assert!(kept(&mut connection, &id).is_empty());
+    assert!(kept(&mut connection, &list_id).is_empty());
+    assert!(kept(&mut connection, &drawing_id).is_empty());
 }
 
-/// A history of every body in plaintext beside a sealed library would undo the
-/// encryption entirely.
+#[test]
+fn a_change_of_kind_keeps_the_body_it_rewrites() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "- a\n- b");
+
+    convert(&mut connection, &id, NoteKind::Checklist, t1()).unwrap();
+
+    assert_eq!(bodies(&mut connection, &id), ["- a\n- b"]);
+}
+
+/// A conversion undone, then made again, would push the same body twice and rotate a
+/// different version out of the cap.
+#[test]
+fn a_body_already_the_newest_kept_is_not_kept_twice() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "- a\n- b");
+    let undo = NotePatch {
+        kind: Some(NoteKind::Snippet),
+        content: Some("- a\n- b".to_string()),
+        items: Some(Vec::new()),
+        ..NotePatch::default()
+    };
+
+    convert(&mut connection, &id, NoteKind::Checklist, t1()).unwrap();
+    update(&mut connection, &id, &undo, t1()).unwrap();
+    convert(&mut connection, &id, NoteKind::Checklist, t1()).unwrap();
+
+    assert_eq!(bodies(&mut connection, &id), ["- a\n- b"]);
+}
+
+#[test]
+fn the_history_keeps_the_newest_bodies_up_to_its_cap() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "v0");
+    let versions: Vec<String> = (1..=KEEP + 5).map(|n| format!("v{n}")).collect();
+    let typed: Vec<&str> = versions.iter().map(String::as_str).collect();
+
+    edit(&mut connection, &id, &typed);
+
+    let history = bodies(&mut connection, &id);
+    assert_eq!(history.len(), KEEP);
+    assert_eq!(
+        history.first().map(String::as_str),
+        Some(format!("v{}", KEEP + 4).as_str())
+    );
+    assert_eq!(history.last().map(String::as_str), Some("v5"));
+}
+
+/// The editor commits title, source and body back to back: two revisions can share a
+/// millisecond, and the newest must still come first.
+#[test]
+fn bodies_kept_in_the_same_millisecond_list_newest_first() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "first");
+
+    edit(&mut connection, &id, &["second", "third", "fourth"]);
+
+    assert_eq!(bodies(&mut connection, &id), ["third", "second", "first"]);
+}
+
 #[test]
 fn a_kept_body_is_not_readable_in_the_column_it_sits_in() {
     let mut connection = open_in_memory().unwrap();
-    let id = snippet(&mut connection);
-    update(&mut connection, &id, &body("psql -h prod"), t1()).unwrap();
+    let id = written(&mut connection, "secret token");
+    edit(&mut connection, &id, &["rotated"]);
 
-    let stored: Vec<String> = note_revisions::table
+    let raw: Vec<String> = note_revisions::table
         .select(note_revisions::content)
         .load(connection.db())
         .unwrap();
 
-    assert_eq!(stored.len(), 1);
-    assert!(!stored[0].contains("Contenu"));
+    assert_eq!(raw.len(), 1);
+    assert!(!raw[0].contains("secret"));
 }
 
-/// Deleting a note takes its history with it: `ON DELETE CASCADE`, which is inert
-/// without `PRAGMA foreign_keys` — set per connection in `db::configure`.
 #[test]
-fn purging_a_note_takes_its_history_with_it() {
+fn a_kept_body_is_reached_through_its_own_note_only() {
     let mut connection = open_in_memory().unwrap();
-    let id = snippet(&mut connection);
-    update(&mut connection, &id, &body("psql -h prod"), t1()).unwrap();
+    let id = written(&mut connection, "mine");
+    let other = written(&mut connection, "theirs");
+    edit(&mut connection, &id, &["mine, edited"]);
+    let revision = kept(&mut connection, &id)[0].id.clone();
+
+    let (db, vault) = connection.split();
+    assert_eq!(content_of(db, vault, &other, &revision).unwrap(), None);
+    assert_eq!(compare(db, vault, &other, &revision).unwrap(), None);
+    assert_eq!(content_of(db, vault, &id, "missing").unwrap(), None);
+}
+
+#[test]
+fn a_kept_body_is_compared_with_the_current_one() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "before");
+    edit(&mut connection, &id, &["after"]);
+    let revision = kept(&mut connection, &id)[0].id.clone();
+
+    let (db, vault) = connection.split();
+
+    assert_eq!(
+        compare(db, vault, &id, &revision).unwrap(),
+        Some(("after".to_string(), "before".to_string()))
+    );
+}
+
+#[test]
+fn a_trashed_note_has_nothing_to_compare() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "before");
+    edit(&mut connection, &id, &["after"]);
+    let revision = kept(&mut connection, &id)[0].id.clone();
+    trash(&mut connection, &id, t1()).unwrap();
+
+    let (db, vault) = connection.split();
+
+    assert_eq!(compare(db, vault, &id, &revision).unwrap(), None);
+}
+
+#[test]
+fn restoring_puts_a_body_back_and_forgets_it_and_every_newer_one() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "A");
+    edit(&mut connection, &id, &["B", "C", "D"]);
+    let revisions = kept(&mut connection, &id);
+    let b = revisions[1].id.clone();
+
+    let restored = restore_revision(&mut connection, &id, &b).unwrap();
+
+    assert_eq!(restored.content, "B");
+    assert_eq!(get(&mut connection, &id).unwrap().content, "B");
+    assert_eq!(bodies(&mut connection, &id), ["A"]);
+}
+
+/// Putting something back is not editing it, and the canvas sorts on that column.
+#[test]
+fn restoring_leaves_the_date_of_the_last_edit() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "A");
+    edit(&mut connection, &id, &["B"]);
+    let revision = kept(&mut connection, &id)[0].id.clone();
+
+    restore_revision(&mut connection, &id, &revision).unwrap();
+
+    assert_eq!(get(&mut connection, &id).unwrap().updated_at, t1());
+}
+
+#[test]
+fn restoring_what_is_not_kept_fails_by_name() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "A");
+
+    assert!(matches!(
+        restore_revision(&mut connection, &id, "missing"),
+        Err(StorageError::RevisionNotFound(revision)) if revision == "missing"
+    ));
+    assert!(matches!(
+        restore_revision(&mut connection, "gone", "missing"),
+        Err(StorageError::NoteNotFound(note)) if note == "gone"
+    ));
+}
+
+#[test]
+fn forgetting_from_a_body_not_kept_forgets_nothing() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "A");
+    edit(&mut connection, &id, &["B"]);
+
+    discard_from(connection.db(), &id, "missing").unwrap();
+
+    assert_eq!(bodies(&mut connection, &id), ["A"]);
+}
+
+#[test]
+fn a_purged_note_takes_its_history_with_it() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "A");
+    edit(&mut connection, &id, &["B"]);
 
     trash(&mut connection, &id, t1()).unwrap();
     purge(&mut connection, std::slice::from_ref(&id)).unwrap();
@@ -313,4 +300,41 @@ fn purging_a_note_takes_its_history_with_it() {
         .get_result(connection.db())
         .unwrap();
     assert_eq!(left, 0);
+}
+
+#[test]
+fn a_kept_body_with_an_unreadable_date_fails_the_listing_by_its_field() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "A");
+    edit(&mut connection, &id, &["B"]);
+    diesel::update(note_revisions::table)
+        .set(note_revisions::taken_at.eq("not a date"))
+        .execute(connection.db())
+        .unwrap();
+
+    let (db, vault) = connection.split();
+
+    assert!(matches!(
+        list(db, vault, &id),
+        Err(StorageError::CorruptRow {
+            field: "takenAt",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn a_note_s_prose_is_kept_as_a_snippet_s_body_is() {
+    let mut connection = open_in_memory().unwrap();
+    let space_id = space(&mut connection, "Work");
+    let prose = NoteDraft {
+        kind: NoteKind::Note,
+        content: "**First** draft".to_string(),
+        ..snippet(&space_id)
+    };
+    let id = create(&mut connection, prose, t0()).unwrap().id;
+
+    edit(&mut connection, &id, &["Second draft"]);
+
+    assert_eq!(bodies(&mut connection, &id), ["**First** draft"]);
 }

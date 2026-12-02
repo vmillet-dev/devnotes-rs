@@ -5316,7 +5316,7 @@ note.
 | exports              | **out** | revisions in the bundle would inflate it by a factor of the cap; a note restored elsewhere arriving without its history is the accepted cost |
 
 ⚠️ Both omissions are held by a test rather than left to be noticed —
-`a_checklist_keeps_nothing_yet` and `a_bundle_carries_no_history_of_the_bodies_it_holds`.
+`a_checklist_or_a_drawing_keeps_nothing` and `a_bundle_carries_no_history_of_the_bodies_it_holds`.
 Half the note kinds get nothing from this first version, and that is said out loud rather
 than shipped silently.
 
