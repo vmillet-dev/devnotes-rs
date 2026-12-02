@@ -292,7 +292,11 @@ mod tests {
     use super::*;
 
     fn now() -> DateTime<Utc> {
-        "2026-10-07T12:00:00Z".parse().unwrap()
+        crate::db::iso8601::parse("2026-07-25T09:00:00.000Z").unwrap()
+    }
+
+    fn url(text: &str) -> Url {
+        Url::parse(text).unwrap()
     }
 
     fn set_cookie(value: &str) -> KeyValue {
@@ -303,253 +307,340 @@ mod tests {
         }
     }
 
-    fn set(change: Change) -> JarCookie {
-        match change {
-            Change::Set(cookie) => cookie,
-            Change::Remove(cookie) => panic!("removed {cookie:?}"),
+    /// The one change a `Set-Cookie` line makes, answered by `at`.
+    fn one(line: &str, at: &str) -> Option<Change> {
+        received(&[set_cookie(line)], &url(at), now()).pop()
+    }
+
+    fn set(line: &str, at: &str) -> JarCookie {
+        match one(line, at) {
+            Some(Change::Set(cookie)) => cookie,
+            other => panic!("{line} at {at}: {other:?}"),
         }
     }
 
-    #[test]
-    fn a_cookie_takes_its_host_and_path_unless_it_names_a_domain_above() {
-        let url = Url::parse("https://api.exemple.fr/v1/users").unwrap();
-        let changes = received(
-            &[
-                set_cookie("session=abc; HttpOnly; Secure"),
-                set_cookie("theme=dark; Domain=.EXEMPLE.fr; Path=/; Max-Age=3600; SameSite=Lax"),
-                set_cookie("evil=1; Domain=other.fr"),
-                set_cookie("old=1; Expires=Wed, 01 Oct 2025 07:28:00 GMT"),
-            ],
-            &url,
-            now(),
-        );
-
-        assert_eq!(changes.len(), 3);
-        let session = set(changes[0].clone());
-        assert_eq!(
-            (
-                session.domain.as_str(),
-                session.host_only,
-                session.path.as_str()
-            ),
-            ("api.exemple.fr", true, "/v1")
-        );
-        assert!(session.secure && session.http_only && session.expires.is_none());
-        let theme = set(changes[1].clone());
-        assert_eq!(
-            (theme.domain.as_str(), theme.host_only),
-            ("exemple.fr", false)
-        );
-        assert_eq!(theme.expires, Some(now() + TimeDelta::hours(1)));
-        assert!(matches!(&changes[2], Change::Remove(cookie) if cookie.name == "old"));
-
-        let plain = Url::parse("http://api.exemple.fr/").unwrap();
-        assert!(received(&[set_cookie("csrf=1; Secure")], &plain, now()).is_empty());
+    fn cookie(name: &str, domain: &str, path: &str) -> JarCookie {
+        JarCookie {
+            name: name.to_string(),
+            value: name.to_uppercase(),
+            domain: domain.to_string(),
+            host_only: false,
+            path: path.to_string(),
+            expires: None,
+            secure: false,
+            http_only: false,
+            same_site: None,
+            created: Some(now()),
+        }
     }
 
-    /// #705: `x.co.uk` set a cookie for `co.uk`, sent to every `.co.uk` site; `127.0.0.1` one
-    /// for `0.0.1`.
+    fn sent(jar: &[JarCookie], at: &str) -> Vec<String> {
+        matching(jar, &url(at), now())
+            .iter()
+            .map(|cookie| cookie.name.clone())
+            .collect()
+    }
+
+    /// Without attributes: for the host that set it alone, lowercased, under the directory of
+    /// the request's path, lasting the session; a quoted value without its quotes.
     #[test]
-    fn a_public_suffix_and_an_address_take_no_domain_above_them() {
-        let names = |url: &str, lines: &[&str]| -> Vec<(String, String, bool)> {
-            let url = Url::parse(url).unwrap();
-            let headers: Vec<KeyValue> = lines.iter().map(|line| set_cookie(line)).collect();
-            received(&headers, &url, now())
-                .into_iter()
-                .map(|change| {
-                    let cookie = set(change);
-                    (cookie.name, cookie.domain, cookie.host_only)
-                })
-                .collect()
-        };
-        let cookie = |name: &str, domain: &str, host_only: bool| {
-            (name.to_string(), domain.to_string(), host_only)
-        };
+    fn a_cookie_without_attributes_is_the_host_s_for_its_directory() {
+        let cookie = set("sid=\"abc=1\"", "https://API.Shop.test/v1/users?x=1");
 
         assert_eq!(
-            names(
-                "https://x.co.uk/",
-                &["suffix=1; Domain=co.uk", "itself=1; Domain=x.co.uk"]
-            ),
-            [cookie("itself", "x.co.uk", true)]
+            (cookie.name.as_str(), cookie.value.as_str()),
+            ("sid", "abc=1")
         );
         assert_eq!(
-            names(
-                "https://api.exemple.co.uk/",
-                &[
-                    "registered=1; Domain=exemple.co.uk",
-                    "pages=1; Domain=github.io"
-                ]
-            ),
-            [cookie("registered", "exemple.co.uk", false)]
+            (cookie.domain.as_str(), cookie.host_only),
+            ("api.shop.test", true)
         );
-        assert!(names("https://ada.github.io/", &["all=1; Domain=github.io"]).is_empty());
+        assert_eq!((cookie.path.as_str(), cookie.expires), ("/v1", None));
+        assert_eq!(set("a=1", "https://shop.test/users").path, "/");
+        assert_eq!(set("a=1", "https://shop.test").path, "/");
+    }
+
+    /// Only `Set-Cookie`, case aside, in their order, a line naming no cookie left out; created
+    /// a microsecond apart, so two of one path length go back in the order they were set.
+    #[test]
+    fn an_answer_s_cookies_are_read_in_their_order() {
+        let headers = [
+            set_cookie("first=1; HttpOnly; SameSite=Strict"),
+            KeyValue {
+                key: "Content-Type".to_string(),
+                value: "a=b".to_string(),
+                ..KeyValue::default()
+            },
+            KeyValue {
+                key: "set-cookie".to_string(),
+                ..set_cookie("second=2; SameSite=")
+            },
+            set_cookie("no equals sign"),
+            set_cookie(" =nameless"),
+        ];
+
+        let changes = received(&headers, &url("https://shop.test/"), now());
+
+        let read: Vec<JarCookie> = changes
+            .into_iter()
+            .map(|change| match change {
+                Change::Set(cookie) => cookie,
+                Change::Remove(cookie) => panic!("{cookie:?}"),
+            })
+            .collect();
+        let names: Vec<&str> = read.iter().map(|cookie| cookie.name.as_str()).collect();
+        assert_eq!(names, ["first", "second"]);
         assert_eq!(
-            names(
-                "http://127.0.0.1:8080/",
-                &["above=1; Domain=0.0.1", "named=1; Domain=127.0.0.1"]
-            ),
-            [cookie("named", "127.0.0.1", true)]
+            (read[0].created, read[1].created),
+            (Some(now()), Some(now() + TimeDelta::microseconds(1)))
+        );
+        assert!(read[0].http_only && !read[1].http_only);
+        assert_eq!(
+            (read[0].same_site.as_deref(), read[1].same_site.as_deref()),
+            (Some("Strict"), None)
         );
     }
 
-    /// Headers are decoded lossily: a date may hold anything.
+    /// A server sets a cookie for itself or a domain above it, never for another, an address,
+    /// or a suffix under which unrelated sites register; naming itself is host-only.
     #[test]
-    fn an_expiry_in_accented_letters_is_no_date() {
-        assert_eq!(cookie_date("éé"), None);
-        assert_eq!(cookie_date("21 éé 2026"), None);
-    }
+    fn a_domain_is_taken_only_at_or_above_the_host_and_below_a_public_suffix() {
+        let above = set("a=1; Domain=.Shop.TEST", "https://api.shop.test/");
+        let itself = set("a=1; Domain=api.shop.test", "https://api.shop.test/");
+        let empty = set("a=1; Domain=", "https://api.shop.test/");
+        let registered = set("a=1; Domain=exemple.co.uk", "https://api.exemple.co.uk/");
 
-    /// #705: RFC 850 and asctime were read as no date at all, and the cookie lived the session.
-    #[test]
-    fn an_expiry_is_read_in_every_format_servers_write() {
-        let at = |text: &str| cookie_date(text).map(|date| date.to_rfc3339());
-        let expected = Some("2026-10-21T07:28:00+00:00".to_string());
-
-        assert_eq!(at("Wed, 21 Oct 2026 07:28:00 GMT"), expected);
-        assert_eq!(at("Wednesday, 21-Oct-26 07:28:00 GMT"), expected);
-        assert_eq!(at("Wed Oct 21 07:28:00 2026"), expected);
-        assert_eq!(at("21-Oct-2026 07:28:00 GMT"), expected);
         assert_eq!(
-            at("Thu, 01-Jan-70 00:00:01 GMT"),
-            Some("1970-01-01T00:00:01+00:00".to_string())
+            (above.domain.as_str(), above.host_only),
+            ("shop.test", false)
         );
         assert_eq!(
-            at("Sun, 01-Jan-69 00:00:01 GMT"),
-            Some("2069-01-01T00:00:01+00:00".to_string())
+            (itself.domain.as_str(), itself.host_only),
+            ("api.shop.test", true)
         );
-        for unreadable in [
-            "",
-            "tomorrow",
-            "Wed, 32 Oct 2026 07:28:00 GMT",
-            "21 Oct 2026",
+        assert!(empty.host_only);
+        assert_eq!(
+            (registered.domain.as_str(), registered.host_only),
+            ("exemple.co.uk", false)
+        );
+        for (line, at) in [
+            ("a=1; Domain=other.test", "https://shop.test/"),
+            ("a=1; Domain=api.shop.test", "https://shop.test/"),
+            ("a=1; Domain=hop.test", "https://shop.test/"),
+            ("a=1; Domain=co.uk", "https://shop.co.uk/"),
+            ("a=1; Domain=github.io", "https://me.github.io/"),
+            ("a=1; Domain=test", "https://shop.test/"),
+            ("a=1; Domain=0.1", "http://127.0.0.1/"),
         ] {
-            assert_eq!(at(unreadable), None, "{unreadable}");
+            assert_eq!(one(line, at), None, "{line} at {at}");
         }
-
-        let url = Url::parse("https://exemple.fr/").unwrap();
-        let change = received(
-            &[set_cookie("a=1; Expires=Wednesday, 21-Oct-26 07:28:00 GMT")],
-            &url,
-            now(),
-        );
-        assert_eq!(
-            set(change[0].clone()).expires.map(|date| date.to_rfc3339()),
-            expected
-        );
+        assert!(set("a=1; Domain=127.0.0.1", "http://127.0.0.1/").host_only);
     }
 
-    /// #705: two paths of one length came out in the order the jar was read, a random id's.
+    /// A path that does not start with `/` is ignored for the default one.
     #[test]
-    fn of_two_paths_of_one_length_the_older_cookie_goes_first_and_a_replacement_keeps_its_age() {
-        let url = Url::parse("https://exemple.fr/").unwrap();
-        let mut jar = Vec::new();
-        apply(
-            &mut jar,
-            &received(&[set_cookie("first=1; Path=/")], &url, now()),
-        );
-        apply(
-            &mut jar,
-            &received(
-                &[
-                    set_cookie("second=1; Path=/"),
-                    set_cookie("third=1; Path=/"),
-                ],
-                &url,
-                now() + TimeDelta::seconds(1),
-            ),
-        );
-        // Read back in another order, as the store may.
-        jar.reverse();
-        assert_eq!(
-            header_for(&jar, &url, now()).as_deref(),
-            Some("first=1; second=1; third=1")
-        );
-
-        apply(
-            &mut jar,
-            &received(
-                &[set_cookie("first=2; Path=/")],
-                &url,
-                now() + TimeDelta::seconds(2),
-            ),
-        );
-        assert_eq!(
-            header_for(&jar, &url, now()).as_deref(),
-            Some("first=2; second=1; third=1")
-        );
+    fn a_path_is_taken_only_when_it_starts_with_a_slash() {
+        assert_eq!(set("a=1; Path=/api", "https://shop.test/v1/x").path, "/api");
+        assert_eq!(set("a=1; Path=api", "https://shop.test/v1/x").path, "/v1");
     }
 
+    /// As browsers do: a plain connection cannot set what only a secure one may read.
     #[test]
-    fn a_jar_in_memory_takes_a_cookie_replaces_it_and_lets_it_go() {
-        let url = Url::parse("http://api.exemple.fr/login").unwrap();
-        let mut jar = Vec::new();
-        let line = |jar: &[JarCookie]| header_for(jar, &url, now());
-
-        apply(
-            &mut jar,
-            &received(&[set_cookie("session=abc; Path=/")], &url, now()),
-        );
-        assert_eq!(line(&jar).as_deref(), Some("session=abc"));
-
-        apply(
-            &mut jar,
-            &received(
-                &[
-                    set_cookie("session=def; Path=/"),
-                    set_cookie("theme=dark; Path=/"),
-                ],
-                &url,
-                now(),
-            ),
-        );
-        assert_eq!(line(&jar).as_deref(), Some("session=def; theme=dark"));
-
-        apply(
-            &mut jar,
-            &received(&[set_cookie("session=; Path=/; Max-Age=0")], &url, now()),
-        );
-        assert_eq!(line(&jar).as_deref(), Some("theme=dark"));
+    fn a_secure_cookie_is_set_only_over_a_secure_connection() {
+        assert!(set("a=1; Secure", "https://shop.test/").secure);
+        assert!(set("a=1; Secure", "wss://shop.test/").secure);
+        assert_eq!(one("a=1; Secure", "http://shop.test/"), None);
+        assert_eq!(one("a=1; Secure", "ws://shop.test/"), None);
     }
 
+    /// `Max-Age` counts from now and wins over `Expires`, whichever comes first; zero or less,
+    /// or an expiry past, removes; a `Max-Age` that is no number is ignored.
     #[test]
-    fn a_request_carries_what_matches_its_host_path_and_scheme_the_longest_paths_first() {
-        let cookie =
-            |name: &str, domain: &str, host_only: bool, path: &str, secure: bool| JarCookie {
-                name: name.to_string(),
-                value: "v".to_string(),
-                domain: domain.to_string(),
-                host_only,
-                path: path.to_string(),
-                expires: None,
-                secure,
-                http_only: false,
-                same_site: None,
-                created: None,
-            };
-        let jar = vec![
-            cookie("root", "exemple.fr", false, "/", false),
-            cookie("api", "api.exemple.fr", true, "/v1", false),
-            cookie("secure", "exemple.fr", false, "/", true),
-            cookie("elsewhere", "other.fr", false, "/", false),
-            cookie("sibling", "exemple.fr", true, "/", false),
+    fn an_expiry_counts_from_now_or_removes_the_cookie() {
+        let in_a_minute = Some(now() + TimeDelta::seconds(60));
+
+        assert_eq!(
+            set(
+                "a=1; Max-Age=60; Expires=Wed, 21 Oct 2026 07:28:00 GMT",
+                "https://shop.test/"
+            )
+            .expires,
+            in_a_minute
+        );
+        assert_eq!(
+            set(
+                "a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Max-Age=60",
+                "https://shop.test/"
+            )
+            .expires,
+            in_a_minute
+        );
+        assert_eq!(set("a=1; Max-Age=soon", "https://shop.test/").expires, None);
+        for line in [
+            "a=1; Max-Age=0",
+            "a=1; Max-Age=-5",
+            "a=1; Expires=Thu, 01 Jan 2026 00:00:00 GMT",
+        ] {
+            assert!(
+                matches!(one(line, "https://shop.test/"), Some(Change::Remove(_))),
+                "{line}"
+            );
+        }
+    }
+
+    /// Dates as servers write them, read token by token, a two-digit year taken to 1970–2069;
+    /// one that does not read — accented letters included, which once broke the reading — lasts
+    /// the session.
+    #[test]
+    fn an_expiry_is_read_in_every_form_servers_write() {
+        let october = crate::db::iso8601::parse("2026-10-21T07:28:00.000Z").ok();
+        for (date, expected) in [
+            ("Wed, 21 Oct 2026 07:28:00 GMT", october),
+            ("Wednesday, 21-Oct-26 07:28:00 GMT", october),
+            ("Wed Oct 21 07:28:00 2026", october),
+            ("21 october 2026 7:28:0", october),
+            (
+                "Sun, 01-Jan-69 00:00:01 GMT",
+                crate::db::iso8601::parse("2069-01-01T00:00:01.000Z").ok(),
+            ),
+            ("mér., 21 oct. 2026 07:28:00", october),
+            ("Wed, 21 Oct 2026 25:00:00 GMT", None),
+            ("Wed, 31 Feb 2026 07:28:00 GMT", None),
+            ("Wed, 21 Oct 1600 07:28:00 GMT", None),
+            ("Wed, 21 Oct 207 07:28:00 GMT", None),
+            ("éèà", None),
+            ("tomorrow", None),
+            ("21 Oct 2026", None),
+            ("21 éé 2026 07:28:00", None),
+        ] {
+            let read = set(&format!("a=1; Expires={date}"), "https://shop.test/");
+
+            assert_eq!(read.expires, expected, "{date}");
+        }
+        assert!(matches!(
+            one(
+                "a=1; Expires=Thu, 01-Jan-70 00:00:01 GMT",
+                "https://shop.test/"
+            ),
+            Some(Change::Remove(_))
+        ));
+    }
+
+    /// The same name, domain and path is the same cookie: replaced, keeping its first creation;
+    /// a removal takes it away; another path is another cookie.
+    #[test]
+    fn a_change_replaces_or_removes_the_same_cookie() {
+        let mut jar = vec![
+            cookie("a", "shop.test", "/"),
+            cookie("a", "shop.test", "/api"),
+        ];
+        let newer = JarCookie {
+            value: "new".to_string(),
+            created: Some(now() + TimeDelta::hours(1)),
+            ..cookie("a", "shop.test", "/")
+        };
+
+        apply(
+            &mut jar,
+            &[
+                Change::Set(newer),
+                Change::Set(cookie("b", "shop.test", "/")),
+            ],
+        );
+        assert_eq!(jar.len(), 3);
+        let replaced = jar
+            .iter()
+            .find(|known| known.path == "/" && known.name == "a")
+            .unwrap();
+        assert_eq!(
+            (replaced.value.as_str(), replaced.created),
+            ("new", Some(now()))
+        );
+
+        apply(
+            &mut jar,
+            &[Change::Remove(cookie("a", "shop.test", "/api"))],
+        );
+        let left: Vec<(&str, &str)> = jar
+            .iter()
+            .map(|known| (known.name.as_str(), known.path.as_str()))
+            .collect();
+        assert_eq!(left, [("a", "/"), ("b", "/")]);
+    }
+
+    /// A host-only cookie to its host alone; a domain cookie to the domain and below it, never
+    /// to a name that merely ends like it.
+    #[test]
+    fn a_cookie_is_sent_to_its_host_or_below_its_domain() {
+        let jar = [
             JarCookie {
-                expires: Some(now() - TimeDelta::seconds(1)),
-                ..cookie("gone", "exemple.fr", false, "/", false)
+                host_only: true,
+                ..cookie("host", "shop.test", "/")
+            },
+            cookie("domain", "shop.test", "/"),
+        ];
+
+        assert_eq!(sent(&jar, "https://shop.test/"), ["host", "domain"]);
+        assert_eq!(sent(&jar, "https://API.shop.test/"), ["domain"]);
+        assert!(sent(&jar, "https://evilshop.test/").is_empty());
+        assert!(sent(&jar, "data:text/plain,x").is_empty());
+    }
+
+    /// A path and what lies under it, never a name that merely starts like it.
+    #[test]
+    fn a_cookie_is_sent_under_its_path() {
+        let jar = [
+            cookie("api", "shop.test", "/api"),
+            cookie("slash", "shop.test", "/v1/"),
+        ];
+
+        assert_eq!(sent(&jar, "https://shop.test/api"), ["api"]);
+        assert_eq!(sent(&jar, "https://shop.test/api/users"), ["api"]);
+        assert!(sent(&jar, "https://shop.test/apix").is_empty());
+        assert_eq!(sent(&jar, "https://shop.test/v1/x"), ["slash"]);
+        assert!(sent(&jar, "https://shop.test/v1").is_empty());
+    }
+
+    /// Neither an expired cookie nor, over a plain connection, a secure one.
+    #[test]
+    fn an_expired_or_secure_cookie_is_held_back() {
+        let jar = [
+            JarCookie {
+                expires: Some(now()),
+                ..cookie("expired", "shop.test", "/")
+            },
+            JarCookie {
+                expires: Some(now() + TimeDelta::seconds(1)),
+                ..cookie("later", "shop.test", "/")
+            },
+            JarCookie {
+                secure: true,
+                ..cookie("secure", "shop.test", "/")
             },
         ];
 
-        let plain = Url::parse("http://api.exemple.fr/v1/users").unwrap();
+        assert_eq!(sent(&jar, "http://shop.test/"), ["later"]);
+        assert_eq!(sent(&jar, "https://shop.test/"), ["later", "secure"]);
+        assert_eq!(sent(&jar, "wss://shop.test/"), ["later", "secure"]);
+    }
+
+    /// The longest paths first and, of two paths of one length, the older first; one header,
+    /// or none.
+    #[test]
+    fn the_cookie_header_sends_the_longest_paths_first_then_the_oldest() {
+        let jar = [
+            JarCookie {
+                created: Some(now() + TimeDelta::seconds(2)),
+                ..cookie("young", "shop.test", "/")
+            },
+            cookie("old", "shop.test", "/"),
+            cookie("deep", "shop.test", "/api"),
+        ];
+
         assert_eq!(
-            header_for(&jar, &plain, now()).as_deref(),
-            Some("api=v; root=v")
+            header_for(&jar, &url("https://shop.test/api/x"), now()).as_deref(),
+            Some("deep=DEEP; old=OLD; young=YOUNG")
         );
-        let secure = Url::parse("https://api.exemple.fr/v10").unwrap();
-        assert_eq!(
-            header_for(&jar, &secure, now()).as_deref(),
-            Some("root=v; secure=v")
-        );
-        let other = Url::parse("https://nowhere.fr/").unwrap();
-        assert_eq!(header_for(&jar, &other, now()), None);
+        assert_eq!(header_for(&jar, &url("https://other.test/"), now()), None);
     }
 }

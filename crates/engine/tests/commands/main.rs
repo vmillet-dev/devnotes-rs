@@ -23,6 +23,7 @@ mod backups;
 mod concurrency;
 mod folders;
 mod http;
+mod http_cookies;
 mod http_environments;
 mod http_runner;
 mod http_scripts;
