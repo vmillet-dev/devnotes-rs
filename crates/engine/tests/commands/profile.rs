@@ -3,9 +3,11 @@
 
 use engine::error::ErrorCode;
 use engine::libraries::{
-    create_library, delete_library, list_libraries, open_library, rename_library,
+    create_library, delete_library, list_libraries, open_library, open_library_directory,
+    rename_library,
 };
 use engine::recovery::{archive_locked_library, set_aside_damaged_library};
+use engine::spaces::list_spaces;
 use engine::tools::generate_identity;
 use engine::tools::identity::{Country, IdentityRequest};
 use engine::vault::{VaultState, vault_state};
@@ -13,37 +15,86 @@ use engine::vault::{VaultState, vault_state};
 use super::{Session, code};
 
 fn names(session: &Session) -> Vec<String> {
-    session
-        .call(list_libraries)
+    let registry = session.call(list_libraries);
+    registry
         .libraries
         .into_iter()
         .map(|library| library.name)
         .collect()
 }
 
+/// Added closed and renamed; opened, it closes the one open, whose commands answer `Locked`
+/// and send the interface back to the gate for the other phrase.
 #[test]
-fn a_library_is_added_renamed_opened_and_another_deleted() {
+fn a_library_opened_closes_the_one_open_and_the_gate_asks_for_it() {
     let session = Session::open();
     let work = session.call(|e| create_library(e, "Work")).unwrap();
-    let old = session.call(|e| create_library(e, "Old")).unwrap();
-    assert!(names(&session).contains(&"Work".to_string()));
-
-    let id = work.id.clone();
-    session.call(|e| rename_library(e, &id, "Archive")).unwrap();
+    session
+        .call(|e| rename_library(e, &work.id, "Archive"))
+        .unwrap();
     assert!(names(&session).contains(&"Archive".to_string()));
+    assert_eq!(session.call(vault_state).unwrap(), VaultState::Unlocked);
 
     session.call(|e| open_library(e, &work.id)).unwrap();
-    assert_eq!(session.call(vault_state).unwrap(), VaultState::Absent);
 
-    session.call(|e| delete_library(e, &old.id)).unwrap();
-    assert!(!names(&session).contains(&"Old".to_string()));
+    assert_eq!(
+        session.call(list_libraries).open.as_deref(),
+        Some(work.id.as_str())
+    );
+    assert_eq!(code(session.call(list_spaces)), ErrorCode::Locked);
+    assert_eq!(
+        code(session.call(open_library_directory)),
+        ErrorCode::Locked
+    );
+    assert_eq!(session.call(vault_state).unwrap(), VaultState::Absent);
 }
 
+/// Deleting files under a live connection takes the process down; another one is deleted, and an
+/// id not listed is answered by its code.
 #[test]
-fn the_gate_says_unlocked_while_a_library_is_open() {
+fn a_library_is_deleted_unless_it_is_open_and_unlocked() {
     let session = Session::open();
+    let open = session.call(list_libraries).open.unwrap();
+    let other = session.call(|e| create_library(e, "Other")).unwrap();
 
-    assert_eq!(session.call(vault_state).unwrap(), VaultState::Unlocked);
+    assert_eq!(
+        code(session.call(|e| delete_library(e, &open))),
+        ErrorCode::LibraryOpen
+    );
+    session.call(|e| delete_library(e, &other.id)).unwrap();
+    assert_eq!(names(&session).len(), 1);
+    assert_eq!(
+        code(session.call(|e| rename_library(e, "missing", "x"))),
+        ErrorCode::LibraryNotFound
+    );
+}
+
+/// Locked, the open library may go: no connection holds its files. The last one never does.
+#[test]
+fn the_open_library_is_deleted_once_it_is_locked_but_never_the_last() {
+    let session = Session::locked();
+    let open = session.call(list_libraries).open.unwrap();
+    session.call(|e| create_library(e, "Other")).unwrap();
+
+    session.call(|e| delete_library(e, &open)).unwrap();
+
+    assert_eq!(names(&session), ["Other"]);
+    let last = session.call(list_libraries).open.unwrap();
+    assert_eq!(
+        code(session.call(|e| delete_library(e, &last))),
+        ErrorCode::LastLibrary
+    );
+}
+
+/// Its own `preferences.json` sits there.
+#[test]
+fn the_open_library_s_folder_is_where_its_database_is() {
+    let scratch = tempfile::tempdir().unwrap();
+    let session = Session::on_disk(scratch.path());
+
+    let directory = session.call(open_library_directory).unwrap();
+
+    assert_eq!(directory, scratch.path());
 }
 
 #[test]
