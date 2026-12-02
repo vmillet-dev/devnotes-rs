@@ -94,6 +94,11 @@ impl Session {
         self.call(|e| query_notes(e, &query)).unwrap()
     }
 
+    /// The index read whole, so a write that forgets to say what it changed leaves it stale.
+    fn fill_index(&self) {
+        self.wait(engine::index::fill);
+    }
+
     fn index_holds(&self) {
         assert_eq!(self.call(Engine::index_matches_library), Ok(()));
     }
@@ -244,6 +249,7 @@ fn a_folder_moved_to_another_space_takes_its_notes_and_comes_back_with_them() {
     let infra = session.folder(&work, None, "Infra");
     let perf = session.folder(&work, Some(&infra), "Perf");
     let id = session.note(&work, Some(&perf));
+    session.fill_index();
 
     let was = session
         .call(|e| move_folder(e, &infra, (&home, None)))
@@ -300,6 +306,7 @@ fn a_folder_deleted_keeping_its_notes_hands_them_to_its_parent() {
     let infra = session.folder(&work, None, "Infra");
     let perf = session.folder(&work, Some(&infra), "Perf");
     let id = session.note(&work, Some(&perf));
+    session.fill_index();
 
     let held = session
         .call(|e| delete_folder(e, &perf, LINES, HeldNotes::Keep))
@@ -317,6 +324,7 @@ fn a_folder_deleted_with_its_notes_sends_them_to_the_trash_to_come_back_loose() 
     let work = session.space("Work");
     let infra = session.folder(&work, None, "Infra");
     let id = session.note(&work, Some(&infra));
+    session.fill_index();
 
     let held = session
         .call(|e| delete_folder(e, &infra, LINES, HeldNotes::Trash))
@@ -337,6 +345,7 @@ fn a_filing_answers_where_each_note_was_and_its_undo_puts_them_back() {
     let work = session.space("Work");
     let infra = session.folder(&work, None, "Infra");
     let ids = [session.note(&work, None), session.note(&work, None)];
+    session.fill_index();
 
     let filings = session
         .call(|e| file_notes(e, &ids, Some(&infra), LINES))
@@ -368,6 +377,7 @@ fn notes_moved_into_a_folder_join_its_space_until_the_move_is_undone() {
     let filed = session.note(&home, Some(&scripts));
     let loose = session.note(&work, None);
     let ids = [filed.clone(), loose.clone()];
+    session.fill_index();
 
     let placements = session
         .call(|e| move_notes_into(e, &ids, &runbooks, LINES))
