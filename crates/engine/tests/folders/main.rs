@@ -10,13 +10,9 @@ use engine::notes::store::{create as create_note, get};
 mod common;
 use common::{snippet, space, t0, t1};
 
+mod board;
 mod nesting;
 mod store;
-
-// The board's own tests, rewritten in a lot of their own.
-mod board;
-mod gesture;
-mod nested_boards;
 
 /// The height of a card on these boards.
 const CARD: i32 = 140;

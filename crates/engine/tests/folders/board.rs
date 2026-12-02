@@ -1,722 +1,417 @@
 use super::*;
 
-// Read with the board's, to be rewritten with it.
-use common::snippet as draft;
-use engine::folders::model::Lineage;
-use engine::folders::store::{file_many, restore_filings};
-use engine::notes::kind::NoteKind;
-use engine::notes::language::Language;
-use engine::notes::priority::Priority;
+use std::collections::HashMap;
 
-use engine::folders::board::{self, BoardFrame, BoardPoint, BoardQuery, BoardView, PreviewLines};
-use engine::folders::store::board as geometry;
-use engine::notes::store::fetch;
-use engine::notes::view::{Grouping, NoteFilter, NoteOrder, NotesQuery};
+use engine::error::StorageError;
+use engine::folders::board::{
+    BoardPoint, BoardScope, CARD_WIDTH, CardPlacement, MAX_SIDE, MIN_ZONE_HEIGHT, MIN_ZONE_WIDTH,
+    Occupancy, ZoneContents, ZonePlacement, arrange_everything, arrange_loose, arrange_zones,
+    columns_in, free_slot, loose_top, zone_height,
+};
+use engine::folders::store::board::{
+    arrange, forget_positions, frame_of, frames, geometry, grow_to_fit, positions, save_layout,
+    set_frame, set_position,
+};
+use engine::notes::store::trash::trash;
 
-pub(super) fn request(space_id: &str) -> BoardQuery {
-    BoardQuery {
-        space_id: space_id.to_string(),
-        root_id: None,
-        search: String::new(),
-        filter: NoteFilter::All,
-        tags: Vec::new(),
-        languages: Vec::new(),
-        kinds: Vec::new(),
-        priorities: Vec::new(),
-        now: t1(),
-        tz_offset_minutes: 0,
-        preview_lines: PreviewLines::default(),
+fn frame(x: i32, y: i32, width: i32, height: i32) -> BoardFrame {
+    BoardFrame {
+        x,
+        y,
+        width,
+        height,
     }
 }
 
-/// What `board_view` does, minus the decoration passes that need a connection.
-pub(super) fn view(connection: &mut Library, query: &BoardQuery) -> BoardView {
-    let folders = list(connection, Some(&query.space_id)).unwrap();
-    let (notes, facets) = fetch(
-        connection,
-        &NotesQuery {
-            space_id: Some(query.space_id.clone()),
-            folder_id: None,
-            search: String::new(),
-            filter: NoteFilter::All,
-            tags: Vec::new(),
-            languages: Vec::new(),
-            kinds: Vec::new(),
-            priorities: Vec::new(),
-            order: NoteOrder::default(),
-            grouping: Grouping::default(),
-            ranked: false,
-            now: query.now,
-            tz_offset_minutes: 0,
-            pinned_first: true,
-        },
-    )
-    .unwrap();
-
-    let lineage = Lineage::of(&folders);
-    let root = query.root_id.as_deref();
-    let zones: Vec<(String, bool)> = lineage
-        .children(root)
-        .iter()
-        .map(|id| (id.clone(), !lineage.children(Some(id)).is_empty()))
-        .collect();
-    let (frames, positions) = geometry::geometry(
-        connection,
-        &query.space_id,
-        &zones,
-        &board::Occupancy::on(&notes, &lineage, root),
-        CARD,
-    )
-    .unwrap();
-
-    board::build(notes, &folders, &frames, &positions, &facets, query)
+fn point(x: i32, y: i32) -> BoardPoint {
+    BoardPoint { x, y }
 }
 
-pub(super) fn titled(connection: &mut Library, space_id: &str, title: &str) -> Note {
-    create_note(
-        connection,
-        NoteDraft {
-            title: title.to_string(),
-            ..draft(space_id)
-        },
-        t0(),
-    )
-    .unwrap()
+fn zone(folder_id: &str, frame: BoardFrame) -> ZonePlacement {
+    ZonePlacement {
+        folder_id: folder_id.to_string(),
+        frame,
+    }
+}
+
+fn card(note_id: &str, position: BoardPoint) -> CardPlacement {
+    CardPlacement {
+        note_id: note_id.to_string(),
+        position,
+    }
+}
+
+/// Work: Infra ─ Perf, and Docs beside it, a millisecond apart so the order is theirs.
+struct Space {
+    id: String,
+    infra: String,
+    perf: String,
+    docs: String,
+}
+
+fn space_with_folders(connection: &mut Library) -> Space {
+    let id = space(connection, "Work");
+    let after = |ms: i64| t0() + chrono::TimeDelta::milliseconds(ms);
+    let infra = create(connection, &id, None, "Infra", after(0)).unwrap().id;
+    let perf = create(connection, &id, Some(&infra), "Perf", after(1))
+        .unwrap()
+        .id;
+    let docs = create(connection, &id, None, "Docs", after(2)).unwrap().id;
+    Space {
+        id,
+        infra,
+        perf,
+        docs,
+    }
+}
+
+fn frame_now(connection: &mut Library, folder_id: &str) -> Option<BoardFrame> {
+    frame_of(connection.db(), folder_id).unwrap()
+}
+
+fn places(connection: &mut Library, space_id: &str) -> HashMap<String, BoardPoint> {
+    positions(connection.db(), space_id).unwrap()
 }
 
 #[test]
-fn a_board_draws_every_folder_as_a_zone_holding_its_notes() {
+fn a_frame_is_stored_whole_and_a_folder_never_laid_out_has_none() {
     let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    // Distinct instants: `list` orders by `(created_at, id)`, so two folders made
-    // in the same millisecond fall back to their UUIDs — stable across launches, which
-    // is what the board needs, but not something a test can name.
-    let migrations = create(&mut connection, &sql, None, "Migrations", t0()).unwrap();
-    create(&mut connection, &sql, None, "Perf", t1()).unwrap();
-    let filed = note_in(&mut connection, &sql);
-    note_in(&mut connection, &sql);
-    file_many(
-        &mut connection,
-        std::slice::from_ref(&filed.id),
-        Some(&migrations.id),
-        CARD,
-    )
-    .unwrap();
+    let work = space_with_folders(&mut connection);
+    let home = space(&mut connection, "Home");
+    let garden = folder(&mut connection, &home, None, "Garden");
+    let laid = frame(40, 60, 600, 400);
+    set_frame(connection.db(), &work.infra, laid).unwrap();
+    set_frame(connection.db(), &garden, laid).unwrap();
 
-    let board = view(&mut connection, &request(&sql));
-
-    assert_eq!(board.zones.len(), 2);
-    assert_eq!(board.zones[0].folder.name, "Migrations");
-    assert_eq!(board.zones[0].notes.len(), 1);
-    assert!(board.zones[1].notes.is_empty());
-    assert_eq!(board.loose.len(), 1);
+    assert_eq!(frame_now(&mut connection, &work.infra), Some(laid));
+    assert_eq!(frame_now(&mut connection, &work.docs), None);
+    assert_eq!(frame_now(&mut connection, "missing"), None);
+    let stored = frames(connection.db(), &work.id).unwrap();
+    assert_eq!(stored, HashMap::from([(work.infra, laid)]));
 }
 
-/// A board is a list like the canvas: filed or loose, a card carries a preview.
+/// Shrinking would move the board under the pointer; a zone made too small is reopened.
 #[test]
-fn a_board_card_carries_the_head_of_a_long_body() {
+fn a_zone_grows_to_fit_its_notes_at_its_own_width_and_never_shrinks() {
     let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    let perf = create(&mut connection, &sql, None, "Perf", t0()).unwrap();
-    // A snippet: a Note's preview is its words, not its lines.
-    let long = || NoteDraft {
-        language: Language::Sh,
-        content: "1\n2\n3\n4\n5\n6\n7".to_string(),
-        ..draft(&sql)
-    };
-    let filed = create_note(&mut connection, long(), t0()).unwrap();
-    create_note(&mut connection, long(), t0()).unwrap();
-    file_many(
-        &mut connection,
-        std::slice::from_ref(&filed.id),
-        Some(&perf.id),
-        CARD,
-    )
-    .unwrap();
+    let work = space_with_folders(&mut connection);
+    let wide = default_zone_width() + CARD_WIDTH + 12;
+    set_frame(connection.db(), &work.infra, frame(0, 0, wide, 10)).unwrap();
+    set_frame(connection.db(), &work.perf, frame(0, 0, wide, 5_000)).unwrap();
 
-    let mut board = view(&mut connection, &request(&sql));
+    for folder_id in [&work.infra, &work.perf, &work.docs] {
+        grow_to_fit(connection.db(), folder_id, (6, true), CARD).unwrap();
+    }
 
-    assert_eq!(board.notes_mut().count(), 2);
-    assert!(
-        board
-            .notes_mut()
-            .all(|note| note.truncated && note.content == "1\n2\n3\n4\n5")
+    assert_eq!(columns_in(wide), 3);
+    let needed = zone_height(6, 3, true, CARD);
+    assert_eq!(
+        frame_now(&mut connection, &work.infra).unwrap().height,
+        needed
     );
+    assert_eq!(
+        frame_now(&mut connection, &work.perf).unwrap().height,
+        5_000
+    );
+    assert_eq!(frame_now(&mut connection, &work.docs), None);
 }
 
-/// A filed card flows inside its zone; only a loose one carries a place of its own.
 #[test]
-fn a_filed_card_has_no_position_and_a_loose_one_does() {
+fn a_card_s_place_is_stored_replaced_and_forgotten_note_by_note() {
     let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    let perf = create(&mut connection, &sql, None, "Perf", t0()).unwrap();
-    let filed = note_in(&mut connection, &sql);
-    note_in(&mut connection, &sql);
-    file_many(
-        &mut connection,
-        std::slice::from_ref(&filed.id),
-        Some(&perf.id),
-        CARD,
-    )
-    .unwrap();
+    let work = space(&mut connection, "Work");
+    let home = space(&mut connection, "Home");
+    let kept = note_in(&mut connection, &work).id;
+    let forgotten = note_in(&mut connection, &work).id;
+    let elsewhere = note_in(&mut connection, &home).id;
+    for id in [&kept, &forgotten, &elsewhere] {
+        set_position(connection.db(), id, point(1, 1)).unwrap();
+    }
 
-    let board = view(&mut connection, &request(&sql));
-
-    assert!(board.zones[0].notes[0].position.is_none());
-    assert!(board.loose[0].position.is_some());
-}
-
-/// The board would look shuffled at every launch otherwise.
-#[test]
-fn the_first_layout_is_written_down_and_read_back_unchanged() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    create(&mut connection, &sql, None, "Migrations", t0()).unwrap();
-    create(&mut connection, &sql, None, "Perf", t0()).unwrap();
-    note_in(&mut connection, &sql);
-
-    let first = view(&mut connection, &request(&sql));
-    let second = view(&mut connection, &request(&sql));
+    set_position(connection.db(), &kept, point(40, 60)).unwrap();
+    forget_positions(connection.db(), std::slice::from_ref(&forgotten)).unwrap();
+    forget_positions(connection.db(), &[]).unwrap();
 
     assert_eq!(
-        first
-            .zones
-            .iter()
-            .map(|zone| zone.frame)
-            .collect::<Vec<_>>(),
-        second
-            .zones
-            .iter()
-            .map(|zone| zone.frame)
-            .collect::<Vec<_>>(),
+        places(&mut connection, &work),
+        HashMap::from([(kept, point(40, 60))])
     );
-    assert_eq!(first.loose[0].position, second.loose[0].position);
+    assert_eq!(places(&mut connection, &home).len(), 1);
 }
 
-/// A frame is computed once: the gesture that files a card into a full zone is the one
-/// that makes room, or the card flows out of sight.
+/// Clamped rather than refused: an error mid-gesture would leave the screen holding a frame
+/// the library refused.
 #[test]
-fn filing_a_card_into_a_full_zone_makes_room_for_it() {
+fn a_gesture_saves_its_zones_and_its_cards_kept_on_the_board() {
     let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    let perf = create(&mut connection, &sql, None, "Perf", t0()).unwrap();
-    let filled: Vec<String> = ["a", "b"]
-        .iter()
-        .map(|title| titled(&mut connection, &sql, title).id)
-        .collect();
-    file_many(&mut connection, &filled, Some(&perf.id), CARD).unwrap();
-    let before = view(&mut connection, &request(&sql)).zones[0].frame;
+    let work = space_with_folders(&mut connection);
+    let loose = note_in(&mut connection, &work.id).id;
 
-    let extra = titled(&mut connection, &sql, "c");
-    file_many(
+    save_layout(
         &mut connection,
-        std::slice::from_ref(&extra.id),
-        Some(&perf.id),
-        CARD,
-    )
-    .unwrap();
-
-    let after = view(&mut connection, &request(&sql)).zones[0].frame;
-    assert!(
-        after.height > before.height,
-        "the zone stayed {}px tall for three cards",
-        before.height
-    );
-    assert_eq!(after.width, before.width, "the width must not move");
-}
-
-/// A zone slightly narrower than nominal still flows two across, so the next card filed
-/// in needs at most one more row.
-#[test]
-fn filing_into_a_zone_shaved_narrower_than_nominal_adds_one_row_and_not_two() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    let perf = create(&mut connection, &sql, None, "Perf", t0()).unwrap();
-    view(&mut connection, &request(&sql));
-
-    let shaved = BoardFrame {
-        x: 0,
-        y: 40,
-        width: board::default_zone_width() - 14,
-        height: board::zone_height(2, 2, false, CARD),
-    };
-    connection
-        .transaction(|connection, _vault| geometry::set_frame(connection, &perf.id, shaved))
-        .unwrap();
-
-    let notes: Vec<String> = ["a", "b", "c"]
-        .iter()
-        .map(|title| titled(&mut connection, &sql, title).id)
-        .collect();
-    file_many(&mut connection, &notes, Some(&perf.id), CARD).unwrap();
-
-    let after = view(&mut connection, &request(&sql)).zones[0].frame;
-    assert_eq!(after.width, shaved.width, "the width must not move");
-    assert_eq!(
-        after.height,
-        board::zone_height(3, 2, false, CARD),
-        "three cards two across are two rows, not three"
-    );
-}
-
-/// Grow only: shrinking would move the board under the pointer every time a card
-/// is taken out, and a zone somebody stretched is a zone they chose the size of.
-#[test]
-fn a_zone_made_bigger_by_hand_keeps_its_size() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    let perf = create(&mut connection, &sql, None, "Perf", t0()).unwrap();
-    view(&mut connection, &request(&sql));
-
-    let stretched = BoardFrame {
-        x: 40,
-        y: 40,
-        width: 600,
-        height: 900,
-    };
-    connection
-        .transaction(|connection, _vault| geometry::set_frame(connection, &perf.id, stretched))
-        .unwrap();
-
-    let note = titled(&mut connection, &sql, "a");
-    file_many(
-        &mut connection,
-        std::slice::from_ref(&note.id),
-        Some(&perf.id),
-        CARD,
+        None,
+        &[zone(&work.infra, frame(-5, 20, 10, 10))],
+        &[card(&loose, point(-1, MAX_SIDE + 1))],
     )
     .unwrap();
 
     assert_eq!(
-        view(&mut connection, &request(&sql)).zones[0].frame,
-        stretched
+        frame_now(&mut connection, &work.infra),
+        Some(frame(0, 20, MIN_ZONE_WIDTH, MIN_ZONE_HEIGHT))
+    );
+    assert_eq!(
+        places(&mut connection, &work.id)[&loose],
+        point(0, MAX_SIDE)
     );
 }
 
-/// Taking a card out leaves the room it needed: the board must not move on its own.
+/// One filed elsewhere between the drag and the save would get back the place filing dropped.
 #[test]
-fn unfiling_a_card_does_not_close_the_zone_again() {
+fn a_gesture_places_only_the_cards_filed_in_the_root_of_its_board() {
     let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    let perf = create(&mut connection, &sql, None, "Perf", t0()).unwrap();
-    let notes: Vec<String> = ["a", "b", "c"]
-        .iter()
-        .map(|title| titled(&mut connection, &sql, title).id)
-        .collect();
-    file_many(&mut connection, &notes, Some(&perf.id), CARD).unwrap();
-    let grown = view(&mut connection, &request(&sql)).zones[0].frame;
+    let work = space_with_folders(&mut connection);
+    let loose = note_in(&mut connection, &work.id).id;
+    let in_infra = filed(&mut connection, &work.id, &work.infra);
+    let in_perf = filed(&mut connection, &work.id, &work.perf);
+    let cards = [&loose, &in_infra, &in_perf].map(|id| card(id, point(40, 40)));
 
-    file_many(&mut connection, &notes[..1], None, CARD).unwrap();
+    save_layout(&mut connection, Some(&work.infra), &[], &cards).unwrap();
 
-    assert_eq!(view(&mut connection, &request(&sql)).zones[0].frame, grown);
+    let placed = places(&mut connection, &work.id);
+    assert_eq!(placed.keys().collect::<Vec<_>>(), [&in_infra]);
 }
 
-/// Undoing puts notes back into a zone that may no longer be tall enough for them.
+/// A board half written is a board nobody arranged.
 #[test]
-fn undoing_a_filing_makes_room_for_what_comes_back() {
+fn a_gesture_naming_a_folder_gone_saves_nothing() {
     let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    let perf = create(&mut connection, &sql, None, "Perf", t0()).unwrap();
-    let notes: Vec<String> = ["a", "b", "c"]
-        .iter()
-        .map(|title| titled(&mut connection, &sql, title).id)
-        .collect();
-    file_many(&mut connection, &notes, Some(&perf.id), CARD).unwrap();
-    let grown = view(&mut connection, &request(&sql)).zones[0].frame;
+    let work = space_with_folders(&mut connection);
+    let zones = [
+        zone(&work.infra, frame(40, 40, 600, 400)),
+        zone("missing", frame(0, 0, 600, 400)),
+    ];
 
-    // Squashed back down behind the zone's back, as a resize would.
-    connection
-        .transaction(|connection, _vault| {
-            geometry::set_frame(
-                connection,
-                &perf.id,
-                BoardFrame {
-                    height: 212,
-                    ..grown
+    assert!(matches!(
+        save_layout(&mut connection, None, &zones, &[]),
+        Err(StorageError::FolderNotFound(id)) if id == "missing"
+    ));
+    assert_eq!(frame_now(&mut connection, &work.infra), None);
+    assert!(save_layout(&mut connection, None, &[], &[]).is_ok());
+}
+
+/// A read that writes, once: the first drag must not land among cards that have no place. A
+/// zone added later takes its slot in reading order, not the first zone's.
+#[test]
+fn reading_a_board_lays_out_what_never_was_keeps_what_was_and_writes_once() {
+    let mut connection = open_in_memory().unwrap();
+    let work = space_with_folders(&mut connection);
+    let placed = note_in(&mut connection, &work.id).id;
+    let first_new = note_in(&mut connection, &work.id).id;
+    let second_new = note_in(&mut connection, &work.id).id;
+    let infra = frame(2_000, 40, 600, 400);
+    set_frame(connection.db(), &work.infra, infra).unwrap();
+    set_position(connection.db(), &placed, point(16, 3_000)).unwrap();
+    let zones = [(work.infra.clone(), true), (work.docs.clone(), false)];
+    let occupancy = Occupancy {
+        per_folder: HashMap::from([(work.docs.clone(), 3)]),
+        loose: vec![placed.clone(), first_new.clone(), second_new.clone()],
+    };
+
+    let (laid, seats) = geometry(&mut connection, &work.id, &zones, &occupancy, CARD).unwrap();
+
+    let arranged = arrange_zones(
+        &[
+            ZoneContents {
+                notes: 0,
+                nested: true,
+            },
+            ZoneContents {
+                notes: 3,
+                nested: false,
+            },
+        ],
+        CARD,
+    );
+    let docs = arranged[1];
+    assert_eq!(
+        laid,
+        HashMap::from([(work.infra.clone(), infra), (work.docs.clone(), docs)])
+    );
+    let standing = [infra, docs];
+    let top = loose_top(&standing);
+    let first = free_slot(top, &[point(16, 3_000)], &standing, CARD);
+    let second = free_slot(top, &[point(16, 3_000), first], &standing, CARD);
+    assert_ne!(first, second);
+    assert_eq!(
+        (seats[&placed], seats[&first_new], seats[&second_new]),
+        (point(16, 3_000), first, second)
+    );
+    assert_eq!(frame_now(&mut connection, &work.docs), Some(docs));
+    let again = geometry(&mut connection, &work.id, &zones, &occupancy, CARD).unwrap();
+    assert_eq!(again, (laid, seats));
+}
+
+/// Another board's geometry must not take a seat on this one.
+#[test]
+fn a_board_answers_only_its_own_zones_and_its_own_free_cards() {
+    let mut connection = open_in_memory().unwrap();
+    let work = space_with_folders(&mut connection);
+    let in_infra = filed(&mut connection, &work.id, &work.infra);
+    set_frame(connection.db(), &work.perf, frame(40, 40, 600, 400)).unwrap();
+    set_position(connection.db(), &in_infra, point(40, 40)).unwrap();
+    let zones = [(work.infra.clone(), true), (work.docs.clone(), false)];
+    let nothing = Occupancy::default();
+
+    let (laid, seats) = geometry(&mut connection, &work.id, &zones, &nothing, CARD).unwrap();
+
+    assert!(!laid.contains_key(&work.perf));
+    assert!(seats.is_empty());
+}
+
+/// Zones in creation order sized to their whole sub-tree, the cards flowed under them; the
+/// answer is what had a place, for the undo.
+#[test]
+fn tidying_everything_lays_the_zones_out_again_and_the_free_cards_under_them() {
+    let mut connection = open_in_memory().unwrap();
+    let work = space_with_folders(&mut connection);
+    filed(&mut connection, &work.id, &work.perf);
+    let trashed = filed(&mut connection, &work.id, &work.docs);
+    trash(&mut connection, &trashed, t1()).unwrap();
+    let loose = note_in(&mut connection, &work.id).id;
+    let by_hand = frame(3_000, 3_000, 900, 900);
+    set_frame(connection.db(), &work.infra, by_hand).unwrap();
+    set_position(connection.db(), &loose, point(5_000, 5_000)).unwrap();
+
+    let done = arrange(
+        &mut connection,
+        &work.id,
+        None,
+        BoardScope::Everything,
+        CARD,
+    )
+    .unwrap();
+
+    let expected = arrange_everything(
+        &[
+            (
+                work.infra.clone(),
+                ZoneContents {
+                    notes: 1,
+                    nested: true,
                 },
-            )
-        })
-        .unwrap();
-    let left = file_many(&mut connection, &notes[..1], None, CARD).unwrap();
-    restore_filings(&mut connection, &left, CARD).unwrap();
-
-    assert_eq!(
-        view(&mut connection, &request(&sql)).zones[0].frame.height,
-        grown.height
+            ),
+            (work.docs.clone(), ZoneContents::default()),
+        ],
+        std::slice::from_ref(&loose),
+        CARD,
     );
+    assert_eq!(
+        frame_now(&mut connection, &work.infra),
+        Some(expected.zones[0].frame)
+    );
+    assert_eq!(
+        frame_now(&mut connection, &work.docs),
+        Some(expected.zones[1].frame)
+    );
+    assert_eq!(
+        places(&mut connection, &work.id)[&loose],
+        expected.cards[0].position
+    );
+    assert_eq!(done.moved, 2);
+    assert_eq!(done.previous.zones, [zone(&work.infra, by_hand)]);
+    assert_eq!(done.previous.cards, [card(&loose, point(5_000, 5_000))]);
 }
 
+/// A board already in order moves nothing, and opens no undo.
 #[test]
-fn a_stored_frame_survives_the_next_read() {
+fn a_board_tidied_twice_moves_nothing_the_second_time() {
     let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    let perf = create(&mut connection, &sql, None, "Perf", t0()).unwrap();
-    view(&mut connection, &request(&sql));
+    let work = space_with_folders(&mut connection);
+    note_in(&mut connection, &work.id);
+    arrange(
+        &mut connection,
+        &work.id,
+        None,
+        BoardScope::Everything,
+        CARD,
+    )
+    .unwrap();
 
-    let moved = BoardFrame {
-        x: 700,
-        y: 500,
-        width: 300,
-        height: 200,
+    let again = arrange(
+        &mut connection,
+        &work.id,
+        None,
+        BoardScope::Everything,
+        CARD,
+    )
+    .unwrap();
+
+    assert_eq!(again.moved, 0);
+}
+
+/// The only manual work the board holds is a zone placed and sized by hand.
+#[test]
+fn tidying_the_free_cards_flows_them_under_the_zones_as_they_stand() {
+    let mut connection = open_in_memory().unwrap();
+    let work = space_with_folders(&mut connection);
+    let by_hand = frame(40, 40, 600, 900);
+    set_frame(connection.db(), &work.infra, by_hand).unwrap();
+    let older = note_in(&mut connection, &work.id).id;
+    let pinned = NoteDraft {
+        pinned: true,
+        ..snippet(&work.id)
     };
-    connection
-        .transaction(|connection, _vault| geometry::set_frame(connection, &perf.id, moved))
-        .unwrap();
+    let pinned = create_note(&mut connection, pinned, t0()).unwrap().id;
 
-    assert_eq!(view(&mut connection, &request(&sql)).zones[0].frame, moved);
-}
-
-#[test]
-fn a_folder_added_later_lands_beside_the_others_rather_than_on_top() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    create(&mut connection, &sql, None, "Migrations", t0()).unwrap();
-    let first = view(&mut connection, &request(&sql)).zones[0].frame;
-
-    create(&mut connection, &sql, None, "Perf", t1()).unwrap();
-    let board = view(&mut connection, &request(&sql));
-
-    assert_eq!(board.zones[0].frame, first);
-    assert_ne!(board.zones[1].frame, first);
-}
-
-/// Dimmed, never dropped: reflowing the survivors throws away the only thing the board
-/// has that the date view does not.
-#[test]
-fn a_search_dims_what_it_does_not_match_and_removes_nothing() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    let perf = create(&mut connection, &sql, None, "Perf", t0()).unwrap();
-    let wanted = titled(&mut connection, &sql, "Index sur orders");
-    titled(&mut connection, &sql, "Dump nocturne");
-    file_many(
+    let done = arrange(
         &mut connection,
-        std::slice::from_ref(&wanted.id),
-        Some(&perf.id),
+        &work.id,
+        None,
+        BoardScope::LooseCards,
         CARD,
     )
     .unwrap();
 
-    let board = view(
-        &mut connection,
-        &BoardQuery {
-            search: "orders".to_string(),
-            ..request(&sql)
-        },
-    );
-
-    assert_eq!(board.zones[0].notes.len(), 1);
-    assert_eq!(board.loose.len(), 1);
-    assert!(board.zones[0].notes[0].matches);
-    assert!(!board.loose[0].matches);
-    assert_eq!(board.matched, 1);
-    assert!(board.is_filtering);
+    let seats = arrange_loose(2, loose_top(&[by_hand]), CARD);
+    let placed = places(&mut connection, &work.id);
+    assert_eq!((placed[&pinned], placed[&older]), (seats[0], seats[1]));
+    assert_eq!(frame_now(&mut connection, &work.infra), Some(by_hand));
+    assert!(done.previous.zones.is_empty());
+    assert!(done.previous.cards.is_empty());
 }
 
-/// Accents fold both ways here too: it is `notes::view`'s own matcher, not a second one.
+/// A folder's board is its sub-folders and what is filed in it: the space's zones stay put.
 #[test]
-fn the_board_search_folds_accents_like_the_canvas_does() {
+fn a_folder_s_board_is_tidied_on_its_own() {
     let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    titled(&mut connection, &sql, "Étape suivante");
+    let work = space_with_folders(&mut connection);
+    let docs = frame(2_000, 2_000, 600, 400);
+    set_frame(connection.db(), &work.docs, docs).unwrap();
+    let in_infra = filed(&mut connection, &work.id, &work.infra);
+    let loose = note_in(&mut connection, &work.id).id;
 
-    let board = view(
+    let root = Some(work.infra.as_str());
+    arrange(
         &mut connection,
-        &BoardQuery {
-            search: "etape".to_string(),
-            ..request(&sql)
-        },
-    );
-
-    assert!(board.loose[0].matches);
-}
-
-#[test]
-fn a_quick_filter_dims_rather_than_narrows_too() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    create_note(
-        &mut connection,
-        NoteDraft {
-            pinned: true,
-            ..draft(&sql)
-        },
-        t0(),
-    )
-    .unwrap();
-    create_note(&mut connection, draft(&sql), t0()).unwrap();
-
-    let board = view(
-        &mut connection,
-        &BoardQuery {
-            filter: NoteFilter::Pinned,
-            ..request(&sql)
-        },
-    );
-
-    assert_eq!(board.loose.len(), 2);
-    assert_eq!(board.matched, 1);
-}
-
-#[test]
-fn a_priority_dims_rather_than_narrows_too() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    create_note(&mut connection, draft(&sql), t0()).unwrap();
-    create_note(
-        &mut connection,
-        NoteDraft {
-            priority: Priority::High,
-            ..draft(&sql)
-        },
-        t0(),
-    )
-    .unwrap();
-
-    let board = view(
-        &mut connection,
-        &BoardQuery {
-            priorities: vec![Priority::High],
-            ..request(&sql)
-        },
-    );
-
-    assert_eq!(board.loose.len(), 2);
-    assert_eq!(board.matched, 1);
-}
-
-#[test]
-fn a_kind_dims_rather_than_narrows_too() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    create_note(&mut connection, draft(&sql), t0()).unwrap();
-    create_note(
-        &mut connection,
-        NoteDraft {
-            kind: NoteKind::Note,
-            ..draft(&sql)
-        },
-        t0(),
-    )
-    .unwrap();
-
-    let board = view(
-        &mut connection,
-        &BoardQuery {
-            kinds: vec![NoteKind::Note],
-            ..request(&sql)
-        },
-    );
-
-    assert_eq!(board.loose.len(), 2);
-    assert_eq!(board.matched, 1);
-    assert!(board.is_filtering);
-}
-
-/// The two views answer the same question, and must not answer it differently. Tags
-/// are compared as the column compares them — ASCII case only, `#` stripped — and a
-/// tag that normalises to nothing asks for nothing.
-#[test]
-fn the_board_and_the_date_view_agree_on_what_matches() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    for (title, tags) in [
-        ("accented", vec!["étape"]),
-        ("capital", vec!["Étape"]),
-        ("urgent", vec!["URGENT"]),
-        ("plain", Vec::new()),
-    ] {
-        create_note(
-            &mut connection,
-            NoteDraft {
-                title: title.to_string(),
-                tags: tags.into_iter().map(ToString::to_string).collect(),
-                ..draft(&sql)
-            },
-            t0(),
-        )
-        .unwrap();
-    }
-
-    for asked in [vec!["étape"], vec!["#urgent"], vec![" # "], Vec::new()] {
-        let tags: Vec<String> = asked.iter().map(ToString::to_string).collect();
-
-        let query = NotesQuery {
-            space_id: Some(sql.clone()),
-            folder_id: None,
-            search: String::new(),
-            filter: NoteFilter::All,
-            tags: tags.clone(),
-            languages: Vec::new(),
-            kinds: Vec::new(),
-            priorities: Vec::new(),
-            order: NoteOrder::default(),
-            grouping: Grouping::default(),
-            ranked: false,
-            now: t1(),
-            tz_offset_minutes: 0,
-            pinned_first: true,
-        };
-        let (notes, facets) = fetch(&mut connection, &query).unwrap();
-        let dated = engine::notes::view::build(notes, facets, &query);
-        let mut on_the_date_view: Vec<String> = dated
-            .sections
-            .iter()
-            .flat_map(|section| section.cards.iter().map(|card| card.title.clone()))
-            .collect();
-
-        let board = view(
-            &mut connection,
-            &BoardQuery {
-                tags,
-                ..request(&sql)
-            },
-        );
-        let mut lit_on_the_board: Vec<String> = board
-            .loose
-            .iter()
-            .filter(|entry| entry.matches)
-            .map(|entry| entry.note.title.clone())
-            .collect();
-
-        on_the_date_view.sort();
-        lit_on_the_board.sort();
-        assert_eq!(on_the_date_view, lit_on_the_board, "asked for {asked:?}");
-        assert_eq!(
-            dated.is_filtering, board.is_filtering,
-            "asked for {asked:?}"
-        );
-    }
-}
-
-/// Filing a card into a zone drops the place it had on the background.
-#[test]
-fn filing_a_loose_note_forgets_where_it_sat() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    let perf = create(&mut connection, &sql, None, "Perf", t0()).unwrap();
-    let note = note_in(&mut connection, &sql);
-    view(&mut connection, &request(&sql));
-
-    let placed = connection
-        .transaction(|connection, _vault| geometry::positions(connection, &sql))
-        .unwrap();
-    assert!(placed.contains_key(&note.id));
-
-    file_many(
-        &mut connection,
-        std::slice::from_ref(&note.id),
-        Some(&perf.id),
+        &work.id,
+        root,
+        BoardScope::Everything,
         CARD,
     )
     .unwrap();
 
-    let after = connection
-        .transaction(|connection, _vault| geometry::positions(connection, &sql))
-        .unwrap();
-    assert!(!after.contains_key(&note.id));
-}
-
-#[test]
-fn a_stored_position_is_what_a_later_read_hands_back() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    let note = note_in(&mut connection, &sql);
-    view(&mut connection, &request(&sql));
-
-    let chosen = BoardPoint { x: 640, y: 480 };
-    connection
-        .transaction(|connection, _vault| geometry::set_position(connection, &note.id, chosen))
-        .unwrap();
-
+    let expected = arrange_everything(
+        &[(work.perf.clone(), ZoneContents::default())],
+        std::slice::from_ref(&in_infra),
+        CARD,
+    );
     assert_eq!(
-        view(&mut connection, &request(&sql)).loose[0].position,
-        Some(chosen)
+        frame_now(&mut connection, &work.perf),
+        Some(expected.zones[0].frame)
     );
-}
-
-/// A new note is the most recently updated, so it comes first in the list: it must not
-/// be handed seat zero, where another card already sits.
-#[test]
-fn a_note_created_later_is_placed_beside_the_cards_rather_than_on_one() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    titled(&mut connection, &sql, "Dump nocturne");
-    let already_there = view(&mut connection, &request(&sql)).loose[0].position;
-
-    create_note(
-        &mut connection,
-        NoteDraft {
-            title: "Collé du presse-papiers".to_string(),
-            ..draft(&sql)
-        },
-        t1(),
-    )
-    .unwrap();
-
-    let board = view(&mut connection, &request(&sql));
-    let places: Vec<_> = board.loose.iter().map(|entry| entry.position).collect();
-
-    assert_eq!(places.len(), 2);
-    assert!(
-        places.contains(&already_there),
-        "the card already there did not move"
-    );
-    assert_ne!(places[0], places[1], "two cards were written to one place");
-}
-
-/// Every unplaced card in the same pass, not just the first one.
-#[test]
-fn a_first_read_of_several_loose_notes_gives_each_its_own_place() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    for title in ["Un", "Deux", "Trois", "Quatre", "Cinq"] {
-        titled(&mut connection, &sql, title);
-    }
-
-    let board = view(&mut connection, &request(&sql));
-    let mut places: Vec<_> = board
-        .loose
-        .iter()
-        .map(|entry| entry.position.expect("a loose card is always placed"))
-        .map(|at| (at.x, at.y))
-        .collect();
-    places.sort_unstable();
-    places.dedup();
-
-    assert_eq!(places.len(), 5);
-}
-
-#[test]
-fn the_surface_grows_to_hold_whatever_is_furthest_out() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    let note = note_in(&mut connection, &sql);
-    view(&mut connection, &request(&sql));
-
-    connection
-        .transaction(|connection, _vault| {
-            geometry::set_position(connection, &note.id, BoardPoint { x: 3000, y: 2000 })
-        })
-        .unwrap();
-
-    let board = view(&mut connection, &request(&sql));
-    assert!(board.width > 3000);
-    assert!(board.height > 2000);
-}
-
-/// A board of one space says nothing about the next one.
-#[test]
-fn a_board_never_reaches_into_another_space() {
-    let mut connection = open_in_memory().unwrap();
-    let sql = space(&mut connection, "SQL");
-    let veille = space(&mut connection, "Veille");
-    create(&mut connection, &sql, None, "Perf", t0()).unwrap();
-    create(&mut connection, &veille, None, "Liens", t0()).unwrap();
-    note_in(&mut connection, &veille);
-
-    let board = view(&mut connection, &request(&sql));
-
-    assert_eq!(board.zones.len(), 1);
-    assert!(board.loose.is_empty());
+    assert_eq!(frame_now(&mut connection, &work.docs), Some(docs));
+    assert_eq!(frame_now(&mut connection, &work.infra), None);
+    let placed = places(&mut connection, &work.id);
+    assert_eq!(placed[&in_infra], expected.cards[0].position);
+    assert!(!placed.contains_key(&loose));
 }
