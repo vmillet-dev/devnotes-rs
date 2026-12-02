@@ -1172,13 +1172,13 @@ mod tests {
         let by_hand = exchange(
             "https://api.exemple.fr/x?token=typed-by-hand",
             Vec::new(),
-            text(r#"{"password":"in-the-body"}"#),
+            text(r#"{"pin":"in-the-body"}"#),
         );
 
         let (summary, record) = record_of(&sent(by_hand, Ok(response(""))));
 
         assert_eq!(summary.url, "https://api.exemple.fr/x?token=typed-by-hand");
-        assert_eq!(record.exchange.body, text(r#"{"password":"in-the-body"}"#));
+        assert_eq!(record.exchange.body, text(r#"{"pin":"in-the-body"}"#));
     }
 
     /// A secret is typed again, never replayed as dots: a masked header or query pair goes, the
