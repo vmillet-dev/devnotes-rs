@@ -484,6 +484,28 @@ mod tests {
         });
     }
 
+    /// Any script rewrote it: `?flag` left as `?flag=` (#1766).
+    #[test]
+    fn a_url_no_script_changes_comes_back_as_typed() {
+        hosted(|| {
+            let (engine, _) = engine();
+            for url in [
+                "{{baseUrl}}/pay",
+                "https://user:pw@shop.test:8443/a/b/?x=1&y=#top",
+                "https://shop.test/a?flag",
+                "https://shop.test/a?flag&x=1",
+                "https://shop.test/a?x=1&",
+                "https://shop.test//a//b",
+                "shop.test/",
+                "http://[::1]:8080/a",
+            ] {
+                let mut job = before("");
+                job.request.url = url.to_string();
+                assert_eq!(engine.run(&job, SECOND).request.unwrap().url, url);
+            }
+        });
+    }
+
     #[test]
     fn env_writes_the_active_environment_and_with_none_the_globals() {
         hosted(|| {
