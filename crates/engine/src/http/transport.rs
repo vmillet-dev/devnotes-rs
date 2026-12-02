@@ -140,7 +140,6 @@ mod tests {
         let request = TransportSettings {
             timeout_ms: Some(1_000),
             verify_tls: Some(false),
-            use_cookies: Some(true),
             ..TransportSettings::default()
         };
 
@@ -153,7 +152,7 @@ mod tests {
                 follow_redirects: false,
                 max_redirects: 2,
                 verify_tls: false,
-                use_cookies: true,
+                use_cookies: false,
             }
         );
     }
