@@ -807,6 +807,24 @@ fn a_note_made_of_an_answer_masks_the_auth_the_server_said_back() {
     assert!(!note(&session, None, &answer, "plain").masked);
 }
 
+/// Its name is its own: only the send knows the header holds a key.
+#[test]
+fn a_note_made_of_an_answer_masks_an_api_key_of_any_name() {
+    let session = Session::open();
+    let (port, _seen) = serve(1, |_, _| response("200 OK", &[], b"s3cret-key"));
+    let mut keyed = request(&format!("http://127.0.0.1:{port}/"));
+    keyed.document.auth = RequestAuth::ApiKey {
+        name: "X-Custom".to_string(),
+        value: "s3cret-key".to_string(),
+        place: KeyPlace::Header,
+    };
+
+    let answer = send(&session, keyed).unwrap();
+
+    let kept = note(&session, Some("tab-1"), &answer, &answer.body);
+    assert_eq!(kept.text, "••••••••");
+}
+
 #[test]
 fn a_note_made_of_an_answer_writes_a_secret_variable_as_its_name() {
     let session = Session::open();
@@ -1241,6 +1259,22 @@ fn a_second_send_under_one_id_replaces_the_first() {
 }
 
 #[test]
+fn a_send_that_replaced_another_is_still_cancelled_by_its_id() {
+    let session = Session::open();
+    let slow = request(&format!("http://127.0.0.1:{}/slow", silent(2)));
+
+    let first = sending(&session, slow.clone());
+    thread::sleep(Duration::from_millis(200));
+    let second = sending(&session, slow);
+    let first = session.runtime.block_on(first).unwrap();
+    cancel(&session, "tab-1");
+    let second = session.runtime.block_on(second).unwrap();
+
+    assert_eq!(code(first), ErrorCode::HttpCancelled);
+    assert_eq!(code(second), ErrorCode::HttpCancelled);
+}
+
+#[test]
 fn a_send_that_left_is_recorded_masked_whether_or_not_it_was_answered() {
     let session = Session::open();
     let (port, _seen) = serve(1, |_, _| {
@@ -1400,6 +1434,14 @@ fn a_graphql_request_is_posted_as_json_and_its_errors_read_apart_from_its_data()
     assert!(seen.head.starts_with("POST /graphql HTTP/1.1\r\n"));
     let body = String::from_utf8(seen.body).unwrap();
     assert!(body.contains("\"operationName\":\"Me\""), "{body}");
+}
+
+#[test]
+fn an_answer_is_read_as_graphql_for_a_graphql_request_alone() {
+    let session = Session::open();
+    let (port, _seen) = serve(1, |_, _| response("200 OK", &[], b"{\"data\":{\"me\":1}}"));
+
+    assert_eq!(fetched(&session, port, "/").graphql, None);
 }
 
 /// What the editor says before a send.

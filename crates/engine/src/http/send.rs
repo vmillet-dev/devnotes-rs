@@ -1574,6 +1574,45 @@ mod tests {
         assert_eq!(value(&typed, "Authorization"), Some("Custom x"));
     }
 
+    #[test]
+    fn an_api_key_without_a_name_sends_nothing() {
+        let unnamed = RequestDocument {
+            auth: RequestAuth::ApiKey {
+                name: " ".to_string(),
+                value: "k".to_string(),
+                place: KeyPlace::Header,
+            },
+            ..document("https://shop.test/")
+        };
+
+        let sent = post(&unnamed, &inherit(&[])).unwrap();
+
+        let names: Vec<&str> = sent.headers.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            (names, sent.secrets.len()),
+            (vec!["User-Agent", "Accept"], 0)
+        );
+    }
+
+    /// Its tool alone knows the boundary.
+    #[test]
+    fn a_program_is_not_handed_a_multipart_form_s_type() {
+        let with = |body: RequestBody| RequestDocument {
+            body,
+            ..document("https://shop.test/")
+        };
+        let written =
+            |body: RequestBody| written_for_code(RequestKind::Http, &with(body), &inherit(&[]));
+
+        assert!(written(RequestBody::Multipart { parts: Vec::new() }).is_empty());
+        assert_eq!(
+            written(RequestBody::Json {
+                text: String::new()
+            }),
+            [("Content-Type".to_string(), "application/json".to_string())]
+        );
+    }
+
     /// The application names itself and takes anything, unless a row says otherwise; a
     /// `User-Agent` switched off, here or above, sends none.
     #[test]
@@ -1731,6 +1770,7 @@ mod tests {
                     part(" title ", "Facture", false, true),
                     part("scan", &path, true, true),
                     part("off", "x", false, false),
+                    part(" ", "x", false, true),
                 ],
             }),
             &inherit(&[]),
@@ -1839,6 +1879,21 @@ mod tests {
             "https://shop.test/graphql?v=2&query=%7B+me+%7D&variables=%7B%22a%22%3A1%7D&operationName=Me"
         );
         assert!(matches!(refused, Err(SendError::GraphqlVariables(_))));
+    }
+
+    #[test]
+    fn a_graphql_get_names_no_operation_when_none_is_chosen() {
+        let mut held = document("https://shop.test/graphql");
+        held.graphql.as_get = true;
+        held.graphql.query = "{me}".to_string();
+        held.graphql.operation_name = Some(String::new());
+
+        let sent = compose(RequestKind::Graphql, HttpMethod::Get, &held, &inherit(&[])).unwrap();
+
+        assert_eq!(
+            sent.url.as_str(),
+            "https://shop.test/graphql?query=%7Bme%7D"
+        );
     }
 
     /// Its own transport over what it inherits, and who set the delay and the redirects a send
@@ -2277,6 +2332,7 @@ mod tests {
             (Some("application/x-www-form-urlencoded"), &binary[..], true),
             (Some("image/png"), utf8, false),
             (Some("application/pdf"), utf8, false),
+            (Some("application/zip"), utf8, false),
             (Some("application/octet-stream"), utf8, false),
             (Some("application/x-custom"), utf8, true),
             (Some("application/x-custom"), &binary[..], false),
