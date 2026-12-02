@@ -2,6 +2,7 @@
 //!
 //! What the trash does for a deletion, for an edit: the version that worked stays recoverable.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -71,9 +72,10 @@ const DIFF_TIMEOUT: Duration = Duration::from_millis(300);
 /// are the same text.
 #[must_use]
 pub fn diff(current: &str, version: &str) -> Vec<DiffLine> {
+    let (current, version) = (terminated(current), terminated(version));
     let diff = TextDiff::configure()
         .timeout(DIFF_TIMEOUT)
-        .diff_lines(current, version);
+        .diff_lines(current.as_ref(), version.as_ref());
     if diff.ops().iter().all(|op| op.tag() == DiffTag::Equal) {
         return Vec::new();
     }
@@ -110,6 +112,15 @@ fn skip(lines: &mut Vec<DiffLine>, count: usize) {
         lines.push(DiffLine::Skipped {
             count: saturating_u32(count),
         });
+    }
+}
+
+/// `text` ending with a newline: a last line without one is otherwise another line.
+fn terminated(text: &str) -> Cow<'_, str> {
+    if text.is_empty() || text.ends_with('\n') {
+        Cow::Borrowed(text)
+    } else {
+        Cow::Owned(format!("{text}\n"))
     }
 }
 
@@ -184,6 +195,20 @@ mod tests {
                 .count(),
             2
         );
+    }
+
+    /// A body typed in the editor seldom ends with a newline.
+    #[test]
+    fn a_line_both_texts_hold_shows_once_whichever_ends_without_a_newline() {
+        assert_eq!(
+            diff("a", "a\nb"),
+            [kept("a"), DiffLine::Restored { text: "b".into() }]
+        );
+        assert_eq!(
+            diff("a\nb", "a"),
+            [kept("a"), DiffLine::Dropped { text: "b".into() }]
+        );
+        assert!(diff("a\nb\n", "a\nb").is_empty());
     }
 
     #[test]
