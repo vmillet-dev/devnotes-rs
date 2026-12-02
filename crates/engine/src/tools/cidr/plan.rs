@@ -273,7 +273,7 @@ mod tests {
     /// The whole block taken, nothing is left; what comes after has no room.
     #[test]
     fn a_plan_that_fills_its_block_leaves_nothing_free() {
-        let plan = plan_of("10.0.0.0/30", "a 1\nb 1\nc 1\nd 1\ne 1");
+        let plan = plan_of("10.0.0.0/28", "a 2\nb 2\nc 2\nd 2\ne 2");
 
         let no_room = plan
             .lines
@@ -283,7 +283,7 @@ mod tests {
         assert_eq!((plan.lines.len(), no_room), (5, 1));
         assert!(plan.free.is_empty(), "{:?}", plan.free);
 
-        let almost = plan_of("10.0.0.0/30", "a 1\nb 1\nc 1");
+        let almost = plan_of("10.0.0.0/28", "a 2\nb 2\nc 2");
         assert_eq!(almost.free, ["10.0.0.12/30"]);
     }
 
