@@ -8,12 +8,14 @@
 pub fn escape(text: &str, starts_line: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
+    let mut field_before = None;
     while let Some((before, field, after)) = next_field(rest) {
-        escape_run(before, &mut out);
+        escape_run(before, (field_before, Some('{')), &mut out);
         out.push_str(field);
+        field_before = Some('}');
         rest = after;
     }
-    escape_run(rest, &mut out);
+    escape_run(rest, (field_before, None), &mut out);
     if !starts_line {
         return out;
     }
@@ -40,11 +42,12 @@ fn next_field(text: &str) -> Option<(&str, &str, &str)> {
     None
 }
 
-fn escape_run(run: &str, out: &mut String) {
+/// `around`, the braces of the fields the run stands between.
+fn escape_run(run: &str, around: (Option<char>, Option<char>), out: &mut String) {
     let glyphs: Vec<char> = run.chars().collect();
     for (at, glyph) in glyphs.iter().enumerate() {
-        let before = at.checked_sub(1).map(|at| glyphs[at]);
-        let after = glyphs.get(at + 1).copied();
+        let before = at.checked_sub(1).map(|at| glyphs[at]).or(around.0);
+        let after = glyphs.get(at + 1).copied().or(around.1);
         if needs_escape(*glyph, before, after, &glyphs[at..]) {
             out.push('\\');
         }

@@ -634,6 +634,17 @@ mod tests {
     }
 
     #[test]
+    fn a_star_against_a_field_is_a_star() {
+        for (text, expected) in [
+            ("*{{a}}*", r"\*{{a}}\*"),
+            ("{{a}}_{{b}}", "{{a}}\\_{{b}}"),
+            ("{{a}} * {{b}}", "{{a}} * {{b}}"),
+        ] {
+            written(&paragraph(vec![run("", text)]), expected);
+        }
+    }
+
+    #[test]
     fn four_spaces_that_start_a_paragraph_are_no_code() {
         for (text, expected) in [
             ("    a", "&#32;   a"),
