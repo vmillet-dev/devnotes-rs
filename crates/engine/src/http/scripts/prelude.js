@@ -366,6 +366,7 @@
       key: String(item.key ?? item.name ?? ''),
       value: stored(item.value),
       disabled: Boolean(item.disabled),
+      ...(item.type === undefined ? {} : { type: String(item.type) }),
     };
   }
 
