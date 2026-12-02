@@ -1491,9 +1491,9 @@ fn a_cookie_set_on_a_redirect_is_sent_to_the_hop_that_follows_and_kept_in_the_ja
             let set = ("Set-Cookie", "session=abc123; Path=/");
             response("302 Found", &[("Location", "/cookies"), set], b"")
         } else {
-            let sent = header_of(seen, "cookie").unwrap_or_default();
+            let carried = header_of(seen, "cookie").unwrap_or_default();
             let set = [("Set-Cookie", "seen=1; Path=/")];
-            response("200 OK", &set, sent.as_bytes())
+            response("200 OK", &set, carried.as_bytes())
         }
     });
 
