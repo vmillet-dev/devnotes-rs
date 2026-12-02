@@ -30,6 +30,7 @@ mod http_send;
 mod index;
 mod notes;
 mod profile;
+mod recovery;
 mod spaces;
 mod transfer;
 mod websocket;
