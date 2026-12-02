@@ -210,6 +210,7 @@ mod tests {
     fn each_set_cookie_is_read_with_its_attributes() {
         let headers = [
             header("Content-Type", "text/plain"),
+            header("X-Not-A-Cookie", "a=b"),
             header(
                 "set-cookie",
                 "sid=\"abc=1\"; Domain=shop.test; Path=/; HttpOnly; Secure; SameSite=Lax",
@@ -268,13 +269,14 @@ mod tests {
     /// left alone.
     #[test]
     fn json_is_laid_out_two_spaces_a_level() {
-        let pretty =
-            pretty_json(r#"{"a":[1,{"b":"x, y: {z}"}],"empty":{ },"none":[ ],"q":"say \"hi\""}"#)
-                .unwrap();
+        let pretty = pretty_json(
+            r#"{"a":[1,{"b":"x, y: {z}"}],"empty":{ },"none":[ ],"q":"say \"hi, you: {x}\" now"}"#,
+        )
+        .unwrap();
 
         assert_eq!(
             pretty,
-            "{\n  \"a\": [\n    1,\n    {\n      \"b\": \"x, y: {z}\"\n    }\n  ],\n  \"empty\": {},\n  \"none\": [],\n  \"q\": \"say \\\"hi\\\"\"\n}"
+            "{\n  \"a\": [\n    1,\n    {\n      \"b\": \"x, y: {z}\"\n    }\n  ],\n  \"empty\": {},\n  \"none\": [],\n  \"q\": \"say \\\"hi, you: {x}\\\" now\"\n}"
         );
     }
 

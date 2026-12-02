@@ -185,6 +185,7 @@ mod tests {
             assert_eq!(extract(ANSWER, path), None, "{path}");
         }
         assert_eq!(extract("not json", "body"), None);
+        assert_eq!(extract(r#"{"":{"x":1}}"#, "body..x"), None);
     }
 
     /// What the response's explorer writes, as a rule reads it.
