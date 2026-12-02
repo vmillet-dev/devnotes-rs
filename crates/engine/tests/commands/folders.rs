@@ -263,6 +263,28 @@ fn a_folder_moved_to_another_space_takes_its_notes_and_comes_back_with_them() {
     session.index_holds();
 }
 
+#[test]
+fn a_folder_moved_under_another_lands_there_with_what_it_holds() {
+    let session = Session::open();
+    let work = session.space("Work");
+    let docs = session.folder(&work, None, "Docs");
+    let infra = session.folder(&work, None, "Infra");
+    let perf = session.folder(&work, Some(&infra), "Perf");
+
+    session
+        .call(|e| move_folder(e, &infra, (&work, Some(&docs))))
+        .unwrap();
+
+    let parents: Vec<(String, Option<String>)> = session
+        .call(|e| list_folders(e, Some(&work)))
+        .unwrap()
+        .into_iter()
+        .map(|folder| (folder.id, folder.parent_id))
+        .collect();
+    assert!(parents.contains(&(infra.clone(), Some(docs))));
+    assert!(parents.contains(&(perf, Some(infra))));
+}
+
 /// Its old parent gone, it stays where it is: `false`, and no error.
 #[test]
 fn a_move_whose_old_parent_is_gone_is_not_undone() {
