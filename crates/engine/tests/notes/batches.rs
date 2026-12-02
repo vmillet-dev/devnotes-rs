@@ -1,331 +1,451 @@
 use super::*;
+use engine::notes::model::{NotePlacement, NoteTag};
+use engine::notes::store::{remove_tag, restore_tags, set_pinned_many};
 
-#[test]
-fn moving_a_selection_leaves_the_notes_already_there_untouched() {
-    let mut connection = open_in_memory().unwrap();
-    let source = space(&mut connection, "Personal");
-    let target = space(&mut connection, "Boulot");
-    let moved = create(&mut connection, draft(&source), t0()).unwrap();
-    let settled = create(&mut connection, draft(&target), t0()).unwrap();
-
-    let previous = move_many(
-        &mut connection,
-        &[moved.id.clone(), settled.id.clone()],
-        &target,
-    )
-    .unwrap();
-
-    assert_eq!(previous.len(), 1);
-    assert_eq!(previous[0].note_id, moved.id);
-    assert_eq!(previous[0].space_id, source);
-    let listed = list(&mut connection).unwrap();
-    assert!(listed.iter().all(|note| note.space_id == target));
-    let untouched = listed.iter().find(|note| note.id == settled.id).unwrap();
-    assert_eq!(untouched.updated_at, t0());
+struct Desk {
+    connection: Library,
+    work: String,
+    home: String,
 }
 
-#[test]
-fn moving_to_an_unknown_space_is_refused_for_the_whole_batch() {
+fn desk() -> Desk {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let note = create(&mut connection, draft(&space_id), t0()).unwrap();
-
-    let error = move_many(&mut connection, std::slice::from_ref(&note.id), "ghost").unwrap_err();
-
-    assert!(matches!(error, StorageError::SpaceNotFound(_)));
-    assert_eq!(list(&mut connection).unwrap()[0].space_id, space_id);
-}
-
-fn prioritised(space_id: &str, priority: Priority) -> NoteDraft {
-    NoteDraft {
-        priority,
-        ..draft(space_id)
+    let work = space(&mut connection, "Work");
+    let home = space(&mut connection, "Home");
+    Desk {
+        connection,
+        work,
+        home,
     }
 }
 
-/// Triaging is not editing: a list sorted by modification must not reshuffle under it.
-#[test]
-fn a_priority_moves_only_the_notes_that_differ_and_leaves_updated_at_alone() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let plain = create(&mut connection, draft(&space_id), t0()).unwrap();
-    let urgent = create(
-        &mut connection,
-        prioritised(&space_id, Priority::Urgent),
-        t0(),
-    )
-    .unwrap();
+impl Desk {
+    fn note(&mut self, draft: NoteDraft) -> String {
+        create(&mut self.connection, draft, t0()).unwrap().id
+    }
 
-    let previous = set_priority_many(
-        &mut connection,
-        &[plain.id.clone(), urgent.id.clone()],
-        Priority::Urgent,
-    )
-    .unwrap();
+    fn folder(&mut self, space_id: &str, name: &str) -> String {
+        engine::folders::store::create(&mut self.connection, space_id, None, name, t0())
+            .unwrap()
+            .id
+    }
 
-    assert_eq!(
-        previous,
-        [NotePriority {
-            note_id: plain.id,
-            priority: Priority::None
-        }]
-    );
-    let listed = list(&mut connection).unwrap();
-    assert!(listed.iter().all(|note| note.priority == Priority::Urgent));
-    assert!(listed.iter().all(|note| note.updated_at == t0()));
+    fn read(&mut self, id: &str) -> Note {
+        get(&mut self.connection, id).unwrap()
+    }
 }
 
-/// Each note gets its own back, not one priority for the whole batch.
-#[test]
-fn undoing_a_priority_gives_each_note_back_its_own() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let low = create(&mut connection, prioritised(&space_id, Priority::Low), t0()).unwrap();
-    let high = create(
-        &mut connection,
-        prioritised(&space_id, Priority::High),
-        t0(),
-    )
-    .unwrap();
-
-    let previous = set_priority_many(
-        &mut connection,
-        &[low.id.clone(), high.id.clone()],
-        Priority::Urgent,
-    )
-    .unwrap();
-    let restored = restore_priorities(&mut connection, &previous).unwrap();
-
-    assert_eq!(restored, 2);
-    let listed = list(&mut connection).unwrap();
-    let priority_of = |id: &str| listed.iter().find(|note| note.id == id).unwrap().priority;
-    assert_eq!(priority_of(&low.id), Priority::Low);
-    assert_eq!(priority_of(&high.id), Priority::High);
-    assert!(listed.iter().all(|note| note.updated_at == t0()));
+fn pair(note_id: &str, tag: &str) -> NoteTag {
+    NoteTag {
+        note_id: note_id.to_string(),
+        tag: tag.to_string(),
+    }
 }
 
-#[test]
-fn tagging_a_selection_adds_without_replacing() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let note = create(&mut connection, draft(&space_id), t0()).unwrap();
-
-    let added = tag_many(
-        &mut connection,
-        std::slice::from_ref(&note.id),
-        &["urgent".to_string()],
-    )
-    .unwrap();
-
-    assert_eq!(added.len(), 1);
-    assert_eq!(added[0].note_id, note.id);
-    assert_eq!(added[0].tag, "urgent");
-    assert_eq!(
-        list(&mut connection).unwrap()[0].tags,
-        ["api", "auth", "urgent"]
-    );
-}
-
-/// The pair list is what the undo strips again, so a tag the note already carried
-/// must not appear in it — and nothing changed, so `updated_at` stays put.
-#[test]
-fn tagging_twice_does_not_duplicate_the_tag_nor_claim_to_have_added_it() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let note = create(&mut connection, draft(&space_id), t0()).unwrap();
-
-    let added = tag_many(
-        &mut connection,
-        std::slice::from_ref(&note.id),
-        &["Auth".to_string()],
-    )
-    .unwrap();
-
-    assert!(added.is_empty(), "{added:?}");
-    let listed = list(&mut connection).unwrap();
-    assert_eq!(listed[0].tags, ["api", "auth"]);
-    assert_eq!(listed[0].updated_at, t0());
-}
-
-/// The whole point of answering pairs: undoing a batch that skipped a note must not take
-/// the tag off that note.
-#[test]
-fn undoing_a_tagging_leaves_the_tag_on_the_note_that_already_carried_it() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let carried = create(&mut connection, draft(&space_id), t0()).unwrap();
-    let plain = create(
-        &mut connection,
-        NoteDraft {
-            tags: Vec::new(),
-            ..draft(&space_id)
-        },
-        t0(),
-    )
-    .unwrap();
-
-    let added = tag_many(
-        &mut connection,
-        &[carried.id.clone(), plain.id.clone()],
-        &["auth".to_string()],
-    )
-    .unwrap();
-    untag_many(&mut connection, &added).unwrap();
-
-    let listed = list(&mut connection).unwrap();
-    let kept = listed.iter().find(|note| note.id == carried.id).unwrap();
-    let stripped = listed.iter().find(|note| note.id == plain.id).unwrap();
-
-    assert_eq!(kept.tags, ["api", "auth"]);
-    assert!(stripped.tags.is_empty(), "{:?}", stripped.tags);
-}
-
-#[test]
-fn a_move_goes_back_to_the_space_each_note_left() {
-    let mut connection = open_in_memory().unwrap();
-    let personal = space(&mut connection, "Personal");
-    let work = space(&mut connection, "Boulot");
-    let target = space(&mut connection, "Archive");
-    let from_personal = create(&mut connection, draft(&personal), t0()).unwrap();
-    let from_work = create(&mut connection, draft(&work), t0()).unwrap();
-
-    let previous = move_many(
-        &mut connection,
-        &[from_personal.id.clone(), from_work.id.clone()],
-        &target,
-    )
-    .unwrap();
-    let restored = restore_placements(&mut connection, &previous).unwrap();
-
-    assert_eq!(restored, 2);
-    let listed = list(&mut connection).unwrap();
-    let one = listed
+fn pairs(found: &[NoteTag]) -> Vec<(String, String)> {
+    let mut found: Vec<_> = found
         .iter()
-        .find(|note| note.id == from_personal.id)
-        .unwrap();
-    let other = listed.iter().find(|note| note.id == from_work.id).unwrap();
-
-    assert_eq!(one.space_id, personal);
-    assert_eq!(other.space_id, work);
+        .map(|each| (each.note_id.clone(), each.tag.clone()))
+        .collect();
+    found.sort();
+    found
 }
 
-/// A space dropped between the move and the undo takes its notes with it; the rest of
-/// the batch still goes home.
-#[test]
-fn a_space_gone_since_the_move_does_not_take_the_rest_of_the_undo_with_it() {
-    let mut connection = open_in_memory().unwrap();
-    let doomed = space(&mut connection, "Personal");
-    let kept = space(&mut connection, "Boulot");
-    let target = space(&mut connection, "Archive");
-    let orphan = create(&mut connection, draft(&doomed), t0()).unwrap();
-    let survivor = create(&mut connection, draft(&kept), t0()).unwrap();
+// --- Moving.
 
-    let previous = move_many(
-        &mut connection,
-        &[orphan.id.clone(), survivor.id.clone()],
-        &target,
+#[test]
+fn a_move_answers_where_each_note_it_moved_came_from() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let folder = desk.folder(&work, "Infra");
+    let filed = desk.note(NoteDraft {
+        folder_id: Some(folder.clone()),
+        ..draft(&work)
+    });
+    let loose = desk.note(draft(&work));
+    let home = desk.home.clone();
+    let already_there = desk.note(draft(&home));
+
+    let moved = move_many(
+        &mut desk.connection,
+        &[
+            filed.clone(),
+            loose.clone(),
+            already_there.clone(),
+            "missing".to_string(),
+        ],
+        &home,
     )
     .unwrap();
-    spaces::delete(&mut connection, &doomed, &target, None).unwrap();
 
-    let restored = restore_placements(&mut connection, &previous).unwrap();
+    let mut from: Vec<_> = moved
+        .iter()
+        .map(|placement| (placement.note_id.clone(), placement.folder_id.clone()))
+        .collect();
+    from.sort();
+    let mut expected = vec![(filed.clone(), Some(folder)), (loose.clone(), None)];
+    expected.sort();
+    assert_eq!(from, expected);
+    assert!(moved.iter().all(|placement| placement.space_id == work));
+    for id in [&filed, &loose] {
+        let read = desk.read(id);
+        assert_eq!(
+            (read.space_id.as_str(), read.folder_id.as_deref()),
+            (home.as_str(), None)
+        );
+        assert_eq!(read.updated_at, t0());
+    }
+}
 
-    assert_eq!(restored, 1);
-    let listed = list(&mut connection).unwrap();
-    assert_eq!(
-        listed
-            .iter()
-            .find(|note| note.id == survivor.id)
+/// Out of its folder, in its own space too.
+#[test]
+fn a_move_into_a_note_s_own_space_takes_it_out_of_its_folder() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let folder = desk.folder(&work, "Infra");
+    let filed = desk.note(NoteDraft {
+        folder_id: Some(folder),
+        ..draft(&work)
+    });
+
+    let moved = move_many(&mut desk.connection, std::slice::from_ref(&filed), &work).unwrap();
+
+    assert_eq!(moved.len(), 1);
+    assert_eq!(desk.read(&filed).folder_id, None);
+}
+
+#[test]
+fn a_move_to_a_space_that_does_not_exist_moves_nothing() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let id = desk.note(draft(&work));
+
+    assert!(matches!(
+        move_many(&mut desk.connection, std::slice::from_ref(&id), "nowhere"),
+        Err(StorageError::SpaceNotFound(_))
+    ));
+    assert_eq!(desk.read(&id).space_id, work);
+    assert!(
+        move_many(&mut desk.connection, &[], "nowhere")
             .unwrap()
-            .space_id,
-        kept
+            .is_empty()
     );
 }
 
-/// A note taken out of its folder by a move goes back into it with the undo.
 #[test]
-fn putting_a_move_back_files_the_note_into_its_folder_again() {
-    use engine::folders::store as folders;
+fn a_trashed_note_is_not_moved() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let home = desk.home.clone();
+    let id = desk.note(draft(&work));
+    trash(&mut desk.connection, &id, t1()).unwrap();
 
-    let mut connection = open_in_memory().unwrap();
-    let source = space(&mut connection, "Personal");
-    let target = space(&mut connection, "Boulot");
-    let folder = folders::create(&mut connection, &source, None, "Perf", t0()).unwrap();
-    let note = create(&mut connection, draft(&source), t0()).unwrap();
-    folders::file_many(
-        &mut connection,
-        std::slice::from_ref(&note.id),
-        Some(&folder.id),
-        crate::CARD,
-    )
-    .unwrap();
-
-    let previous = move_many(&mut connection, std::slice::from_ref(&note.id), &target).unwrap();
-    assert_eq!(previous[0].folder_id.as_deref(), Some(folder.id.as_str()));
-    assert_eq!(list(&mut connection).unwrap()[0].folder_id, None);
-
-    restore_placements(&mut connection, &previous).unwrap();
-
-    let back = &list(&mut connection).unwrap()[0];
-    assert_eq!(back.space_id, source);
-    assert_eq!(back.folder_id.as_deref(), Some(folder.id.as_str()));
+    assert!(
+        move_many(&mut desk.connection, &[id], &home)
+            .unwrap()
+            .is_empty()
+    );
 }
 
-/// A folder deleted between the move and the undo leaves the note loose in its space.
 #[test]
-fn a_folder_gone_since_the_move_leaves_the_note_loose() {
-    use engine::folders::store as folders;
+fn a_move_undone_puts_each_note_back_in_its_space_and_folder() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let home = desk.home.clone();
+    let folder = desk.folder(&work, "Infra");
+    let filed = desk.note(NoteDraft {
+        folder_id: Some(folder.clone()),
+        ..draft(&work)
+    });
+    let loose = desk.note(draft(&work));
+    let moved = move_many(&mut desk.connection, &[filed.clone(), loose.clone()], &home).unwrap();
 
-    let mut connection = open_in_memory().unwrap();
-    let source = space(&mut connection, "Personal");
-    let target = space(&mut connection, "Boulot");
-    let folder = folders::create(&mut connection, &source, None, "Perf", t0()).unwrap();
-    let note = create(&mut connection, draft(&source), t0()).unwrap();
-    folders::file_many(
-        &mut connection,
-        std::slice::from_ref(&note.id),
-        Some(&folder.id),
-        crate::CARD,
-    )
-    .unwrap();
-    let previous = move_many(&mut connection, std::slice::from_ref(&note.id), &target).unwrap();
-    folders::delete(&mut connection, &folder.id, crate::CARD, None).unwrap();
+    let restored = restore_placements(&mut desk.connection, &moved).unwrap();
 
-    assert_eq!(restore_placements(&mut connection, &previous).unwrap(), 1);
-
-    let back = &list(&mut connection).unwrap()[0];
-    assert_eq!(back.space_id, source);
-    assert_eq!(back.folder_id, None);
+    assert_eq!(restored, 2);
+    let back = desk.read(&filed);
+    assert_eq!(
+        (back.space_id.as_str(), back.folder_id.as_deref()),
+        (work.as_str(), Some(folder.as_str()))
+    );
+    assert_eq!(desk.read(&loose).space_id, work);
+    assert_eq!(restore_placements(&mut desk.connection, &[]).unwrap(), 0);
 }
 
-/// Moving, tagging and untagging a selection is not editing it, and « Undo » after any of them
-/// leaves the list as it was: the date that orders it never moved (#1478, N17).
+/// A folder deleted since leaves the note loose, as deleting the folder would have.
 #[test]
-fn moves_and_tags_in_a_batch_leave_updated_at_alone_through_their_undo() {
-    let mut connection = open_in_memory().unwrap();
-    let source = space(&mut connection, "Personal");
-    let target = space(&mut connection, "Boulot");
-    let note = create(&mut connection, draft(&source), t0()).unwrap();
-    let ids = std::slice::from_ref(&note.id);
-    let dated = |connection: &mut Library| {
-        list(connection)
-            .unwrap()
-            .into_iter()
-            .find(|listed| listed.id == note.id)
-            .unwrap()
-            .updated_at
+fn a_move_undone_into_a_folder_gone_since_leaves_the_note_loose() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let home = desk.home.clone();
+    let placement = |note_id: &str, folder: &str| NotePlacement {
+        note_id: note_id.to_string(),
+        space_id: work.clone(),
+        folder_id: Some(folder.to_string()),
     };
+    let id = desk.note(draft(&home));
 
-    let moved = move_many(&mut connection, ids, &target).unwrap();
-    assert_eq!(dated(&mut connection), t0(), "moved");
-    restore_placements(&mut connection, &moved).unwrap();
-    let tagged = tag_many(&mut connection, ids, &["ops".to_owned()]).unwrap();
-    assert_eq!(dated(&mut connection), t0(), "tagged");
-    untag_many(&mut connection, &tagged).unwrap();
-    tag_many(&mut connection, ids, &["ops".to_owned()]).unwrap();
-    let removed = engine::notes::store::remove_tag(&mut connection, ids, "ops").unwrap();
-    assert_eq!(dated(&mut connection), t0(), "untagged");
-    engine::notes::store::restore_tags(&mut connection, &removed).unwrap();
+    restore_placements(&mut desk.connection, &[placement(&id, "gone")]).unwrap();
 
-    assert_eq!(dated(&mut connection), t0());
+    let back = desk.read(&id);
+    assert_eq!(
+        (back.space_id.as_str(), back.folder_id),
+        (work.as_str(), None)
+    );
+}
+
+/// A space dropped since is no error: the rest still goes back.
+#[test]
+fn a_move_undone_skips_a_space_gone_since_and_a_trashed_note() {
+    let mut desk = desk();
+    let home = desk.home.clone();
+    let work = desk.work.clone();
+    let kept = desk.note(draft(&home));
+    let trashed = desk.note(draft(&home));
+    trash(&mut desk.connection, &trashed, t1()).unwrap();
+    let placements = [
+        NotePlacement {
+            note_id: kept.clone(),
+            space_id: "gone".to_string(),
+            folder_id: None,
+        },
+        NotePlacement {
+            note_id: trashed.clone(),
+            space_id: work.clone(),
+            folder_id: None,
+        },
+    ];
+
+    assert_eq!(
+        restore_placements(&mut desk.connection, &placements).unwrap(),
+        0
+    );
+    assert_eq!(desk.read(&kept).space_id, home);
+}
+
+// --- Tagging.
+
+#[test]
+fn tagging_adds_to_what_each_note_carries_and_answers_only_the_pairs_it_added() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let carrying = desk.note(tagged(&work, &["OPS"]));
+    let bare = desk.note(tagged(&work, &[]));
+    let trashed = desk.note(tagged(&work, &[]));
+    trash(&mut desk.connection, &trashed, t1()).unwrap();
+    let ids = [
+        carrying.clone(),
+        bare.clone(),
+        trashed,
+        "missing".to_string(),
+    ];
+
+    let added = tag_many(
+        &mut desk.connection,
+        &ids,
+        &["ops".to_string(), "ci".to_string()],
+    )
+    .unwrap();
+
+    let mut expected = vec![
+        (carrying.clone(), "ci".to_string()),
+        (bare.clone(), "ci".to_string()),
+        (bare.clone(), "ops".to_string()),
+    ];
+    expected.sort();
+    assert_eq!(pairs(&added), expected);
+    assert_eq!(desk.read(&carrying).tags, ["ci", "OPS"]);
+    assert_eq!(desk.read(&bare).updated_at, t0());
+}
+
+#[test]
+fn tagging_nothing_or_with_nothing_adds_nothing() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let id = desk.note(draft(&work));
+
+    assert!(
+        tag_many(&mut desk.connection, &[], &["x".to_string()])
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        tag_many(&mut desk.connection, &[id], &[])
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// The undo strips exactly what was added, never a tag the note already carried.
+#[test]
+fn tagging_undone_takes_off_exactly_the_pairs_it_added() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let carrying = desk.note(tagged(&work, &["ops"]));
+    let bare = desk.note(tagged(&work, &[]));
+    let added = tag_many(
+        &mut desk.connection,
+        &[carrying.clone(), bare.clone()],
+        &["ops".to_string()],
+    )
+    .unwrap();
+
+    let removed = untag_many(&mut desk.connection, &added).unwrap();
+
+    assert_eq!(removed, 1);
+    assert_eq!(desk.read(&carrying).tags, ["ops"]);
+    assert!(desk.read(&bare).tags.is_empty());
+    assert_eq!(untag_many(&mut desk.connection, &[]).unwrap(), 0);
+}
+
+#[test]
+fn a_tag_taken_off_answers_the_pairs_as_each_note_spelled_them() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let upper = desk.note(tagged(&work, &["OPS", "keep"]));
+    let lower = desk.note(tagged(&work, &["ops"]));
+    let bare = desk.note(tagged(&work, &[]));
+    let trashed = desk.note(tagged(&work, &["ops"]));
+    trash(&mut desk.connection, &trashed, t1()).unwrap();
+    let ids = [upper.clone(), lower.clone(), bare, trashed.clone()];
+
+    let removed = remove_tag(&mut desk.connection, &ids, "ops").unwrap();
+
+    let mut expected = vec![
+        (upper.clone(), "OPS".to_string()),
+        (lower.clone(), "ops".to_string()),
+    ];
+    expected.sort();
+    assert_eq!(pairs(&removed), expected);
+    assert_eq!(desk.read(&upper).tags, ["keep"]);
+    assert_eq!(desk.read(&upper).updated_at, t0());
+    assert!(
+        remove_tag(&mut desk.connection, &[], "ops")
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_tag_taken_off_and_undone_comes_back_on_the_live_notes_alone() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let live = desk.note(tagged(&work, &["ops"]));
+    let trashed = desk.note(tagged(&work, &[]));
+    trash(&mut desk.connection, &trashed, t1()).unwrap();
+    let removed = remove_tag(&mut desk.connection, std::slice::from_ref(&live), "ops").unwrap();
+
+    let back = restore_tags(
+        &mut desk.connection,
+        &[removed[0].clone(), pair(&trashed, "ops")],
+    )
+    .unwrap();
+
+    assert_eq!(back, 1);
+    assert_eq!(desk.read(&live).tags, ["ops"]);
+    assert_eq!(restore_tags(&mut desk.connection, &[]).unwrap(), 0);
+    assert_eq!(
+        restore_tags(&mut desk.connection, &[pair(&trashed, "x")]).unwrap(),
+        0
+    );
+}
+
+// --- Pins and priorities: triage, never an edit.
+
+#[test]
+fn a_pin_answers_the_notes_whose_pin_changed_and_dates_none() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let pinned = desk.note(NoteDraft {
+        pinned: true,
+        ..draft(&work)
+    });
+    let loose = desk.note(draft(&work));
+
+    let changed =
+        set_pinned_many(&mut desk.connection, &[pinned.clone(), loose.clone()], true).unwrap();
+
+    assert_eq!(changed, std::slice::from_ref(&loose));
+    assert!(desk.read(&loose).pinned);
+    assert_eq!(desk.read(&loose).updated_at, t0());
+    assert!(
+        set_pinned_many(&mut desk.connection, &[], true)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_priority_answers_what_each_note_had_and_its_undo_gives_each_its_own_back() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let low = desk.note(NoteDraft {
+        priority: Priority::Low,
+        ..draft(&work)
+    });
+    let high = desk.note(NoteDraft {
+        priority: Priority::High,
+        ..draft(&work)
+    });
+    let urgent = desk.note(NoteDraft {
+        priority: Priority::Urgent,
+        ..draft(&work)
+    });
+
+    let previous = set_priority_many(
+        &mut desk.connection,
+        &[low.clone(), high.clone(), urgent.clone()],
+        Priority::Urgent,
+    )
+    .unwrap();
+
+    let mut had: Vec<_> = previous
+        .iter()
+        .map(|change| (change.note_id.clone(), change.priority))
+        .collect();
+    had.sort();
+    let mut expected = vec![(low.clone(), Priority::Low), (high.clone(), Priority::High)];
+    expected.sort();
+    assert_eq!(had, expected);
+    assert_eq!(desk.read(&low).priority, Priority::Urgent);
+    assert_eq!(desk.read(&low).updated_at, t0());
+
+    assert_eq!(
+        restore_priorities(&mut desk.connection, &previous).unwrap(),
+        2
+    );
+    assert_eq!(desk.read(&low).priority, Priority::Low);
+    assert_eq!(desk.read(&high).priority, Priority::High);
+}
+
+#[test]
+fn a_priority_skips_the_trash_and_nothing_given_does_nothing() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let trashed = desk.note(draft(&work));
+    trash(&mut desk.connection, &trashed, t1()).unwrap();
+    let previous = [NotePriority {
+        note_id: trashed.clone(),
+        priority: Priority::High,
+    }];
+
+    assert!(
+        set_priority_many(
+            &mut desk.connection,
+            std::slice::from_ref(&trashed),
+            Priority::High
+        )
+        .unwrap()
+        .is_empty()
+    );
+    assert_eq!(
+        restore_priorities(&mut desk.connection, &previous).unwrap(),
+        0
+    );
+    assert!(
+        set_priority_many(&mut desk.connection, &[], Priority::High)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(restore_priorities(&mut desk.connection, &[]).unwrap(), 0);
 }
