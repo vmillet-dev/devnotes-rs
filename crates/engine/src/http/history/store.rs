@@ -190,19 +190,22 @@ pub fn clear(connection: &mut Library) -> Result<u32, StorageError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::http::history::{HistoryRecord, HistorySummary};
-    use crate::http::model::HttpMethod;
+    use crate::http::model::{HttpMethod, HttpRequestDraft, RequestKind};
     use crate::http::send::{Exchange, SentBody};
 
-    fn summary() -> HistorySummary {
+    fn now() -> DateTime<Utc> {
+        iso8601::parse("2026-07-25T09:00:00.000Z").unwrap()
+    }
+
+    fn summary(name: &str) -> HistorySummary {
         HistorySummary {
-            kind: crate::http::model::RequestKind::Http,
-            name: "Ping".to_string(),
-            url: "https://api.exemple.fr".to_string(),
-            millis: Some(1),
-            size: Some(0),
+            name: name.to_string(),
+            url: "https://api.shop.test/orders/42".to_string(),
+            millis: Some(12),
+            size: Some(34),
             failure: None,
             failure_params: std::collections::BTreeMap::new(),
+            kind: RequestKind::Http,
             method: HttpMethod::Delete,
             status: Some(401),
             environment: None,
@@ -212,8 +215,8 @@ mod tests {
     fn record() -> HistoryRecord {
         HistoryRecord {
             exchange: Exchange {
-                method: HttpMethod::Get,
-                url: "https://api.exemple.fr".to_string(),
+                method: HttpMethod::Delete,
+                url: "https://api.shop.test/orders/42".to_string(),
                 headers: Vec::new(),
                 body: SentBody::None,
             },
@@ -221,87 +224,254 @@ mod tests {
         }
     }
 
-    #[test]
-    fn what_is_past_the_retention_or_the_count_goes_as_the_next_is_written() {
-        let mut library = crate::db::open_in_memory().unwrap();
-        let now: DateTime<Utc> = "2026-10-07T12:00:00Z".parse().unwrap();
-        let long_ago = now - TimeDelta::days(RETENTION_DAYS + 1);
-        record_at(&mut library, long_ago);
-        assert_eq!(count(&mut library).unwrap(), 1);
+    fn write(
+        library: &mut Library,
+        name: &str,
+        request_id: Option<&str>,
+        at: DateTime<Utc>,
+    ) -> String {
+        super::record(library, request_id, &summary(name), &record(), at).unwrap()
+    }
 
-        for second in 0..=KEPT_AT_MOST {
-            record_at(&mut library, now + TimeDelta::seconds(second));
+    fn names(library: &mut Library) -> Vec<String> {
+        list(library)
+            .unwrap()
+            .into_iter()
+            .map(|item| item.summary.name)
+            .collect()
+    }
+
+    fn a_request(library: &mut Library) -> String {
+        let collection = crate::http::store::create_collection(library, "Shop", now()).unwrap();
+        let draft = HttpRequestDraft {
+            collection_id: collection.id,
+            folder_id: None,
+            name: "Orders".to_string(),
+            kind: RequestKind::Http,
+            method: HttpMethod::Get,
+            document: crate::http::model::RequestDocument::default(),
+        };
+        crate::http::store::create_request(library, &draft, "Orders", now())
+            .unwrap()
+            .id
+    }
+
+    /// Newest first; of one instant, the one written last; read back with what a list shows,
+    /// its URL in two parts.
+    #[test]
+    fn a_send_is_listed_newest_first_as_it_was_recorded() {
+        let mut library = crate::db::open_in_memory().unwrap();
+        write(&mut library, "first", None, now());
+        write(&mut library, "second", None, now());
+        write(&mut library, "earlier", None, now() - TimeDelta::hours(1));
+
+        let items = list(&mut library).unwrap();
+
+        let shown: Vec<&str> = items
+            .iter()
+            .map(|item| item.summary.name.as_str())
+            .collect();
+        assert_eq!(shown, ["second", "first", "earlier"]);
+        let item = &items[0];
+        assert_eq!(
+            (item.sent_at, item.method, item.status),
+            (now(), HttpMethod::Delete, Some(401))
+        );
+        assert_eq!(
+            (item.url_head.as_str(), item.url_tail.as_str()),
+            ("api.shop.test", "/orders/42")
+        );
+    }
+
+    /// A request deleted since it was sent is history without its link.
+    #[test]
+    fn a_send_keeps_its_request_only_while_it_exists() {
+        let mut library = crate::db::open_in_memory().unwrap();
+        let request = a_request(&mut library);
+        write(&mut library, "linked", Some(&request), now());
+        write(&mut library, "gone", Some("deleted-since"), now());
+
+        let links: Vec<Option<String>> = list(&mut library)
+            .unwrap()
+            .into_iter()
+            .map(|item| item.request_id)
+            .collect();
+
+        assert_eq!(links, [None, Some(request)]);
+    }
+
+    /// Kept thirty days from each write: what is older goes as the next one is written.
+    #[test]
+    fn a_write_lets_go_of_what_is_past_the_retention() {
+        let mut library = crate::db::open_in_memory().unwrap();
+        write(
+            &mut library,
+            "a month ago",
+            None,
+            now() - TimeDelta::days(RETENTION_DAYS) - TimeDelta::seconds(1),
+        );
+        write(
+            &mut library,
+            "at the edge",
+            None,
+            now() - TimeDelta::days(RETENTION_DAYS),
+        );
+
+        write(&mut library, "today", None, now());
+
+        assert_eq!(names(&mut library), ["today", "at the edge"]);
+    }
+
+    /// Five hundred entries at most: past them, the oldest goes as the next one is written.
+    #[test]
+    fn a_write_lets_go_of_what_is_past_the_count() {
+        let mut library = crate::db::open_in_memory().unwrap();
+        write(&mut library, "oldest", None, now() - TimeDelta::days(1));
+
+        for _ in 0..KEPT_AT_MOST {
+            write(&mut library, "recent", None, now());
         }
 
         assert_eq!(i64::from(count(&mut library).unwrap()), KEPT_AT_MOST);
-        let newest = list(&mut library).unwrap();
-        assert_eq!(newest[0].sent_at, now + TimeDelta::seconds(KEPT_AT_MOST));
-        assert_eq!(
-            purge_expired(&mut library, now + TimeDelta::days(RETENTION_DAYS + 1)).unwrap(),
-            usize::try_from(KEPT_AT_MOST).unwrap()
-        );
+        assert!(!names(&mut library).contains(&"oldest".to_string()));
     }
 
-    /// « Vider l'historique » was the only way out for the one send made with the wrong token.
+    /// Retention holds even when nothing is written: at launch, and never fatal.
     #[test]
-    fn one_entry_is_deleted_and_put_back_where_it_was() {
+    fn the_retention_is_swept_at_launch_without_a_write() {
         let mut library = crate::db::open_in_memory().unwrap();
-        let now: DateTime<Utc> = "2026-10-07T12:00:00Z".parse().unwrap();
-        for second in 0..3 {
-            record_at(&mut library, now + TimeDelta::seconds(second));
-        }
-        let before = list(&mut library).unwrap();
-        let middle = before[1].id.clone();
+        write(
+            &mut library,
+            "old",
+            None,
+            Utc::now() - TimeDelta::days(RETENTION_DAYS + 1),
+        );
+        write(&mut library, "kept", None, Utc::now());
+        let db: crate::db::Db = std::sync::Mutex::new(Some(library));
 
-        let removed = delete(&mut library, &middle).unwrap();
-        assert_eq!(removed.item, before[1]);
-        assert_eq!(
-            list(&mut library)
-                .unwrap()
-                .iter()
-                .map(|item| item.id.as_str())
-                .collect::<Vec<_>>(),
-            [before[0].id.as_str(), before[2].id.as_str()]
+        crate::http::history::sweep_at_startup(&db);
+        crate::http::history::sweep_at_startup(&std::sync::Mutex::new(None));
+
+        assert_eq!(names(db.lock().unwrap().as_mut().unwrap()), ["kept"]);
+    }
+
+    /// Deleted, an entry is answered whole; put back, it takes its place again under its id and
+    /// at its instant, once.
+    #[test]
+    fn an_entry_deleted_comes_back_where_it_was() {
+        let mut library = crate::db::open_in_memory().unwrap();
+        write(&mut library, "older", None, now() - TimeDelta::hours(1));
+        let id = write(&mut library, "middle", None, now());
+        write(&mut library, "newer", None, now() + TimeDelta::hours(1));
+
+        let removed = delete(&mut library, &id).unwrap();
+        assert_eq!(names(&mut library), ["newer", "older"]);
+        restore(&mut library, &removed).unwrap();
+        restore(&mut library, &removed).unwrap();
+
+        assert_eq!(names(&mut library), ["newer", "middle", "older"]);
+        assert_eq!(entry(&mut library, &id).unwrap(), removed);
+        assert_eq!(removed.record, record());
+    }
+
+    /// Put back after its request went, an entry comes back without the link.
+    #[test]
+    fn an_entry_put_back_after_its_request_went_has_no_link() {
+        let mut library = crate::db::open_in_memory().unwrap();
+        let request = a_request(&mut library);
+        let id = write(&mut library, "linked", Some(&request), now());
+        let removed = delete(&mut library, &id).unwrap();
+        let gone = crate::http::model::HttpItem {
+            kind: crate::http::model::HttpItemKind::Request,
+            id: request,
+        };
+        crate::http::store::delete(&mut library, &gone).unwrap();
+
+        restore(&mut library, &removed).unwrap();
+
+        assert_eq!(entry(&mut library, &id).unwrap().item.request_id, None);
+    }
+
+    #[test]
+    fn an_entry_not_there_is_named_and_the_history_clears_whole() {
+        let mut library = crate::db::open_in_memory().unwrap();
+        write(&mut library, "a", None, now());
+        write(&mut library, "b", None, now());
+
+        assert!(
+            matches!(entry(&mut library, "missing"), Err(StorageError::HttpItemNotFound(id)) if id == "missing")
         );
         assert!(matches!(
-            delete(&mut library, &middle),
+            delete(&mut library, "missing"),
             Err(StorageError::HttpItemNotFound(_))
         ));
-
-        restore(&mut library, &removed).unwrap();
-        // Put back twice is put back once.
-        restore(&mut library, &removed).unwrap();
-        assert_eq!(list(&mut library).unwrap(), before);
-        assert_eq!(entry(&mut library, &middle).unwrap(), removed);
+        assert_eq!(clear(&mut library).unwrap(), 2);
+        assert_eq!(count(&mut library).unwrap(), 0);
     }
 
+    /// ⚠️ In the clear, a reader of the raw file would read « a DELETE answered 401 at 14:02 »:
+    /// the method, the status, the URL and the name are sealed with the rest.
     #[test]
-    fn a_list_reads_each_url_in_its_two_parts() {
+    fn a_send_is_sealed_but_for_its_instant() {
         let mut library = crate::db::open_in_memory().unwrap();
-        record_at(&mut library, "2026-10-07T12:00:00Z".parse().unwrap());
+        write(&mut library, "Delete the order", None, now());
 
-        let item = &list(&mut library).unwrap()[0];
-        let (head, tail) = url_parts(&item.summary.url);
-        assert_eq!((&item.url_head, &item.url_tail), (&head, &tail));
-        assert!(!item.url_head.is_empty());
+        let (summary, sealed): (String, String) = http_history::table
+            .select((http_history::summary, http_history::record))
+            .first(library.db())
+            .unwrap();
+
+        for clear in ["DELETE", "Delete", "401", "api.shop.test", "orders"] {
+            assert!(
+                !summary.contains(clear) && !sealed.contains(clear),
+                "{clear} in the clear"
+            );
+        }
     }
 
-    /// Both were columns of their own, readable beside the instant of the send.
+    /// What does not read is named by its field rather than skipped.
     #[test]
-    fn the_method_and_the_status_of_a_send_are_read_from_its_sealed_summary() {
+    fn an_entry_that_does_not_read_is_named_by_its_field() {
         let mut library = crate::db::open_in_memory().unwrap();
-        record_at(&mut library, "2026-10-07T12:00:00Z".parse().unwrap());
+        let id = write(&mut library, "a", None, now());
+        let garbage = library.vault().seal("not json").unwrap();
 
-        let item = list(&mut library).unwrap().remove(0);
-        assert_eq!((item.method, item.status), (HttpMethod::Delete, Some(401)));
-
-        let removed = delete(&mut library, &item.id).unwrap();
-        restore(&mut library, &removed).unwrap();
-        let back = entry(&mut library, &item.id).unwrap().item;
-        assert_eq!((back.method, back.status), (HttpMethod::Delete, Some(401)));
-    }
-
-    fn record_at(library: &mut Library, at: DateTime<Utc>) {
-        super::record(library, Some("gone"), &summary(), &record(), at).unwrap();
+        diesel::update(http_history::table.find(&id))
+            .set(http_history::record.eq(&garbage))
+            .execute(library.db())
+            .unwrap();
+        assert!(matches!(
+            entry(&mut library, &id),
+            Err(StorageError::CorruptRow {
+                field: "record",
+                ..
+            })
+        ));
+        diesel::update(http_history::table.find(&id))
+            .set(http_history::summary.eq(&garbage))
+            .execute(library.db())
+            .unwrap();
+        assert!(matches!(
+            list(&mut library),
+            Err(StorageError::CorruptRow {
+                field: "summary",
+                ..
+            })
+        ));
+        let readable = seal_json(library.vault(), &summary("a")).unwrap();
+        diesel::update(http_history::table.find(&id))
+            .set((
+                http_history::summary.eq(readable),
+                http_history::sent_at.eq("not a date"),
+            ))
+            .execute(library.db())
+            .unwrap();
+        assert!(matches!(
+            list(&mut library),
+            Err(StorageError::CorruptRow {
+                field: "sentAt",
+                ..
+            })
+        ));
     }
 }
