@@ -837,6 +837,48 @@ mod tests {
     }
 
     #[test]
+    fn a_decoration_left_undeclared_is_told_by_name() {
+        let mut shelf = shelf();
+        let id = shelf.note("a", 0);
+        let space = shelf.space.clone();
+
+        let index = shelf.full_index();
+        crate::folders::store::create(&mut shelf.library, &space, None, "Infra", minutes(1))
+            .unwrap();
+        assert_eq!(
+            index.matches(&mut shelf.library),
+            Err("folders differ".to_string())
+        );
+
+        let index = shelf.full_index();
+        store::replace_global_placeholder_values(
+            &mut shelf.library,
+            &[("host".to_string(), "db".to_string())].into(),
+        )
+        .unwrap();
+        assert_eq!(
+            index.matches(&mut shelf.library),
+            Err("global values differ".to_string())
+        );
+
+        let index = shelf.full_index();
+        let attachment = Attachment {
+            id: "a-1".into(),
+            note_id: id,
+            file_name: "x.txt".into(),
+            mime_type: "text/plain".into(),
+            byte_size: 1,
+            created_at: minutes(1),
+        };
+        let (db, vault) = shelf.library.split();
+        crate::attachments::store::create(db, vault, &attachment).unwrap();
+        assert_eq!(
+            index.matches(&mut shelf.library),
+            Err("attachment counts differ".to_string())
+        );
+    }
+
+    #[test]
     fn a_note_missing_from_the_index_is_told_too() {
         let mut shelf = shelf();
         shelf.note("a", 0);
