@@ -64,3 +64,16 @@ fn the_baselines_are_fabrics() {
     assert!((line_step(18.0, 1.16) - 23.5944).abs() < 1e-9);
     assert!((first_baseline(18.0) - 15.82452).abs() < 1e-9);
 }
+
+/// Spaces that do not fit end a line; a blank line is a line.
+#[test]
+fn lines_break_at_spaces_and_at_line_ends() {
+    for (text, width, lines) in [
+        ("", 180.0, vec![""]),
+        ("a\n\nb", 180.0, vec!["a", "", "b"]),
+        ("a b", 1.0, vec!["a", "b"]),
+        ("ab cd", 1000.0, vec!["ab cd"]),
+    ] {
+        assert_eq!(wrapped(text, width), lines, "{text:?}");
+    }
+}
