@@ -673,15 +673,13 @@ mod tests {
         assert!(view.error.is_none() && !view.graph.folded);
     }
 
+    /// Sixty-four containers, then one more: the root, its arrays, their objects.
     #[test]
     fn a_document_past_what_opens_whole_opens_on_its_first_level() {
-        let (small, larger) = (
-            arrays(2, OPEN_WHOLE_UP_TO / 2 - 2),
-            arrays(2, OPEN_WHOLE_UP_TO),
-        );
+        let (whole, past) = (explored(&arrays(3, 20)), explored(&arrays(2, 31)));
 
-        assert_eq!(explored(&small).graph.nodes.len(), OPEN_WHOLE_UP_TO - 1);
-        assert_eq!(drawn(&explored(&larger)), ["$", "$.a0", "$.a1"]);
+        assert_eq!(whole.graph.nodes.len(), OPEN_WHOLE_UP_TO);
+        assert_eq!(drawn(&past), ["$", "$.a0", "$.a1"]);
     }
 
     #[test]

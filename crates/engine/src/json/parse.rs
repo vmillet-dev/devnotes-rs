@@ -387,7 +387,7 @@ mod tests {
     /// In the order they were written, a key said twice twice.
     #[test]
     fn members_keep_their_order_and_their_doubles() {
-        let Value::Object(members) = read(r#"{"b": 1, "a": [2, 3], "b": {"c": 4}}"#) else {
+        let Value::Object(members) = read(r#"{"b": 1, "a" : [2 , 3] , "b": { "c": 4 }}"#) else {
             panic!("an object");
         };
 
@@ -529,7 +529,7 @@ mod tests {
     #[test]
     fn a_nesting_deeper_than_can_be_walked_is_refused() {
         let nested = |depth: usize| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
-        let objects = format!("{}1", "{\"a\":".repeat(10_000));
+        let objects = |depth: usize| format!("{}1{}", "{\"a\":".repeat(depth), "}".repeat(depth));
 
         assert!(parse(&nested(MAX_DEPTH + 1)).is_ok());
         assert_eq!(
@@ -537,6 +537,8 @@ mod tests {
             JsonErrorReason::TooDeep
         );
         assert_eq!(error(&"[".repeat(10_000)).reason, JsonErrorReason::TooDeep);
-        assert_eq!(error(&objects).reason, JsonErrorReason::TooDeep);
+        assert!(parse(&objects(MAX_DEPTH)).is_ok());
+        let too_deep = error(&objects(MAX_DEPTH + 1));
+        assert_eq!(too_deep.reason, JsonErrorReason::TooDeep);
     }
 }

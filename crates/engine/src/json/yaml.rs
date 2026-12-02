@@ -562,8 +562,10 @@ mod tests {
 
     #[test]
     fn a_document_of_too_many_values_stops_too() {
-        let list = "- x\n".repeat(MAX_VALUES + 1);
+        // The list itself is a value.
+        let list = |items: usize| "- x\n".repeat(items);
 
-        assert_eq!(refused(&list), JsonErrorReason::TooLarge);
+        assert!(read(&list(MAX_VALUES - 1)).is_ok());
+        assert_eq!(refused(&list(MAX_VALUES)), JsonErrorReason::TooLarge);
     }
 }
