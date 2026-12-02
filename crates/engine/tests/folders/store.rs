@@ -627,6 +627,27 @@ fn a_filing_undone_puts_each_note_back_where_it_was() {
     assert_eq!(get(&mut connection, &in_docs).unwrap().updated_at, t0());
 }
 
+/// A folder deleted since is not an error: the other notes go back, that one stays where it is.
+#[test]
+fn an_undo_leaves_a_note_whose_folder_went_since_where_it_is() {
+    let mut connection = open_in_memory().unwrap();
+    let work = space(&mut connection, "Work");
+    let infra = folder(&mut connection, &work, None, "Infra");
+    let gone = folder(&mut connection, &work, None, "Gone");
+    let docs = folder(&mut connection, &work, None, "Docs");
+    let from_gone = filed(&mut connection, &work, &gone);
+    let from_docs = filed(&mut connection, &work, &docs);
+    let ids = [from_gone.clone(), from_docs.clone()];
+    let filings = file_many(&mut connection, &ids, Some(&infra), CARD).unwrap();
+    delete(&mut connection, &gone, CARD, None).unwrap();
+
+    let restored = restore_filings(&mut connection, &filings, CARD).unwrap();
+
+    assert_eq!(restored, 1);
+    assert_eq!(place_of(&mut connection, &from_gone).1, Some(infra));
+    assert_eq!(place_of(&mut connection, &from_docs).1, Some(docs));
+}
+
 /// A note trashed since is left in the trash, out of any folder.
 #[test]
 fn an_undo_leaves_a_note_trashed_since_where_it_is() {

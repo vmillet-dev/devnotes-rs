@@ -663,12 +663,16 @@ pub fn restore_filings(
             .execute(connection)?;
         }
 
-        // Undoing puts notes back into zones that may no longer be tall enough for them.
+        // Undoing puts notes back into zones that may no longer be tall enough for them; a
+        // folder gone since has no zone left to grow.
         for folder_id in filings
             .iter()
             .filter_map(|filing| filing.folder_id.as_deref())
             .collect::<std::collections::BTreeSet<_>>()
         {
+            if !exists(connection, folder_id)? {
+                continue;
+            }
             let lineage = lineage_of(connection, folder_id)?;
             grow_with_ancestors(connection, &lineage, folder_id, card)?;
         }
