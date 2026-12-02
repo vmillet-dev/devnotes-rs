@@ -1,12 +1,11 @@
-//! What reaches the profile the engine was given: the registry of libraries, the gate's state,
-//! the recovery commands; and the identity tool, which reads nothing there.
+//! What reaches the profile the engine was given: the registry of libraries and the gate's
+//! state; and the identity tool, which reads nothing there.
 
 use engine::error::ErrorCode;
 use engine::libraries::{
     create_library, delete_library, list_libraries, open_library, open_library_directory,
     rename_library,
 };
-use engine::recovery::{archive_locked_library, set_aside_damaged_library};
 use engine::spaces::list_spaces;
 use engine::tools::generate_identity;
 use engine::tools::identity::{Country, IdentityRequest};
@@ -95,20 +94,6 @@ fn the_open_library_s_folder_is_where_its_database_is() {
     let directory = session.call(open_library_directory).unwrap();
 
     assert_eq!(directory, scratch.path());
-}
-
-#[test]
-fn an_open_library_is_never_set_aside() {
-    let session = Session::open();
-
-    assert!(matches!(
-        code(session.call(set_aside_damaged_library)),
-        ErrorCode::LibraryOpen
-    ));
-    assert!(matches!(
-        code(session.call(archive_locked_library)),
-        ErrorCode::LibraryOpen
-    ));
 }
 
 /// The lists are compiled in: a profile with no folder of lists beside it, as the standalone
