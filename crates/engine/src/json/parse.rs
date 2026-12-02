@@ -292,10 +292,12 @@ impl Parser<'_> {
         if self.bytes.get(self.at..self.at + 2) != Some(b"\\u") {
             return Ok(char::REPLACEMENT_CHARACTER);
         }
+        let after_first = (self.at, self.utf16);
         self.bump();
         self.bump();
         let second = self.hex4()?;
         if !(0xDC00..=0xDFFF).contains(&second) {
+            (self.at, self.utf16) = after_first;
             return Ok(char::REPLACEMENT_CHARACTER);
         }
         let code = 0x10000 + ((first - 0xD800) << 10) + (second - 0xDC00);
@@ -392,6 +394,30 @@ mod tests {
         let root = parse(r#""a\"b\\c\/\né😀\ud800""#).unwrap();
 
         assert_eq!(root.value, Value::String("a\"b\\c/\né😀\u{fffd}".into()));
+    }
+
+    /// What followed half a pair was dropped with it.
+    #[test]
+    fn half_a_surrogate_pair_is_one_replacement_and_what_follows_is_read() {
+        for (text, read) in [
+            (r#""�""#, "�"),
+            (r#""�b""#, "�b"),
+            (r#""�Ab""#, "�Ab"),
+            (
+                r#""�
+""#,
+                "�
+",
+            ),
+            (r#""�😀""#, "�😀"),
+            (r#""�A""#, "�A"),
+        ] {
+            assert_eq!(
+                parse(text).unwrap().value,
+                Value::String(read.into()),
+                "{text}"
+            );
+        }
     }
 
     #[test]
