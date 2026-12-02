@@ -337,6 +337,32 @@ mod tests {
         );
     }
 
+    /// A registry the system refuses to read is no absent one either.
+    #[test]
+    fn a_registry_that_cannot_be_read_at_all_is_rebuilt_too() {
+        let profile = profile();
+        let kept = create_in(profile.path(), "Work").unwrap();
+        std::fs::write(profile.path().join(&kept.directory).join(KEY_FILE), b"key").unwrap();
+        std::fs::remove_file(profile.path().join(REGISTRY)).unwrap();
+        std::fs::create_dir(profile.path().join(REGISTRY)).unwrap();
+
+        let registry = registry_in(profile.path());
+
+        assert_eq!(ids(&registry), [kept.id.as_str()]);
+    }
+
+    /// Where no folder can be made for a library, the profile itself holds it, as before the
+    /// registry: the gate still has somewhere to look.
+    #[test]
+    fn a_profile_where_no_library_folder_can_be_made_keeps_its_library_in_place() {
+        let profile = profile();
+        std::fs::write(profile.path().join(LIBRARIES), b"not a folder").unwrap();
+
+        let directory = open_directory_in(profile.path()).unwrap();
+
+        assert_eq!(directory, profile.path());
+    }
+
     /// One is always open once anything exists: the gate asks for a library's passphrase.
     #[test]
     fn a_registry_naming_no_open_library_or_one_gone_opens_the_first() {
