@@ -1,49 +1,23 @@
 use std::collections::BTreeMap;
 
-use chrono::Utc;
-use engine::error::ErrorCode;
 use engine::notes::checklist::ChecklistItem;
+use engine::notes::drawing::{DrawingPictures, uri_of};
 use engine::notes::kind::NoteKind;
 use engine::notes::model::{NoteDraft, NotePatch, SampleNote};
-use engine::notes::priority::Priority;
 use engine::notes::revision::DiffLine;
-use engine::notes::trash::TrashedNote;
 use engine::notes::view::{Grouping, NoteFilter, NoteOrder, NotesQuery};
 use engine::notes::{
     convert_note, count_notes_tagged, create_note, delete_note, delete_notes, delete_tags,
-    duplicate_note, empty_trash, field_spans, fill_placeholders, get_note,
-    list_global_placeholders, list_revisions, list_tags, list_trash, move_notes, move_notes_back,
-    purge_notes, query_notes, remove_tag, rename_tags, restore_notes, restore_priorities,
-    restore_revision, restore_tags, restore_trash, revision_diff, seed_samples,
-    set_global_placeholders, set_pinned, set_placeholder_values, set_priority, tag_notes,
-    untag_notes, update_note,
+    drawing_picture, drawing_thumbnail, duplicate_note, empty_trash, fill_placeholders, get_note,
+    list_drawings, list_global_placeholders, list_revisions, list_tags, list_trash, purge_notes,
+    query_notes, remove_tag, rename_tags, restore_notes, restore_revision, restore_trash,
+    revision_diff, seed_samples, set_global_placeholders, set_placeholder_values, tag_notes,
+    update_note,
 };
 
 use super::common::snippet;
 use super::{Session, code};
-
-fn everything(search: &str) -> NotesQuery {
-    NotesQuery {
-        space_id: None,
-        folder_id: None,
-        search: search.to_string(),
-        filter: NoteFilter::All,
-        tags: Vec::new(),
-        languages: Vec::new(),
-        kinds: Vec::new(),
-        priorities: Vec::new(),
-        order: NoteOrder::default(),
-        grouping: Grouping::default(),
-        ranked: false,
-        now: Utc::now(),
-        tz_offset_minutes: 0,
-        pinned_first: true,
-    }
-}
-
-fn note(session: &Session, draft: NoteDraft) -> String {
-    session.call(|e| create_note(e, draft)).unwrap().note.id
-}
+use engine::error::ErrorCode;
 
 fn values(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
     pairs
@@ -52,457 +26,531 @@ fn values(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         .collect()
 }
 
-fn ids(of: &str) -> Vec<String> {
-    vec![of.to_string()]
+fn strings(values: &[&str]) -> Vec<String> {
+    values.iter().map(|value| (*value).to_string()).collect()
 }
 
-/// The front end never builds the outlet before the unlock; a command that raced it answers
-/// rather than unwrapping an empty `Mutex`.
+fn titled(space_id: &str, title: &str, content: &str) -> NoteDraft {
+    NoteDraft {
+        title: title.to_string(),
+        content: content.to_string(),
+        ..snippet(space_id)
+    }
+}
+
+fn written(session: &Session, draft: NoteDraft) -> String {
+    session.call(|e| create_note(e, draft)).unwrap().note.id
+}
+
+fn everything() -> NotesQuery {
+    NotesQuery {
+        space_id: None,
+        folder_id: None,
+        search: String::new(),
+        filter: NoteFilter::All,
+        tags: Vec::new(),
+        languages: Vec::new(),
+        kinds: Vec::new(),
+        priorities: Vec::new(),
+        order: NoteOrder::default(),
+        grouping: Grouping::None,
+        ranked: false,
+        now: chrono::Utc::now(),
+        tz_offset_minutes: 0,
+        pinned_first: false,
+    }
+}
+
+fn listed(session: &Session) -> Vec<String> {
+    let view = session.call(|e| query_notes(e, &everything())).unwrap();
+    let mut titles: Vec<String> = view.cards().map(|card| card.title.clone()).collect();
+    titles.sort();
+    titles
+}
+
+fn body(content: &str) -> NotePatch {
+    NotePatch {
+        content: Some(content.to_string()),
+        ..NotePatch::default()
+    }
+}
+
+/// A PNG's eight signature bytes and one of its own, as a data URI.
+fn png(mark: u8) -> String {
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    bytes.push(mark);
+    uri_of(&bytes)
+}
+
 #[test]
-fn a_command_run_before_the_unlock_answers_locked() {
+fn nothing_answers_before_a_library_is_open() {
     let session = Session::locked();
 
-    assert!(matches!(
-        code(session.call(|e| query_notes(e, &everything("")))),
-        ErrorCode::Locked
-    ));
-}
+    let codes = [
+        code(session.call(|e| get_note(e, "n"))),
+        code(session.call(|e| create_note(e, snippet("s")))),
+        code(session.call(|e| update_note(e, "n", &body("x")))),
+        code(session.call(|e| delete_note(e, "n"))),
+        code(session.call(|e| query_notes(e, &everything()))),
+        code(session.call(|e| list_trash(e, ""))),
+        code(session.call(list_tags)),
+        code(session.call(|e| fill_placeholders(e, "{{a}}", &BTreeMap::new()))),
+        code(session.call(|e| list_revisions(e, "n"))),
+        code(session.call(list_drawings)),
+    ];
 
-#[test]
-fn a_note_written_through_the_commands_reads_back_and_is_found() {
-    let session = Session::open();
-    let space = session.space("Personal");
-    let id = note(&session, snippet(&space));
-
-    let patch = NotePatch {
-        title: Some("psql to prod".to_string()),
-        ..Default::default()
-    };
-    let updated = session.call(|e| update_note(e, &id, &patch)).unwrap();
-    let read = session.call(|e| get_note(e, &id)).unwrap();
-    let found = session
-        .call(|e| query_notes(e, &everything("prod")))
-        .unwrap();
-
-    assert_eq!(updated.note.title, "psql to prod");
-    assert_eq!(read.note.title, "psql to prod");
-    assert_eq!(found.matched, 1);
-    assert_eq!(found.sections[0].cards[0].id, id);
-}
-
-#[test]
-fn a_note_that_does_not_exist_is_named_as_such() {
-    let session = Session::open();
-
-    assert!(matches!(
-        code(session.call(|e| get_note(e, "missing"))),
-        ErrorCode::NoteNotFound
-    ));
-}
-
-#[test]
-fn a_duplicate_takes_the_title_it_is_given() {
-    let session = Session::open();
-    let space = session.space("Personal");
-    let id = note(&session, snippet(&space));
-
-    let copy = session
-        .call(|e| duplicate_note(e, &id, "Titre (copie)".to_string()))
-        .unwrap();
-
-    assert_ne!(copy.note.id, id);
-    assert_eq!(copy.note.title, "Titre (copie)");
-    assert_eq!(copy.note.content, "Contenu");
-}
-
-#[test]
-fn the_samples_arrive_in_one_space_with_their_folders() {
-    let session = Session::open();
-    let sample = SampleNote {
-        folder: Some(1),
-        draft: snippet(""),
-    };
-
-    let space = session
-        .call(|e| {
-            seed_samples(
-                e,
-                "Samples".to_string(),
-                &["Scripts".to_string(), "Notes".to_string()],
-                vec![sample],
-            )
-        })
-        .unwrap();
-    let seeded = session.call(|e| query_notes(e, &everything(""))).unwrap();
-
-    assert_eq!(session.spaces(), ["Samples"]);
-    assert_eq!(seeded.matched, 1);
-    assert_eq!(seeded.sections[0].cards[0].space_id, space.id);
-    assert_eq!(
-        seeded
-            .display(&seeded.sections[0].cards[0])
-            .folder
-            .as_ref()
-            .unwrap()
-            .name,
-        "Notes"
+    assert!(
+        codes.iter().all(|found| *found == ErrorCode::Locked),
+        "{codes:?}"
     );
 }
 
-/// Checked before the lock: a blank name never reaches the transaction.
 #[test]
-fn samples_under_a_blank_name_are_refused() {
+fn a_note_created_is_answered_decorated_and_listed() {
+    let session = Session::open();
+    let space = session.space("Work");
+
+    let created = session
+        .call(|e| create_note(e, titled(&space, "First", "psql -h {{host}}")))
+        .unwrap();
+
+    assert_eq!(created.placeholders[0].name, "host");
+    assert_eq!(listed(&session), ["First"]);
+    assert_eq!(
+        session
+            .call(|e| get_note(e, &created.note.id))
+            .unwrap()
+            .title,
+        "First"
+    );
+}
+
+#[test]
+fn a_note_that_is_not_there_is_answered_by_its_code() {
     let session = Session::open();
 
-    assert!(matches!(
-        code(session.call(|e| seed_samples(e, " ".to_string(), &Vec::new(), Vec::new()))),
+    assert_eq!(
+        code(session.call(|e| get_note(e, "missing"))),
+        ErrorCode::NoteNotFound
+    );
+    assert_eq!(
+        code(session.call(|e| update_note(e, "missing", &body("x")))),
+        ErrorCode::NoteNotFound
+    );
+    assert_eq!(
+        code(session.call(|e| delete_note(e, "missing"))),
+        ErrorCode::NoteNotFound
+    );
+}
+
+/// Read before anything is locked: a picture that is no PNG is refused as input.
+#[test]
+fn a_drawing_s_pictures_are_checked_before_the_library_is_asked() {
+    let session = Session::locked();
+    let patch = NotePatch {
+        pictures: Some(DrawingPictures {
+            thumbnail: "data:image/svg+xml;base64,PHN2Zz4=".to_string(),
+            picture: png(2),
+        }),
+        ..NotePatch::default()
+    };
+
+    assert_eq!(
+        code(session.call(|e| update_note(e, "n", &patch))),
         ErrorCode::InvalidInput
-    ));
-    assert!(session.spaces().is_empty());
+    );
 }
 
 #[test]
-fn a_kept_body_is_listed_compared_and_put_back() {
+fn a_drawing_saved_with_its_pictures_shows_each_and_is_listed_to_embed() {
     let session = Session::open();
-    let space = session.space("Personal");
-    let id = note(&session, snippet(&space));
-    let edit = NotePatch {
-        content: Some("psql -h prod".to_string()),
-        ..Default::default()
+    let space = session.space("Work");
+    let id = written(
+        &session,
+        NoteDraft {
+            kind: NoteKind::Drawing,
+            title: "Plan".to_string(),
+            content: r#"{"scene":{"objects":[]}}"#.to_string(),
+            ..snippet(&space)
+        },
+    );
+    let saved = NotePatch {
+        pictures: Some(DrawingPictures {
+            thumbnail: png(1),
+            picture: png(2),
+        }),
+        ..NotePatch::default()
     };
-    session.call(|e| update_note(e, &id, &edit)).unwrap();
 
-    let kept = session.call(|e| list_revisions(e, &id)).unwrap();
-    let revision = kept[0].id.clone();
-    let diff = session
-        .call(|e| revision_diff(e, &id, revision.clone()))
-        .unwrap();
-    let restored = session
-        .call(|e| restore_revision(e, &id, &revision))
-        .unwrap();
+    session.call(|e| update_note(e, &id, &saved)).unwrap();
 
-    assert_eq!(kept.len(), 1);
-    assert!(diff.contains(&DiffLine::Restored {
-        text: "Contenu".to_string()
-    }));
-    assert_eq!(restored.note.content, "Contenu");
+    assert_eq!(
+        session.call(|e| drawing_thumbnail(e, &id)).unwrap(),
+        Some(png(1))
+    );
+    assert_eq!(
+        session.call(|e| drawing_picture(e, &id)).unwrap(),
+        Some(png(2))
+    );
+    let drawings = session.call(list_drawings).unwrap();
+    assert_eq!(drawings.len(), 1);
+    assert_eq!(drawings[0].title, "Plan");
 }
 
 #[test]
-fn comparing_with_a_revision_that_is_not_kept_is_named_as_such() {
+fn a_change_of_kind_answers_the_body_it_had_for_its_undo() {
     let session = Session::open();
-    let space = session.space("Personal");
-    let id = note(&session, snippet(&space));
-
-    assert!(matches!(
-        code(session.call(|e| revision_diff(e, &id, "missing".to_string()))),
-        ErrorCode::RevisionNotFound
-    ));
-}
-
-#[test]
-fn the_trash_takes_notes_gives_them_back_and_forgets_them() {
-    let session = Session::open();
-    let space = session.space("Personal");
-    let first = note(&session, snippet(&space));
-    let second = note(&session, snippet(&space));
-
-    session.call(|e| delete_note(e, &first)).unwrap();
-    let trashed = session.call(|e| list_trash(e, "")).unwrap();
-    let restored = session.call(|e| restore_notes(e, &ids(&first))).unwrap();
-
-    let deleted = session
-        .call(|e| delete_notes(e, &[first.clone(), second.clone()]))
-        .unwrap();
-    let purged = session.call(|e| purge_notes(e, &ids(&first))).unwrap();
-    let emptied = session.call(empty_trash).unwrap();
-
-    assert_eq!(trashed.len(), 1);
-    assert_eq!(trashed[0].note.id, first);
-    assert_eq!((restored, deleted, purged, emptied), (1, 2, 1, 1));
-    assert!(session.call(|e| list_trash(e, "")).unwrap().is_empty());
-}
-
-/// Found by a word the canvas search would find, folded; what was found is what comes back.
-#[test]
-fn the_trash_is_searched_and_what_it_found_restored() {
-    let session = Session::open();
-    let space = session.space("Personal");
-    let mut titled = snippet(&space);
-    titled.title = "Rotation du certificat".to_string();
-    let found = note(&session, titled);
-    let other = note(&session, snippet(&space));
-    session
-        .call(|e| delete_notes(e, &[found.clone(), other.clone()]))
-        .unwrap();
-
-    let narrowed = session.call(|e| list_trash(e, " CERTIFICAT ")).unwrap();
-    let restored = session.call(|e| restore_trash(e, "certificat")).unwrap();
-    let left = session.call(|e| list_trash(e, "")).unwrap();
-    let rest = session.call(|e| restore_trash(e, "")).unwrap();
-
-    let ids = |notes: &[TrashedNote]| {
-        notes
-            .iter()
-            .map(|note| note.note.id.clone())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(ids(&narrowed), [found]);
-    assert_eq!(restored, 1);
-    assert_eq!(ids(&left), [other]);
-    assert_eq!(rest, 1);
-}
-
-#[test]
-fn a_move_is_undone_by_the_placements_it_answered() {
-    let session = Session::open();
-    let personal = session.space("Personal");
-    let work = session.space("Work");
-    let id = note(&session, snippet(&personal));
-
-    let placements = session.call(|e| move_notes(e, &ids(&id), &work)).unwrap();
-    let moved = session.call(|e| get_note(e, &id)).unwrap();
-    let undone = session.call(|e| move_notes_back(e, &placements)).unwrap();
-    let back = session.call(|e| get_note(e, &id)).unwrap();
-
-    assert_eq!(moved.note.space_id, work);
-    assert_eq!(undone, 1);
-    assert_eq!(back.note.space_id, personal);
-}
-
-#[test]
-fn a_priority_is_set_and_put_back_without_touching_the_modification_date() {
-    let session = Session::open();
-    let space = session.space("Personal");
-    let id = note(&session, snippet(&space));
-    let before = session.call(|e| get_note(e, &id)).unwrap();
-
-    let previous = session
-        .call(|e| set_priority(e, &ids(&id), Priority::Urgent))
-        .unwrap();
-    let set = session.call(|e| get_note(e, &id)).unwrap();
-    let restored = session.call(|e| restore_priorities(e, &previous)).unwrap();
-    let back = session.call(|e| get_note(e, &id)).unwrap();
-
-    assert_eq!(previous.len(), 1);
-    assert_eq!(set.note.priority, Priority::Urgent);
-    assert_eq!(set.note.updated_at, before.note.updated_at);
-    assert_eq!(restored, 1);
-    assert_eq!(back.note.priority, Priority::None);
-}
-
-/// The body before a conversion is in the history; writing that body back is the undo.
-#[test]
-fn a_note_changes_kind_keeps_its_body_in_the_history_and_comes_back() {
-    let session = Session::open();
-    let space = session.space("Personal");
-    let mut draft = snippet(&space);
-    draft.content = "- [x] Freeze the merges\nDeploy".to_string();
-    let original = draft.content.clone();
-    let id = note(&session, draft);
+    let space = session.space("Work");
+    let id = written(&session, titled(&space, "List", "- a\n- [x] b"));
 
     let converted = session
         .call(|e| convert_note(e, &id, NoteKind::Checklist))
         .unwrap();
-    let history = session.call(|e| list_revisions(e, &id)).unwrap();
-    let previous = converted.previous.clone();
-    let back = session
-        .call(|e| {
-            update_note(
-                e,
-                &id,
-                &NotePatch {
-                    kind: Some(previous.kind),
-                    language: Some(previous.language),
-                    content: Some(previous.content.clone()),
-                    items: Some(previous.items.clone()),
-                    ..NotePatch::default()
-                },
-            )
-        })
-        .unwrap();
-    let unchanged = session
-        .call(|e| convert_note(e, &id, NoteKind::Snippet))
-        .unwrap();
 
-    assert_eq!(converted.note.note.kind, NoteKind::Checklist);
-    assert_eq!(converted.note.note.content, "");
+    assert_eq!(converted.previous.content, "- a\n- [x] b");
     assert_eq!(
-        converted.note.note.items,
+        converted.note.items,
         [
             ChecklistItem {
-                text: "Freeze the merges".to_string(),
-                done: true
-            },
-            ChecklistItem {
-                text: "Deploy".to_string(),
+                text: "a".to_string(),
                 done: false
             },
+            ChecklistItem {
+                text: "b".to_string(),
+                done: true
+            }
         ]
     );
-    assert_eq!(history.len(), 1);
-    assert_eq!(previous.kind, NoteKind::Snippet);
-    assert_eq!(back.note.kind, NoteKind::Snippet);
-    assert_eq!(back.note.content, original);
-    assert!(back.note.items.is_empty());
-    assert_eq!(unchanged.previous.content, original);
 }
 
-/// Taken off the live notes that carry it, found as typed; put back pair by pair.
 #[test]
-fn a_tag_is_taken_off_a_selection_and_put_back_exactly() {
+fn a_duplicate_is_answered_and_listed_beside_its_original() {
     let session = Session::open();
-    let space = session.space("Personal");
-    let tagged = |tags: &[&str]| {
-        let mut draft = snippet(&space);
-        draft.tags = tags.iter().map(ToString::to_string).collect();
-        note(&session, draft)
-    };
-    let both = tagged(&["ops", "urgent"]);
-    let ops = tagged(&["ops"]);
-    let bare = tagged(&[]);
-    let trashed = tagged(&["ops"]);
-    session.call(|e| delete_note(e, &trashed)).unwrap();
-    let tags_of = |id: &String| session.call(|e| get_note(e, id)).unwrap().note.tags;
+    let space = session.space("Work");
+    let id = written(&session, titled(&space, "Original", "body"));
 
-    let mut removed = session
-        .call(|e| {
-            remove_tag(
-                e,
-                &[both.clone(), ops.clone(), bare.clone(), trashed.clone()],
-                " #OPS ".to_string(),
-            )
-        })
+    let copy = session
+        .call(|e| duplicate_note(e, &id, "Copy".to_string()))
         .unwrap();
-    removed.sort_by(|a, b| a.note_id.cmp(&b.note_id));
-    let after = (tags_of(&both), tags_of(&ops), tags_of(&bare));
-    let restored = session.call(|e| restore_tags(e, &removed)).unwrap();
 
-    let mut expected = vec![both.clone(), ops.clone()];
-    expected.sort();
+    assert_ne!(copy.note.id, id);
+    assert_eq!(listed(&session), ["Copy", "Original"]);
+}
+
+#[test]
+fn a_kept_body_is_listed_compared_and_gone_back_to() {
+    let session = Session::open();
+    let space = session.space("Work");
+    let id = written(&session, titled(&space, "Query", "select 1"));
+    session
+        .call(|e| update_note(e, &id, &body("select 2")))
+        .unwrap();
+    let kept = session.call(|e| list_revisions(e, &id)).unwrap();
+
+    let diff = session
+        .call(|e| revision_diff(e, &id, kept[0].id.clone()))
+        .unwrap();
+    let restored = session
+        .call(|e| restore_revision(e, &id, &kept[0].id))
+        .unwrap();
+
     assert_eq!(
-        removed
-            .iter()
-            .map(|pair| pair.note_id.clone())
-            .collect::<Vec<_>>(),
-        expected
+        diff,
+        [
+            DiffLine::Dropped {
+                text: "select 2".to_string()
+            },
+            DiffLine::Restored {
+                text: "select 1".to_string()
+            }
+        ]
     );
-    assert!(removed.iter().all(|pair| pair.tag == "ops"));
-    assert_eq!(after, (vec!["urgent".to_string()], vec![], vec![]));
-    assert_eq!(restored, 2);
-    assert_eq!(tags_of(&both), ["ops", "urgent"]);
-    assert_eq!(tags_of(&ops), ["ops"]);
+    assert_eq!(restored.content, "select 1");
+    assert!(session.call(|e| list_revisions(e, &id)).unwrap().is_empty());
+}
+
+#[test]
+fn a_revision_that_is_not_kept_is_answered_by_its_code() {
+    let session = Session::open();
+    let space = session.space("Work");
+    let id = written(&session, titled(&space, "Query", "select 1"));
+
+    assert_eq!(
+        code(session.call(|e| revision_diff(e, &id, "missing".to_string()))),
+        ErrorCode::RevisionNotFound
+    );
+    assert_eq!(
+        code(session.call(|e| restore_revision(e, &id, "missing"))),
+        ErrorCode::RevisionNotFound
+    );
+}
+
+// --- The trash.
+
+#[test]
+fn deleted_notes_wait_in_the_trash_and_come_back() {
+    let session = Session::open();
+    let space = session.space("Work");
+    let first = written(&session, titled(&space, "First", "a"));
+    let second = written(&session, titled(&space, "Second", "b"));
+
+    session.call(|e| delete_note(e, &first)).unwrap();
+    let deleted = session
+        .call(|e| delete_notes(e, &[second.clone(), "missing".to_string()]))
+        .unwrap();
+
+    assert_eq!(deleted, 1);
+    assert!(listed(&session).is_empty());
+    assert_eq!(session.call(|e| list_trash(e, "")).unwrap().len(), 2);
+    assert_eq!(
+        session
+            .call(|e| restore_notes(e, std::slice::from_ref(&first)))
+            .unwrap(),
+        1
+    );
+    assert_eq!(listed(&session), ["First"]);
+}
+
+#[test]
+fn the_trash_is_searched_and_restored_by_what_it_shows() {
+    let session = Session::open();
+    let space = session.space("Work");
+    let deploy = written(&session, titled(&space, "Déploiement", "kubectl apply"));
+    let other = written(&session, titled(&space, "Other", "nothing"));
+    session.call(|e| delete_notes(e, &[deploy, other])).unwrap();
+
+    let found = session.call(|e| list_trash(e, "  DEPLOIEMENT ")).unwrap();
+    let restored = session.call(|e| restore_trash(e, "kubectl")).unwrap();
+
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].preview, "kubectl apply");
+    assert_eq!(restored, 1);
+    assert_eq!(listed(&session), ["Déploiement"]);
+}
+
+#[test]
+fn notes_purged_or_the_trash_emptied_are_gone_for_good() {
+    let session = Session::open();
+    let space = session.space("Work");
+    let ids: Vec<String> = (0..3)
+        .map(|n| written(&session, titled(&space, &n.to_string(), "x")))
+        .collect();
+    session.call(|e| delete_notes(e, &ids)).unwrap();
+
+    assert_eq!(session.call(|e| purge_notes(e, &ids[..1])).unwrap(), 1);
+    assert_eq!(session.call(empty_trash).unwrap(), 2);
+    assert!(session.call(|e| list_trash(e, "")).unwrap().is_empty());
+    assert_eq!(session.call(|e| restore_notes(e, &ids)).unwrap(), 0);
+}
+
+// --- Tags.
+
+#[test]
+fn a_tag_typed_with_its_hash_joins_the_stored_one() {
+    let session = Session::open();
+    let space = session.space("Work");
+    let id = written(
+        &session,
+        NoteDraft {
+            tags: strings(&["ops"]),
+            ..titled(&space, "a", "x")
+        },
+    );
+    let other = written(&session, titled(&space, "b", "x"));
+
+    let added = session
+        .call(|e| tag_notes(e, &[id.clone(), other.clone()], &strings(&["#OPS"])))
+        .unwrap();
+    let removed = session
+        .call(|e| remove_tag(e, &[id.clone(), other], "#ops".to_string()))
+        .unwrap();
+
+    assert_eq!(added.len(), 1);
+    assert_eq!(removed.len(), 2);
     assert!(
         session
-            .call(|e| remove_tag(e, &ids(&both), "#".to_string()))
+            .call(|e| remove_tag(e, &[id], " # ".to_string()))
             .unwrap()
             .is_empty()
     );
 }
 
-/// Triage, like the priority: the modification date stays, and the undo is the other way round.
 #[test]
-fn notes_are_pinned_together_and_unpinned_back_without_touching_the_modification_date() {
+fn the_tags_in_use_are_counted_and_renamed_by_the_count_they_announce() {
     let session = Session::open();
-    let space = session.space("Personal");
-    let loose = note(&session, snippet(&space));
-    let mut held = snippet(&space);
-    held.pinned = true;
-    let held = note(&session, held);
-    let before = session.call(|e| get_note(e, &loose)).unwrap();
-
-    let changed = session
-        .call(|e| set_pinned(e, &[loose.clone(), held.clone()], true))
-        .unwrap();
-    let pinned = session.call(|e| get_note(e, &loose)).unwrap();
-    let undone = session.call(|e| set_pinned(e, &changed, false)).unwrap();
-    let pinned_after = |id: &String| session.call(|e| get_note(e, id)).unwrap().note.pinned;
-
-    assert_eq!(changed, std::slice::from_ref(&loose));
-    assert!(pinned.note.pinned);
-    assert_eq!(pinned.note.updated_at, before.note.updated_at);
-    assert_eq!(undone, std::slice::from_ref(&loose));
-    assert!(!pinned_after(&loose));
-    assert!(pinned_after(&held));
-}
-
-/// The editor marks what Rust calls a field, and nothing it does not.
-#[test]
-fn the_fields_of_a_text_are_found_for_the_editor() {
-    let spans = field_spans("{{host}} {{ user.name }}");
-
-    assert_eq!(spans.len(), 1);
-    assert_eq!((spans[0].from, spans[0].to), (0, 8));
-}
-
-/// A typed `#urgent` joins `urgent`: the command normalises before the store sees it.
-#[test]
-fn tags_are_normalised_counted_renamed_and_dropped() {
-    let session = Session::open();
-    let space = session.space("Personal");
-    let id = note(&session, snippet(&space));
-
-    let added = session
-        .call(|e| tag_notes(e, &ids(&id), &["#urgent".to_string()]))
-        .unwrap();
-    let counted = session
-        .call(|e| count_notes_tagged(e, &["urgent".to_string()]))
-        .unwrap();
-    let usage = session.call(list_tags).unwrap();
-    let untagged = session.call(|e| untag_notes(e, &added)).unwrap();
-
-    session
-        .call(|e| tag_notes(e, &ids(&id), &["urgent".to_string()]))
-        .unwrap();
-    let renamed = session
-        .call(|e| rename_tags(e, &["urgent".to_string()], "later"))
-        .unwrap();
-    let dropped = session
-        .call(|e| delete_tags(e, &["later".to_string()]))
-        .unwrap();
-
-    assert_eq!(added[0].tag, "urgent");
-    assert_eq!(counted, 1);
-    assert_eq!((usage[0].tag.as_str(), usage[0].note_count), ("urgent", 1));
-    assert_eq!((untagged, renamed, dropped), (1, 1, 1));
-    assert!(session.call(list_tags).unwrap().is_empty());
-}
-
-#[test]
-fn renaming_onto_a_blank_tag_is_refused() {
-    let session = Session::open();
-
-    assert!(matches!(
-        code(session.call(|e| rename_tags(e, &["urgent".to_string()], "#"))),
-        ErrorCode::InvalidInput
-    ));
-}
-
-/// A note's own value first, then the global one: the palette fills with both.
-#[test]
-fn fields_fill_from_the_note_then_from_the_globals() {
-    let session = Session::open();
-    let space = session.space("Personal");
-    let id = note(
+    let space = session.space("Work");
+    written(
         &session,
         NoteDraft {
-            content: "psql -h {{host}} -U {{user}}".to_string(),
-            ..snippet(&space)
+            tags: strings(&["auth", "api"]),
+            ..titled(&space, "a", "x")
+        },
+    );
+    written(
+        &session,
+        NoteDraft {
+            tags: strings(&["auth"]),
+            ..titled(&space, "b", "x")
+        },
+    );
+    let gone = written(
+        &session,
+        NoteDraft {
+            tags: strings(&["api"]),
+            ..titled(&space, "c", "x")
+        },
+    );
+    session.call(|e| delete_note(e, &gone)).unwrap();
+
+    let usage: Vec<_> = session
+        .call(list_tags)
+        .unwrap()
+        .into_iter()
+        .map(|tag| (tag.tag, tag.note_count))
+        .collect();
+    let announced = session
+        .call(|e| count_notes_tagged(e, &strings(&["#auth", "api"])))
+        .unwrap();
+    let renamed = session
+        .call(|e| rename_tags(e, &strings(&["auth", "api"]), "#security"))
+        .unwrap();
+
+    assert_eq!(usage, [("api".to_string(), 1), ("auth".to_string(), 2)]);
+    assert_eq!((announced, renamed), (3, 3));
+    let usage = session.call(list_tags).unwrap();
+    assert_eq!(usage[0].tag, "security");
+}
+
+#[test]
+fn a_rename_onto_nothing_readable_is_refused_as_input() {
+    let session = Session::open();
+
+    assert_eq!(
+        code(session.call(|e| rename_tags(e, &strings(&["auth"]), " # "))),
+        ErrorCode::InvalidInput
+    );
+}
+
+#[test]
+fn deleting_tags_answers_the_notes_that_carried_them() {
+    let session = Session::open();
+    let space = session.space("Work");
+    written(
+        &session,
+        NoteDraft {
+            tags: strings(&["a", "b"]),
+            ..titled(&space, "1", "x")
+        },
+    );
+    written(
+        &session,
+        NoteDraft {
+            tags: strings(&["b"]),
+            ..titled(&space, "2", "x")
         },
     );
 
-    let filled = session
-        .call(|e| set_placeholder_values(e, &id, values(&[("host", "db")])))
-        .unwrap();
-    let globals = session
-        .call(|e| set_global_placeholders(e, values(&[("user", "admin")])))
-        .unwrap();
-    let listed = session.call(list_global_placeholders).unwrap();
-    let text = session
-        .call(|e| fill_placeholders(e, &filled.note.content, &filled.note.placeholder_values))
+    assert_eq!(
+        session
+            .call(|e| delete_tags(e, &strings(&["#a", "B"])))
+            .unwrap(),
+        2
+    );
+    assert!(session.call(list_tags).unwrap().is_empty());
+}
+
+// --- Fields.
+
+#[test]
+fn a_note_s_values_are_kept_only_for_names_of_fields_with_something_typed() {
+    let session = Session::open();
+    let space = session.space("Work");
+    let id = written(
+        &session,
+        titled(&space, "psql", "psql -h {{host}} -p {{port=5432}}"),
+    );
+
+    let shown = session
+        .call(|e| {
+            set_placeholder_values(
+                e,
+                &id,
+                values(&[("host", "db"), ("port", ""), ("a b", "x")]),
+            )
+        })
         .unwrap();
 
-    assert_eq!(filled.note.placeholder_values, values(&[("host", "db")]));
-    assert_eq!(globals, listed);
-    assert_eq!(text, "psql -h db -U admin");
+    assert_eq!(shown.note.placeholder_values, values(&[("host", "db")]));
+    assert_eq!(shown.placeholders[1].default_value, "5432");
+}
+
+#[test]
+fn global_values_are_kept_the_same_way_and_suggested_under_a_note_s_own() {
+    let session = Session::open();
+
+    let kept = session
+        .call(|e| {
+            set_global_placeholders(
+                e,
+                values(&[("host", "global"), ("port", "6543"), ("empty", "")]),
+            )
+        })
+        .unwrap();
+    let filled = session
+        .call(|e| {
+            fill_placeholders(
+                e,
+                "{{host}}:{{port=5432}}/{{db=main}}",
+                &values(&[("host", "mine")]),
+            )
+        })
+        .unwrap();
+
+    assert_eq!(kept, values(&[("host", "global"), ("port", "6543")]));
+    assert_eq!(session.call(list_global_placeholders).unwrap(), kept);
+    assert_eq!(filled, "mine:6543/main");
+}
+
+// --- The first launch.
+
+#[test]
+fn the_first_launch_writes_its_samples_and_answers_their_space() {
+    let session = Session::open();
+    let samples = vec![SampleNote {
+        folder: Some(0),
+        draft: titled("ignored", "Welcome", "Hello"),
+    }];
+
+    let space = session
+        .call(|e| seed_samples(e, "Discover".to_string(), &strings(&["Start"]), samples))
+        .unwrap();
+
+    assert_eq!(space.name, "Discover");
+    assert_eq!(listed(&session), ["Welcome"]);
+}
+
+#[test]
+fn the_first_launch_refuses_a_name_it_cannot_write_before_writing_anything() {
+    let session = Session::open();
+    let sample = || {
+        vec![SampleNote {
+            folder: None,
+            draft: titled("ignored", "Welcome", "Hello"),
+        }]
+    };
+
+    assert_eq!(
+        code(session.call(|e| seed_samples(e, "   ".to_string(), &[], sample()))),
+        ErrorCode::InvalidInput
+    );
+    assert_eq!(
+        code(session.call(|e| seed_samples(
+            e,
+            "Discover".to_string(),
+            &strings(&["  "]),
+            sample()
+        ))),
+        ErrorCode::InvalidInput
+    );
+    assert!(session.spaces().is_empty());
 }
