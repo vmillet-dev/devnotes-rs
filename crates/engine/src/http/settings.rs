@@ -145,6 +145,7 @@ pub fn implied_content_type(body: &RequestBody) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::http::environments::Variable;
 
     fn origin(kind: HttpItemKind, name: &str) -> HttpOrigin {
         HttpOrigin {
@@ -154,76 +155,81 @@ mod tests {
         }
     }
 
-    fn header(key: &str, value: &str, enabled: bool) -> KeyValue {
+    fn collection() -> HttpOrigin {
+        origin(HttpItemKind::Collection, "Shop")
+    }
+
+    fn folder() -> HttpOrigin {
+        origin(HttpItemKind::Folder, "Orders")
+    }
+
+    fn row(key: &str, value: &str) -> KeyValue {
         KeyValue {
-            enabled,
             key: key.to_string(),
             value: value.to_string(),
-            description: String::new(),
+            ..KeyValue::default()
         }
     }
 
+    fn off(key: &str) -> KeyValue {
+        KeyValue {
+            enabled: false,
+            ..row(key, "")
+        }
+    }
+
+    fn bearer(token: &str) -> RequestAuth {
+        RequestAuth::Bearer {
+            token: token.to_string(),
+        }
+    }
+
+    fn with_auth(auth: RequestAuth) -> ContainerSettings {
+        ContainerSettings {
+            auth,
+            ..ContainerSettings::default()
+        }
+    }
+
+    /// The nearest level that sets one wins, and is named; `Inherit` all the way up is none.
     #[test]
-    fn the_nearest_auth_set_wins_and_none_set_is_no_auth() {
-        let bearer = RequestAuth::Bearer {
-            token: "{{accessToken}}".to_string(),
-        };
-        let levels = vec![
-            (
-                origin(HttpItemKind::Collection, "API Paiements"),
-                ContainerSettings {
-                    auth: bearer.clone(),
-                    headers: Vec::new(),
-                    ..ContainerSettings::default()
-                },
-            ),
-            (
-                origin(HttpItemKind::Folder, "Factures"),
-                ContainerSettings::default(),
-            ),
-        ];
+    fn the_nearest_auth_set_is_inherited_and_named() {
+        let both = inherit(&[
+            (collection(), with_auth(bearer("c"))),
+            (folder(), with_auth(bearer("f"))),
+        ]);
+        let up = inherit(&[
+            (collection(), with_auth(bearer("c"))),
+            (folder(), with_auth(RequestAuth::Inherit)),
+        ]);
+        let nothing = inherit(&[(collection(), with_auth(RequestAuth::Inherit))]);
 
-        let inherited = inherit(&levels);
-        assert_eq!(inherited.auth, bearer);
-        assert_eq!(
-            inherited.auth_from.map(|from| from.name),
-            Some("API Paiements".to_string())
-        );
-
-        let nothing = inherit(&[(
-            origin(HttpItemKind::Collection, "Vide"),
-            ContainerSettings::default(),
-        )]);
+        assert_eq!((both.auth, both.auth_from), (bearer("f"), Some(folder())));
+        assert_eq!((up.auth, up.auth_from), (bearer("c"), Some(collection())));
         assert_eq!((nothing.auth, nothing.auth_from), (RequestAuth::None, None));
     }
 
+    /// Enabled and named, one a name, case aside: a folder's overrides its collection's in its
+    /// place, and says it comes from the folder.
     #[test]
-    fn a_folder_header_overrides_its_collection_one_whatever_its_case() {
-        let levels = vec![
-            (
-                origin(HttpItemKind::Collection, "API"),
-                ContainerSettings {
-                    auth: RequestAuth::Inherit,
-                    headers: vec![
-                        header("Accept", "application/json", true),
-                        header("X-Trace", "1", false),
-                        header("X-Client", "web", true),
-                    ],
-                    ..ContainerSettings::default()
-                },
-            ),
-            (
-                origin(HttpItemKind::Folder, "Factures"),
-                ContainerSettings {
-                    auth: RequestAuth::Inherit,
-                    headers: vec![header("accept", "text/csv", true)],
-                    ..ContainerSettings::default()
-                },
-            ),
-        ];
+    fn a_folder_s_header_overrides_its_collection_s_of_the_same_name() {
+        let above = ContainerSettings {
+            headers: vec![
+                row("Accept", "text/plain"),
+                row("X-Shop", "1"),
+                off("X-Off"),
+                row(" ", "unnamed"),
+            ],
+            ..ContainerSettings::default()
+        };
+        let near = ContainerSettings {
+            headers: vec![row("accept", "application/json"), row("X-Orders", "2")],
+            ..ContainerSettings::default()
+        };
 
-        let inherited = inherit(&levels);
-        let seen: Vec<(&str, &str, &str)> = inherited
+        let inherited = inherit(&[(collection(), above), (folder(), near)]);
+
+        let shown: Vec<(&str, &str, &str)> = inherited
             .headers
             .iter()
             .map(|known| {
@@ -235,75 +241,154 @@ mod tests {
             })
             .collect();
         assert_eq!(
-            seen,
-            vec![
-                ("accept", "text/csv", "Factures"),
-                ("X-Client", "web", "API")
+            shown,
+            [
+                ("accept", "application/json", "Orders"),
+                ("X-Shop", "1", "Shop"),
+                ("X-Orders", "2", "Orders"),
             ]
         );
     }
 
-    /// What a timeout's sentence names: the nearest level that set the value, not the first.
+    /// Field by field, the nearest set wins; a failure names who set the timeout or the
+    /// redirects it ran into.
     #[test]
-    fn a_limit_is_set_by_the_nearest_level_that_sets_it_or_by_nobody() {
-        let sets = |timeout_ms, max_redirects| ContainerSettings {
+    fn the_transport_is_resolved_field_by_field_and_its_limits_named() {
+        let above = ContainerSettings {
             transport: TransportSettings {
-                timeout_ms,
-                max_redirects,
+                timeout_ms: Some(5_000),
+                max_redirects: Some(3),
                 ..TransportSettings::default()
             },
             ..ContainerSettings::default()
         };
-        let api = origin(HttpItemKind::Collection, "API");
-        let auth = origin(HttpItemKind::Folder, "Auth");
-        let levels = vec![
-            (api.clone(), sets(Some(5_000), Some(3))),
-            (auth.clone(), sets(Some(2_000), None)),
-        ];
-
-        let inherited = inherit(&levels);
-
-        assert_eq!(inherited.limits.timeout, SetBy::Above(auth));
-        assert_eq!(inherited.limits.redirects, SetBy::Above(api));
-        assert_eq!(inherit(&[]).limits, Limits::default());
-    }
-
-    /// Off anywhere above, and no level sets another: none is sent, not the application's.
-    #[test]
-    fn a_user_agent_row_switched_off_at_any_level_is_remembered() {
-        let holds = |rows: Vec<KeyValue>| ContainerSettings {
-            headers: rows,
+        let near = ContainerSettings {
+            transport: TransportSettings {
+                timeout_ms: Some(2_000),
+                verify_tls: Some(false),
+                ..TransportSettings::default()
+            },
             ..ContainerSettings::default()
         };
-        let api = origin(HttpItemKind::Collection, "API");
-        let auth = origin(HttpItemKind::Folder, "Auth");
 
-        let off = inherit(&[
-            (api.clone(), holds(vec![header(" user-agent ", "x", false)])),
-            (auth.clone(), holds(Vec::new())),
-        ]);
-        assert!(off.user_agent_off);
-        assert!(off.headers.is_empty());
+        let inherited = inherit(&[(collection(), above), (folder(), near)]);
+        let bare = inherit(&[(collection(), ContainerSettings::default())]);
 
-        let on = inherit(&[
-            (api, holds(vec![header("User-Agent", "Équipe/1", true)])),
-            (auth, holds(vec![header("X-Debug", "1", false)])),
-        ]);
-        assert!(!on.user_agent_off);
+        assert_eq!(
+            (
+                inherited.transport.timeout_ms,
+                inherited.transport.max_redirects
+            ),
+            (2_000, 3)
+        );
+        assert!(!inherited.transport.verify_tls);
+        assert_eq!(inherited.limits.timeout, SetBy::Above(folder()));
+        assert_eq!(inherited.limits.redirects, SetBy::Above(collection()));
+        assert_eq!(bare.limits, Limits::default());
+    }
+
+    /// A level holding a `User-Agent` row switched off: the application's own is not sent.
+    #[test]
+    fn a_user_agent_switched_off_above_keeps_the_application_s_off() {
+        let above = ContainerSettings {
+            headers: vec![off(" user-agent ")],
+            ..ContainerSettings::default()
+        };
+
+        assert!(
+            inherit(&[
+                (collection(), above),
+                (folder(), ContainerSettings::default())
+            ])
+            .user_agent_off
+        );
+        assert!(!inherit(&[(collection(), ContainerSettings::default())]).user_agent_off);
+    }
+
+    /// The variables the nearest first, as layers named after who holds them; the scripts from
+    /// the collection down, the order they run in before the send.
+    #[test]
+    fn variables_come_nearest_first_and_scripts_from_the_collection_down() {
+        let settings = |name: &str| ContainerSettings {
+            variables: vec![Variable {
+                name: name.to_string(),
+                ..Variable::default()
+            }],
+            scripts: RequestScripts {
+                before: name.to_string(),
+                ..RequestScripts::default()
+            },
+            ..ContainerSettings::default()
+        };
+
+        let inherited = inherit(&[(collection(), settings("c")), (folder(), settings("f"))]);
+
+        let layers: Vec<(VariableScope, &str, &str)> = inherited
+            .variables
+            .iter()
+            .map(|layer| {
+                (
+                    layer.scope,
+                    layer.from.as_str(),
+                    layer.variables[0].name.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            layers,
+            [
+                (VariableScope::Folder, "Orders", "f"),
+                (VariableScope::Collection, "Shop", "c")
+            ]
+        );
+        let scripts: Vec<(&str, &str)> = inherited
+            .scripts
+            .iter()
+            .map(|level| (level.from.name.as_str(), level.scripts.before.as_str()))
+            .collect();
+        assert_eq!(scripts, [("Shop", "c"), ("Orders", "f")]);
+    }
+
+    /// Unless the request sets one by hand.
+    #[test]
+    fn a_body_implies_its_content_type() {
+        for (body, implied) in [
+            (RequestBody::None, None),
+            (
+                RequestBody::Json {
+                    text: String::new(),
+                },
+                Some("application/json"),
+            ),
+            (
+                RequestBody::Text {
+                    text: String::new(),
+                },
+                Some("text/plain"),
+            ),
+            (
+                RequestBody::Form { fields: Vec::new() },
+                Some("application/x-www-form-urlencoded"),
+            ),
+            (
+                RequestBody::Multipart { parts: Vec::new() },
+                Some("multipart/form-data"),
+            ),
+            (
+                RequestBody::Binary {
+                    path: String::new(),
+                },
+                Some("application/octet-stream"),
+            ),
+        ] {
+            assert_eq!(implied_content_type(&body), implied, "{body:?}");
+        }
     }
 
     #[test]
-    fn a_body_implies_its_content_type() {
-        assert_eq!(implied_content_type(&RequestBody::None), None);
-        assert_eq!(
-            implied_content_type(&RequestBody::Json {
-                text: "{}".to_string()
-            }),
-            Some("application/json")
-        );
-        assert_eq!(
-            implied_content_type(&RequestBody::Form { fields: Vec::new() }),
-            Some("application/x-www-form-urlencoded")
-        );
+    fn a_row_switches_a_header_off_only_when_written_and_off() {
+        assert!(switches_off(&[off(" Accept ")], "accept"));
+        assert!(!switches_off(&[row("Accept", "x")], "accept"));
+        assert!(!switches_off(&[off("Other")], "accept"));
     }
 }
