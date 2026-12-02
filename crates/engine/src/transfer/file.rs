@@ -660,6 +660,31 @@ mod tests {
         assert!(read(&scratch.export, None).is_err());
     }
 
+    /// A target the rename cannot replace: the staging file it wrote goes too.
+    #[test]
+    fn an_export_that_cannot_replace_its_target_leaves_no_staging_file() {
+        let scratch = scratch();
+        std::fs::create_dir_all(&scratch.export).unwrap();
+        std::fs::write(Path::new(&scratch.export).join("kept"), b"inside").unwrap();
+
+        let refused = write(
+            &scratch.export,
+            &bundle(Vec::new()),
+            &scratch.attachments,
+            &library(),
+            None,
+        );
+
+        assert!(matches!(refused, Err(StorageError::File(_))));
+        let folder = Path::new(&scratch.export).parent().unwrap();
+        let staged = std::fs::read_dir(folder)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|entry| entry.file_name().to_string_lossy().ends_with(".tmp"));
+        assert!(!staged);
+        assert!(Path::new(&scratch.export).join("kept").is_file());
+    }
+
     /// A plain JSON export from before the archive is still read: no attachments, no phrase.
     #[test]
     fn a_json_export_from_before_the_archive_is_read_without_attachments() {
