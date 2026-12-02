@@ -183,12 +183,21 @@ impl Builder {
                     items: Vec::new(),
                 });
             }
-            "li" => self.start(Open::Item(Vec::new())),
+            "li" => {
+                self.close_to(|open| matches!(open, Open::List { .. }));
+                self.start(Open::Item(Vec::new()));
+            }
             "blockquote" => self.start(Open::Quote(Vec::new())),
             "pre" => self.start(Open::Code(String::new())),
             "table" => self.start(Open::Table(Vec::new())),
-            "tr" => self.start(Open::Row(Vec::new())),
-            "td" | "th" => self.start(Open::Cell(Vec::new())),
+            "tr" => {
+                self.close_to(|open| matches!(open, Open::Table(_)));
+                self.start(Open::Row(Vec::new()));
+            }
+            "td" | "th" => {
+                self.close_to(|open| matches!(open, Open::Row(_)));
+                self.start(Open::Cell(Vec::new()));
+            }
             "br" => self.line_break(),
             _ => self.wear(name, href, style),
         }
@@ -198,17 +207,18 @@ impl Builder {
     fn wear(&mut self, name: &str, href: Option<String>, style: &str) {
         let before = self.marks.clone();
         let style = style.to_ascii_lowercase().replace(' ', "");
+        let weight = style
+            .split(';')
+            .find_map(|rule| rule.strip_prefix("font-weight:"))
+            .unwrap_or_default();
         match name {
-            "b" | "strong" => self.marks.bold = true,
+            // A page copied whole can be wrapped in a `b` whose weight is normal.
+            "b" | "strong" => self.marks.bold |= weight != "normal",
             "i" | "em" => self.marks.italic = true,
             "s" | "del" | "strike" => self.marks.strike = true,
             "code" => self.marks.code = true,
             "a" => self.marks.link = href,
             "span" => {
-                let weight = style
-                    .split(';')
-                    .find_map(|rule| rule.strip_prefix("font-weight:"))
-                    .unwrap_or_default();
                 if weight == "bold" || weight.parse::<u32>().is_ok_and(|weight| weight >= 600) {
                     self.marks.bold = true;
                 }
@@ -241,6 +251,15 @@ impl Builder {
             self.close();
         }
         self.open.push(open);
+    }
+
+    /// What an end tag left out would have closed: up to the innermost `parent`, if there is one.
+    fn close_to(&mut self, parent: impl Fn(&Open) -> bool) {
+        if self.open.iter().any(&parent) {
+            while self.open.last().is_some_and(|open| !parent(open)) {
+                self.close();
+            }
+        }
     }
 
     /// Closes what is open down to the block `name` opened.
@@ -293,6 +312,10 @@ impl Builder {
                         checked: false,
                         blocks,
                     });
+                } else {
+                    for block in blocks {
+                        self.block(block);
+                    }
                 }
             }
             Open::Code(text) => self.block(Block::CodeBlock {
@@ -315,10 +338,20 @@ impl Builder {
     }
 
     fn block(&mut self, block: Block) {
-        if let Some(Open::Blocks(blocks) | Open::Quote(blocks) | Open::Item(blocks)) =
-            self.open.last_mut()
-        {
-            blocks.push(block);
+        match self.open.last_mut() {
+            Some(Open::Blocks(blocks) | Open::Quote(blocks) | Open::Item(blocks)) => {
+                blocks.push(block);
+            }
+            // A list right in a list is of its last item.
+            Some(Open::List { items, .. }) => match items.last_mut() {
+                Some(item) => item.blocks.push(block),
+                None => items.push(Item {
+                    checked: false,
+                    blocks: vec![block],
+                }),
+            },
+            Some(Open::Cell(cell)) => add_text(&block, cell),
+            _ => {}
         }
     }
 
@@ -400,6 +433,31 @@ impl Builder {
     }
 }
 
+/// A cell holds text alone: that of the block, on a line of its own.
+fn add_text(block: &Block, cell: &mut Cell) {
+    match block {
+        Block::Paragraph(content) | Block::Heading { content, .. } => {
+            if !cell.is_empty() {
+                cell.push(Inline::HardBreak);
+            }
+            cell.extend(content.iter().cloned());
+        }
+        Block::CodeBlock { text, .. } => {
+            add_text(&Block::Paragraph(vec![Inline::text(text)]), cell);
+        }
+        Block::Quote(blocks) => blocks.iter().for_each(|each| add_text(each, cell)),
+        Block::List { items, .. } => items
+            .iter()
+            .flat_map(|item| &item.blocks)
+            .for_each(|each| add_text(each, cell)),
+        Block::Table(rows) => rows
+            .iter()
+            .flatten()
+            .for_each(|content| add_text(&Block::Paragraph(content.clone()), cell)),
+        Block::Image { .. } | Block::Rule => {}
+    }
+}
+
 /// A block's text without the spaces its markup left at its ends.
 fn trim(content: &mut Vec<Inline>) {
     while matches!(content.last(), Some(Inline::HardBreak)) {
@@ -449,6 +507,69 @@ mod tests {
         assert_eq!(crate::write(&from_html("du <b>gras</b>")), "du **gras**");
         assert_eq!(crate::write(&from_html("du texte")), "du texte");
         assert_eq!(from_html("Version:0.9\r\n").blocks, []);
+    }
+
+    #[test]
+    fn a_cell_keeps_the_text_of_the_blocks_in_it() {
+        for (cell, expected) in [
+            ("<p>a</p>", "a"),
+            ("<p>a</p><p><b>b</b></p>", "a\nb"),
+            ("a<h2>b</h2>", "a\nb"),
+            ("<ul><li>a</li><li>b</li></ul>", "a\nb"),
+            ("<blockquote><p>a</p></blockquote>", "a"),
+            ("<pre>a b</pre>", "a b"),
+            ("<table><tr><td>a</td><td>b</td></tr></table>", "a\nb"),
+        ] {
+            let document = from_html(&format!("<table><tr><td>{cell}</td></tr></table>"));
+            let [Block::Table(rows)] = document.blocks.as_slice() else {
+                panic!("a table: {document:?}");
+            };
+            assert_eq!(inlines::plain(&rows[0][0]), expected, "{cell}");
+            assert_eq!((rows.len(), rows[0].len()), (1, 1), "{cell}");
+        }
+        let bold = from_html("<table><tr><td><p><b>a</b></p></td></tr></table>");
+        assert_eq!(crate::write(&bold), "| **a** |\n| ----- |");
+    }
+
+    #[test]
+    fn a_list_right_in_a_list_is_of_its_last_item() {
+        let markdown = |html: &str| crate::write(&from_html(html));
+
+        assert_eq!(
+            markdown("<ul><li>a</li><ul><li>b</li></ul></ul>"),
+            "- a\n  - b"
+        );
+        assert_eq!(markdown("<ul><ul><li>a</li></ul></ul>"), "- - a");
+        assert_eq!(markdown("<li>a</li>"), "a");
+    }
+
+    #[test]
+    fn an_end_tag_left_out_is_read_where_html_puts_it() {
+        let markdown = |html: &str| crate::write(&from_html(html));
+
+        assert_eq!(markdown("<ul><li>a<li>b</ul>c"), "- a\n- b\n\nc");
+        assert_eq!(
+            markdown("<ul><li>a<ul><li>b</ul><li>c</ul>"),
+            "- a\n  - b\n- c"
+        );
+        assert_eq!(
+            markdown("<table><tr><td>a<td>b<tr><td>c<td>d</table>"),
+            "| a   | b   |\n| --- | --- |\n| c   | d   |"
+        );
+    }
+
+    #[test]
+    fn a_bold_tag_of_normal_weight_is_not_bold() {
+        let markdown = |html: &str| crate::write(&from_html(html));
+
+        assert_eq!(
+            markdown("<b style=\"font-weight: normal\">a <b>b</b></b>"),
+            "a **b**"
+        );
+        assert_eq!(
+            markdown("<b>a<b style=\"font-weight:normal\">b</b></b>"),
+            "**ab**"
+        );
     }
 
     #[test]
