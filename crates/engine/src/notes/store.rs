@@ -887,8 +887,8 @@ pub fn untag_many(connection: &mut Library, pairs: &[NoteTag]) -> Result<usize, 
     })
 }
 
-/// Takes `tag` off every live note of `ids` carrying it, answering those pairs as stored. An
-/// edit like [`tag_many`]: what lost something moves up the canvas.
+/// Takes `tag` off every live note of `ids` carrying it, answering those pairs as stored. No
+/// edit, like [`tag_many`]: `updated_at` stays, through the undo too.
 pub fn remove_tag(
     connection: &mut Library,
     ids: &[String],

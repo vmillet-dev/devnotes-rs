@@ -3431,8 +3431,8 @@ at — the placements the notes left, the `(note, tag)` pairs actually inserted.
 `move_notes_back` and `untag_notes` undo, exactly and nothing wider. It also fixed a count
 that had always overstated itself: `tag_many` used to report every live note in the selection,
 including the ones already carrying the tag, which `INSERT OR IGNORE` had quietly skipped.
-Those notes no longer have `updated_at` refreshed either, for the same reason — nothing about
-them changed.
+None of them has `updated_at` refreshed: moving, filing and tagging a selection is not editing
+it, and « Undo » after any of them leaves a list sorted by modification as it was.
 
 ⚠️ Which notes "already carry the tag" is decided in SQL, before the insert, by the same
 comparison the insert will make: `note_tags.tag` is `COLLATE NOCASE`, and SQLite's `NOCASE`
@@ -3452,7 +3452,7 @@ no date; its undo is the same call the other way over those. The selection bar, 
 the `P` key and the editor all go through it (`NotesStore.setPinned`, a batch of one with its
 undo); only a draft takes its pin as a field. The bar's one button pins what is ticked, or unpins
 it once all of it is pinned. **A tag is taken off** by `remove_tag(ids, tag)`, which answers the
-pairs as stored and moves `updated_at` like tagging; `restore_tags` puts back exactly those.
+pairs as stored and leaves `updated_at` like tagging; `restore_tags` puts back exactly those.
 The bar offers the tags the ticked notes carry (`NoteSelectionStore.checkedTags`).
 
 **On screen, a priority is said three ways**: a pill on the card (`PriorityPillComponent`, in
