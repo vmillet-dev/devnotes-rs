@@ -294,90 +294,123 @@ pub fn replace_placeholder_values(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::{Library, open_in_memory};
+    use crate::notes::fixtures::{NOW, at};
+    use crate::notes::kind::NoteKind;
+    use crate::notes::language::Language;
+    use crate::notes::model::{NoteDraft, NoteLifecycle};
+    use crate::notes::priority::Priority;
+    use crate::notes::store;
 
-    fn ids(count: usize) -> Vec<String> {
-        (0..count).map(|n| format!("n-{n}")).collect()
+    fn draft(space: &str, tag: &str) -> NoteDraft {
+        NoteDraft {
+            space_id: space.into(),
+            folder_id: None,
+            title: tag.into(),
+            language: Language::Txt,
+            content: String::new(),
+            source: String::new(),
+            tags: vec![tag.into()],
+            pinned: false,
+            lifecycle: NoteLifecycle::Permanent,
+            kind: NoteKind::Checklist,
+            priority: Priority::None,
+            items: vec![ChecklistItem {
+                text: format!("do {tag}"),
+                done: false,
+            }],
+        }
+    }
+
+    fn written(library: &mut Library, space: &str, count: usize) -> Vec<Note> {
+        (0..count)
+            .map(|n| store::create(library, draft(space, &format!("t{n}")), at(NOW)).unwrap())
+            .collect()
+    }
+
+    fn emptied(notes: &[Note]) -> Vec<Note> {
+        notes
+            .iter()
+            .map(|note| Note {
+                tags: Vec::new(),
+                items: Vec::new(),
+                ..note.clone()
+            })
+            .collect()
     }
 
     #[test]
-    fn a_few_notes_are_read_by_their_ids() {
-        let few = ids(BIND_AT_MOST);
-
-        assert!(
-            matches!(Scope::of(&few, Some("s-1")), Scope::Notes(bound) if bound.len() == BIND_AT_MOST)
-        );
-    }
-
-    #[test]
-    fn many_notes_are_read_by_their_space() {
-        let many = ids(BIND_AT_MOST + 1);
-
-        assert!(matches!(
-            Scope::of(&many, Some("s-1")),
-            Scope::Space(Some("s-1"))
-        ));
-        assert!(matches!(Scope::of(&many, None), Scope::Space(None)));
-    }
-
-    /// Past the bound the space's subquery reads them, with a space and without one.
-    #[test]
-    fn past_the_bound_every_note_still_carries_its_tags_and_items() {
-        use crate::notes::kind::NoteKind;
-        use crate::notes::language::Language;
-        use crate::notes::model::{NoteDraft, NoteLifecycle};
-        use crate::notes::priority::Priority;
-        use crate::notes::view::{Grouping, NoteFilter, NoteOrder, NotesQuery};
-
-        let mut library = crate::db::open_in_memory().unwrap();
-        let space = crate::spaces::store::create(&mut library, "Ops")
+    fn a_few_notes_get_their_own_side_tables_back() {
+        let mut library = open_in_memory().unwrap();
+        let space = crate::spaces::store::create(&mut library, "Work")
             .unwrap()
             .id;
-        for n in 0..=BIND_AT_MOST {
-            let draft = NoteDraft {
-                space_id: space.clone(),
-                folder_id: None,
-                title: format!("List {n}"),
-                language: Language::Txt,
-                content: String::new(),
-                source: String::new(),
-                tags: vec!["ops".to_string()],
-                pinned: false,
-                lifecycle: NoteLifecycle::Permanent,
-                kind: NoteKind::Checklist,
-                priority: Priority::None,
-                items: vec![ChecklistItem {
-                    text: "Restart".to_string(),
-                    done: false,
-                }],
-            };
-            crate::notes::store::create(&mut library, draft, chrono::Utc::now()).unwrap();
-        }
+        let notes = written(&mut library, &space, 3);
+        let mut read = emptied(&notes);
 
-        for space_id in [Some(space.clone()), None] {
-            let query = NotesQuery {
-                space_id,
-                folder_id: None,
-                search: String::new(),
-                filter: NoteFilter::All,
-                tags: Vec::new(),
-                languages: Vec::new(),
-                kinds: Vec::new(),
-                priorities: Vec::new(),
-                order: NoteOrder::default(),
-                grouping: Grouping::default(),
-                ranked: false,
-                now: chrono::Utc::now(),
-                tz_offset_minutes: 0,
-                pinned_first: true,
-            };
-            let (notes, _) = crate::notes::store::fetch(&mut library, &query).unwrap();
+        let (db, vault) = library.split();
+        attach_related(db, vault, &mut read, Some(&space)).unwrap();
 
-            assert_eq!(notes.len(), BIND_AT_MOST + 1);
-            assert!(
-                notes
-                    .iter()
-                    .all(|note| note.tags == ["ops"] && note.items.len() == 1)
-            );
+        assert_eq!(read, notes);
+    }
+
+    /// Past the bind limit the side tables are read by space, a superset the notes pick from.
+    #[test]
+    fn more_notes_than_can_be_bound_get_theirs_back_too() {
+        let mut library = open_in_memory().unwrap();
+        let space = crate::spaces::store::create(&mut library, "Work")
+            .unwrap()
+            .id;
+        let other = crate::spaces::store::create(&mut library, "Home")
+            .unwrap()
+            .id;
+        let notes = written(&mut library, &space, BIND_AT_MOST + 1);
+        written(&mut library, &other, 2);
+
+        for scope in [Some(space.as_str()), None] {
+            let mut read = emptied(&notes);
+            let (db, vault) = library.split();
+            attach_related(db, vault, &mut read, scope).unwrap();
+
+            assert_eq!(read, notes, "{scope:?}");
         }
+    }
+
+    #[test]
+    fn no_note_reads_nothing() {
+        let mut library = open_in_memory().unwrap();
+        let (db, vault) = library.split();
+
+        attach_related(db, vault, &mut [], None).unwrap();
+    }
+
+    #[test]
+    fn tags_written_again_read_back_in_the_column_s_collation_once_each() {
+        let mut library = open_in_memory().unwrap();
+        let space = crate::spaces::store::create(&mut library, "Work")
+            .unwrap()
+            .id;
+        let id = written(&mut library, &space, 1)[0].id.clone();
+        let tags: Vec<String> = ["b", "A", "c", "a"].map(String::from).to_vec();
+
+        let read = replace_tags(library.db(), &id, &tags).unwrap();
+
+        assert_eq!(read, ["A", "b", "c"]);
+        assert!(replace_tags(library.db(), &id, &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_trash_s_tags_are_its_notes_alone() {
+        let mut library = open_in_memory().unwrap();
+        let space = crate::spaces::store::create(&mut library, "Work")
+            .unwrap()
+            .id;
+        let notes = written(&mut library, &space, 2);
+        store::trash::trash(&mut library, &notes[0].id, at(NOW)).unwrap();
+
+        let tags = trashed_tags(library.db()).unwrap();
+
+        assert_eq!(tags.len(), 1);
+        assert_eq!(tags[&notes[0].id], ["t0"]);
     }
 }

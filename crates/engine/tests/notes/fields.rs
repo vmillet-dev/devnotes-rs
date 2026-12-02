@@ -136,3 +136,81 @@ fn global_values_emptied_hold_nothing_and_are_sealed_while_held() {
             .is_empty()
     );
 }
+
+#[test]
+fn a_trashed_note_s_values_cannot_be_written() {
+    let mut connection = open_in_memory().unwrap();
+    let id = snippet_with_fields(&mut connection);
+    trash(&mut connection, &id, t1()).unwrap();
+
+    assert!(matches!(
+        set_placeholder_values(&mut connection, &id, &values(&[("host", "db")])),
+        Err(StorageError::NoteNotFound(_))
+    ));
+}
+
+/// The text says which fields exist: a value whose token was renamed waits for it to return.
+#[test]
+fn a_value_whose_token_left_the_text_stays_stored_but_out_of_the_fields() {
+    let mut connection = open_in_memory().unwrap();
+    let id = snippet_with_fields(&mut connection);
+    set_placeholder_values(&mut connection, &id, &values(&[("host", "db")])).unwrap();
+    let renamed = NotePatch {
+        content: Some("psql -h {{hostname}}".to_string()),
+        ..NotePatch::default()
+    };
+
+    let edited = update(&mut connection, &id, &renamed, t1()).unwrap();
+
+    assert_eq!(edited.placeholder_values, values(&[("host", "db")]));
+    let fields = engine::notes::model::decorate(edited, t1()).placeholders;
+    assert_eq!(fields.len(), 1);
+    assert_eq!(
+        (fields[0].name.as_str(), fields[0].value.as_str()),
+        ("hostname", "")
+    );
+}
+
+#[test]
+fn a_global_value_belongs_to_no_note_and_outlives_a_purge() {
+    let mut connection = open_in_memory().unwrap();
+    let id = snippet_with_fields(&mut connection);
+    set_placeholder_values(&mut connection, &id, &values(&[("port", "1")])).unwrap();
+    replace_global_placeholder_values(&mut connection, &values(&[("host", "db")])).unwrap();
+    trash(&mut connection, &id, t1()).unwrap();
+
+    purge(&mut connection, std::slice::from_ref(&id)).unwrap();
+
+    assert_eq!(
+        global_placeholder_values(&mut connection).unwrap(),
+        values(&[("host", "db")])
+    );
+    let left: i64 = note_placeholders::table
+        .count()
+        .get_result(connection.db())
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
+#[test]
+fn a_global_value_reaches_a_card_as_its_field_s_suggestion() {
+    let mut connection = open_in_memory().unwrap();
+    let id = snippet_with_fields(&mut connection);
+    replace_global_placeholder_values(&mut connection, &values(&[("host", "db.internal")]))
+        .unwrap();
+    let mut shown = engine::notes::model::decorate(get(&mut connection, &id).unwrap(), t1());
+
+    engine::notes::store::decorations(&mut connection)
+        .unwrap()
+        .apply([&mut shown]);
+
+    let host = shown
+        .placeholders
+        .iter()
+        .find(|field| field.name == "host")
+        .unwrap();
+    assert_eq!(
+        (host.default_value.as_str(), host.value.as_str()),
+        ("db.internal", "")
+    );
+}
