@@ -200,4 +200,13 @@ mod tests {
                 .is_empty()
         );
     }
+
+    #[test]
+    fn the_startup_sweep_without_a_library_open_is_never_fatal() {
+        let locked: Db = std::sync::Mutex::new(None);
+
+        sweep_at_startup(&locked);
+
+        assert!(locked.lock().unwrap().is_none());
+    }
 }
