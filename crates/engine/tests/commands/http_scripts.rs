@@ -213,6 +213,33 @@ fn with_no_environment_chosen_a_script_writes_the_globals() {
 }
 
 #[test]
+fn a_script_writes_the_globals_beside_the_active_environment() {
+    let session = hosted();
+    let (mut sent, _seen) = scripted(scripts("pm.globals.set('g', '1');", ""));
+    sent.environment_id = Some(environment(&session, "Staging", false));
+
+    assert!(send(&session, sent).unwrap().scripts.wrote);
+
+    let sets = session.call(http_environments).unwrap();
+    assert_eq!(sets.globals[0].name, "g");
+    assert_eq!(sets.environments[0].variables.len(), 1);
+}
+
+#[test]
+fn a_script_knows_which_request_it_runs_for() {
+    let session = hosted();
+    let (mut sent, _seen) = scripted(scripts(
+        "console.log(pm.info.requestName, pm.info.requestId, pm.info.iteration);",
+        "",
+    ));
+    sent.request_id = Some("request-1".to_string());
+
+    send(&session, sent).unwrap();
+
+    assert_eq!(logs(&session), ["Ping request-1 0"]);
+}
+
+#[test]
 fn a_send_whose_scripts_write_nothing_says_so() {
     let session = hosted();
     let (sent, _seen) = scripted(scripts("console.log(1);", ""));
@@ -334,6 +361,7 @@ fn a_script_after_the_answer_that_fails_leaves_the_answer_shown_and_keeps_what_i
     assert_eq!(failure.script, Some(ScriptKind::After));
     assert_eq!(failure.level, Some(ScriptLevel::Request));
     let held = session.call(|e| http_settings(e, &collection_item(&api)));
+    assert!(answer.scripts.wrote);
     let kept = &held.unwrap().variables[0];
     assert_eq!((kept.name.as_str(), kept.value.as_str()), ("lastId", "7"));
 }
@@ -353,6 +381,57 @@ fn a_protected_environment_refuses_what_a_script_made_a_change_until_confirmed()
     sent.confirmed = true;
     send(&session, sent).unwrap();
     assert!(seen.recv().unwrap().head.starts_with("POST / "));
+}
+
+#[test]
+fn an_environment_that_is_not_protected_lets_a_script_change_the_method() {
+    let session = hosted();
+    let (mut sent, seen) = scripted(scripts("pm.request.method = 'post';", ""));
+    sent.environment_id = Some(environment(&session, "Staging", false));
+
+    send(&session, sent).unwrap();
+
+    assert!(seen.recv().unwrap().head.starts_with("POST / "));
+}
+
+/// What a script sends by itself is asked about as the request is.
+#[test]
+fn a_protected_environment_refuses_a_change_a_script_sends_by_itself() {
+    let session = hosted();
+    let (port, seen) = serve(2, |_, _| ok());
+    let mut sent = request(&format!("http://127.0.0.1:{port}/own"));
+    sent.environment_id = Some(environment(&session, "Production", true));
+    sent.document.scripts = scripts(
+        &format!("await pm.sendRequest({{ url: 'http://127.0.0.1:{port}/pay', method: 'POST' }});"),
+        "",
+    );
+
+    let error = send(&session, sent.clone()).unwrap_err();
+    assert_eq!(error.code, ErrorCode::HttpScript);
+    assert!(error.params["message"].contains("protected"));
+    assert!(never_left(&seen));
+
+    sent.confirmed = true;
+    send(&session, sent).unwrap();
+    assert!(seen.recv().unwrap().head.starts_with("POST /pay "));
+}
+
+#[test]
+fn a_script_s_send_goes_under_the_request_s_own_delay() {
+    let session = hosted();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let mut sent = request("http://127.0.0.1:9/");
+    sent.document.transport.timeout_ms = Some(300);
+    sent.document.scripts = scripts(
+        &format!("await pm.sendRequest('http://127.0.0.1:{port}/silent');"),
+        "",
+    );
+
+    let error = send(&session, sent).unwrap_err();
+
+    let message = &error.params["message"];
+    assert!(message.contains("within 300 ms"), "{message}");
 }
 
 #[test]
@@ -623,6 +702,16 @@ fn a_cancel_stops_a_script_before_the_send_and_nothing_leaves() {
     assert!(never_left(&seen));
 }
 
+#[test]
+fn a_scripted_send_that_ended_leaves_nothing_to_cancel() {
+    let session = hosted();
+    let (sent, _seen) = scripted(scripts("console.log(1);", "console.log(2);"));
+
+    send(&session, sent).unwrap();
+
+    assert!(!session.call(|e| cancel_http_send(e, "tab-1")).unwrap());
+}
+
 /// What a send writes after its answer — its history here — cannot be kept: the answer still
 /// comes, and the window is told, not only the log (#1478, N22).
 #[test]
@@ -689,6 +778,33 @@ fn a_file_a_script_gives_the_request_waits_for_a_yes() {
     sent.files = vec![path];
     send(&session, sent).unwrap();
     assert_eq!(seen.recv().unwrap().body, b"PRIVATE KEY");
+}
+
+#[test]
+fn a_file_a_script_sends_by_itself_leaves_once_it_is_allowed() {
+    let session = hosted();
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("scan.bin");
+    std::fs::write(&path, "scan").unwrap();
+    let path = path.to_string_lossy().into_owned();
+    let (port, seen) = serve(2, |_, _| ok());
+    let mut sent = request(&format!("http://127.0.0.1:{port}/own"));
+    let source = serde_json::to_string(&path).unwrap();
+    sent.document.scripts = scripts(
+        &format!(
+            "await pm.sendRequest({{ url: 'http://127.0.0.1:{port}/up', method: 'POST',\
+               body: {{ mode: 'file', file: {{ src: {source} }} }} }});"
+        ),
+        "",
+    );
+
+    let refused = send(&session, sent.clone()).unwrap_err();
+    assert_eq!(refused.code, ErrorCode::HttpScriptFile);
+    assert!(never_left(&seen));
+
+    sent.files = vec![path];
+    send(&session, sent).unwrap();
+    assert_eq!(seen.recv().unwrap().body, b"scan");
 }
 
 /// Its own rows say so: no script added it.

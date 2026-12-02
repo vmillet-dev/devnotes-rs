@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use engine::EngineEvent;
 use engine::error::ErrorCode;
+use engine::http::console::ConsoleLine;
 use engine::http::environments::Variable;
 use engine::http::model::{
     ContainerSettings, HttpItem, HttpItemKind, HttpMethod, HttpRequestDraft, RequestDocument,
@@ -16,9 +17,9 @@ use engine::http::model::{
 use engine::http::runner::{RunData, RunRequest, RunResult, RunStep};
 use engine::http::scripts::process::host_from;
 use engine::http::{
-    cancel_http_run, create_http_collection, create_http_request, delete_http_item,
-    http_environments, http_history, http_run_order, read_http_run_data, run_http_collection,
-    save_http_globals, save_http_run_order, save_http_settings,
+    cancel_http_run, count_http_cookies, create_http_collection, create_http_request,
+    delete_http_item, http_environments, http_history, http_run_order, read_http_run_data,
+    run_http_collection, save_http_globals, save_http_run_order, save_http_settings,
 };
 
 use super::Session;
@@ -379,6 +380,64 @@ fn a_script_names_the_request_a_run_goes_to_and_null_ends_it() {
     run(&session, asked);
 
     assert_eq!(names(&session), ["A", "C"]);
+}
+
+#[test]
+fn a_script_before_its_send_names_the_next_request_too() {
+    let session = hosted();
+    let (port, _seen) = server(2);
+    let to_c = before("pm.execution.setNextRequest('C');");
+    let (api, ids) = collection(
+        &session,
+        port,
+        vec![("A", to_c), ("B", no_script()), ("C", no_script())],
+    );
+
+    run(&session, run_of(&api, ids));
+
+    assert_eq!(names(&session), ["A", "C"]);
+}
+
+/// Counted from 0 for the script, from 1 in the console.
+#[test]
+fn a_script_and_the_console_know_the_iteration() {
+    let session = hosted();
+    let (port, _seen) = server(2);
+    let saying = before("console.log(pm.info.iteration, pm.info.iterationCount);");
+    let (api, ids) = collection(&session, port, vec![("A", saying)]);
+    let mut asked = run_of(&api, ids);
+    asked.iterations = 2;
+
+    run(&session, asked);
+
+    let said: Vec<(String, Option<u32>)> = session
+        .heard
+        .events()
+        .into_iter()
+        .filter_map(|event| match event {
+            EngineEvent::Console(event) => match event.line {
+                ConsoleLine::Log { text, .. } => Some((text, event.iteration)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    let expected = [("0 2".to_string(), Some(1)), ("1 2".to_string(), Some(2))];
+    assert_eq!(said, expected);
+}
+
+/// The report is the run's; the jar is the library's.
+#[test]
+fn a_run_keeps_the_cookies_its_answers_set() {
+    let session = Session::open();
+    let (port, _seen) = serve(1, |_, _| {
+        response("200 OK", &[("Set-Cookie", "sid=1; Path=/")], b"")
+    });
+    let (api, ids) = collection(&session, port, vec![("A", no_script())]);
+
+    run(&session, run_of(&api, ids));
+
+    assert_eq!(session.call(count_http_cookies).unwrap(), 1);
 }
 
 #[test]
