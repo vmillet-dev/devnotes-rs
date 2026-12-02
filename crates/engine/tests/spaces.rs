@@ -94,6 +94,18 @@ fn a_space_renamed_may_correct_its_own_case() {
     assert_eq!(names(&mut connection), ["Work"]);
 }
 
+/// A rename answers the row read back, not what it was sent: a pinned space stays pinned.
+#[test]
+fn a_space_renamed_keeps_its_identifier_and_its_pin() {
+    let mut connection = open_in_memory().unwrap();
+    let space = create(&mut connection, "Personal").unwrap();
+    set_pinned(&mut connection, &space.id, true).unwrap();
+
+    let renamed = rename(&mut connection, &space.id, "Personnel").unwrap();
+
+    assert_eq!((renamed.id, renamed.pinned), (space.id, true));
+}
+
 #[test]
 fn renaming_or_pinning_a_space_that_is_not_there_fails_by_name() {
     let mut connection = open_in_memory().unwrap();
@@ -115,18 +127,23 @@ fn spaces_list_pinned_first_then_by_name_case_aside() {
     for name in ["zebra", "Alpha", "beta", "Gamma"] {
         create(&mut connection, name).unwrap();
     }
-    let gamma = list(&mut connection)
-        .unwrap()
-        .into_iter()
-        .find(|space| space.name == "Gamma")
-        .unwrap();
+    let id = |connection: &mut Library, name: &str| {
+        let spaces = list(connection).unwrap();
+        spaces
+            .into_iter()
+            .find(|space| space.name == name)
+            .unwrap()
+            .id
+    };
+    let (zebra, gamma) = (id(&mut connection, "zebra"), id(&mut connection, "Gamma"));
 
-    let pinned = set_pinned(&mut connection, &gamma.id, true).unwrap();
+    let pinned = set_pinned(&mut connection, &zebra, true).unwrap();
+    set_pinned(&mut connection, &gamma, true).unwrap();
 
     assert!(pinned.pinned);
-    assert_eq!(names(&mut connection), ["Gamma", "Alpha", "beta", "zebra"]);
-    set_pinned(&mut connection, &gamma.id, false).unwrap();
-    assert_eq!(names(&mut connection), ["Alpha", "beta", "Gamma", "zebra"]);
+    assert_eq!(names(&mut connection), ["Gamma", "zebra", "Alpha", "beta"]);
+    set_pinned(&mut connection, &gamma, false).unwrap();
+    assert_eq!(names(&mut connection), ["zebra", "Alpha", "beta", "Gamma"]);
 }
 
 #[test]
