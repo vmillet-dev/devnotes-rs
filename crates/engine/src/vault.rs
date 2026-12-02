@@ -167,30 +167,31 @@ mod tests {
         assert!(wiped.get());
     }
 
-    /// An export is the one file meant to travel, so its phrase meets the same floor.
+    /// In characters: six accented letters are twelve bytes, and a byte count would let them by.
     #[test]
-    fn an_export_phrase_meets_the_floor_and_no_phrase_is_no_protection() {
+    fn a_passphrase_is_chosen_twelve_characters_long_at_least() {
+        let cases = [
+            ("eleven char", false),
+            ("twelve chars", true),
+            ("éééééé", false),
+            ("éééééééééééé", true),
+        ];
+
+        for (phrase, accepted) in cases {
+            let answer = validate(phrase);
+            assert_eq!(answer.is_ok(), accepted, "{phrase:?}");
+            if let Err(refused) = answer {
+                assert_eq!(refused.field, "passphrase");
+            }
+        }
+    }
+
+    /// An export is the one file meant to travel, so its phrase meets the same floor; no
+    /// phrase is no protection, which the interface says.
+    #[test]
+    fn an_export_s_phrase_meets_the_same_floor_and_none_is_allowed() {
+        assert!(validate_protection(None).is_ok());
         assert!(validate_protection(Some("eleven char")).is_err());
         assert!(validate_protection(Some("twelve chars")).is_ok());
-        assert!(validate_protection(None).is_ok());
-    }
-
-    #[test]
-    fn a_passphrase_too_short_to_be_worth_deriving_is_refused() {
-        assert!(validate("short").is_err());
-        assert!(validate("1234567").is_err());
-    }
-
-    #[test]
-    fn a_passphrase_of_the_minimum_length_is_accepted() {
-        assert!(validate("123456789012").is_ok());
-        assert!(validate("12345678901").is_err());
-    }
-
-    /// Six accented letters are twelve bytes: a byte count would let them pass.
-    #[test]
-    fn the_length_is_counted_in_characters() {
-        assert!(validate("éàèùçâêîôûëï").is_ok());
-        assert!(validate("éàèùçâ").is_err());
     }
 }
