@@ -1,33 +1,16 @@
 use diesel::prelude::*;
 use engine::db::Library;
-
 use engine::db::open_in_memory;
-use engine::db::schema::notes;
+use engine::db::schema::{notes, spaces as spaces_table};
 use engine::error::StorageError;
+use engine::notes::model::NoteDraft;
+use engine::notes::store as note_store;
 use engine::spaces::model::SpaceContents;
 use engine::spaces::store::{contents, create, delete, exists, list, rename, set_pinned};
 
-const T0: &str = "2026-07-25T09:00:00.000Z";
-
-/// A note written straight into the database: going through `notes::create` would
-/// drag its own rules in.
-fn note_in(connection: &mut Library, space_id: &str) {
-    diesel::insert_into(notes::table)
-        .values((
-            notes::id.eq("n-1"),
-            notes::space_id.eq(space_id),
-            notes::title.eq("A"),
-            notes::language.eq("txt"),
-            notes::content.eq(""),
-            notes::source.eq(""),
-            notes::pinned.eq(false),
-            notes::created_at.eq(T0),
-            notes::updated_at.eq(T0),
-            notes::lifecycle_kind.eq("permanent"),
-        ))
-        .execute(connection.db())
-        .unwrap();
-}
+#[path = "common/mod.rs"]
+mod common;
+use common::{snippet, t0, t1};
 
 fn names(connection: &mut Library) -> Vec<String> {
     list(connection)
@@ -37,286 +20,244 @@ fn names(connection: &mut Library) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn a_created_space_is_listed_back() {
-    let mut connection = open_in_memory().unwrap();
+fn note_in(connection: &mut Library, space_id: &str, folder_id: Option<String>) -> String {
+    let draft = NoteDraft {
+        folder_id,
+        ..snippet(space_id)
+    };
+    note_store::create(connection, draft, t0()).unwrap().id
+}
 
-    let created = create(&mut connection, "Personal").unwrap();
-    let listed = list(&mut connection).unwrap();
-
-    assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].id, created.id);
-    assert_eq!(listed[0].name, "Personal");
+fn folder_in(connection: &mut Library, space_id: &str, name: &str) -> String {
+    engine::folders::store::create(connection, space_id, None, name, t0())
+        .unwrap()
+        .id
 }
 
 #[test]
-fn each_space_gets_its_own_identifier() {
+fn a_library_starts_with_no_space() {
     let mut connection = open_in_memory().unwrap();
 
-    let first = create(&mut connection, "Personal").unwrap();
-    let second = create(&mut connection, "Boulot").unwrap();
-
-    assert_ne!(first.id, second.id);
+    assert!(list(&mut connection).unwrap().is_empty());
 }
 
 #[test]
-fn spaces_are_listed_in_name_order() {
+fn a_space_created_is_listed_under_its_name_and_exists() {
     let mut connection = open_in_memory().unwrap();
 
-    create(&mut connection, "Veille").unwrap();
-    create(&mut connection, "Boulot").unwrap();
-    create(&mut connection, "personal").unwrap();
+    let space = create(&mut connection, "Work").unwrap();
 
-    assert_eq!(names(&mut connection), ["Boulot", "personal", "Veille"]);
-}
-
-/// Name order alone put the space opened every morning wherever its initial fell,
-/// under archives nobody touches. Pinning is the gesture the app already has for
-/// "keep this within reach", and it hoists here the way it does on the canvas.
-#[test]
-fn a_pinned_space_comes_first_whatever_its_name() {
-    let mut connection = open_in_memory().unwrap();
-    create(&mut connection, "Boulot").unwrap();
-    let veille = create(&mut connection, "Veille").unwrap();
-    create(&mut connection, "Archive").unwrap();
-
-    set_pinned(&mut connection, &veille.id, true).unwrap();
-
-    assert_eq!(names(&mut connection), ["Veille", "Archive", "Boulot"]);
-}
-
-#[test]
-fn pinned_spaces_are_still_sorted_among_themselves() {
-    let mut connection = open_in_memory().unwrap();
-    let veille = create(&mut connection, "Veille").unwrap();
-    let boulot = create(&mut connection, "Boulot").unwrap();
-    create(&mut connection, "Archive").unwrap();
-
-    set_pinned(&mut connection, &veille.id, true).unwrap();
-    set_pinned(&mut connection, &boulot.id, true).unwrap();
-
-    assert_eq!(names(&mut connection), ["Boulot", "Veille", "Archive"]);
-}
-
-#[test]
-fn unpinning_lets_a_space_fall_back_among_the_others() {
-    let mut connection = open_in_memory().unwrap();
-    let veille = create(&mut connection, "Veille").unwrap();
-    create(&mut connection, "Archive").unwrap();
-
-    set_pinned(&mut connection, &veille.id, true).unwrap();
-    let unpinned = set_pinned(&mut connection, &veille.id, false).unwrap();
-
-    assert!(!unpinned.pinned);
-    assert_eq!(names(&mut connection), ["Archive", "Veille"]);
-}
-
-/// A rename answers with the row it read back, not with what it was sent — which
-/// is what keeps it from quietly reporting a pinned space as unpinned.
-#[test]
-fn renaming_a_pinned_space_leaves_it_pinned() {
-    let mut connection = open_in_memory().unwrap();
-    let space = create(&mut connection, "Veille").unwrap();
-    set_pinned(&mut connection, &space.id, true).unwrap();
-
-    let renamed = rename(&mut connection, &space.id, "Veille technique").unwrap();
-
-    assert!(renamed.pinned);
-}
-
-#[test]
-fn pinning_a_space_that_is_gone_says_which_one() {
-    let mut connection = open_in_memory().unwrap();
-
-    let error = set_pinned(&mut connection, "missing", true).unwrap_err();
-
-    assert!(matches!(error, StorageError::SpaceNotFound(id) if id == "missing"));
-}
-
-#[test]
-fn a_duplicate_name_is_refused_regardless_of_case() {
-    let mut connection = open_in_memory().unwrap();
-    create(&mut connection, "Personal").unwrap();
-
-    let error = create(&mut connection, "PERSONAL").unwrap_err();
-
-    assert!(matches!(error, StorageError::DuplicateSpaceName(_)));
-    assert_eq!(list(&mut connection).unwrap().len(), 1);
-}
-
-#[test]
-fn exists_distinguishes_known_from_unknown_identifiers() {
-    let mut connection = open_in_memory().unwrap();
-    let space = create(&mut connection, "Personal").unwrap();
-
+    assert_eq!((space.name.as_str(), space.pinned), ("Work", false));
+    assert_eq!(names(&mut connection), ["Work"]);
     assert!(exists(connection.db(), &space.id).unwrap());
-    assert!(!exists(connection.db(), "unknown").unwrap());
+    assert!(!exists(connection.db(), "missing").unwrap());
 }
 
 #[test]
-fn a_renamed_space_keeps_its_identifier() {
+fn a_space_s_name_is_sealed_in_its_column() {
+    let mut connection = open_in_memory().unwrap();
+    create(&mut connection, "Secret project").unwrap();
+
+    let stored: String = spaces_table::table
+        .select(spaces_table::name)
+        .first(connection.db())
+        .unwrap();
+
+    assert!(!stored.contains("Secret"));
+}
+
+#[test]
+fn a_name_held_by_another_space_whatever_its_case_is_refused() {
+    let mut connection = open_in_memory().unwrap();
+    create(&mut connection, "Work").unwrap();
+    let home = create(&mut connection, "Home").unwrap();
+
+    assert!(matches!(
+        create(&mut connection, "WORK"),
+        Err(StorageError::DuplicateSpaceName(name)) if name == "WORK"
+    ));
+    assert!(matches!(
+        rename(&mut connection, &home.id, "work"),
+        Err(StorageError::DuplicateSpaceName(_))
+    ));
+    assert_eq!(names(&mut connection), ["Home", "Work"]);
+}
+
+#[test]
+fn a_space_renamed_may_correct_its_own_case() {
+    let mut connection = open_in_memory().unwrap();
+    let space = create(&mut connection, "work").unwrap();
+
+    let renamed = rename(&mut connection, &space.id, "Work").unwrap();
+
+    assert_eq!(renamed.name, "Work");
+    assert_eq!(names(&mut connection), ["Work"]);
+}
+
+/// A rename answers the row read back, not what it was sent: a pinned space stays pinned.
+#[test]
+fn a_space_renamed_keeps_its_identifier_and_its_pin() {
     let mut connection = open_in_memory().unwrap();
     let space = create(&mut connection, "Personal").unwrap();
+    set_pinned(&mut connection, &space.id, true).unwrap();
 
     let renamed = rename(&mut connection, &space.id, "Personnel").unwrap();
 
-    assert_eq!(renamed.id, space.id);
-    assert_eq!(renamed.name, "Personnel");
-    assert_eq!(list(&mut connection).unwrap()[0].name, "Personnel");
+    assert_eq!((renamed.id, renamed.pinned), (space.id, true));
 }
 
 #[test]
-fn a_space_can_be_renamed_to_a_different_case_of_its_own_name() {
+fn renaming_or_pinning_a_space_that_is_not_there_fails_by_name() {
     let mut connection = open_in_memory().unwrap();
-    let space = create(&mut connection, "personal").unwrap();
 
-    let renamed = rename(&mut connection, &space.id, "Personal").unwrap();
+    assert!(matches!(
+        rename(&mut connection, "missing", "x"),
+        Err(StorageError::SpaceNotFound(id)) if id == "missing"
+    ));
+    assert!(matches!(
+        set_pinned(&mut connection, "missing", true),
+        Err(StorageError::SpaceNotFound(_))
+    ));
+}
 
-    assert_eq!(renamed.name, "Personal");
+/// The names are sealed: the order is decided in Rust, case aside.
+#[test]
+fn spaces_list_pinned_first_then_by_name_case_aside() {
+    let mut connection = open_in_memory().unwrap();
+    for name in ["zebra", "Alpha", "beta", "Gamma"] {
+        create(&mut connection, name).unwrap();
+    }
+    let id = |connection: &mut Library, name: &str| {
+        let spaces = list(connection).unwrap();
+        spaces
+            .into_iter()
+            .find(|space| space.name == name)
+            .unwrap()
+            .id
+    };
+    let (zebra, gamma) = (id(&mut connection, "zebra"), id(&mut connection, "Gamma"));
+
+    let pinned = set_pinned(&mut connection, &zebra, true).unwrap();
+    set_pinned(&mut connection, &gamma, true).unwrap();
+
+    assert!(pinned.pinned);
+    assert_eq!(names(&mut connection), ["Gamma", "zebra", "Alpha", "beta"]);
+    set_pinned(&mut connection, &gamma, false).unwrap();
+    assert_eq!(names(&mut connection), ["zebra", "Alpha", "beta", "Gamma"]);
 }
 
 #[test]
-fn renaming_onto_another_space_name_is_refused() {
+fn a_space_s_contents_are_its_live_notes_and_its_folders() {
     let mut connection = open_in_memory().unwrap();
-    create(&mut connection, "Boulot").unwrap();
-    let space = create(&mut connection, "Personal").unwrap();
-
-    let error = rename(&mut connection, &space.id, "BOULOT").unwrap_err();
-
-    assert!(matches!(error, StorageError::DuplicateSpaceName(_)));
-    assert_eq!(list(&mut connection).unwrap()[1].name, "Personal");
-}
-
-#[test]
-fn renaming_an_unknown_space_reports_an_error() {
-    let mut connection = open_in_memory().unwrap();
-
-    let error = rename(&mut connection, "unknown", "Personal").unwrap_err();
-
-    assert!(matches!(error, StorageError::SpaceNotFound(_)));
-}
-
-#[test]
-fn deleting_a_space_moves_its_notes_to_the_target() {
-    let mut connection = open_in_memory().unwrap();
-    let doomed = create(&mut connection, "Personal").unwrap();
-    let refuge = create(&mut connection, "Boulot").unwrap();
-    note_in(&mut connection, &doomed.id);
-
-    delete(&mut connection, &doomed.id, &refuge.id, None).unwrap();
-
-    let space_id = notes::table
-        .find("n-1")
-        .select(notes::space_id)
-        .first::<String>(connection.db())
-        .unwrap();
-    assert_eq!(space_id, refuge.id);
-    assert_eq!(list(&mut connection).unwrap().len(), 1);
-}
-
-#[test]
-fn moving_notes_out_of_a_deleted_space_does_not_touch_their_timestamps() {
-    let mut connection = open_in_memory().unwrap();
-    let doomed = create(&mut connection, "Personal").unwrap();
-    let refuge = create(&mut connection, "Boulot").unwrap();
-    note_in(&mut connection, &doomed.id);
-
-    delete(&mut connection, &doomed.id, &refuge.id, None).unwrap();
-
-    let updated_at = notes::table
-        .find("n-1")
-        .select(notes::updated_at)
-        .first::<String>(connection.db())
-        .unwrap();
-    assert_eq!(updated_at, T0);
-}
-
-#[test]
-fn deleting_an_empty_space_leaves_the_others_alone() {
-    let mut connection = open_in_memory().unwrap();
-    let doomed = create(&mut connection, "Personal").unwrap();
-    let refuge = create(&mut connection, "Boulot").unwrap();
-
-    delete(&mut connection, &doomed.id, &refuge.id, None).unwrap();
-
-    assert_eq!(names(&mut connection), ["Boulot"]);
-}
-
-#[test]
-fn deleting_an_unknown_space_reports_an_error() {
-    let mut connection = open_in_memory().unwrap();
-    let refuge = create(&mut connection, "Boulot").unwrap();
-
-    let error = delete(&mut connection, "unknown", &refuge.id, None).unwrap_err();
-
-    assert!(matches!(error, StorageError::SpaceNotFound(_)));
-}
-
-#[test]
-fn deleting_into_an_unknown_space_changes_nothing() {
-    let mut connection = open_in_memory().unwrap();
-    let doomed = create(&mut connection, "Personal").unwrap();
-    note_in(&mut connection, &doomed.id);
-
-    let error = delete(&mut connection, &doomed.id, "unknown", None).unwrap_err();
-
-    assert!(matches!(error, StorageError::SpaceNotFound(_)));
-    assert_eq!(list(&mut connection).unwrap().len(), 1);
-    assert_eq!(
-        notes::table
-            .count()
-            .get_result::<i64>(connection.db())
-            .unwrap(),
-        1
-    );
-}
-
-/// What the confirmation names before a deletion: the live notes and the folders.
-#[test]
-fn a_space_counts_its_notes_and_its_folders_for_the_confirmation() {
-    let mut connection = open_in_memory().unwrap();
-    let doomed = create(&mut connection, "Perso").unwrap();
-    let other = create(&mut connection, "Boulot").unwrap();
-    note_in(&mut connection, &doomed.id);
-    engine::folders::store::create(
-        &mut connection,
-        &doomed.id,
-        None,
-        "Perf",
-        T0.parse().unwrap(),
-    )
-    .unwrap();
-    engine::folders::store::create(
-        &mut connection,
-        &other.id,
-        None,
-        "Ailleurs",
-        T0.parse().unwrap(),
-    )
-    .unwrap();
+    let work = create(&mut connection, "Work").unwrap().id;
+    let home = create(&mut connection, "Home").unwrap().id;
+    folder_in(&mut connection, &work, "Infra");
+    note_in(&mut connection, &work, None);
+    let trashed = note_in(&mut connection, &work, None);
+    note_store::trash::trash(&mut connection, &trashed, t1()).unwrap();
+    note_in(&mut connection, &home, None);
 
     assert_eq!(
-        contents(&mut connection, &doomed.id).unwrap(),
+        contents(&mut connection, &work).unwrap(),
         SpaceContents {
             notes: 1,
             folders: 1
         }
     );
+    assert!(matches!(
+        contents(&mut connection, "missing"),
+        Err(StorageError::SpaceNotFound(_))
+    ));
+}
+
+/// The notes move to the refuge, out of their folder, the trashed ones too; the folders go.
+#[test]
+fn deleting_a_space_gives_its_notes_to_the_refuge_and_takes_its_folders() {
+    let mut connection = open_in_memory().unwrap();
+    let work = create(&mut connection, "Work").unwrap().id;
+    let home = create(&mut connection, "Home").unwrap().id;
+    let folder = folder_in(&mut connection, &work, "Infra");
+    let filed = note_in(&mut connection, &work, Some(folder));
+    let trashed = note_in(&mut connection, &work, None);
+    note_store::trash::trash(&mut connection, &trashed, t1()).unwrap();
+    let already_home = note_in(&mut connection, &home, None);
+
+    let moved = delete(&mut connection, &work, &home, None).unwrap();
+
+    assert_eq!(moved, 1);
+    assert_eq!(names(&mut connection), ["Home"]);
+    let read = note_store::get(&mut connection, &filed).unwrap();
     assert_eq!(
-        contents(&mut connection, &other.id).unwrap(),
-        SpaceContents {
-            notes: 0,
-            folders: 1
-        }
+        (read.space_id.as_str(), read.folder_id),
+        (home.as_str(), None)
+    );
+    assert_eq!(read.updated_at, t0());
+    let trashed_space: String = notes::table
+        .find(&trashed)
+        .select(notes::space_id)
+        .first(connection.db())
+        .unwrap();
+    assert_eq!(trashed_space, home);
+    assert!(
+        engine::folders::store::list(&mut connection, None)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        note_store::get(&mut connection, &already_home)
+            .unwrap()
+            .space_id,
+        home
     );
 }
 
 #[test]
-fn counting_a_space_that_is_gone_says_which_one() {
+fn deleting_a_space_may_send_its_live_notes_to_the_trash_on_the_way() {
     let mut connection = open_in_memory().unwrap();
+    let work = create(&mut connection, "Work").unwrap().id;
+    let home = create(&mut connection, "Home").unwrap().id;
+    let first = note_in(&mut connection, &work, None);
+    note_in(&mut connection, &work, None);
+    let resident = note_in(&mut connection, &home, None);
+
+    let trashed = delete(&mut connection, &work, &home, Some(t1())).unwrap();
+
+    assert_eq!(trashed, 2);
+    let in_trash = note_store::trash::list_trashed(&mut connection).unwrap();
+    assert_eq!(in_trash.len(), 2);
+    assert!(
+        in_trash
+            .iter()
+            .all(|(note, at)| note.space_id == home && *at == t1())
+    );
+    assert!(in_trash.iter().any(|(note, _)| note.id == first));
+    assert!(note_store::get(&mut connection, &resident).is_ok());
+}
+
+#[test]
+fn deleting_into_a_refuge_that_does_not_exist_changes_nothing() {
+    let mut connection = open_in_memory().unwrap();
+    let work = create(&mut connection, "Work").unwrap().id;
+    let id = note_in(&mut connection, &work, None);
 
     assert!(matches!(
-        contents(&mut connection, "ghost"),
-        Err(StorageError::SpaceNotFound(id)) if id == "ghost"
+        delete(&mut connection, &work, "nowhere", None),
+        Err(StorageError::SpaceNotFound(space)) if space == "nowhere"
+    ));
+    assert_eq!(names(&mut connection), ["Work"]);
+    assert_eq!(
+        note_store::get(&mut connection, &id).unwrap().space_id,
+        work
+    );
+}
+
+#[test]
+fn deleting_a_space_that_is_not_there_fails_by_name() {
+    let mut connection = open_in_memory().unwrap();
+    let home = create(&mut connection, "Home").unwrap().id;
+
+    assert!(matches!(
+        delete(&mut connection, "missing", &home, None),
+        Err(StorageError::SpaceNotFound(id)) if id == "missing"
     ));
 }
