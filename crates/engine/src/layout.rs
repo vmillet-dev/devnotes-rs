@@ -79,20 +79,52 @@ pub(crate) fn parse_stamp(name: &str) -> Option<DateTime<Utc>> {
 mod tests {
     use super::*;
 
+    /// ⚠️ Each name is where an installed copy looks: spelled out here, a rename fails a test
+    /// before it sends anyone's application looking for files under a new name.
     #[test]
-    fn the_sidecars_are_named_after_the_database() {
-        assert_eq!(
-            DATABASE_SIDECARS,
-            ["devnotes.sqlite3-wal", "devnotes.sqlite3-shm"]
-        );
+    fn every_name_on_disk_is_spelled_as_installed_copies_wrote_it() {
+        let names = [
+            (DATABASE, "devnotes.sqlite3"),
+            (DATABASE_SIDECARS[0], "devnotes.sqlite3-wal"),
+            (DATABASE_SIDECARS[1], "devnotes.sqlite3-shm"),
+            (KEY_FILE, "vault.json"),
+            (ATTACHMENTS, "attachments"),
+            (BACKUPS, "backups"),
+            (DAMAGED, "damaged"),
+            (ARCHIVED, "archived"),
+            (REPLACED, "replaced"),
+            (PREFERENCES, "preferences.json"),
+            (REGISTRY, "libraries.json"),
+            (LIBRARIES, "libraries"),
+            (PLAINTEXT_COPIES, "open"),
+        ];
+
+        for (name, installed) in names {
+            assert_eq!(name, installed);
+        }
     }
 
+    /// A copy or a library set aside is named by it: no colon, which a Windows path refuses,
+    /// and read back to the second.
     #[test]
-    fn a_stamp_reads_back_as_the_instant_it_was_written_from() {
-        let at = crate::db::iso8601::parse("2026-07-25T09:12:34.000Z").unwrap();
+    fn a_stamp_names_a_folder_on_every_system_and_reads_back() {
+        let at = crate::db::iso8601::parse("2026-07-25T09:05:07.000Z").unwrap();
 
-        assert_eq!(stamp(at), "2026-07-25_09-12-34");
+        assert_eq!(stamp(at), "2026-07-25_09-05-07");
         assert_eq!(parse_stamp(&stamp(at)), Some(at));
-        assert_eq!(parse_stamp("not a stamp"), None);
+    }
+
+    /// A folder that is not a stamp is never taken for a copy.
+    #[test]
+    fn a_name_that_is_not_a_stamp_reads_as_none() {
+        for name in [
+            "notes",
+            "2026-07-25",
+            "2026-07-25 09:05:07",
+            "../2026-07-25_09-05-07",
+            "",
+        ] {
+            assert_eq!(parse_stamp(name), None, "{name}");
+        }
     }
 }

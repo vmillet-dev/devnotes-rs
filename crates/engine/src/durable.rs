@@ -59,7 +59,7 @@ fn sync_folder(path: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    fn names(folder: &Path) -> Vec<String> {
+    fn names_in(folder: &Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(folder)
             .unwrap()
             .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -68,43 +68,48 @@ mod tests {
         names
     }
 
+    /// The new bytes in the old file's place, and nothing staged left beside it.
     #[test]
-    fn a_file_is_replaced_whole_and_nothing_is_left_beside_it() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("vault.json");
+    fn a_file_written_takes_the_old_one_s_place_whole() {
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("libraries.json");
         std::fs::write(&path, b"old").unwrap();
 
         write(&path, b"new").unwrap();
 
         assert_eq!(std::fs::read(&path).unwrap(), b"new");
-        assert_eq!(names(folder.path()), ["vault.json"]);
+        assert_eq!(names_in(scratch.path()), ["libraries.json"]);
     }
 
     #[test]
-    fn a_failed_rename_leaves_no_staged_file() {
-        let folder = tempfile::tempdir().unwrap();
-        let taken = folder.path().join("registry.json");
-        std::fs::create_dir(&taken).unwrap();
-        std::fs::write(taken.join("inside"), b"x").unwrap();
-        let source = folder.path().join("source");
-        std::fs::write(&source, b"copied").unwrap();
+    fn a_file_copied_takes_the_old_one_s_place_and_leaves_its_source() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (from, to) = (scratch.path().join("from"), scratch.path().join("to"));
+        std::fs::write(&from, b"bytes").unwrap();
+        std::fs::write(&to, b"old").unwrap();
 
-        assert!(write(&taken, b"new").is_err());
-        assert!(copy(&source, &taken).is_err());
+        copy(&from, &to).unwrap();
 
-        assert_eq!(names(folder.path()), ["registry.json", "source"]);
+        assert_eq!(std::fs::read(&to).unwrap(), b"bytes");
+        assert_eq!(std::fs::read(&from).unwrap(), b"bytes");
+        assert_eq!(names_in(scratch.path()), ["from", "to"]);
     }
 
+    /// A staged file left behind is a stray copy of what was being written — a key file, an
+    /// export — beside the person's own files.
     #[test]
-    fn a_copy_takes_the_place_of_the_file() {
-        let folder = tempfile::tempdir().unwrap();
-        let source = folder.path().join("library.db");
-        let target = folder.path().join("restored.db");
-        std::fs::write(&source, b"pages").unwrap();
+    fn nothing_staged_is_left_when_a_write_or_a_copy_fails() {
+        let scratch = tempfile::tempdir().unwrap();
+        let occupied = scratch.path().join("occupied");
+        std::fs::create_dir_all(occupied.join("inside")).unwrap();
+        let source = scratch.path().join("source");
+        std::fs::write(&source, b"bytes").unwrap();
 
-        copy(&source, &target).unwrap();
+        let written = write(&occupied, b"bytes");
+        let copied = copy(&source, &occupied);
+        let from_nothing = copy(&scratch.path().join("missing"), &scratch.path().join("to"));
 
-        assert_eq!(std::fs::read(&target).unwrap(), b"pages");
-        assert_eq!(names(folder.path()), ["library.db", "restored.db"]);
+        assert!(written.is_err() && copied.is_err() && from_nothing.is_err());
+        assert_eq!(names_in(scratch.path()), ["occupied", "source"]);
     }
 }
