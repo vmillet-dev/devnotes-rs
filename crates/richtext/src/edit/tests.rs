@@ -72,9 +72,9 @@ fn tab_nests_an_item_under_the_one_above_and_shift_tab_takes_it_back() {
     let after = sink_item(&mut document, &caret_at(&[0, 1, 0], 1));
     assert_eq!(write(&document), "- un\n  - deux\n- trois");
     assert_eq!(after, caret_at(&[0, 0, 1, 0, 0], 1));
-    let after = lift_item(&mut document, &[0, 0, 1], 0);
+    let after = lift_item(&mut document, &after);
     assert_eq!(write(&document), "- un\n- deux\n- trois");
-    assert_eq!(after, caret_at(&[0, 1, 0], 0));
+    assert_eq!(after, caret_at(&[0, 1, 0], 1));
 }
 
 #[test]
@@ -151,7 +151,7 @@ fn a_heading_at_its_start_becomes_a_paragraph_and_a_break_is_typed() {
 #[test]
 fn a_nested_item_lifted_takes_the_ones_after_it_along() {
     let mut document = read("- un\n  - a\n  - b\n- deux");
-    let after = lift_item(&mut document, &[0, 0, 1], 0);
+    let after = lift_item(&mut document, &caret_at(&[0, 0, 1, 0, 0], 0));
     assert_eq!(write(&document), "- un\n- a\n  - b\n- deux");
     assert_eq!(after, caret_at(&[0, 1, 0], 0));
 }
@@ -294,4 +294,51 @@ fn copied_as_markdown_reads_back_to_the_same_blocks() {
         copied_markdown(&document, &from_second),
         "2. second\n3. third"
     );
+}
+
+/// Shift+Tab from the middle of a line: the caret is still there.
+#[test]
+fn a_lifted_item_keeps_the_caret_where_it_was_in_it() {
+    for (markdown, path, landed) in [
+        ("- un\n- deux", vec![0, 1, 0], vec![1]),
+        ("- un\n\n  deux\n- trois", vec![0, 0, 1], vec![1]),
+        (
+            "- un\n  - deux\n\n    trois",
+            vec![0, 0, 1, 0, 1],
+            vec![0, 1, 1],
+        ),
+        ("- un\n  > deux", vec![0, 0, 1, 0], vec![1, 0]),
+    ] {
+        let mut document = read(markdown);
+        let after = lift_item(&mut document, &caret_at(&path, 3));
+        assert_eq!(after, caret_at(&landed, 3), "{markdown}");
+        assert!(tree::leaf(&document, &landed).is_some(), "{markdown}");
+    }
+    let mut document = read("un");
+    let before = caret_at(&[0], 1);
+    assert_eq!(lift_item(&mut document, &before), before);
+}
+
+#[test]
+fn an_image_taken_out_with_its_quote_leaves_the_caret_at_its_line() {
+    let mut document = read("un\n\n> ![x](y)\n\ndeux");
+    let after = delete_backward(&mut document, &caret_at(&[2], 0));
+    assert_eq!(write(&document), "un\n\ndeux");
+    assert_eq!(after, caret_at(&[1], 0));
+}
+
+#[test]
+fn delete_leaves_the_caret_where_it_is() {
+    for (markdown, left) in [
+        ("un\n\n---\n\ndeux", "un\n\ndeux"),
+        ("un\n\ndeux", "undeux"),
+    ] {
+        let mut document = read(markdown);
+        let after = delete_forward(&mut document, &caret_at(&[0], 2));
+        assert_eq!(write(&document), left);
+        assert_eq!(after, caret_at(&[0], 2));
+    }
+    let mut document = read("```\nun\n```\n\ndeux");
+    let end = caret_at(&[0], 2);
+    assert_eq!(delete_forward(&mut document, &end), end);
 }

@@ -846,16 +846,12 @@ fn tab(view: &mut RichEditor, back: bool) {
         }
         return;
     }
-    let item = tree::innermost_item(&view.document, &path);
-    match (item, back) {
-        (Some(_), false) => view.change(Step::Other, edit::sink_item),
-        (Some((list, item, _)), true) => {
-            view.change(Step::Other, |document, _| {
-                edit::lift_item(document, &list, item)
-            });
-        }
-        (None, false) => view.type_text("\t"),
-        (None, true) => untab(view),
+    let in_item = tree::innermost_item(&view.document, &path).is_some();
+    match (in_item, back) {
+        (true, false) => view.change(Step::Other, edit::sink_item),
+        (true, true) => view.change(Step::Other, edit::lift_item),
+        (false, false) => view.type_text("\t"),
+        (false, true) => untab(view),
     }
 }
 
