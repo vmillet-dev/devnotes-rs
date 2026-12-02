@@ -1,172 +1,216 @@
 use super::*;
 
-#[test]
-fn a_filled_field_is_read_back_on_the_next_opening() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, templated(&space_id), t0()).unwrap();
-
-    set_placeholder_values(&mut connection, &created.id, &values(&[("host", "db")])).unwrap();
-
-    let listed = list(&mut connection).unwrap();
-    assert_eq!(listed[0].placeholder_values, values(&[("host", "db")]));
+fn snippet_with_fields(connection: &mut Library) -> String {
+    let space_id = space(connection, "Work");
+    create(connection, templated(&space_id), t0()).unwrap().id
 }
 
 #[test]
-fn filling_a_field_does_not_touch_updated_at() {
+fn a_note_s_values_read_back_by_name_as_typed() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, templated(&space_id), t0()).unwrap();
+    let id = snippet_with_fields(&mut connection);
+    let typed = values(&[("host", "db.internal"), ("Host", "other")]);
 
-    let saved =
-        set_placeholder_values(&mut connection, &created.id, &values(&[("host", "db")])).unwrap();
+    let written = set_placeholder_values(&mut connection, &id, &typed).unwrap();
 
-    assert_eq!(saved.updated_at, t0());
-    assert_eq!(list(&mut connection).unwrap()[0].updated_at, t0());
+    assert_eq!(written.placeholder_values, typed);
+    assert_eq!(get(&mut connection, &id).unwrap().placeholder_values, typed);
 }
 
 #[test]
-fn writing_the_values_replaces_the_whole_set() {
+fn values_written_again_replace_the_ones_before_whole() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, templated(&space_id), t0()).unwrap();
+    let id = snippet_with_fields(&mut connection);
     set_placeholder_values(
         &mut connection,
-        &created.id,
-        &values(&[("host", "db"), ("port", "6543")]),
+        &id,
+        &values(&[("host", "a"), ("port", "1")]),
     )
     .unwrap();
 
-    set_placeholder_values(&mut connection, &created.id, &values(&[("host", "db")])).unwrap();
+    set_placeholder_values(&mut connection, &id, &values(&[("port", "2")])).unwrap();
 
     assert_eq!(
-        list(&mut connection).unwrap()[0].placeholder_values,
+        get(&mut connection, &id).unwrap().placeholder_values,
+        values(&[("port", "2")])
+    );
+}
+
+/// Filling a field is not editing the note, and the canvas sorts on that column.
+#[test]
+fn writing_values_leaves_the_date_of_the_last_edit() {
+    let mut connection = open_in_memory().unwrap();
+    let id = snippet_with_fields(&mut connection);
+
+    set_placeholder_values(&mut connection, &id, &values(&[("host", "db")])).unwrap();
+
+    assert_eq!(get(&mut connection, &id).unwrap().updated_at, t0());
+}
+
+#[test]
+fn values_for_a_note_that_is_not_there_fail_by_name() {
+    let mut connection = open_in_memory().unwrap();
+
+    assert!(matches!(
+        set_placeholder_values(&mut connection, "missing", &values(&[("host", "db")])),
+        Err(StorageError::NoteNotFound(id)) if id == "missing"
+    ));
+}
+
+#[test]
+fn a_value_is_sealed_and_its_name_is_not() {
+    let mut connection = open_in_memory().unwrap();
+    let id = snippet_with_fields(&mut connection);
+    set_placeholder_values(
+        &mut connection,
+        &id,
+        &values(&[("host", "secret.internal")]),
+    )
+    .unwrap();
+
+    let rows: Vec<(String, String)> = note_placeholders::table
+        .select((note_placeholders::name, note_placeholders::value))
+        .load(connection.db())
+        .unwrap();
+
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].0, "host");
+    assert!(!rows[0].1.contains("secret"));
+}
+
+#[test]
+fn a_list_of_notes_carries_each_note_s_own_values() {
+    let mut connection = open_in_memory().unwrap();
+    let space_id = space(&mut connection, "Work");
+    let first = create(&mut connection, templated(&space_id), t0())
+        .unwrap()
+        .id;
+    let second = create(&mut connection, templated(&space_id), t1())
+        .unwrap()
+        .id;
+    set_placeholder_values(&mut connection, &first, &values(&[("host", "one")])).unwrap();
+    set_placeholder_values(&mut connection, &second, &values(&[("host", "two")])).unwrap();
+
+    let read: Vec<_> = list(&mut connection)
+        .unwrap()
+        .into_iter()
+        .map(|note| note.placeholder_values)
+        .collect();
+
+    assert_eq!(
+        read,
+        [values(&[("host", "two")]), values(&[("host", "one")])]
+    );
+}
+
+#[test]
+fn global_values_are_replaced_whole_and_read_by_name() {
+    let mut connection = open_in_memory().unwrap();
+
+    replace_global_placeholder_values(&mut connection, &values(&[("port", "1"), ("host", "a")]))
+        .unwrap();
+    replace_global_placeholder_values(&mut connection, &values(&[("user", "ada"), ("host", "b")]))
+        .unwrap();
+
+    assert_eq!(
+        global_placeholder_values(&mut connection).unwrap(),
+        values(&[("host", "b"), ("user", "ada")])
+    );
+}
+
+#[test]
+fn global_values_emptied_hold_nothing_and_are_sealed_while_held() {
+    let mut connection = open_in_memory().unwrap();
+    replace_global_placeholder_values(&mut connection, &values(&[("host", "secret")])).unwrap();
+    let sealed: Vec<String> = engine::db::schema::global_placeholders::table
+        .select(engine::db::schema::global_placeholders::value)
+        .load(connection.db())
+        .unwrap();
+
+    replace_global_placeholder_values(&mut connection, &BTreeMap::new()).unwrap();
+
+    assert!(!sealed[0].contains("secret"));
+    assert!(
+        global_placeholder_values(&mut connection)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_trashed_note_s_values_cannot_be_written() {
+    let mut connection = open_in_memory().unwrap();
+    let id = snippet_with_fields(&mut connection);
+    trash(&mut connection, &id, t1()).unwrap();
+
+    assert!(matches!(
+        set_placeholder_values(&mut connection, &id, &values(&[("host", "db")])),
+        Err(StorageError::NoteNotFound(_))
+    ));
+}
+
+/// The text says which fields exist: a value whose token was renamed waits for it to return.
+#[test]
+fn a_value_whose_token_left_the_text_stays_stored_but_out_of_the_fields() {
+    let mut connection = open_in_memory().unwrap();
+    let id = snippet_with_fields(&mut connection);
+    set_placeholder_values(&mut connection, &id, &values(&[("host", "db")])).unwrap();
+    let renamed = NotePatch {
+        content: Some("psql -h {{hostname}}".to_string()),
+        ..NotePatch::default()
+    };
+
+    let edited = update(&mut connection, &id, &renamed, t1()).unwrap();
+
+    assert_eq!(edited.placeholder_values, values(&[("host", "db")]));
+    let fields = engine::notes::model::decorate(edited, t1()).placeholders;
+    assert_eq!(fields.len(), 1);
+    assert_eq!(
+        (fields[0].name.as_str(), fields[0].value.as_str()),
+        ("hostname", "")
+    );
+}
+
+#[test]
+fn a_global_value_belongs_to_no_note_and_outlives_a_purge() {
+    let mut connection = open_in_memory().unwrap();
+    let id = snippet_with_fields(&mut connection);
+    set_placeholder_values(&mut connection, &id, &values(&[("port", "1")])).unwrap();
+    replace_global_placeholder_values(&mut connection, &values(&[("host", "db")])).unwrap();
+    trash(&mut connection, &id, t1()).unwrap();
+
+    purge(&mut connection, std::slice::from_ref(&id)).unwrap();
+
+    assert_eq!(
+        global_placeholder_values(&mut connection).unwrap(),
         values(&[("host", "db")])
     );
+    let left: i64 = note_placeholders::table
+        .count()
+        .get_result(connection.db())
+        .unwrap();
+    assert_eq!(left, 0);
 }
 
 #[test]
-fn a_value_whose_token_left_the_content_stays_stored_but_out_of_the_fields() {
+fn a_global_value_reaches_a_card_as_its_field_s_suggestion() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, templated(&space_id), t0()).unwrap();
-    set_placeholder_values(&mut connection, &created.id, &values(&[("host", "db")])).unwrap();
-
-    let renamed = update(
-        &mut connection,
-        &created.id,
-        &NotePatch {
-            content: Some("psql -h {{hostname}}".to_string()),
-            ..NotePatch::default()
-        },
-        t1(),
-    )
-    .unwrap();
-
-    assert_eq!(renamed.placeholder_values, values(&[("host", "db")]));
-    let fields = decorate(renamed, t1()).placeholders;
-    assert_eq!(fields.len(), 1);
-    assert_eq!(fields[0].name, "hostname");
-    assert!(fields[0].value.is_empty());
-}
-
-#[test]
-fn filling_a_trashed_note_is_refused() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, templated(&space_id), t0()).unwrap();
-    trash(&mut connection, &created.id, t1()).unwrap();
-
-    let error = set_placeholder_values(&mut connection, &created.id, &values(&[("host", "db")]))
-        .unwrap_err();
-
-    assert!(matches!(error, StorageError::NoteNotFound(_)));
-}
-
-#[test]
-fn purging_removes_the_note_and_its_values_for_good() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, templated(&space_id), t0()).unwrap();
-    set_placeholder_values(&mut connection, &created.id, &values(&[("host", "db")])).unwrap();
-    trash(&mut connection, &created.id, t1()).unwrap();
-
-    purge(&mut connection, std::slice::from_ref(&created.id)).unwrap();
-
-    assert_eq!(
-        note_placeholders::table
-            .count()
-            .get_result::<i64>(connection.db())
-            .unwrap(),
-        0
-    );
-}
-
-#[test]
-fn global_variables_read_back_what_was_written() {
-    let mut connection = open_in_memory().unwrap();
-
+    let id = snippet_with_fields(&mut connection);
     replace_global_placeholder_values(&mut connection, &values(&[("host", "db.internal")]))
         .unwrap();
+    let mut shown = engine::notes::model::decorate(get(&mut connection, &id).unwrap(), t1());
 
-    assert_eq!(
-        global_placeholder_values(&mut connection).unwrap(),
-        values(&[("host", "db.internal")])
-    );
-}
-
-#[test]
-fn writing_the_set_again_drops_what_is_no_longer_sent() {
-    let mut connection = open_in_memory().unwrap();
-    replace_global_placeholder_values(
-        &mut connection,
-        &values(&[("host", "db.internal"), ("port", "5432")]),
-    )
-    .unwrap();
-
-    replace_global_placeholder_values(&mut connection, &values(&[("port", "6543")])).unwrap();
-
-    assert_eq!(
-        global_placeholder_values(&mut connection).unwrap(),
-        values(&[("port", "6543")])
-    );
-}
-
-#[test]
-fn a_global_variable_belongs_to_no_note_and_survives_a_purge() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, templated(&space_id), t0()).unwrap();
-    replace_global_placeholder_values(&mut connection, &values(&[("host", "db.internal")]))
-        .unwrap();
-    trash(&mut connection, &created.id, t1()).unwrap();
-
-    purge(&mut connection, std::slice::from_ref(&created.id)).unwrap();
-
-    assert_eq!(
-        global_placeholder_values(&mut connection).unwrap(),
-        values(&[("host", "db.internal")])
-    );
-}
-
-#[test]
-fn a_global_variable_shows_up_as_the_suggested_value_of_a_field() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, templated(&space_id), t0()).unwrap();
-
-    replace_global_placeholder_values(&mut connection, &values(&[("host", "db.internal")]))
-        .unwrap();
-    let mut display = decorate(created, t1());
     engine::notes::store::decorations(&mut connection)
         .unwrap()
-        .apply([&mut display]);
+        .apply([&mut shown]);
 
-    let field = display
+    let host = shown
         .placeholders
         .iter()
-        .find(|placeholder| placeholder.name == "host")
+        .find(|field| field.name == "host")
         .unwrap();
-    assert_eq!(field.default_value, "db.internal");
-    assert!(field.value.is_empty());
+    assert_eq!(
+        (host.default_value.as_str(), host.value.as_str()),
+        ("db.internal", "")
+    );
 }

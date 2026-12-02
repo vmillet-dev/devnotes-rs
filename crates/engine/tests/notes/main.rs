@@ -6,14 +6,13 @@ use engine::db::Library;
 use engine::db::open_in_memory;
 use engine::db::schema::{
     note_items, note_placeholders, note_revisions, note_tags, notes as notes_table,
-    spaces as spaces_table,
 };
 use engine::error::StorageError;
 use engine::notes::checklist::ChecklistItem;
 use engine::notes::kind::NoteKind;
 use engine::notes::language::Language;
 use engine::notes::model::{
-    DisplayNote, Note, NoteDraft, NoteLifecycle, NotePatch, NotePriority, PREVIEW_LINES, decorate,
+    DisplayNote, Note, NoteDraft, NoteLifecycle, NotePatch, NotePriority, PREVIEW_LINES,
 };
 use engine::notes::priority::Priority;
 use engine::notes::store::trash::{expired_ids, list_trashed, purge, restore_many, trash};

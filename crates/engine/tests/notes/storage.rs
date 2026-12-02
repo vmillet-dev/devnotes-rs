@@ -1,81 +1,174 @@
 use super::*;
+use diesel::sql_query;
 
-#[test]
-fn tags_are_normalized_on_write() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-
-    let created = create(
-        &mut connection,
-        tagged(&space_id, &["  #urgent ", "URGENT", "", " # ", "later"]),
-        t0(),
-    )
-    .unwrap();
-
-    assert_eq!(created.tags, ["later", "urgent"]);
-    assert_eq!(list(&mut connection).unwrap()[0].tags, ["later", "urgent"]);
+fn note(connection: &mut Library) -> String {
+    let space_id = space(connection, "Work");
+    let secret = NoteDraft {
+        title: "secret title".to_string(),
+        content: "secret body".to_string(),
+        source: "secret source".to_string(),
+        ..tagged(&space_id, &["visible"])
+    };
+    create(connection, secret, t0()).unwrap().id
 }
 
-#[test]
-fn a_normalized_write_returns_what_a_read_would_return() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-
-    let created = create(&mut connection, tagged(&space_id, &["zeta", "alpha"]), t0()).unwrap();
-
-    assert_eq!(created.tags, list(&mut connection).unwrap()[0].tags);
-}
-
-#[test]
-fn deleting_a_space_takes_its_notes_with_it() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    create(&mut connection, draft(&space_id), t0()).unwrap();
-
-    diesel::delete(spaces_table::table.find(&space_id))
+fn set_column(connection: &mut Library, column: &str, value: &str) {
+    sql_query(format!("UPDATE notes SET {column} = '{value}'"))
         .execute(connection.db())
         .unwrap();
+}
 
-    assert!(list(&mut connection).unwrap().is_empty());
+fn column(connection: &mut Library, column: &str) -> String {
+    #[derive(QueryableByName)]
+    struct Value {
+        #[diesel(sql_type = diesel::sql_types::Text)]
+        value: String,
+    }
+
+    sql_query(format!("SELECT {column} AS value FROM notes"))
+        .get_result::<Value>(connection.db())
+        .unwrap()
+        .value
 }
 
 #[test]
-fn a_stored_date_that_is_out_of_format_is_reported_rather_than_guessed() {
+fn what_a_reader_would_want_is_sealed_and_what_sql_sorts_on_is_not() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let created = create(&mut connection, draft(&space_id), t0()).unwrap();
+    note(&mut connection);
 
-    diesel::update(engine::db::schema::notes::table.find(&created.id))
-        .set(engine::db::schema::notes::created_at.eq("pas une date"))
-        .execute(connection.db())
+    for sealed in ["title", "content", "source"] {
+        assert!(
+            !column(&mut connection, sealed).contains("secret"),
+            "{sealed}"
+        );
+    }
+    assert_eq!(column(&mut connection, "language"), "txt");
+    assert_eq!(column(&mut connection, "kind"), "snippet");
+    assert_eq!(column(&mut connection, "priority"), "none");
+    let pinned: bool = notes_table::table
+        .select(notes_table::pinned)
+        .first(connection.db())
         .unwrap();
+    assert!(!pinned);
+    let tags: Vec<String> = note_tags::table
+        .select(note_tags::tag)
+        .load(connection.db())
+        .unwrap();
+    assert_eq!(tags, ["visible"]);
+}
 
-    let error = list(&mut connection).unwrap_err();
+#[test]
+fn a_value_a_newer_version_wrote_reads_as_the_default() {
+    let mut connection = open_in_memory().unwrap();
+    let id = note(&mut connection);
+    set_column(&mut connection, "language", "brainfuck");
+    set_column(&mut connection, "kind", "kanban");
+    set_column(&mut connection, "priority", "critical");
+
+    let read = get(&mut connection, &id).unwrap();
+
+    assert_eq!(
+        (read.language, read.kind, read.priority),
+        (Language::Txt, NoteKind::Snippet, Priority::None)
+    );
+}
+
+/// An edit writing every column back would make the fallback permanent.
+#[test]
+fn an_edit_leaves_an_unknown_value_it_did_not_touch_as_it_was() {
+    let mut connection = open_in_memory().unwrap();
+    let id = note(&mut connection);
+    set_column(&mut connection, "language", "brainfuck");
+    let retitle = NotePatch {
+        title: Some("Renamed".to_string()),
+        ..NotePatch::default()
+    };
+
+    update(&mut connection, &id, &retitle, t1()).unwrap();
+
+    assert_eq!(column(&mut connection, "language"), "brainfuck");
+}
+
+#[test]
+fn an_unreadable_date_fails_the_read_by_its_field() {
+    for (column, field) in [("created_at", "createdAt"), ("updated_at", "updatedAt")] {
+        let mut connection = open_in_memory().unwrap();
+        let id = note(&mut connection);
+        set_column(&mut connection, column, "yesterday");
+
+        assert!(
+            matches!(
+                get(&mut connection, &id),
+                Err(StorageError::CorruptRow { field: found, .. }) if found == field
+            ),
+            "{column}"
+        );
+    }
+}
+
+#[test]
+fn an_unreadable_deadline_fails_the_read_by_its_field() {
+    let mut connection = open_in_memory().unwrap();
+    let space_id = space(&mut connection, "Work");
+    let expiring = NoteDraft {
+        lifecycle: NoteLifecycle::Expires { at: t1() },
+        ..draft(&space_id)
+    };
+    let id = create(&mut connection, expiring, t0()).unwrap().id;
+    set_column(&mut connection, "lifecycle_expires_at", "soon");
 
     assert!(matches!(
-        error,
-        StorageError::CorruptRow {
-            field: "createdAt",
+        get(&mut connection, &id),
+        Err(StorageError::CorruptRow {
+            field: "lifecycleExpiresAt",
             ..
-        }
+        })
     ));
+}
+
+/// A wrong key must stop the read, never hand back plausible emptiness.
+#[test]
+fn a_value_that_will_not_open_stops_the_read() {
+    let mut connection = open_in_memory().unwrap();
+    let id = note(&mut connection);
+    set_column(&mut connection, "title", "bm90IHNlYWxlZA==");
+
+    assert!(matches!(
+        get(&mut connection, &id),
+        Err(StorageError::Vault(_))
+    ));
+    assert!(matches!(list(&mut connection), Err(StorageError::Vault(_))));
 }
 
 #[test]
 fn a_stored_date_always_carries_its_milliseconds() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let round_second = at("2026-07-25T09:00:00Z");
+    let space_id = space(&mut connection, "Work");
 
-    let created = create(&mut connection, draft(&space_id), round_second).unwrap();
+    create(
+        &mut connection,
+        draft(&space_id),
+        at("2026-07-25T09:00:00Z"),
+    )
+    .unwrap();
 
-    let stored: String = engine::db::schema::notes::table
-        .find(&created.id)
-        .select(engine::db::schema::notes::updated_at)
-        .first(connection.db())
+    assert_eq!(
+        column(&mut connection, "updated_at"),
+        "2026-07-25T09:00:00.000Z"
+    );
+}
+
+#[test]
+fn deleting_a_space_takes_its_notes_with_it() {
+    let mut connection = open_in_memory().unwrap();
+    let space_id = space(&mut connection, "Work");
+    create(&mut connection, draft(&space_id), t0()).unwrap();
+
+    diesel::delete(engine::db::schema::spaces::table.find(&space_id))
+        .execute(connection.db())
         .unwrap();
 
-    assert_eq!(stored, "2026-07-25T09:00:00.000Z");
+    assert!(list(&mut connection).unwrap().is_empty());
 }
 
 /// The point of the whole thing, and the only test that reads the file rather than the
