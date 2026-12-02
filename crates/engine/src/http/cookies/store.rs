@@ -274,7 +274,7 @@ mod tests {
     #[test]
     fn the_jar_is_listed_by_domain_then_name() {
         let mut library = library_with(&[
-            cookie("z", "b.test", "/"),
+            cookie("a", "b.test", "/"),
             cookie("b", "a.test", "/x"),
             cookie("b", "a.test", "/"),
             cookie("a", "a.test", "/"),
@@ -297,7 +297,7 @@ mod tests {
             shown,
             [
                 ("a.test", vec![("a", "/"), ("b", "/"), ("b", "/x")]),
-                ("b.test", vec![("z", "/")]),
+                ("b.test", vec![("a", "/")]),
             ]
         );
     }
@@ -319,6 +319,25 @@ mod tests {
         assert_eq!(count(&mut library).unwrap(), 1);
         assert_eq!(clear(&mut library).unwrap(), 1);
         assert_eq!(count(&mut library).unwrap(), 0);
+    }
+
+    /// A cookie that does not read fails the jar rather than vanishing from it.
+    #[test]
+    fn a_cookie_that_does_not_read_is_named_as_such() {
+        let mut library = library_with(&[cookie("a", "shop.test", "/")]);
+        let garbage = library.vault().seal("not json").unwrap();
+        diesel::update(http_cookies::table)
+            .set(http_cookies::cookie.eq(garbage))
+            .execute(library.db())
+            .unwrap();
+
+        assert!(matches!(
+            jar(&mut library, now()),
+            Err(StorageError::CorruptRow {
+                field: "cookie",
+                ..
+            })
+        ));
     }
 
     /// Sealed whole: neither a name nor a value, nor its domain, is in the database in the clear.

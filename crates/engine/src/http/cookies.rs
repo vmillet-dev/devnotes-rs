@@ -454,7 +454,8 @@ mod tests {
     }
 
     /// `Max-Age` counts from now and wins over `Expires`, whichever comes first; zero or less,
-    /// or an expiry past, removes; a `Max-Age` that is no number is ignored.
+    /// or an expiry past, removes; a `Max-Age` that is no number, or a second `Expires` that
+    /// does not read, is ignored.
     #[test]
     fn an_expiry_counts_from_now_or_removes_the_cookie() {
         let in_a_minute = Some(now() + TimeDelta::seconds(60));
@@ -476,6 +477,15 @@ mod tests {
             in_a_minute
         );
         assert_eq!(set("a=1; Max-Age=soon", "https://shop.test/").expires, None);
+        let october = crate::db::iso8601::parse("2026-10-21T07:28:00.000Z").ok();
+        assert_eq!(
+            set(
+                "a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Expires=garbage",
+                "https://shop.test/"
+            )
+            .expires,
+            october
+        );
         for line in [
             "a=1; Max-Age=0",
             "a=1; Max-Age=-5",
