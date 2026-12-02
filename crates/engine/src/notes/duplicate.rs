@@ -54,166 +54,177 @@ pub(crate) fn duplicate(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use super::*;
-    use crate::notes::checklist::ChecklistItem;
+    use crate::db::open_in_memory;
+    use crate::notes::drawing::Pictures;
     use crate::notes::fixtures::{NOW, at, note};
     use crate::notes::kind::NoteKind;
-    use crate::notes::priority::Priority;
+    use crate::notes::store::pictures::{self, Which};
 
-    fn library_with(original: impl FnOnce(String) -> Note) -> (tempfile::TempDir, Library, Note) {
-        let scratch = tempfile::tempdir().unwrap();
-        let mut library = crate::db::open_in_memory()
-            .unwrap()
-            .with_directory(scratch.path().to_path_buf());
-        let space_id = crate::spaces::store::create(&mut library, "Perso")
-            .unwrap()
-            .id;
-        let original = original(space_id);
-        store::insert_imported(&mut library, &original).unwrap();
-
-        (scratch, library, original)
+    struct Shelf {
+        _scratch: tempfile::TempDir,
+        library: Library,
+        original: Note,
     }
 
-    fn attach(library: &mut Library, note_id: &str, id: &str) -> Attachment {
+    /// A pinned note filed with a field value, and a library that writes its files to disk.
+    fn shelf(kind: NoteKind) -> Shelf {
+        let scratch = tempfile::tempdir().unwrap();
+        let mut library = open_in_memory()
+            .unwrap()
+            .with_directory(scratch.path().to_path_buf());
+        let space_id = crate::spaces::store::create(&mut library, "Work")
+            .unwrap()
+            .id;
+        let original = Note {
+            space_id,
+            kind,
+            pinned: true,
+            content: "psql -h {{host}}".into(),
+            placeholder_values: [("host".to_string(), "db".to_string())].into(),
+            ..note()
+        };
+        store::insert_imported(&mut library, &original).unwrap();
+        Shelf {
+            _scratch: scratch,
+            library,
+            original,
+        }
+    }
+
+    fn attach(shelf: &mut Shelf, id: &str, with_file: bool) -> Attachment {
         let attachment = Attachment {
-            id: id.to_string(),
-            note_id: note_id.to_string(),
-            file_name: "capture.png".to_string(),
-            mime_type: "image/png".to_string(),
-            byte_size: 4,
+            id: id.into(),
+            note_id: shelf.original.id.clone(),
+            file_name: format!("{id}.txt"),
+            mime_type: "text/plain".into(),
+            byte_size: 5,
             created_at: at(NOW),
         };
-        let directory = attachments::files::directory(library);
+        let directory = attachments::files::directory(&shelf.library);
         std::fs::create_dir_all(&directory).unwrap();
-        attachments::sealed::write_sealed(
-            library.vault(),
-            &directory.join(attachment.stored_name()),
-            b"\x89PNG",
-        )
-        .unwrap();
-        let (db, vault) = library.split();
+        if with_file {
+            std::fs::write(directory.join(attachment.stored_name()), id.as_bytes()).unwrap();
+        }
+        let (db, vault) = shelf.library.split();
         attachments::store::create(db, vault, &attachment).unwrap();
-
         attachment
     }
 
+    fn later() -> DateTime<Utc> {
+        at("2026-07-26T10:00:00.000Z")
+    }
+
     #[test]
-    fn the_copy_says_what_the_note_says_under_its_own_id_and_title() {
-        let (_scratch, mut library, original) = library_with(|space_id| Note {
-            space_id,
-            pinned: true,
-            content: "ssh {{user}}@{{host}}".to_string(),
-            source: "OpenSSH".to_string(),
-            placeholder_values: BTreeMap::from([("user".to_string(), "deploy".to_string())]),
-            priority: Priority::High,
-            ..note()
-        });
-        let later = at("2026-07-26T09:00:00.000Z");
+    fn a_copy_says_what_the_note_says_under_a_new_id_and_title_unpinned_and_dated_now() {
+        let mut shelf = shelf(NoteKind::Snippet);
 
-        let copy = duplicate(
-            &mut library,
-            &original.id,
-            "Title (copy)".to_string(),
-            later,
-        )
-        .unwrap();
+        let copy = duplicate(&mut shelf.library, "n-1", "Copy".into(), later()).unwrap();
 
-        let read = store::get(&mut library, &copy.id).unwrap();
-        assert_ne!(read.id, original.id);
-        assert_eq!(read.title, "Title (copy)");
-        assert_eq!(read.content, original.content);
-        assert_eq!(read.source, original.source);
-        assert_eq!(read.tags, original.tags);
-        assert_eq!(read.placeholder_values, original.placeholder_values);
-        assert_eq!(read.priority, Priority::High);
-        assert_eq!(read.space_id, original.space_id);
-        assert!(!read.pinned, "a copy is not pinned");
-        assert_eq!((read.created_at, read.updated_at), (later, later));
+        assert_ne!(copy.id, shelf.original.id);
+        assert_eq!(store::get(&mut shelf.library, &copy.id).unwrap(), copy);
         assert_eq!(
-            store::get(&mut library, &original.id).unwrap().title,
-            original.title
+            copy,
+            Note {
+                id: copy.id.clone(),
+                title: "Copy".into(),
+                pinned: false,
+                created_at: later(),
+                updated_at: later(),
+                ..shelf.original.clone()
+            }
+        );
+        assert_eq!(
+            store::get(&mut shelf.library, "n-1").unwrap(),
+            shelf.original
         );
     }
 
     #[test]
-    fn a_todo_list_keeps_its_items() {
-        let (_scratch, mut library, original) = library_with(|space_id| Note {
-            space_id,
-            kind: NoteKind::Checklist,
-            content: String::new(),
-            items: vec![
-                ChecklistItem {
-                    text: "Tag".to_string(),
-                    done: true,
-                },
-                ChecklistItem {
-                    text: "Publish".to_string(),
-                    done: false,
-                },
-            ],
-            ..note()
-        });
+    fn a_copy_carries_each_attachment_with_its_own_file() {
+        let mut shelf = shelf(NoteKind::Snippet);
+        attach(&mut shelf, "a-1", true);
 
-        let copy = duplicate(&mut library, &original.id, "Copy".to_string(), at(NOW)).unwrap();
+        let copy = duplicate(&mut shelf.library, "n-1", "Copy".into(), later()).unwrap();
 
-        assert_eq!(
-            store::get(&mut library, &copy.id).unwrap().items,
-            original.items
-        );
-    }
-
-    #[test]
-    fn the_attachments_are_copied_under_new_ids_and_still_open() {
-        let (_scratch, mut library, original) =
-            library_with(|space_id| Note { space_id, ..note() });
-        let attachment = attach(&mut library, &original.id, "a-1");
-
-        let copy = duplicate(&mut library, &original.id, "Copy".to_string(), at(NOW)).unwrap();
-
-        let carried = attachments::store::list(&mut library, &copy.id).unwrap();
+        let carried = attachments::store::list(&mut shelf.library, &copy.id).unwrap();
         assert_eq!(carried.len(), 1);
-        assert_ne!(carried[0].id, attachment.id);
-        assert_eq!(carried[0].file_name, attachment.file_name);
-        let sealed =
-            std::fs::read(attachments::files::directory(&library).join(carried[0].stored_name()))
-                .unwrap();
-        assert_eq!(library.vault().open_bytes(&sealed).unwrap(), b"\x89PNG");
+        assert_ne!(carried[0].id, "a-1");
+        assert_eq!(carried[0].file_name, "a-1.txt");
+        let directory = attachments::files::directory(&shelf.library);
         assert_eq!(
-            attachments::store::list(&mut library, &original.id)
+            std::fs::read(directory.join(carried[0].stored_name())).unwrap(),
+            b"a-1"
+        );
+        assert_eq!(
+            attachments::store::list(&mut shelf.library, "n-1")
                 .unwrap()
                 .len(),
             1
         );
     }
 
+    /// As an export leaves it: the original has no bytes to give either.
     #[test]
-    fn an_attachment_whose_file_went_missing_stays_behind() {
-        let (_scratch, mut library, original) =
-            library_with(|space_id| Note { space_id, ..note() });
-        let attachment = attach(&mut library, &original.id, "a-1");
-        std::fs::remove_file(
-            attachments::files::directory(&library).join(attachment.stored_name()),
-        )
-        .unwrap();
+    fn an_attachment_whose_file_is_gone_is_left_behind() {
+        let mut shelf = shelf(NoteKind::Snippet);
+        attach(&mut shelf, "a-1", false);
+        attach(&mut shelf, "a-2", true);
 
-        let copy = duplicate(&mut library, &original.id, "Copy".to_string(), at(NOW)).unwrap();
+        let copy = duplicate(&mut shelf.library, "n-1", "Copy".into(), later()).unwrap();
 
-        assert!(
-            attachments::store::list(&mut library, &copy.id)
-                .unwrap()
-                .is_empty()
+        let carried = attachments::store::list(&mut shelf.library, &copy.id).unwrap();
+        let names: Vec<_> = carried.iter().map(|each| each.file_name.as_str()).collect();
+        assert_eq!(names, ["a-2.txt"]);
+    }
+
+    #[test]
+    fn a_copy_of_a_drawing_carries_its_pictures() {
+        let mut shelf = shelf(NoteKind::Drawing);
+        let taken = Pictures {
+            thumbnail: b"small".to_vec(),
+            picture: b"large".to_vec(),
+        };
+        let (db, vault) = shelf.library.split();
+        pictures::save(db, vault, "n-1", &taken).unwrap();
+
+        let copy = duplicate(&mut shelf.library, "n-1", "Copy".into(), later()).unwrap();
+
+        let (db, vault) = shelf.library.split();
+        assert_eq!(
+            pictures::read(db, vault, &copy.id, Which::Picture).unwrap(),
+            pictures::read(db, vault, "n-1", Which::Picture).unwrap()
         );
     }
 
     #[test]
-    fn an_unknown_note_is_refused() {
-        let (_scratch, mut library, _) = library_with(|space_id| Note { space_id, ..note() });
+    fn copying_a_note_that_is_not_there_fails_by_name() {
+        let mut shelf = shelf(NoteKind::Snippet);
 
         assert!(matches!(
-            duplicate(&mut library, "missing", "Copy".to_string(), at(NOW)),
-            Err(StorageError::NoteNotFound(_))
+            duplicate(&mut shelf.library, "missing", "Copy".into(), later()),
+            Err(StorageError::NoteNotFound(id)) if id == "missing"
         ));
+    }
+
+    #[test]
+    fn a_copy_of_a_todo_list_keeps_its_items() {
+        let mut shelf = shelf(NoteKind::Checklist);
+        let items = vec![crate::notes::checklist::ChecklistItem {
+            text: "Publish".into(),
+            done: true,
+        }];
+        let patch = crate::notes::model::NotePatch {
+            items: Some(items.clone()),
+            ..crate::notes::model::NotePatch::default()
+        };
+        store::update(&mut shelf.library, "n-1", &patch, later()).unwrap();
+
+        let copy = duplicate(&mut shelf.library, "n-1", "Copy".into(), later()).unwrap();
+
+        assert_eq!(
+            store::get(&mut shelf.library, &copy.id).unwrap().items,
+            items
+        );
     }
 }

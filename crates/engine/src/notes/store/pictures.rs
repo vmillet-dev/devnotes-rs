@@ -116,196 +116,214 @@ pub fn copy(connection: &mut SqliteConnection, from: &str, to: &str) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::Library;
-    use crate::notes::drawing::DrawingPictures;
+    use crate::db::{Library, open_in_memory};
     use crate::notes::fixtures::{NOW, at, note};
-    use crate::notes::kind::NoteKind;
-    use crate::notes::model::{Note, NotePatch};
+    use crate::notes::model::Note;
     use crate::notes::store;
 
-    const SCENE: &str = r#"{"version":1,"scene":{"objects":[]}}"#;
-
-    fn png(tag: u8) -> String {
-        uri_of(&[0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', tag])
-    }
-
-    fn library_with(kind: NoteKind) -> (Library, Note) {
-        let mut library = crate::db::open_in_memory().unwrap();
-        let space_id = crate::spaces::store::create(&mut library, "Perso")
+    fn shelf() -> (Library, String) {
+        let mut library = open_in_memory().unwrap();
+        let space = crate::spaces::store::create(&mut library, "Work")
             .unwrap()
             .id;
-        let drawing = Note {
-            space_id,
-            kind,
-            content: SCENE.to_string(),
-            ..note()
-        };
-        store::insert_imported(&mut library, &drawing).unwrap();
-        (library, drawing)
+        (library, space)
     }
 
-    fn save(library: &mut Library, id: &str, thumbnail: u8, picture: u8) {
-        let sent = DrawingPictures {
-            thumbnail: png(thumbnail),
-            picture: png(picture),
+    fn drawing(library: &mut Library, space: &str, id: &str, title: &str) {
+        let drawn = Note {
+            id: id.into(),
+            space_id: space.into(),
+            title: title.into(),
+            kind: NoteKind::Drawing,
+            ..note()
         };
-        let patch = NotePatch {
-            content: Some(SCENE.to_string()),
-            pictures: Some(sent.clone()),
-            ..NotePatch::default()
+        store::insert_imported(library, &drawn).unwrap();
+    }
+
+    fn taken(thumbnail: &[u8], picture: &[u8]) -> Pictures {
+        Pictures {
+            thumbnail: thumbnail.to_vec(),
+            picture: picture.to_vec(),
+        }
+    }
+
+    fn shown(library: &mut Library, id: &str) -> (Option<String>, Option<String>) {
+        let (db, vault) = library.split();
+        (
+            read(db, vault, id, Which::Thumbnail).unwrap(),
+            read(db, vault, id, Which::Picture).unwrap(),
+        )
+    }
+
+    #[test]
+    fn a_drawing_s_pictures_read_back_each_as_a_data_uri() {
+        let (mut library, space) = shelf();
+        drawing(&mut library, &space, "d-1", "Plan");
+        let (db, vault) = library.split();
+
+        save(db, vault, "d-1", &taken(b"small", b"large")).unwrap();
+
+        assert_eq!(
+            shown(&mut library, "d-1"),
+            (Some(uri_of(b"small")), Some(uri_of(b"large")))
+        );
+    }
+
+    #[test]
+    fn pictures_saved_again_replace_the_ones_before() {
+        let (mut library, space) = shelf();
+        drawing(&mut library, &space, "d-1", "Plan");
+        let (db, vault) = library.split();
+        save(db, vault, "d-1", &taken(b"old", b"old")).unwrap();
+
+        save(db, vault, "d-1", &taken(b"new", b"newer")).unwrap();
+
+        assert_eq!(shown(&mut library, "d-1").1, Some(uri_of(b"newer")));
+    }
+
+    #[test]
+    fn a_drawing_without_pictures_a_trashed_one_or_none_at_all_shows_nothing() {
+        let (mut library, space) = shelf();
+        drawing(&mut library, &space, "bare", "Bare");
+        drawing(&mut library, &space, "trashed", "Trashed");
+        let (db, vault) = library.split();
+        save(db, vault, "trashed", &taken(b"a", b"b")).unwrap();
+        store::trash::trash(&mut library, "trashed", at(NOW)).unwrap();
+        drawing(&mut library, &space, "removed", "Removed");
+        let (db, vault) = library.split();
+        save(db, vault, "removed", &taken(b"a", b"b")).unwrap();
+        remove(db, "removed").unwrap();
+
+        for id in ["bare", "trashed", "removed", "missing"] {
+            assert_eq!(shown(&mut library, id), (None, None), "{id}");
+        }
+    }
+
+    #[test]
+    fn a_picture_is_sealed_in_its_column() {
+        let (mut library, space) = shelf();
+        drawing(&mut library, &space, "d-1", "Plan");
+        let (db, vault) = library.split();
+        save(db, vault, "d-1", &taken(b"secret-small", b"secret-large")).unwrap();
+
+        let stored: Vec<u8> = drawing_pictures::table
+            .select(drawing_pictures::picture)
+            .first(library.db())
+            .unwrap();
+
+        assert!(!stored.windows(6).any(|window| window == b"secret"));
+    }
+
+    #[test]
+    fn the_drawings_are_those_out_of_the_trash_by_their_title() {
+        let (mut library, space) = shelf();
+        drawing(&mut library, &space, "d-1", "zèbre");
+        drawing(&mut library, &space, "d-2", "Écran");
+        drawing(&mut library, &space, "d-3", "gone");
+        store::trash::trash(&mut library, "d-3", at(NOW)).unwrap();
+        let snippet = Note {
+            id: "s-1".into(),
+            space_id: space.clone(),
+            title: "a snippet".into(),
+            ..note()
         };
+        store::insert_imported(&mut library, &snippet).unwrap();
+
+        let (db, vault) = library.split();
+        let titles: Vec<String> = drawings(db, vault)
+            .unwrap()
+            .into_iter()
+            .map(|drawing| drawing.title)
+            .collect();
+
+        assert_eq!(titles, ["Écran", "zèbre"]);
+    }
+
+    #[test]
+    fn a_copy_takes_the_pictures_and_a_drawing_without_any_gives_none() {
+        let (mut library, space) = shelf();
+        drawing(&mut library, &space, "d-1", "Plan");
+        drawing(&mut library, &space, "d-2", "Copy");
+        drawing(&mut library, &space, "d-3", "Bare");
+        drawing(&mut library, &space, "d-4", "Copy of bare");
+        let (db, vault) = library.split();
+        save(db, vault, "d-1", &taken(b"small", b"large")).unwrap();
+
+        copy(db, "d-1", "d-2").unwrap();
+        copy(db, "d-3", "d-4").unwrap();
+
+        assert_eq!(shown(&mut library, "d-2"), shown(&mut library, "d-1"));
+        assert_eq!(shown(&mut library, "d-4"), (None, None));
+    }
+
+    /// The drawing patched with `pictures` taken, or with none: emptied.
+    fn patched(library: &mut Library, id: &str, pictures: Option<&Pictures>) -> Note {
+        let patch = crate::notes::model::NotePatch::default();
         store::update_drawn(
             library,
             id,
             &patch,
-            Some(sent.decoded().unwrap().as_ref()),
-            at(NOW),
-        )
-        .unwrap();
-    }
-
-    fn shown(library: &mut Library, id: &str, which: Which) -> Option<String> {
-        let (connection, vault) = library.split();
-        read(connection, vault, id, which).unwrap()
-    }
-
-    #[test]
-    fn a_drawing_saved_gives_each_picture_alone_and_the_last_taken() {
-        let (mut library, drawing) = library_with(NoteKind::Drawing);
-        assert_eq!(shown(&mut library, &drawing.id, Which::Thumbnail), None);
-
-        save(&mut library, &drawing.id, 1, 2);
-        save(&mut library, &drawing.id, 3, 4);
-
-        assert_eq!(
-            shown(&mut library, &drawing.id, Which::Thumbnail),
-            Some(png(3))
-        );
-        assert_eq!(
-            shown(&mut library, &drawing.id, Which::Picture),
-            Some(png(4))
-        );
-    }
-
-    /// Sealed like a body: what the file holds is no PNG.
-    #[test]
-    fn the_pictures_are_sealed_in_the_file() {
-        let (mut library, drawing) = library_with(NoteKind::Drawing);
-        save(&mut library, &drawing.id, 1, 2);
-
-        let (connection, _) = library.split();
-        let stored: Vec<u8> = drawing_pictures::table
-            .select(drawing_pictures::thumbnail)
-            .first(connection)
-            .unwrap();
-        assert!(!stored.windows(4).any(|bytes| bytes == b"PNG\r"));
-    }
-
-    /// DES-15: an imported drawing is pictured at its first opening, and that is no edit.
-    #[test]
-    fn the_pictures_of_a_drawing_left_as_it_was_leave_its_date_alone() {
-        let (mut library, drawing) = library_with(NoteKind::Drawing);
-        let sent = DrawingPictures {
-            thumbnail: png(1),
-            picture: png(2),
-        };
-        let patch = NotePatch {
-            content: Some(SCENE.to_string()),
-            pictures: Some(sent.clone()),
-            ..NotePatch::default()
-        };
-
-        let saved = store::update_drawn(
-            &mut library,
-            &drawing.id,
-            &patch,
-            Some(sent.decoded().unwrap().as_ref()),
+            Some(pictures),
             at("2026-07-26T09:00:00.000Z"),
         )
-        .unwrap();
+        .unwrap()
+    }
 
-        assert_eq!(saved.updated_at, drawing.updated_at);
-        assert_eq!(
-            shown(&mut library, &drawing.id, Which::Thumbnail),
-            Some(png(1))
-        );
+    /// An imported drawing is pictured at its first opening, and that is no edit (DES-15).
+    #[test]
+    fn a_drawing_s_patch_writes_its_pictures_without_dating_it() {
+        let (mut library, space) = shelf();
+        drawing(&mut library, &space, "d-1", "Plan");
+
+        let saved = patched(&mut library, "d-1", Some(&taken(b"small", b"large")));
+
+        assert_eq!(saved.updated_at, at(NOW));
+        assert_eq!(shown(&mut library, "d-1").0, Some(uri_of(b"small")));
     }
 
     #[test]
-    fn a_drawing_emptied_has_no_picture_any_more() {
-        let (mut library, drawing) = library_with(NoteKind::Drawing);
-        save(&mut library, &drawing.id, 1, 2);
+    fn a_drawing_emptied_by_its_patch_has_no_picture_any_more() {
+        let (mut library, space) = shelf();
+        drawing(&mut library, &space, "d-1", "Plan");
+        patched(&mut library, "d-1", Some(&taken(b"small", b"large")));
 
-        let patch = NotePatch::default();
-        store::update_drawn(&mut library, &drawing.id, &patch, Some(None), at(NOW)).unwrap();
+        patched(&mut library, "d-1", None);
 
-        assert_eq!(shown(&mut library, &drawing.id, Which::Thumbnail), None);
+        assert_eq!(shown(&mut library, "d-1"), (None, None));
     }
 
     #[test]
-    fn the_drawings_a_note_can_embed_are_named_and_the_trashed_left_out() {
-        let (mut library, drawing) = library_with(NoteKind::Drawing);
-        let trashed = Note {
-            id: "trashed".to_string(),
-            space_id: drawing.space_id.clone(),
-            kind: NoteKind::Drawing,
+    fn a_note_that_is_no_drawing_keeps_no_picture() {
+        let (mut library, space) = shelf();
+        let snippet = Note {
+            id: "s-1".into(),
+            space_id: space,
             ..note()
         };
-        store::insert_imported(&mut library, &trashed).unwrap();
-        store::trash::trash(&mut library, "trashed", at(NOW)).unwrap();
+        store::insert_imported(&mut library, &snippet).unwrap();
 
-        let (connection, vault) = library.split();
-        let listed = drawings(connection, vault).unwrap();
+        patched(&mut library, "s-1", Some(&taken(b"small", b"large")));
 
-        assert_eq!(
-            listed,
-            [DrawingRef {
-                id: drawing.id.clone(),
-                title: drawing.title.clone()
-            }]
-        );
-    }
-
-    #[test]
-    fn what_is_no_drawing_keeps_no_picture() {
-        let (mut library, snippet) = library_with(NoteKind::Snippet);
-
-        save(&mut library, &snippet.id, 1, 2);
-
-        assert_eq!(shown(&mut library, &snippet.id, Which::Picture), None);
-    }
-
-    #[test]
-    fn a_drawing_in_the_trash_shows_nothing_and_a_purge_takes_its_pictures() {
-        let (mut library, drawing) = library_with(NoteKind::Drawing);
-        save(&mut library, &drawing.id, 1, 2);
-
-        store::trash::trash(&mut library, &drawing.id, at(NOW)).unwrap();
-        assert_eq!(shown(&mut library, &drawing.id, Which::Picture), None);
-
-        store::trash::purge(&mut library, std::slice::from_ref(&drawing.id)).unwrap();
-        let (connection, _) = library.split();
         let left: i64 = drawing_pictures::table
             .count()
-            .get_result(connection)
+            .get_result(library.db())
             .unwrap();
         assert_eq!(left, 0);
     }
 
     #[test]
-    fn a_copy_takes_the_pictures_under_its_own_id() {
-        let (mut library, drawing) = library_with(NoteKind::Drawing);
-        save(&mut library, &drawing.id, 1, 2);
+    fn a_purge_takes_a_drawing_s_pictures_with_it() {
+        let (mut library, space) = shelf();
+        drawing(&mut library, &space, "d-1", "Plan");
+        patched(&mut library, "d-1", Some(&taken(b"small", b"large")));
+        store::trash::trash(&mut library, "d-1", at(NOW)).unwrap();
 
-        let twin =
-            crate::notes::duplicate::duplicate(&mut library, &drawing.id, "Copie".into(), at(NOW))
-                .unwrap();
+        store::trash::purge(&mut library, &["d-1".to_string()]).unwrap();
 
-        assert_eq!(
-            shown(&mut library, &twin.id, Which::Thumbnail),
-            Some(png(1))
-        );
-        let (connection, _) = library.split();
-        assert!(copy(connection, "nothing", "else").is_ok());
+        let left: i64 = drawing_pictures::table
+            .count()
+            .get_result(library.db())
+            .unwrap();
+        assert_eq!(left, 0);
     }
 }
