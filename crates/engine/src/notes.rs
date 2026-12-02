@@ -143,11 +143,6 @@ pub fn evaluate_calc(sheet: &str, today: chrono::NaiveDate) -> Result<calc::Calc
     Ok(calc::evaluate(sheet, today))
 }
 
-/// Where the fields of a text lie, for the code field to mark them: what a field is stays here.
-pub fn field_spans(content: &str) -> Vec<placeholder::FieldSpan> {
-    placeholder::spans(content)
-}
-
 /// A copy to start another note from, attachments included and history left behind. The
 /// title is the front end's: its suffix is a translation.
 pub fn duplicate_note(engine: &Engine, id: &str, title: String) -> Result<DisplayNote, AppError> {
