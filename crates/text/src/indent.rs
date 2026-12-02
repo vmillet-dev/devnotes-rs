@@ -37,7 +37,12 @@ pub fn indent(text: &str, start: usize, end: usize, unit: &str) -> TextEdit {
     }
     edit_lines(&chars, start, end, |line| LineChange {
         remove: 0,
-        add: if line.is_empty() { "" } else { unit }.to_owned(),
+        add: if matches!(line, [] | ['\r']) {
+            ""
+        } else {
+            unit
+        }
+        .to_owned(),
     })
 }
 
@@ -218,6 +223,7 @@ mod tests {
         assert_eq!(tab("a\n[b\nc]\nd", "  "), some("a\n[  b\n  c]\nd"));
         assert_eq!(tab("let [x] = 1", "  "), some("  let [x] = 1"));
         assert_eq!(tab("[a\n\nb\n]c", "  "), some("[  a\n\n  b\n]c"));
+        assert_eq!(tab("[a\r\n\r\nb]", "  "), some("[  a\r\n\r\n  b]"));
     }
 
     #[test]
