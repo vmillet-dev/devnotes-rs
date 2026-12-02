@@ -564,4 +564,57 @@ mod tests {
         assert!(matches!(dates::parse(&text, None), Ok(Parsed::Wall(..))));
         assert_eq!(now_in(Some("Nowhere"), None).len(), 19);
     }
+
+    #[test]
+    fn an_offset_is_written_with_its_sign() {
+        for (seconds, text) in [
+            (0, "+00:00"),
+            (-1, "-00:00"),
+            (19_800, "+05:30"),
+            (-12_600, "-03:30"),
+            (50_400, "+14:00"),
+        ] {
+            assert_eq!(offset_text(seconds), text);
+        }
+    }
+
+    /// An abbreviation met whole first, then by name.
+    #[test]
+    fn what_a_search_finds_is_in_order() {
+        let at = DateTime::parse_from_rfc3339("2026-07-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+
+        let found = search("est", at);
+        let first: Vec<bool> = found
+            .iter()
+            .map(|zone| zone.abbreviation.as_deref() == Some("EST"))
+            .collect();
+        assert!(first[0] && first.is_sorted_by(|a, b| a >= b), "{found:?}");
+        let names = search("america/new", at);
+        assert!(
+            names.is_sorted_by(|a, b| a.zone <= b.zone) && !names.is_empty(),
+            "{names:?}"
+        );
+        assert!(search("  ", at).is_empty());
+    }
+
+    /// Past the range chrono can place, rather than a panic.
+    #[test]
+    fn a_time_past_the_year_9999_is_out_of_range() {
+        let placed =
+            |text: &str| matches!(ask(text, "UTC", &[], false), ZonesAnswer::Placed { .. });
+
+        assert!(placed("9999-12-31T23:59:59Z"));
+        assert!(!placed("9999-12-31T23:30:00-01:00"));
+    }
+
+    #[test]
+    fn a_summer_time_is_said_where_the_clocks_are_on_it() {
+        for (text, summer) in [("2026-07-01 12:00", true), ("2026-01-01 12:00", false)] {
+            let (_, times, _) = placed(ask(text, "Europe/Paris", &["UTC"], false));
+            assert_eq!(row(&times, "Europe/Paris").summer_time, summer);
+            assert!(!row(&times, "UTC").summer_time);
+        }
+    }
 }
