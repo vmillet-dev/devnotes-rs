@@ -855,7 +855,9 @@ mod tests {
             ("01000011 01100001", ByteEncoding::Binary, "Ca"),
             ("0x43 0x61", ByteEncoding::Hex, "Ca"),
             ("43:61:66", ByteEncoding::Hex, "Caf"),
+            ("43-61,66", ByteEncoding::Hex, "Caf"),
             ("67 97 102", ByteEncoding::Decimal, "Caf"),
+            ("67,97, 102", ByteEncoding::Decimal, "Caf"),
             ("INQWM===", ByteEncoding::Base32, "Caf"),
             ("w6l0w6k_Pg", ByteEncoding::Base64Url, "été?>"),
             ("Q2Fmw6k=", ByteEncoding::Base64, "Café"),
@@ -866,6 +868,72 @@ mod tests {
             assert!(answer.guessed);
             assert_eq!(text_of(&answer), plain, "{pasted}");
         }
+    }
+
+    /// Its letters alone are Base32's: its length is not.
+    #[test]
+    fn a_shape_no_reading_of_it_fits_is_not_offered() {
+        for (pasted, refused) in [
+            ("ABC", ByteEncoding::Base32),
+            ("Q2Fm-w6k", ByteEncoding::Base64),
+            ("Q2Fm-", ByteEncoding::Base64Url),
+            ("4 3", ByteEncoding::Hex),
+        ] {
+            let answer = read(pasted, None);
+            assert_ne!(answer.read_as, refused, "{pasted}");
+            assert!(!answer.also.contains(&refused), "{pasted}");
+        }
+    }
+
+    #[test]
+    fn nothing_to_decode_is_of_no_length() {
+        for reading in [
+            ByteEncoding::Hex,
+            ByteEncoding::Binary,
+            ByteEncoding::Decimal,
+        ] {
+            let decoded = read(" ", Some(reading)).decoded;
+            let expected = DecodedBytes::Invalid {
+                problem: DecodeProblem::Length,
+                at: None,
+                character: None,
+            };
+            assert_eq!(decoded, expected, "{reading:?}");
+        }
+    }
+
+    /// Each group is whole bytes: `67 97 102` is decimal, not hexadecimal.
+    #[test]
+    fn hexadecimal_of_an_odd_length_is_refused() {
+        for text in ["436", "43 6", "4 36 1", "43:6:61"] {
+            let decoded = read(text, Some(ByteEncoding::Hex)).decoded;
+            assert!(
+                matches!(
+                    decoded,
+                    DecodedBytes::Invalid {
+                        problem: DecodeProblem::Length,
+                        ..
+                    }
+                ),
+                "{text}: {decoded:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_keeps_its_padding_in_base64_and_not_in_its_url_form() {
+        let folder = tempfile::tempdir().unwrap();
+        let source = folder.path().join("a");
+        std::fs::write(&source, [0xfb, 0xff]).unwrap();
+
+        let Base64FileAnswer::Encoded {
+            base64, base64_url, ..
+        } = encode_file(&source.to_string_lossy())
+        else {
+            panic!("not encoded");
+        };
+
+        assert_eq!((base64.as_str(), base64_url.as_str()), ("+/8=", "-_8"));
     }
 
     #[test]

@@ -82,11 +82,28 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("big.bin");
         let file = File::create(&path).unwrap();
-        file.set_len(MAX_SENT_BYTES + 1).unwrap();
+        let read = |size: u64| {
+            file.set_len(size).unwrap();
+            read_limited(&path.to_string_lossy()).map(|bytes| bytes.len() as u64)
+        };
+
+        assert_eq!(read(MAX_SENT_BYTES), Ok(MAX_SENT_BYTES));
+        assert_eq!(read(MAX_SENT_BYTES + 1), Err(FileProblem::TooLarge));
+    }
+
+    #[test]
+    fn a_folder_is_not_read_and_a_folder_that_is_not_there_not_written_to() {
+        let folder = tempfile::tempdir().unwrap();
+        let inside = folder.path().join("absent").join("a");
 
         assert_eq!(
-            read_limited(&path.to_string_lossy()),
-            Err(FileProblem::TooLarge)
+            read_limited(&folder.path().to_string_lossy()),
+            Err(FileProblem::Unreadable)
         );
+        assert_eq!(
+            write(&inside.to_string_lossy(), b"a"),
+            Err(FileProblem::Unwritable)
+        );
+        assert_eq!(name_of("/"), "/");
     }
 }

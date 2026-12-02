@@ -247,4 +247,37 @@ mod tests {
         assert!(read("<a></a><b/>").is_err());
         assert!(read("text").is_err());
     }
+
+    #[test]
+    fn a_name_is_one_xml_takes() {
+        for (name, takes) in [
+            ("a", true),
+            ("_a", true),
+            ("é", true),
+            ("a-b_c.d:e1", true),
+            ("", false),
+            ("1a", false),
+            ("-a", false),
+            ("a b", false),
+            ("a/b", false),
+        ] {
+            assert_eq!(is_name(name), takes, "{name:?}");
+            let written = write(&serde_json::json!({ name: "x" }));
+            assert_eq!(written.is_ok(), takes, "{name:?}");
+        }
+    }
+
+    /// A quote needs escaping inside an attribute alone.
+    #[test]
+    fn what_xml_reserves_is_escaped() {
+        let value = serde_json::json!({ "a": { "@k": "\"<&>", "#text": "\"<&>" } });
+
+        let written = write(&value).ok().unwrap();
+
+        assert!(
+            written.ends_with("<a k=\"&quot;&lt;&amp;&gt;\">\"&lt;&amp;&gt;</a>\n"),
+            "{written}"
+        );
+        assert_eq!(read(&written).ok().unwrap(), value);
+    }
 }
