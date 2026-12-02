@@ -171,83 +171,188 @@ mod tests {
     use super::*;
     use chrono::TimeDelta;
 
-    fn cookie(name: &str, domain: &str, value: &str) -> JarCookie {
+    fn now() -> DateTime<Utc> {
+        iso8601::parse("2026-07-25T09:00:00.000Z").unwrap()
+    }
+
+    fn cookie(name: &str, domain: &str, path: &str) -> JarCookie {
         JarCookie {
             name: name.to_string(),
-            value: value.to_string(),
+            value: format!("{name}-value"),
             domain: domain.to_string(),
-            host_only: false,
-            path: "/".to_string(),
+            host_only: true,
+            path: path.to_string(),
             expires: None,
             secure: false,
             http_only: false,
             same_site: None,
-            created: None,
+            created: Some(now()),
         }
     }
 
-    #[test]
-    fn a_cookie_set_again_replaces_itself_and_one_expired_goes() {
+    fn lasting(name: &str, seconds: i64) -> JarCookie {
+        JarCookie {
+            expires: Some(now() + TimeDelta::seconds(seconds)),
+            ..cookie(name, "shop.test", "/")
+        }
+    }
+
+    fn names(jar: &[JarCookie]) -> Vec<&str> {
+        let mut names: Vec<&str> = jar.iter().map(|cookie| cookie.name.as_str()).collect();
+        names.sort_unstable();
+        names
+    }
+
+    /// Written an hour ago: what expires by now is still in the table.
+    fn library_with(cookies: &[JarCookie]) -> Library {
         let mut library = crate::db::open_in_memory().unwrap();
-        let now: DateTime<Utc> = "2026-10-07T12:00:00Z".parse().unwrap();
+        let changes: Vec<Change> = cookies.iter().cloned().map(Change::Set).collect();
+        apply(&mut library, &changes, now() - TimeDelta::hours(1)).unwrap();
+        library
+    }
+
+    /// The same cookie is replaced, keeping its place among those of its path; a removal takes
+    /// it away; what has expired by now goes as the changes are written.
+    #[test]
+    fn an_answer_s_changes_replace_remove_and_sweep_the_jar() {
+        let mut library = library_with(&[
+            cookie("a", "shop.test", "/"),
+            lasting("short", 10),
+            cookie("b", "shop.test", "/"),
+        ]);
+        let newer = JarCookie {
+            value: "new".to_string(),
+            created: Some(now() + TimeDelta::hours(1)),
+            ..cookie("a", "shop.test", "/")
+        };
+
+        let later = now() + TimeDelta::seconds(10);
         apply(
             &mut library,
             &[
-                Change::Set(cookie("session", "a.fr", "1")),
-                Change::Set(cookie("theme", "a.fr", "dark")),
-                Change::Set(JarCookie {
-                    expires: Some(now + TimeDelta::seconds(10)),
-                    ..cookie("brief", "b.fr", "x")
-                }),
+                Change::Set(newer),
+                Change::Remove(cookie("b", "shop.test", "/")),
             ],
-            now,
-        )
-        .unwrap();
-        apply(
-            &mut library,
-            &[
-                Change::Set(cookie("session", "a.fr", "2")),
-                Change::Remove(cookie("theme", "a.fr", "")),
-            ],
-            now + TimeDelta::seconds(20),
+            later,
         )
         .unwrap();
 
-        let domains = by_domain(&mut library).unwrap();
-        assert_eq!(domains.len(), 1);
-        assert_eq!(domains[0].cookies.len(), 1);
-        assert_eq!(domains[0].cookies[0].cookie.value, "2");
-        assert_eq!(jar(&mut library, now).unwrap().len(), 1);
+        let jar = jar(&mut library, now()).unwrap();
+        assert_eq!(names(&jar), ["a"]);
+        assert_eq!(
+            (jar[0].value.as_str(), jar[0].created),
+            ("new", Some(now()))
+        );
+        assert_eq!(count(&mut library).unwrap(), 1);
+    }
 
-        apply(&mut library, &[Change::Set(cookie("x", "b.fr", "1"))], now).unwrap();
-        assert_eq!(delete_domain(&mut library, "a.fr").unwrap(), 1);
-        let id = by_domain(&mut library).unwrap()[0].cookies[0].id.clone();
-        assert_eq!(delete(&mut library, &id).unwrap(), 1);
+    /// What has expired is never sent, even before a write sweeps it.
+    #[test]
+    fn the_jar_read_leaves_out_what_has_expired() {
+        let mut library = library_with(&[
+            lasting("expired", 0),
+            lasting("later", 1),
+            cookie("session", "shop.test", "/"),
+        ]);
+
+        let jar = jar(&mut library, now()).unwrap();
+
+        assert_eq!(names(&jar), ["later", "session"]);
+    }
+
+    /// No change writes nothing, and sweeps nothing either.
+    #[test]
+    fn no_change_writes_nothing() {
+        let mut library = library_with(&[lasting("expired", 0)]);
+
+        apply(&mut library, &[], now() + TimeDelta::hours(1)).unwrap();
+
+        assert_eq!(count(&mut library).unwrap(), 1);
+    }
+
+    /// What the manager lists: by domain, then name, then path.
+    #[test]
+    fn the_jar_is_listed_by_domain_then_name() {
+        let mut library = library_with(&[
+            cookie("a", "b.test", "/"),
+            cookie("b", "a.test", "/x"),
+            cookie("b", "a.test", "/"),
+            cookie("a", "a.test", "/"),
+        ]);
+
+        let listed = by_domain(&mut library).unwrap();
+
+        let shown: Vec<(&str, Vec<(&str, &str)>)> = listed
+            .iter()
+            .map(|domain| {
+                let cookies = domain
+                    .cookies
+                    .iter()
+                    .map(|stored| (stored.cookie.name.as_str(), stored.cookie.path.as_str()))
+                    .collect();
+                (domain.domain.as_str(), cookies)
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("a.test", vec![("a", "/"), ("b", "/"), ("b", "/x")]),
+                ("b.test", vec![("a", "/")]),
+            ]
+        );
+    }
+
+    /// One cookie, a domain's, or all of them, each answering how many went.
+    #[test]
+    fn cookies_are_deleted_one_a_domain_or_all_at_once() {
+        let mut library = library_with(&[
+            cookie("a", "a.test", "/"),
+            cookie("b", "a.test", "/"),
+            cookie("c", "b.test", "/"),
+            cookie("d", "c.test", "/"),
+        ]);
+        let one = by_domain(&mut library).unwrap()[2].cookies[0].id.clone();
+
+        assert_eq!(delete(&mut library, &one).unwrap(), 1);
+        assert_eq!(delete(&mut library, &one).unwrap(), 0);
+        assert_eq!(delete_domain(&mut library, "a.test").unwrap(), 2);
+        assert_eq!(count(&mut library).unwrap(), 1);
+        assert_eq!(clear(&mut library).unwrap(), 1);
         assert_eq!(count(&mut library).unwrap(), 0);
     }
 
-    /// As the jar held in memory does: a cookie set again keeps its place among those sent.
+    /// A cookie that does not read fails the jar rather than vanishing from it.
     #[test]
-    fn a_cookie_set_again_keeps_when_it_was_first_made() {
-        let mut library = crate::db::open_in_memory().unwrap();
-        let now: DateTime<Utc> = "2026-10-07T12:00:00Z".parse().unwrap();
-        let at = |seconds| Some(now + TimeDelta::seconds(seconds));
-        let first = JarCookie {
-            created: at(0),
-            ..cookie("session", "a.fr", "1")
-        };
-        let again = JarCookie {
-            created: at(5),
-            ..cookie("session", "a.fr", "2")
-        };
-        apply(&mut library, &[Change::Set(first.clone())], now).unwrap();
-        apply(&mut library, &[Change::Set(again.clone())], now).unwrap();
+    fn a_cookie_that_does_not_read_is_named_as_such() {
+        let mut library = library_with(&[cookie("a", "shop.test", "/")]);
+        let garbage = library.vault().seal("not json").unwrap();
+        diesel::update(http_cookies::table)
+            .set(http_cookies::cookie.eq(garbage))
+            .execute(library.db())
+            .unwrap();
 
-        let mut held = vec![first];
-        crate::http::cookies::apply(&mut held, &[Change::Set(again)]);
-        let stored = jar(&mut library, now).unwrap();
+        assert!(matches!(
+            jar(&mut library, now()),
+            Err(StorageError::CorruptRow {
+                field: "cookie",
+                ..
+            })
+        ));
+    }
 
-        assert_eq!(stored[0].created, held[0].created);
-        assert_eq!(stored[0].created, at(0));
+    /// Sealed whole: neither a name nor a value, nor its domain, is in the database in the clear.
+    #[test]
+    fn a_cookie_is_sealed_whole() {
+        let mut library = library_with(&[cookie("session_id", "bank.test", "/")]);
+
+        let stored: Vec<String> = http_cookies::table
+            .select(http_cookies::cookie)
+            .load(library.db())
+            .unwrap();
+
+        assert_eq!(stored.len(), 1);
+        for clear in ["session_id", "bank.test"] {
+            assert!(!stored[0].contains(clear), "{clear} in the clear");
+        }
     }
 }
