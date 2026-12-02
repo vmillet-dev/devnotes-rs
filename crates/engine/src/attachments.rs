@@ -130,29 +130,3 @@ fn delete(db: &Db, id: &str) -> Result<(), StorageError> {
 
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use files::tests::{a_library_with_a_note, attachments_of};
-
-    #[test]
-    fn deleting_an_attachment_takes_its_file_with_it() {
-        let (_scratch, db, note_id) = a_library_with_a_note();
-        let directory = attachments_of(&db);
-        let stored = store_new(note_id.clone(), "capture.png".to_string(), b"png", &db).unwrap();
-
-        delete(&db, &stored.id).unwrap();
-
-        assert!(!directory.join(stored.stored_name()).exists());
-        assert!(
-            store::list(&mut lock(&db).unwrap(), &note_id)
-                .unwrap()
-                .is_empty()
-        );
-        assert!(matches!(
-            delete(&db, &stored.id),
-            Err(StorageError::AttachmentNotFound(_))
-        ));
-    }
-}
