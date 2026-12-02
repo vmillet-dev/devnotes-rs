@@ -75,17 +75,6 @@ mod tests {
         assert!(!directory.exists());
     }
 
-    /// The property the name has to have, asserted without waiting for a coincidence.
-    #[test]
-    fn two_scratch_directories_are_never_the_same_one() {
-        let scratch = tempfile::tempdir().unwrap();
-        let first = scratch.path().to_path_buf();
-        let scratch = tempfile::tempdir().unwrap();
-        let second = scratch.path().to_path_buf();
-
-        assert_ne!(first, second);
-    }
-
     #[test]
     fn a_sealed_file_reads_back_byte_for_byte() {
         let scratch = tempfile::tempdir().unwrap();

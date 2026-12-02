@@ -182,89 +182,223 @@ pub fn counts(connection: &mut SqliteConnection) -> Result<HashMap<String, u32>,
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
+    use chrono::{DateTime, Utc};
 
     use super::*;
     use crate::db::open_in_memory;
-    use crate::notes::kind::NoteKind;
-    use crate::notes::language::Language;
-    use crate::notes::model::{NoteDraft, NoteLifecycle};
-    use crate::notes::priority::Priority;
+    use crate::notes::fixtures::at;
 
-    fn note(connection: &mut Library) -> String {
-        let space = crate::spaces::store::create(connection, "Personal").unwrap();
-        crate::notes::store::create(
-            connection,
-            NoteDraft {
-                space_id: space.id,
-                folder_id: None,
-                title: "T".to_string(),
-                language: Language::Txt,
-                content: String::new(),
-                source: String::new(),
-                tags: Vec::new(),
-                pinned: false,
-                lifecycle: NoteLifecycle::Permanent,
-                kind: NoteKind::Snippet,
-                priority: Priority::None,
-                items: Vec::new(),
-            },
-            Utc::now(),
-        )
-        .unwrap()
-        .id
+    fn note_in(library: &mut Library) -> String {
+        let space = crate::spaces::store::create(library, &uuid::Uuid::new_v4().to_string())
+            .unwrap()
+            .id;
+        let draft = crate::notes::model::NoteDraft {
+            space_id: space,
+            folder_id: None,
+            title: "T".to_string(),
+            language: crate::notes::language::Language::Txt,
+            content: String::new(),
+            source: String::new(),
+            tags: Vec::new(),
+            pinned: false,
+            lifecycle: crate::notes::model::NoteLifecycle::Permanent,
+            kind: crate::notes::kind::NoteKind::Snippet,
+            priority: crate::notes::priority::Priority::None,
+            items: Vec::new(),
+        };
+        crate::notes::store::create(library, draft, at("2026-07-25T09:00:00.000Z"))
+            .unwrap()
+            .id
     }
 
-    /// The tests hold a library; `create` takes the pair, as an import does.
-    fn create_here(connection: &mut Library, attachment: &Attachment) -> Result<(), StorageError> {
-        let (db, vault) = connection.split();
-        create(db, vault, attachment)
-    }
-
-    fn sample(id: &str, note_id: &str) -> Attachment {
+    fn attachment(
+        id: &str,
+        note_id: &str,
+        file_name: &str,
+        created_at: DateTime<Utc>,
+    ) -> Attachment {
         Attachment {
             id: id.to_string(),
             note_id: note_id.to_string(),
-            file_name: "capture.png".to_string(),
-            mime_type: "image/png".to_string(),
-            byte_size: 12,
-            created_at: Utc::now(),
+            file_name: file_name.to_string(),
+            mime_type: model::mime_of(file_name),
+            byte_size: 3,
+            created_at,
+        }
+    }
+
+    fn record(library: &mut Library, attachment: &Attachment) {
+        let (db, vault) = library.split();
+        create(db, vault, attachment).unwrap();
+    }
+
+    fn ids(attachments: &[Attachment]) -> Vec<&str> {
+        attachments
+            .iter()
+            .map(|attachment| attachment.id.as_str())
+            .collect()
+    }
+
+    /// The foreign key would refuse it too, in words the screen cannot translate.
+    #[test]
+    fn an_attachment_is_recorded_only_for_a_live_note() {
+        let mut library = open_in_memory().unwrap();
+        let trashed = note_in(&mut library);
+        crate::notes::store::trash::trash(&mut library, &trashed, Utc::now()).unwrap();
+        let (db, vault) = library.split();
+
+        for note_id in ["missing", trashed.as_str()] {
+            let refused = create(db, vault, &attachment("a-1", note_id, "x.png", Utc::now()));
+
+            assert!(
+                matches!(refused, Err(StorageError::NoteNotFound(id)) if id == note_id),
+                "{note_id}"
+            );
         }
     }
 
     #[test]
-    fn an_attachment_is_read_back_whole() {
-        let mut connection = open_in_memory().unwrap();
-        let note_id = note(&mut connection);
+    fn a_note_s_attachments_are_listed_in_the_order_they_came() {
+        let mut library = open_in_memory().unwrap();
+        let note = note_in(&mut library);
+        let other = note_in(&mut library);
+        record(
+            &mut library,
+            &attachment("late", &note, "b.png", at("2026-07-25T11:00:00.000Z")),
+        );
+        record(
+            &mut library,
+            &attachment("early", &note, "a.png", at("2026-07-25T10:00:00.000Z")),
+        );
+        record(
+            &mut library,
+            &attachment("else", &other, "c.png", at("2026-07-25T10:00:00.000Z")),
+        );
 
-        create_here(&mut connection, &sample("a-1", &note_id)).unwrap();
-        let listed = list(&mut connection, &note_id).unwrap();
+        assert_eq!(ids(&list(&mut library, &note).unwrap()), ["early", "late"]);
+    }
 
-        assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].file_name, "capture.png");
-        assert_eq!(listed[0].byte_size, 12);
+    /// The type stays in the clear: the file on disk already says it by its extension.
+    #[test]
+    fn a_record_s_name_is_sealed_and_read_back_whole() {
+        let mut library = open_in_memory().unwrap();
+        let note = note_in(&mut library);
+        let made = attachment(
+            "a-1",
+            &note,
+            "secret plan.png",
+            at("2026-07-25T10:00:00.000Z"),
+        );
+        record(&mut library, &made);
+
+        let (name, mime): (String, String) = attachments::table
+            .select((attachments::file_name, attachments::mime_type))
+            .first(library.db())
+            .unwrap();
+        let found = find(&mut library, "a-1").unwrap().unwrap();
+
+        assert!(!name.contains("secret"));
+        assert_eq!(mime, "image/png");
+        assert_eq!(
+            (found.file_name, found.byte_size, found.created_at),
+            (made.file_name, 3, made.created_at)
+        );
+        assert!(find(&mut library, "missing").unwrap().is_none());
     }
 
     #[test]
-    fn attaching_to_an_unknown_note_is_refused() {
-        let mut connection = open_in_memory().unwrap();
+    fn an_unreadable_instant_is_answered_as_a_corrupt_row() {
+        let mut library = open_in_memory().unwrap();
+        let note = note_in(&mut library);
+        record(&mut library, &attachment("a-1", &note, "x.png", Utc::now()));
+        diesel::update(attachments::table.find("a-1"))
+            .set(attachments::created_at.eq("yesterday"))
+            .execute(library.db())
+            .unwrap();
 
-        let error = create_here(&mut connection, &sample("a-1", "ghost")).unwrap_err();
-
-        assert!(matches!(error, StorageError::NoteNotFound(_)));
+        assert!(matches!(
+            find(&mut library, "a-1"),
+            Err(StorageError::CorruptRow { id, field: "createdAt" }) if id == "a-1"
+        ));
     }
 
     #[test]
-    fn purging_a_note_takes_its_attachment_rows_with_it() {
-        let mut connection = open_in_memory().unwrap();
-        let note_id = note(&mut connection);
-        create_here(&mut connection, &sample("a-1", &note_id)).unwrap();
+    fn a_record_is_deleted_once_and_a_second_time_is_not_found() {
+        let mut library = open_in_memory().unwrap();
+        let note = note_in(&mut library);
+        record(&mut library, &attachment("a-1", &note, "x.png", Utc::now()));
 
-        let files = stored_names_of(&mut connection, std::slice::from_ref(&note_id)).unwrap();
-        crate::notes::store::trash::trash(&mut connection, &note_id, Utc::now()).unwrap();
-        crate::notes::store::trash::purge(&mut connection, std::slice::from_ref(&note_id)).unwrap();
+        delete(library.db(), "a-1").unwrap();
 
-        assert_eq!(files, ["a-1.png"]);
-        assert!(list(&mut connection, &note_id).unwrap().is_empty());
+        assert!(list(&mut library, &note).unwrap().is_empty());
+        assert!(matches!(
+            delete(library.db(), "a-1"),
+            Err(StorageError::AttachmentNotFound(id)) if id == "a-1"
+        ));
+    }
+
+    /// What an export carries, and the names its files are read under.
+    #[test]
+    fn the_records_of_some_notes_come_with_the_names_their_files_are_stored_under() {
+        let mut library = open_in_memory().unwrap();
+        let first = note_in(&mut library);
+        let second = note_in(&mut library);
+        let left = note_in(&mut library);
+        record(
+            &mut library,
+            &attachment("a-1", &first, "Shot.PNG", at("2026-07-25T10:00:00.000Z")),
+        );
+        record(
+            &mut library,
+            &attachment("a-2", &second, "notes", at("2026-07-25T11:00:00.000Z")),
+        );
+        record(
+            &mut library,
+            &attachment("a-3", &left, "x.pdf", at("2026-07-25T12:00:00.000Z")),
+        );
+        let chosen = [first, second];
+
+        let records = for_notes(&mut library, &chosen).unwrap();
+        let mut names = stored_names_of(&mut library, &chosen).unwrap();
+        names.sort();
+        let mut every = all_stored_names(&mut library).unwrap();
+        every.sort();
+
+        assert_eq!(ids(&records), ["a-1", "a-2"]);
+        assert_eq!(names, ["a-1.png", "a-2"]);
+        assert_eq!(every, ["a-1.png", "a-2", "a-3.pdf"]);
+        assert!(for_notes(&mut library, &[]).unwrap().is_empty());
+        assert!(stored_names_of(&mut library, &[]).unwrap().is_empty());
+    }
+
+    /// The cascade takes the records, never the files: their names are read before a purge.
+    #[test]
+    fn a_purged_note_s_records_go_with_it() {
+        let mut library = open_in_memory().unwrap();
+        let note = note_in(&mut library);
+        record(&mut library, &attachment("a-1", &note, "x.png", Utc::now()));
+        let names = stored_names_of(&mut library, std::slice::from_ref(&note)).unwrap();
+
+        crate::notes::store::trash::trash(&mut library, &note, Utc::now()).unwrap();
+        crate::notes::store::trash::purge(&mut library, std::slice::from_ref(&note)).unwrap();
+
+        assert_eq!(names, ["a-1.png"]);
+        assert!(list(&mut library, &note).unwrap().is_empty());
+    }
+
+    #[test]
+    fn each_note_is_counted_its_attachments_in_one_read() {
+        let mut library = open_in_memory().unwrap();
+        let note = note_in(&mut library);
+        let other = note_in(&mut library);
+        let bare = note_in(&mut library);
+        for (id, owner) in [("a-1", &note), ("a-2", &note), ("a-3", &other)] {
+            record(&mut library, &attachment(id, owner, "x.png", Utc::now()));
+        }
+
+        let counted = counts(library.db()).unwrap();
+
+        assert_eq!(counted, HashMap::from([(note, 2), (other, 1)]));
+        assert!(!counted.contains_key(&bare));
     }
 }
