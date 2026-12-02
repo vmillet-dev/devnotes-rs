@@ -11,9 +11,7 @@ use engine::error::StorageError;
 use engine::notes::checklist::ChecklistItem;
 use engine::notes::kind::NoteKind;
 use engine::notes::language::Language;
-use engine::notes::model::{
-    DisplayNote, Note, NoteDraft, NoteLifecycle, NotePatch, NotePriority, PREVIEW_LINES,
-};
+use engine::notes::model::{Note, NoteDraft, NoteLifecycle, NotePatch, NotePriority};
 use engine::notes::priority::Priority;
 use engine::notes::store::trash::{expired_ids, list_trashed, purge, restore_many, trash};
 use engine::notes::store::{
@@ -135,13 +133,6 @@ fn all_notes() -> NotesQuery {
         tz_offset_minutes: 0,
         pinned_first: true,
     }
-}
-
-fn matched_ids(view: &NotesView) -> Vec<String> {
-    view.sections
-        .iter()
-        .flat_map(|section| section.cards.iter().map(|card| card.id.clone()))
-        .collect()
 }
 
 fn tagged(space_id: &str, tags: &[&str]) -> NoteDraft {
