@@ -823,6 +823,28 @@ mod tests {
         });
     }
 
+    /// lodash reads `_` while it loads, and was given itself half made (#1769).
+    #[test]
+    fn a_library_s_global_is_what_its_require_answers() {
+        hosted(|| {
+            for (global, library) in [
+                ("_", "lodash"),
+                ("CryptoJS", "crypto-js"),
+                ("tv4", "tv4"),
+                ("cheerio", "cheerio"),
+                ("moment", "moment"),
+            ] {
+                for same in [
+                    format!("require('{library}') === {global}"),
+                    format!("{global} === require('{library}')"),
+                ] {
+                    let outcome = run(&format!("if (!({same})) throw new Error('not the same');"));
+                    assert_eq!(outcome.failure, None, "{same}");
+                }
+            }
+        });
+    }
+
     #[test]
     fn send_request_goes_to_the_host_and_answers_by_callback_or_promise() {
         hosted(|| {
