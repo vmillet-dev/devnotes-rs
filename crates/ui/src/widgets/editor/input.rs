@@ -36,11 +36,13 @@ pub(crate) fn pointer(ui: &Ui, response: &Response, editor: &mut Editor, frame: 
             head: end,
         });
     } else if response.double_clicked() {
-        let start = editor.buffer.step(at, Direction::Backward, Unit::Word);
-        let end = editor.buffer.step(start, Direction::Forward, Unit::Word);
+        let under = geometry::char_at(ui, &editor.buffer, &editor.lines, pos, frame);
+        let line = editor.buffer.line_of(under);
+        let start = editor.buffer.line_start(line);
+        let word = text::word_around(&editor.buffer.line(line), under - start);
         editor.buffer.select(Selection {
-            anchor: start,
-            head: end.max(at),
+            anchor: start + word.start,
+            head: start + word.end,
         });
     } else if ui.input(|input| input.pointer.primary_pressed())
         && response.is_pointer_button_down_on()
