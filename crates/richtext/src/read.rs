@@ -99,6 +99,7 @@ impl Reader {
                     marks,
                 });
             }
+            Event::InlineHtml(html) if is_break(&html) => self.inline(Inline::HardBreak),
             Event::Html(html) | Event::InlineHtml(html) => {
                 let text = without_tags(&html);
                 self.text(text.trim_end_matches('\n'));
@@ -196,9 +197,10 @@ impl Reader {
         };
         match open {
             Open::Blocks(blocks) => self.open.push(Open::Blocks(blocks)),
-            Open::Quote(blocks) => self.block(Block::Quote(blocks)),
+            Open::Quote(blocks) => self.block(Block::Quote(typed_in(blocks))),
             Open::List { kind, items } => self.block(Block::List { kind, items }),
-            Open::Item(item) => {
+            Open::Item(mut item) => {
+                item.blocks = typed_in(item.blocks);
                 if let Some(Open::List { items, .. }) = self.open.last_mut() {
                     items.push(item);
                 }
@@ -323,6 +325,14 @@ impl Reader {
     }
 }
 
+/// An item or a quote with nothing in it holds a paragraph to type in.
+fn typed_in(blocks: Vec<Block>) -> Vec<Block> {
+    if blocks.is_empty() {
+        return vec![Block::Paragraph(Vec::new())];
+    }
+    blocks
+}
+
 fn is_block(tag: &Tag<'_>) -> bool {
     matches!(
         tag,
@@ -346,6 +356,12 @@ fn heading_level(level: HeadingLevel) -> u8 {
         HeadingLevel::H5 => 5,
         HeadingLevel::H6 => 6,
     }
+}
+
+/// `<br>`, how a cell or a heading writes a break.
+fn is_break(html: &str) -> bool {
+    html.trim_matches(['<', '>', '/', ' '])
+        .eq_ignore_ascii_case("br")
 }
 
 /// HTML read as the text it shows.
@@ -387,4 +403,45 @@ fn autolinks(text: &str) -> Vec<(&str, Option<String>)> {
         pieces.push((rest, None));
     }
     pieces
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_item_or_quote_has_a_paragraph_to_type_in() {
+        let empty = Block::Paragraph(Vec::new());
+        let item = |checked| Item {
+            checked,
+            blocks: vec![empty.clone()],
+        };
+        for (markdown, kind, checked) in [
+            ("-", ListKind::Bullet, false),
+            ("2.", ListKind::Ordered { start: 2 }, false),
+            ("- [x] \n", ListKind::Task, true),
+        ] {
+            let items = vec![item(checked)];
+            assert_eq!(
+                read(markdown).blocks,
+                [Block::List { kind, items }],
+                "{markdown}"
+            );
+        }
+        assert_eq!(read(">").blocks, [Block::Quote(vec![empty])]);
+    }
+
+    #[test]
+    fn a_break_written_in_html_is_a_break() {
+        for html in ["<br>", "<br/>", "<br />", "<BR>"] {
+            let document = read(&format!("a{html}b"));
+            let expected = vec![Inline::text("a"), Inline::HardBreak, Inline::text("b")];
+            assert_eq!(document.blocks, [Block::Paragraph(expected)], "{html}");
+        }
+        let document = read("a<b>b</b>");
+        assert_eq!(
+            document.blocks,
+            [Block::Paragraph(vec![Inline::text("ab")])]
+        );
+    }
 }

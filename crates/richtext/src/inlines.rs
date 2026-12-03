@@ -130,7 +130,7 @@ pub fn marks_at(content: &[Inline], at: usize) -> Marks {
     marks
 }
 
-fn wears(marks: &Marks, mark: &Mark) -> bool {
+pub fn wears(marks: &Marks, mark: &Mark) -> bool {
     match mark {
         Mark::Bold => marks.bold,
         Mark::Italic => marks.italic,

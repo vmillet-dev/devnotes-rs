@@ -3,22 +3,28 @@
 //! every `_ * ~ [ ] \` and turns `& < >` into entities: `{{db_host}}` stopped being a field, and
 //! « a -> b » was stored as `a -&gt; b`. A `{{field}}` is left exactly as typed.
 
-/// A tab starting a line is written `&#9;`: Markdown reads it as an indented code block, or
-/// drops it on a line that continues a paragraph.
+/// A tab starting a line is written `&#9;`, and the first of four spaces `&#32;`: Markdown reads
+/// them as an indented code block, or drops them on a line that continues a paragraph.
 pub fn escape(text: &str, starts_line: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
+    let mut field_before = None;
     while let Some((before, field, after)) = next_field(rest) {
-        escape_run(before, &mut out);
+        escape_run(before, (field_before, Some('{')), &mut out);
         out.push_str(field);
+        field_before = Some('}');
         rest = after;
     }
-    escape_run(rest, &mut out);
+    escape_run(rest, (field_before, None), &mut out);
     if !starts_line {
         return out;
     }
-    let tabs = out.chars().take_while(|glyph| *glyph == '\t').count();
-    format!("{}{}", "&#9;".repeat(tabs), &out[tabs..])
+    let text = out.trim_start_matches([' ', '\t']);
+    let lead = out[..out.len() - text.len()].replace('\t', "&#9;");
+    if lead.starts_with("    ") {
+        return format!("&#32;{}{text}", &lead[1..]);
+    }
+    format!("{lead}{text}")
 }
 
 /// `{{` then anything but braces and line ends, then `}}`.
@@ -36,11 +42,12 @@ fn next_field(text: &str) -> Option<(&str, &str, &str)> {
     None
 }
 
-fn escape_run(run: &str, out: &mut String) {
+/// `around`, the braces of the fields the run stands between.
+fn escape_run(run: &str, around: (Option<char>, Option<char>), out: &mut String) {
     let glyphs: Vec<char> = run.chars().collect();
     for (at, glyph) in glyphs.iter().enumerate() {
-        let before = at.checked_sub(1).map(|at| glyphs[at]);
-        let after = glyphs.get(at + 1).copied();
+        let before = at.checked_sub(1).map(|at| glyphs[at]).or(around.0);
+        let after = glyphs.get(at + 1).copied().or(around.1);
         if needs_escape(*glyph, before, after, &glyphs[at..]) {
             out.push('\\');
         }
