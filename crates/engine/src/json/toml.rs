@@ -83,89 +83,73 @@ fn table(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::json::testing::{array, keys, members, slice};
 
     const CONFIG: &str = "title = \"Réglages\"\nwhen = 1979-05-27T07:32:00Z\nsite.name = \"api\"\n[server]\nport = 8_080 # comment\n[a.b]\nc = 0x1F\n[[products]]\nname = \"hammer\"\n[[products]]\ninline = { x = 1.5, y = [true, false] }\nname = \"nail\"\n";
 
-    fn members(node: &Node) -> &[(String, Node)] {
-        let Value::Object(members) = &node.value else {
-            panic!("a table, not {:?}", node.value);
-        };
-        members
+    fn root(text: &str) -> Node {
+        read(text).expect("a readable document").root
     }
 
-    fn slice(text: &str, node: &Node) -> String {
-        let units: Vec<u16> = text.encode_utf16().collect();
-        String::from_utf16(&units[node.span.start as usize..node.span.end as usize]).unwrap()
+    fn value(text: &str) -> Value {
+        members(&root(text))[0].1.value.clone()
     }
 
-    fn root() -> Node {
-        read(CONFIG).expect("a readable document").root
-    }
-
+    /// The crate's map is sorted: the text's order is put back.
     #[test]
-    fn keeps_the_order_the_tables_and_keys_were_written_in() {
-        let root = root();
+    fn the_tables_and_keys_keep_the_order_they_were_written_in() {
+        let root = root(CONFIG);
 
         assert_eq!(
-            members(&root)
-                .iter()
-                .map(|(key, _)| key.as_str())
-                .collect::<Vec<_>>(),
+            keys(&root),
             ["title", "when", "site", "server", "a", "products"]
         );
-        let Value::Array(products) = &members(&root)[5].1.value else {
-            panic!("an array of tables");
-        };
-        assert_eq!(
-            members(&products[1])
-                .iter()
-                .map(|(key, _)| key.as_str())
-                .collect::<Vec<_>>(),
-            ["inline", "name"]
-        );
+        let products = array(&members(&root)[5].1);
+        assert_eq!(keys(&products[1]), ["inline", "name"]);
     }
 
+    /// A `[table]` on its header, an implicit one on its key.
     #[test]
-    fn places_tables_arrays_of_tables_dotted_keys_and_inline_tables_where_they_were_written() {
-        let root = root();
+    fn every_value_is_where_it_was_written() {
+        let root = root(CONFIG);
         let top = members(&root);
+        let products = array(&top[5].1);
 
+        assert_eq!(slice(CONFIG, &root), CONFIG);
+        assert_eq!(slice(CONFIG, &top[0].1), "\"Réglages\"");
         assert_eq!(slice(CONFIG, &top[2].1), "site");
         assert_eq!(slice(CONFIG, &members(&top[2].1)[0].1), "\"api\"");
         assert_eq!(slice(CONFIG, &top[3].1), "[server]");
         assert_eq!(slice(CONFIG, &members(&top[4].1)[0].1), "[a.b]");
-        let Value::Array(products) = &top[5].1.value else {
-            panic!("an array of tables");
-        };
         assert_eq!(slice(CONFIG, &products[1]), "[[products]]");
-        assert_eq!(
-            slice(CONFIG, &members(&products[1])[0].1),
-            "{ x = 1.5, y = [true, false] }"
-        );
-        assert_eq!(root.span.start, 0);
+        let inline = &members(&products[1])[0].1;
+        assert_eq!(slice(CONFIG, inline), "{ x = 1.5, y = [true, false] }");
+        assert_eq!(slice(CONFIG, &members(inline)[1].1), "[true, false]");
     }
 
     #[test]
-    fn shows_numbers_and_datetimes_as_written() {
-        let root = root();
-        let top = members(&root);
-
-        assert_eq!(
-            top[1].1.value,
-            Value::Datetime("1979-05-27T07:32:00Z".into())
-        );
-        assert_eq!(members(&top[3].1)[0].1.value, Value::Number("8_080".into()));
-        assert_eq!(
-            members(&members(&top[4].1)[0].1)[0].1.value,
-            Value::Number("0x1F".into())
-        );
-        assert_eq!(top[0].1.value, Value::String("Réglages".into()));
+    fn a_value_is_read_by_its_kind_numbers_and_dates_as_written() {
+        for (text, read) in [
+            ("a = 8_080", Value::Number("8_080".to_string())),
+            ("a = 0x1F", Value::Number("0x1F".to_string())),
+            ("a = -1.5e3", Value::Number("-1.5e3".to_string())),
+            ("a = inf", Value::Number("inf".to_string())),
+            ("a = true", Value::Bool(true)),
+            ("a = 'l\\'", Value::String("l\\".to_string())),
+            ("a = \"\"\"\nb\"\"\"", Value::String("b".to_string())),
+            ("a = 07:32:00", Value::Datetime("07:32:00".to_string())),
+            ("a = 1979-05-27", Value::Datetime("1979-05-27".to_string())),
+            ("a = []", Value::Array(Vec::new())),
+            ("a = {}", Value::Object(Vec::new())),
+        ] {
+            assert_eq!(value(text), read, "{text}");
+        }
     }
 
     #[test]
-    fn counts_offsets_in_utf16_over_wide_characters() {
+    fn offsets_count_in_utf16_over_wide_characters() {
         let text = "\"🦀\" = \"crabe\"\nnext = 1\n";
-        let root = read(text).unwrap().root;
+        let root = root(text);
         let top = members(&root);
 
         assert_eq!(top[0].0, "🦀");
@@ -174,27 +158,42 @@ mod tests {
     }
 
     #[test]
-    fn says_where_an_unreadable_document_breaks() {
-        let error = read("a = 1\nb = \n").expect_err("a key with no value");
-
-        assert_eq!(error.reason, JsonErrorReason::Malformed);
-        assert_eq!(error.line, 2);
-        assert!(error.column >= 4);
+    fn an_empty_document_is_an_empty_table() {
+        assert_eq!(root("").value, Value::Object(Vec::new()));
+        assert_eq!(root("# a comment\n").value, Value::Object(Vec::new()));
     }
 
     #[test]
-    fn refuses_a_nesting_deeper_than_it_can_walk() {
-        let deep = format!("a = {}1{}", "[".repeat(300), "]".repeat(300));
-
-        let error = read(&deep).expect_err("too deep");
-        assert!(matches!(
-            error.reason,
-            JsonErrorReason::TooDeep | JsonErrorReason::Malformed
-        ));
+    fn an_unreadable_document_says_where_it_breaks() {
+        for (text, line) in [("a = 1\nb = \n", 2), ("a = 1\na = 2", 2), ("\n\n[a", 3)] {
+            let error = read(text).expect_err(text);
+            assert_eq!(
+                (error.reason, error.line),
+                (JsonErrorReason::Malformed, line),
+                "{text}"
+            );
+        }
     }
 
+    /// The crate bounds each of a key, a header and a bracket: together they go past it.
     #[test]
-    fn reads_an_empty_document_as_an_empty_table() {
-        assert_eq!(read("").unwrap().root.value, Value::Object(Vec::new()));
+    fn a_nesting_deeper_than_can_be_walked_is_refused() {
+        let path = |name: &str| vec![name; 79].join(".");
+        let nested = |brackets: usize, inner: &str| {
+            let (open, close) = ("[".repeat(brackets), "]".repeat(brackets));
+            format!("[{}]\n{} = {open}{inner}{close}", path("a"), path("b"))
+        };
+
+        assert!(read(&nested(79, "1")).is_ok());
+        let too_deep = nested(39, &format!("{{ {} = 1 }}", path("c")));
+        assert_eq!(
+            read(&too_deep).expect_err("too deep").reason,
+            JsonErrorReason::TooDeep
+        );
+        let brackets = format!("a = {}1{}", "[".repeat(300), "]".repeat(300));
+        assert_eq!(
+            read(&brackets).expect_err("too deep").reason,
+            JsonErrorReason::Malformed
+        );
     }
 }

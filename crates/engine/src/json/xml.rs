@@ -316,129 +316,186 @@ pub(crate) fn to_value(node: &Node) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::json::testing::{array, keys, members, slice};
 
     const ORDER: &str = "<?xml version=\"1.0\"?>\n<!DOCTYPE order>\n<!-- a comment -->\n<shop:order xmlns:shop=\"urn:shop\" id=\"42\">\n  <line sku=\"A\">Pro · mensuel</line>\n  <line sku=\"B\">Stockage</line>\n  <note>payée &amp; <b>vite</b> livrée</note>\n  <raw><![CDATA[a < b]]></raw>\n  <empty/>\n</shop:order>\n";
 
-    fn members(node: &Node) -> &[(String, Node)] {
-        let Value::Object(members) = &node.value else {
-            panic!("an object, not {:?}", node.value);
-        };
-        members
+    fn root(text: &str) -> Node {
+        read(text).expect("a readable document").root
     }
 
-    fn slice(text: &str, node: &Node) -> String {
-        let units: Vec<u16> = text.encode_utf16().collect();
-        String::from_utf16(&units[node.span.start as usize..node.span.end as usize]).unwrap()
+    /// The one root of a document.
+    fn top(text: &str) -> Node {
+        members(&root(text))[0].1.clone()
     }
 
-    fn order() -> Node {
-        let root = document(ORDER).ok().expect("a readable document");
-        members(&root)[0].1.clone()
+    fn json(text: &str) -> serde_json::Value {
+        to_value(&root(text))
     }
 
     #[test]
-    fn follows_the_converters_convention_prefixes_included() {
-        let root = document(ORDER).ok().unwrap();
-        assert_eq!(members(&root)[0].0, "shop:order");
+    fn a_document_is_an_object_of_its_one_root_prefix_included() {
+        let root = root(ORDER);
 
-        let order = order();
-        assert_eq!(
-            members(&order)
-                .iter()
-                .map(|(key, _)| key.as_str())
-                .collect::<Vec<_>>(),
-            ["@xmlns:shop", "@id", "line", "note", "raw", "empty"]
-        );
-        let Value::Array(lines) = &members(&order)[2].1.value else {
-            panic!("repeated siblings as a list");
-        };
-        assert_eq!(members(&lines[1])[1].0, "#text");
-        assert_eq!(
-            members(&lines[1])[1].1.value,
-            Value::String("Stockage".into())
-        );
-        assert_eq!(members(&order)[5].1.value, Value::Null);
+        assert_eq!(keys(&root), ["shop:order"]);
+        assert_eq!(slice(ORDER, &root), ORDER);
+        let expected = ["@xmlns:shop", "@id", "line", "note", "raw", "empty"];
+        assert_eq!(keys(&members(&root)[0].1), expected);
+    }
+
+    /// What the converter and the diff read too.
+    #[test]
+    fn an_element_reads_by_what_it_holds() {
+        for (text, read) in [
+            ("<a/>", serde_json::json!(null)),
+            ("<a></a>", serde_json::json!(null)),
+            ("<a>  \n </a>", serde_json::json!(null)),
+            ("<a>x</a>", serde_json::json!("x")),
+            ("<a> x y </a>", serde_json::json!("x y")),
+            ("<a x=\"1\"/>", serde_json::json!({ "@x": "1" })),
+            (
+                "<a x=\"1\">t</a>",
+                serde_json::json!({ "@x": "1", "#text": "t" }),
+            ),
+            ("<a><b>1</b></a>", serde_json::json!({ "b": "1" })),
+            (
+                "<a>t<b/>u</a>",
+                serde_json::json!({ "b": null, "#text": "tu" }),
+            ),
+            (
+                "<a><b>1</b><c/><b>2</b><b>3</b></a>",
+                serde_json::json!({ "b": ["1", "2", "3"], "c": null }),
+            ),
+            ("<a><b><![CDATA[]]></b></a>", serde_json::json!({ "b": "" })),
+            ("<a>x<![CDATA[ <b> ]]>y</a>", serde_json::json!("x <b> y")),
+            ("<a><!-- c -->x<?p i?></a>", serde_json::json!("x")),
+        ] {
+            assert_eq!(json(text), serde_json::json!({ "a": read }), "{text}");
+        }
     }
 
     #[test]
-    fn keeps_mixed_content_and_cdata_as_text() {
-        let order = order();
+    fn references_are_resolved_in_a_text_and_in_an_attribute() {
+        let read = json("<a k=\"1 &lt; 2 &#233;\">&amp;&lt;&gt;&quot;&apos;&#x1F600;&#65;</a>");
+
+        assert_eq!(
+            read,
+            serde_json::json!({ "a": { "@k": "1 < 2 é", "#text": "&<>\"'😀A" } })
+        );
+    }
+
+    #[test]
+    fn mixed_content_keeps_its_text_beside_its_children() {
+        let order = top(ORDER);
         let note = members(&members(&order)[3].1);
 
-        assert_eq!(note[0].0, "b");
-        assert_eq!(note[1].0, "#text");
-        assert_eq!(note[1].1.value, Value::String("payée &  livrée".into()));
-        assert_eq!(members(&order)[4].1.value, Value::String("a < b".into()));
+        assert_eq!((note[0].0.as_str(), note[1].0.as_str()), ("b", "#text"));
+        assert_eq!(
+            note[1].1.value,
+            Value::String("payée &  livrée".to_string())
+        );
     }
 
+    /// A text-only element on its text, an attribute on its value, a list from its first to its
+    /// last.
     #[test]
-    fn places_each_value_where_it_was_written() {
-        let order = order();
+    fn every_value_is_where_it_was_written() {
+        let order = top(ORDER);
         let top = members(&order);
+        let lines = array(&top[2].1);
 
         assert_eq!(slice(ORDER, &top[1].1), "42");
-        let Value::Array(lines) = &top[2].1.value else {
-            panic!("a list");
-        };
         assert_eq!(
             slice(ORDER, &lines[0]),
             "<line sku=\"A\">Pro · mensuel</line>"
         );
         assert_eq!(slice(ORDER, &members(&lines[0])[1].1), "Pro · mensuel");
+        let both = "<line sku=\"A\">Pro · mensuel</line>\n  <line sku=\"B\">Stockage</line>";
+        assert_eq!(slice(ORDER, &top[2].1), both);
         assert_eq!(
-            slice(ORDER, &top[2].1),
-            "<line sku=\"A\">Pro · mensuel</line>\n  <line sku=\"B\">Stockage</line>"
+            slice(ORDER, &members(&top[3].1)[1].1),
+            "payée &amp; <b>vite</b> livrée"
         );
         assert_eq!(slice(ORDER, &top[4].1), "a < b");
         assert_eq!(slice(ORDER, &top[5].1), "<empty/>");
     }
 
     #[test]
-    fn counts_offsets_in_utf16_over_wide_characters() {
+    fn a_text_with_blanks_around_it_is_placed_without_them() {
+        let text = "<a>\n  <b> x &amp; y  </b><c k='e&#233;'> <![CDATA[z]]>w</c></a>";
+        let a = top(text);
+        let inner = members(&a);
+
+        assert_eq!(slice(text, &inner[0].1), "x &amp; y");
+        assert_eq!(slice(text, &members(&inner[1].1)[0].1), "e&#233;");
+        assert_eq!(slice(text, &members(&inner[1].1)[1].1), "z]]>w");
+    }
+
+    #[test]
+    fn offsets_count_in_utf16_over_wide_characters() {
         let text = "<r><c>🦀</c><d k=\"é\">x</d></r>";
-        let root = document(text).ok().unwrap();
-        let r = members(&members(&root)[0].1);
+        let r = top(text);
+        let inner = members(&r);
 
-        assert_eq!((r[0].1.span.start, r[0].1.span.end), (6, 8));
-        assert_eq!(slice(text, &members(&r[1].1)[0].1), "é");
+        assert_eq!((inner[0].1.span.start, inner[0].1.span.end), (6, 8));
+        assert_eq!(slice(text, &members(&inner[1].1)[0].1), "é");
     }
 
     #[test]
-    fn says_where_an_unreadable_document_breaks() {
-        let error = read("<a>\n  <b></a>").expect_err("a mismatched end tag");
-        assert_eq!(error.reason, JsonErrorReason::Malformed);
-        assert_eq!(error.line, 2);
-
-        assert!(read("<a></a><b/>").is_err());
-        assert!(read("text").is_err());
-        assert!(read("<a>&nbsp;</a>").is_err());
-        assert_eq!(
-            read("<a>").expect_err("unclosed").reason,
-            JsonErrorReason::Malformed
-        );
+    fn an_unreadable_document_says_where_it_breaks() {
+        for (text, line) in [
+            ("<a>\n  <b></a>", 2),
+            ("<a></a>\n<b/>", 2),
+            ("<a></a>\n<b></b>", 2),
+            ("text", 1),
+            ("<a/>\ntext", 1),
+            ("\n&amp;", 2),
+            ("</a>", 1),
+            ("<a>", 1),
+            ("<a>&nbsp;</a>", 1),
+            ("<a>&#xZZ;</a>", 1),
+            ("<a b></a>", 1),
+            ("<a b=\"&nope;\"/>", 1),
+            ("<!-- nothing -->", 1),
+            ("", 1),
+        ] {
+            let error = read(text).expect_err(text);
+            assert_eq!(
+                (error.reason, error.line),
+                (JsonErrorReason::Malformed, line),
+                "{text}"
+            );
+        }
     }
 
     #[test]
-    fn refuses_a_nesting_deeper_than_it_can_walk() {
-        let deep = format!("{}{}", "<a>".repeat(300), "</a>".repeat(300));
+    fn a_nesting_deeper_than_can_be_walked_is_refused() {
+        let nested = |depth: usize| format!("{}{}", "<a>".repeat(depth), "</a>".repeat(depth));
 
+        assert!(read(&nested(MAX_DEPTH)).is_ok());
         assert_eq!(
-            read(&deep).expect_err("too deep").reason,
+            read(&nested(MAX_DEPTH + 1)).expect_err("too deep").reason,
             JsonErrorReason::TooDeep
         );
     }
 
+    /// A tree of another format goes through the same conversion.
     #[test]
-    fn hands_the_converter_the_same_value() {
-        let value = to_value(
-            &document("<a x=\"1\"><b>2</b><b>3</b><c/></a>")
-                .ok()
-                .unwrap(),
-        );
+    fn a_number_a_date_and_a_boolean_are_handed_as_values() {
+        let node = |value: Value| Node {
+            value,
+            span: Span { start: 0, end: 0 },
+        };
+        let list = Value::Array(vec![
+            node(Value::Number("1".to_string())),
+            node(Value::Datetime("1979-05-27".to_string())),
+            node(Value::Bool(true)),
+            node(Value::Null),
+        ]);
 
         assert_eq!(
-            value,
-            serde_json::json!({ "a": { "@x": "1", "b": ["2", "3"], "c": null } })
+            to_value(&node(list)),
+            serde_json::json!(["1", "1979-05-27", true, null])
         );
     }
 }
