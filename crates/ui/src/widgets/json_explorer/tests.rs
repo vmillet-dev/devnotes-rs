@@ -1,6 +1,6 @@
 //! The explorer's reads over views the core answered, as the reference's model specs had them.
 
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use engine::json::model::{JsonOpening, JsonQuery, JsonView, explore};
 use engine::json::parse::Span;
 use engine::json::read::StructureFormat;
