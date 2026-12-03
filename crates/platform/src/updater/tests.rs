@@ -169,3 +169,60 @@ fn an_installation_that_cannot_update_offers_nothing() {
     assert_eq!(NoUpdater.check(), Ok(None));
     assert!(NoUpdater.download(&|_| {}).is_err());
 }
+
+#[test]
+fn an_address_that_does_not_read_builds_no_client() {
+    let source = Source {
+        version: "1.0.0",
+        endpoint: "not an address",
+        public_key: KEY,
+    };
+
+    assert!(built(&source, true).is_none());
+    assert!(!super::system(&source).is_available());
+}
+
+#[test]
+fn whether_an_installation_updates_itself_is_what_it_was_built_with() {
+    for can_install in [true, false] {
+        let source = Source {
+            version: "1.0.0",
+            endpoint: "https://exemple.fr/latest.json",
+            public_key: KEY,
+        };
+        assert_eq!(
+            built(&source, can_install).unwrap().is_available(),
+            can_install
+        );
+    }
+}
+
+#[test]
+fn progress_never_goes_back_nor_past_a_hundred() {
+    let origin = serve("0.26.0", INSTALLER);
+    let updater = client(&origin, "0.25.0", KEY);
+    updater.check().unwrap();
+    let said = std::cell::RefCell::new(Vec::new());
+
+    updater
+        .download(&|percent| said.borrow_mut().push(percent))
+        .unwrap();
+
+    let said = said.into_inner();
+    assert!(
+        said.is_sorted() && said.iter().all(|percent| *percent <= 100),
+        "{said:?}"
+    );
+}
+
+/// Nothing downloaded, the process goes on as it was.
+#[test]
+fn with_nothing_downloaded_nothing_is_installed() {
+    let origin = serve("0.26.0", INSTALLER);
+    let updater = client(&origin, "0.25.0", KEY);
+    updater.install_and_relaunch();
+    updater.check().unwrap();
+
+    updater.install_and_relaunch();
+    NoUpdater.install_and_relaunch();
+}

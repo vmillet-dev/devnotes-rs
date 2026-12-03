@@ -245,13 +245,82 @@ mod tests {
     }
 
     #[test]
-    fn only_our_two_messages_are_read() {
-        assert_eq!(Message::read("reveal\n"), Some(Message::Reveal));
-        assert_eq!(
-            Message::read("action new-note\n"),
-            Some(Message::Action("new-note".to_string()))
-        );
-        assert_eq!(Message::read("action \n"), None);
-        assert_eq!(Message::read("quit\n"), None);
+    fn a_message_reads_back_from_its_line() {
+        for message in [
+            Message::Reveal,
+            Message::Action("new-note".to_owned()),
+            Message::Action("two words".to_owned()),
+        ] {
+            assert_eq!(Message::read(&message.line()), Some(message));
+        }
+        assert_eq!(Message::read("reveal\r\n"), Some(Message::Reveal));
+    }
+
+    #[test]
+    fn anything_else_is_no_message() {
+        for line in [
+            "",
+            "\n",
+            "quit\n",
+            "action\n",
+            "action \n",
+            "reveal now\n",
+            "Reveal\n",
+            "act palette\n",
+        ] {
+            assert_eq!(Message::read(line), None, "{line:?}");
+        }
+    }
+
+    /// Sent as bytes, as any process of the same user could.
+    #[test]
+    fn a_launch_that_sends_nothing_readable_leaves_the_next_ones_heard() {
+        let profile = tempfile::tempdir().unwrap();
+        let (heard, hearing) = mpsc::channel();
+        first(profile.path())
+            .serve(move |message| heard.send(message).unwrap())
+            .unwrap();
+        let too_long = format!("action {}\n", "a".repeat(300));
+        let said: [&[u8]; 4] = [b"", b"quit\n", &[0xff, 0xfe, b'\n'], too_long.as_bytes()];
+        for bytes in said {
+            let name = socket_name(profile.path()).unwrap();
+            let mut stream =
+                Stream::connect(name.to_ns_name::<GenericNamespaced>().unwrap()).unwrap();
+            // Refused before its end, the pipe may already be closed.
+            let _ = stream.write_all(bytes);
+        }
+
+        send(profile.path(), &Message::Reveal).unwrap();
+
+        let mut last = hearing.recv_timeout(Duration::from_secs(10)).unwrap();
+        if let Message::Action(name) = &last {
+            assert!(name.len() < 256, "cut at the longest line");
+            last = hearing.recv_timeout(Duration::from_secs(10)).unwrap();
+        }
+        assert_eq!(last, Message::Reveal);
+    }
+
+    #[test]
+    fn a_profile_let_go_is_taken_again() {
+        let profile = tempfile::tempdir().unwrap();
+
+        drop(first(profile.path()));
+        drop(first(profile.path()));
+    }
+
+    #[test]
+    fn a_profile_s_folder_is_made_where_there_is_none() {
+        let parent = tempfile::tempdir().unwrap();
+        let profile = parent.path().join("new").join("profile");
+
+        drop(first(&profile));
+        assert!(profile.is_dir());
+    }
+
+    #[test]
+    fn with_nobody_to_hear_it_a_message_is_an_error() {
+        let profile = tempfile::tempdir().unwrap();
+
+        assert!(send(profile.path(), &Message::Reveal).is_err());
     }
 }

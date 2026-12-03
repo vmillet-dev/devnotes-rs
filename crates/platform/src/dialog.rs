@@ -85,4 +85,18 @@ mod tests {
             Some(PathBuf::from("export.devnotes"))
         );
     }
+
+    #[test]
+    fn a_dialog_that_filters_nothing_opens_as_any() {
+        let dialog = Fixed(PathBuf::from("a.json"));
+
+        assert_eq!(dialog.open_of(&["json"]), Some(PathBuf::from("a.json")));
+    }
+
+    #[test]
+    fn no_dialog_reads_as_a_cancel() {
+        assert_eq!(NoDialog.open(), None);
+        assert_eq!(NoDialog.open_of(&["json"]), None);
+        assert_eq!(NoDialog.save("a.json"), None);
+    }
 }

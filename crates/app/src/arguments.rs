@@ -63,4 +63,31 @@ mod tests {
             Some(PathBuf::from("p"))
         );
     }
+
+    #[test]
+    fn both_are_read_in_any_order_and_the_last_of_each_wins() {
+        let read = of(&[
+            "--action",
+            "quit",
+            "--profile",
+            "a",
+            "--profile",
+            "b",
+            "--action",
+            "palette",
+        ]);
+
+        assert_eq!(read.profile, Some(PathBuf::from("b")));
+        assert_eq!(read.action.as_deref(), Some("palette"));
+    }
+
+    /// The one after a flag is its value, whatever it looks like.
+    #[test]
+    fn a_flag_takes_the_argument_after_it() {
+        let read = of(&["--profile", "--action", "palette"]);
+
+        assert_eq!(read.profile, Some(PathBuf::from("--action")));
+        assert_eq!(read.action, None);
+        assert_eq!(of(&["--action"]), Arguments::default());
+    }
 }
