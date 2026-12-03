@@ -1274,6 +1274,25 @@ fn a_status_says_its_family_and_a_failure_says_why() {
 }
 
 #[test]
+fn every_arrow_moves_the_edge_between_the_request_and_its_answer() {
+    let mut harness = sending_to("/json");
+    harness.state_mut().state.settings.http_request_share = 300;
+    settle(&mut harness);
+    harness
+        .get_by(|node| node.author_id() == Some("http-split-handle"))
+        .focus();
+    settle(&mut harness);
+    let mut shares = Vec::new();
+    for _ in 0..3 {
+        harness.key_press(egui::Key::ArrowDown);
+        settle(&mut harness);
+        shares.push(harness.state().state.settings.http_request_share);
+    }
+
+    assert!(shares.is_sorted_by(|a, b| a < b), "{shares:?}");
+}
+
+#[test]
 fn the_line_between_request_and_answer_is_left_automatic_on_a_double_click() {
     let mut harness = sending_to("/json");
     harness.state_mut().state.settings.http_request_share = 500;

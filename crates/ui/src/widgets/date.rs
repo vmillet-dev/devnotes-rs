@@ -98,12 +98,7 @@ impl<'a> DateField<'a> {
         );
         icons::paint(ui, glyph, Icon::Calendar, p.text_2);
         if open {
-            let arrows = egui::EventFilter {
-                horizontal_arrows: true,
-                vertical_arrows: true,
-                ..Default::default()
-            };
-            ui.memory_mut(|memory| memory.set_focus_lock_filter(response.id, arrows));
+            super::keep_arrows(ui, &response);
         }
         if takes_delete(ui, &response) {
             return Some(Picked::Cleared);

@@ -119,6 +119,7 @@ pub fn split_handle(ui: &mut Ui, author_id: &str) -> f32 {
     }
     let mut moved = response.drag_delta().x;
     if super::takes_keys(ui, &response) {
+        super::keep_arrows(ui, &response);
         ui.input_mut(|input| {
             if input.consume_key(Modifiers::NONE, Key::ArrowLeft) {
                 moved -= STEP;
@@ -191,6 +192,39 @@ mod tests {
         }
         harness.run();
         assert_eq!(harness.state().0, Some((160, 520.0)));
+    }
+
+    /// Beside it, what it resizes: egui would take the focus there.
+    #[test]
+    fn a_handle_focused_is_moved_by_every_arrow() {
+        let mut harness = crate::testing::harness()
+            .with_size(egui::vec2(800.0, 400.0))
+            .build_ui_state(
+                |ui, moved: &mut f32| {
+                    ui.horizontal(|ui| {
+                        crate::widgets::Button::new("Avant", "before").show(ui);
+                        *moved += split_handle(ui, "edge");
+                        crate::widgets::Button::new("Après", "after").show(ui);
+                    });
+                },
+                0.0,
+            );
+        harness.run();
+        harness
+            .get_by(|node| node.author_id() == Some("edge"))
+            .focus();
+        harness.run();
+        for (key, then) in [
+            (Key::ArrowRight, 16.0),
+            (Key::ArrowRight, 32.0),
+            (Key::ArrowLeft, 16.0),
+            (Key::ArrowLeft, 0.0),
+        ] {
+            harness.key_press(key);
+            harness.run();
+            let moved = *harness.state();
+            assert!((moved - then).abs() < 0.01, "{key:?}: {moved}");
+        }
     }
 
     #[test]

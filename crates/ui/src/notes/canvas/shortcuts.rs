@@ -323,4 +323,40 @@ mod tests {
             engine::notes::kind::NoteKind::Snippet
         );
     }
+
+    /// Held, the key comes back at every frame: egui would walk the focus off the cards between
+    /// two, onto the edge of the rail.
+    #[test]
+    fn an_arrow_held_stays_on_the_cards() {
+        let (backend, profile) = notes(2);
+        let mut harness = area(backend, profile);
+        press(&mut harness, Key::ArrowDown);
+        let on_a_card = |harness: &Harness<'_, Bench>| {
+            harness
+                .query_all_by(|node| node.author_id() == Some("note-card-open"))
+                .any(|node| node.is_focused())
+        };
+        for pauses in 0..4 {
+            for key in [
+                Key::ArrowRight,
+                Key::ArrowLeft,
+                Key::ArrowLeft,
+                Key::ArrowLeft,
+            ] {
+                harness.event(egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                });
+                harness.step();
+                for _ in 0..pauses {
+                    harness.step();
+                }
+            }
+            settle(&mut harness);
+            assert!(on_a_card(&harness), "{pauses} frames between two keys");
+        }
+    }
 }

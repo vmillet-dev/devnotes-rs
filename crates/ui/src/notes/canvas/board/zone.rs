@@ -326,12 +326,7 @@ fn nudge(
     if !widgets::takes_keys(ui, response) {
         return;
     }
-    let kept = egui::EventFilter {
-        horizontal_arrows: true,
-        vertical_arrows: true,
-        ..egui::EventFilter::default()
-    };
-    ui.memory_mut(|memory| memory.set_focus_lock_filter(response.id, kept));
+    crate::widgets::keep_arrows(ui, response);
     let steps = [
         (Key::ArrowLeft, (-1, 0)),
         (Key::ArrowRight, (1, 0)),
