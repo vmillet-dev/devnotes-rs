@@ -66,26 +66,19 @@ pub fn write(
     library: &Vault,
     passphrase: Option<&str>,
 ) -> Result<ExportReport, StorageError> {
-    let json = serde_json::to_string_pretty(bundle)
-        .map_err(|error| StorageError::File(error.to_string()))?;
+    let json = serde_json::to_string_pretty(bundle).map_err(|error| StorageError::File(error.to_string()))?;
 
     let protection = passphrase.map(protect::seal_with).transpose()?;
 
     let staged = staging_path(path);
-    let (stored, unreadable) = match archive(
-        &staged,
-        &json,
-        &bundle.attachments,
-        attachments,
-        library,
-        protection.as_ref(),
-    ) {
-        Ok(stored) => stored,
-        Err(error) => {
-            let _ = std::fs::remove_file(&staged);
-            return Err(error);
-        }
-    };
+    let (stored, unreadable) =
+        match archive(&staged, &json, &bundle.attachments, attachments, library, protection.as_ref()) {
+            Ok(stored) => stored,
+            Err(error) => {
+                let _ = std::fs::remove_file(&staged);
+                return Err(error);
+            }
+        };
 
     if let Err(error) = crate::durable::replace(&staged, Path::new(path)) {
         let _ = std::fs::remove_file(&staged);
@@ -115,11 +108,9 @@ fn archive(
 
     // The recipe first, in the clear: a reader derives the key before asking for a phrase.
     if let Some((_, recipe)) = protection {
-        let written = serde_json::to_string_pretty(recipe)
-            .map_err(|error| StorageError::File(error.to_string()))?;
-        writer
-            .start_file(RECIPE_ENTRY, deflated())
-            .map_err(|error| zip_error(&error))?;
+        let written =
+            serde_json::to_string_pretty(recipe).map_err(|error| StorageError::File(error.to_string()))?;
+        writer.start_file(RECIPE_ENTRY, deflated()).map_err(|error| zip_error(&error))?;
         writer.write_all(written.as_bytes()).context(RECIPE_ENTRY)?;
     }
 
@@ -127,13 +118,9 @@ fn archive(
         writer
             .start_file(SEALED_ENTRY, stored_as_is())
             .map_err(|error| zip_error(&error))?;
-        writer
-            .write_all(&vault.seal_bytes(json.as_bytes())?)
-            .context(SEALED_ENTRY)?;
+        writer.write_all(&vault.seal_bytes(json.as_bytes())?).context(SEALED_ENTRY)?;
     } else {
-        writer
-            .start_file(BUNDLE_ENTRY, deflated())
-            .map_err(|error| zip_error(&error))?;
+        writer.start_file(BUNDLE_ENTRY, deflated()).map_err(|error| zip_error(&error))?;
         writer.write_all(json.as_bytes()).context(BUNDLE_ENTRY)?;
     }
 
@@ -173,17 +160,12 @@ fn archive(
 /// The bundle, and whatever carries the attachment bytes that belong with it. Answers
 /// [`StorageError::PassphraseRequired`] for a protected file offered without one: only looking
 /// inside can tell.
-pub fn read(
-    path: &str,
-    passphrase: Option<&str>,
-) -> Result<(IncomingBundle, Payload), StorageError> {
+pub fn read(path: &str, passphrase: Option<&str>) -> Result<(IncomingBundle, Payload), StorageError> {
     let Some(mut archive) = open_archive(path)? else {
         let file = File::open(path).context(path)?;
         let raw = read_at_most(file, PLAIN_CEILING)
             .context(path)?
-            .ok_or_else(|| {
-                StorageError::ImportFormat(format!("the file is past {PLAIN_CEILING} bytes"))
-            })?;
+            .ok_or_else(|| StorageError::ImportFormat(format!("the file is past {PLAIN_CEILING} bytes")))?;
         let json = String::from_utf8(raw)
             .map_err(|_| StorageError::ImportFormat("the bundle is not text".to_string()))?;
         return Ok((super::model::read_bundle(&json)?, Payload::Empty));
@@ -196,10 +178,7 @@ pub fn read(
 
         return Ok((
             super::model::read_bundle(&json)?,
-            Payload::Archive {
-                archive: Box::new(archive),
-                vault: None,
-            },
+            Payload::Archive { archive: Box::new(archive), vault: None },
         ));
     };
 
@@ -211,18 +190,13 @@ pub fn read(
     let sealed = entry(&mut archive, SEALED_ENTRY)?;
 
     // The payload's own tag is the check: the file carries no separate verifier.
-    let raw = vault
-        .open_bytes(&sealed)
-        .map_err(|_| StorageError::WrongPassphrase)?;
+    let raw = vault.open_bytes(&sealed).map_err(|_| StorageError::WrongPassphrase)?;
     let json = String::from_utf8(raw)
         .map_err(|_| StorageError::ImportFormat("the bundle is not text".to_string()))?;
 
     Ok((
         super::model::read_bundle(&json)?,
-        Payload::Archive {
-            archive: Box::new(archive),
-            vault: Some(vault),
-        },
+        Payload::Archive { archive: Box::new(archive), vault: Some(vault) },
     ))
 }
 
@@ -248,9 +222,7 @@ fn open_archive(path: &str) -> Result<Option<ZipArchive<File>>, StorageError> {
         return Ok(None);
     }
 
-    Ok(Some(ZipArchive::new(file).map_err(|error| {
-        StorageError::ImportFormat(error.to_string())
-    })?))
+    Ok(Some(ZipArchive::new(file).map_err(|error| StorageError::ImportFormat(error.to_string()))?))
 }
 
 fn read_recipe(archive: &mut ZipArchive<File>) -> Result<Option<Recipe>, StorageError> {
@@ -270,10 +242,7 @@ fn entry(archive: &mut ZipArchive<File>, name: &str) -> Result<Vec<u8>, StorageE
         .by_name(name)
         .map_err(|_| StorageError::ImportFormat(format!("no {name} in the archive")))?;
 
-    let ceiling = entry
-        .compressed_size()
-        .saturating_mul(MAX_EXPANSION)
-        .max(MIN_CEILING);
+    let ceiling = entry.compressed_size().saturating_mul(MAX_EXPANSION).max(MIN_CEILING);
 
     read_at_most(&mut entry, ceiling)
         .context(name)?
@@ -283,9 +252,7 @@ fn entry(archive: &mut ZipArchive<File>, name: &str) -> Result<Vec<u8>, StorageE
 /// `None` past `limit`. Read through `take`, so a stream announcing less cannot deliver more.
 fn read_at_most(reader: impl Read, limit: u64) -> std::io::Result<Option<Vec<u8>>> {
     let mut bytes = Vec::new();
-    reader
-        .take(limit.saturating_add(1))
-        .read_to_end(&mut bytes)?;
+    reader.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
 
     Ok((bytes.len() as u64 <= limit).then_some(bytes))
 }
@@ -323,9 +290,7 @@ impl Payload {
             return None;
         };
 
-        let mut entry = archive
-            .by_name(&format!("{ATTACHMENTS_ENTRY}/{stored_name}"))
-            .ok()?;
+        let mut entry = archive.by_name(&format!("{ATTACHMENTS_ENTRY}/{stored_name}")).ok()?;
         let limit = MAX_BYTES + vault.as_ref().map_or(0, |_| SEALED_OVERHEAD as u64);
         let bytes = read_at_most(&mut entry, limit).ok()??;
 
@@ -340,9 +305,7 @@ impl Payload {
 
 fn staging_path(path: &str) -> PathBuf {
     let target = Path::new(path);
-    let name = target
-        .file_name()
-        .map_or_else(|| OsString::from("export"), OsStr::to_os_string);
+    let name = target.file_name().map_or_else(|| OsString::from("export"), OsStr::to_os_string);
 
     let mut staged = OsString::from(".");
     staged.push(name);
@@ -398,25 +361,12 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let attachments = folder.path().join("attachments");
         std::fs::create_dir_all(&attachments).unwrap();
-        let export = folder
-            .path()
-            .join("notes.devnotes")
-            .to_string_lossy()
-            .to_string();
-        Scratch {
-            _folder: folder,
-            attachments,
-            export,
-        }
+        let export = folder.path().join("notes.devnotes").to_string_lossy().to_string();
+        Scratch { _folder: folder, attachments, export }
     }
 
     fn sealed_beside(scratch: &Scratch, record: &Attachment, bytes: &[u8]) {
-        write_sealed(
-            &library(),
-            &scratch.attachments.join(record.stored_name()),
-            bytes,
-        )
-        .unwrap();
+        write_sealed(&library(), &scratch.attachments.join(record.stored_name()), bytes).unwrap();
     }
 
     fn entries(path: &str) -> Vec<String> {
@@ -431,11 +381,7 @@ mod tests {
     fn entry_bytes(path: &str, name: &str) -> Vec<u8> {
         let mut archive = ZipArchive::new(File::open(path).unwrap()).unwrap();
         let mut bytes = Vec::new();
-        archive
-            .by_name(name)
-            .unwrap()
-            .read_to_end(&mut bytes)
-            .unwrap();
+        archive.by_name(name).unwrap().read_to_end(&mut bytes).unwrap();
         bytes
     }
 
@@ -460,29 +406,14 @@ mod tests {
         let record = attachment("a-1", "shot.png");
         sealed_beside(&scratch, &record, b"pixels");
 
-        let report = write(
-            &scratch.export,
-            &bundle(vec![record]),
-            &scratch.attachments,
-            &library(),
-            None,
-        )
-        .unwrap();
+        let report =
+            write(&scratch.export, &bundle(vec![record]), &scratch.attachments, &library(), None).unwrap();
 
-        assert_eq!(
-            entries(&scratch.export),
-            ["attachments/a-1.png", "bundle.json"]
-        );
-        assert_eq!(
-            entry_bytes(&scratch.export, "attachments/a-1.png"),
-            b"pixels"
-        );
+        assert_eq!(entries(&scratch.export), ["attachments/a-1.png", "bundle.json"]);
+        assert_eq!(entry_bytes(&scratch.export, "attachments/a-1.png"), b"pixels");
         let json = String::from_utf8(entry_bytes(&scratch.export, "bundle.json")).unwrap();
         assert!(json.contains(&note().title));
-        assert_eq!(
-            (report.notes, report.attachments, report.protected),
-            (1, 1, false)
-        );
+        assert_eq!((report.notes, report.attachments, report.protected), (1, 1, false));
     }
 
     /// No plaintext bundle to fall back on: the sealed one replaces it, the recipe beside it.
@@ -501,16 +432,10 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(
-            entries(&scratch.export),
-            ["attachments/a-1.png", "bundle.sealed", "recipe.json"]
-        );
+        assert_eq!(entries(&scratch.export), ["attachments/a-1.png", "bundle.sealed", "recipe.json"]);
         let sealed = entry_bytes(&scratch.export, "bundle.sealed");
         assert!(!String::from_utf8_lossy(&sealed).contains(&note().title));
-        assert_ne!(
-            entry_bytes(&scratch.export, "attachments/a-1.png"),
-            b"pixels"
-        );
+        assert_ne!(entry_bytes(&scratch.export, "attachments/a-1.png"), b"pixels");
         assert!(report.protected);
     }
 
@@ -519,14 +444,7 @@ mod tests {
         let scratch = scratch();
         let record = attachment("a-1", "shot.png");
         sealed_beside(&scratch, &record, b"pixels");
-        write(
-            &scratch.export,
-            &bundle(vec![record]),
-            &scratch.attachments,
-            &library(),
-            None,
-        )
-        .unwrap();
+        write(&scratch.export, &bundle(vec![record]), &scratch.attachments, &library(), None).unwrap();
 
         let mut read = read(&scratch.export, None).unwrap();
 
@@ -552,14 +470,8 @@ mod tests {
         .unwrap();
 
         assert!(is_protected(&scratch.export).unwrap());
-        assert!(matches!(
-            read(&scratch.export, None),
-            Err(StorageError::PassphraseRequired)
-        ));
-        assert!(matches!(
-            read(&scratch.export, Some("another")),
-            Err(StorageError::WrongPassphrase)
-        ));
+        assert!(matches!(read(&scratch.export, None), Err(StorageError::PassphraseRequired)));
+        assert!(matches!(read(&scratch.export, Some("another")), Err(StorageError::WrongPassphrase)));
         let mut opened = read(&scratch.export, Some("export phrase")).unwrap();
         assert_eq!(notes_of(&opened), [note()]);
         assert_eq!(opened.1.take("a-1.png"), Some(b"pixels".to_vec()));
@@ -571,20 +483,11 @@ mod tests {
         let scratch = scratch();
         let missing = attachment("a-1", "gone.png");
         let damaged = attachment("a-2", "damaged.png");
-        std::fs::write(
-            scratch.attachments.join(damaged.stored_name()),
-            b"not sealed",
-        )
-        .unwrap();
+        std::fs::write(scratch.attachments.join(damaged.stored_name()), b"not sealed").unwrap();
 
-        let report = write(
-            &scratch.export,
-            &bundle(vec![missing, damaged]),
-            &scratch.attachments,
-            &library(),
-            None,
-        )
-        .unwrap();
+        let report =
+            write(&scratch.export, &bundle(vec![missing, damaged]), &scratch.attachments, &library(), None)
+                .unwrap();
 
         assert_eq!((report.attachments, report.attachments_unreadable), (0, 1));
         assert_eq!(entries(&scratch.export), ["bundle.json"]);
@@ -593,9 +496,7 @@ mod tests {
     /// ⚠️ A rename across volumes is not atomic: the staging file shares its target's folder.
     #[test]
     fn the_staging_file_sits_next_to_its_target() {
-        let target = std::env::temp_dir()
-            .join("documents")
-            .join("library.devnotes");
+        let target = std::env::temp_dir().join("documents").join("library.devnotes");
 
         let staged = staging_path(&target.to_string_lossy());
 
@@ -609,14 +510,7 @@ mod tests {
         let scratch = scratch();
         std::fs::write(&scratch.export, b"the previous export").unwrap();
 
-        write(
-            &scratch.export,
-            &bundle(Vec::new()),
-            &scratch.attachments,
-            &library(),
-            None,
-        )
-        .unwrap();
+        write(&scratch.export, &bundle(Vec::new()), &scratch.attachments, &library(), None).unwrap();
 
         assert_eq!(entries(&scratch.export), ["bundle.json"]);
         let folder = Path::new(&scratch.export).parent().unwrap();
@@ -631,17 +525,10 @@ mod tests {
     #[test]
     fn an_export_that_cannot_be_written_leaves_nothing_behind() {
         let scratch = scratch();
-        let nowhere = Path::new(&scratch.export)
-            .with_file_name("missing")
-            .join("notes.devnotes");
+        let nowhere = Path::new(&scratch.export).with_file_name("missing").join("notes.devnotes");
 
-        let refused = write(
-            &nowhere.to_string_lossy(),
-            &bundle(Vec::new()),
-            &scratch.attachments,
-            &library(),
-            None,
-        );
+        let refused =
+            write(&nowhere.to_string_lossy(), &bundle(Vec::new()), &scratch.attachments, &library(), None);
 
         assert!(matches!(refused, Err(StorageError::File(_))));
         assert!(!nowhere.parent().unwrap().exists());
@@ -651,10 +538,7 @@ mod tests {
     #[test]
     fn whether_a_file_is_protected_is_answered_without_reading_its_bundle() {
         let scratch = scratch();
-        zip_of(
-            Path::new(&scratch.export),
-            &[("bundle.json", b"not json at all")],
-        );
+        zip_of(Path::new(&scratch.export), &[("bundle.json", b"not json at all")]);
 
         assert!(!is_protected(&scratch.export).unwrap());
         assert!(read(&scratch.export, None).is_err());
@@ -667,13 +551,7 @@ mod tests {
         std::fs::create_dir_all(&scratch.export).unwrap();
         std::fs::write(Path::new(&scratch.export).join("kept"), b"inside").unwrap();
 
-        let refused = write(
-            &scratch.export,
-            &bundle(Vec::new()),
-            &scratch.attachments,
-            &library(),
-            None,
-        );
+        let refused = write(&scratch.export, &bundle(Vec::new()), &scratch.attachments, &library(), None);
 
         assert!(matches!(refused, Err(StorageError::File(_))));
         let folder = Path::new(&scratch.export).parent().unwrap();
@@ -689,11 +567,7 @@ mod tests {
     #[test]
     fn a_json_export_from_before_the_archive_is_read_without_attachments() {
         let scratch = scratch();
-        std::fs::write(
-            &scratch.export,
-            serde_json::to_string(&bundle(Vec::new())).unwrap(),
-        )
-        .unwrap();
+        std::fs::write(&scratch.export, serde_json::to_string(&bundle(Vec::new())).unwrap()).unwrap();
 
         let mut read = read(&scratch.export, None).unwrap();
 
@@ -707,12 +581,7 @@ mod tests {
         let scratch = scratch();
         let path = Path::new(&scratch.export);
         let json = serde_json::to_vec(&bundle(Vec::new())).unwrap();
-        let refused = || {
-            matches!(
-                read(&scratch.export, Some("phrase")),
-                Err(StorageError::ImportFormat(_))
-            )
-        };
+        let refused = || matches!(read(&scratch.export, Some("phrase")), Err(StorageError::ImportFormat(_)));
 
         zip_of(path, &[("other.txt", b"x")]);
         assert!(refused(), "an archive without a bundle");
@@ -735,9 +604,7 @@ mod tests {
 
         let refused = read(&scratch.export, None);
 
-        assert!(
-            matches!(refused, Err(StorageError::ImportFormat(said)) if said.contains("expands past"))
-        );
+        assert!(matches!(refused, Err(StorageError::ImportFormat(said)) if said.contains("expands past")));
     }
 
     /// A bundle written as plain JSON, past what an archive may expand to, is refused before it
@@ -760,10 +627,7 @@ mod tests {
         let scratch = scratch();
         let json = serde_json::to_vec(&bundle(Vec::new())).unwrap();
         let big = vec![0u8; usize::try_from(MAX_BYTES).unwrap() + 1];
-        zip_of(
-            Path::new(&scratch.export),
-            &[("bundle.json", &json), ("attachments/a-1.bin", &big)],
-        );
+        zip_of(Path::new(&scratch.export), &[("bundle.json", &json), ("attachments/a-1.bin", &big)]);
 
         let mut read = read(&scratch.export, None).unwrap();
 
@@ -774,14 +638,8 @@ mod tests {
     #[test]
     fn a_payload_prints_whether_it_is_protected_and_nothing_more() {
         let scratch = scratch();
-        write(
-            &scratch.export,
-            &bundle(Vec::new()),
-            &scratch.attachments,
-            &library(),
-            Some("export phrase"),
-        )
-        .unwrap();
+        write(&scratch.export, &bundle(Vec::new()), &scratch.attachments, &library(), Some("export phrase"))
+            .unwrap();
         let protected = read(&scratch.export, Some("export phrase")).unwrap().1;
 
         assert_eq!(format!("{protected:?}"), "Payload::Archive(protected)");

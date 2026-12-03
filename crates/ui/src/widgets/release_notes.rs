@@ -42,11 +42,7 @@ pub fn release_notes(ui: &mut Ui, release: &ChangelogRelease) {
 }
 
 fn format(colour: Color32, family: FontFamily, fill: Option<Color32>) -> TextFormat {
-    let size = if family == FontFamily::Monospace {
-        11.5
-    } else {
-        12.5
-    };
+    let size = if family == FontFamily::Monospace { 11.5 } else { 12.5 };
     TextFormat {
         font_id: FontId::new(size, family),
         color: colour,

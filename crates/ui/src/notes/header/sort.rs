@@ -4,8 +4,8 @@
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::{
-    CornerRadius, FontFamily, Popup, PopupCloseBehavior, Rect, Response, Role, Sense, Stroke,
-    StrokeKind, Ui, Vec2, WidgetInfo, pos2,
+    CornerRadius, FontFamily, Popup, PopupCloseBehavior, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui,
+    Vec2, WidgetInfo, pos2,
 };
 use engine::notes::view::{Grouping, NoteOrder, SortDirection, SortKey};
 use i18n::{Key, keys};
@@ -46,11 +46,7 @@ pub(super) fn show(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
 /// 32 × 32, a glyph; the order in words once the window is wide enough for it.
 fn trigger(ui: &mut Ui, label: &str, now: &str, words: bool) -> Response {
     let p = palette(ui.ctx());
-    let width = if words {
-        widgets::arrowed(ui, None, now, font::LABEL, p.text_1) + 14.0
-    } else {
-        32.0
-    };
+    let width = if words { widgets::arrowed(ui, None, now, font::LABEL, p.text_1) + 14.0 } else { 32.0 };
     let corner = CornerRadius::same(radius::CONTROL);
     let response = interact(
         ui,
@@ -62,27 +58,12 @@ fn trigger(ui: &mut Ui, label: &str, now: &str, words: bool) -> Response {
     );
     let open = Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response));
     let lit = open || response.hovered();
-    let (edge, ink) = if lit {
-        (p.amber_dim, p.amber_text)
-    } else {
-        (p.line_soft, p.text_1)
-    };
-    ui.painter().rect(
-        response.rect,
-        corner,
-        p.bg_2,
-        Stroke::new(1.0, edge),
-        StrokeKind::Inside,
-    );
+    let (edge, ink) = if lit { (p.amber_dim, p.amber_text) } else { (p.line_soft, p.text_1) };
+    ui.painter()
+        .rect(response.rect, corner, p.bg_2, Stroke::new(1.0, edge), StrokeKind::Inside);
     if words {
         let rect = response.rect;
-        widgets::arrowed(
-            ui,
-            Some(pos2(rect.left() + 7.0, rect.center().y)),
-            now,
-            font::LABEL,
-            ink,
-        );
+        widgets::arrowed(ui, Some(pos2(rect.left() + 7.0, rect.center().y)), now, font::LABEL, ink);
     } else {
         let glyph = Rect::from_center_size(response.rect.center(), Vec2::splat(16.0));
         icons::paint(ui, glyph, Icon::ArrowUpDown, ink);
@@ -98,38 +79,17 @@ fn menu(ui: &mut Ui, now: Arrangement, language: i18n::Language) -> Option<Arran
     title(ui, &tr(keys::sort::SORT_BY));
     for key in SORT_KEYS {
         let hint = hint_key(key).map(tr);
-        if item(
-            ui,
-            &tr(long_key(key)),
-            hint.as_deref(),
-            "sort-key",
-            key == now.order.key,
-        ) && key != now.order.key
+        if item(ui, &tr(long_key(key)), hint.as_deref(), "sort-key", key == now.order.key)
+            && key != now.order.key
         {
-            chosen = Some(Arrangement {
-                order: natural_order(key),
-                ..now
-            });
+            chosen = Some(Arrangement { order: natural_order(key), ..now });
         }
     }
     title(ui, &tr(keys::sort::DIRECTION));
     for direction in DIRECTIONS {
         let on = direction == now.order.direction;
-        if item(
-            ui,
-            &tr(direction_key(direction)),
-            None,
-            "sort-direction",
-            on,
-        ) && !on
-        {
-            chosen = Some(Arrangement {
-                order: NoteOrder {
-                    key: now.order.key,
-                    direction,
-                },
-                ..now
-            });
+        if item(ui, &tr(direction_key(direction)), None, "sort-direction", on) && !on {
+            chosen = Some(Arrangement { order: NoteOrder { key: now.order.key, direction }, ..now });
         }
     }
     title(ui, &tr(keys::sort::GROUP_BY));
@@ -142,10 +102,7 @@ fn menu(ui: &mut Ui, now: Arrangement, language: i18n::Language) -> Option<Arran
     ui.add_space(gap::TIGHT);
     let pinned = tr(keys::sort::PINNED_FIRST);
     if item(ui, &pinned, None, "sort-pinned-first", now.pinned_first) {
-        chosen = Some(Arrangement {
-            pinned_first: !now.pinned_first,
-            ..now
-        });
+        chosen = Some(Arrangement { pinned_first: !now.pinned_first, ..now });
     }
     chosen
 }
@@ -153,32 +110,18 @@ fn menu(ui: &mut Ui, now: Arrangement, language: i18n::Language) -> Option<Arran
 fn title(ui: &mut Ui, words: &str) {
     let p = palette(ui.ctx());
     let upper = words.to_uppercase();
-    let galley = widgets::text(
-        ui,
-        &upper,
-        font::CAPTION,
-        600.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let galley = widgets::text(ui, &upper, font::CAPTION, 600.0, FontFamily::Proportional, p.text_2);
     widgets::menu_needs(ui, 16.0 + galley.size().x);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(galley.size().x, 22.0), Sense::hover());
-    ui.painter().galley(
-        pos2(rect.left() + 8.0, rect.bottom() - galley.size().y - 4.0),
-        galley,
-        p.text_2,
-    );
+    ui.painter()
+        .galley(pos2(rect.left() + 8.0, rect.bottom() - galley.size().y - 4.0), galley, p.text_2);
 }
 
 /// A choice of the menu, ticked when it is the one in force. `true` when clicked.
 fn item(ui: &mut Ui, label: &str, hint: Option<&str>, author_id: &str, on: bool) -> bool {
     let p = palette(ui.ctx());
     let corner = CornerRadius::same(radius::CONTROL);
-    let role = if author_id == "sort-pinned-first" {
-        Role::MenuItemCheckBox
-    } else {
-        Role::MenuItemRadio
-    };
+    let role = if author_id == "sort-pinned-first" { Role::MenuItemCheckBox } else { Role::MenuItemRadio };
     let response = interact(
         ui,
         Vec2::new(ui.available_width(), 26.0),
@@ -193,17 +136,10 @@ fn item(ui: &mut Ui, label: &str, hint: Option<&str>, author_id: &str, on: bool)
     }
     let ink = if on { p.text_0 } else { p.text_1 };
     if on {
-        let glyph =
-            Rect::from_center_size(pos2(rect.left() + 14.0, rect.center().y), Vec2::splat(12.0));
+        let glyph = Rect::from_center_size(pos2(rect.left() + 14.0, rect.center().y), Vec2::splat(12.0));
         icons::paint(ui, glyph, Icon::Check, p.amber_text);
     }
-    let words = widgets::arrowed(
-        ui,
-        Some(pos2(rect.left() + 28.0, rect.center().y)),
-        label,
-        font::BODY,
-        ink,
-    );
+    let words = widgets::arrowed(ui, Some(pos2(rect.left() + 28.0, rect.center().y)), label, font::BODY, ink);
     let mut needed = 28.0 + words + 8.0;
     if let Some(hint) = hint {
         let width = widgets::arrowed(ui, None, hint, font::META, p.text_2);

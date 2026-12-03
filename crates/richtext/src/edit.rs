@@ -38,17 +38,8 @@ pub fn selected_text(document: &Document, selection: &Selection) -> String {
             None => continue,
         };
         let from = if path == start.path { start.offset } else { 0 };
-        let to = if path == end.path {
-            end.offset
-        } else {
-            text.chars().count()
-        };
-        out.push(
-            text.chars()
-                .skip(from)
-                .take(to.saturating_sub(from))
-                .collect::<String>(),
-        );
+        let to = if path == end.path { end.offset } else { text.chars().count() };
+        out.push(text.chars().skip(from).take(to.saturating_sub(from)).collect::<String>());
     }
     out.join("\n")
 }
@@ -75,9 +66,7 @@ pub fn copied_markdown(document: &Document, selection: &Selection) -> String {
 pub fn fragment(document: &Document, selection: &Selection) -> Document {
     let (start, end) = ordered(selection);
     let (from, to) = ((&start.path[..], start.offset), (&end.path[..], end.offset));
-    Document {
-        blocks: slice(&document.blocks, Some(from), Some(to)),
-    }
+    Document { blocks: slice(&document.blocks, Some(from), Some(to)) }
 }
 
 /// One end of a cut, as a path below the level it is read at and an offset; `None`, open.
@@ -109,25 +98,20 @@ fn cut_block(block: &Block, from: End<'_>, to: End<'_>) -> Block {
     let (start, end) = (from.map(|(_, at)| at), to.map(|(_, at)| at));
     match block {
         Block::Paragraph(content) => Block::Paragraph(cut_inlines(content, start, end)),
-        Block::Heading { level, content } => Block::Heading {
-            level: *level,
-            content: cut_inlines(content, start, end),
-        },
+        Block::Heading { level, content } => {
+            Block::Heading { level: *level, content: cut_inlines(content, start, end) }
+        }
         Block::CodeBlock { language, text } => Block::CodeBlock {
             language: language.clone(),
-            text: text
-                .chars()
-                .take(end.unwrap_or(usize::MAX))
-                .skip(start.unwrap_or(0))
-                .collect(),
+            text: text.chars().take(end.unwrap_or(usize::MAX)).skip(start.unwrap_or(0)).collect(),
         },
         Block::List { kind, items } => {
             let kept = kept(from, to);
             // A numbered item keeps its number.
             let kind = match *kind {
-                ListKind::Ordered { start } => ListKind::Ordered {
-                    start: start + u64::try_from(*kept.start()).unwrap_or(0),
-                },
+                ListKind::Ordered { start } => {
+                    ListKind::Ordered { start: start + u64::try_from(*kept.start()).unwrap_or(0) }
+                }
                 other => other,
             };
             let items = items
@@ -204,20 +188,12 @@ fn marker(kind: ListKind, at: usize, checked: bool) -> String {
 }
 
 /// Text typed at the caret, in place of what is selected.
-pub fn insert_text(
-    document: &mut Document,
-    selection: &Selection,
-    text: &str,
-    marks: &Marks,
-) -> Selection {
+pub fn insert_text(document: &mut Document, selection: &Selection, text: &str, marks: &Marks) -> Selection {
     let mut selection = delete_selection(document, selection);
     // A code block holds its lines: they go in whole, never as blocks.
     if let Some(LeafMut::Code(code)) = tree::leaf_mut(document, &selection.head.path) {
         let Position { path, offset } = selection.head.clone();
-        let byte = code
-            .char_indices()
-            .nth(offset)
-            .map_or(code.len(), |(at, _)| at);
+        let byte = code.char_indices().nth(offset).map_or(code.len(), |(at, _)| at);
         code.insert_str(byte, text);
         return caret(path, offset + text.chars().count());
     }
@@ -234,16 +210,10 @@ pub fn insert_text(
             Some(LeafMut::Inlines(content)) => inlines::insert(
                 content,
                 offset,
-                Inline::Text {
-                    text: piece.to_owned(),
-                    marks: marks.clone(),
-                },
+                Inline::Text { text: piece.to_owned(), marks: marks.clone() },
             ),
             Some(LeafMut::Code(code)) => {
-                let byte = code
-                    .char_indices()
-                    .nth(offset)
-                    .map_or(code.len(), |(at, _)| at);
+                let byte = code.char_indices().nth(offset).map_or(code.len(), |(at, _)| at);
                 code.insert_str(byte, piece);
             }
             None => return selection,
@@ -255,25 +225,13 @@ pub fn insert_text(
 
 /// A document pasted at the caret: one paragraph's runs go into the text, marks kept; blocks
 /// go between the two halves of the caret's block. Into a cell or a code block, its text.
-pub fn insert_document(
-    document: &mut Document,
-    selection: &Selection,
-    pasted: Document,
-) -> Selection {
+pub fn insert_document(document: &mut Document, selection: &Selection, pasted: Document) -> Selection {
     let selection = delete_selection(document, selection);
     let Position { path, offset } = selection.head.clone();
     let inline_only = matches!(pasted.blocks.as_slice(), [Block::Paragraph(_)]);
-    let plain = !matches!(
-        tree::block(document, &path),
-        Some(Block::Paragraph(_) | Block::Heading { .. })
-    );
+    let plain = !matches!(tree::block(document, &path), Some(Block::Paragraph(_) | Block::Heading { .. }));
     if plain {
-        return insert_text(
-            document,
-            &selection,
-            &crate::write(&pasted),
-            &Marks::default(),
-        );
+        return insert_text(document, &selection, &crate::write(&pasted), &Marks::default());
     }
     if inline_only && let [Block::Paragraph(runs)] = pasted.blocks.as_slice() {
         let Some(LeafMut::Inlines(content)) = tree::leaf_mut(document, &path) else {
@@ -500,13 +458,7 @@ pub fn split(document: &mut Document, selection: &Selection) -> Selection {
             return selection;
         };
         if let Block::List { items, .. } = &mut blocks[index] {
-            items.insert(
-                item + 1,
-                Item {
-                    checked: false,
-                    blocks: vec![Block::Paragraph(right)],
-                },
-            );
+            items.insert(item + 1, Item { checked: false, blocks: vec![Block::Paragraph(right)] });
         }
         return caret([list.as_slice(), &[item + 1, 0]].concat(), 0);
     }
@@ -519,10 +471,7 @@ pub fn split(document: &mut Document, selection: &Selection) -> Selection {
         return selection;
     };
     let next = match &blocks[index] {
-        Block::Heading { level, .. } if !right.is_empty() => Block::Heading {
-            level: *level,
-            content: right,
-        },
+        Block::Heading { level, .. } if !right.is_empty() => Block::Heading { level: *level, content: right },
         _ => Block::Paragraph(right),
     };
     blocks.insert(index + 1, next);
@@ -547,11 +496,7 @@ fn lift_from_quote(document: &mut Document, path: &[usize]) -> Selection {
         let block = inner.remove(path[1]);
         document.blocks.insert(quote + 1, block);
         prune(&mut document.blocks);
-        let landed = if document
-            .blocks
-            .get(quote)
-            .is_some_and(|block| matches!(block, Block::Quote(_)))
-        {
+        let landed = if document.blocks.get(quote).is_some_and(|block| matches!(block, Block::Quote(_))) {
             quote + 1
         } else {
             quote
@@ -636,10 +581,7 @@ pub fn sink_item(document: &mut Document, selection: &Selection) -> Selection {
     let nested = match above.blocks.last_mut() {
         Some(Block::List { kind: same, items }) if *same == kind => items,
         _ => {
-            above.blocks.push(Block::List {
-                kind,
-                items: Vec::new(),
-            });
+            above.blocks.push(Block::List { kind, items: Vec::new() });
             match above.blocks.last_mut() {
                 Some(Block::List { items, .. }) => items,
                 _ => return selection.clone(),
@@ -649,12 +591,7 @@ pub fn sink_item(document: &mut Document, selection: &Selection) -> Selection {
     nested.push(moved);
     let new_item = nested.len() - 1;
     let nested_at = above.blocks.len() - 1;
-    let new_path = [
-        list.as_slice(),
-        &[item - 1, nested_at, new_item],
-        rest.as_slice(),
-    ]
-    .concat();
+    let new_path = [list.as_slice(), &[item - 1, nested_at, new_item], rest.as_slice()].concat();
     caret(new_path, selection.head.offset)
 }
 
@@ -729,10 +666,7 @@ pub fn delete_forward(document: &mut Document, selection: &Selection) -> Selecti
         return selection.clone();
     }
     let leaves = tree::leaves(document);
-    let next = leaves
-        .iter()
-        .position(|leaf| *leaf == path)
-        .and_then(|at| leaves.get(at + 1));
+    let next = leaves.iter().position(|leaf| *leaf == path).and_then(|at| leaves.get(at + 1));
     match next {
         Some(next) if !is_cell(document, next) && !is_cell(document, &path) => {
             let next = next.clone();
@@ -747,12 +681,10 @@ pub fn delete_forward(document: &mut Document, selection: &Selection) -> Selecti
 pub fn toggle_mark(document: &mut Document, selection: &Selection, mark: &Mark) {
     let (start, end) = ordered(selection);
     let spans = spans(document, &start, &end);
-    let on = !spans
-        .iter()
-        .all(|(path, range)| match tree::leaf(document, path) {
-            Some(Leaf::Inlines(content)) => inlines::has(content, range.clone(), mark),
-            _ => true,
-        });
+    let on = !spans.iter().all(|(path, range)| match tree::leaf(document, path) {
+        Some(Leaf::Inlines(content)) => inlines::has(content, range.clone(), mark),
+        _ => true,
+    });
     set_mark(document, selection, mark, on);
 }
 
@@ -766,11 +698,7 @@ pub fn set_mark(document: &mut Document, selection: &Selection, mark: &Mark, on:
 }
 
 /// Each leaf the selection covers, and the range of it covered.
-fn spans(
-    document: &Document,
-    start: &Position,
-    end: &Position,
-) -> Vec<(Vec<usize>, std::ops::Range<usize>)> {
+fn spans(document: &Document, start: &Position, end: &Position) -> Vec<(Vec<usize>, std::ops::Range<usize>)> {
     tree::leaves(document)
         .into_iter()
         .filter(|path| *path >= start.path && *path <= end.path)
@@ -810,11 +738,7 @@ pub fn toggle_list(document: &mut Document, selection: &Selection, kind: ListKin
         let Some((blocks, index)) = tree::siblings_mut(document, &list) else {
             return selection.clone();
         };
-        let Block::List {
-            kind: current,
-            items,
-        } = &mut blocks[index]
-        else {
+        let Block::List { kind: current, items } = &mut blocks[index] else {
             return selection.clone();
         };
         if !same(*current, kind) {
@@ -822,10 +746,7 @@ pub fn toggle_list(document: &mut Document, selection: &Selection, kind: ListKin
             return selection.clone();
         }
         let before: usize = items[..item].iter().map(|each| each.blocks.len()).sum();
-        let unwrapped: Vec<Block> = std::mem::take(items)
-            .into_iter()
-            .flat_map(|each| each.blocks)
-            .collect();
+        let unwrapped: Vec<Block> = std::mem::take(items).into_iter().flat_map(|each| each.blocks).collect();
         blocks.splice(index..=index, unwrapped);
         let mut landed = list;
         if let Some(last) = landed.last_mut() {
@@ -841,16 +762,7 @@ pub fn toggle_list(document: &mut Document, selection: &Selection, kind: ListKin
         return selection.clone();
     }
     let block = blocks.remove(index);
-    blocks.insert(
-        index,
-        Block::List {
-            kind,
-            items: vec![Item {
-                checked: false,
-                blocks: vec![block],
-            }],
-        },
-    );
+    blocks.insert(index, Block::List { kind, items: vec![Item { checked: false, blocks: vec![block] }] });
     let landed = [path.as_slice(), &[0, 0]].concat();
     caret(landed, selection.head.offset)
 }
@@ -864,11 +776,8 @@ pub fn toggle_quote(document: &mut Document, selection: &Selection) -> Selection
     if let Some(Block::Quote(inner)) = document.blocks.get_mut(top) {
         let inner = std::mem::take(inner);
         document.blocks.splice(path[0]..=path[0], inner);
-        let landed = [
-            &[path[0] + path.get(1).copied().unwrap_or(0)],
-            path.get(2..).unwrap_or_default(),
-        ]
-        .concat();
+        let landed =
+            [&[path[0] + path.get(1).copied().unwrap_or(0)], path.get(2..).unwrap_or_default()].concat();
         return caret(landed, selection.head.offset);
     }
     let block = document.blocks.remove(top);
@@ -888,11 +797,7 @@ pub fn toggle_task(document: &mut Document, list: &[usize], item: usize) {
 }
 
 /// The caret's paragraph becomes a code block in `language`, its text kept.
-pub fn set_code_block(
-    document: &mut Document,
-    selection: &Selection,
-    language: String,
-) -> Selection {
+pub fn set_code_block(document: &mut Document, selection: &Selection, language: String) -> Selection {
     let path = selection.head.path.clone();
     if let Some((blocks, index)) = tree::siblings_mut(document, &path)
         && let Block::Paragraph(content) = &blocks[index]
@@ -929,9 +834,7 @@ pub fn toggle_code_block(document: &mut Document, selection: &Selection) -> Sele
 /// The fence of the code block the caret is in.
 pub fn set_language(document: &mut Document, selection: &Selection, language: String) {
     if let Some((blocks, index)) = tree::siblings_mut(document, &selection.head.path)
-        && let Block::CodeBlock {
-            language: fence, ..
-        } = &mut blocks[index]
+        && let Block::CodeBlock { language: fence, .. } = &mut blocks[index]
     {
         *fence = language;
     }
@@ -952,18 +855,12 @@ pub fn outdent_code(document: &mut Document, selection: &Selection, unit: &str) 
     let taken = if line.starts_with(unit) {
         unit.chars().count()
     } else {
-        line.chars()
-            .take_while(|glyph| *glyph == ' ')
-            .count()
-            .min(unit.chars().count())
+        line.chars().take_while(|glyph| *glyph == ' ').count().min(unit.chars().count())
     };
     if taken == 0 {
         return selection.clone();
     }
-    *text = chars[..start]
-        .iter()
-        .chain(&chars[start + taken..])
-        .collect();
+    *text = chars[..start].iter().chain(&chars[start + taken..]).collect();
     caret(path, offset.saturating_sub(taken).max(start))
 }
 
@@ -987,9 +884,7 @@ pub fn replace_with_rule(document: &mut Document, selection: &Selection) -> Sele
 pub fn insert_rule(document: &mut Document, selection: &Selection) -> Selection {
     let after = after_top(document, selection);
     document.blocks.insert(after, Block::Rule);
-    document
-        .blocks
-        .insert(after + 1, Block::Paragraph(Vec::new()));
+    document.blocks.insert(after + 1, Block::Paragraph(Vec::new()));
     caret(vec![after + 1], 0)
 }
 

@@ -18,8 +18,7 @@ mod windows {
         if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
             return;
         }
-        let manifest_dir =
-            env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR is set by cargo");
+        let manifest_dir = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR is set by cargo");
         let manifest_dir = Path::new(&manifest_dir);
         let name = product_name(manifest_dir);
         let icon = manifest_dir.join("icons/icon.ico");
@@ -34,8 +33,7 @@ mod windows {
     /// The name the packages give the application, `[package.metadata.packager] product-name`;
     /// the version is the workspace's, which `winresource` reads from Cargo itself.
     fn product_name(manifest_dir: &Path) -> String {
-        let text =
-            fs::read_to_string(manifest_dir.join("Cargo.toml")).expect("Cargo.toml is readable");
+        let text = fs::read_to_string(manifest_dir.join("Cargo.toml")).expect("Cargo.toml is readable");
         let manifest: toml::Table = toml::from_str(&text).expect("Cargo.toml is valid TOML");
         manifest
             .get("package")

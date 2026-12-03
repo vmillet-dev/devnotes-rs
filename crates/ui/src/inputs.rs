@@ -58,10 +58,7 @@ impl EventSink for Inbox {
 pub fn channel() -> (Inbox, Waker, Receiver<Input>) {
     let (sender, receiver) = crossbeam_channel::unbounded();
     let waker = Waker::default();
-    let inbox = Inbox {
-        sender,
-        waker: waker.clone(),
-    };
+    let inbox = Inbox { sender, waker: waker.clone() };
     (inbox, waker, receiver)
 }
 
@@ -77,10 +74,7 @@ mod tests {
 
         inbox.emit(EngineEvent::IndexReady);
 
-        assert!(matches!(
-            inputs.try_recv(),
-            Ok(Input::Engine(EngineEvent::IndexReady))
-        ));
+        assert!(matches!(inputs.try_recv(), Ok(Input::Engine(EngineEvent::IndexReady))));
         assert!(ctx.has_requested_repaint());
     }
 

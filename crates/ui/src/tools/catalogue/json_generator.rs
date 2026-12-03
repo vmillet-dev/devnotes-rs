@@ -11,8 +11,8 @@ use crate::theme::icons::Icon;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::note_picker::PickedNote;
 use crate::tools::ui::{
-    CopyValue, code_output, columns, hint, label, line, note_import, number_field, problem,
-    section_head, text_area,
+    CopyValue, code_output, columns, hint, label, line, note_import, number_field, problem, section_head,
+    text_area,
 };
 use crate::tools::{Drawn, Tool, ToolAction, ToolResult};
 use crate::widgets::{Button, IconButton, Segmented, TextField, address, tooltip};
@@ -110,13 +110,7 @@ impl JsonGeneratorTool {
         address(ui, &said, "json-generator-expects");
         let name = tr(words::INPUT_LABEL);
         let placeholder = tr(placeholder);
-        text_area(
-            ui,
-            &mut self.text,
-            (&name, "json-generator-input"),
-            &placeholder,
-            14,
-        );
+        text_area(ui, &mut self.text, (&name, "json-generator-input"), &placeholder, 14);
         self.refusal(ui, language);
         self.seed_row(ui, language);
     }
@@ -169,11 +163,7 @@ impl JsonGeneratorTool {
                     .show(ui);
             });
             if pinned || drawn.is_some() {
-                let key = if pinned {
-                    words::FREE_SEED
-                } else {
-                    words::KEEP_SEED
-                };
+                let key = if pinned { words::FREE_SEED } else { words::KEEP_SEED };
                 let why = tr(key);
                 let pin = IconButton::new(Icon::Pin, &why, "json-generator-keep-seed")
                     .pressed(pinned)
@@ -190,9 +180,7 @@ impl JsonGeneratorTool {
             let said = hint(ui, &tr(words::SEED_PINNED));
             address(ui, &said, "json-generator-seed-pinned");
         } else if let Some(seed) = drawn {
-            let words = Message::new(words::SEED_USED)
-                .with("seed", seed)
-                .text(language);
+            let words = Message::new(words::SEED_USED).with("seed", seed).text(language);
             let said = hint(ui, &words);
             address(ui, &said, "json-generator-seed-used");
         }
@@ -203,10 +191,7 @@ impl JsonGeneratorTool {
         let language = drawn.language;
         let tr = |key| i18n::translate(language, key, &[]);
         let name = tr(words::DOCUMENTS);
-        let Some(GenerateAnswer::Generated {
-            text, unsupported, ..
-        }) = self.answer.value()
-        else {
+        let Some(GenerateAnswer::Generated { text, unsupported, .. }) = self.answer.value() else {
             section_head(ui, &name, |_| {});
             if !matches!(self.answer.value(), Some(GenerateAnswer::AnExample)) {
                 let said = hint(ui, &tr(words::EMPTY));
@@ -232,9 +217,8 @@ impl JsonGeneratorTool {
 impl Tool for JsonGeneratorTool {
     fn update(&mut self, turn: &mut Turn<'_>) {
         let request = self.request();
-        self.answer.update(turn, request, |backend, (asked, _)| {
-            api::tools::generate_json(backend, asked)
-        });
+        self.answer
+            .update(turn, request, |backend, (asked, _)| api::tools::generate_json(backend, asked));
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -261,11 +245,7 @@ impl Tool for JsonGeneratorTool {
 
     /// Never disabled: with a seed pinned it draws the same documents, and the page says so.
     fn actions(&self) -> Vec<ToolAction> {
-        vec![ToolAction {
-            id: "draw",
-            label: keys::tools::json_generator::AGAIN,
-            enabled: true,
-        }]
+        vec![ToolAction { id: "draw", label: keys::tools::json_generator::AGAIN, enabled: true }]
     }
 
     fn run_action(&mut self, id: &str, _: &egui::Context) {

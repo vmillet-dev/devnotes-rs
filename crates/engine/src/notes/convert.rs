@@ -36,12 +36,9 @@ pub fn convert(note: &Note, into: NoteKind) -> NoteBody {
         (_, NoteKind::Checklist | NoteKind::Drawing) => String::new(),
         (NoteKind::Drawing, _) => drawing::words(&note.content),
         (NoteKind::Checklist, NoteKind::Note) => checklist::to_markdown(&note.items),
-        (NoteKind::Checklist, _) => note
-            .items
-            .iter()
-            .map(|item| item.text.as_str())
-            .collect::<Vec<_>>()
-            .join("\n"),
+        (NoteKind::Checklist, _) => {
+            note.items.iter().map(|item| item.text.as_str()).collect::<Vec<_>>().join("\n")
+        }
         _ => note.content.clone(),
     };
     let items = match (note.kind, into) {
@@ -50,18 +47,9 @@ pub fn convert(note: &Note, into: NoteKind) -> NoteBody {
         (_, NoteKind::Checklist) => items_of(&note.content),
         _ => Vec::new(),
     };
-    let language = if into.has_language() {
-        language::from_content(&content)
-    } else {
-        Language::default()
-    };
+    let language = if into.has_language() { language::from_content(&content) } else { Language::default() };
 
-    NoteBody {
-        kind: into,
-        language,
-        content,
-        items,
-    }
+    NoteBody { kind: into, language, content, items }
 }
 
 /// One item per line that is not blank: a list's marker dropped, a task's box read as done.
@@ -71,10 +59,7 @@ pub fn items_of(text: &str) -> Vec<ChecklistItem> {
         .map(|line| {
             let line = without_marker(line.trim());
             let (done, text) = without_box(line);
-            ChecklistItem {
-                text: text.to_string(),
-                done,
-            }
+            ChecklistItem { text: text.to_string(), done }
         })
         .collect();
 
@@ -129,27 +114,15 @@ mod tests {
     const PYTHON: &str = "#!/usr/bin/env python\nprint(1)";
 
     fn item(text: &str, done: bool) -> ChecklistItem {
-        ChecklistItem {
-            text: text.into(),
-            done,
-        }
+        ChecklistItem { text: text.into(), done }
     }
 
     fn note(kind: NoteKind, content: &str) -> Note {
-        Note {
-            kind,
-            content: content.into(),
-            ..fixtures::note()
-        }
+        Note { kind, content: content.into(), ..fixtures::note() }
     }
 
     fn checklist(items: Vec<ChecklistItem>) -> Note {
-        Note {
-            kind: NoteKind::Checklist,
-            content: String::new(),
-            items,
-            ..fixtures::note()
-        }
+        Note { kind: NoteKind::Checklist, content: String::new(), items, ..fixtures::note() }
     }
 
     fn scene(texts: &[&str]) -> String {
@@ -181,38 +154,22 @@ mod tests {
             (NoteKind::Calc, Language::Txt),
             (NoteKind::Checklist, Language::Txt),
         ] {
-            assert_eq!(
-                convert(&note(NoteKind::Note, PYTHON), into).language,
-                language,
-                "{into}"
-            );
+            assert_eq!(convert(&note(NoteKind::Note, PYTHON), into).language, language, "{into}");
         }
     }
 
     #[test]
     fn a_text_becomes_one_item_per_line_that_is_not_blank() {
-        let body = convert(
-            &note(NoteKind::Note, "- [ ] write\n\n  - [x] ship  \n plain"),
-            NoteKind::Checklist,
-        );
+        let body =
+            convert(&note(NoteKind::Note, "- [ ] write\n\n  - [x] ship  \n plain"), NoteKind::Checklist);
 
         assert_eq!(body.content, "");
-        assert_eq!(
-            body.items,
-            [
-                item("write", false),
-                item("ship", true),
-                item("plain", false)
-            ]
-        );
+        assert_eq!(body.items, [item("write", false), item("ship", true), item("plain", false)]);
     }
 
     #[test]
     fn a_todo_list_becomes_a_task_list_in_a_note() {
-        let body = convert(
-            &checklist(vec![item("write", true), item("ship", false)]),
-            NoteKind::Note,
-        );
+        let body = convert(&checklist(vec![item("write", true), item("ship", false)]), NoteKind::Note);
 
         assert_eq!(body.content, "- [x] write\n- [ ] ship");
         assert!(body.items.is_empty());
@@ -221,10 +178,7 @@ mod tests {
     #[test]
     fn a_todo_list_becomes_its_texts_one_a_line_elsewhere() {
         for into in [NoteKind::Snippet, NoteKind::Calc] {
-            let body = convert(
-                &checklist(vec![item("2 + 2", true), item("3 * 3", false)]),
-                into,
-            );
+            let body = convert(&checklist(vec![item("2 + 2", true), item("3 * 3", false)]), into);
 
             assert_eq!(body.content, "2 + 2\n3 * 3", "{into}");
             assert!(body.items.is_empty());
@@ -263,10 +217,7 @@ mod tests {
 
     #[test]
     fn nothing_written_becomes_a_drawing() {
-        let sources = [
-            note(NoteKind::Snippet, PYTHON),
-            checklist(vec![item("a", false)]),
-        ];
+        let sources = [note(NoteKind::Snippet, PYTHON), checklist(vec![item("a", false)])];
 
         for source in sources {
             let body = convert(&source, NoteKind::Drawing);
@@ -303,15 +254,7 @@ mod tests {
     fn a_task_box_is_read_as_the_item_s_state() {
         let items = items_of("[ ] a\n[x] b\n[X] c\n- [x]   d");
 
-        assert_eq!(
-            items,
-            [
-                item("a", false),
-                item("b", true),
-                item("c", true),
-                item("d", true)
-            ]
-        );
+        assert_eq!(items, [item("a", false), item("b", true), item("c", true), item("d", true)]);
     }
 
     #[test]
@@ -319,10 +262,7 @@ mod tests {
         let items = items_of("-a\n2024 report\n1.5 kg\n[x]done\n(1) first");
 
         let texts: Vec<_> = items.iter().map(|item| item.text.as_str()).collect();
-        assert_eq!(
-            texts,
-            ["-a", "2024 report", "1.5 kg", "[x]done", "(1) first"]
-        );
+        assert_eq!(texts, ["-a", "2024 report", "1.5 kg", "[x]done", "(1) first"]);
         assert!(items.iter().all(|item| !item.done));
     }
 

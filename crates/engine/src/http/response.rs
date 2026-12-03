@@ -88,9 +88,7 @@ fn cookie(line: &str) -> Option<Cookie> {
     for attribute in parts {
         let (key, value) = attribute
             .split_once('=')
-            .map_or((attribute.trim(), ""), |(key, value)| {
-                (key.trim(), value.trim())
-            });
+            .map_or((attribute.trim(), ""), |(key, value)| (key.trim(), value.trim()));
         match key.to_ascii_lowercase().as_str() {
             "domain" => cookie.domain = Some(value.to_string()),
             "path" => cookie.path = Some(value.to_string()),
@@ -171,11 +169,7 @@ mod tests {
     use super::*;
 
     fn header(key: &str, value: &str) -> KeyValue {
-        KeyValue {
-            key: key.to_string(),
-            value: value.to_string(),
-            ..KeyValue::default()
-        }
+        KeyValue { key: key.to_string(), value: value.to_string(), ..KeyValue::default() }
     }
 
     /// Read off its type, whatever its case and parameters; with none, a body that parses as
@@ -211,10 +205,7 @@ mod tests {
         let headers = [
             header("Content-Type", "text/plain"),
             header("X-Not-A-Cookie", "a=b"),
-            header(
-                "set-cookie",
-                "sid=\"abc=1\"; Domain=shop.test; Path=/; HttpOnly; Secure; SameSite=Lax",
-            ),
+            header("set-cookie", "sid=\"abc=1\"; Domain=shop.test; Path=/; HttpOnly; Secure; SameSite=Lax"),
             header("Set-Cookie", "theme=dark"),
             header("Set-Cookie", "no equals sign"),
             header("Set-Cookie", " =nameless"),
@@ -235,11 +226,7 @@ mod tests {
                     same_site: Some("Lax".to_string()),
                     ..Cookie::default()
                 },
-                Cookie {
-                    name: "theme".to_string(),
-                    value: "dark".to_string(),
-                    ..Cookie::default()
-                },
+                Cookie { name: "theme".to_string(), value: "dark".to_string(), ..Cookie::default() },
             ]
         );
     }
@@ -255,14 +242,8 @@ mod tests {
 
             assert_eq!(read[0].expires.as_deref(), Some("Max-Age=60"), "{line}");
         }
-        let expires = cookies(&[header(
-            "Set-Cookie",
-            "a=1; expires=Wed, 21 Oct 2026 07:28:00 GMT",
-        )]);
-        assert_eq!(
-            expires[0].expires.as_deref(),
-            Some("Wed, 21 Oct 2026 07:28:00 GMT")
-        );
+        let expires = cookies(&[header("Set-Cookie", "a=1; expires=Wed, 21 Oct 2026 07:28:00 GMT")]);
+        assert_eq!(expires[0].expires.as_deref(), Some("Wed, 21 Oct 2026 07:28:00 GMT"));
     }
 
     /// Two spaces a level; an empty object or array stays on its line; what a string holds is

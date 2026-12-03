@@ -24,35 +24,27 @@ fn screen(text: &str) -> Harness<'static, Screen> {
         comment: Some("#"),
         left: Vec::new(),
     };
-    crate::testing::harness()
-        .with_size(egui::vec2(600.0, 300.0))
-        .build_ui_state(
-            |ui, screen: &mut Screen| {
-                let output = EditorView::new(&mut screen.editor, "Code", "code")
-                    .indent_unit("    ")
-                    .comment(screen.comment)
-                    .read_only(screen.read_only)
-                    .wrap(screen.wrap)
-                    .show(ui);
-                screen.changed.extend(output.changed);
-                let left = ui.input(|input| input.events.clone());
-                screen
-                    .left
-                    .extend(left.iter().filter_map(|event| match event {
-                        Event::Key {
-                            key, pressed: true, ..
-                        } => Some(*key),
-                        _ => None,
-                    }));
-            },
-            state,
-        )
+    crate::testing::harness().with_size(egui::vec2(600.0, 300.0)).build_ui_state(
+        |ui, screen: &mut Screen| {
+            let output = EditorView::new(&mut screen.editor, "Code", "code")
+                .indent_unit("    ")
+                .comment(screen.comment)
+                .read_only(screen.read_only)
+                .wrap(screen.wrap)
+                .show(ui);
+            screen.changed.extend(output.changed);
+            let left = ui.input(|input| input.events.clone());
+            screen.left.extend(left.iter().filter_map(|event| match event {
+                Event::Key { key, pressed: true, .. } => Some(*key),
+                _ => None,
+            }));
+        },
+        state,
+    )
 }
 
 fn focus(harness: &mut Harness<'_, Screen>) {
-    harness
-        .get_by(|node| node.author_id() == Some("code"))
-        .click();
+    harness.get_by(|node| node.author_id() == Some("code")).click();
     harness.run();
 }
 
@@ -74,9 +66,7 @@ fn typing_goes_into_the_text_and_says_from_which_line() {
     let mut harness = screen("a\nb");
     focus(&mut harness);
     harness.state_mut().editor.buffer.move_to(3, false);
-    harness
-        .get_by(|node| node.author_id() == Some("code"))
-        .type_text("c");
+    harness.get_by(|node| node.author_id() == Some("code")).type_text("c");
     harness.run();
 
     assert_eq!(text(&harness), "a\nbc");
@@ -155,10 +145,7 @@ fn the_keys_move_the_caret() {
         let mut harness = opened_at(before);
         press(&mut harness, modifiers, key);
         assert_shows(&harness, after, &format!("{key:?} in {before:?}"));
-        assert!(
-            harness.state().changed.is_empty(),
-            "{key:?} changed nothing"
-        );
+        assert!(harness.state().changed.is_empty(), "{key:?} changed nothing");
     }
 }
 
@@ -198,10 +185,7 @@ fn the_keys_edit_the_text() {
         let mut harness = opened_at(before);
         press(&mut harness, modifiers, key);
         assert_shows(&harness, after, &format!("{key:?} in {before:?}"));
-        assert!(
-            !harness.state().changed.is_empty(),
-            "{key:?} said the change"
-        );
+        assert!(!harness.state().changed.is_empty(), "{key:?} said the change");
     }
 }
 
@@ -246,8 +230,7 @@ fn a_page_goes_as_far_as_the_text_shown() {
     let lines: Vec<String> = (0..200).map(|n| format!("line {n}")).collect();
     let mut harness = opened_at(&format!("|{}", lines.join("\n")));
     let page = harness.state().editor.visible_lines().len();
-    let line =
-        |harness: &Harness<'_, Screen>| harness.state().editor.buffer.line_of(caret(harness));
+    let line = |harness: &Harness<'_, Screen>| harness.state().editor.buffer.line_of(caret(harness));
     press(&mut harness, NONE, Key::PageDown);
     let down = line(&harness);
     assert!(down + 3 > page && down <= page, "{down} of {page}");
@@ -275,11 +258,7 @@ fn a_key_the_text_takes_is_not_left_to_the_window() {
     ] {
         harness.state_mut().left.clear();
         press(&mut harness, modifiers, key);
-        assert_eq!(
-            harness.state().left.contains(&key),
-            left,
-            "{modifiers:?} {key:?}"
-        );
+        assert_eq!(harness.state().left.contains(&key), left, "{modifiers:?} {key:?}");
     }
 }
 
@@ -340,10 +319,7 @@ fn a_read_only_text_takes_no_change() {
         Event::Paste("x".into()),
         Event::Cut,
         Event::Ime(ImeEvent::Commit("x".into())),
-        Event::Ime(ImeEvent::DeleteSurrounding {
-            before_chars: 1,
-            after_chars: 0,
-        }),
+        Event::Ime(ImeEvent::DeleteSurrounding { before_chars: 1, after_chars: 0 }),
     ] {
         harness.event(event.clone());
         harness.run();
@@ -417,10 +393,7 @@ fn ime(harness: &mut Harness<'_, Screen>, event: ImeEvent) {
 }
 
 fn preedit(words: &str) -> ImeEvent {
-    ImeEvent::Preedit {
-        text: words.into(),
-        active_range_chars: None,
-    }
+    ImeEvent::Preedit { text: words.into(), active_range_chars: None }
 }
 
 #[test]
@@ -448,22 +421,10 @@ fn a_composition_given_up_types_nothing() {
 
 #[test]
 fn the_input_method_takes_out_what_is_around_the_caret() {
-    for (before_chars, after_chars, after) in
-        [(1, 0, "a|cd"), (0, 1, "ab|d"), (2, 1, "|d"), (9, 9, "|")]
-    {
+    for (before_chars, after_chars, after) in [(1, 0, "a|cd"), (0, 1, "ab|d"), (2, 1, "|d"), (9, 9, "|")] {
         let mut harness = opened_at("ab|cd");
-        ime(
-            &mut harness,
-            ImeEvent::DeleteSurrounding {
-                before_chars,
-                after_chars,
-            },
-        );
-        assert_shows(
-            &harness,
-            after,
-            &format!("{before_chars} and {after_chars}"),
-        );
+        ime(&mut harness, ImeEvent::DeleteSurrounding { before_chars, after_chars });
+        assert_shows(&harness, after, &format!("{before_chars} and {after_chars}"));
     }
 }
 
@@ -472,12 +433,7 @@ fn the_input_method_takes_out_what_is_around_the_caret() {
 fn pointer(harness: &mut Harness<'_, Screen>, at: egui::Pos2, pressed: bool, modifiers: Modifiers) {
     harness.event(Event::PointerMoved(at));
     harness.event(Event::ModifiersChanged(modifiers));
-    harness.event(Event::PointerButton {
-        pos: at,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers,
-    });
+    harness.event(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers });
     harness.run();
 }
 
@@ -541,19 +497,14 @@ fn menu_of(harness: &mut Harness<'_, Screen>) {
 }
 
 fn choose(harness: &mut Harness<'_, Screen>, entry: &str) {
-    harness
-        .get_by(|node| node.author_id() == Some(entry))
-        .click();
+    harness.get_by(|node| node.author_id() == Some(entry)).click();
     harness.step();
     harness.step();
 }
 
 fn offered(harness: &Harness<'_, Screen>) -> Vec<String> {
     harness
-        .query_all_by(|node| {
-            node.author_id()
-                .is_some_and(|id| id.starts_with("editor-menu-"))
-        })
+        .query_all_by(|node| node.author_id().is_some_and(|id| id.starts_with("editor-menu-")))
         .filter_map(|node| node.accesskit_node().author_id().map(str::to_owned))
         .collect()
 }
@@ -561,15 +512,7 @@ fn offered(harness: &Harness<'_, Screen>) -> Vec<String> {
 #[test]
 fn the_menu_offers_what_the_text_takes() {
     for (read_only, entries) in [
-        (
-            false,
-            vec![
-                "editor-menu-cut",
-                "editor-menu-copy",
-                "editor-menu-paste",
-                "editor-menu-select-all",
-            ],
-        ),
+        (false, vec!["editor-menu-cut", "editor-menu-copy", "editor-menu-paste", "editor-menu-select-all"]),
         (true, vec!["editor-menu-copy", "editor-menu-select-all"]),
     ] {
         let mut harness = screen("abc");
@@ -594,17 +537,15 @@ fn the_menu_copies_and_cuts_what_is_selected() {
 fn the_menu_asks_the_window_for_what_to_paste() {
     let mut harness = opened_at("ab|");
     menu_of(&mut harness);
-    harness
-        .get_by(|node| node.author_id() == Some("editor-menu-paste"))
-        .click();
+    harness.get_by(|node| node.author_id() == Some("editor-menu-paste")).click();
     let mut asked = false;
     for _ in 0..4 {
         harness.step();
-        asked |= harness.output().viewport_output.values().any(|viewport| {
-            viewport
-                .commands
-                .contains(&egui::ViewportCommand::RequestPaste)
-        });
+        asked |= harness
+            .output()
+            .viewport_output
+            .values()
+            .any(|viewport| viewport.commands.contains(&egui::ViewportCommand::RequestPaste));
     }
     assert!(asked);
 }
@@ -635,9 +576,7 @@ fn a_long_text_lays_out_only_what_is_on_screen() {
     let mut harness = screen(&lines.join("\n"));
     focus(&mut harness);
     press(&mut harness, Modifiers::COMMAND, Key::End);
-    harness
-        .get_by(|node| node.author_id() == Some("code"))
-        .type_text("!");
+    harness.get_by(|node| node.author_id() == Some("code")).type_text("!");
     harness.run();
     assert!(text(&harness).ends_with("line 19999 = 19999;!"));
     assert_eq!(harness.state().changed, [19_999]);
@@ -660,13 +599,7 @@ fn wrapped_rows_hang_under_their_line_s_indent() {
     };
     let mut galley = None;
     let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
-        galley = Some(geometry::galley(
-            ui,
-            &harness.state().editor.buffer,
-            0,
-            &frame,
-            None,
-        ));
+        galley = Some(geometry::galley(ui, &harness.state().editor.buffer, 0, &frame, None));
     });
     let galley = galley.unwrap();
     assert!(galley.rows.len() > 1);
@@ -691,11 +624,7 @@ fn budgets() {
         harness.run();
         println!("{size} bytes: opened in {:?}", opened.elapsed());
         focus(&mut harness);
-        harness
-            .state_mut()
-            .editor
-            .buffer
-            .move_to(text.len() / 2, false);
+        harness.state_mut().editor.buffer.move_to(text.len() / 2, false);
         harness.run();
         let mut frames = Vec::new();
         for _ in 0..50 {
@@ -705,10 +634,7 @@ fn budgets() {
             frames.push(started.elapsed());
         }
         frames.sort();
-        println!(
-            "{size} bytes: typing p50 {:?}, p95 {:?}",
-            frames[25], frames[47]
-        );
+        println!("{size} bytes: typing p50 {:?}, p95 {:?}", frames[25], frames[47]);
     }
 }
 
@@ -720,45 +646,33 @@ fn a_wrapped_line_selected_whole_is_lit_on_each_of_its_rows() {
     let mut laid = None;
     let mut output = ctx.run_pass(egui::RawInput::default(), |ctx| {
         let body = egui::FontId::proportional(font::BODY);
-        let galley =
-            ctx.fonts_mut(|fonts| fonts.layout(text.clone(), body, egui::Color32::WHITE, 120.0));
+        let galley = ctx.fonts_mut(|fonts| fonts.layout(text.clone(), body, egui::Color32::WHITE, 120.0));
         laid = Some(galley);
     });
     output.textures_delta.clear();
     let galley = laid.unwrap();
-    assert!(
-        galley.rows.len() >= 3,
-        "wrapped: {} rows",
-        galley.rows.len()
-    );
+    assert!(galley.rows.len() >= 3, "wrapped: {} rows", galley.rows.len());
 
     let rects = selection_rects(&galley, 0..length, false, 4.0);
 
     assert_eq!(rects.len(), galley.rows.len());
     for (row, rect) in galley.rows.iter().zip(&rects) {
         assert!(rect.width() > 1.0, "{rect:?}");
-        assert!(
-            (rect.left() - row.rect().left()).abs() < 0.5,
-            "from its own start: {rect:?}"
-        );
+        assert!((rect.left() - row.rect().left()).abs() < 0.5, "from its own start: {rect:?}");
         assert!((rect.center().y - row.rect().center().y).abs() < 0.5);
     }
 }
 
 /// Where the character at `at` of a line is drawn, `part` of its width along.
 fn point(harness: &Harness<'_, Screen>, line: &str, at: usize, part: f32) -> egui::Pos2 {
-    let found = harness
-        .output()
-        .shapes
-        .iter()
-        .find_map(|clipped| match &clipped.shape {
-            egui::Shape::Text(text) if text.galley.text() == line => {
-                let side = |at| text.galley.pos_from_cursor(CCursor::new(at)).center();
-                let across = side(at).lerp(side(at + 1), part);
-                Some(text.pos + across.to_vec2())
-            }
-            _ => None,
-        });
+    let found = harness.output().shapes.iter().find_map(|clipped| match &clipped.shape {
+        egui::Shape::Text(text) if text.galley.text() == line => {
+            let side = |at| text.galley.pos_from_cursor(CCursor::new(at)).center();
+            let across = side(at).lerp(side(at + 1), part);
+            Some(text.pos + across.to_vec2())
+        }
+        _ => None,
+    });
     found.unwrap_or_else(|| panic!("{line:?} is painted"))
 }
 
@@ -803,11 +717,7 @@ fn a_double_click_takes_the_word_under_the_pointer() {
         harness.run();
         let pointed = point(&harness, "foo beta+=1", at, part);
         clicks(&mut harness, pointed, 2);
-        assert_eq!(
-            harness.state().editor.buffer.selected_text(),
-            word,
-            "{at} {part}"
-        );
+        assert_eq!(harness.state().editor.buffer.selected_text(), word, "{at} {part}");
     }
 }
 

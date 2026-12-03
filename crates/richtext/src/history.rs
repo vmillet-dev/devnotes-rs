@@ -42,16 +42,11 @@ mod tests {
     use crate::model::{Block, Inline, Position};
 
     fn note(text: &str) -> Document {
-        Document {
-            blocks: vec![Block::Paragraph(vec![Inline::text(text)])],
-        }
+        Document { blocks: vec![Block::Paragraph(vec![Inline::text(text)])] }
     }
 
     fn at(offset: usize) -> Selection {
-        Selection::caret(Position {
-            path: vec![0],
-            offset,
-        })
+        Selection::caret(Position { path: vec![0], offset })
     }
 
     #[test]
@@ -70,15 +65,9 @@ mod tests {
         history.record(&note("a"), &at(1));
         history.undo((&note("ab"), &at(2)));
 
-        assert_eq!(
-            history.redo((&note("a"), &at(1))),
-            Some((note("ab"), at(2)))
-        );
+        assert_eq!(history.redo((&note("a"), &at(1))), Some((note("ab"), at(2))));
         assert_eq!(history.redo((&note("ab"), &at(2))), None);
-        assert_eq!(
-            history.undo((&note("ab"), &at(2))),
-            Some((note("a"), at(1)))
-        );
+        assert_eq!(history.undo((&note("ab"), &at(2))), Some((note("a"), at(1))));
     }
 
     #[test]

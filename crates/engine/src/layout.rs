@@ -16,8 +16,7 @@ macro_rules! database {
 pub(crate) const DATABASE: &str = database!();
 
 /// What SQLite keeps beside the database under WAL; they travel with it.
-pub(crate) const DATABASE_SIDECARS: [&str; 2] =
-    [concat!(database!(), "-wal"), concat!(database!(), "-shm")];
+pub(crate) const DATABASE_SIDECARS: [&str; 2] = [concat!(database!(), "-wal"), concat!(database!(), "-shm")];
 
 /// The library's key, wrapped under the passphrase.
 pub(crate) const KEY_FILE: &str = "vault.json";
@@ -40,16 +39,10 @@ pub(crate) const REPLACED: &str = "replaced";
 pub const PREFERENCES: &str = "preferences.json";
 
 /// Every file a library is made of.
-pub(crate) const LIBRARY_FILES: [&str; 4] = [
-    DATABASE,
-    DATABASE_SIDECARS[0],
-    DATABASE_SIDECARS[1],
-    KEY_FILE,
-];
+pub(crate) const LIBRARY_FILES: [&str; 4] = [DATABASE, DATABASE_SIDECARS[0], DATABASE_SIDECARS[1], KEY_FILE];
 
 /// Every directory a library accumulates.
-pub(crate) const LIBRARY_DIRECTORIES: [&str; 5] =
-    [ATTACHMENTS, BACKUPS, DAMAGED, ARCHIVED, REPLACED];
+pub(crate) const LIBRARY_DIRECTORIES: [&str; 5] = [ATTACHMENTS, BACKUPS, DAMAGED, ARCHIVED, REPLACED];
 
 /// The list of libraries, at the profile root and owned by none of them.
 pub(crate) const REGISTRY: &str = "libraries.json";
@@ -70,9 +63,7 @@ pub(crate) fn stamp(at: DateTime<Utc>) -> String {
 }
 
 pub(crate) fn parse_stamp(name: &str) -> Option<DateTime<Utc>> {
-    NaiveDateTime::parse_from_str(name, STAMP)
-        .ok()
-        .map(|at| at.and_utc())
+    NaiveDateTime::parse_from_str(name, STAMP).ok().map(|at| at.and_utc())
 }
 
 #[cfg(test)]
@@ -117,13 +108,7 @@ mod tests {
     /// A folder that is not a stamp is never taken for a copy.
     #[test]
     fn a_name_that_is_not_a_stamp_reads_as_none() {
-        for name in [
-            "notes",
-            "2026-07-25",
-            "2026-07-25 09:05:07",
-            "../2026-07-25_09-05-07",
-            "",
-        ] {
+        for name in ["notes", "2026-07-25", "2026-07-25 09:05:07", "../2026-07-25_09-05-07", ""] {
             assert_eq!(parse_stamp(name), None, "{name}");
         }
     }

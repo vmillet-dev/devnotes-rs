@@ -42,12 +42,7 @@ fn library() -> Library {
     })
     .unwrap();
     held.notes(Notes::Reload);
-    Library {
-        space: first.space_id.clone(),
-        folder: folder.id,
-        note: first.id.clone(),
-        held,
-    }
+    Library { space: first.space_id.clone(), folder: folder.id, note: first.id.clone(), held }
 }
 
 type Before = fn(&mut Library);
@@ -66,9 +61,7 @@ fn check(library: &mut Library) {
 }
 
 fn on_the_board(library: &mut Library) {
-    library
-        .held
-        .notes(Notes::ChooseSpace(Some(library.space.clone())));
+    library.held.notes(Notes::ChooseSpace(Some(library.space.clone())));
     library.held.notes(Notes::SetView(Mode::Board));
 }
 
@@ -82,10 +75,7 @@ fn said(name: &str, before: Before, asks: Asks) {
     asks(&mut library);
     library.held.settle();
 
-    assert!(
-        library.held.failed().is_some(),
-        "{name} is refused and nothing says it"
-    );
+    assert!(library.held.failed().is_some(), "{name} is refused and nothing says it");
 }
 
 #[test]
@@ -93,52 +83,31 @@ fn a_gesture_on_notes_that_is_refused_is_said() {
     let gestures: [(&str, Asks); 10] = [
         ("open", open_note),
         ("pin", |l| {
-            l.held.notes(Notes::Pin {
-                id: l.note.clone(),
-                pinned: true,
-            });
+            l.held.notes(Notes::Pin { id: l.note.clone(), pinned: true });
         }),
         ("prioritise", |l| {
-            l.held.notes(Notes::Prioritise {
-                id: l.note.clone(),
-                priority: Priority::Urgent,
-            });
+            l.held
+                .notes(Notes::Prioritise { id: l.note.clone(), priority: Priority::Urgent });
         }),
         ("move to a folder", |l| {
-            l.held.notes(Notes::MoveTo {
-                id: l.note.clone(),
-                to: Destination::Folder(l.folder.clone()),
-            });
+            l.held
+                .notes(Notes::MoveTo { id: l.note.clone(), to: Destination::Folder(l.folder.clone()) });
         }),
         ("move to a space", |l| {
-            l.held.notes(Notes::MoveTo {
-                id: l.note.clone(),
-                to: Destination::Space(l.space.clone()),
-            });
+            l.held
+                .notes(Notes::MoveTo { id: l.note.clone(), to: Destination::Space(l.space.clone()) });
         }),
         ("move out of a folder", |l| {
-            l.held.notes(Notes::MoveTo {
-                id: l.note.clone(),
-                to: Destination::NoFolder,
-            });
+            l.held.notes(Notes::MoveTo { id: l.note.clone(), to: Destination::NoFolder });
         }),
         ("delete", |l| l.held.notes(Notes::Delete(l.note.clone()))),
         ("duplicate", |l| {
-            l.held.notes(Notes::Duplicate {
-                id: l.note.clone(),
-                title: "copy".to_owned(),
-            });
+            l.held.notes(Notes::Duplicate { id: l.note.clone(), title: "copy".to_owned() });
         }),
         ("copy", |l| l.held.notes(Notes::Copy(l.note.clone()))),
         ("tick", |l| {
-            let item = ChecklistItem {
-                text: "a".to_owned(),
-                done: true,
-            };
-            l.held.notes(Notes::SetItems {
-                id: l.note.clone(),
-                items: vec![item],
-            });
+            let item = ChecklistItem { text: "a".to_owned(), done: true };
+            l.held.notes(Notes::SetItems { id: l.note.clone(), items: vec![item] });
         }),
     ];
     for (name, asks) in gestures {
@@ -149,9 +118,7 @@ fn a_gesture_on_notes_that_is_refused_is_said() {
 #[test]
 fn a_gesture_on_the_selection_that_is_refused_is_said() {
     let batches: [(&str, MakesBatch); 6] = [
-        ("move", |l| {
-            Batch::MoveTo(Destination::Folder(l.folder.clone()))
-        }),
+        ("move", |l| Batch::MoveTo(Destination::Folder(l.folder.clone()))),
         ("prioritise", |_| Batch::Prioritise(Priority::High)),
         ("tag", |_| Batch::Tag("ops".to_owned())),
         ("untag", |_| Batch::Untag("db".to_owned())),
@@ -175,24 +142,16 @@ fn a_gesture_on_spaces_that_is_refused_is_said() {
             l.held.notes(Notes::CreateSpace("Work".to_owned()));
         }),
         ("rename", |l| {
-            l.held.notes(Notes::RenameSpace {
-                id: l.space.clone(),
-                name: "Work".to_owned(),
-            });
+            l.held
+                .notes(Notes::RenameSpace { id: l.space.clone(), name: "Work".to_owned() });
         }),
         ("pin", |l| {
-            l.held.notes(Notes::PinSpace {
-                id: l.space.clone(),
-                pinned: true,
-            });
+            l.held.notes(Notes::PinSpace { id: l.space.clone(), pinned: true });
         }),
         ("delete", |l| {
             let refuge = "another".to_owned();
-            l.held.notes(Notes::DeleteSpace {
-                id: l.space.clone(),
-                refuge,
-                held: HeldNotes::Keep,
-            });
+            l.held
+                .notes(Notes::DeleteSpace { id: l.space.clone(), refuge, held: HeldNotes::Keep });
         }),
     ];
     for (name, asks) in gestures {
@@ -211,30 +170,20 @@ fn a_gesture_on_folders_that_is_refused_is_said() {
             });
         }),
         ("rename", |l| {
-            l.held.notes(Notes::RenameFolder {
-                id: l.folder.clone(),
-                name: "New".to_owned(),
-            });
+            l.held
+                .notes(Notes::RenameFolder { id: l.folder.clone(), name: "New".to_owned() });
         }),
         ("recolour", |l| {
-            l.held.notes(Notes::RecolourFolder {
-                id: l.folder.clone(),
-                colour: FolderColour::Purple,
-            });
+            l.held
+                .notes(Notes::RecolourFolder { id: l.folder.clone(), colour: FolderColour::Purple });
         }),
         ("delete", |l| {
-            l.held.notes(Notes::DeleteFolder {
-                id: l.folder.clone(),
-                held: HeldNotes::Keep,
-            });
+            l.held
+                .notes(Notes::DeleteFolder { id: l.folder.clone(), held: HeldNotes::Keep });
         }),
         ("move", |l| {
             let space = "another".to_owned();
-            l.held.notes(Notes::MoveFolder {
-                id: l.folder.clone(),
-                parent: None,
-                space,
-            });
+            l.held.notes(Notes::MoveFolder { id: l.folder.clone(), parent: None, space });
         }),
     ];
     for (name, asks) in gestures {
@@ -258,17 +207,15 @@ fn a_gesture_on_the_board_that_is_refused_is_said() {
         }),
         ("file on the rail", |l| {
             let (note_id, folder) = (l.note.clone(), Some(l.folder.clone()));
-            l.held
-                .notes(Notes::Board(BoardGesture::FileOnRail { note_id, folder }));
+            l.held.notes(Notes::Board(BoardGesture::FileOnRail { note_id, folder }));
         }),
         ("name a zone", |l| {
-            l.held
-                .notes(Notes::Board(BoardGesture::DrawZone(BoardFrame {
-                    x: 0,
-                    y: 0,
-                    width: 200,
-                    height: 200,
-                })));
+            l.held.notes(Notes::Board(BoardGesture::DrawZone(BoardFrame {
+                x: 0,
+                y: 0,
+                width: 200,
+                height: 200,
+            })));
             l.held.notes(Notes::NameZone("Zone".to_owned()));
         }),
     ];
@@ -330,10 +277,7 @@ fn an_undo_that_is_refused_is_said() {
     said(
         "undo",
         |l| {
-            l.held.notes(Notes::Pin {
-                id: l.note.clone(),
-                pinned: true,
-            });
+            l.held.notes(Notes::Pin { id: l.note.clone(), pinned: true });
         },
         |l| l.held.notes(Notes::Undo),
     );
@@ -344,10 +288,7 @@ fn a_write_of_the_editor_that_is_refused_is_said() {
     let editing: [(&str, MakesEditing); 6] = [
         ("save", |l| Editing::Save {
             session: l.held.state.editor.opened().unwrap().session,
-            edit: crate::state::editor::Edit {
-                title: Some("other".to_owned()),
-                ..Default::default()
-            },
+            edit: crate::state::editor::Edit { title: Some("other".to_owned()), ..Default::default() },
         }),
         ("pin", |_| Editing::Pin(true)),
         ("prioritise", |_| Editing::Prioritise(Priority::Low)),
@@ -373,23 +314,18 @@ fn kept(library: &Library) -> String {
 fn a_kept_body_that_cannot_be_read_or_put_back_is_said() {
     let listed: Before = |l| {
         open_note(l);
-        l.held
-            .notes(Notes::Editor(Editing::Revisions(Revisions::Toggle)));
+        l.held.notes(Notes::Editor(Editing::Revisions(Revisions::Toggle)));
     };
     let looked: Before = |l| {
         open_note(l);
-        l.held
-            .notes(Notes::Editor(Editing::Revisions(Revisions::Toggle)));
-        l.held
-            .notes(Notes::Editor(Editing::Revisions(Revisions::Look(kept(l)))));
+        l.held.notes(Notes::Editor(Editing::Revisions(Revisions::Toggle)));
+        l.held.notes(Notes::Editor(Editing::Revisions(Revisions::Look(kept(l)))));
     };
     said("look", listed, |l| {
-        l.held
-            .notes(Notes::Editor(Editing::Revisions(Revisions::Look(kept(l)))));
+        l.held.notes(Notes::Editor(Editing::Revisions(Revisions::Look(kept(l)))));
     });
     said("restore", looked, |l| {
-        l.held
-            .notes(Notes::Editor(Editing::Revisions(Revisions::Restore)));
+        l.held.notes(Notes::Editor(Editing::Revisions(Revisions::Restore)));
     });
 }
 

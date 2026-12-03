@@ -15,8 +15,7 @@ fn markdown_is_read_and_written_back_as_stored() {
             let input = case["input"].as_str().unwrap();
             let written = richtext::write(&richtext::read(input));
             let expected = case["output"].as_str().unwrap();
-            (written != expected)
-                .then(|| format!("{input:?}\n  gave {written:?}\n  want {expected:?}"))
+            (written != expected).then(|| format!("{input:?}\n  gave {written:?}\n  want {expected:?}"))
         })
         .collect();
     assert!(differing.is_empty(), "{}", differing.join("\n"));

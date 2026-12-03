@@ -78,8 +78,7 @@ mod tests {
         let _ = log::set_logger(&HEARD);
         log::set_max_level(log::LevelFilter::Warn);
         let (backend, _profile) = testing::unlocked();
-        let directory =
-            engine::db::run_here(backend.engine(), libraries::open_library_directory).unwrap();
+        let directory = engine::db::run_here(backend.engine(), libraries::open_library_directory).unwrap();
         // A folder where the file goes: no write can take its place.
         let taken = directory.join(layout::PREFERENCES);
         std::fs::create_dir_all(taken.join("inside")).unwrap();
@@ -89,9 +88,6 @@ mod tests {
 
         assert!(written.poll().unwrap().is_err());
         let heard = HEARD.0.lock().unwrap();
-        assert!(
-            heard.iter().any(|line| line.contains("preferences")),
-            "{heard:?}"
-        );
+        assert!(heard.iter().any(|line| line.contains("preferences")), "{heard:?}");
     }
 }

@@ -38,13 +38,8 @@ pub(super) fn show(
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     content.set_clip_rect(body);
-    let mut drawn = Drawn {
-        entry,
-        language: state.language,
-        now: state.clock.now(),
-        actions,
-        importing: None,
-    };
+    let mut drawn =
+        Drawn { entry, language: state.language, now: state.clock.now(), actions, importing: None };
     view.session(entry).ui(&mut content, &mut drawn);
     if let Some((field, slot)) = drawn.importing
         && let Some((_, accepts)) = entry.from_note.iter().find(|(name, _)| *name == field)
@@ -82,27 +77,16 @@ fn head(
         if tool.keeps_result() {
             save_as_note(ui, entry, tool, language, actions);
         }
-        if Button::new(&tr(keys::tools::CLEAR), "tool-clear")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&tr(keys::tools::CLEAR), "tool-clear").show(ui).clicked() {
             tool.clear();
         }
-        if tool.has_sample()
-            && Button::new(&tr(keys::tools::SAMPLE), "tool-sample")
-                .show(ui)
-                .clicked()
-        {
+        if tool.has_sample() && Button::new(&tr(keys::tools::SAMPLE), "tool-sample").show(ui).clicked() {
             tool.sample(language);
             actions.push(Asked::Tools(Action::SampleLoaded));
         }
         for action in tool.actions().into_iter().rev() {
             let id = format!("tool-action-{}", action.id);
-            if Button::new(&tr(action.label), &id)
-                .enabled(action.enabled)
-                .show(ui)
-                .clicked()
-            {
+            if Button::new(&tr(action.label), &id).enabled(action.enabled).show(ui).clicked() {
                 tool.run_action(action.id, ui.ctx());
             }
         }
@@ -145,14 +129,7 @@ fn save_as_note(
 fn crumb(ui: &mut Ui, words: &str) -> egui::Response {
     let p = palette(ui.ctx());
     let shown = format!("{words} ›");
-    let galley = widgets::text(
-        ui,
-        &shown,
-        font::BODY,
-        400.0,
-        egui::FontFamily::Proportional,
-        p.text_2,
-    );
+    let galley = widgets::text(ui, &shown, font::BODY, 400.0, egui::FontFamily::Proportional, p.text_2);
     let response = interact(
         ui,
         galley.size(),

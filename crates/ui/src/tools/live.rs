@@ -48,10 +48,7 @@ impl<P: PartialEq + Clone, T> Default for Live<P, T> {
 impl<P: PartialEq + Clone, T> Live<P, T> {
     /// For what costs more to compute: two whole texts compared.
     pub fn slower(delay: f64) -> Self {
-        Self {
-            delay,
-            ..Self::default()
-        }
+        Self { delay, ..Self::default() }
     }
 
     /// What the inputs ask now, `None` for nothing, and the answer that came. The first request
@@ -112,11 +109,7 @@ impl<P: PartialEq + Clone, T> Live<P, T> {
 
 /// Tests only: one frame's `Turn` over `backend`, the platform doing nothing.
 #[cfg(test)]
-pub(crate) fn on_a_turn<R>(
-    backend: &Backend,
-    time: f64,
-    run: impl FnOnce(&mut Turn<'_>) -> R,
-) -> R {
+pub(crate) fn on_a_turn<R>(backend: &Backend, time: f64, run: impl FnOnce(&mut Turn<'_>) -> R) -> R {
     let ctx = egui::Context::default();
     let mut errors = ErrorNotifier::default();
     let mut status = StatusNotifier::default();

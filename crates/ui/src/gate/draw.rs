@@ -35,9 +35,7 @@ pub fn show(
     let height_id = ui.scope_id().with("gate-height");
     let height: f32 = ui.data(|data| data.get_temp(height_id)).unwrap_or(0.0);
     let width = 420.0_f32.min(ui.available_width() - 2.0 * crate::theme::spacing(ui.ctx()).canvas);
-    ui.add_space(
-        ((ui.available_height() - height) / 2.0).max(crate::theme::spacing(ui.ctx()).canvas),
-    );
+    ui.add_space(((ui.available_height() - height) / 2.0).max(crate::theme::spacing(ui.ctx()).canvas));
     ui.vertical_centered(|ui| {
         let shown = egui::Frame::new()
             .fill(p.bg_2)
@@ -89,9 +87,9 @@ pub fn show(
 fn update_line(ui: &mut Ui, offer: &Offer<'_>, language: Language) -> bool {
     let p = palette(ui.ctx());
     let said = match (offer.status, offer.percent) {
-        (Status::Installed, _) => Message::new(keys::update::RESTARTING)
-            .with("app", METADATA.name)
-            .text(language),
+        (Status::Installed, _) => {
+            Message::new(keys::update::RESTARTING).with("app", METADATA.name).text(language)
+        }
         (Status::Installing, Some(percent)) => Message::new(keys::update::DOWNLOADING_PERCENT)
             .with("percent", percent)
             .text(language),
@@ -102,8 +100,7 @@ fn update_line(ui: &mut Ui, offer: &Offer<'_>, language: Language) -> bool {
             .text(language),
     };
     let top = ui.cursor().top();
-    ui.painter()
-        .hline(ui.max_rect().x_range(), top, Stroke::new(1.0, p.line_soft));
+    ui.painter().hline(ui.max_rect().x_range(), top, Stroke::new(1.0, p.line_soft));
     ui.add_space(gap::TIGHT);
     // A row of the button's height: `horizontal` centres on egui's smaller default.
     let row = Vec2::new(ui.available_width(), widgets::MIN_TARGET + gap::TIGHT);
@@ -126,13 +123,7 @@ fn update_line(ui: &mut Ui, offer: &Offer<'_>, language: Language) -> bool {
 }
 
 /// Which library the panel is about, above what it asks: several can be asked for here.
-fn library(
-    ui: &mut Ui,
-    gate: &Gate,
-    view: &mut GateView,
-    language: Language,
-    actions: &mut Vec<Action>,
-) {
+fn library(ui: &mut Ui, gate: &Gate, view: &mut GateView, language: Language, actions: &mut Vec<Action>) {
     let Some(registry) = gate.registry() else {
         return;
     };
@@ -141,13 +132,11 @@ fn library(
     let names: Vec<String> = registry
         .libraries
         .iter()
-        .map(|entry| {
-            if entry.name.trim().is_empty() {
-                unnamed.clone()
-            } else {
-                entry.name.trim().to_string()
-            }
-        })
+        .map(
+            |entry| {
+                if entry.name.trim().is_empty() { unnamed.clone() } else { entry.name.trim().to_string() }
+            },
+        )
         .collect();
     let open = registry
         .open
@@ -157,17 +146,12 @@ fn library(
         return;
     };
     let row = ui.horizontal(|ui| {
-        ui.label(small(
-            &i18n::translate(language, keys::vault::LIBRARY, &[]),
-            p.text_2,
-        ));
+        ui.label(small(&i18n::translate(language, keys::vault::LIBRARY, &[]), p.text_2));
         if names.len() > 1 {
-            let options: Vec<(usize, &str)> =
-                names.iter().map(String::as_str).enumerate().collect();
+            let options: Vec<(usize, &str)> = names.iter().map(String::as_str).enumerate().collect();
             let mut chosen = open;
             let label = i18n::translate(language, keys::vault::SWITCH_LIBRARY, &[]);
-            let response =
-                ChoiceMenu::new(&label, "vault-library-switch", &options).show(ui, &mut chosen);
+            let response = ChoiceMenu::new(&label, "vault-library-switch", &options).show(ui, &mut chosen);
             if response.changed() {
                 view.switch_to = Some(chosen);
                 actions.push(Action::SwitchLibrary);
@@ -183,40 +167,16 @@ fn library(
     });
     widgets::address(ui, &row.response, "vault-library");
     let line = ui.max_rect().x_range();
-    ui.painter().hline(
-        line,
-        row.response.rect.bottom() + 6.0,
-        Stroke::new(1.0, p.line_soft),
-    );
+    ui.painter()
+        .hline(line, row.response.rect.bottom() + 6.0, Stroke::new(1.0, p.line_soft));
 }
 
-fn form(
-    ui: &mut Ui,
-    gate: &Gate,
-    view: &mut GateView,
-    language: Language,
-    actions: &mut Vec<Action>,
-) {
+fn form(ui: &mut Ui, gate: &Gate, view: &mut GateView, language: Language, actions: &mut Vec<Action>) {
     let p = palette(ui.ctx());
     let tr = |key: Key| i18n::translate(language, key, &[]);
     let creating = gate.is_creating();
-    title(
-        ui,
-        &tr(if creating {
-            keys::vault::CREATE_TITLE
-        } else {
-            keys::vault::UNLOCK_TITLE
-        }),
-    );
-    lead(
-        ui,
-        &tr(if creating {
-            keys::vault::CREATE_LEAD
-        } else {
-            keys::vault::UNLOCK_LEAD
-        }),
-        p.text_2,
-    );
+    title(ui, &tr(if creating { keys::vault::CREATE_TITLE } else { keys::vault::UNLOCK_TITLE }));
+    lead(ui, &tr(if creating { keys::vault::CREATE_LEAD } else { keys::vault::UNLOCK_LEAD }), p.text_2);
     if creating {
         lead(ui, &tr(keys::vault::NO_RECOVERY), p.amber_text);
     }
@@ -249,16 +209,9 @@ fn form(
             actions.push(Action::Submit);
         }
         if creating {
-            let hint = i18n::translate(
-                language,
-                keys::vault::TOO_SHORT,
-                &[("length", MINIMUM_LENGTH.into())],
-            );
-            let colour = if gate.too_short(view) {
-                p.red
-            } else {
-                p.text_2
-            };
+            let hint =
+                i18n::translate(language, keys::vault::TOO_SHORT, &[("length", MINIMUM_LENGTH.into())]);
+            let colour = if gate.too_short(view) { p.red } else { p.text_2 };
             let shown = ui.label(small(&hint, colour));
             widgets::address(ui, &shown, "vault-minimum");
         }
@@ -269,11 +222,10 @@ fn form(
             ui.spacing_mut().item_spacing.y = gap::SNUG;
             let name = tr(keys::vault::CONFIRMATION);
             ui.label(small(&name, p.text_2));
-            let (_, typed) =
-                PassphraseField::new(&mut view.confirmation, &name, "vault-confirmation")
-                    .revealed(view.revealed)
-                    .enabled(!gate.is_working())
-                    .show(ui);
+            let (_, typed) = PassphraseField::new(&mut view.confirmation, &name, "vault-confirmation")
+                .revealed(view.revealed)
+                .enabled(!gate.is_working())
+                .show(ui);
             if typed.submitted {
                 actions.push(Action::Submit);
             }
@@ -284,13 +236,7 @@ fn form(
 }
 
 /// The problem of the moment, the button, and the way out for a phrase forgotten.
-fn submit(
-    ui: &mut Ui,
-    gate: &Gate,
-    view: &GateView,
-    language: Language,
-    actions: &mut Vec<Action>,
-) {
+fn submit(ui: &mut Ui, gate: &Gate, view: &GateView, language: Language, actions: &mut Vec<Action>) {
     let p = palette(ui.ctx());
     let tr = |key: Key| i18n::translate(language, key, &[]);
     let creating = gate.is_creating();
@@ -302,9 +248,7 @@ fn submit(
     } else {
         None
     };
-    let said = problem
-        .map(|message| message.text(language))
-        .unwrap_or_default();
+    let said = problem.map(|message| message.text(language)).unwrap_or_default();
     let shown = ui.add_sized(
         Vec2::new(ui.available_width(), 17.0),
         egui::Label::new(RichText::new(said).size(font::LABEL).color(p.red)),
@@ -354,20 +298,12 @@ fn set_aside(
     actions: &mut Vec<Action>,
 ) {
     let p = palette(ui.ctx());
-    let panel = if heading == keys::vault::DAMAGED_TITLE {
-        "vault-damaged"
-    } else {
-        "vault-key-missing"
-    };
+    let panel = if heading == keys::vault::DAMAGED_TITLE { "vault-damaged" } else { "vault-key-missing" };
     let response = title(ui, &tr(heading));
     widgets::address(ui, &response, panel);
     lead(ui, &tr(said), p.text_2);
     lead(ui, &tr(note), p.amber_text);
-    let label = if gate.is_working() {
-        keys::vault::WORKING
-    } else {
-        keys::vault::DAMAGED_ACTION
-    };
+    let label = if gate.is_working() { keys::vault::WORKING } else { keys::vault::DAMAGED_ACTION };
     if Button::new(&tr(label), "vault-set-aside")
         .kind(Kind::Filled)
         .large()
@@ -393,11 +329,7 @@ fn archive(ui: &mut Ui, gate: &Gate, tr: &dyn Fn(Key) -> String, actions: &mut V
         {
             actions.push(Action::KeepTrying);
         }
-        let label = if gate.is_working() {
-            keys::vault::WORKING
-        } else {
-            keys::vault::FORGOTTEN_ACTION
-        };
+        let label = if gate.is_working() { keys::vault::WORKING } else { keys::vault::FORGOTTEN_ACTION };
         // Red text and a hairline, never the amber fill: this one loses the notes.
         if Button::new(&tr(label), "vault-archive-confirm")
             .kind(Kind::Destructive)

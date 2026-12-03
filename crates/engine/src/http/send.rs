@@ -17,8 +17,8 @@ use url::Url;
 use super::cookies::{self, Change, JarCookie};
 use super::graphql::{self, GraphqlDocument, GraphqlResult};
 use super::model::{
-    HeaderFault, HttpMethod, KeyPlace, KeyValue, RequestAuth, RequestBody, RequestDocument,
-    RequestKind, header_fault,
+    HeaderFault, HttpMethod, KeyPlace, KeyValue, RequestAuth, RequestBody, RequestDocument, RequestKind,
+    header_fault,
 };
 use super::response::{self, Cookie};
 use super::scripts::model::ScriptsAnswer;
@@ -126,11 +126,7 @@ pub struct Exchange {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum SentBody {
     None,
     /// Up to `SHOWN_LIMIT`.
@@ -188,11 +184,7 @@ pub enum SendError {
     SocketScheme { twin: Option<String> },
     /// A header that cannot be built: named, with who wrote it, rather than blamed on the URL.
     #[error("The header {name} cannot be sent: its {fault:?} is not valid")]
-    Header {
-        name: String,
-        fault: HeaderFault,
-        set_by: SetBy,
-    },
+    Header { name: String, fault: HeaderFault, set_by: SetBy },
 }
 
 /// Who put a header on a request that no row of its own wrote.
@@ -254,17 +246,11 @@ pub struct Outgoing {
 
 impl Outgoing {
     pub fn timeout(&self) -> Limit {
-        Limit {
-            value: self.transport.timeout_ms,
-            set_by: self.limits.timeout.clone(),
-        }
+        Limit { value: self.transport.timeout_ms, set_by: self.limits.timeout.clone() }
     }
 
     pub fn redirects(&self) -> Limit {
-        Limit {
-            value: self.transport.max_redirects,
-            set_by: self.limits.redirects.clone(),
-        }
+        Limit { value: self.transport.max_redirects, set_by: self.limits.redirects.clone() }
     }
 }
 
@@ -283,8 +269,7 @@ pub enum Part {
 }
 
 fn sent(rows: &[KeyValue]) -> impl Iterator<Item = &KeyValue> {
-    rows.iter()
-        .filter(|row| row.enabled && !row.key.trim().is_empty())
+    rows.iter().filter(|row| row.enabled && !row.key.trim().is_empty())
 }
 
 /// Its size is checked before it is read, and the read stops past it: the file may grow.
@@ -296,9 +281,7 @@ fn read(path: &str) -> Result<Vec<u8>, SendError> {
         return Err(SendError::FileTooLarge(path.to_string()));
     }
     let mut bytes = Vec::new();
-    file.take(limit + 1)
-        .read_to_end(&mut bytes)
-        .map_err(unreadable)?;
+    file.take(limit + 1).read_to_end(&mut bytes).map_err(unreadable)?;
     if bytes.len() as u64 > limit {
         return Err(SendError::FileTooLarge(path.to_string()));
     }
@@ -306,11 +289,7 @@ fn read(path: &str) -> Result<Vec<u8>, SendError> {
 }
 
 /// The first `{{variable}}` left in what will be sent, in reading order: one no level sets.
-fn first_variable(
-    kind: RequestKind,
-    document: &RequestDocument,
-    inherited: &Inherited,
-) -> Option<String> {
+fn first_variable(kind: RequestKind, document: &RequestDocument, inherited: &Inherited) -> Option<String> {
     variables::texts(kind, document, inherited)
         .into_iter()
         .find_map(|text| variables::names_in(text).into_iter().next())
@@ -319,19 +298,12 @@ fn first_variable(
 /// `api.example.com/users` is sent as `http://api.example.com/users`, as a browser would.
 fn parse_url(typed: &str) -> Result<Url, SendError> {
     let typed = typed.trim();
-    let url = if typed.contains("://") {
-        Url::parse(typed)
-    } else {
-        Url::parse(&format!("http://{typed}"))
-    };
+    let url = if typed.contains("://") { Url::parse(typed) } else { Url::parse(&format!("http://{typed}")) };
     let url = url.map_err(|error| SendError::InvalidUrl(error.to_string()))?;
     // ⚠️ Why, never the URL itself: a detail is shown and logged, and a URL carries a key in
     // its query or a password before its host.
     if !matches!(url.scheme(), "http" | "https") {
-        return Err(SendError::InvalidUrl(format!(
-            "the scheme {}",
-            url.scheme()
-        )));
+        return Err(SendError::InvalidUrl(format!("the scheme {}", url.scheme())));
     }
     if url.host_str().is_none_or(str::is_empty) {
         return Err(SendError::InvalidUrl("no host".to_string()));
@@ -350,61 +322,35 @@ fn content_type(kind: RequestKind, document: &RequestDocument) -> Option<&'stati
 
 /// Every header of a request and who wrote it: the inherited ones, its own over them by name,
 /// then, each only where no row sets it, the auth's, the body's type and the application's own.
-fn written(
-    document: &RequestDocument,
-    inherited: &Inherited,
-    content_type: Option<&str>,
-) -> Vec<Written> {
+fn written(document: &RequestDocument, inherited: &Inherited, content_type: Option<&str>) -> Vec<Written> {
     let mut headers: Vec<Written> = Vec::new();
     let mut set = |name: &str, value: &str, by: Wrote| {
         headers.retain(|known| !known.name.eq_ignore_ascii_case(name));
-        headers.push(Written {
-            name: name.to_string(),
-            value: value.to_string(),
-            by,
-        });
+        headers.push(Written { name: name.to_string(), value: value.to_string(), by });
     };
     for known in &inherited.headers {
-        set(
-            known.header.key.trim(),
-            &known.header.value,
-            Wrote::Above(known.from.clone()),
-        );
+        set(known.header.key.trim(), &known.header.value, Wrote::Above(known.from.clone()));
     }
     for row in sent(&document.headers) {
         set(row.key.trim(), &row.value, Wrote::Request);
     }
 
     let mut unless_set = |name: &str, value: String, by: Wrote| {
-        if !headers
-            .iter()
-            .any(|known| known.name.eq_ignore_ascii_case(name))
-        {
-            headers.push(Written {
-                name: name.to_string(),
-                value,
-                by,
-            });
+        if !headers.iter().any(|known| known.name.eq_ignore_ascii_case(name)) {
+            headers.push(Written { name: name.to_string(), value, by });
         }
     };
     match auth_of(document, inherited) {
         RequestAuth::Basic { username, password } => {
-            let pair =
-                base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}"));
+            let pair = base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}"));
             unless_set("Authorization", format!("Basic {pair}"), Wrote::Auth);
         }
         RequestAuth::Bearer { token } => {
-            unless_set(
-                "Authorization",
-                format!("Bearer {}", token.trim()),
-                Wrote::Auth,
-            );
+            unless_set("Authorization", format!("Bearer {}", token.trim()), Wrote::Auth);
         }
-        RequestAuth::ApiKey {
-            name,
-            value,
-            place: KeyPlace::Header,
-        } if !name.trim().is_empty() => unless_set(name.trim(), value.clone(), Wrote::Auth),
+        RequestAuth::ApiKey { name, value, place: KeyPlace::Header } if !name.trim().is_empty() => {
+            unless_set(name.trim(), value.clone(), Wrote::Auth);
+        }
         _ => {}
     }
     if let Some(content_type) = content_type {
@@ -428,8 +374,7 @@ pub fn written_for_code(
     inherited: &Inherited,
 ) -> Vec<(String, String)> {
     let basic = matches!(auth_of(document, inherited), RequestAuth::Basic { .. });
-    let multipart =
-        kind == RequestKind::Http && matches!(document.body, RequestBody::Multipart { .. });
+    let multipart = kind == RequestKind::Http && matches!(document.body, RequestBody::Multipart { .. });
     written(document, inherited, content_type(kind, document))
         .into_iter()
         .filter(|header| header.by != Wrote::Default)
@@ -453,23 +398,14 @@ fn host_of(url: &Url) -> Option<String> {
     if !variables::names_in(host).is_empty() {
         return None;
     }
-    Some(
-        url.port()
-            .map_or_else(|| host.to_string(), |port| format!("{host}:{port}")),
-    )
+    Some(url.port().map_or_else(|| host.to_string(), |port| format!("{host}:{port}")))
 }
 
 /// What a request sends without a row of its own, read from what `compose` writes: the two
 /// cannot disagree. Nothing is refused here: a URL that does not read yet has no `Host`.
-pub fn implied(
-    kind: RequestKind,
-    document: &RequestDocument,
-    inherited: &Inherited,
-) -> Vec<ImpliedHeader> {
+pub fn implied(kind: RequestKind, document: &RequestDocument, inherited: &Inherited) -> Vec<ImpliedHeader> {
     let headers = written(document, inherited, content_type(kind, document));
-    let typed_host = headers
-        .iter()
-        .any(|known| known.name.eq_ignore_ascii_case("host"));
+    let typed_host = headers.iter().any(|known| known.name.eq_ignore_ascii_case("host"));
     let mut listed: Vec<ImpliedHeader> = headers
         .into_iter()
         .filter_map(|header| {
@@ -479,12 +415,7 @@ pub fn implied(
                 Wrote::Body => (ImpliedSource::Body, None),
                 Wrote::Default => (ImpliedSource::Default, None),
             };
-            Some(ImpliedHeader {
-                name: header.name,
-                value: header.value,
-                source,
-                from,
-            })
+            Some(ImpliedHeader { name: header.name, value: header.value, source, from })
         })
         .collect();
     let url = match kind {
@@ -523,11 +454,7 @@ pub fn compose(
     };
 
     let auth = auth_of(document, inherited);
-    if let RequestAuth::ApiKey {
-        name,
-        value,
-        place: KeyPlace::Query,
-    } = auth
+    if let RequestAuth::ApiKey { name, value, place: KeyPlace::Query } = auth
         && !name.trim().is_empty()
     {
         url.query_pairs_mut().append_pair(name.trim(), value);
@@ -538,8 +465,7 @@ pub fn compose(
         None => body_of(&document.body)?,
     };
     // A multipart type carries its boundary, which reqwest alone knows.
-    let implied =
-        content_type(kind, document).filter(|_| !matches!(body, OutgoingBody::Multipart(_)));
+    let implied = content_type(kind, document).filter(|_| !matches!(body, OutgoingBody::Multipart(_)));
     let headers = written(document, inherited, implied);
     // ⚠️ Before the client builds it: its builder says « invalid URL » for a header it refuses.
     if let Some((header, fault)) = headers
@@ -555,10 +481,7 @@ pub fn compose(
             },
         });
     }
-    let headers = headers
-        .into_iter()
-        .map(|header| (header.name, header.value))
-        .collect();
+    let headers = headers.into_iter().map(|header| (header.name, header.value)).collect();
 
     let secrets = match auth {
         RequestAuth::ApiKey { name, .. } if !name.trim().is_empty() => {
@@ -582,14 +505,8 @@ pub fn compose(
         jar: None,
         transport: inherited.transport.over(&document.transport),
         limits: Limits {
-            timeout: set_by(
-                document.transport.timeout_ms.is_some(),
-                &inherited.limits.timeout,
-            ),
-            redirects: set_by(
-                document.transport.max_redirects.is_some(),
-                &inherited.limits.redirects,
-            ),
+            timeout: set_by(document.transport.timeout_ms.is_some(), &inherited.limits.timeout),
+            redirects: set_by(document.transport.max_redirects.is_some(), &inherited.limits.redirects),
         },
     })
 }
@@ -606,11 +523,7 @@ fn graphql_body(graphql: &GraphqlDocument, url: &mut Url) -> Result<OutgoingBody
     if let Some(variables) = variables {
         pairs.append_pair("variables", variables);
     }
-    if let Some(name) = graphql
-        .operation_name
-        .as_deref()
-        .filter(|name| !name.is_empty())
-    {
+    if let Some(name) = graphql.operation_name.as_deref().filter(|name| !name.is_empty()) {
         pairs.append_pair("operationName", name);
     }
     Ok(OutgoingBody::None)
@@ -630,10 +543,7 @@ fn body_of(body: &RequestBody) -> Result<OutgoingBody, SendError> {
         }
         RequestBody::Multipart { parts } => {
             let mut fields = Vec::new();
-            for part in parts
-                .iter()
-                .filter(|part| part.enabled && !part.key.trim().is_empty())
-            {
+            for part in parts.iter().filter(|part| part.enabled && !part.key.trim().is_empty()) {
                 let value = if part.file {
                     Part::File {
                         name: Path::new(&part.value)
@@ -659,16 +569,9 @@ fn is_text(content_type: Option<&str>, bytes: &[u8]) -> bool {
     };
     let essence = kind.split(';').next().unwrap_or_default().trim();
     if essence.starts_with("text/")
-        || [
-            "json",
-            "xml",
-            "javascript",
-            "x-www-form-urlencoded",
-            "graphql",
-            "yaml",
-        ]
-        .iter()
-        .any(|word| essence.contains(word))
+        || ["json", "xml", "javascript", "x-www-form-urlencoded", "graphql", "yaml"]
+            .iter()
+            .any(|word| essence.contains(word))
     {
         return true;
     }
@@ -730,10 +633,7 @@ pub(crate) fn cause_of(
             }
         }
         let text = current.to_string().to_ascii_lowercase();
-        if text.contains("dns error")
-            || text.contains("failed to lookup")
-            || text.contains("no such host")
-        {
+        if text.contains("dns error") || text.contains("failed to lookup") || text.contains("no such host") {
             return Some(SendError::Unresolved(current.to_string()));
         }
         if text.contains("certificate") || text.contains("invalid peer") {
@@ -813,16 +713,12 @@ pub fn exchange(outgoing: &Outgoing) -> Exchange {
     let body = match &outgoing.body {
         OutgoingBody::None => SentBody::None,
         OutgoingBody::Bytes(bytes) => match std::str::from_utf8(bytes) {
-            Ok(text) => SentBody::Text {
-                text: hide(&text.chars().take(SHOWN_LIMIT).collect::<String>()),
-            },
-            Err(_) => SentBody::Bytes {
-                size: u32::try_from(bytes.len()).unwrap_or(u32::MAX),
-            },
+            Ok(text) => SentBody::Text { text: hide(&text.chars().take(SHOWN_LIMIT).collect::<String>()) },
+            Err(_) => SentBody::Bytes { size: u32::try_from(bytes.len()).unwrap_or(u32::MAX) },
         },
-        OutgoingBody::Multipart(parts) => SentBody::Multipart {
-            fields: parts.iter().map(|(key, _)| key.clone()).collect(),
-        },
+        OutgoingBody::Multipart(parts) => {
+            SentBody::Multipart { fields: parts.iter().map(|(key, _)| key.clone()).collect() }
+        }
     };
     Exchange {
         method: outgoing.method,
@@ -830,11 +726,7 @@ pub fn exchange(outgoing: &Outgoing) -> Exchange {
         headers: outgoing
             .headers
             .iter()
-            .map(|(key, value)| KeyValue {
-                key: key.clone(),
-                value: hide(value),
-                ..KeyValue::default()
-            })
+            .map(|(key, value)| KeyValue { key: key.clone(), value: hide(value), ..KeyValue::default() })
             .collect(),
         body,
     }
@@ -850,20 +742,10 @@ struct Hop {
 }
 
 /// What a redirect to another host does not carry over, as a browser drops them.
-const NOT_ACROSS_HOSTS: [&str; 5] = [
-    "authorization",
-    "cookie",
-    "cookie2",
-    "proxy-authorization",
-    "www-authenticate",
-];
+const NOT_ACROSS_HOSTS: [&str; 5] =
+    ["authorization", "cookie", "cookie2", "proxy-authorization", "www-authenticate"];
 /// What describes a body a 301, 302 or 303 leaves behind.
-const OF_THE_BODY: [&str; 4] = [
-    "content-type",
-    "content-length",
-    "content-encoding",
-    "transfer-encoding",
-];
+const OF_THE_BODY: [&str; 4] = ["content-type", "content-length", "content-encoding", "transfer-encoding"];
 
 fn without(headers: &mut Vec<(String, String)>, names: &[&str]) {
     headers.retain(|(name, _)| !names.iter().any(|gone| name.eq_ignore_ascii_case(gone)));
@@ -893,19 +775,13 @@ impl Hop {
             307 | 308 => true,
             _ => return None,
         };
-        let location = headers
-            .iter()
-            .find(|header| header.key.eq_ignore_ascii_case("location"))?;
+        let location = headers.iter().find(|header| header.key.eq_ignore_ascii_case("location"))?;
         let url = self.url.join(location.value.trim()).ok()?;
         if !matches!(url.scheme(), "http" | "https") {
             return None;
         }
-        let mut next = Self {
-            method: self.method.clone(),
-            url,
-            headers: self.headers.clone(),
-            body: self.body.clone(),
-        };
+        let mut next =
+            Self { method: self.method.clone(), url, headers: self.headers.clone(), body: self.body.clone() };
         if !keeps_body {
             next.body = OutgoingBody::None;
             without(&mut next.headers, &OF_THE_BODY);
@@ -928,11 +804,7 @@ impl Hop {
     /// The jar's `Cookie` for this hop's URL, unless one is typed: what is typed wins, as for
     /// `Authorization`.
     fn cookie(&self, jar: Option<&[JarCookie]>) -> Option<String> {
-        if self
-            .headers
-            .iter()
-            .any(|(name, _)| name.eq_ignore_ascii_case("cookie"))
-        {
+        if self.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("cookie")) {
             return None;
         }
         cookies::header_for(jar?, &self.url, Utc::now())
@@ -968,9 +840,7 @@ fn request(client: &reqwest::Client, hop: &Hop, cookie: Option<&str>) -> reqwest
 fn file_part(name: &str, bytes: &[u8]) -> reqwest::multipart::Part {
     let part = || reqwest::multipart::Part::bytes(bytes.to_vec()).file_name(name.to_string());
     // Every type of the table parses; a refusal would only leave reqwest's own default.
-    part()
-        .mime_str(&super::model::part_type(name))
-        .unwrap_or_else(|_| part())
+    part().mime_str(&super::model::part_type(name)).unwrap_or_else(|_| part())
 }
 
 /// A client per send, for its TLS. It follows no redirect: `send` does, a hop at a time.
@@ -1046,22 +916,14 @@ impl Chain {
             }
             let status = response.status().as_u16();
             let Some(next) = self.follows.then(|| hop.after(status, &headers)).flatten() else {
-                return Ok(Arrival {
-                    response,
-                    headers,
-                    redirects,
-                    cookies,
-                });
+                return Ok(Arrival { response, headers, redirects, cookies });
             };
             if redirects.len() >= usize::try_from(self.most.value).unwrap_or(usize::MAX) {
                 return Err(SendError::TooManyRedirects(self.most));
             }
             let set: Vec<Cookie> = response::cookies(&headers)
                 .into_iter()
-                .map(|cookie| Cookie {
-                    from: Some(hop.url.to_string()),
-                    ..cookie
-                })
+                .map(|cookie| Cookie { from: Some(hop.url.to_string()), ..cookie })
                 .collect();
             redirects.push(Redirect {
                 status,
@@ -1075,10 +937,7 @@ impl Chain {
     }
 }
 
-async fn send(
-    mut outgoing: Outgoing,
-    changes: Arc<Mutex<Vec<Change>>>,
-) -> Result<Received, SendError> {
+async fn send(mut outgoing: Outgoing, changes: Arc<Mutex<Vec<Change>>>) -> Result<Received, SendError> {
     install_crypto();
     let jar = outgoing.jar.take();
     let mut exchange = exchange(&outgoing);
@@ -1105,12 +964,7 @@ async fn send(
     let echoed = super::history::sent_secrets(&exchange, &outgoing.secrets);
     let secret_values = outgoing.secret_values.clone();
 
-    let Arrival {
-        mut response,
-        headers,
-        redirects,
-        cookies: set_on_the_way,
-    } = chain.follow(hop).await?;
+    let Arrival { mut response, headers, redirects, cookies: set_on_the_way } = chain.follow(hop).await?;
     let failure = |error: reqwest::Error| failure(&error, &timeout);
     let status = response.status();
     let url = response.url().to_string();
@@ -1145,9 +999,7 @@ async fn send(
     let pretty = (language == Language::Json && !cut)
         .then(|| response::pretty_json(&shown))
         .flatten();
-    let graphql = (is_graphql && !cut)
-        .then(|| graphql::result(&shown))
-        .flatten();
+    let graphql = (is_graphql && !cut).then(|| graphql::result(&shown)).flatten();
 
     Ok(Received {
         response: SentResponse {
@@ -1156,10 +1008,7 @@ async fn send(
             millis,
             size: u32::try_from(bytes.len()).unwrap_or(u32::MAX),
             url,
-            cookies: set_on_the_way
-                .into_iter()
-                .chain(response::cookies(&headers))
-                .collect(),
+            cookies: set_on_the_way.into_iter().chain(response::cookies(&headers)).collect(),
             headers,
             cut,
             body: shown,
@@ -1172,22 +1021,15 @@ async fn send(
             graphql,
             scripts: ScriptsAnswer::default(),
         },
-        kept: Kept {
-            content_type,
-            bytes,
-            secret_values,
-            echoed,
-        },
+        kept: Kept { content_type, bytes, secret_values, echoed },
     })
 }
 
 fn with_cookie(exchange: &mut Exchange, line: Option<String>) {
     if let Some(line) = line {
-        exchange.headers.push(KeyValue {
-            key: "Cookie".to_string(),
-            value: line,
-            ..KeyValue::default()
-        });
+        exchange
+            .headers
+            .push(KeyValue { key: "Cookie".to_string(), value: line, ..KeyValue::default() });
     }
 }
 
@@ -1195,13 +1037,8 @@ fn with_cookie(exchange: &mut Exchange, line: Option<String>) {
 /// hops did to the jar.
 pub(crate) async fn alone(outgoing: Outgoing) -> (Result<SentResponse, SendError>, Vec<Change>) {
     let changes: Arc<Mutex<Vec<Change>>> = Arc::default();
-    let answer = send(outgoing, Arc::clone(&changes))
-        .await
-        .map(|received| received.response);
-    let changes = changes
-        .lock()
-        .map(|mut set| std::mem::take(&mut *set))
-        .unwrap_or_default();
+    let answer = send(outgoing, Arc::clone(&changes)).await.map(|received| received.response);
+    let changes = changes.lock().map(|mut set| std::mem::take(&mut *set)).unwrap_or_default();
     (answer, changes)
 }
 
@@ -1219,11 +1056,7 @@ pub struct Sending {
 
 /// A task aborted was cancelled; one that panicked fell, which a cancel must not hide.
 fn ended(error: &tokio::task::JoinError) -> SendError {
-    if error.is_panic() {
-        SendError::Fell
-    } else {
-        SendError::Cancelled
-    }
+    if error.is_panic() { SendError::Fell } else { SendError::Cancelled }
 }
 
 impl Sending {
@@ -1240,32 +1073,23 @@ impl Sending {
         let task = runtime.spawn(send(outgoing, Arc::clone(&changes)));
         let number = self.started.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut running) = self.running.lock()
-            && let Some((_, previous)) =
-                running.insert(id.to_string(), (number, task.abort_handle()))
+            && let Some((_, previous)) = running.insert(id.to_string(), (number, task.abort_handle()))
         {
             previous.abort();
         }
         let answer = task.await;
         if let Ok(mut running) = self.running.lock()
-            && running
-                .get(id)
-                .is_some_and(|(current, _)| *current == number)
+            && running.get(id).is_some_and(|(current, _)| *current == number)
         {
             running.remove(id);
         }
-        let answer = answer
-            .map_err(|error| ended(&error))
-            .flatten()
-            .map(|received| {
-                if let Ok(mut bodies) = self.bodies.lock() {
-                    bodies.insert(id.to_string(), Arc::new(received.kept));
-                }
-                received.response
-            });
-        let changes = changes
-            .lock()
-            .map(|mut set| std::mem::take(&mut *set))
-            .unwrap_or_default();
+        let answer = answer.map_err(|error| ended(&error)).flatten().map(|received| {
+            if let Ok(mut bodies) = self.bodies.lock() {
+                bodies.insert(id.to_string(), Arc::new(received.kept));
+            }
+            received.response
+        });
+        let changes = changes.lock().map(|mut set| std::mem::take(&mut *set)).unwrap_or_default();
         (answer, changes)
     }
 
@@ -1320,12 +1144,10 @@ impl Sending {
     pub fn image(&self, id: &str) -> Option<String> {
         let kept = self.kept(id)?;
         let kind = kept.content_type.as_deref()?.split(';').next()?.trim();
-        (kind.to_ascii_lowercase().starts_with("image/") && kept.bytes.len() <= IMAGE_LIMIT).then(
-            || {
-                let encoded = base64::engine::general_purpose::STANDARD.encode(&kept.bytes);
-                format!("data:{kind};base64,{encoded}")
-            },
-        )
+        (kind.to_ascii_lowercase().starts_with("image/") && kept.bytes.len() <= IMAGE_LIMIT).then(|| {
+            let encoded = base64::engine::general_purpose::STANDARD.encode(&kept.bytes);
+            format!("data:{kind};base64,{encoded}")
+        })
     }
 
     /// The text of an answer made a note: what the request sent as a secret masked wherever it
@@ -1340,10 +1162,7 @@ impl Sending {
             echoed.sort_by_key(|value| std::cmp::Reverse(value.len()));
         }
         let masked = super::history::masked_echo(&hidden, &echoed);
-        NoteText {
-            masked: masked != text,
-            text: masked,
-        }
+        NoteText { masked: masked != text, text: masked }
     }
 
     fn kept(&self, id: &str) -> Option<Arc<Kept>> {
@@ -1365,33 +1184,19 @@ mod tests {
     use crate::http::transport::TransportSettings;
 
     fn row(key: &str, value: &str) -> KeyValue {
-        KeyValue {
-            key: key.to_string(),
-            value: value.to_string(),
-            ..KeyValue::default()
-        }
+        KeyValue { key: key.to_string(), value: value.to_string(), ..KeyValue::default() }
     }
 
     fn off(key: &str) -> KeyValue {
-        KeyValue {
-            enabled: false,
-            ..row(key, "x")
-        }
+        KeyValue { enabled: false, ..row(key, "x") }
     }
 
     fn document(url: &str) -> RequestDocument {
-        RequestDocument {
-            url: url.to_string(),
-            ..RequestDocument::default()
-        }
+        RequestDocument { url: url.to_string(), ..RequestDocument::default() }
     }
 
     fn origin(name: &str) -> HttpOrigin {
-        HttpOrigin {
-            kind: HttpItemKind::Collection,
-            id: name.to_lowercase(),
-            name: name.to_string(),
-        }
+        HttpOrigin { kind: HttpItemKind::Collection, id: name.to_lowercase(), name: name.to_string() }
     }
 
     fn above(settings: ContainerSettings) -> Inherited {
@@ -1399,10 +1204,7 @@ mod tests {
     }
 
     fn headers_above(rows: Vec<KeyValue>) -> Inherited {
-        above(ContainerSettings {
-            headers: rows,
-            ..ContainerSettings::default()
-        })
+        above(ContainerSettings { headers: rows, ..ContainerSettings::default() })
     }
 
     fn post(document: &RequestDocument, inherited: &Inherited) -> Result<Outgoing, SendError> {
@@ -1434,10 +1236,9 @@ mod tests {
             "not a url with spaces://",
         ] {
             match post(&document(url), &inherit(&[])) {
-                Err(SendError::InvalidUrl(reason)) => assert!(
-                    !reason.contains("s3cret") && !reason.contains("hosts"),
-                    "{url}: {reason}"
-                ),
+                Err(SendError::InvalidUrl(reason)) => {
+                    assert!(!reason.contains("s3cret") && !reason.contains("hosts"), "{url}: {reason}");
+                }
                 other => panic!("{url}: {other:?}"),
             }
         }
@@ -1452,10 +1253,8 @@ mod tests {
         let in_url = post(&held, &inherit(&[]));
         held.url = "https://shop.test/".to_string();
         let in_header = post(&held, &inherit(&[]));
-        let above = post(
-            &document("https://shop.test/"),
-            &headers_above(vec![row("X-Tenant", "{{tenant}}")]),
-        );
+        let above =
+            post(&document("https://shop.test/"), &headers_above(vec![row("X-Tenant", "{{tenant}}")]));
 
         assert_eq!(in_url, Err(SendError::Variable("path".to_string())));
         assert_eq!(in_header, Err(SendError::Variable("token".to_string())));
@@ -1467,18 +1266,10 @@ mod tests {
     #[test]
     fn its_own_headers_go_over_the_inherited_ones_by_name() {
         let mut held = document("https://shop.test/");
-        held.headers = vec![
-            row("x-tenant", "mine"),
-            off("X-Debug"),
-            row(" ", "unnamed"),
-            row(" X-Own ", "1"),
-        ];
+        held.headers =
+            vec![row("x-tenant", "mine"), off("X-Debug"), row(" ", "unnamed"), row(" X-Own ", "1")];
 
-        let sent = post(
-            &held,
-            &headers_above(vec![row("X-Tenant", "theirs"), row("X-Debug", "1")]),
-        )
-        .unwrap();
+        let sent = post(&held, &headers_above(vec![row("X-Tenant", "theirs"), row("X-Debug", "1")])).unwrap();
 
         assert_eq!(value(&sent, "X-Tenant"), Some("mine"));
         assert_eq!(value(&sent, "X-Debug"), Some("1"));
@@ -1490,25 +1281,14 @@ mod tests {
     /// own already writes it — and an API key's name is what the history masks.
     #[test]
     fn the_auth_becomes_a_header_or_a_query_pair_unless_a_row_writes_it() {
-        let with = |auth: RequestAuth| RequestDocument {
-            auth,
-            ..document("https://shop.test/a?x=1")
-        };
+        let with = |auth: RequestAuth| RequestDocument { auth, ..document("https://shop.test/a?x=1") };
         let basic = post(
-            &with(RequestAuth::Basic {
-                username: "ada".to_string(),
-                password: "pw".to_string(),
-            }),
+            &with(RequestAuth::Basic { username: "ada".to_string(), password: "pw".to_string() }),
             &inherit(&[]),
         )
         .unwrap();
-        let bearer = post(
-            &with(RequestAuth::Bearer {
-                token: " t0k3n ".to_string(),
-            }),
-            &inherit(&[]),
-        )
-        .unwrap();
+        let bearer =
+            post(&with(RequestAuth::Bearer { token: " t0k3n ".to_string() }), &inherit(&[])).unwrap();
         let header_key = post(
             &with(RequestAuth::ApiKey {
                 name: " X-Api-Key ".to_string(),
@@ -1539,37 +1319,24 @@ mod tests {
         let inherited = post(
             &document("https://shop.test/"),
             &above(ContainerSettings {
-                auth: RequestAuth::Bearer {
-                    token: "above".to_string(),
-                },
+                auth: RequestAuth::Bearer { token: "above".to_string() },
                 ..ContainerSettings::default()
             }),
         )
         .unwrap();
-        let mut typed = with(RequestAuth::Bearer {
-            token: "t".to_string(),
-        });
+        let mut typed = with(RequestAuth::Bearer { token: "t".to_string() });
         typed.headers = vec![row("authorization", "Custom x")];
         let typed = post(&typed, &inherit(&[])).unwrap();
 
         assert_eq!(value(&basic, "Authorization"), Some("Basic YWRhOnB3"));
         assert_eq!(value(&bearer, "Authorization"), Some("Bearer t0k3n"));
         assert_eq!(
-            (
-                value(&header_key, "X-Api-Key"),
-                header_key.secrets.as_slice()
-            ),
+            (value(&header_key, "X-Api-Key"), header_key.secrets.as_slice()),
             (Some("k"), ["x-api-key".to_string()].as_slice())
         );
-        assert_eq!(
-            query_key.url.as_str(),
-            "https://shop.test/a?x=1&api+key=k%261"
-        );
+        assert_eq!(query_key.url.as_str(), "https://shop.test/a?x=1&api+key=k%261");
         assert_eq!(query_key.secrets, ["api key"]);
-        assert_eq!(
-            (unnamed_key.url.as_str(), unnamed_key.secrets.len()),
-            ("https://shop.test/a?x=1", 0)
-        );
+        assert_eq!((unnamed_key.url.as_str(), unnamed_key.secrets.len()), ("https://shop.test/a?x=1", 0));
         assert_eq!(value(&inherited, "Authorization"), Some("Bearer above"));
         assert_eq!(value(&typed, "Authorization"), Some("Custom x"));
     }
@@ -1588,27 +1355,18 @@ mod tests {
         let sent = post(&unnamed, &inherit(&[])).unwrap();
 
         let names: Vec<&str> = sent.headers.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(
-            (names, sent.secrets.len()),
-            (vec!["User-Agent", "Accept"], 0)
-        );
+        assert_eq!((names, sent.secrets.len()), (vec!["User-Agent", "Accept"], 0));
     }
 
     /// Its tool alone knows the boundary.
     #[test]
     fn a_program_is_not_handed_a_multipart_form_s_type() {
-        let with = |body: RequestBody| RequestDocument {
-            body,
-            ..document("https://shop.test/")
-        };
-        let written =
-            |body: RequestBody| written_for_code(RequestKind::Http, &with(body), &inherit(&[]));
+        let with = |body: RequestBody| RequestDocument { body, ..document("https://shop.test/") };
+        let written = |body: RequestBody| written_for_code(RequestKind::Http, &with(body), &inherit(&[]));
 
         assert!(written(RequestBody::Multipart { parts: Vec::new() }).is_empty());
         assert_eq!(
-            written(RequestBody::Json {
-                text: String::new()
-            }),
+            written(RequestBody::Json { text: String::new() }),
             [("Content-Type".to_string(), "application/json".to_string())]
         );
     }
@@ -1619,24 +1377,15 @@ mod tests {
     fn the_application_names_itself_unless_a_row_says_otherwise() {
         let plain = post(&document("https://shop.test/"), &inherit(&[])).unwrap();
         let mut own = document("https://shop.test/");
-        own.headers = vec![
-            row("User-Agent", "curl/8"),
-            row("accept", "application/json"),
-        ];
+        own.headers = vec![row("User-Agent", "curl/8"), row("accept", "application/json")];
         let own = post(&own, &inherit(&[])).unwrap();
         let mut silenced = document("https://shop.test/");
         silenced.headers = vec![off("user-agent")];
         let silenced = post(&silenced, &inherit(&[])).unwrap();
-        let silenced_above = post(
-            &document("https://shop.test/"),
-            &headers_above(vec![off("User-Agent")]),
-        )
-        .unwrap();
+        let silenced_above =
+            post(&document("https://shop.test/"), &headers_above(vec![off("User-Agent")])).unwrap();
 
-        assert_eq!(
-            (value(&plain, "User-Agent"), value(&plain, "Accept")),
-            (Some(USER_AGENT), Some("*/*"))
-        );
+        assert_eq!((value(&plain, "User-Agent"), value(&plain, "Accept")), (Some(USER_AGENT), Some("*/*")));
         assert_eq!(
             (value(&own, "User-Agent"), value(&own, "Accept")),
             (Some("curl/8"), Some("application/json"))
@@ -1665,10 +1414,7 @@ mod tests {
         own.headers = vec![row("X Bad", "1")];
 
         let mine = post(&own, &inherit(&[]));
-        let theirs = post(
-            &document("https://shop.test/"),
-            &headers_above(vec![row("X-Id", "a\nb")]),
-        );
+        let theirs = post(&document("https://shop.test/"), &headers_above(vec![row("X-Id", "a\nb")]));
 
         assert_eq!(
             mine,
@@ -1692,50 +1438,28 @@ mod tests {
     /// text as typed.
     #[test]
     fn a_body_carries_its_type_unless_one_is_typed() {
-        let with = |body: RequestBody| RequestDocument {
-            body,
-            ..document("https://shop.test/")
-        };
-        let json = post(
-            &with(RequestBody::Json {
-                text: "{\"a\":1}".to_string(),
-            }),
-            &inherit(&[]),
-        )
-        .unwrap();
+        let with = |body: RequestBody| RequestDocument { body, ..document("https://shop.test/") };
+        let json = post(&with(RequestBody::Json { text: "{\"a\":1}".to_string() }), &inherit(&[])).unwrap();
         let form = post(
-            &with(RequestBody::Form {
-                fields: vec![row(" a b ", "x&y"), off("c"), row("", "z")],
-            }),
+            &with(RequestBody::Form { fields: vec![row(" a b ", "x&y"), off("c"), row("", "z")] }),
             &inherit(&[]),
         )
         .unwrap();
-        let mut typed = with(RequestBody::Text {
-            text: "t".to_string(),
-        });
+        let mut typed = with(RequestBody::Text { text: "t".to_string() });
         typed.headers = vec![row("content-type", "text/csv")];
         let typed = post(&typed, &inherit(&[])).unwrap();
         let none = post(&with(RequestBody::None), &inherit(&[])).unwrap();
 
         assert_eq!(
             (value(&json, "Content-Type"), &json.body),
-            (
-                Some("application/json"),
-                &OutgoingBody::Bytes(b"{\"a\":1}".to_vec())
-            )
+            (Some("application/json"), &OutgoingBody::Bytes(b"{\"a\":1}".to_vec()))
         );
         assert_eq!(
             (value(&form, "Content-Type"), &form.body),
-            (
-                Some("application/x-www-form-urlencoded"),
-                &OutgoingBody::Bytes(b"a+b=x%26y".to_vec())
-            )
+            (Some("application/x-www-form-urlencoded"), &OutgoingBody::Bytes(b"a+b=x%26y".to_vec()))
         );
         assert_eq!(value(&typed, "Content-Type"), Some("text/csv"));
-        assert_eq!(
-            (value(&none, "Content-Type"), &none.body),
-            (None, &OutgoingBody::None)
-        );
+        assert_eq!((value(&none, "Content-Type"), &none.body), (None, &OutgoingBody::None));
     }
 
     /// A file is read when it is sent: a part keeps its file's name, a missing one is named, one
@@ -1759,10 +1483,7 @@ mod tests {
             file,
             ..FormPart::default()
         };
-        let with = |body: RequestBody| RequestDocument {
-            body,
-            ..document("https://shop.test/")
-        };
+        let with = |body: RequestBody| RequestDocument { body, ..document("https://shop.test/") };
 
         let multipart = post(
             &with(RequestBody::Multipart {
@@ -1776,50 +1497,25 @@ mod tests {
             &inherit(&[]),
         )
         .unwrap();
-        let binary = post(
-            &with(RequestBody::Binary { path: path.clone() }),
-            &inherit(&[]),
-        )
-        .unwrap();
-        let missing = scratch
-            .path()
-            .join("missing.bin")
-            .to_str()
-            .unwrap()
-            .to_string();
+        let binary = post(&with(RequestBody::Binary { path: path.clone() }), &inherit(&[])).unwrap();
+        let missing = scratch.path().join("missing.bin").to_str().unwrap().to_string();
 
         assert_eq!(
             multipart.body,
             OutgoingBody::Multipart(vec![
                 ("title".to_string(), Part::Text("Facture".to_string())),
-                (
-                    "scan".to_string(),
-                    Part::File {
-                        name: "scan.pdf".to_string(),
-                        bytes: b"%PDF".to_vec()
-                    }
-                )
+                ("scan".to_string(), Part::File { name: "scan.pdf".to_string(), bytes: b"%PDF".to_vec() })
             ])
         );
         assert_eq!(value(&multipart, "Content-Type"), None);
         assert_eq!(binary.body, OutgoingBody::Bytes(b"%PDF".to_vec()));
         assert_eq!(
-            post(
-                &with(RequestBody::Binary {
-                    path: missing.clone()
-                }),
-                &inherit(&[])
-            ),
+            post(&with(RequestBody::Binary { path: missing.clone() }), &inherit(&[])),
             Err(SendError::FileUnreadable(missing))
         );
         let heavy = heavy.to_str().unwrap().to_string();
         assert_eq!(
-            post(
-                &with(RequestBody::Binary {
-                    path: heavy.clone()
-                }),
-                &inherit(&[])
-            ),
+            post(&with(RequestBody::Binary { path: heavy.clone() }), &inherit(&[])),
             Err(SendError::FileTooLarge(heavy))
         );
     }
@@ -1833,42 +1529,19 @@ mod tests {
         held.graphql.variables = "{\"a\":1}".to_string();
         held.graphql.operation_name = Some("Me".to_string());
 
-        let posted = compose(
-            RequestKind::Graphql,
-            HttpMethod::Delete,
-            &held,
-            &inherit(&[]),
-        )
-        .unwrap();
+        let posted = compose(RequestKind::Graphql, HttpMethod::Delete, &held, &inherit(&[])).unwrap();
         held.graphql.as_get = true;
-        let got = compose(
-            RequestKind::Graphql,
-            HttpMethod::Delete,
-            &held,
-            &inherit(&[]),
-        )
-        .unwrap();
+        let got = compose(RequestKind::Graphql, HttpMethod::Delete, &held, &inherit(&[])).unwrap();
         held.graphql.variables = "[1]".to_string();
-        let refused = compose(
-            RequestKind::Graphql,
-            HttpMethod::Delete,
-            &held,
-            &inherit(&[]),
-        );
+        let refused = compose(RequestKind::Graphql, HttpMethod::Delete, &held, &inherit(&[]));
 
         assert_eq!(
-            (
-                posted.method,
-                value(&posted, "Content-Type"),
-                posted.graphql
-            ),
+            (posted.method, value(&posted, "Content-Type"), posted.graphql),
             (HttpMethod::Post, Some("application/json"), true)
         );
         assert_eq!(
             posted.body,
-            OutgoingBody::Bytes(
-                br#"{"query":"{ me }","variables":{"a":1},"operationName":"Me"}"#.to_vec()
-            )
+            OutgoingBody::Bytes(br#"{"query":"{ me }","variables":{"a":1},"operationName":"Me"}"#.to_vec())
         );
         assert_eq!(
             (got.method, value(&got, "Content-Type"), &got.body),
@@ -1890,10 +1563,7 @@ mod tests {
 
         let sent = compose(RequestKind::Graphql, HttpMethod::Get, &held, &inherit(&[])).unwrap();
 
-        assert_eq!(
-            sent.url.as_str(),
-            "https://shop.test/graphql?query=%7Bme%7D"
-        );
+        assert_eq!(sent.url.as_str(), "https://shop.test/graphql?query=%7Bme%7D");
     }
 
     /// Its own transport over what it inherits, and who set the delay and the redirects a send
@@ -1913,24 +1583,9 @@ mod tests {
 
         let sent = post(&own, &inherited).unwrap();
 
-        assert_eq!(
-            sent.timeout(),
-            Limit {
-                value: 1_000,
-                set_by: SetBy::Request
-            }
-        );
-        assert_eq!(
-            sent.redirects(),
-            Limit {
-                value: 3,
-                set_by: SetBy::Above(origin("Shop"))
-            }
-        );
-        assert_eq!(
-            (sent.jar.is_none(), sent.secret_values.is_empty()),
-            (true, true)
-        );
+        assert_eq!(sent.timeout(), Limit { value: 1_000, set_by: SetBy::Request });
+        assert_eq!(sent.redirects(), Limit { value: 3, set_by: SetBy::Above(origin("Shop")) });
+        assert_eq!((sent.jar.is_none(), sent.secret_values.is_empty()), (true, true));
     }
 
     fn implied_names(
@@ -1949,24 +1604,14 @@ mod tests {
     #[test]
     fn what_leaves_without_a_row_is_listed_with_who_put_it_there() {
         let mut held = document("https://shop.test:8443/a");
-        held.body = RequestBody::Json {
-            text: "{}".to_string(),
-        };
+        held.body = RequestBody::Json { text: "{}".to_string() };
         held.headers = vec![row("X-Own", "1")];
-        held.auth = RequestAuth::Bearer {
-            token: "t".to_string(),
-        };
+        held.auth = RequestAuth::Bearer { token: "t".to_string() };
 
-        let listed = implied(
-            RequestKind::Http,
-            &held,
-            &headers_above(vec![row("X-Tenant", "acme")]),
-        );
+        let listed = implied(RequestKind::Http, &held, &headers_above(vec![row("X-Tenant", "acme")]));
 
-        let shown: Vec<(&str, ImpliedSource)> = listed
-            .iter()
-            .map(|header| (header.name.as_str(), header.source))
-            .collect();
+        let shown: Vec<(&str, ImpliedSource)> =
+            listed.iter().map(|header| (header.name.as_str(), header.source)).collect();
         assert_eq!(
             shown,
             [
@@ -2002,23 +1647,16 @@ mod tests {
             Some("shop.test".to_string())
         );
         assert_eq!(host(RequestKind::Http, &document("")), None);
-        assert_eq!(
-            host(RequestKind::Http, &document("https://{{base}}/a")),
-            None
-        );
+        assert_eq!(host(RequestKind::Http, &document("https://{{base}}/a")), None);
         assert_eq!(host(RequestKind::Http, &typed), None);
         assert_eq!(
             host(RequestKind::Websocket, &document("wss://live.test:9000/")),
             Some("live.test:9000".to_string())
         );
         assert!(
-            !implied_names(
-                RequestKind::Websocket,
-                &document("wss://live.test/"),
-                &inherit(&[])
-            )
-            .iter()
-            .any(|(name, ..)| name == "Content-Type")
+            !implied_names(RequestKind::Websocket, &document("wss://live.test/"), &inherit(&[]))
+                .iter()
+                .any(|(name, ..)| name == "Content-Type")
         );
         assert!(
             !implied_names(RequestKind::Graphql, &graphql_get, &inherit(&[]))
@@ -2034,36 +1672,24 @@ mod tests {
         let mut outgoing = post(&document("https://shop.test/?t=t0k3n"), &inherit(&[])).unwrap();
         outgoing.headers = vec![("X-Token".to_string(), "t0k3n".to_string())];
         outgoing.secret_values = vec![("token".to_string(), "t0k3n".to_string())];
-        outgoing.body =
-            OutgoingBody::Bytes(format!("{}{}", "t0k3n ", "a".repeat(SHOWN_LIMIT)).into_bytes());
+        outgoing.body = OutgoingBody::Bytes(format!("{}{}", "t0k3n ", "a".repeat(SHOWN_LIMIT)).into_bytes());
 
         let text = exchange(&outgoing);
         outgoing.body = OutgoingBody::Bytes(vec![0xff, 0xfe, 0x00]);
         let bytes = exchange(&outgoing);
-        outgoing.body =
-            OutgoingBody::Multipart(vec![("title".to_string(), Part::Text("x".to_string()))]);
+        outgoing.body = OutgoingBody::Multipart(vec![("title".to_string(), Part::Text("x".to_string()))]);
         let form = exchange(&outgoing);
 
         assert_eq!(text.url, "https://shop.test/?t={{token}}");
         assert_eq!(text.headers[0].value, "{{token}}");
-        let SentBody::Text { text: shown } = &text.body else {
-            panic!("no text")
-        };
+        let SentBody::Text { text: shown } = &text.body else { panic!("no text") };
         assert!(shown.starts_with("{{token}} ") && shown.chars().count() < SHOWN_LIMIT + 10);
         assert_eq!(bytes.body, SentBody::Bytes { size: 3 });
-        assert_eq!(
-            form.body,
-            SentBody::Multipart {
-                fields: vec!["title".to_string()]
-            }
-        );
+        assert_eq!(form.body, SentBody::Multipart { fields: vec!["title".to_string()] });
     }
 
     #[derive(Debug)]
-    struct Wrapped(
-        &'static str,
-        Option<Box<dyn std::error::Error + Send + Sync>>,
-    );
+    struct Wrapped(&'static str, Option<Box<dyn std::error::Error + Send + Sync>>);
 
     impl std::fmt::Display for Wrapped {
         fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -2073,9 +1699,7 @@ mod tests {
 
     impl std::error::Error for Wrapped {
         fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-            self.1
-                .as_deref()
-                .map(|inner| inner as &(dyn std::error::Error + 'static))
+            self.1.as_deref().map(|inner| inner as &(dyn std::error::Error + 'static))
         }
     }
 
@@ -2085,13 +1709,9 @@ mod tests {
     #[test]
     fn a_failure_is_read_off_the_chain_of_its_causes() {
         use std::io::{Error, ErrorKind};
-        let limit = Limit {
-            value: 5_000,
-            set_by: SetBy::Request,
-        };
-        let wrap = |inner: Box<dyn std::error::Error + Send + Sync>| {
-            Wrapped("error sending request", Some(inner))
-        };
+        let limit = Limit { value: 5_000, set_by: SetBy::Request };
+        let wrap =
+            |inner: Box<dyn std::error::Error + Send + Sync>| Wrapped("error sending request", Some(inner));
         let kind_of = |error: &(dyn std::error::Error + 'static), limit: Option<&Limit>| {
             cause_of(error, limit).map(|found| std::mem::discriminant(&found))
         };
@@ -2101,10 +1721,7 @@ mod tests {
         let tls = SendError::Tls(String::new());
 
         assert_eq!(
-            kind_of(
-                &wrap(Box::new(Error::from(ErrorKind::ConnectionRefused))),
-                None
-            ),
+            kind_of(&wrap(Box::new(Error::from(ErrorKind::ConnectionRefused))), None),
             Some(std::mem::discriminant(&refused))
         );
         assert_eq!(
@@ -2124,24 +1741,15 @@ mod tests {
             );
         }
         assert_eq!(
-            kind_of(
-                &Error::other(Wrapped("invalid peer certificate: UnknownIssuer", None)),
-                None
-            ),
+            kind_of(&Error::other(Wrapped("invalid peer certificate: UnknownIssuer", None)), None),
             Some(std::mem::discriminant(&tls))
         );
         assert_eq!(
-            kind_of(
-                &Error::other(rustls::Error::General("handshake".to_string())),
-                None
-            ),
+            kind_of(&Error::other(rustls::Error::General("handshake".to_string())), None),
             Some(std::mem::discriminant(&tls))
         );
         assert_eq!(kind_of(&Wrapped("something else", None), None), None);
-        assert_eq!(
-            innermost(&wrap(Box::new(Wrapped("the root", None)))),
-            "the root"
-        );
+        assert_eq!(innermost(&wrap(Box::new(Wrapped("the root", None)))), "the root");
     }
 
     /// Windows words its errors in the system's language: the code names the failure.
@@ -2150,10 +1758,7 @@ mod tests {
     fn a_name_that_does_not_resolve_is_read_by_its_code_on_windows() {
         for code in [11001, 11002, 11003, 11004] {
             let error = std::io::Error::from_raw_os_error(code);
-            assert!(
-                matches!(cause_of(&error, None), Some(SendError::Unresolved(_))),
-                "{code}"
-            );
+            assert!(matches!(cause_of(&error, None), Some(SendError::Unresolved(_))), "{code}");
         }
         for code in [11000, 11005, 10054] {
             let error = std::io::Error::from_raw_os_error(code);
@@ -2217,11 +1822,7 @@ mod tests {
 
         assert_eq!(
             (moved.method.clone(), moved.url.as_str(), &moved.body),
-            (
-                reqwest::Method::GET,
-                "https://shop.test/c?x=1",
-                &OutgoingBody::None
-            )
+            (reqwest::Method::GET, "https://shop.test/c?x=1", &OutgoingBody::None)
         );
         assert_eq!(names(&moved), ["X-Keep", "Referer"]);
         assert_eq!(
@@ -2261,21 +1862,10 @@ mod tests {
 
         let same = first.after(302, &location("/b")).unwrap();
         let other_host = first.after(302, &location("https://cdn.test/b")).unwrap();
-        let other_port = first
-            .after(302, &location("https://shop.test:8443/b"))
-            .unwrap();
+        let other_port = first.after(302, &location("https://shop.test:8443/b")).unwrap();
         let plain = first.after(302, &location("http://shop.test/b")).unwrap();
 
-        assert_eq!(
-            names(&same),
-            [
-                "Authorization",
-                "Cookie",
-                "Proxy-Authorization",
-                "X-Keep",
-                "Referer"
-            ]
-        );
+        assert_eq!(names(&same), ["Authorization", "Cookie", "Proxy-Authorization", "X-Keep", "Referer"]);
         assert_eq!(same.headers.last().unwrap().1, "https://shop.test/a");
         assert_eq!(names(&other_host), ["X-Keep", "Referer"]);
         assert_eq!(names(&other_port), ["X-Keep", "Referer"]);
@@ -2304,23 +1894,12 @@ mod tests {
                 .as_deref(),
             Some("sid=1")
         );
+        assert_eq!(hop(reqwest::Method::GET, "https://other.test/", &[]).cookie(Some(&jar)), None);
         assert_eq!(
-            hop(reqwest::Method::GET, "https://other.test/", &[]).cookie(Some(&jar)),
+            hop(reqwest::Method::GET, "https://shop.test/", &[("cookie", "typed=1")]).cookie(Some(&jar)),
             None
         );
-        assert_eq!(
-            hop(
-                reqwest::Method::GET,
-                "https://shop.test/",
-                &[("cookie", "typed=1")]
-            )
-            .cookie(Some(&jar)),
-            None
-        );
-        assert_eq!(
-            hop(reqwest::Method::GET, "https://shop.test/", &[]).cookie(None),
-            None
-        );
+        assert_eq!(hop(reqwest::Method::GET, "https://shop.test/", &[]).cookie(None), None);
     }
 
     /// Text by its type, or failing one by its bytes reading as UTF-8. Private: an answer's body

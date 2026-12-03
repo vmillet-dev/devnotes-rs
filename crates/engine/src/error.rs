@@ -16,10 +16,7 @@ pub struct ValidationError {
 
 impl ValidationError {
     pub fn new(field: &'static str, detail: impl Into<String>) -> Self {
-        Self {
-            field,
-            detail: detail.into(),
-        }
+        Self { field, detail: detail.into() }
     }
 }
 
@@ -200,11 +197,7 @@ pub struct AppError {
 
 impl AppError {
     pub(crate) fn new(code: ErrorCode, detail: String) -> Self {
-        Self {
-            code,
-            params: BTreeMap::new(),
-            detail,
-        }
+        Self { code, params: BTreeMap::new(), detail }
     }
 
     pub(crate) fn with(code: ErrorCode, detail: String, key: &str, value: &str) -> Self {
@@ -249,11 +242,7 @@ impl AppError {
                 | C::HttpScriptSkipped
                 | C::HttpRunData
         );
-        if plain {
-            format!("{:?}: {}", self.code, self.detail)
-        } else {
-            format!("{:?}", self.code)
-        }
+        if plain { format!("{:?}: {}", self.code, self.detail) } else { format!("{:?}", self.code) }
     }
 
     pub fn storage_unavailable() -> Self {
@@ -266,12 +255,7 @@ impl AppError {
 
 impl From<ValidationError> for AppError {
     fn from(error: ValidationError) -> Self {
-        Self::with(
-            ErrorCode::InvalidInput,
-            error.to_string(),
-            "field",
-            error.field,
-        )
+        Self::with(ErrorCode::InvalidInput, error.to_string(), "field", error.field)
     }
 }
 
@@ -280,27 +264,19 @@ impl From<StorageError> for AppError {
         let detail = error.to_string();
 
         match error {
-            StorageError::NoteNotFound(id) => {
-                Self::with(ErrorCode::NoteNotFound, detail, "id", &id)
-            }
-            StorageError::SpaceNotFound(id) => {
-                Self::with(ErrorCode::SpaceNotFound, detail, "id", &id)
-            }
+            StorageError::NoteNotFound(id) => Self::with(ErrorCode::NoteNotFound, detail, "id", &id),
+            StorageError::SpaceNotFound(id) => Self::with(ErrorCode::SpaceNotFound, detail, "id", &id),
             StorageError::DuplicateSpaceName(name) => {
                 Self::with(ErrorCode::DuplicateSpaceName, detail, "name", &name)
             }
-            StorageError::FolderNotFound(id) => {
-                Self::with(ErrorCode::FolderNotFound, detail, "id", &id)
-            }
+            StorageError::FolderNotFound(id) => Self::with(ErrorCode::FolderNotFound, detail, "id", &id),
             StorageError::DuplicateFolderName(name) => {
                 Self::with(ErrorCode::DuplicateFolderName, detail, "name", &name)
             }
             StorageError::AttachmentNotFound(id) => {
                 Self::with(ErrorCode::AttachmentNotFound, detail, "id", &id)
             }
-            StorageError::HttpItemNotFound(id) => {
-                Self::with(ErrorCode::HttpItemNotFound, detail, "id", &id)
-            }
+            StorageError::HttpItemNotFound(id) => Self::with(ErrorCode::HttpItemNotFound, detail, "id", &id),
             StorageError::HttpEnvironmentNotFound(id) => {
                 Self::with(ErrorCode::HttpEnvironmentNotFound, detail, "id", &id)
             }
@@ -308,23 +284,15 @@ impl From<StorageError> for AppError {
                 Self::with(ErrorCode::DuplicateEnvironmentName, detail, "name", &name)
             }
             StorageError::Invalid(error) => error.into(),
-            StorageError::RevisionNotFound(id) => {
-                Self::with(ErrorCode::RevisionNotFound, detail, "id", &id)
-            }
-            StorageError::LibraryNotFound(id) => {
-                Self::with(ErrorCode::LibraryNotFound, detail, "id", &id)
-            }
+            StorageError::RevisionNotFound(id) => Self::with(ErrorCode::RevisionNotFound, detail, "id", &id),
+            StorageError::LibraryNotFound(id) => Self::with(ErrorCode::LibraryNotFound, detail, "id", &id),
             StorageError::LibraryOpen => Self::new(ErrorCode::LibraryOpen, detail),
             StorageError::LastLibrary => Self::new(ErrorCode::LastLibrary, detail),
             StorageError::NothingToSetAside(path) => {
                 Self::with(ErrorCode::NothingToSetAside, detail, "path", &path)
             }
-            StorageError::BackupNotFound(id) => {
-                Self::with(ErrorCode::BackupNotFound, detail, "id", &id)
-            }
-            StorageError::BackupUnopenable(id) => {
-                Self::with(ErrorCode::BackupUnopenable, detail, "id", &id)
-            }
+            StorageError::BackupNotFound(id) => Self::with(ErrorCode::BackupNotFound, detail, "id", &id),
+            StorageError::BackupUnopenable(id) => Self::with(ErrorCode::BackupUnopenable, detail, "id", &id),
             StorageError::Unavailable => Self::new(ErrorCode::StorageUnavailable, detail),
             StorageError::WrongPassphrase => Self::new(ErrorCode::WrongPassphrase, detail),
             StorageError::PassphraseRequired => Self::new(ErrorCode::PassphraseRequired, detail),
@@ -332,8 +300,7 @@ impl From<StorageError> for AppError {
             StorageError::Damaged(_) => Self::new(ErrorCode::LibraryDamaged, detail),
             StorageError::File(_) => Self::new(ErrorCode::FileAccess, detail),
             StorageError::TooLarge { name, limit_mb } => {
-                Self::with(ErrorCode::FileTooLarge, detail, "name", &name)
-                    .and("limit", &limit_mb.to_string())
+                Self::with(ErrorCode::FileTooLarge, detail, "name", &name).and("limit", &limit_mb.to_string())
             }
             StorageError::ImportFormat(_) => Self::new(ErrorCode::ImportFormat, detail),
             // Nothing here gives the front anything to do beyond reporting the failure.
@@ -363,60 +330,20 @@ mod tests {
         vec![
             (E::NoteNotFound(text("x")), C::NoteNotFound, Some("id")),
             (E::SpaceNotFound(text("x")), C::SpaceNotFound, Some("id")),
-            (
-                E::DuplicateSpaceName(text("x")),
-                C::DuplicateSpaceName,
-                Some("name"),
-            ),
+            (E::DuplicateSpaceName(text("x")), C::DuplicateSpaceName, Some("name")),
             (E::FolderNotFound(text("x")), C::FolderNotFound, Some("id")),
-            (
-                E::DuplicateFolderName(text("x")),
-                C::DuplicateFolderName,
-                Some("name"),
-            ),
-            (
-                E::AttachmentNotFound(text("x")),
-                C::AttachmentNotFound,
-                Some("id"),
-            ),
-            (
-                E::HttpItemNotFound(text("x")),
-                C::HttpItemNotFound,
-                Some("id"),
-            ),
-            (
-                E::HttpEnvironmentNotFound(text("x")),
-                C::HttpEnvironmentNotFound,
-                Some("id"),
-            ),
-            (
-                E::DuplicateEnvironmentName(text("x")),
-                C::DuplicateEnvironmentName,
-                Some("name"),
-            ),
-            (
-                E::RevisionNotFound(text("x")),
-                C::RevisionNotFound,
-                Some("id"),
-            ),
-            (
-                E::LibraryNotFound(text("x")),
-                C::LibraryNotFound,
-                Some("id"),
-            ),
+            (E::DuplicateFolderName(text("x")), C::DuplicateFolderName, Some("name")),
+            (E::AttachmentNotFound(text("x")), C::AttachmentNotFound, Some("id")),
+            (E::HttpItemNotFound(text("x")), C::HttpItemNotFound, Some("id")),
+            (E::HttpEnvironmentNotFound(text("x")), C::HttpEnvironmentNotFound, Some("id")),
+            (E::DuplicateEnvironmentName(text("x")), C::DuplicateEnvironmentName, Some("name")),
+            (E::RevisionNotFound(text("x")), C::RevisionNotFound, Some("id")),
+            (E::LibraryNotFound(text("x")), C::LibraryNotFound, Some("id")),
             (E::LibraryOpen, C::LibraryOpen, None),
             (E::LastLibrary, C::LastLibrary, None),
-            (
-                E::NothingToSetAside(text("x")),
-                C::NothingToSetAside,
-                Some("path"),
-            ),
+            (E::NothingToSetAside(text("x")), C::NothingToSetAside, Some("path")),
             (E::BackupNotFound(text("x")), C::BackupNotFound, Some("id")),
-            (
-                E::BackupUnopenable(text("x")),
-                C::BackupUnopenable,
-                Some("id"),
-            ),
+            (E::BackupUnopenable(text("x")), C::BackupUnopenable, Some("id")),
             (E::File(text("x")), C::FileAccess, None),
             (E::ImportFormat(text("x")), C::ImportFormat, None),
             (E::Damaged(text("x")), C::LibraryDamaged, None),
@@ -425,14 +352,7 @@ mod tests {
             (E::Unavailable, C::StorageUnavailable, None),
             (E::Locked, C::Locked, None),
             // Nothing here gives the interface anything to do beyond reporting the failure.
-            (
-                E::CorruptRow {
-                    id: text("x"),
-                    field: "tags",
-                },
-                C::Storage,
-                None,
-            ),
+            (E::CorruptRow { id: text("x"), field: "tags" }, C::Storage, None),
             (E::SchemaTooRecent(text("x")), C::Storage, None),
             (E::Migration(text("x")), C::Storage, None),
             (E::Vault(text("x")), C::Storage, None),
@@ -459,29 +379,17 @@ mod tests {
 
     #[test]
     fn a_file_too_large_says_its_name_and_the_limit() {
-        let answered = AppError::from(StorageError::TooLarge {
-            name: text("film.mp4"),
-            limit_mb: 25,
-        });
+        let answered = AppError::from(StorageError::TooLarge { name: text("film.mp4"), limit_mb: 25 });
 
         assert_eq!(answered.code, ErrorCode::FileTooLarge);
-        assert_eq!(
-            (
-                answered.params["name"].as_str(),
-                answered.params["limit"].as_str()
-            ),
-            ("film.mp4", "25")
-        );
+        assert_eq!((answered.params["name"].as_str(), answered.params["limit"].as_str()), ("film.mp4", "25"));
     }
 
     #[test]
     fn an_input_refused_names_its_field_wherever_it_was_refused() {
         let refused = || ValidationError::new("folderId", "a folder cannot move into itself");
 
-        for answered in [
-            AppError::from(refused()),
-            AppError::from(StorageError::from(refused())),
-        ] {
+        for answered in [AppError::from(refused()), AppError::from(StorageError::from(refused()))] {
             assert_eq!(
                 (answered.code, answered.params["field"].as_str()),
                 (ErrorCode::InvalidInput, "folderId")
@@ -500,10 +408,7 @@ mod tests {
 
     #[test]
     fn a_storage_unavailable_is_the_same_wherever_it_is_said() {
-        assert_eq!(
-            AppError::storage_unavailable().code,
-            AppError::from(StorageError::Unavailable).code
-        );
+        assert_eq!(AppError::storage_unavailable().code, AppError::from(StorageError::Unavailable).code);
         assert!(AppError::storage_unavailable().params.is_empty());
     }
 
@@ -517,11 +422,7 @@ mod tests {
             StorageError::DuplicateEnvironmentName(typed()).into(),
             StorageError::NothingToSetAside(typed()).into(),
             StorageError::File(typed()).into(),
-            StorageError::TooLarge {
-                name: typed(),
-                limit_mb: 1,
-            }
-            .into(),
+            StorageError::TooLarge { name: typed(), limit_mb: 1 }.into(),
             StorageError::ImportFormat(typed()).into(),
             ValidationError::new("title", typed()).into(),
             SendError::Variable(typed()).into(),
@@ -533,10 +434,7 @@ mod tests {
             SendError::FileTooLarge(typed()).into(),
             SendError::GraphqlVariables(typed()).into(),
             SendError::Network(typed()).into(),
-            SendError::SocketScheme {
-                twin: Some(typed()),
-            }
-            .into(),
+            SendError::SocketScheme { twin: Some(typed()) }.into(),
         ];
         for error in errors {
             let line = error.for_log();
@@ -553,20 +451,13 @@ mod tests {
             StorageError::BackupNotFound(text("2026-07-25_09-05-07")).into(),
             StorageError::Locked.into(),
             StorageError::Damaged(text("page 3")).into(),
-            StorageError::CorruptRow {
-                id: text("n-1"),
-                field: "tags",
-            }
-            .into(),
+            StorageError::CorruptRow { id: text("n-1"), field: "tags" }.into(),
             SendError::Handshake(403).into(),
             SendError::Fell.into(),
             DataFault::Empty.into(),
         ];
         for error in errors {
-            assert_eq!(
-                error.for_log(),
-                format!("{:?}: {}", error.code, error.detail)
-            );
+            assert_eq!(error.for_log(), format!("{:?}: {}", error.code, error.detail));
         }
     }
 }

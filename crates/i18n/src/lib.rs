@@ -36,9 +36,7 @@ impl Key {
 
     /// A key composed at run time, if it is one.
     pub fn find(path: &str) -> Option<Self> {
-        FRENCH
-            .get_key_value(path)
-            .map(|(path, _)| Self(path.as_str()))
+        FRENCH.get_key_value(path).map(|(path, _)| Self(path.as_str()))
     }
 }
 
@@ -145,10 +143,7 @@ pub struct Message {
 
 impl Message {
     pub fn new(key: Key) -> Self {
-        Self {
-            key,
-            params: Vec::new(),
-        }
+        Self { key, params: Vec::new() }
     }
 
     #[must_use]
@@ -158,11 +153,8 @@ impl Message {
     }
 
     pub fn text(&self, language: Language) -> String {
-        let params: Vec<(&str, Value)> = self
-            .params
-            .iter()
-            .map(|(name, value)| (name.as_str(), value.clone()))
-            .collect();
+        let params: Vec<(&str, Value)> =
+            self.params.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
         translate(language, self.key, &params)
     }
 }
@@ -239,11 +231,7 @@ fn with_references(
 ) -> HashMap<String, String> {
     for (id, json) in words {
         let prefix = format!("tools.{id}.words");
-        catalogue.extend(
-            flatten(json)
-                .into_iter()
-                .map(|(path, text)| (format!("{prefix}.{path}"), text)),
-        );
+        catalogue.extend(flatten(json).into_iter().map(|(path, text)| (format!("{prefix}.{path}"), text)));
     }
     catalogue
 }
@@ -256,11 +244,8 @@ fn flatten(json: &str) -> HashMap<String, String> {
         match value {
             serde_json::Value::Object(entries) => {
                 for (segment, child) in entries {
-                    let path = if prefix.is_empty() {
-                        segment.clone()
-                    } else {
-                        format!("{prefix}.{segment}")
-                    };
+                    let path =
+                        if prefix.is_empty() { segment.clone() } else { format!("{prefix}.{segment}") };
                     pending.push((path, child));
                 }
             }
@@ -310,14 +295,8 @@ mod tests {
 
         let only_french: Vec<_> = french.difference(&english).collect();
         let only_english: Vec<_> = english.difference(&french).collect();
-        assert!(
-            only_french.is_empty(),
-            "missing in en.json: {only_french:?}"
-        );
-        assert!(
-            only_english.is_empty(),
-            "missing in fr.json: {only_english:?}"
-        );
+        assert!(only_french.is_empty(), "missing in en.json: {only_french:?}");
+        assert!(only_english.is_empty(), "missing in fr.json: {only_english:?}");
     }
 
     /// A name one language fills in, the other reads too, filled in or counted: « il y a
@@ -329,8 +308,7 @@ mod tests {
             .iter()
             .filter(|(key, french)| {
                 ENGLISH.get(*key).is_some_and(|english| {
-                    !filled(french).is_subset(&used(english))
-                        || !filled(english).is_subset(&used(french))
+                    !filled(french).is_subset(&used(english)) || !filled(english).is_subset(&used(french))
                 })
             })
             .map(|(key, _)| key)
@@ -342,18 +320,12 @@ mod tests {
     #[test]
     fn a_generated_key_names_its_path() {
         assert_eq!(keys::vault::UNLOCK_TITLE.path(), "vault.unlockTitle");
-        assert_eq!(
-            translate(Language::Fr, keys::vault::UNLOCK_TITLE, &[]),
-            "Déverrouiller la bibliothèque"
-        );
+        assert_eq!(translate(Language::Fr, keys::vault::UNLOCK_TITLE, &[]), "Déverrouiller la bibliothèque");
     }
 
     #[test]
     fn the_application_is_named_by_its_manifest_and_never_in_a_translation() {
-        assert_eq!(
-            interpolate("Bienvenue dans {{app}}", &[]),
-            "Bienvenue dans DevNotes"
-        );
+        assert_eq!(interpolate("Bienvenue dans {{app}}", &[]), "Bienvenue dans DevNotes");
         for language in Language::ALL {
             let spelled: Vec<&String> = language
                 .catalogue()
@@ -361,10 +333,7 @@ mod tests {
                 .filter(|(_, text)| text.contains(APP))
                 .map(|(key, _)| key)
                 .collect();
-            assert!(
-                spelled.is_empty(),
-                "{language:?} spells the name out: {spelled:?}"
-            );
+            assert!(spelled.is_empty(), "{language:?} spells the name out: {spelled:?}");
         }
     }
 
@@ -384,10 +353,7 @@ mod tests {
 
     #[test]
     fn a_composed_key_is_found_only_when_it_exists() {
-        assert_eq!(
-            Key::find("vault.unlockTitle"),
-            Some(keys::vault::UNLOCK_TITLE)
-        );
+        assert_eq!(Key::find("vault.unlockTitle"), Some(keys::vault::UNLOCK_TITLE));
         assert_eq!(Key::find("vault.noSuchKey"), None);
     }
 
@@ -395,10 +361,7 @@ mod tests {
     fn a_parameter_fills_its_place_and_a_missing_one_leaves_it_empty() {
         let params = [("name", Value::from("Perso"))];
 
-        assert_eq!(
-            interpolate("dans « {{ name }} »", &params),
-            "dans « Perso »"
-        );
+        assert_eq!(interpolate("dans « {{ name }} »", &params), "dans « Perso »");
         assert_eq!(interpolate("dans « {{other}} »", &params), "dans «  »");
         assert_eq!(interpolate("{{ unclosed", &params), "{{ unclosed");
     }
@@ -407,10 +370,7 @@ mod tests {
     fn a_message_is_translated_where_it_is_drawn() {
         let message = Message::new(keys::vault::UNLOCK_TITLE);
 
-        assert_eq!(
-            message.text(Language::En),
-            translate(Language::En, keys::vault::UNLOCK_TITLE, &[])
-        );
+        assert_eq!(message.text(Language::En), translate(Language::En, keys::vault::UNLOCK_TITLE, &[]));
     }
 
     #[test]
@@ -447,11 +407,7 @@ mod tests {
         assert_eq!(message.text(Language::En), "5 min ago");
         assert_eq!(
             message.text(Language::Fr),
-            translate(
-                Language::Fr,
-                keys::time::MINUTES_AGO,
-                &[("count", Value::Number(5.0))]
-            )
+            translate(Language::Fr, keys::time::MINUTES_AGO, &[("count", Value::Number(5.0))])
         );
     }
 
@@ -492,10 +448,8 @@ mod tests {
     #[test]
     fn a_catalogue_s_paths_are_its_nested_names() {
         let flat = flatten(r#"{"a": {"b": "x", "c": {"d": "y"}}, "e": "z", "f": 3}"#);
-        let mut paths: Vec<(&str, &str)> = flat
-            .iter()
-            .map(|(path, text)| (path.as_str(), text.as_str()))
-            .collect();
+        let mut paths: Vec<(&str, &str)> =
+            flat.iter().map(|(path, text)| (path.as_str(), text.as_str())).collect();
         paths.sort_unstable();
 
         assert_eq!(paths, [("a.b", "x"), ("a.c.d", "y"), ("e", "z")]);

@@ -88,16 +88,13 @@ fn row(
         towards(egui::Color32::TRANSPARENT, p.bg_2, hovered(ui, &response))
     };
     ui.painter().rect_filled(rect, 0.0, fill);
-    ui.painter()
-        .hline(rect.x_range(), rect.top() + 0.5, (1.0, p.line_soft));
+    ui.painter().hline(rect.x_range(), rect.top() + 0.5, (1.0, p.line_soft));
     let mut left = rect.left() + 12.0;
     for (column, cell) in columns.iter().zip(cells) {
         let family = FontFamily::Monospace;
         let galley = widgets::text(ui, cell, font::LABEL, 400.0, family, p.text_0);
         let at = Pos2::new(left, rect.center().y - galley.size().y / 2.0);
-        ui.painter()
-            .with_clip_rect(rect)
-            .galley(at, galley, p.text_0);
+        ui.painter().with_clip_rect(rect).galley(at, galley, p.text_0);
         left += width * column.share;
     }
     response

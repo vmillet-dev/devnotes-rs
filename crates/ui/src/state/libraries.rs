@@ -43,9 +43,7 @@ impl LibrariesState {
     }
 
     pub fn libraries(&self) -> &[LibraryEntry] {
-        self.registry
-            .as_ref()
-            .map_or(&[], |registry| registry.libraries.as_slice())
+        self.registry.as_ref().map_or(&[], |registry| registry.libraries.as_slice())
     }
 
     pub fn is_open(&self, id: &str) -> bool {
@@ -104,12 +102,7 @@ impl LibrariesState {
         self.goal.take()
     }
 
-    pub fn update(
-        &mut self,
-        backend: &Backend,
-        status: &mut StatusNotifier,
-        errors: &mut ErrorNotifier,
-    ) {
+    pub fn update(&mut self, backend: &Backend, status: &mut StatusNotifier, errors: &mut ErrorNotifier) {
         if let Some(answer) = self.asked.as_mut().and_then(Pending::poll) {
             self.asked = None;
             match answer {
@@ -170,16 +163,13 @@ mod tests {
         fn settle(&mut self) {
             while self.libraries.is_working() || self.libraries.asked.is_some() {
                 self.backend.settle();
-                self.libraries
-                    .update(&self.backend, &mut self.status, &mut self.errors);
+                self.libraries.update(&self.backend, &mut self.status, &mut self.errors);
             }
         }
 
         fn add(&mut self, name: &str) -> String {
             let name = name.to_owned();
-            let mut made = self
-                .backend
-                .db(move |engine| engine::libraries::create_library(engine, &name));
+            let mut made = self.backend.db(move |engine| engine::libraries::create_library(engine, &name));
             self.backend.settle();
             let id = made.poll().unwrap().unwrap().id;
             self.libraries.load(&self.backend);
@@ -203,9 +193,7 @@ mod tests {
         let mut bench = Bench::new();
         let id = bench.open_id();
 
-        bench
-            .libraries
-            .rename(&bench.backend, id, "Maison".to_owned());
+        bench.libraries.rename(&bench.backend, id, "Maison".to_owned());
         bench.settle();
 
         assert_eq!(bench.libraries.libraries()[0].name, "Maison");
@@ -247,9 +235,7 @@ mod tests {
         let mut bench = Bench::new();
         let before = bench.libraries.libraries()[0].name.clone();
 
-        bench
-            .libraries
-            .rename(&bench.backend, "gone".to_owned(), "Maison".to_owned());
+        bench.libraries.rename(&bench.backend, "gone".to_owned(), "Maison".to_owned());
         bench.settle();
 
         assert!(bench.errors.notice().is_some());

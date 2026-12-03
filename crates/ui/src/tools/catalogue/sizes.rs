@@ -15,8 +15,8 @@ use crate::api;
 use crate::theme::palette;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::{
-    ResultRow, card, columns, group_title, hint, label, named, number_field, paragraph, problem,
-    result_rows, section_title,
+    ResultRow, card, columns, group_title, hint, label, named, number_field, paragraph, problem, result_rows,
+    section_title,
 };
 use crate::tools::{Drawn, Tool, ToolResult};
 use crate::widgets::{ChoiceMenu, TextField, address};
@@ -35,23 +35,11 @@ const GROUPS: [(&str, &[SizeUnit]); 3] = [
     ),
     (
         "decimal",
-        &[
-            SizeUnit::Kilobyte,
-            SizeUnit::Megabyte,
-            SizeUnit::Gigabyte,
-            SizeUnit::Terabyte,
-            SizeUnit::Petabyte,
-        ],
+        &[SizeUnit::Kilobyte, SizeUnit::Megabyte, SizeUnit::Gigabyte, SizeUnit::Terabyte, SizeUnit::Petabyte],
     ),
     (
         "binary",
-        &[
-            SizeUnit::Kibibyte,
-            SizeUnit::Mebibyte,
-            SizeUnit::Gibibyte,
-            SizeUnit::Tebibyte,
-            SizeUnit::Pebibyte,
-        ],
+        &[SizeUnit::Kibibyte, SizeUnit::Mebibyte, SizeUnit::Gibibyte, SizeUnit::Tebibyte, SizeUnit::Pebibyte],
     ),
 ];
 
@@ -111,10 +99,7 @@ fn digits(value: &str, language: Language) -> String {
 }
 
 fn is_zero(value: &str) -> bool {
-    value
-        .trim_start_matches('-')
-        .bytes()
-        .all(|it| it == b'0' || it == b'.')
+    value.trim_start_matches('-').bytes().all(|it| it == b'0' || it == b'.')
 }
 
 /// What rounding would write as a bare 0, as a power of ten: `0.000008` is `8 × 10^-6`.
@@ -129,17 +114,8 @@ fn scientific(value: &str, decimals: usize, language: Language) -> Option<(Strin
     let exponent = i32::try_from(zeros).ok()? + 1;
     let kept = figures.len().min(decimals + 1);
     let mantissa = format!("{}.{}", &figures[..1], &figures[1..kept]);
-    let shown = i18n::format::exact(
-        mantissa.trim_end_matches('.'),
-        (0, decimals),
-        false,
-        false,
-        language,
-    );
-    Some((
-        format!("{sign}{shown} × 10^-{exponent}"),
-        figures.len() <= kept,
-    ))
+    let shown = i18n::format::exact(mantissa.trim_end_matches('.'), (0, decimals), false, false, language);
+    Some((format!("{sign}{shown} × 10^-{exponent}"), figures.len() <= kept))
 }
 
 /// « ≈ » before what rounding changed; a power of ten where it would have left a bare 0.
@@ -147,8 +123,7 @@ fn shown_value(row: &SizeRow, decimals: usize, language: Language) -> String {
     let power = is_zero(&row.rounded)
         .then(|| scientific(&row.exact, decimals, language))
         .flatten();
-    let (text, exact) =
-        power.unwrap_or_else(|| (digits(&row.rounded, language), row.rounded == row.exact));
+    let (text, exact) = power.unwrap_or_else(|| (digits(&row.rounded, language), row.rounded == row.exact));
     if exact { text } else { format!("≈ {text}") }
 }
 
@@ -172,11 +147,7 @@ fn time(span: &TransferTime, language: Language) -> String {
     .filter(|(_, count)| *count > 0)
     .map(|(key, count)| value(key, count))
     .collect();
-    if parts.is_empty() {
-        value(time::SECONDS, 0)
-    } else {
-        parts.join(" ")
-    }
+    if parts.is_empty() { value(time::SECONDS, 0) } else { parts.join(" ") }
 }
 
 fn unit_options(language: Language) -> Vec<(SizeUnit, String)> {
@@ -192,8 +163,7 @@ fn unit_options(language: Language) -> Vec<(SizeUnit, String)> {
 
 fn unit_menu(ui: &mut Ui, chosen: &mut SizeUnit, author_id: &str, language: Language) {
     let options = unit_options(language);
-    let options: Vec<(SizeUnit, &str)> =
-        options.iter().map(|(id, it)| (*id, it.as_str())).collect();
+    let options: Vec<(SizeUnit, &str)> = options.iter().map(|(id, it)| (*id, it.as_str())).collect();
     let name = i18n::translate(language, keys::tools::sizes::UNIT, &[]);
     ChoiceMenu::new(&name, author_id, &options).show(ui, chosen);
 }
@@ -247,9 +217,7 @@ impl SizesTool {
             number_field(ui, &mut self.decimals, &name, "sizes-decimals");
         });
         match self.answer.value() {
-            Some(SizesAnswer::Converted {
-                unit_in_text, gap, ..
-            }) => {
+            Some(SizesAnswer::Converted { unit_in_text, gap, .. }) => {
                 if *unit_in_text {
                     let said = hint(ui, &tr(keys::tools::sizes::UNIT_IN_TEXT));
                     address(ui, &said, "sizes-unit-in-text");
@@ -269,29 +237,18 @@ impl SizesTool {
                         ui.set_width(ui.available_width());
                         ui.spacing_mut().item_spacing.y = gap::CONTROLS;
                         let family = egui::FontFamily::Monospace;
-                        let shown = crate::widgets::text(
-                            ui,
-                            &words,
-                            font::HEADING,
-                            400.0,
-                            family,
-                            p.text_0,
-                        );
+                        let shown = crate::widgets::text(ui, &words, font::HEADING, 400.0, family, p.text_0);
                         let said = ui.label(shown);
                         address(ui, &said, "sizes-gap");
                         hint(ui, &tr(keys::tools::sizes::CONVENTIONS));
                     });
             }
             Some(SizesAnswer::Unreadable { at }) => {
-                let words = Message::new(keys::tools::sizes::UNREADABLE)
-                    .with("at", *at)
-                    .text(language);
+                let words = Message::new(keys::tools::sizes::UNREADABLE).with("at", *at).text(language);
                 problem(ui, &words, "sizes-problem");
             }
             Some(SizesAnswer::Negative { at }) => {
-                let words = Message::new(keys::tools::sizes::NEGATIVE)
-                    .with("at", *at)
-                    .text(language);
+                let words = Message::new(keys::tools::sizes::NEGATIVE).with("at", *at).text(language);
                 problem(ui, &words, "sizes-problem");
             }
             Some(SizesAnswer::TooLarge) => {
@@ -344,29 +301,21 @@ impl SizesTool {
             let room = ui.available_width() - 170.0;
             ui.scope(|ui| {
                 ui.set_max_width(room);
-                TextField::new(&mut self.size, &name, "transfer-size")
-                    .hint("4,7")
-                    .show(ui);
+                TextField::new(&mut self.size, &name, "transfer-size").hint("4,7").show(ui);
             });
             unit_menu(ui, &mut self.size_unit, "transfer-size-unit", language);
         });
         let name = tr(keys::tools::sizes::RATE);
         label(ui, &name);
-        let rates: Vec<(RateUnit, String)> = RATES
-            .iter()
-            .map(|it| (*it, rate_name(*it, language)))
-            .collect();
-        let rates: Vec<(RateUnit, &str)> =
-            rates.iter().map(|(id, it)| (*id, it.as_str())).collect();
+        let rates: Vec<(RateUnit, String)> = RATES.iter().map(|it| (*it, rate_name(*it, language))).collect();
+        let rates: Vec<(RateUnit, &str)> = rates.iter().map(|(id, it)| (*id, it.as_str())).collect();
         let unit_name = tr(keys::tools::sizes::RATE_UNIT);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap::CONTROLS;
             let room = ui.available_width() - 170.0;
             ui.scope(|ui| {
                 ui.set_max_width(room);
-                TextField::new(&mut self.rate, &name, "transfer-rate")
-                    .hint("100")
-                    .show(ui);
+                TextField::new(&mut self.rate, &name, "transfer-rate").hint("100").show(ui);
             });
             ChoiceMenu::new(&unit_name, "transfer-rate-unit", &rates).show(ui, &mut self.rate_unit);
         });
@@ -374,8 +323,7 @@ impl SizesTool {
         label(ui, &name);
         let range = EFFICIENCY.0..=EFFICIENCY.1;
         let slider = ui.add(egui::Slider::new(&mut self.efficiency, range).suffix(" %"));
-        ui.ctx()
-            .accesskit_node_builder(slider.id, |node| node.set_label(name.clone()));
+        ui.ctx().accesskit_node_builder(slider.id, |node| node.set_label(name.clone()));
         address(ui, &slider, "transfer-efficiency");
         hint(ui, &tr(keys::tools::sizes::EFFICIENCY_HINT));
         hint(ui, &tr(keys::tools::sizes::BITS_AND_BYTES));
@@ -383,11 +331,7 @@ impl SizesTool {
 
     fn rate_label(&self, language: Language) -> String {
         self.transfer.answered().map_or_else(String::new, |asked| {
-            format!(
-                "{} {}",
-                asked.rate.trim(),
-                rate_name(asked.rate_unit, language)
-            )
+            format!("{} {}", asked.rate.trim(), rate_name(asked.rate_unit, language))
         })
     }
 
@@ -405,13 +349,7 @@ impl SizesTool {
             hint(ui, &tr(keys::tools::sizes::TRANSFER_EMPTY));
             return;
         };
-        let TransferAnswer::Estimated {
-            estimate,
-            theoretical,
-            efficiency,
-            connections,
-        } = answer
-        else {
+        let TransferAnswer::Estimated { estimate, theoretical, efficiency, connections } = answer else {
             if let Some(words) = transfer_problem(answer, language) {
                 problem(ui, &words, "transfer-problem");
             }
@@ -423,12 +361,7 @@ impl SizesTool {
             .with("efficiency", *efficiency)
             .text(language);
         hint(ui, &at);
-        let said = paragraph(
-            ui,
-            &time(estimate, language),
-            (font::DISPLAY, 700.0),
-            p.text_0,
-        );
+        let said = paragraph(ui, &time(estimate, language), (font::DISPLAY, 700.0), p.text_0);
         address(ui, &said, "transfer-time");
         let words = Message::new(keys::tools::sizes::THEORETICAL)
             .with("time", time(theoretical, language))
@@ -477,12 +410,7 @@ impl SizesTool {
     }
 
     fn transfer_result(&self, language: Language) -> Option<ToolResult> {
-        let Some(TransferAnswer::Estimated {
-            efficiency,
-            connections,
-            ..
-        }) = self.transfer.value()
-        else {
+        let Some(TransferAnswer::Estimated { efficiency, connections, .. }) = self.transfer.value() else {
             return None;
         };
         let asked = self.transfer.answered()?;
@@ -491,10 +419,7 @@ impl SizesTool {
             .map(|it| (self.connection_name(it, language), time(&it.span, language)))
             .collect();
         let width = rows.iter().map(|(name, _)| name.chars().count()).max()?;
-        let lines: Vec<String> = rows
-            .iter()
-            .map(|(name, value)| format!("{name:width$}  {value}"))
-            .collect();
+        let lines: Vec<String> = rows.iter().map(|(name, value)| format!("{name:width$}  {value}")).collect();
         Some(ToolResult {
             title: Message::new(keys::tools::sizes::NOTE_TRANSFER)
                 .with("size", asked.size.trim())
@@ -524,8 +449,7 @@ impl Tool for SizesTool {
             rate_unit: self.rate_unit,
             efficiency: self.efficiency,
         });
-        self.transfer
-            .update(turn, request, api::tools::estimate_transfer);
+        self.transfer.update(turn, request, api::tools::estimate_transfer);
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -537,10 +461,7 @@ impl Tool for SizesTool {
     }
 
     fn result(&self, language: Language) -> Option<ToolResult> {
-        ToolResult::together(
-            self.conversion_result(language),
-            self.transfer_result(language),
-        )
+        ToolResult::together(self.conversion_result(language), self.transfer_result(language))
     }
 
     fn has_sample(&self) -> bool {
@@ -577,11 +498,8 @@ mod tests {
 
     #[test]
     fn a_rounded_value_is_said_to_be() {
-        let row = SizeRow {
-            unit: SizeUnit::Gibibyte,
-            exact: "4.3772".to_owned(),
-            rounded: "4.377".to_owned(),
-        };
+        let row =
+            SizeRow { unit: SizeUnit::Gibibyte, exact: "4.3772".to_owned(), rounded: "4.377".to_owned() };
 
         assert_eq!(shown_value(&row, 3, Language::En), "≈ 4.377");
     }

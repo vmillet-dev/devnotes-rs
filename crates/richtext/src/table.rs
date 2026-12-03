@@ -9,9 +9,7 @@ use crate::tree;
 pub fn insert(document: &mut Document, selection: &Selection) -> Selection {
     let after = crate::edit::after_top(document, selection);
     let row = || vec![Cell::new(); 3];
-    document
-        .blocks
-        .insert(after, Block::Table(vec![row(), row(), row()]));
+    document.blocks.insert(after, Block::Table(vec![row(), row(), row()]));
     caret(vec![after, 0, 0])
 }
 
@@ -22,8 +20,7 @@ fn caret(path: Vec<usize>) -> Selection {
 /// The table the caret is in: its path, the caret's row and column.
 pub fn cell_of(document: &Document, path: &[usize]) -> Option<(Vec<usize>, usize, usize)> {
     let (table, at) = path.split_at(path.len().checked_sub(2)?);
-    matches!(tree::block(document, table), Some(Block::Table(_)))
-        .then(|| (table.to_vec(), at[0], at[1]))
+    matches!(tree::block(document, table), Some(Block::Table(_))).then(|| (table.to_vec(), at[0], at[1]))
 }
 
 fn rows_mut<'a>(document: &'a mut Document, table: &[usize]) -> Option<&'a mut Vec<Vec<Cell>>> {
@@ -88,10 +85,7 @@ pub fn delete_column(document: &mut Document, selection: &Selection) -> Selectio
     if left == 0 {
         return delete(document, selection);
     }
-    clamped(
-        document,
-        [table.as_slice(), &[row, column.min(left - 1)]].concat(),
-    )
+    clamped(document, [table.as_slice(), &[row, column.min(left - 1)]].concat())
 }
 
 /// The whole table out; the caret where it stood, on the next text.
@@ -155,8 +149,7 @@ mod tests {
                 _ => None,
             })
             .map(|rows| {
-                let row =
-                    |row: &Vec<Cell>| row.iter().map(|cell| crate::inlines::plain(cell)).collect();
+                let row = |row: &Vec<Cell>| row.iter().map(|cell| crate::inlines::plain(cell)).collect();
                 rows.iter().map(row).collect()
             })
             .unwrap_or_default()
@@ -172,11 +165,9 @@ mod tests {
 
     #[test]
     fn a_new_table_goes_after_the_top_block_three_rows_of_three_columns() {
-        for (markdown, path, landed) in [
-            ("a\n\nb", vec![0], 1),
-            ("- a\n- b", vec![0, 1, 0], 1),
-            ("a", vec![7], 1),
-        ] {
+        for (markdown, path, landed) in
+            [("a\n\nb", vec![0], 1), ("- a\n- b", vec![0, 1, 0], 1), ("a", vec![7], 1)]
+        {
             let mut document = read(markdown);
             let selection = insert(&mut document, &at(&path));
             assert_eq!(selection, at(&[landed, 0, 0]));
@@ -189,10 +180,7 @@ mod tests {
     fn a_cell_is_its_table_its_row_and_its_column() {
         let document = read("- | a | b |\n  | --- | --- |\n  | c | d |\n- e");
 
-        assert_eq!(
-            cell_of(&document, &[0, 0, 0, 1, 0]),
-            Some((vec![0, 0, 0], 1, 0))
-        );
+        assert_eq!(cell_of(&document, &[0, 0, 0, 1, 0]), Some((vec![0, 0, 0], 1, 0)));
         for path in [&[0, 1, 0][..], &[0], &[]] {
             assert_eq!(cell_of(&document, path), None, "{path:?}");
         }
@@ -203,11 +191,7 @@ mod tests {
         assert_eq!(
             after(add_row_after, 0, 1),
             (
-                vec![
-                    vec!["a".into(), "b".into()],
-                    vec![String::new(); 2],
-                    vec!["c".into(), "d".into()]
-                ],
+                vec![vec!["a".into(), "b".into()], vec![String::new(); 2], vec!["c".into(), "d".into()]],
                 vec![1, 1, 1]
             )
         );
@@ -233,12 +217,8 @@ mod tests {
     #[test]
     fn a_column_is_added_at_the_end_of_a_row_too_short() {
         let cell = |text: &str| vec![crate::Inline::text(text)];
-        let mut document = Document {
-            blocks: vec![Block::Table(vec![
-                vec![cell("a"), cell("b")],
-                vec![cell("c")],
-            ])],
-        };
+        let mut document =
+            Document { blocks: vec![Block::Table(vec![vec![cell("a"), cell("b")], vec![cell("c")]])] };
 
         add_column_after(&mut document, &at(&[0, 0, 1]));
         assert_eq!(cells(&document), [vec!["a", "b", ""], vec!["c", ""]]);
@@ -248,22 +228,13 @@ mod tests {
 
     #[test]
     fn the_caret_s_row_goes_and_the_caret_is_in_the_one_that_takes_its_place() {
-        assert_eq!(
-            after(delete_row, 0, 1),
-            (vec![vec!["c".into(), "d".into()]], vec![1, 0, 1])
-        );
-        assert_eq!(
-            after(delete_row, 1, 1),
-            (vec![vec!["a".into(), "b".into()]], vec![1, 0, 1])
-        );
+        assert_eq!(after(delete_row, 0, 1), (vec![vec!["c".into(), "d".into()]], vec![1, 0, 1]));
+        assert_eq!(after(delete_row, 1, 1), (vec![vec!["a".into(), "b".into()]], vec![1, 0, 1]));
     }
 
     #[test]
     fn the_caret_s_column_goes_and_the_caret_is_in_the_one_that_takes_its_place() {
-        assert_eq!(
-            after(delete_column, 1, 0),
-            (vec![vec!["b".into()], vec!["d".into()]], vec![1, 1, 0])
-        );
+        assert_eq!(after(delete_column, 1, 0), (vec![vec!["b".into()], vec!["d".into()]], vec![1, 1, 0]));
         assert_eq!(after(delete_column, 1, 1).1, [1, 1, 0]);
     }
 
@@ -323,14 +294,7 @@ mod tests {
     #[test]
     fn out_of_a_table_nothing_is_done() {
         let tab: Edit = |document, selection| step(document, selection, false);
-        for edit in [
-            add_row_after as Edit,
-            add_column_after,
-            delete_row,
-            delete_column,
-            delete,
-            tab,
-        ] {
+        for edit in [add_row_after as Edit, add_column_after, delete_row, delete_column, delete, tab] {
             let mut document = read(TABLE);
             let outside = at(&[0]);
             assert_eq!(edit(&mut document, &outside), outside);

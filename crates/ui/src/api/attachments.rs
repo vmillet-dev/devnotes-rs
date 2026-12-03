@@ -24,15 +24,8 @@ pub fn attach_image(
     image: &ColorImage,
 ) -> Pending<Attachment> {
     let [width, height] = image.size;
-    let size = (
-        u32::try_from(width).unwrap_or(u32::MAX),
-        u32::try_from(height).unwrap_or(u32::MAX),
-    );
-    let rgba: Vec<u8> = image
-        .pixels
-        .iter()
-        .flat_map(egui::Color32::to_srgba_unmultiplied)
-        .collect();
+    let size = (u32::try_from(width).unwrap_or(u32::MAX), u32::try_from(height).unwrap_or(u32::MAX));
+    let rgba: Vec<u8> = image.pixels.iter().flat_map(egui::Color32::to_srgba_unmultiplied).collect();
     backend.db(move |engine| attachments::attach_image(engine, note, &name, size, &rgba))
 }
 

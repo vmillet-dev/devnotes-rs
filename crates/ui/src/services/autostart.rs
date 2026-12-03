@@ -25,11 +25,7 @@ impl Default for AutostartState {
 
 impl AutostartState {
     pub fn with(system: Arc<dyn Autostart + Send + Sync>) -> Self {
-        Self {
-            system,
-            reading: None,
-            known: None,
-        }
+        Self { system, reading: None, known: None }
     }
 
     pub fn read(&mut self, backend: &Backend) {
@@ -125,10 +121,7 @@ mod tests {
     #[test]
     fn the_preference_follows_what_the_system_holds() {
         let fake = Arc::new(Fake::default());
-        let mut settings = Settings {
-            start_with_system: true,
-            ..Settings::default()
-        };
+        let mut settings = Settings { start_with_system: true, ..Settings::default() };
 
         let (_, _, followed) = launched(&fake, &mut settings);
 
@@ -167,10 +160,7 @@ mod tests {
     fn a_system_that_cannot_be_read_leaves_the_switch_alone() {
         let fake = Arc::new(Fake::default());
         *fake.unreadable.lock().unwrap() = true;
-        let mut settings = Settings {
-            start_with_system: true,
-            ..Settings::default()
-        };
+        let mut settings = Settings { start_with_system: true, ..Settings::default() };
 
         let (_, _, followed) = launched(&fake, &mut settings);
 

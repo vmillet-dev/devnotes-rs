@@ -7,9 +7,7 @@ use engine::tools::cidr::forms::ReverseDns;
 use engine::tools::cidr::masks::MaskRow;
 use engine::tools::cidr::plan::{CidrPlan, PlanLine};
 use engine::tools::cidr::summary::{CidrSummary, FamilySummary};
-use engine::tools::cidr::{
-    CidrAnswer, CidrBlock, CidrMembership, CidrRequest, CidrSplit, IpFamily,
-};
+use engine::tools::cidr::{CidrAnswer, CidrBlock, CidrMembership, CidrRequest, CidrSplit, IpFamily};
 use i18n::{Language, Message, keys};
 use serde_json::json;
 
@@ -17,8 +15,8 @@ use crate::api;
 use crate::theme::palette;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::{
-    ResultRow, TextColumn, card, columns, hint, named, paragraph, problem, result_rows,
-    section_head, section_title, text_area, text_table,
+    ResultRow, TextColumn, card, columns, hint, named, paragraph, problem, result_rows, section_head,
+    section_title, text_area, text_table,
 };
 use crate::tools::{Drawn, Tool, ToolResult};
 use crate::widgets::{Button, Segmented, TextField, address};
@@ -107,9 +105,7 @@ fn reverse_text(reverse: &ReverseDns, language: Language) -> (String, bool) {
     use keys::tools::cidr::reverse as words;
     match reverse {
         ReverseDns::Record { name } => (name.clone(), true),
-        ReverseDns::Zones {
-            first, count: 1, ..
-        } => (first.clone(), true),
+        ReverseDns::Zones { first, count: 1, .. } => (first.clone(), true),
         ReverseDns::Zones { first, last, count } => {
             let text = Message::new(words::ZONES)
                 .with("count", *count)
@@ -119,9 +115,7 @@ fn reverse_text(reverse: &ReverseDns, language: Language) -> (String, bool) {
             (text, false)
         }
         ReverseDns::Classless { zone } => {
-            let text = Message::new(words::CLASSLESS)
-                .with("zone", zone.as_str())
-                .text(language);
+            let text = Message::new(words::CLASSLESS).with("zone", zone.as_str()).text(language);
             (text, false)
         }
     }
@@ -137,11 +131,7 @@ fn written_card(ui: &mut Ui, block: &CidrBlock, language: Language) {
         let rows = [
             ResultRow::new(&names.0, &block.forms.integer),
             ResultRow::new(&names.1, &block.forms.expanded),
-            if pasted {
-                reverse_row
-            } else {
-                reverse_row.reading()
-            },
+            if pasted { reverse_row } else { reverse_row.reading() },
         ];
         result_rows(ui, &rows, language);
     });
@@ -161,10 +151,7 @@ fn binary_card(ui: &mut Ui, block: &CidrBlock, language: Language) {
     job.wrap.max_width = ui.available_width();
     let shown = ui.add(egui::Label::new(job));
     address(ui, &shown, "cidr-binary");
-    let path = format!(
-        "tools.cidr.kinds.{}",
-        json!(block.kind).as_str().unwrap_or_default()
-    );
+    let path = format!("tools.cidr.kinds.{}", json!(block.kind).as_str().unwrap_or_default());
     let words = i18n::Key::find(&path).map_or_else(String::new, |key| {
         Message::new(key)
             .with("range", block.range.as_deref().unwrap_or_default())
@@ -212,24 +199,13 @@ fn plan_table(ui: &mut Ui, plan: &CidrPlan, language: Language) {
     let tr = |key| i18n::translate(language, key, &[]);
     let unnamed = tr(words::UNNAMED);
     let name_of = |name: &str| {
-        if name.is_empty() {
-            unnamed.clone()
-        } else {
-            name.to_owned()
-        }
+        if name.is_empty() { unnamed.clone() } else { name.to_owned() }
     };
     let rows: Vec<Vec<String>> = plan
         .lines
         .iter()
         .map(|line| match line {
-            PlanLine::Placed {
-                name,
-                hosts,
-                cidr,
-                usable,
-                first,
-                last,
-            } => vec![
+            PlanLine::Placed { name, hosts, cidr, usable, first, last } => vec![
                 name_of(name),
                 grouped(hosts, language),
                 cidr.clone(),
@@ -244,9 +220,7 @@ fn plan_table(ui: &mut Ui, plan: &CidrPlan, language: Language) {
                 String::new(),
             ],
             PlanLine::Unreadable { text } => vec![
-                Message::new(words::UNREADABLE)
-                    .with("text", text.as_str())
-                    .text(language),
+                Message::new(words::UNREADABLE).with("text", text.as_str()).text(language),
                 String::new(),
                 String::new(),
                 String::new(),
@@ -284,9 +258,8 @@ fn family_card(ui: &mut Ui, family: &FamilySummary, language: Language) {
     };
     let count = u32::try_from(family.blocks.len()).unwrap_or(u32::MAX);
     let path = format!("tools.cidr.list.blocks.{}", family_id(family.family));
-    let title = i18n::Key::find(&path).map_or_else(String::new, |key| {
-        Message::new(key).with("count", count).text(language)
-    });
+    let title = i18n::Key::find(&path)
+        .map_or_else(String::new, |key| Message::new(key).with("count", count).text(language));
     let blocks = family.blocks.join("\n");
     let supernet = tr(words::SUPERNET);
     card(ui, "cidr-summary", |ui| {
@@ -343,9 +316,7 @@ impl CidrTool {
             return;
         };
         if block.normalised {
-            let words = Message::new(words::NORMALISED)
-                .with("cidr", block.cidr.as_str())
-                .text(language);
+            let words = Message::new(words::NORMALISED).with("cidr", block.cidr.as_str()).text(language);
             let said = hint(ui, &words);
             address(ui, &said, "cidr-normalised");
         }
@@ -370,9 +341,7 @@ impl CidrTool {
             .show(ui);
         match self.answer.value().map(|it| &it.membership) {
             Some(CidrMembership::Inside { host }) => {
-                let words = Message::new(words::INSIDE)
-                    .with("host", grouped(host, language))
-                    .text(language);
+                let words = Message::new(words::INSIDE).with("host", grouped(host, language)).text(language);
                 let said = paragraph(ui, &words, (font::BODY, 500.0), p.green);
                 address(ui, &said, "cidr-membership");
             }
@@ -424,21 +393,14 @@ impl CidrTool {
         let Some(block) = &answer.block else {
             return;
         };
-        section_title(
-            ui,
-            &i18n::translate(language, keys::tools::cidr::SPLIT_TITLE, &[]),
-        );
+        section_title(ui, &i18n::translate(language, keys::tools::cidr::SPLIT_TITLE, &[]));
         let mut chosen = None;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::splat(gap::SNUG);
             for prefix in &answer.split_choices {
                 let words = format!("/{prefix}");
                 let id = format!("cidr-split-choice-{prefix}");
-                if Button::new(&words, &id)
-                    .armed(*prefix == split.prefix)
-                    .show(ui)
-                    .clicked()
-                {
+                if Button::new(&words, &id).armed(*prefix == split.prefix).show(ui).clicked() {
                     chosen = Some(*prefix);
                 }
             }
@@ -489,10 +451,7 @@ impl CidrTool {
                 cells
             })
             .collect();
-        let lit = answer
-            .masks
-            .iter()
-            .position(|row| row.prefix == block.prefix);
+        let lit = answer.masks.iter().position(|row| row.prefix == block.prefix);
         // Four numbers and two counts do not hold in a column: the table scrolls in its own.
         let picked = egui::ScrollArea::horizontal()
             .id_salt("cidr-masks-scroll")
@@ -501,10 +460,7 @@ impl CidrTool {
                 text_table(ui, "cidr-masks", &headers, &rows, lit)
             })
             .inner;
-        if let Some(prefix) = picked
-            .and_then(|at| answer.masks.get(at))
-            .map(|it| it.prefix)
-        {
+        if let Some(prefix) = picked.and_then(|at| answer.masks.get(at)).map(|it| it.prefix) {
             // On the address as it was typed, so going back finds the same block.
             self.network = format!("{}/{prefix}", block.typed);
             self.split = None;
@@ -548,13 +504,7 @@ impl CidrTool {
             .into_iter()
             .flat_map(|plan| &plan.lines)
             .filter_map(|line| match line {
-                PlanLine::Placed {
-                    name,
-                    cidr,
-                    first,
-                    last,
-                    ..
-                } => {
+                PlanLine::Placed { name, cidr, first, last, .. } => {
                     let name = if name.is_empty() { "—" } else { name };
                     Some(format!("{name} : {cidr} ({first} – {last})"))
                 }
@@ -596,8 +546,7 @@ impl Tool for CidrTool {
             plan: self.plan.clone(),
             list: self.list.clone(),
         };
-        self.answer
-            .update(turn, Some(request), api::tools::describe_cidr);
+        self.answer.update(turn, Some(request), api::tools::describe_cidr);
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -613,16 +562,8 @@ impl Tool for CidrTool {
         let family = family_id(block.family);
         let name = |id: &str| say(language, &format!("tools.cidr.rows.{id}.{family}"));
         let mut lines = vec![block.cidr.clone()];
-        lines.extend(
-            fact_rows(block)
-                .iter()
-                .map(|(id, value)| format!("{} : {value}", name(id))),
-        );
-        lines.push(format!(
-            "{} : {}",
-            name("usable"),
-            hosts_of(block, language)
-        ));
+        lines.extend(fact_rows(block).iter().map(|(id, value)| format!("{} : {value}", name(id))));
+        lines.push(format!("{} : {}", name("usable"), hosts_of(block, language)));
         lines.extend(self.plan_lines(language));
         lines.extend(self.summary_lines(language));
         Some(ToolResult {

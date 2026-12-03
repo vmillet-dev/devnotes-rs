@@ -50,10 +50,7 @@ impl<'a> Positions<'a> {
     }
 
     pub(crate) fn span(&self, start: usize, end: usize) -> Span {
-        Span {
-            start: self.utf16(start),
-            end: self.utf16(end.max(start)),
-        }
+        Span { start: self.utf16(start), end: self.utf16(end.max(start)) }
     }
 
     pub(crate) fn error(&self, reason: JsonErrorReason, byte: usize) -> JsonError {
@@ -102,11 +99,7 @@ mod tests {
             (2, 99, TEXT),
             (9, 0, TEXT),
         ] {
-            assert_eq!(
-                positions.byte_at(line, column),
-                before.len(),
-                "{line}:{column}"
-            );
+            assert_eq!(positions.byte_at(line, column), before.len(), "{line}:{column}");
         }
     }
 

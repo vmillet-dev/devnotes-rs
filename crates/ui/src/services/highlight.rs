@@ -180,11 +180,7 @@ fn parse(
             continue;
         }
         if let Some(lines) = parser.lines(line_of(&request.rope), request.visible.clone()) {
-            let answer = Answer {
-                generation: request.generation,
-                start: request.visible.start,
-                lines,
-            };
+            let answer = Answer { generation: request.generation, start: request.visible.start, lines };
             if answers.send(answer).is_err() {
                 return;
             }

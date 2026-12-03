@@ -47,20 +47,13 @@ struct Session {
 impl Session {
     fn with(library: Option<Library>) -> Self {
         let profile = tempfile::tempdir().unwrap();
-        let paths = Paths {
-            profile: profile.path().to_path_buf(),
-        };
+        let paths = Paths { profile: profile.path().to_path_buf() };
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let heard = Arc::new(RecordingSink::default());
         let engine = Engine::new(paths, Arc::clone(&heard) as _, runtime.handle().clone());
         *engine.db().lock().unwrap() = library;
 
-        Self {
-            engine: Arc::new(engine),
-            heard,
-            runtime,
-            _profile: profile,
-        }
+        Self { engine: Arc::new(engine), heard, runtime, _profile: profile }
     }
 
     fn open() -> Self {
@@ -91,19 +84,13 @@ impl Session {
     }
 
     fn space(&self, name: &str) -> String {
-        let draft = SpaceDraft {
-            name: name.to_string(),
-        };
+        let draft = SpaceDraft { name: name.to_string() };
 
         self.call(|e| create_space(e, &draft)).unwrap().id
     }
 
     fn spaces(&self) -> Vec<String> {
-        self.call(list_spaces)
-            .unwrap()
-            .into_iter()
-            .map(|space| space.name)
-            .collect()
+        self.call(list_spaces).unwrap().into_iter().map(|space| space.name).collect()
     }
 }
 

@@ -114,11 +114,7 @@ pub struct RequestScripts {
 /// What a request sends as its body. A file is a path, read by Rust when the request is sent:
 /// its bytes never enter the library.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum RequestBody {
     #[default]
     None,
@@ -162,12 +158,8 @@ impl RequestBody {
         match self {
             Self::None => false,
             Self::Json { text } | Self::Text { text } => !text.is_empty(),
-            Self::Form { fields } => fields
-                .iter()
-                .any(|row| row.enabled && !row.key.trim().is_empty()),
-            Self::Multipart { parts } => parts
-                .iter()
-                .any(|part| part.enabled && !part.key.trim().is_empty()),
+            Self::Form { fields } => fields.iter().any(|row| row.enabled && !row.key.trim().is_empty()),
+            Self::Multipart { parts } => parts.iter().any(|part| part.enabled && !part.key.trim().is_empty()),
             Self::Binary { path } => !path.trim().is_empty(),
         }
     }
@@ -213,11 +205,7 @@ pub enum KeyPlace {
 
 /// `Inherit` takes the auth of the nearest folder, then the collection, that sets one.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum RequestAuth {
     #[default]
     Inherit,
@@ -274,12 +262,7 @@ pub struct KeyValue {
 /// Enabled: a row is typed to be sent.
 impl Default for KeyValue {
     fn default() -> Self {
-        Self {
-            enabled: true,
-            key: String::new(),
-            value: String::new(),
-            description: String::new(),
-        }
+        Self { enabled: true, key: String::new(), value: String::new(), description: String::new() }
     }
 }
 
@@ -414,13 +397,8 @@ pub struct HttpRequestPatch {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HttpNode {
-    Folder {
-        folder: HttpFolder,
-        children: Vec<HttpNode>,
-    },
-    Request {
-        request: HttpRequestSummary,
-    },
+    Folder { folder: HttpFolder, children: Vec<HttpNode> },
+    Request { request: HttpRequestSummary },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -453,9 +431,7 @@ pub struct HttpPlace {
 /// The type a multipart file part is sent with, read off its name: what an attachment knows,
 /// and the web's own files besides; `application/octet-stream` for the rest.
 pub fn part_type(file_name: &str) -> String {
-    let extension = file_name
-        .rsplit_once('.')
-        .map(|(_, extension)| extension.to_ascii_lowercase());
+    let extension = file_name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase());
     let web = match extension.as_deref() {
         Some("html" | "htm") => "text/html",
         Some("xml") => "application/xml",
@@ -484,27 +460,15 @@ mod tests {
     use super::*;
 
     fn row(key: &str, value: &str) -> KeyValue {
-        KeyValue {
-            key: key.to_string(),
-            value: value.to_string(),
-            ..KeyValue::default()
-        }
+        KeyValue { key: key.to_string(), value: value.to_string(), ..KeyValue::default() }
     }
 
     fn part(key: &str, value: &str, file: bool, enabled: bool) -> FormPart {
-        FormPart {
-            enabled,
-            key: key.to_string(),
-            value: value.to_string(),
-            file,
-            ..FormPart::default()
-        }
+        FormPart { enabled, key: key.to_string(), value: value.to_string(), file, ..FormPart::default() }
     }
 
     fn json(text: &str) -> RequestBody {
-        RequestBody::Json {
-            text: text.to_string(),
-        }
+        RequestBody::Json { text: text.to_string() }
     }
 
     /// Stored as written: a method or a kind reads back from its spelling.
@@ -548,9 +512,7 @@ mod tests {
                 part("name", "Ada", false, true),
             ],
         };
-        let binary = RequestBody::Binary {
-            path: "/dump.bin".to_string(),
-        };
+        let binary = RequestBody::Binary { path: "/dump.bin".to_string() };
 
         assert_eq!(multipart.files(), ["/a.png"]);
         assert_eq!(binary.files(), ["/dump.bin"]);
@@ -561,54 +523,19 @@ mod tests {
     #[test]
     fn a_body_carries_something_only_once_filled() {
         let named = || vec![row("q", "1")];
-        let off = || {
-            vec![KeyValue {
-                enabled: false,
-                ..row("q", "1")
-            }]
-        };
+        let off = || vec![KeyValue { enabled: false, ..row("q", "1") }];
         for (body, carries) in [
             (RequestBody::None, false),
             (json(""), false),
             (json("{}"), true),
-            (
-                RequestBody::Text {
-                    text: "t".to_string(),
-                },
-                true,
-            ),
+            (RequestBody::Text { text: "t".to_string() }, true),
             (RequestBody::Form { fields: named() }, true),
             (RequestBody::Form { fields: off() }, false),
-            (
-                RequestBody::Form {
-                    fields: vec![row(" ", "1")],
-                },
-                false,
-            ),
-            (
-                RequestBody::Multipart {
-                    parts: vec![part("a", "", false, true)],
-                },
-                true,
-            ),
-            (
-                RequestBody::Multipart {
-                    parts: vec![part("a", "", false, false)],
-                },
-                false,
-            ),
-            (
-                RequestBody::Binary {
-                    path: " ".to_string(),
-                },
-                false,
-            ),
-            (
-                RequestBody::Binary {
-                    path: "/f".to_string(),
-                },
-                true,
-            ),
+            (RequestBody::Form { fields: vec![row(" ", "1")] }, false),
+            (RequestBody::Multipart { parts: vec![part("a", "", false, true)] }, true),
+            (RequestBody::Multipart { parts: vec![part("a", "", false, false)] }, false),
+            (RequestBody::Binary { path: " ".to_string() }, false),
+            (RequestBody::Binary { path: "/f".to_string() }, true),
         ] {
             assert_eq!(body.carries_something(), carries, "{body:?}");
         }
@@ -650,30 +577,14 @@ mod tests {
     fn the_rule_agrees_with_what_the_client_builds() {
         use reqwest::header::{HeaderName, HeaderValue};
 
-        for name in [
-            "X-Recette",
-            "X Recette",
-            "X:1",
-            "Clé",
-            "a(b)",
-            "x_y",
-            "a`b",
-            "",
-        ] {
+        for name in ["X-Recette", "X Recette", "X:1", "Clé", "a(b)", "x_y", "a`b", ""] {
             assert_eq!(
                 header_fault(name, "").is_none(),
                 HeaderName::from_bytes(name.as_bytes()).is_ok(),
                 "{name}"
             );
         }
-        for value in [
-            "plain",
-            "tab\there",
-            "Équipe",
-            "line\nbreak",
-            "nul\u{0}",
-            "del\u{7f}",
-        ] {
+        for value in ["plain", "tab\there", "Équipe", "line\nbreak", "nul\u{0}", "del\u{7f}"] {
             assert_eq!(
                 header_fault("X-A", value).is_none(),
                 HeaderValue::from_str(value).is_ok(),
@@ -686,8 +597,7 @@ mod tests {
     /// older version still opens.
     #[test]
     fn a_document_written_before_a_field_existed_still_opens() {
-        let document: RequestDocument =
-            serde_json::from_str(r#"{"url":"https://exemple.fr"}"#).unwrap();
+        let document: RequestDocument = serde_json::from_str(r#"{"url":"https://exemple.fr"}"#).unwrap();
 
         assert_eq!(document.url, "https://exemple.fr");
         assert_eq!(document.description, "");
@@ -700,14 +610,7 @@ mod tests {
     /// Not sent, not judged.
     #[test]
     fn a_header_switched_off_or_unnamed_is_not_judged() {
-        let rows = [
-            row("X Id", "x"),
-            KeyValue {
-                enabled: false,
-                ..row("X Id", "x")
-            },
-            row(" ", "a\nb"),
-        ];
+        let rows = [row("X Id", "x"), KeyValue { enabled: false, ..row("X Id", "x") }, row(" ", "a\nb")];
 
         assert_eq!(header_faults(&rows), [Some(HeaderFault::Name), None, None]);
     }
@@ -720,13 +623,7 @@ mod tests {
             "Accept: application/json\n  Referer : https://shop.test/a \nno colon\n:authority: shop.test\n",
         );
 
-        assert_eq!(
-            rows,
-            [
-                row("Accept", "application/json"),
-                row("Referer", "https://shop.test/a"),
-            ]
-        );
+        assert_eq!(rows, [row("Accept", "application/json"), row("Referer", "https://shop.test/a"),]);
     }
 
     /// The web's own files by their extension, whatever its case; what an attachment knows

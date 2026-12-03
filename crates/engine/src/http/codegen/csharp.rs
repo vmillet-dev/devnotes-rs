@@ -40,11 +40,7 @@ pub fn write(request: &CodeRequest) -> String {
         .iter()
         .filter(|(name, _)| !name.eq_ignore_ascii_case("content-type"))
     {
-        lines.push(format!(
-            "request.Headers.TryAddWithoutValidation({}, {});",
-            quoted(name),
-            quoted(value)
-        ));
+        lines.push(format!("request.Headers.TryAddWithoutValidation({}, {});", quoted(name), quoted(value)));
     }
     if let Some((user, password)) = &request.basic {
         lines.push(format!(
@@ -61,8 +57,7 @@ pub fn write(request: &CodeRequest) -> String {
         )),
         CodeBody::Form(fields) => {
             lines.push(
-                "request.Content = new FormUrlEncodedContent(new Dictionary<string, string>"
-                    .to_string(),
+                "request.Content = new FormUrlEncodedContent(new Dictionary<string, string>".to_string(),
             );
             lines.push("{".to_string());
             for (name, value) in fields {
@@ -91,10 +86,7 @@ pub fn write(request: &CodeRequest) -> String {
             lines.push("request.Content = form;".to_string());
         }
         CodeBody::File(path) => {
-            lines.push(format!(
-                "request.Content = new StreamContent(File.OpenRead({}));",
-                quoted(path)
-            ));
+            lines.push(format!("request.Content = new StreamContent(File.OpenRead({}));", quoted(path)));
             if let Some(content_type) = content_type {
                 lines.push(format!(
                     "request.Content.Headers.ContentType = new MediaTypeHeaderValue({});",

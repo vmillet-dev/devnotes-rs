@@ -4,8 +4,8 @@
 
 use crate::theme::tokens::{BAR_HEIGHT, BAR_INSET, BAR_TOGGLE, Palette, font, gap, radius};
 use egui::{
-    Color32, CornerRadius, FontFamily, Key, Modifiers, PointerButton, Popup, PopupCloseBehavior,
-    Rect, RectAlign, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Color32, CornerRadius, FontFamily, Key, Modifiers, PointerButton, Popup, PopupCloseBehavior, Rect,
+    RectAlign, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use engine::http::model::{HttpMethod, RequestKind};
 use i18n::keys;
@@ -23,11 +23,8 @@ use crate::widgets::{self, SplitButton, SplitKind, interact};
 pub(super) const HEIGHT: f32 = BAR_HEIGHT;
 
 /// The three a request is created as, in the order they are offered: HTTP first.
-pub(super) const KINDS: [(RequestKind, &str); 3] = [
-    (RequestKind::Http, "http"),
-    (RequestKind::Graphql, "graphql"),
-    (RequestKind::Websocket, "websocket"),
-];
+pub(super) const KINDS: [(RequestKind, &str); 3] =
+    [(RequestKind::Http, "http"), (RequestKind::Graphql, "graphql"), (RequestKind::Websocket, "websocket")];
 
 /// The other tabs, while one is dragged.
 const DIMMED: f32 = 0.55;
@@ -52,11 +49,8 @@ pub(super) fn show(ui: &mut Ui, state: &AppState, view: &mut TabsView, actions: 
     let language = state.language;
     let region = ui.max_rect();
     let bar = Rect::from_min_size(region.min, Vec2::new(region.width(), HEIGHT));
-    ui.painter().hline(
-        bar.x_range(),
-        bar.bottom() - 0.5,
-        Stroke::new(1.0, p.line_soft),
-    );
+    ui.painter()
+        .hline(bar.x_range(), bar.bottom() - 0.5, Stroke::new(1.0, p.line_soft));
     let end_width = end_width(ui, state);
     let toggle_rect = Rect::from_center_size(
         pos2(bar.left() + BAR_INSET + BAR_TOGGLE / 2.0, bar.center().y),
@@ -65,12 +59,7 @@ pub(super) fn show(ui: &mut Ui, state: &AppState, view: &mut TabsView, actions: 
     let mut toggle_ui = ui.new_child(egui::UiBuilder::new().max_rect(toggle_rect));
     let toggle = i18n::translate(language, keys::sidebar::TOGGLE, &[]);
     if widgets::SquareButton::new(Icon::Sidebar, &toggle, "http-rail-toggle")
-        .keys(
-            state
-                .settings
-                .bindings
-                .of(crate::services::shortcuts::RAIL_ACTION),
-        )
+        .keys(state.settings.bindings.of(crate::services::shortcuts::RAIL_ACTION))
         .pressed(state.settings.rail_shown)
         .show(&mut toggle_ui)
         .clicked()
@@ -81,10 +70,7 @@ pub(super) fn show(ui: &mut Ui, state: &AppState, view: &mut TabsView, actions: 
         egui::UiBuilder::new()
             .max_rect(Rect::from_min_max(
                 pos2(toggle_rect.right() + 8.0, bar.top()),
-                pos2(
-                    bar.right() - end_width - BAR_INSET - gap::INSET,
-                    bar.bottom(),
-                ),
+                pos2(bar.right() - end_width - BAR_INSET - gap::INSET, bar.bottom()),
             ))
             .layout(egui::Layout::left_to_right(egui::Align::Min)),
     );
@@ -116,10 +102,7 @@ pub(super) fn show(ui: &mut Ui, state: &AppState, view: &mut TabsView, actions: 
                     }
                     drawn.push(whole);
                 }
-                let at = tabs
-                    .tabs()
-                    .iter()
-                    .position(|tab| view.dragging.as_ref() == Some(&tab.key));
+                let at = tabs.tabs().iter().position(|tab| view.dragging.as_ref() == Some(&tab.key));
                 drop_dragged(ui, view, (&drawn, at), actions);
             });
         });
@@ -155,22 +138,9 @@ fn tab_of(
     let badge = badge_of(tab);
     let dirty = tab.is_dirty();
     let name = &tab.draft.name;
-    let method = widgets::text(
-        ui,
-        badge.short(),
-        font::CAPTION,
-        700.0,
-        FontFamily::Monospace,
-        Color32::WHITE,
-    );
-    let words = widgets::text(
-        ui,
-        name,
-        font::READING,
-        400.0,
-        FontFamily::Proportional,
-        Color32::WHITE,
-    );
+    let method =
+        widgets::text(ui, badge.short(), font::CAPTION, 700.0, FontFamily::Monospace, Color32::WHITE);
+    let words = widgets::text(ui, name, font::READING, 400.0, FontFamily::Proportional, Color32::WHITE);
     let dot = if dirty { 8.0 + 7.0 } else { 0.0 };
     let width = (14.0 + method.size().x + 8.0 + words.size().x + dot + 4.0).min(240.0 - 34.0);
     let modified = i18n::translate(language, keys::http::tabs::MODIFIED, &[]);
@@ -190,11 +160,7 @@ fn tab_of(
         || WidgetInfo::selected(Role::Tab, true, active, &label),
         CornerRadius::ZERO,
     );
-    let close_label = i18n::translate(
-        language,
-        keys::http::tabs::CLOSE,
-        &[("name", name.as_str().into())],
-    );
+    let close_label = i18n::translate(language, keys::http::tabs::CLOSE, &[("name", name.as_str().into())]);
     let close = close_button(ui, &close_label);
     ui.add_space(gap::SNUG);
     let whole = open.rect.union(close.rect);
@@ -202,35 +168,22 @@ fn tab_of(
     ui.painter().set(fill, ground(whole, (active, dragged), p));
     if active && !dragged {
         let edge = Rect::from_min_max(pos2(whole.left(), whole.bottom() - 2.0), whole.max);
-        ui.painter()
-            .rect_filled(edge, CornerRadius::ZERO, p.amber_fill);
+        ui.painter().rect_filled(edge, CornerRadius::ZERO, p.amber_fill);
     }
-    ui.painter().vline(
-        whole.right() - 0.5,
-        whole.y_range(),
-        Stroke::new(1.0, p.line_soft),
-    );
+    ui.painter()
+        .vline(whole.right() - 0.5, whole.y_range(), Stroke::new(1.0, p.line_soft));
     let middle = open.rect.center().y;
     let mut left = open.rect.left() + 14.0;
     let hue = badge_hue(ui, badge);
-    let method = widgets::text(
-        ui,
-        badge.short(),
-        font::CAPTION,
-        700.0,
-        FontFamily::Monospace,
-        hue,
-    );
+    let method = widgets::text(ui, badge.short(), font::CAPTION, 700.0, FontFamily::Monospace, hue);
     let method_width = method.size().x;
-    ui.painter()
-        .galley(pos2(left, middle - method.size().y / 2.0), method, hue);
+    ui.painter().galley(pos2(left, middle - method.size().y / 2.0), method, hue);
     left += method_width + 8.0;
     let ink = if active { p.text_0 } else { p.text_1 };
     let room = open.rect.right() - 4.0 - dot - left;
     let words = widgets::one_line(ui, name, (font::READING, 400.0), ink, room);
     let words_width = words.size().x;
-    ui.painter()
-        .galley(pos2(left, middle - words.size().y / 2.0), words, ink);
+    ui.painter().galley(pos2(left, middle - words.size().y / 2.0), words, ink);
     if dirty {
         let centre = pos2(left + words_width + 8.0 + 3.5, middle);
         ui.painter().circle_filled(centre, 3.5, p.amber_text);
@@ -246,8 +199,7 @@ fn ground(whole: Rect, (active, dragged): (bool, bool), p: &Palette) -> egui::Sh
         let lifted = whole.shrink2(vec2(1.0, 2.0));
         let corner = CornerRadius::same(radius::CONTROL);
         let outline = Stroke::new(1.0, p.amber_fill);
-        return egui::epaint::RectShape::new(lifted, corner, p.bg_2, outline, StrokeKind::Inside)
-            .into();
+        return egui::epaint::RectShape::new(lifted, corner, p.bg_2, outline, StrokeKind::Inside).into();
     }
     if active {
         return egui::Shape::rect_filled(whole, CornerRadius::ZERO, p.bg_1);
@@ -328,12 +280,9 @@ fn mark_gap(ui: &Ui, drawn: &[Rect], gap: usize) {
     };
     let x = drawn.get(gap).map_or(last.right(), Rect::left);
     let p = palette(ui.ctx());
-    let bar = Rect::from_min_max(
-        pos2(x - 1.0, first.top() + gap::SNUG),
-        pos2(x + 1.0, first.bottom() - gap::SNUG),
-    );
-    ui.painter()
-        .rect_filled(bar, CornerRadius::same(radius::MARK), p.amber_text);
+    let bar =
+        Rect::from_min_max(pos2(x - 1.0, first.top() + gap::SNUG), pos2(x + 1.0, first.bottom() - gap::SNUG));
+    ui.painter().rect_filled(bar, CornerRadius::same(radius::MARK), p.amber_text);
 }
 
 fn badge_of(tab: &Tab) -> Badge {
@@ -359,8 +308,7 @@ fn close_glyph(ui: &Ui, close: &Response) {
     let p = palette(ui.ctx());
     let square = Rect::from_center_size(close.rect.center(), Vec2::splat(widgets::MIN_TARGET));
     let ink = if close.hovered() {
-        ui.painter()
-            .rect_filled(square, CornerRadius::same(radius::CONTROL), p.bg_3);
+        ui.painter().rect_filled(square, CornerRadius::same(radius::CONTROL), p.bg_3);
         p.text_0
     } else {
         p.text_2
@@ -380,11 +328,7 @@ fn new_request_width(ui: &Ui, language: i18n::Language) -> f32 {
 }
 
 fn split<'a>(label: &'a str, kinds: &'a str) -> SplitButton<'a> {
-    SplitButton::new(
-        (label, "http-tab-new"),
-        (kinds, "http-tab-new-kind"),
-        SplitKind::Neutral,
-    )
+    SplitButton::new((label, "http-tab-new"), (kinds, "http-tab-new-kind"), SplitKind::Neutral)
 }
 
 /// « + New request », split: an HTTP request in one click, the other kinds in two.
@@ -404,16 +348,8 @@ fn new_request(ui: &mut Ui, actions: &mut Actions, language: i18n::Language) {
             ui.spacing_mut().item_spacing.y = gap::LINE;
             let p = palette(ui.ctx());
             let title = tr(keys::http::kinds::MENU_TITLE).to_uppercase();
-            let galley = widgets::text(
-                ui,
-                &title,
-                font::CAPTION,
-                600.0,
-                FontFamily::Proportional,
-                p.text_2,
-            );
-            let (rect, _) =
-                ui.allocate_exact_size(Vec2::new(galley.size().x, 22.0), Sense::hover());
+            let galley = widgets::text(ui, &title, font::CAPTION, 600.0, FontFamily::Proportional, p.text_2);
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(galley.size().x, 22.0), Sense::hover());
             ui.painter()
                 .galley(pos2(rect.left() + 10.0, rect.top() + 6.0), galley, p.text_2);
             for (kind, id) in KINDS {
@@ -452,38 +388,13 @@ fn kind_item(ui: &mut Ui, kind: RequestKind, id: &str, language: i18n::Language)
         RequestKind::Websocket => Badge::Websocket,
     };
     let hue = badge_hue(ui, badge);
-    let glyph = widgets::text(
-        ui,
-        badge.short(),
-        font::CAPTION,
-        700.0,
-        FontFamily::Monospace,
-        hue,
-    );
-    ui.painter().galley(
-        pos2(rect.left() + 10.0, rect.center().y - glyph.size().y / 2.0),
-        glyph,
-        hue,
-    );
+    let glyph = widgets::text(ui, badge.short(), font::CAPTION, 700.0, FontFamily::Monospace, hue);
+    ui.painter()
+        .galley(pos2(rect.left() + 10.0, rect.center().y - glyph.size().y / 2.0), glyph, hue);
     let left = rect.left() + 54.0;
-    let name = widgets::text(
-        ui,
-        &name,
-        font::BODY,
-        600.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
-    ui.painter()
-        .galley(pos2(left, rect.top() + 6.0), name, p.text_0);
-    let line = widgets::one_line(
-        ui,
-        &line,
-        (font::META, 400.0),
-        p.text_2,
-        rect.right() - 10.0 - left,
-    );
-    ui.painter()
-        .galley(pos2(left, rect.top() + 24.0), line, p.text_2);
+    let name = widgets::text(ui, &name, font::BODY, 600.0, FontFamily::Proportional, p.text_0);
+    ui.painter().galley(pos2(left, rect.top() + 6.0), name, p.text_0);
+    let line = widgets::one_line(ui, &line, (font::META, 400.0), p.text_2, rect.right() - 10.0 - left);
+    ui.painter().galley(pos2(left, rect.top() + 24.0), line, p.text_2);
     response
 }

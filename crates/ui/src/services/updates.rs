@@ -103,9 +103,7 @@ impl UpdateState {
     }
 
     pub fn pending(&self) -> Option<&AvailableUpdate> {
-        self.update
-            .as_ref()
-            .filter(|_| self.status != Status::Installed)
+        self.update.as_ref().filter(|_| self.status != Status::Installed)
     }
 
     /// The offer said on the unlock card and left unanswered: the menu keeps it, no dialog opens.
@@ -160,9 +158,7 @@ impl UpdateState {
         let updater = Arc::clone(&self.updater);
         let percent = Arc::clone(&self.percent);
         self.installing =
-            Some(backend.compute(move |_| {
-                Ok(updater.download(&|at| percent.store(at, Ordering::Relaxed)))
-            }));
+            Some(backend.compute(move |_| Ok(updater.download(&|at| percent.store(at, Ordering::Relaxed)))));
     }
 
     /// `true` once, when the application is to leave for the installer.
@@ -232,11 +228,7 @@ impl UpdateState {
         match answer.unwrap_or_else(|_| Err("the check stopped".to_owned())) {
             Ok(Some(update)) => {
                 let hushed = silent && is_silenced(&update, settings);
-                self.status = if hushed {
-                    Status::Idle
-                } else {
-                    Status::Available
-                };
+                self.status = if hushed { Status::Idle } else { Status::Available };
                 self.notes = update.notes.as_deref().map(|notes| ChangelogRelease {
                     version: update.version.clone(),
                     date: None,
@@ -432,11 +424,7 @@ mod tests {
         let mut bench = bench(fake);
 
         bench.check(true);
-        assert_eq!(
-            bench.updates.check_state(),
-            CheckState::Idle,
-            "the menu says nothing"
-        );
+        assert_eq!(bench.updates.check_state(), CheckState::Idle, "the menu says nothing");
         assert!(bench.errors.notice().is_none());
 
         bench.check(false);
@@ -452,10 +440,7 @@ mod tests {
 
         bench.updates.install(&bench.backend);
         assert!(bench.updates.is_busy());
-        assert!(
-            !bench.updates.dismiss(true, &mut bench.settings),
-            "too late"
-        );
+        assert!(!bench.updates.dismiss(true, &mut bench.settings), "too late");
         bench.settle();
 
         assert_eq!(bench.updates.status(), Status::Installed);
@@ -518,10 +503,7 @@ mod tests {
     fn an_offer_put_off_is_shown_again_from_the_menu() {
         let mut bench = bench(FakeUpdater::offering("0.26.0"));
         bench.check(true);
-        assert!(
-            !bench.updates.dismiss(false, &mut bench.settings),
-            "nothing to save"
-        );
+        assert!(!bench.updates.dismiss(false, &mut bench.settings), "nothing to save");
         assert_eq!(bench.settings.skipped_update, "");
         assert!(bench.updates.offered().is_none() && bench.updates.pending().is_some());
 

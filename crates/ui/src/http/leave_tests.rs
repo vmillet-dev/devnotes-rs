@@ -104,9 +104,7 @@ fn a_request_never_saved_is_asked_its_place_and_refusing_keeps_the_question() {
     ask(&mut harness);
     stand_still(&mut harness);
     click_id(&mut harness, "http-leave-save");
-    until(&mut harness, "its place is asked", |harness| {
-        has(harness, "http-save-dialog")
-    });
+    until(&mut harness, "its place is asked", |harness| has(harness, "http-save-dialog"));
     let last = std::cell::Cell::new(None);
     until(&mut harness, "the dialog rests", |harness| {
         let cancel = harness.get_by(|node| node.author_id() == Some("http-save-cancel"));
@@ -115,9 +113,7 @@ fn a_request_never_saved_is_asked_its_place_and_refusing_keeps_the_question() {
     });
 
     click_id(&mut harness, "http-save-cancel");
-    until(&mut harness, "the question is back", |harness| {
-        has(harness, "http-leave-dialog")
-    });
+    until(&mut harness, "the question is back", |harness| has(harness, "http-leave-dialog"));
     assert!(!released(&harness));
 }
 
@@ -136,21 +132,16 @@ fn a_write_queued_just_before_the_exit_is_written() {
 fn the_question_is_put_by_what_asks_it() {
     use crate::state::http::leave::Reason;
 
-    let mut words: Vec<String> = [
-        Reason::Quit,
-        Reason::Switch,
-        Reason::Restore,
-        Reason::Update,
-    ]
-    .into_iter()
-    .map(|reason| {
-        let mut harness = modified();
-        assert!(!harness.state_mut().state.http.ask_leave(reason));
-        settle(&mut harness);
-        let discard = harness.get_by(|node| node.author_id() == Some("http-leave-discard"));
-        discard.accesskit_node().label().unwrap_or_default()
-    })
-    .collect();
+    let mut words: Vec<String> = [Reason::Quit, Reason::Switch, Reason::Restore, Reason::Update]
+        .into_iter()
+        .map(|reason| {
+            let mut harness = modified();
+            assert!(!harness.state_mut().state.http.ask_leave(reason));
+            settle(&mut harness);
+            let discard = harness.get_by(|node| node.author_id() == Some("http-leave-discard"));
+            discard.accesskit_node().label().unwrap_or_default()
+        })
+        .collect();
     let count = words.len();
     words.sort();
     words.dedup();
@@ -172,7 +163,5 @@ fn a_draft_s_place_is_asked_from_another_area() {
     ask(&mut harness);
     stand_still(&mut harness);
     click_id(&mut harness, "http-leave-save");
-    until(&mut harness, "its place is asked", |harness| {
-        has(harness, "http-save-dialog")
-    });
+    until(&mut harness, "its place is asked", |harness| has(harness, "http-save-dialog"));
 }

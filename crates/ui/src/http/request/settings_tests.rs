@@ -9,8 +9,7 @@ use engine::http::model::{
 };
 
 use crate::http::tests::{
-    active, answered, click_id, click_named, collection, editing, request, said_by, sending_to,
-    values,
+    active, answered, click_id, click_named, collection, editing, request, said_by, sending_to, values,
 };
 use crate::notes::bench::{Bench, area_of, remembered, settle, until};
 use crate::state::Area;
@@ -29,10 +28,7 @@ fn has(harness: &Harness<'_, Bench>, author_id: &str) -> bool {
 
 /// What the first label wearing `author_id` says.
 fn first_said(harness: &Harness<'_, Bench>, author_id: &str) -> String {
-    let node = harness
-        .query_all_by(|node| node.author_id() == Some(author_id))
-        .next()
-        .unwrap();
+    let node = harness.query_all_by(|node| node.author_id() == Some(author_id)).next().unwrap();
     let node = node.accesskit_node();
     node.label().or(node.value()).unwrap_or_default()
 }
@@ -76,33 +72,21 @@ fn pick(harness: &mut Harness<'_, Bench>, menu: &str, label: &str) {
 fn an_auth_inherited_says_what_it_is_and_from_where_its_secret_masked() {
     let (backend, profile) = testing::unlocked();
     let api = collection(&backend, "Paiements");
-    request(
-        &backend,
-        (&api, None),
-        "Login",
-        (RequestKind::Http, HttpMethod::Post),
-    );
+    request(&backend, (&api, None), "Login", (RequestKind::Http, HttpMethod::Post));
     let id = api.id.clone();
     engine::db::run_here(backend.engine(), move |engine| {
         let settings = ContainerSettings {
-            auth: RequestAuth::Bearer {
-                token: "s3cret".to_owned(),
-            },
+            auth: RequestAuth::Bearer { token: "s3cret".to_owned() },
             ..ContainerSettings::default()
         };
-        let item = HttpItem {
-            kind: HttpItemKind::Collection,
-            id,
-        };
+        let item = HttpItem { kind: HttpItemKind::Collection, id };
         engine::http::save_http_settings(engine, &item, settings)
     })
     .unwrap();
     let mut harness = area_of(Area::Http, backend, profile);
     harness.set_size(TALL);
     click_named(&mut harness, "http-node-name", "POST Login");
-    until(&mut harness, "the request is open", |harness| {
-        has(harness, "http-section-auth")
-    });
+    until(&mut harness, "the request is open", |harness| has(harness, "http-section-auth"));
     click_id(&mut harness, "http-section-auth");
 
     until(&mut harness, "the origin is said", |harness| {
@@ -117,20 +101,10 @@ fn an_auth_inherited_says_what_it_is_and_from_where_its_secret_masked() {
 fn an_auth_of_its_own_keeps_its_secret_masked_until_asked() {
     let mut harness = section("auth");
     pick(&mut harness, "http-auth-kind", "Bearer");
-    assert_eq!(
-        active(&harness).document.auth,
-        RequestAuth::Bearer {
-            token: String::new()
-        }
-    );
+    assert_eq!(active(&harness).document.auth, RequestAuth::Bearer { token: String::new() });
 
     type_in(&mut harness, "http-auth-secret", 0, "abc");
-    assert_eq!(
-        active(&harness).document.auth,
-        RequestAuth::Bearer {
-            token: "abc".to_owned()
-        }
-    );
+    assert_eq!(active(&harness).document.auth, RequestAuth::Bearer { token: "abc".to_owned() });
     assert_ne!(values(&harness, "http-auth-secret"), ["abc"]);
 
     click_id(&mut harness, "http-auth-reveal");
@@ -167,10 +141,7 @@ fn a_variable_is_typed_a_fault_said_and_a_secret_masked() {
             name: "token".to_owned(),
             value: "abc".to_owned(),
             kind: VariableKind::Secret,
-            filled_by: Some(FilledBy {
-                request_id: None,
-                name: "Login".to_owned(),
-            }),
+            filled_by: Some(FilledBy { request_id: None, name: "Login".to_owned() }),
             ..Variable::default()
         }]),
     );
@@ -191,9 +162,7 @@ fn a_value_of_the_answer_becomes_a_rule_named_by_the_core() {
     click_id(&mut harness, "http-send");
     answered(&mut harness);
     click_id(&mut harness, "http-response-view-3");
-    until(&mut harness, "the tree is shown", |harness| {
-        has(harness, "json-line")
-    });
+    until(&mut harness, "the tree is shown", |harness| has(harness, "json-line"));
     harness
         .query_all_by(|node| node.author_id() == Some("json-line"))
         .nth(1)
@@ -224,10 +193,7 @@ fn a_rule_is_read_and_removed_under_the_scripts() {
         }]),
     );
     click_id(&mut harness, "http-script-phase-1");
-    assert_eq!(
-        said_by(&harness, "http-extraction").as_deref(),
-        Some("body.token")
-    );
+    assert_eq!(said_by(&harness, "http-extraction").as_deref(), Some("body.token"));
 
     click_id(&mut harness, "http-extraction-remove");
     assert!(active(&harness).document.extractions.is_empty());
@@ -241,12 +207,7 @@ fn the_environment_chosen_is_the_library_s_and_a_deleted_one_is_none() {
     })
     .unwrap();
     let api = collection(&backend, "Paiements");
-    request(
-        &backend,
-        (&api, None),
-        "Login",
-        (RequestKind::Http, HttpMethod::Post),
-    );
+    request(&backend, (&api, None), "Login", (RequestKind::Http, HttpMethod::Post));
     let mut harness = area_of(Area::Http, backend, profile);
     click_named(&mut harness, "http-node-name", "POST Login");
     until(&mut harness, "the sets are read", |harness| {
@@ -268,15 +229,7 @@ fn the_environment_chosen_is_the_library_s_and_a_deleted_one_is_none() {
 #[test]
 fn a_request_offers_its_parts() {
     let harness = editing();
-    for part in [
-        "params",
-        "headers",
-        "auth",
-        "body",
-        "variables",
-        "scripts",
-        "settings",
-    ] {
+    for part in ["params", "headers", "auth", "body", "variables", "scripts", "settings"] {
         assert!(has(&harness, &format!("http-section-{part}")), "{part}");
     }
 }
@@ -294,11 +247,7 @@ fn a_switch_is_above_on_or_off() {
         first.click();
         settle(&mut harness);
         click_id(&mut harness, "http-transport-followRedirects-0");
-        assert_eq!(
-            active(&harness).document.transport.follow_redirects,
-            None,
-            "{words}"
-        );
+        assert_eq!(active(&harness).document.transport.follow_redirects, None, "{words}");
     }
 }
 
@@ -309,9 +258,7 @@ fn an_extraction_given_up_adds_no_rule() {
         click_id(&mut harness, "http-send");
         answered(&mut harness);
         click_id(&mut harness, "http-response-view-3");
-        until(&mut harness, "the tree is shown", |harness| {
-            has(harness, "json-line")
-        });
+        until(&mut harness, "the tree is shown", |harness| has(harness, "json-line"));
         harness
             .query_all_by(|node| node.author_id() == Some("json-line"))
             .nth(1)
@@ -326,9 +273,6 @@ fn an_extraction_given_up_adds_no_rule() {
             click_id(&mut harness, "http-extract-cancel");
         }
         assert!(active(&harness).document.extractions.is_empty());
-        assert!(
-            !has(&harness, "http-extract-dialog"),
-            "by Escape: {by_escape}"
-        );
+        assert!(!has(&harness, "http-extract-dialog"), "by Escape: {by_escape}");
     }
 }

@@ -7,9 +7,7 @@ use std::sync::Arc;
 
 use egui::{Color32, ColorImage, CornerRadius, TextureHandle, TextureOptions, Ui, Vec2};
 use engine::notes::language::Language as NoteLanguage;
-use engine::tools::qr::{
-    QrAnswer, QrContent, QrCorrection, QrFormat, QrRequest, SavedCode, WifiSecurity,
-};
+use engine::tools::qr::{QrAnswer, QrContent, QrCorrection, QrFormat, QrRequest, SavedCode, WifiSecurity};
 use i18n::{Language, Message, keys};
 use serde_json::json;
 use zeroize::Zeroize;
@@ -111,12 +109,8 @@ impl QrTool {
     fn content(&self) -> QrContent {
         let forms = &self.forms;
         match self.kind {
-            ContentKind::Text => QrContent::Text {
-                text: forms.text.clone(),
-            },
-            ContentKind::Url => QrContent::Url {
-                url: forms.url.clone(),
-            },
+            ContentKind::Text => QrContent::Text { text: forms.text.clone() },
+            ContentKind::Url => QrContent::Url { url: forms.url.clone() },
             ContentKind::Wifi => QrContent::Wifi {
                 ssid: forms.ssid.clone(),
                 password: forms.password.clone(),
@@ -139,11 +133,7 @@ impl QrTool {
 
     fn request(&self) -> Option<QrRequest> {
         let margin = self.margin.trim().parse::<u32>().ok()?.min(MAX_MARGIN);
-        Some(QrRequest {
-            content: self.content(),
-            correction: self.correction,
-            margin,
-        })
+        Some(QrRequest { content: self.content(), correction: self.correction, margin })
     }
 
     fn answered(&self) -> Option<&QrAnswer> {
@@ -188,13 +178,7 @@ impl QrTool {
         TextField::new(&mut self.forms.url, &name, "qr-url")
             .hint(&tr(words::placeholders::URL))
             .show(ui);
-        if matches!(
-            self.answered(),
-            Some(QrAnswer::Code {
-                missing_scheme: true,
-                ..
-            })
-        ) {
+        if matches!(self.answered(), Some(QrAnswer::Code { missing_scheme: true, .. })) {
             let said = hint(ui, &tr(words::MISSING_SCHEME));
             address(ui, &said, "qr-missing-scheme");
         }
@@ -203,12 +187,7 @@ impl QrTool {
     fn wifi_form(&mut self, ui: &mut Ui, language: Language) {
         use keys::tools::qr as words;
         let tr = |key| i18n::translate(language, key, &[]);
-        labelled(
-            ui,
-            &tr(words::fields::SSID),
-            &mut self.forms.ssid,
-            "qr-ssid",
-        );
+        labelled(ui, &tr(words::fields::SSID), &mut self.forms.ssid, "qr-ssid");
         if self.security != WifiSecurity::Open {
             let name = tr(words::fields::PASSWORD);
             label(ui, &name);
@@ -234,12 +213,7 @@ impl QrTool {
         use keys::tools::qr::fields;
         let tr = |key| i18n::translate(language, key, &[]);
         labelled(ui, &tr(fields::TO), &mut self.forms.to, "qr-to");
-        labelled(
-            ui,
-            &tr(fields::SUBJECT),
-            &mut self.forms.subject,
-            "qr-subject",
-        );
+        labelled(ui, &tr(fields::SUBJECT), &mut self.forms.subject, "qr-subject");
         let name = tr(fields::BODY);
         label(ui, &name);
         text_area(ui, &mut self.forms.body, (&name, "qr-body"), "", 3);
@@ -277,14 +251,7 @@ impl QrTool {
         use keys::tools::qr as words;
         let tr = |key| i18n::translate(language, key, &[]);
         match self.answered() {
-            Some(QrAnswer::Code {
-                version,
-                modules,
-                bytes,
-                capacity,
-                recoverable,
-                ..
-            }) => {
+            Some(QrAnswer::Code { version, modules, bytes, capacity, recoverable, .. }) => {
                 let value = Message::new(words::VERSION_VALUE)
                     .with("version", *version)
                     .with("modules", *modules)
@@ -296,11 +263,7 @@ impl QrTool {
                 let spare = Message::new(words::RECOVERABLE_VALUE)
                     .with("percent", *recoverable)
                     .text(language);
-                let names = (
-                    tr(words::VERSION),
-                    tr(words::CAPACITY),
-                    tr(words::RECOVERABLE),
-                );
+                let names = (tr(words::VERSION), tr(words::CAPACITY), tr(words::RECOVERABLE));
                 card(ui, "qr-facts", |ui| {
                     let rows = [
                         ResultRow::new(&names.0, &value).reading(),
@@ -332,11 +295,7 @@ impl QrTool {
             ui.spacing_mut().item_spacing.x = gap::CONTROLS;
             let mut button = |key, id, kind| {
                 let words = tr(key);
-                Button::new(&words, id)
-                    .kind(kind)
-                    .enabled(code)
-                    .show(ui)
-                    .clicked()
+                Button::new(&words, id).kind(kind).enabled(code).show(ui).clicked()
             };
             if button(words::DOWNLOAD_SVG, "qr-svg", Kind::Filled) {
                 self.wants_file = Some(QrFormat::Svg);
@@ -397,8 +356,7 @@ impl QrTool {
                 // The code on screen, not the one being typed: the file is the preview.
                 if let (Ok(Some(path)), Some(request)) = (answer, self.answer.answered()) {
                     let path = path.display().to_string();
-                    let saved =
-                        api::tools::save_qr_code(turn.backend, request.clone(), format, path);
+                    let saved = api::tools::save_qr_code(turn.backend, request.clone(), format, path);
                     self.saving = Some(Saving::Writing(saved));
                 }
             }
@@ -406,9 +364,9 @@ impl QrTool {
                 let Some(answer) = pending.poll() else { return };
                 self.saving = None;
                 match answer {
-                    Ok(SavedCode::Saved { bytes }) => turn
-                        .status
-                        .report(Message::new(keys::tools::qr::SAVED).with("count", bytes)),
+                    Ok(SavedCode::Saved { bytes }) => {
+                        turn.status.report(Message::new(keys::tools::qr::SAVED).with("count", bytes));
+                    }
                     Ok(SavedCode::Failed { problem: reason }) => {
                         let path = format!("tools.files.{}", json!(reason).as_str().unwrap_or(""));
                         if let Some(key) = i18n::Key::find(&path) {
@@ -429,20 +387,12 @@ impl QrTool {
             self.texture = None;
             return;
         };
-        if self
-            .texture
-            .as_ref()
-            .is_some_and(|(drawn, _)| drawn == asked)
-        {
+        if self.texture.as_ref().is_some_and(|(drawn, _)| drawn == asked) {
             return;
         }
-        let image = pixels
-            .as_ref()
-            .and_then(|(side, rgba)| image_of(*side, rgba));
+        let image = pixels.as_ref().and_then(|(side, rgba)| image_of(*side, rgba));
         self.texture = image.map(|image| {
-            let texture = turn
-                .ctx
-                .load_texture("qr-code", image, TextureOptions::NEAREST);
+            let texture = turn.ctx.load_texture("qr-code", image, TextureOptions::NEAREST);
             (asked.clone(), texture)
         });
     }
@@ -524,10 +474,7 @@ mod tests {
     #[test]
     fn leaving_drops_the_code_that_held_the_password() {
         let (backend, _profile) = crate::testing::backend();
-        let mut tool = QrTool {
-            kind: ContentKind::Wifi,
-            ..fresh()
-        };
+        let mut tool = QrTool { kind: ContentKind::Wifi, ..fresh() };
         "home".clone_into(&mut tool.forms.ssid);
         "not a real one".clone_into(&mut tool.forms.password);
         for time in [0.0, 0.01] {
@@ -535,9 +482,9 @@ mod tests {
             backend.settle();
         }
         let held = |tool: &QrTool| {
-            tool.answer.answered().is_some_and(|asked| {
-                matches!(&asked.content, QrContent::Wifi { password, .. } if !password.is_empty())
-            })
+            tool.answer.answered().is_some_and(
+                |asked| matches!(&asked.content, QrContent::Wifi { password, .. } if !password.is_empty()),
+            )
         };
         assert!(held(&tool));
 

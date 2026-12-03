@@ -29,10 +29,7 @@ pub(super) struct Draft {
 
 impl Default for Draft {
     fn default() -> Self {
-        Self {
-            name: String::new(),
-            focus: true,
-        }
+        Self { name: String::new(), focus: true }
     }
 }
 
@@ -46,11 +43,7 @@ pub(super) struct Words {
 impl Words {
     pub(super) fn new(language: i18n::Language, field: Key, hint: Key, submit: Key) -> Self {
         let tr = |key| i18n::translate(language, key, &[]);
-        Self {
-            field: tr(field),
-            hint: tr(hint),
-            submit: tr(submit),
-        }
+        Self { field: tr(field), hint: tr(hint), submit: tr(submit) }
     }
 }
 
@@ -95,13 +88,7 @@ enum Renamed {
     Escaped,
 }
 
-fn rename_field(
-    ui: &mut Ui,
-    name: &mut String,
-    focus: &mut bool,
-    label: &str,
-    id: &str,
-) -> Renamed {
+fn rename_field(ui: &mut Ui, name: &mut String, focus: &mut bool, label: &str, id: &str) -> Renamed {
     let field = TextField::new(name, label, id).compact().show(ui);
     if std::mem::take(focus) {
         field.request_focus();
@@ -109,12 +96,8 @@ fn rename_field(
     if !field.lost_focus() {
         return Renamed::Kept;
     }
-    let (enter, escape) = ui.input(|input| {
-        (
-            input.key_pressed(egui::Key::Enter),
-            input.key_pressed(egui::Key::Escape),
-        )
-    });
+    let (enter, escape) =
+        ui.input(|input| (input.key_pressed(egui::Key::Enter), input.key_pressed(egui::Key::Escape)));
     if escape {
         Renamed::Escaped
     } else if enter {
@@ -162,37 +145,15 @@ pub(super) fn space(
     let mut close = false;
     frame(ui, |ui| {
         title(ui, &space.name);
-        let pin = tr(if space.pinned {
-            keys::notes::UNPIN_SPACE
-        } else {
-            keys::notes::PIN_SPACE
-        });
+        let pin = tr(if space.pinned { keys::notes::UNPIN_SPACE } else { keys::notes::PIN_SPACE });
         if pin_toggle(ui, &pin, space.pinned).clicked() {
-            push(
-                actions,
-                Action::PinSpace {
-                    id: space.id.clone(),
-                    pinned: !space.pinned,
-                },
-            );
+            push(actions, Action::PinSpace { id: space.id.clone(), pinned: !space.pinned });
         }
         let label = tr(keys::notes::RENAME_SPACE_LABEL);
         let rename = |actions: &mut Actions, name: String| {
-            push(
-                actions,
-                Action::RenameSpace {
-                    id: space.id.clone(),
-                    name,
-                },
-            );
+            push(actions, Action::RenameSpace { id: space.id.clone(), name });
         };
-        match rename_field(
-            ui,
-            &mut edit.name,
-            &mut edit.focus,
-            &label,
-            "space-rename-input",
-        ) {
+        match rename_field(ui, &mut edit.name, &mut edit.focus, &label, "space-rename-input") {
             Renamed::Kept => {}
             Renamed::Left(name) => rename(actions, name),
             Renamed::Entered(name) => {
@@ -202,19 +163,12 @@ pub(super) fn space(
             Renamed::Escaped => close = true,
         }
         let submit = tr(keys::notes::RENAME_SPACE_SUBMIT);
-        if Button::new(&submit, "space-rename-submit")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&submit, "space-rename-submit").show(ui).clicked() {
             rename(actions, edit.name.clone());
             close = true;
         }
         if others.is_empty() {
-            note(
-                ui,
-                &tr(keys::notes::DELETE_SPACE_NEEDS_ANOTHER),
-                "space-delete-blocked",
-            );
+            note(ui, &tr(keys::notes::DELETE_SPACE_NEEDS_ANOTHER), "space-delete-blocked");
             return;
         }
         close |= deletion(ui, edit, space, others, contents, language, actions);
@@ -245,17 +199,11 @@ fn pin_toggle(ui: &mut Ui, label: &str, on: bool) -> Response {
     if response.hovered() {
         ui.painter().rect_filled(rect, corner, p.bg_2);
     }
-    let glyph = Rect::from_center_size(
-        egui::pos2(rect.left() + 14.0, rect.center().y),
-        Vec2::splat(12.0),
-    );
+    let glyph = Rect::from_center_size(egui::pos2(rect.left() + 14.0, rect.center().y), Vec2::splat(12.0));
     icons::paint(ui, glyph, Icon::Pin, ink);
     let galley = widgets::text(ui, label, font::META, 400.0, FontFamily::Proportional, ink);
-    ui.painter().galley(
-        egui::pos2(rect.left() + 26.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        ink,
-    );
+    ui.painter()
+        .galley(egui::pos2(rect.left() + 26.0, rect.center().y - galley.size().y / 2.0), galley, ink);
     response
 }
 
@@ -281,18 +229,12 @@ fn deletion(
     });
     note(ui, &move_to, "space-move-label");
     edit.refuge = edit.refuge.min(others.len() - 1);
-    let options: Vec<(usize, &str)> = others
-        .iter()
-        .enumerate()
-        .map(|(at, other)| (at, other.name.as_str()))
-        .collect();
+    let options: Vec<(usize, &str)> =
+        others.iter().enumerate().map(|(at, other)| (at, other.name.as_str())).collect();
     ChoiceMenu::new(&move_to, "space-move-target", &options).show(ui, &mut edit.refuge);
     let refuge = others[edit.refuge];
-    let label = tr(if edit.confirming {
-        keys::notes::DELETE_SPACE_CONFIRM
-    } else {
-        keys::notes::DELETE_SPACE
-    });
+    let label =
+        tr(if edit.confirming { keys::notes::DELETE_SPACE_CONFIRM } else { keys::notes::DELETE_SPACE });
     let mut close = false;
     let delete = Button::new(&label, "space-delete")
         .kind(Kind::Destructive)
@@ -302,11 +244,7 @@ fn deletion(
         if edit.confirming {
             push(
                 actions,
-                Action::DeleteSpace {
-                    id: space.id.clone(),
-                    refuge: refuge.id.clone(),
-                    held: edit.held,
-                },
+                Action::DeleteSpace { id: space.id.clone(), refuge: refuge.id.clone(), held: edit.held },
             );
             close = true;
         } else {
@@ -314,34 +252,20 @@ fn deletion(
         }
     }
     if let Some(contents) = contents {
-        note(
-            ui,
-            &consequences(*contents, (&refuge.name, edit.held), language),
-            "space-delete-consequence",
-        );
+        note(ui, &consequences(*contents, (&refuge.name, edit.held), language), "space-delete-consequence");
     }
     close
 }
 
 /// What becomes of the notes: kept, as before, or put in the trash with what holds them. `true`
 /// when the choice changed.
-fn held_choice(
-    ui: &mut Ui,
-    held: &mut HeldNotes,
-    author_id: &str,
-    language: i18n::Language,
-) -> bool {
+fn held_choice(ui: &mut Ui, held: &mut HeldNotes, author_id: &str, language: i18n::Language) -> bool {
     let tr = |key| i18n::translate(language, key, &[]);
     let label = tr(keys::notes::HELD_NOTES);
     note(ui, &label, &format!("{author_id}-label"));
     let (keep, trash) = (tr(keys::notes::KEEP_NOTES), tr(keys::notes::TRASH_NOTES));
-    let options = [
-        (HeldNotes::Keep, keep.as_str()),
-        (HeldNotes::Trash, trash.as_str()),
-    ];
-    ChoiceMenu::new(&label, author_id, &options)
-        .show(ui, held)
-        .changed()
+    let options = [(HeldNotes::Keep, keep.as_str()), (HeldNotes::Trash, trash.as_str())];
+    ChoiceMenu::new(&label, author_id, &options).show(ui, held).changed()
 }
 
 /// The notes and where they go, or that they go to the trash and come back there; then the
@@ -358,20 +282,13 @@ fn consequences(
             HeldNotes::Keep => keys::notes::DELETE_SPACE_NOTES,
             HeldNotes::Trash => keys::notes::DELETE_SPACE_TRASH_NOTES,
         };
-        i18n::translate(
-            language,
-            key,
-            &[("count", contents.notes.into()), ("refuge", refuge.into())],
-        )
+        i18n::translate(language, key, &[("count", contents.notes.into()), ("refuge", refuge.into())])
     };
     if contents.folders == 0 {
         return notes;
     }
-    let folders = i18n::translate(
-        language,
-        keys::notes::DELETE_SPACE_FOLDERS,
-        &[("count", contents.folders.into())],
-    );
+    let folders =
+        i18n::translate(language, keys::notes::DELETE_SPACE_FOLDERS, &[("count", contents.folders.into())]);
     format!("{notes} {folders}")
 }
 
@@ -413,21 +330,9 @@ pub(super) fn folder(
         colours(ui, folder, language, actions);
         let label = tr(keys::folders::RENAME_LABEL);
         let rename = |actions: &mut Actions, name: String| {
-            push(
-                actions,
-                Action::RenameFolder {
-                    id: folder.id.clone(),
-                    name,
-                },
-            );
+            push(actions, Action::RenameFolder { id: folder.id.clone(), name });
         };
-        match rename_field(
-            ui,
-            &mut edit.name,
-            &mut edit.focus,
-            &label,
-            "folder-rename-input",
-        ) {
+        match rename_field(ui, &mut edit.name, &mut edit.focus, &label, "folder-rename-input") {
             Renamed::Kept => {}
             Renamed::Left(name) => rename(actions, name),
             Renamed::Entered(name) => {
@@ -437,10 +342,7 @@ pub(super) fn folder(
             Renamed::Escaped => close = true,
         }
         let submit = tr(keys::folders::RENAME_SUBMIT);
-        if Button::new(&submit, "folder-rename-submit")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&submit, "folder-rename-submit").show(ui).clicked() {
             rename(actions, edit.name.clone());
             close = true;
         }
@@ -449,24 +351,14 @@ pub(super) fn folder(
         if held_choice(ui, &mut edit.held, "folder-delete-held", language) {
             edit.confirming = false;
         }
-        let label = tr(if edit.confirming {
-            keys::folders::DELETE_CONFIRM
-        } else {
-            keys::folders::DELETE
-        });
+        let label = tr(if edit.confirming { keys::folders::DELETE_CONFIRM } else { keys::folders::DELETE });
         let delete = Button::new(&label, "folder-delete")
             .kind(Kind::Destructive)
             .armed(edit.confirming)
             .show(ui);
         if delete.clicked() {
             if edit.confirming {
-                push(
-                    actions,
-                    Action::DeleteFolder {
-                        id: folder.id.clone(),
-                        held: edit.held,
-                    },
-                );
+                push(actions, Action::DeleteFolder { id: folder.id.clone(), held: edit.held });
                 close = true;
             } else {
                 edit.confirming = true;
@@ -481,20 +373,10 @@ pub(super) fn folder(
 }
 
 /// What the folder's deletion does to the notes and the sub-folders under it, counted by the core.
-fn folder_consequences(
-    contents: FolderContents,
-    held: HeldNotes,
-    language: i18n::Language,
-) -> String {
+fn folder_consequences(contents: FolderContents, held: HeldNotes, language: i18n::Language) -> String {
     let (notes, folders) = match held {
-        HeldNotes::Keep => (
-            keys::folders::DELETE_KEEP_NOTES,
-            keys::folders::DELETE_KEEP_FOLDERS,
-        ),
-        HeldNotes::Trash => (
-            keys::folders::DELETE_TRASH_NOTES,
-            keys::folders::DELETE_TRASH_FOLDERS,
-        ),
+        HeldNotes::Keep => (keys::folders::DELETE_KEEP_NOTES, keys::folders::DELETE_KEEP_FOLDERS),
+        HeldNotes::Trash => (keys::folders::DELETE_TRASH_NOTES, keys::folders::DELETE_TRASH_FOLDERS),
     };
     let notes = i18n::translate(language, notes, &[("count", contents.notes.into())]);
     if contents.folders == 0 {
@@ -513,10 +395,7 @@ fn sub_folder(
 ) -> bool {
     let Some(draft) = &mut edit.nesting else {
         let open = i18n::translate(language, keys::folders::NEW_SUBFOLDER, &[]);
-        if Button::new(&open, "folder-subfolder-open")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&open, "folder-subfolder-open").show(ui).clicked() {
             edit.nesting = Some(Draft::default());
         }
         return false;
@@ -568,13 +447,7 @@ fn colours(ui: &mut Ui, folder: &Folder, language: i18n::Language, actions: &mut
             );
             swatch(ui, &response, folder_hue(ui, colour), on);
             if response.clicked() && !on {
-                push(
-                    actions,
-                    Action::RecolourFolder {
-                        id: folder.id.clone(),
-                        colour,
-                    },
-                );
+                push(actions, Action::RecolourFolder { id: folder.id.clone(), colour });
             }
         }
     });
@@ -582,11 +455,7 @@ fn colours(ui: &mut Ui, folder: &Folder, language: i18n::Language, actions: &mut
 
 fn swatch(ui: &Ui, response: &Response, hue: Color32, on: bool) {
     let rect = Rect::from_center_size(response.rect.center(), Vec2::splat(18.0));
-    let shown = if on || response.hovered() {
-        hue
-    } else {
-        hue.gamma_multiply(0.45)
-    };
+    let shown = if on || response.hovered() { hue } else { hue.gamma_multiply(0.45) };
     let corner = CornerRadius::same(radius::TAG);
     ui.painter().rect_filled(rect, corner, shown);
     if on {
@@ -612,12 +481,7 @@ fn colour_name(colour: FolderColour) -> i18n::Key {
 /// Not indented with its row: the rail is narrow enough.
 fn frame(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
     egui::Frame::new()
-        .inner_margin(egui::Margin {
-            left: 4,
-            right: 4,
-            top: 6,
-            bottom: 10,
-        })
+        .inner_margin(egui::Margin { left: 4, right: 4, top: 6, bottom: 10 })
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = gap::CONTROLS;
             content(ui);
@@ -627,14 +491,7 @@ fn frame(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
 fn title(ui: &mut Ui, name: &str) {
     let p = palette(ui.ctx());
     let upper = name.to_uppercase();
-    let galley = widgets::text(
-        ui,
-        &upper,
-        font::META,
-        600.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let galley = widgets::text(ui, &upper, font::META, 600.0, FontFamily::Proportional, p.text_2);
     let (rect, _) = ui.allocate_exact_size(galley.size(), Sense::hover());
     ui.painter().galley(rect.min, galley, p.text_2);
 }
@@ -644,10 +501,7 @@ fn note(ui: &mut Ui, words: &str, author_id: &str) {
     let p = palette(ui.ctx());
     let mut job = egui::text::LayoutJob::single_section(
         words.to_owned(),
-        egui::TextFormat::simple(
-            egui::FontId::new(font::META, FontFamily::Proportional),
-            p.text_2,
-        ),
+        egui::TextFormat::simple(egui::FontId::new(font::META, FontFamily::Proportional), p.text_2),
     );
     job.wrap.max_width = ui.available_width().max(1.0);
     let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));

@@ -61,10 +61,7 @@ pub enum CalcDate {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each is its own display choice"
-)]
+#[expect(clippy::struct_excessive_bools, reason = "each is its own display choice")]
 pub struct Settings {
     pub locale: LocaleChoice,
     pub theme: Appearance,
@@ -200,9 +197,7 @@ impl Settings {
             rail_width: preferences
                 .get(RAIL)
                 .and_then(|width| width.parse::<u16>().ok())
-                .map_or(RAIL_DEFAULT, |width| {
-                    width.clamp(RAIL_WIDTH.0, RAIL_WIDTH.1)
-                }),
+                .map_or(RAIL_DEFAULT, |width| width.clamp(RAIL_WIDTH.0, RAIL_WIDTH.1)),
             rail_shown: preferences.get(RAIL_SHOWN) != Some("false"),
             editor_fullscreen: preferences.get(EDITOR_FULLSCREEN) == Some("true"),
             editor_panel_width: preferences
@@ -219,8 +214,7 @@ impl Settings {
                 .unwrap_or(380),
             code_indent: chosen(preferences, CODE_INDENT, &INDENTS).unwrap_or_default(),
             code_wrap: preferences.get(CODE_WRAP) == Some("true"),
-            default_note_kind: chosen(preferences, DEFAULT_NOTE_KIND, &NOTE_KINDS)
-                .unwrap_or_default(),
+            default_note_kind: chosen(preferences, DEFAULT_NOTE_KIND, &NOTE_KINDS).unwrap_or_default(),
             start_with_system: preferences.get(START_WITH_SYSTEM) == Some("true"),
             minimize_to_tray: preferences.get(MINIMIZE_TO_TRAY) == Some("true"),
             close_to_tray: preferences.get(CLOSE_TO_TRAY) != Some("false"),
@@ -228,19 +222,10 @@ impl Settings {
             automatic_backups: preferences.get(AUTOMATIC_BACKUPS) != Some("false"),
             copy_confirmation: preferences.get(COPY_CONFIRMATION) != Some("false"),
             update_notifications: preferences.get(UPDATE_NOTIFICATIONS) != Some("false"),
-            skipped_update: preferences
-                .get(SKIPPED_UPDATE)
-                .unwrap_or_default()
-                .to_owned(),
-            calc_decimals: preferences
-                .get(CALC_DECIMALS)
-                .and_then(|places| places.parse().ok()),
-            calc_number_format: preferences
-                .get(CALC_NUMBER_FORMAT)
-                .unwrap_or(CALC_LANGUAGE)
-                .to_owned(),
-            calc_date_format: chosen(preferences, CALC_DATE_FORMAT, &CALC_DATES)
-                .unwrap_or_default(),
+            skipped_update: preferences.get(SKIPPED_UPDATE).unwrap_or_default().to_owned(),
+            calc_decimals: preferences.get(CALC_DECIMALS).and_then(|places| places.parse().ok()),
+            calc_number_format: preferences.get(CALC_NUMBER_FORMAT).unwrap_or(CALC_LANGUAGE).to_owned(),
+            calc_date_format: chosen(preferences, CALC_DATE_FORMAT, &CALC_DATES).unwrap_or_default(),
             bindings: read_bindings(preferences),
         }
     }
@@ -263,10 +248,7 @@ impl Settings {
         preferences.set(HTTP_REQUEST_SHARE, &share.to_string());
         preferences.set(CODE_INDENT, name_of(&INDENTS, self.code_indent));
         preferences.set(CODE_WRAP, flag(self.code_wrap));
-        preferences.set(
-            DEFAULT_NOTE_KIND,
-            name_of(&NOTE_KINDS, self.default_note_kind),
-        );
+        preferences.set(DEFAULT_NOTE_KIND, name_of(&NOTE_KINDS, self.default_note_kind));
         preferences.set(START_WITH_SYSTEM, flag(self.start_with_system));
         preferences.set(MINIMIZE_TO_TRAY, flag(self.minimize_to_tray));
         preferences.set(CLOSE_TO_TRAY, flag(self.close_to_tray));
@@ -280,10 +262,7 @@ impl Settings {
             .map_or_else(|| "auto".to_owned(), |places| places.to_string());
         preferences.set(CALC_DECIMALS, &places);
         preferences.set(CALC_NUMBER_FORMAT, &self.calc_number_format);
-        preferences.set(
-            CALC_DATE_FORMAT,
-            name_of(&CALC_DATES, self.calc_date_format),
-        );
+        preferences.set(CALC_DATE_FORMAT, name_of(&CALC_DATES, self.calc_date_format));
         for action in shortcuts::every() {
             let key = shortcuts::preference_key(action);
             if self.bindings.is_default(action) {
@@ -315,11 +294,7 @@ fn read_share(stored: Option<&str>) -> u16 {
     if tenths < f64::from(HTTP_SHARE.0) || tenths > f64::from(HTTP_SHARE.1) {
         return 0;
     }
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "within HTTP_SHARE"
-    )]
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "within HTTP_SHARE")]
     let tenths = tenths as u16;
     tenths
 }
@@ -330,10 +305,7 @@ fn flag(on: bool) -> &'static str {
 
 fn chosen<T: Copy>(preferences: &Preferences, key: &str, choices: &[(&str, T)]) -> Option<T> {
     let stored = preferences.get(key)?;
-    choices
-        .iter()
-        .find(|(name, _)| *name == stored)
-        .map(|(_, value)| *value)
+    choices.iter().find(|(name, _)| *name == stored).map(|(_, value)| *value)
 }
 
 fn name_of<T: PartialEq + Copy>(choices: &[(&'static str, T)], value: T) -> &'static str {
@@ -343,25 +315,13 @@ fn name_of<T: PartialEq + Copy>(choices: &[(&'static str, T)], value: T) -> &'st
         .map_or("", |(name, _)| *name)
 }
 
-const LOCALES: [(&str, LocaleChoice); 3] = [
-    ("system", LocaleChoice::System),
-    ("fr", LocaleChoice::Fr),
-    ("en", LocaleChoice::En),
-];
-const THEMES: [(&str, Appearance); 3] = [
-    ("system", Appearance::System),
-    ("dark", Appearance::Dark),
-    ("light", Appearance::Light),
-];
-const DENSITIES: [(&str, Density); 2] = [
-    ("comfortable", Density::Comfortable),
-    ("compact", Density::Compact),
-];
-const AREAS: [(&str, Area); 3] = [
-    ("notes", Area::Notes),
-    ("tools", Area::Tools),
-    ("http", Area::Http),
-];
+const LOCALES: [(&str, LocaleChoice); 3] =
+    [("system", LocaleChoice::System), ("fr", LocaleChoice::Fr), ("en", LocaleChoice::En)];
+const THEMES: [(&str, Appearance); 3] =
+    [("system", Appearance::System), ("dark", Appearance::Dark), ("light", Appearance::Light)];
+const DENSITIES: [(&str, Density); 2] =
+    [("comfortable", Density::Comfortable), ("compact", Density::Compact)];
+const AREAS: [(&str, Area); 3] = [("notes", Area::Notes), ("tools", Area::Tools), ("http", Area::Http)];
 const INDENTS: [(&str, IndentChoice); 4] = [
     ("language", IndentChoice::Language),
     ("two-spaces", IndentChoice::TwoSpaces),
@@ -374,11 +334,8 @@ const NOTE_KINDS: [(&str, NoteKind); 4] = [
     ("checklist", NoteKind::Checklist),
     ("calc", NoteKind::Calc),
 ];
-const CALC_DATES: [(&str, CalcDate); 3] = [
-    ("numeric", CalcDate::Numeric),
-    ("short", CalcDate::Short),
-    ("long", CalcDate::Long),
-];
+const CALC_DATES: [(&str, CalcDate); 3] =
+    [("numeric", CalcDate::Numeric), ("short", CalcDate::Short), ("long", CalcDate::Long)];
 
 /// What the preferences panel edits before « Apply ». Only the theme and the density are seen
 /// at once, as a preview; the rest waits for the button, and the native side reads the
@@ -391,10 +348,7 @@ pub struct SettingsDraft {
 
 impl SettingsDraft {
     pub fn open(applied: Settings) -> Self {
-        Self {
-            draft: applied.clone(),
-            applied,
-        }
+        Self { draft: applied.clone(), applied }
     }
 
     pub fn edit(&mut self, change: impl FnOnce(&mut Settings)) {
@@ -415,11 +369,7 @@ impl SettingsDraft {
 
     /// What the window shows meanwhile: the draft's look over the applied rest.
     pub fn previewed(&self) -> Settings {
-        Settings {
-            theme: self.draft.theme,
-            density: self.draft.density,
-            ..self.applied.clone()
-        }
+        Settings { theme: self.draft.theme, density: self.draft.density, ..self.applied.clone() }
     }
 
     pub fn is_changed(&self) -> bool {
@@ -532,10 +482,7 @@ mod tests {
     /// A key put back leaves the file: what is no longer there counts too.
     #[test]
     fn a_key_put_back_to_its_default_waits_for_apply() {
-        let mut draft = SettingsDraft::open(Settings {
-            bindings: moved_key(),
-            ..Settings::default()
-        });
+        let mut draft = SettingsDraft::open(Settings { bindings: moved_key(), ..Settings::default() });
         assert_eq!(draft.pending(), 0);
 
         draft.edit(|settings| settings.bindings.reset(shortcuts::ACTIONS[9]));
@@ -567,11 +514,7 @@ mod tests {
             ("-3", RAIL_DEFAULT),
             ("", RAIL_DEFAULT),
         ] {
-            assert_eq!(
-                stored("devnotes.libraryRailWidth", written).rail_width,
-                width,
-                "{written}"
-            );
+            assert_eq!(stored("devnotes.libraryRailWidth", written).rail_width, width, "{written}");
         }
     }
 
@@ -590,30 +533,16 @@ mod tests {
             ("NaN", 0),
             ("half", 0),
         ] {
-            assert_eq!(
-                stored("devnotes.httpRequestShare", written).http_request_share,
-                share,
-                "{written}"
-            );
+            assert_eq!(stored("devnotes.httpRequestShare", written).http_request_share, share, "{written}");
         }
     }
 
     #[test]
     fn a_number_that_does_not_read_is_the_default() {
-        assert_eq!(
-            stored("devnotes.editorPanelWidth", "wide").editor_panel_width,
-            0
-        );
-        assert_eq!(
-            stored("devnotes.httpHistoryListWidth", "wide").history_list_width,
-            380
-        );
+        assert_eq!(stored("devnotes.editorPanelWidth", "wide").editor_panel_width, 0);
+        assert_eq!(stored("devnotes.httpHistoryListWidth", "wide").history_list_width, 380);
         for (written, places) in [("auto", None), ("", None), ("2", Some(2)), ("-1", None)] {
-            assert_eq!(
-                stored("devnotes.calcDecimals", written).calc_decimals,
-                places,
-                "{written}"
-            );
+            assert_eq!(stored("devnotes.calcDecimals", written).calc_decimals, places, "{written}");
         }
     }
 
@@ -641,14 +570,7 @@ mod tests {
             let key = format!("devnotes.{name}");
             let moves = if shipped { "false" } else { "true" };
             assert_eq!(read(&stored(&key, moves)), !shipped, "{name}");
-            for other in [
-                "",
-                "1",
-                "0",
-                "TRUE",
-                "False",
-                if shipped { "true" } else { "false" },
-            ] {
+            for other in ["", "1", "0", "TRUE", "False", if shipped { "true" } else { "false" }] {
                 assert_eq!(read(&stored(&key, other)), shipped, "{name} {other}");
             }
         }
@@ -676,11 +598,7 @@ mod tests {
     #[test]
     fn a_key_put_back_leaves_the_file() {
         let mut preferences = Preferences::default();
-        Settings {
-            bindings: moved_key(),
-            ..Settings::default()
-        }
-        .write(&mut preferences);
+        Settings { bindings: moved_key(), ..Settings::default() }.write(&mut preferences);
         assert!(preferences.get("devnotes.shortcut.canvas.pin").is_some());
 
         Settings::default().write(&mut preferences);
@@ -692,14 +610,8 @@ mod tests {
         use IndentChoice::{FourSpaces, Language, Tab, TwoSpaces};
 
         let rust = engine::notes::language::Language::Rs;
-        assert_eq!(
-            [TwoSpaces, FourSpaces, Tab].map(|choice| choice.unit(rust)),
-            ["  ", "    ", "\t"]
-        );
-        assert_eq!(
-            Language.unit(rust),
-            crate::notes::language::indent_unit(rust)
-        );
+        assert_eq!([TwoSpaces, FourSpaces, Tab].map(|choice| choice.unit(rust)), ["  ", "    ", "\t"]);
+        assert_eq!(Language.unit(rust), crate::notes::language::indent_unit(rust));
     }
 
     #[test]

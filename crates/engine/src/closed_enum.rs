@@ -82,14 +82,8 @@ mod tests {
 
             assert_eq!(shade.to_string(), spelling);
             assert_eq!(Shade::from_str(spelling), Ok(shade));
-            assert_eq!(
-                serde_json::to_string(&shade).unwrap(),
-                format!("\"{spelling}\"")
-            );
-            assert_eq!(
-                serde_json::from_str::<Shade>(&format!("\"{spelling}\"")).unwrap(),
-                shade
-            );
+            assert_eq!(serde_json::to_string(&shade).unwrap(), format!("\"{spelling}\""));
+            assert_eq!(serde_json::from_str::<Shade>(&format!("\"{spelling}\"")).unwrap(), shade);
         }
     }
 

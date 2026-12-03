@@ -31,12 +31,7 @@ pub(super) struct Reference {
 
 impl Reference {
     pub(super) fn of(build: fn(Language) -> Table) -> Box<dyn Tool> {
-        Box::new(Self {
-            build,
-            query: String::new(),
-            lit: None,
-            built: None,
-        })
+        Box::new(Self { build, query: String::new(), lit: None, built: None })
     }
 }
 
@@ -55,11 +50,7 @@ impl Table {
 impl Tool for Reference {
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
         let language = drawn.language;
-        if self
-            .built
-            .as_ref()
-            .is_none_or(|(built, _)| *built != language)
-        {
+        if self.built.as_ref().is_none_or(|(built, _)| *built != language) {
             self.built = Some((language, (self.build)(language)));
         }
         let Some((_, table)) = &self.built else {
@@ -116,25 +107,15 @@ pub(super) fn text<'a>(fact: &'a Value, field: &str) -> &'a str {
 /// The groups of a reference, their labels under `path`.
 pub(super) fn groups_of(language: Language, path: &str, ids: &[&str]) -> Vec<Group> {
     ids.iter()
-        .map(|id| Group {
-            id: (*id).to_owned(),
-            label: word(language, &format!("{path}.{id}")),
-        })
+        .map(|id| Group { id: (*id).to_owned(), label: word(language, &format!("{path}.{id}")) })
         .collect()
 }
 
 /// The columns of a reference, their labels under `path`.
-pub(super) fn columns_of(
-    language: Language,
-    path: &str,
-    columns: &[(&str, Option<f32>)],
-) -> Vec<Column> {
+pub(super) fn columns_of(language: Language, path: &str, columns: &[(&str, Option<f32>)]) -> Vec<Column> {
     columns
         .iter()
-        .map(|(id, share)| Column {
-            label: word(language, &format!("{path}.{id}")),
-            share: *share,
-        })
+        .map(|(id, share)| Column { label: word(language, &format!("{path}.{id}")), share: *share })
         .collect()
 }
 

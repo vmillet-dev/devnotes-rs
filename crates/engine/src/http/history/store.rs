@@ -5,8 +5,7 @@ use diesel::prelude::*;
 use uuid::Uuid;
 
 use super::{
-    HistoryEntry, HistoryItem, HistoryRecord, HistorySummary, KEPT_AT_MOST, RETENTION_DAYS,
-    url_parts,
+    HistoryEntry, HistoryItem, HistoryRecord, HistorySummary, KEPT_AT_MOST, RETENTION_DAYS, url_parts,
 };
 use crate::db::schema::http_history;
 use crate::db::{Library, iso8601};
@@ -23,10 +22,7 @@ struct Row {
 }
 
 fn corrupt(id: &str, field: &'static str) -> StorageError {
-    StorageError::CorruptRow {
-        id: id.to_string(),
-        field,
-    }
+    StorageError::CorruptRow { id: id.to_string(), field }
 }
 
 fn open_json<T: serde::de::DeserializeOwned>(
@@ -62,10 +58,7 @@ impl Row {
 }
 
 /// A request deleted since it was sent is history without its link.
-fn still_there<'a>(
-    connection: &mut SqliteConnection,
-    request_id: Option<&'a str>,
-) -> Option<&'a str> {
+fn still_there<'a>(connection: &mut SqliteConnection, request_id: Option<&'a str>) -> Option<&'a str> {
     request_id.filter(|id| {
         crate::db::schema::http_requests::table
             .find(*id)
@@ -130,15 +123,15 @@ pub fn restore(connection: &mut Library, entry: &HistoryEntry) -> Result<(), Sto
 /// Older than the retention, or past the count from the newest.
 fn purge(connection: &mut SqliteConnection, now: DateTime<Utc>) -> Result<usize, StorageError> {
     let horizon = iso8601::format(now - TimeDelta::days(RETENTION_DAYS));
-    let aged = diesel::delete(http_history::table.filter(http_history::sent_at.lt(horizon)))
-        .execute(connection)?;
+    let aged =
+        diesel::delete(http_history::table.filter(http_history::sent_at.lt(horizon))).execute(connection)?;
     let kept: Vec<String> = http_history::table
         .select(http_history::id)
         .order((http_history::sent_at.desc(), http_history::id.desc()))
         .limit(KEPT_AT_MOST)
         .load(connection)?;
-    let counted = diesel::delete(http_history::table.filter(http_history::id.ne_all(kept)))
-        .execute(connection)?;
+    let counted =
+        diesel::delete(http_history::table.filter(http_history::id.ne_all(kept))).execute(connection)?;
     Ok(aged + counted)
 }
 
@@ -168,10 +161,7 @@ pub fn entry(connection: &mut Library, id: &str) -> Result<HistoryEntry, Storage
         .optional()?
         .ok_or_else(|| StorageError::HttpItemNotFound(id.to_string()))?;
     let record = open_json(vault, id, "record", &sealed)?;
-    Ok(HistoryEntry {
-        item: row.open(vault)?,
-        record,
-    })
+    Ok(HistoryEntry { item: row.open(vault)?, record })
 }
 
 pub fn count(connection: &mut Library) -> Result<u32, StorageError> {
@@ -224,21 +214,12 @@ mod tests {
         }
     }
 
-    fn write(
-        library: &mut Library,
-        name: &str,
-        request_id: Option<&str>,
-        at: DateTime<Utc>,
-    ) -> String {
+    fn write(library: &mut Library, name: &str, request_id: Option<&str>, at: DateTime<Utc>) -> String {
         super::record(library, request_id, &summary(name), &record(), at).unwrap()
     }
 
     fn names(library: &mut Library) -> Vec<String> {
-        list(library)
-            .unwrap()
-            .into_iter()
-            .map(|item| item.summary.name)
-            .collect()
+        list(library).unwrap().into_iter().map(|item| item.summary.name).collect()
     }
 
     fn a_request(library: &mut Library) -> String {
@@ -251,9 +232,7 @@ mod tests {
             method: HttpMethod::Get,
             document: crate::http::model::RequestDocument::default(),
         };
-        crate::http::store::create_request(library, &draft, "Orders", now())
-            .unwrap()
-            .id
+        crate::http::store::create_request(library, &draft, "Orders", now()).unwrap().id
     }
 
     /// Newest first; of one instant, the one written last; read back with what a list shows,
@@ -267,20 +246,11 @@ mod tests {
 
         let items = list(&mut library).unwrap();
 
-        let shown: Vec<&str> = items
-            .iter()
-            .map(|item| item.summary.name.as_str())
-            .collect();
+        let shown: Vec<&str> = items.iter().map(|item| item.summary.name.as_str()).collect();
         assert_eq!(shown, ["second", "first", "earlier"]);
         let item = &items[0];
-        assert_eq!(
-            (item.sent_at, item.method, item.status),
-            (now(), HttpMethod::Delete, Some(401))
-        );
-        assert_eq!(
-            (item.url_head.as_str(), item.url_tail.as_str()),
-            ("api.shop.test", "/orders/42")
-        );
+        assert_eq!((item.sent_at, item.method, item.status), (now(), HttpMethod::Delete, Some(401)));
+        assert_eq!((item.url_head.as_str(), item.url_tail.as_str()), ("api.shop.test", "/orders/42"));
     }
 
     /// A request deleted since it was sent is history without its link.
@@ -291,11 +261,8 @@ mod tests {
         write(&mut library, "linked", Some(&request), now());
         write(&mut library, "gone", Some("deleted-since"), now());
 
-        let links: Vec<Option<String>> = list(&mut library)
-            .unwrap()
-            .into_iter()
-            .map(|item| item.request_id)
-            .collect();
+        let links: Vec<Option<String>> =
+            list(&mut library).unwrap().into_iter().map(|item| item.request_id).collect();
 
         assert_eq!(links, [None, Some(request)]);
     }
@@ -310,12 +277,7 @@ mod tests {
             None,
             now() - TimeDelta::days(RETENTION_DAYS) - TimeDelta::seconds(1),
         );
-        write(
-            &mut library,
-            "at the edge",
-            None,
-            now() - TimeDelta::days(RETENTION_DAYS),
-        );
+        write(&mut library, "at the edge", None, now() - TimeDelta::days(RETENTION_DAYS));
 
         write(&mut library, "today", None, now());
 
@@ -340,12 +302,7 @@ mod tests {
     #[test]
     fn the_retention_is_swept_at_launch_without_a_write() {
         let mut library = crate::db::open_in_memory().unwrap();
-        write(
-            &mut library,
-            "old",
-            None,
-            Utc::now() - TimeDelta::days(RETENTION_DAYS + 1),
-        );
+        write(&mut library, "old", None, Utc::now() - TimeDelta::days(RETENTION_DAYS + 1));
         write(&mut library, "kept", None, Utc::now());
         let db: crate::db::Db = std::sync::Mutex::new(Some(library));
 
@@ -381,10 +338,8 @@ mod tests {
         let request = a_request(&mut library);
         let id = write(&mut library, "linked", Some(&request), now());
         let removed = delete(&mut library, &id).unwrap();
-        let gone = crate::http::model::HttpItem {
-            kind: crate::http::model::HttpItemKind::Request,
-            id: request,
-        };
+        let gone =
+            crate::http::model::HttpItem { kind: crate::http::model::HttpItemKind::Request, id: request };
         crate::http::store::delete(&mut library, &gone).unwrap();
 
         restore(&mut library, &removed).unwrap();
@@ -401,10 +356,7 @@ mod tests {
         assert!(
             matches!(entry(&mut library, "missing"), Err(StorageError::HttpItemNotFound(id)) if id == "missing")
         );
-        assert!(matches!(
-            delete(&mut library, "missing"),
-            Err(StorageError::HttpItemNotFound(_))
-        ));
+        assert!(matches!(delete(&mut library, "missing"), Err(StorageError::HttpItemNotFound(_))));
         assert_eq!(clear(&mut library).unwrap(), 2);
         assert_eq!(count(&mut library).unwrap(), 0);
     }
@@ -422,10 +374,7 @@ mod tests {
             .unwrap();
 
         for clear in ["DELETE", "Delete", "401", "api.shop.test", "orders"] {
-            assert!(
-                !summary.contains(clear) && !sealed.contains(clear),
-                "{clear} in the clear"
-            );
+            assert!(!summary.contains(clear) && !sealed.contains(clear), "{clear} in the clear");
         }
     }
 
@@ -440,38 +389,17 @@ mod tests {
             .set(http_history::record.eq(&garbage))
             .execute(library.db())
             .unwrap();
-        assert!(matches!(
-            entry(&mut library, &id),
-            Err(StorageError::CorruptRow {
-                field: "record",
-                ..
-            })
-        ));
+        assert!(matches!(entry(&mut library, &id), Err(StorageError::CorruptRow { field: "record", .. })));
         diesel::update(http_history::table.find(&id))
             .set(http_history::summary.eq(&garbage))
             .execute(library.db())
             .unwrap();
-        assert!(matches!(
-            list(&mut library),
-            Err(StorageError::CorruptRow {
-                field: "summary",
-                ..
-            })
-        ));
+        assert!(matches!(list(&mut library), Err(StorageError::CorruptRow { field: "summary", .. })));
         let readable = seal_json(library.vault(), &summary("a")).unwrap();
         diesel::update(http_history::table.find(&id))
-            .set((
-                http_history::summary.eq(readable),
-                http_history::sent_at.eq("not a date"),
-            ))
+            .set((http_history::summary.eq(readable), http_history::sent_at.eq("not a date")))
             .execute(library.db())
             .unwrap();
-        assert!(matches!(
-            list(&mut library),
-            Err(StorageError::CorruptRow {
-                field: "sentAt",
-                ..
-            })
-        ));
+        assert!(matches!(list(&mut library), Err(StorageError::CorruptRow { field: "sentAt", .. })));
     }
 }

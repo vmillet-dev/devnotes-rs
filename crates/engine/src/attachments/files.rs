@@ -66,8 +66,8 @@ pub(crate) fn store_new(
     let destination = directory.join(attachment.stored_name());
     let (db, vault) = connection.split();
 
-    let stored = sealed::write_sealed(vault, &destination, bytes)
-        .and_then(|_| store::create(db, vault, &attachment));
+    let stored =
+        sealed::write_sealed(vault, &destination, bytes).and_then(|_| store::create(db, vault, &attachment));
     if stored.is_err() {
         remove_files(&directory, &[attachment.stored_name()]);
     }
@@ -114,12 +114,9 @@ pub(crate) fn write_plain(path: &str, bytes: &[u8]) -> Result<(), StorageError> 
     std::fs::write(path, bytes).context(path)
 }
 
-fn locate(
-    library: &mut Library,
-    id: &str,
-) -> Result<(Attachment, PathBuf, Arc<Vault>), StorageError> {
-    let attachment = store::find(library, id)?
-        .ok_or_else(|| StorageError::AttachmentNotFound(id.to_string()))?;
+fn locate(library: &mut Library, id: &str) -> Result<(Attachment, PathBuf, Arc<Vault>), StorageError> {
+    let attachment =
+        store::find(library, id)?.ok_or_else(|| StorageError::AttachmentNotFound(id.to_string()))?;
     let path = directory(library).join(attachment.stored_name());
 
     Ok((attachment, path, library.shared_vault()))
@@ -129,10 +126,7 @@ fn locate(
 pub fn sweep_orphan_files(db: &Db) -> Result<usize, StorageError> {
     let (directory, known) = {
         let mut connection = lock(db)?;
-        (
-            directory(&connection),
-            store::all_stored_names(&mut connection)?,
-        )
+        (directory(&connection), store::all_stored_names(&mut connection)?)
     };
 
     let entries = std::fs::read_dir(&directory).context("attachments sweep")?;
@@ -192,10 +186,7 @@ pub(crate) mod tests {
     fn attachments_live_in_the_library_s_own_directory() {
         let (scratch, db, _) = a_library_with_a_note();
 
-        assert_eq!(
-            attachments_of(&db),
-            scratch.path().join(crate::layout::ATTACHMENTS)
-        );
+        assert_eq!(attachments_of(&db), scratch.path().join(crate::layout::ATTACHMENTS));
     }
 
     /// Sealed like the rows beside it: the plain bytes are nowhere on disk.
@@ -208,10 +199,7 @@ pub(crate) mod tests {
 
         let on_disk = std::fs::read(attachments_of(&db).join(stored.stored_name())).unwrap();
         assert!(!on_disk.windows(bytes.len()).any(|window| window == bytes));
-        assert_eq!(
-            (stored.byte_size, stored.mime_type.as_str()),
-            (18, "image/png")
-        );
+        assert_eq!((stored.byte_size, stored.mime_type.as_str()), (18, "image/png"));
         assert_eq!(listed(&db, &note_id)[0].id, stored.id);
     }
 
@@ -220,12 +208,7 @@ pub(crate) mod tests {
     fn an_attachment_of_a_note_not_there_leaves_no_file() {
         let (_scratch, db, _) = a_library_with_a_note();
 
-        let refused = store_new(
-            "missing".to_string(),
-            "capture.png".to_string(),
-            b"png",
-            &db,
-        );
+        let refused = store_new("missing".to_string(), "capture.png".to_string(), b"png", &db);
 
         assert!(matches!(refused, Err(StorageError::NoteNotFound(id)) if id == "missing"));
         assert_eq!(std::fs::read_dir(attachments_of(&db)).unwrap().count(), 0);
@@ -239,15 +222,9 @@ pub(crate) mod tests {
         let (record, bytes) = read_plain(&mut lock(&db).unwrap(), &stored.id).unwrap();
         let (_, outside) = read_outside_lock(&db, &stored.id).unwrap();
 
-        assert_eq!(
-            (record.file_name.as_str(), bytes.as_slice()),
-            ("notes.txt", &b"plain"[..])
-        );
+        assert_eq!((record.file_name.as_str(), bytes.as_slice()), ("notes.txt", &b"plain"[..]));
         assert_eq!(outside, b"plain");
-        assert!(
-            db.try_lock().is_ok(),
-            "the lock is free once the bytes are in hand"
-        );
+        assert!(db.try_lock().is_ok(), "the lock is free once the bytes are in hand");
     }
 
     /// Opening a file nothing refers to would read outside what the library knows.
@@ -257,10 +234,7 @@ pub(crate) mod tests {
         std::fs::write(attachments_of(&db).join("stray"), b"stray").unwrap();
 
         for id in ["stray", "missing"] {
-            assert!(matches!(
-                read_outside_lock(&db, id),
-                Err(StorageError::AttachmentNotFound(_))
-            ));
+            assert!(matches!(read_outside_lock(&db, id), Err(StorageError::AttachmentNotFound(_))));
         }
     }
 
@@ -276,10 +250,7 @@ pub(crate) mod tests {
 
         assert_eq!(read.len() as u64, model::MAX_BYTES + 1);
         let missing = scratch.path().join("missing.bin");
-        assert!(matches!(
-            read_within_limit(&missing.to_string_lossy()),
-            Err(StorageError::File(_))
-        ));
+        assert!(matches!(read_within_limit(&missing.to_string_lossy()), Err(StorageError::File(_))));
     }
 
     /// Two copies of one name do not overwrite each other.

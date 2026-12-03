@@ -17,19 +17,8 @@ use super::read::{JsonNotice, Read};
 const MAX_VALUES: usize = 200_000;
 
 enum Frame {
-    Mapping {
-        start: usize,
-        anchor: usize,
-        members: Vec<(String, Node)>,
-        key: Option<String>,
-        end: usize,
-    },
-    Sequence {
-        start: usize,
-        anchor: usize,
-        items: Vec<Node>,
-        end: usize,
-    },
+    Mapping { start: usize, anchor: usize, members: Vec<(String, Node)>, key: Option<String>, end: usize },
+    Sequence { start: usize, anchor: usize, items: Vec<Node>, end: usize },
 }
 
 struct Reader<'a> {
@@ -53,9 +42,7 @@ pub(crate) fn read(text: &str) -> Result<Read, JsonError> {
     let mut notices = Vec::new();
 
     loop {
-        let (event, marker) = parser
-            .next_token()
-            .map_err(|error| reader.refused(&error))?;
+        let (event, marker) = parser.next_token().map_err(|error| reader.refused(&error))?;
         let at = reader.byte(&marker);
         match event {
             Event::StreamEnd => break,
@@ -66,19 +53,12 @@ pub(crate) fn read(text: &str) -> Result<Read, JsonError> {
                     break;
                 }
             }
-            Event::MappingStart(anchor, _) => reader.open(Frame::Mapping {
-                start: at,
-                anchor,
-                members: Vec::new(),
-                key: None,
-                end: at,
-            })?,
-            Event::SequenceStart(anchor, _) => reader.open(Frame::Sequence {
-                start: at,
-                anchor,
-                items: Vec::new(),
-                end: at,
-            })?,
+            Event::MappingStart(anchor, _) => {
+                reader.open(Frame::Mapping { start: at, anchor, members: Vec::new(), key: None, end: at })?;
+            }
+            Event::SequenceStart(anchor, _) => {
+                reader.open(Frame::Sequence { start: at, anchor, items: Vec::new(), end: at })?;
+            }
             Event::MappingEnd | Event::SequenceEnd => reader.close(at)?,
             Event::Scalar(raw, style, anchor, tag) => {
                 reader.scalar(raw, style, anchor, tag.as_ref(), at)?;
@@ -88,10 +68,9 @@ pub(crate) fn read(text: &str) -> Result<Read, JsonError> {
         }
     }
 
-    let root = reader.root.unwrap_or(Node {
-        value: Value::Null,
-        span: reader.positions.span(0, 0),
-    });
+    let root = reader
+        .root
+        .unwrap_or(Node { value: Value::Null, span: reader.positions.span(0, 0) });
     Ok(Read { root, notices })
 }
 
@@ -129,25 +108,13 @@ impl Reader<'_> {
         let text = self.positions.text();
         let bracket = matches!(text.as_bytes().get(at), Some(b'}' | b']'));
         let (value, start, anchor, last) = match frame {
-            Frame::Mapping {
-                start,
-                anchor,
-                members,
-                end,
-                ..
-            } => (Value::Object(members), start, anchor, end),
-            Frame::Sequence {
-                start,
-                anchor,
-                items,
-                end,
-            } => (Value::Array(items), start, anchor, end),
+            Frame::Mapping { start, anchor, members, end, .. } => {
+                (Value::Object(members), start, anchor, end)
+            }
+            Frame::Sequence { start, anchor, items, end } => (Value::Array(items), start, anchor, end),
         };
         let end = if bracket { at + 1 } else { last };
-        let node = Node {
-            value,
-            span: self.positions.span(start, end),
-        };
+        let node = Node { value, span: self.positions.span(start, end) };
         self.place(node, anchor, None, start, end)
     }
 
@@ -162,17 +129,12 @@ impl Reader<'_> {
         let text = self.positions.text();
         // A `|` or `>` block is marked on its first line of content: it starts on its indicator.
         let at = match style {
-            TScalarStyle::Literal | TScalarStyle::Folded => {
-                text[..at].rfind(['|', '>']).unwrap_or(at)
-            }
+            TScalarStyle::Literal | TScalarStyle::Folded => text[..at].rfind(['|', '>']).unwrap_or(at),
             _ => at,
         };
         let end = scalar_end(text, at, &raw, style);
         let value = typed(&raw, style, tag);
-        let node = Node {
-            value,
-            span: self.positions.span(at, end),
-        };
+        let node = Node { value, span: self.positions.span(at, end) };
         self.place(node, anchor, Some(raw), at, end)
     }
 
@@ -203,9 +165,7 @@ impl Reader<'_> {
     ) -> Result<(), JsonError> {
         self.values += 1;
         if self.values > MAX_VALUES {
-            return Err(self
-                .positions
-                .error(JsonErrorReason::TooLarge, end.saturating_sub(1)));
+            return Err(self.positions.error(JsonErrorReason::TooLarge, end.saturating_sub(1)));
         }
         if anchor > 0 {
             self.anchors.insert(anchor, node.clone());
@@ -213,13 +173,7 @@ impl Reader<'_> {
         let text = self.positions.text();
         match self.stack.last_mut() {
             None => self.root = Some(node),
-            Some(Frame::Mapping {
-                members,
-                key,
-                start: first,
-                end: last,
-                ..
-            }) => {
+            Some(Frame::Mapping { members, key, start: first, end: last, .. }) => {
                 *first = (*first).min(start);
                 *last = (*last).max(end);
                 match key.take() {
@@ -227,12 +181,7 @@ impl Reader<'_> {
                     Some(name) => members.push((name, node)),
                 }
             }
-            Some(Frame::Sequence {
-                items,
-                start: first,
-                end: last,
-                ..
-            }) => {
+            Some(Frame::Sequence { items, start: first, end: last, .. }) => {
                 *first = (*first).min(start);
                 *last = (*last).max(end);
                 items.push(node);
@@ -327,9 +276,7 @@ fn block_end(text: &str, start: usize) -> usize {
     let mut at = end;
     while at < text.len() {
         let next = at + 1;
-        let line_end = text[next..]
-            .find('\n')
-            .map_or(text.len(), |offset| next + offset);
+        let line_end = text[next..].find('\n').map_or(text.len(), |offset| next + offset);
         let line = &text[next..line_end];
         if !line.trim().is_empty() {
             if indentation(line) <= indent {
@@ -368,10 +315,7 @@ mod tests {
         assert_eq!(top[0].1.value, Value::String("api".to_string()));
         assert_eq!(array(&top[1].1)[1].value, Value::Number("443".to_string()));
         let env = members(&top[2].1);
-        assert_eq!(
-            (&env[0].1.value, &env[1].1.value),
-            (&Value::Bool(true), &Value::Null)
-        );
+        assert_eq!((&env[0].1.value, &env[1].1.value), (&Value::Bool(true), &Value::Null));
     }
 
     /// The core schema: quoted, or tagged as a string, it stays one.
@@ -393,11 +337,7 @@ mod tests {
             ("\"true\"", string("true")),
             ("!!str 12", string("12")),
         ] {
-            assert_eq!(
-                members(&root(&format!("a: {text}\n")))[0].1.value,
-                value,
-                "{text}"
-            );
+            assert_eq!(members(&root(&format!("a: {text}\n")))[0].1.value, value, "{text}");
         }
         assert_eq!(members(&root("a: |\n  12\n"))[0].1.value, string("12\n"));
         assert_eq!(members(&root("a:\n"))[0].1.value, Value::Null);
@@ -419,11 +359,7 @@ mod tests {
             "|-\n  kept",
         ] {
             let text = format!("a: {written} # note\nb: 1\n").replace("\n  ", "\n  ");
-            let text = if written.contains('\n') {
-                format!("a: {written}\nb: 1\n")
-            } else {
-                text
-            };
+            let text = if written.contains('\n') { format!("a: {written}\nb: 1\n") } else { text };
             let root = root(&text);
             assert_eq!(slice(&text, &members(&root)[0].1), written, "{text}");
         }
@@ -434,10 +370,7 @@ mod tests {
         let text = "a: one\n  two\nb: 1\n";
         let root = root(text);
 
-        assert_eq!(
-            members(&root)[0].1.value,
-            Value::String("one two".to_string())
-        );
+        assert_eq!(members(&root)[0].1.value, Value::String("one two".to_string()));
         assert_eq!(slice(text, &members(&root)[0].1), "one");
     }
 
@@ -467,10 +400,7 @@ mod tests {
         let top = members(&root);
 
         assert_eq!((top[0].1.span.start, top[0].1.span.end), (4, 11));
-        assert_eq!(
-            (top[1].0.as_str(), slice(text, &top[1].1)),
-            ("é", "[é]".to_string())
-        );
+        assert_eq!((top[1].0.as_str(), slice(text, &top[1].1)), ("é", "[é]".to_string()));
     }
 
     /// "Show in code" goes to the anchor; a merge key is kept as read.
@@ -522,12 +452,7 @@ mod tests {
 
     #[test]
     fn an_unreadable_document_says_where_it_breaks() {
-        for text in [
-            "a: 1\nb: [1, 2\n",
-            "ok: 1\n🦀: \"open\n",
-            "a: 1\n  b: 2\n",
-            "a: 1\nb: *nowhere\n",
-        ] {
+        for text in ["a: 1\nb: [1, 2\n", "ok: 1\n🦀: \"open\n", "a: 1\n  b: 2\n", "a: 1\nb: *nowhere\n"] {
             let error = read(text).expect_err(text);
             assert_eq!(error.reason, JsonErrorReason::Malformed, "{text}");
             assert!(error.line >= 2 && error.column >= 1, "{text}: {error:?}");
@@ -538,9 +463,7 @@ mod tests {
     fn a_nesting_deeper_than_can_be_walked_is_refused() {
         let flow = format!("{}1{}", "[".repeat(300), "]".repeat(300));
         let block = |depth: usize| {
-            let lines: Vec<String> = (0..depth)
-                .map(|level| format!("{}a:", " ".repeat(level)))
-                .collect();
+            let lines: Vec<String> = (0..depth).map(|level| format!("{}a:", " ".repeat(level))).collect();
             lines.join("\n")
         };
 

@@ -2,9 +2,7 @@
 //! One blank row at the end becomes a part as soon as something is typed or chosen in it.
 
 use crate::theme::tokens::font;
-use egui::{
-    CornerRadius, FontFamily, Id, Rect, Role, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
-};
+use egui::{CornerRadius, FontFamily, Id, Rect, Role, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2};
 use engine::http::model::FormPart;
 use i18n::keys;
 
@@ -38,15 +36,8 @@ struct Columns {
 impl Columns {
     fn of(frame: Rect) -> Self {
         let half = ((frame.width() - CHECK - KIND - REMOVE) / 2.0).max(60.0);
-        let [check, key, kind, value, remove] =
-            table::columns(frame, [CHECK, half, KIND, half, REMOVE]);
-        Self {
-            check,
-            key,
-            kind,
-            value,
-            remove,
-        }
+        let [check, key, kind, value, remove] = table::columns(frame, [CHECK, half, KIND, half, REMOVE]);
+        Self { check, key, kind, value, remove }
     }
 }
 
@@ -67,8 +58,7 @@ pub(super) fn show(ui: &mut Ui, parts: &[FormPart], language: i18n::Language) ->
     for at in 0..=parts.len() {
         #[expect(clippy::cast_precision_loss, reason = "rows of a table")]
         let top = frame.top() + (at + 1) as f32 * ROW;
-        ui.painter()
-            .hline(frame.x_range(), top + 0.5, Stroke::new(1.0, p.line_soft));
+        ui.painter().hline(frame.x_range(), top + 0.5, Stroke::new(1.0, p.line_soft));
         let blank = at == parts.len();
         let part = parts.get(at).cloned().unwrap_or_default();
         if let Some(row) = row_of(ui, &columns, (id.with(at), top, blank), part, language) {
@@ -102,24 +92,13 @@ fn row_of(
     let tr = |key| i18n::translate(language, key, &[]);
     let mut changed = false;
     if !blank {
-        let label = i18n::translate(
-            language,
-            keys::http::table::ENABLE,
-            &[("key", part.key.as_str().into())],
-        );
+        let label =
+            i18n::translate(language, keys::http::table::ENABLE, &[("key", part.key.as_str().into())]);
         let rect = table::slot(columns.check, top);
         changed |= table::tick(ui, rect, &mut part.enabled, &label, "http-part-enabled");
     }
-    let ink = if part.enabled || blank {
-        p.text_0
-    } else {
-        p.text_2
-    };
-    let hint = if blank {
-        tr(keys::http::table::NEW_KEY)
-    } else {
-        String::new()
-    };
+    let ink = if part.enabled || blank { p.text_0 } else { p.text_2 };
+    let hint = if blank { tr(keys::http::table::NEW_KEY) } else { String::new() };
     changed |= table::text_cell(
         ui,
         (table::slot(columns.key, top), id.with("key")),
@@ -127,18 +106,9 @@ fn row_of(
         (&hint, ink, true, false),
     )
     .changed();
-    let kind = tr(if part.file {
-        keys::http::body::PART_FILE
-    } else {
-        keys::http::body::PART_TEXT
-    });
+    let kind = tr(if part.file { keys::http::body::PART_FILE } else { keys::http::body::PART_TEXT });
     let rect = table::slot(columns.kind, top);
-    if cell_button(
-        ui,
-        rect,
-        (&kind, "http-part-kind"),
-        FontFamily::Proportional,
-    ) {
+    if cell_button(ui, rect, (&kind, "http-part-kind"), FontFamily::Proportional) {
         // What was typed is no path, and a path is no text: it is let go.
         part.file = !part.file;
         part.value.clear();
@@ -146,28 +116,16 @@ fn row_of(
     }
     let rect = table::slot(columns.value, top);
     if part.file {
-        let chosen = if part.value.is_empty() {
-            tr(keys::http::body::CHOOSE_FILE)
-        } else {
-            part.value.clone()
-        };
-        if cell_button(
-            ui,
-            rect,
-            (&chosen, "http-part-choose"),
-            FontFamily::Monospace,
-        ) {
+        let chosen =
+            if part.value.is_empty() { tr(keys::http::body::CHOOSE_FILE) } else { part.value.clone() };
+        if cell_button(ui, rect, (&chosen, "http-part-choose"), FontFamily::Monospace) {
             return Some(Row::Pick);
         }
     } else {
         changed |= table::text_cell(
             ui,
             (rect, id.with("value")),
-            (
-                &mut part.value,
-                &tr(keys::http::table::VALUE),
-                "http-part-value",
-            ),
+            (&mut part.value, &tr(keys::http::table::VALUE), "http-part-value"),
             ("", ink, true, false),
         )
         .changed();
@@ -180,12 +138,7 @@ fn row_of(
 }
 
 /// A cell that answers a click, its words cut at its edge.
-fn cell_button(
-    ui: &mut Ui,
-    rect: Rect,
-    (words, author_id): (&str, &str),
-    family: FontFamily,
-) -> bool {
+fn cell_button(ui: &mut Ui, rect: Rect, (words, author_id): (&str, &str), family: FontFamily) -> bool {
     let p = palette(ui.ctx());
     let mut over = ui.new_child(UiBuilder::new().max_rect(rect));
     let response = interact(
@@ -204,7 +157,6 @@ fn cell_button(
     };
     let galley = widgets::text(ui, words, font::LABEL, 400.0, family, ink);
     let at = pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0);
-    ui.painter_at(rect.shrink2(Vec2::new(8.0, 0.0)))
-        .galley(at, galley, ink);
+    ui.painter_at(rect.shrink2(Vec2::new(8.0, 0.0))).galley(at, galley, ink);
     response.clicked()
 }

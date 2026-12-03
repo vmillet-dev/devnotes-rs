@@ -40,10 +40,7 @@ pub fn shield_fields(text: &str, cursor: usize) -> Option<Shielded> {
     let mut rest = 0;
     let len = |s: &str| s.chars().count();
     while let Some(start) = text[rest..].find(OPEN).map(|at| rest + at) {
-        let Some(end) = text[start + OPEN.len()..]
-            .find(CLOSE)
-            .map(|at| start + OPEN.len() + at)
-        else {
+        let Some(end) = text[start + OPEN.len()..].find(CLOSE).map(|at| start + OPEN.len() + at) else {
             break;
         };
         let original = &text[start..end + CLOSE.len()];
@@ -58,28 +55,16 @@ pub fn shield_fields(text: &str, cursor: usize) -> Option<Shielded> {
             };
         }
         shielded.push_str(&stand_in);
-        swaps.push(Swap {
-            original: original.to_owned(),
-            stand_in,
-        });
+        swaps.push(Swap { original: original.to_owned(), stand_in });
         rest = start + original.len();
     }
     shielded.push_str(&text[rest..]);
-    Some(Shielded {
-        text: shielded,
-        cursor: shielded_cursor,
-        marker,
-        swaps,
-    })
+    Some(Shielded { text: shielded, cursor: shielded_cursor, marker, swaps })
 }
 
 /// The fields back, in order. `None` when one is missing, moved past another or copied: the text
 /// is then not the one that was typed, and nothing of it may be applied.
-pub fn unshield_fields(
-    formatted: &str,
-    cursor: usize,
-    shielded: &Shielded,
-) -> Option<(String, usize)> {
+pub fn unshield_fields(formatted: &str, cursor: usize, shielded: &Shielded) -> Option<(String, usize)> {
     let mut text = String::new();
     let mut restored = cursor;
     let mut from = 0;
@@ -125,11 +110,7 @@ mod tests {
 
         assert!(!shielded.text.contains("{{"));
         assert_eq!(shielded.text.len(), text.len());
-        let originals: Vec<_> = shielded
-            .swaps
-            .iter()
-            .map(|swap| swap.original.as_str())
-            .collect();
+        let originals: Vec<_> = shielded.swaps.iter().map(|swap| swap.original.as_str()).collect();
         assert_eq!(originals, ["{{db_host}}", "{{ port = 5432 }}"]);
         assert!(
             shielded
@@ -206,10 +187,7 @@ mod tests {
         for text in ["{{a}}", "qz {{a}}", "qz qj qk qv qw {{a}}"] {
             let marker = shield_fields(text, 0).unwrap().marker;
             let letters: Vec<char> = marker.chars().collect();
-            assert!(
-                letters.len() == 2 && letters[0] != letters[1] && !text.contains(&marker),
-                "{marker}"
-            );
+            assert!(letters.len() == 2 && letters[0] != letters[1] && !text.contains(&marker), "{marker}");
         }
     }
 

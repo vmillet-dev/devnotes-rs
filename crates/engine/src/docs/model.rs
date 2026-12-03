@@ -163,9 +163,7 @@ pub fn read(id: &str, markdown: &str) -> Reading<Page> {
     let mut reader = Reader {
         id,
         markdown,
-        events: Parser::new_ext(markdown, options)
-            .into_offset_iter()
-            .collect(),
+        events: Parser::new_ext(markdown, options).into_offset_iter().collect(),
         at: 0,
     };
     reader.page()
@@ -181,10 +179,7 @@ struct Reader<'a> {
 impl<'a> Reader<'a> {
     fn page(&mut self) -> Reading<Page> {
         let title = match self.next() {
-            Some(Event::Start(Tag::Heading {
-                level: HeadingLevel::H1,
-                ..
-            })) => self.plain()?,
+            Some(Event::Start(Tag::Heading { level: HeadingLevel::H1, .. })) => self.plain()?,
             _ => return self.refuse("a page begins with # and its title"),
         };
         let summary = match self.next() {
@@ -196,21 +191,13 @@ impl<'a> Reader<'a> {
         while self.at < self.events.len() {
             body.push(self.titled_block()?);
         }
-        Ok(Page {
-            id: self.id.to_owned(),
-            title,
-            summary,
-            body,
-        })
+        Ok(Page { id: self.id.to_owned(), title, summary, body })
     }
 
     /// A block, and the title of a table or a code block: the bold line just above it.
     fn titled_block(&mut self) -> Reading<Block> {
         let first = self.block(None)?;
-        let titled = matches!(
-            self.peek(),
-            Some(Event::Start(Tag::Table(_) | Tag::CodeBlock(_)))
-        );
+        let titled = matches!(self.peek(), Some(Event::Start(Tag::Table(_) | Tag::CodeBlock(_))));
         match first {
             Block::Paragraph(text) if titled => match text.as_slice() {
                 [Inline::Strong(title)] => self.block(Some(title)),
@@ -248,11 +235,7 @@ impl<'a> Reader<'a> {
             _ => return self.refuse("a section is ## or ###"),
         };
         let text = self.plain()?;
-        Ok(Block::Heading {
-            level,
-            id: slug(&text),
-            text,
-        })
+        Ok(Block::Heading { level, id: slug(&text), text })
     }
 
     fn list(&mut self, ordered: bool) -> Reading<Block> {
@@ -289,11 +272,7 @@ impl<'a> Reader<'a> {
             CodeBlockKind::Fenced(language) => language.to_string(),
             CodeBlockKind::Indented => return self.refuse("a code block is between ```"),
         };
-        Ok(Block::Code {
-            title: title.to_owned(),
-            language,
-            text: text.trim_end_matches('\n').to_owned(),
-        })
+        Ok(Block::Code { title: title.to_owned(), language, text: text.trim_end_matches('\n').to_owned() })
     }
 
     fn table(&mut self, title: &str) -> Reading<Block> {
@@ -319,29 +298,21 @@ impl<'a> Reader<'a> {
             .collect::<Vec<_>>();
         let title = title.to_owned();
         if !SHORTCUTS.contains(&head[0].as_str()) {
-            return Ok(Block::Table {
-                title,
-                head,
-                rows: rows.collect(),
-            });
+            return Ok(Block::Table { title, head, rows: rows.collect() });
         }
         let mut shortcuts = Vec::new();
         for row in rows {
             match row.as_slice() {
                 [keys, does] => match keys.as_slice() {
-                    [Inline::Keys(keys)] => shortcuts.push(Shortcut {
-                        keys: keys.clone(),
-                        does: text_of(does),
-                    }),
+                    [Inline::Keys(keys)] => {
+                        shortcuts.push(Shortcut { keys: keys.clone(), does: text_of(does) });
+                    }
                     _ => return self.refuse("a table of shortcuts holds one <kbd> per row"),
                 },
                 _ => return self.refuse("a table of shortcuts has two columns"),
             }
         }
-        Ok(Block::Shortcuts {
-            title,
-            rows: shortcuts,
-        })
+        Ok(Block::Shortcuts { title, rows: shortcuts })
     }
 
     /// What an item or a note holds: one paragraph, marked as such or not.
@@ -368,10 +339,9 @@ impl<'a> Reader<'a> {
                 Some(Event::Code(code)) => Inline::Code(code.to_string()),
                 Some(Event::Start(Tag::Strong)) => Inline::Strong(self.plain()?),
                 Some(Event::Start(Tag::Emphasis)) => Inline::Label(self.plain()?),
-                Some(Event::Start(Tag::Link { dest_url, .. })) => Inline::Link {
-                    text: self.plain()?,
-                    to: self.target(&dest_url)?,
-                },
+                Some(Event::Start(Tag::Link { dest_url, .. })) => {
+                    Inline::Link { text: self.plain()?, to: self.target(&dest_url)? }
+                }
                 Some(Event::InlineHtml(tag)) if &*tag == "<kbd>" => Inline::Keys(self.keys()?),
                 Some(other) => return self.refuse(format!("{other:?} is not read")),
             };
@@ -417,10 +387,7 @@ impl<'a> Reader<'a> {
             None if file.is_empty() && section.is_some() => self.id,
             _ => return self.refuse(format!("{href} leads nowhere")),
         };
-        Ok(Target::Page {
-            id: id.to_owned(),
-            section,
-        })
+        Ok(Target::Page { id: id.to_owned(), section })
     }
 
     fn peek(&self) -> Option<&Event<'a>> {
@@ -435,26 +402,15 @@ impl<'a> Reader<'a> {
 
     /// At the event just read.
     fn refuse<T>(&self, message: impl Into<String>) -> Reading<T> {
-        let at = self
-            .events
-            .get(self.at.saturating_sub(1))
-            .map_or(0, |(_, range)| range.start);
-        Err(Refusal {
-            line: self.markdown[..at].matches('\n').count() + 1,
-            message: message.into(),
-        })
+        let at = self.events.get(self.at.saturating_sub(1)).map_or(0, |(_, range)| range.start);
+        Err(Refusal { line: self.markdown[..at].matches('\n').count() + 1, message: message.into() })
     }
 }
 
 /// The page an item leads to, when it is a link to it and nothing more.
 fn only_page(item: &[Inline]) -> Option<String> {
     match item {
-        [
-            Inline::Link {
-                to: Target::Page { id, section: None },
-                ..
-            },
-        ] => Some(id.clone()),
+        [Inline::Link { to: Target::Page { id, section: None }, .. }] => Some(id.clone()),
         _ => None,
     }
 }
@@ -499,10 +455,7 @@ mod tests {
     #[test]
     fn a_page_opens_on_its_title_and_its_summary() {
         let page = read("page", HEAD).expect("a page");
-        assert_eq!(
-            (page.title.as_str(), page.summary.as_str()),
-            ("Titre", "Résumé.")
-        );
+        assert_eq!((page.title.as_str(), page.summary.as_str()), ("Titre", "Résumé."));
         assert!(page.body.is_empty());
 
         let refusal = read("page", "Sans titre.\n").expect_err("no title");
@@ -530,10 +483,7 @@ mod tests {
                 text(" ou "),
                 Inline::Link {
                     text: "là".to_owned(),
-                    to: Target::Page {
-                        id: "start".to_owned(),
-                        section: Some("cle-maitre".to_owned()),
-                    },
+                    to: Target::Page { id: "start".to_owned(), section: Some("cle-maitre".to_owned()) },
                 },
                 text("."),
             ])]
@@ -549,13 +499,7 @@ mod tests {
             },
             other => panic!("{other:?}"),
         };
-        assert_eq!(
-            to("[a](#ici)"),
-            Target::Page {
-                id: "page".to_owned(),
-                section: Some("ici".to_owned()),
-            }
-        );
+        assert_eq!(to("[a](#ici)"), Target::Page { id: "page".to_owned(), section: Some("ici".to_owned()) });
         assert_eq!(
             to("[a](https://devnotes.fr/telecharger)"),
             Target::Address("https://devnotes.fr/telecharger".to_owned())
@@ -567,10 +511,7 @@ mod tests {
     fn a_list_of_nothing_but_pages_is_the_list_of_them() {
         assert_eq!(
             body("- [Écrire](writing.md)\n- [Ranger](organising.md)\n"),
-            [Block::Pages(vec![
-                "writing".to_owned(),
-                "organising".to_owned()
-            ])]
+            [Block::Pages(vec!["writing".to_owned(), "organising".to_owned()])]
         );
         assert_eq!(
             body("1. un\n2. *deux*\n"),
@@ -600,10 +541,7 @@ mod tests {
             [Block::Table {
                 title: "Fichiers".to_owned(),
                 head: vec!["Système".to_owned(), "Fichier".to_owned()],
-                rows: vec![vec![
-                    vec![text("Linux")],
-                    vec![Inline::Code("a|b".to_owned())]
-                ]],
+                rows: vec![vec![vec![text("Linux")], vec![Inline::Code("a|b".to_owned())]]],
             }]
         );
         assert_eq!(
@@ -621,9 +559,8 @@ mod tests {
     #[test]
     fn a_table_headed_by_the_keys_is_one_of_shortcuts() {
         for head in SHORTCUTS {
-            let table = format!(
-                "**Palette**\n\n| {head} | Action |\n| --- | --- |\n| <kbd>↑ ↓</kbd> | Choisir |\n"
-            );
+            let table =
+                format!("**Palette**\n\n| {head} | Action |\n| --- | --- |\n| <kbd>↑ ↓</kbd> | Choisir |\n");
             assert_eq!(
                 body(&table),
                 [Block::Shortcuts {
@@ -649,9 +586,7 @@ mod tests {
             "- un\n  - dedans\n",
             "> [!TIP]\n> un\n>\n> deux\n",
         ] {
-            assert!(
-                refused(markdown).starts_with('5') || refused(markdown).starts_with(['6', '8'])
-            );
+            assert!(refused(markdown).starts_with('5') || refused(markdown).starts_with(['6', '8']));
         }
     }
 
@@ -680,23 +615,14 @@ mod tests {
             );
         }
         for nowhere in ["", "start", "a/start.md", "a.b.md", "ftp://a"] {
-            assert!(
-                refused(&format!("[a]({nowhere})")).contains("leads nowhere"),
-                "{nowhere}"
-            );
+            assert!(refused(&format!("[a]({nowhere})")).contains("leads nowhere"), "{nowhere}");
         }
     }
 
     #[test]
     fn a_name_is_given_in_its_language_or_in_english() {
-        let names = Names {
-            fr: "Début".to_owned(),
-            en: "Start".to_owned(),
-        };
+        let names = Names { fr: "Début".to_owned(), en: "Start".to_owned() };
 
-        assert_eq!(
-            [names.of("fr"), names.of("en"), names.of("de")],
-            ["Début", "Start", "Start"]
-        );
+        assert_eq!([names.of("fr"), names.of("en"), names.of("de")], ["Début", "Start", "Start"]);
     }
 }

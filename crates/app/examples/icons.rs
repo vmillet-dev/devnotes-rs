@@ -17,11 +17,7 @@ fn main() {
     let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("icons");
     let master = icons.join("devnotes.svg");
     for (name, size) in PNGS {
-        let source = if HINTED.contains(&size) {
-            hinted(&icons, size)
-        } else {
-            master.clone()
-        };
+        let source = if HINTED.contains(&size) { hinted(&icons, size) } else { master.clone() };
         write(&icons.join(name), &render(&source, size));
     }
     let entries: Vec<(u32, Vec<u8>)> = HINTED
@@ -38,21 +34,13 @@ fn hinted(icons: &Path, size: u32) -> PathBuf {
 
 /// The drawing at `size` × `size` px, as a PNG.
 fn render(source: &Path, size: u32) -> Vec<u8> {
-    let data =
-        std::fs::read(source).unwrap_or_else(|error| panic!("{}: {error}", source.display()));
+    let data = std::fs::read(source).unwrap_or_else(|error| panic!("{}: {error}", source.display()));
     let tree = usvg::Tree::from_data(&data, &usvg::Options::default())
         .unwrap_or_else(|error| panic!("{}: {error}", source.display()));
     let mut pixmap = tiny_skia::Pixmap::new(size, size).expect("a non-empty size");
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "an icon is a few hundred pixels wide"
-    )]
+    #[allow(clippy::cast_precision_loss, reason = "an icon is a few hundred pixels wide")]
     let scale = size as f32 / tree.size().width().max(tree.size().height());
-    resvg::render(
-        &tree,
-        tiny_skia::Transform::from_scale(scale, scale),
-        &mut pixmap.as_mut(),
-    );
+    resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
     pixmap.encode_png().expect("a PNG of a pixmap")
 }
 
@@ -70,11 +58,7 @@ fn ico(entries: &[(u32, Vec<u8>)]) -> Vec<u8> {
         header.extend_from_slice(&[side, side, 0, 0]);
         header.extend_from_slice(&1u16.to_le_bytes());
         header.extend_from_slice(&32u16.to_le_bytes());
-        header.extend_from_slice(
-            &u32::try_from(data.len())
-                .expect("a small PNG")
-                .to_le_bytes(),
-        );
+        header.extend_from_slice(&u32::try_from(data.len()).expect("a small PNG").to_le_bytes());
         header.extend_from_slice(&u32::try_from(offset).expect("a small file").to_le_bytes());
         offset += data.len();
     }

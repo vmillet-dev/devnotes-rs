@@ -29,9 +29,7 @@ fn open(app: &mut App) {
     app.type_text(TITLE);
     app.eventually("the list alone", |tree| tree.count("note-card") == 1);
     app.press(Key::ArrowDown, Modifiers::NONE);
-    app.eventually("the card has the focus", |tree| {
-        tree.focused().starts_with("note-card-open")
-    });
+    app.eventually("the card has the focus", |tree| tree.focused().starts_with("note-card-open"));
     app.press(Key::Enter, Modifiers::NONE);
     app.wait_for("checklist-add");
 }
@@ -68,58 +66,38 @@ fn checklists() {
         close(&mut app);
         open(&mut app);
         app.eventually("the rows in the order added", |tree| {
-            rows(tree)
-                == [
-                    "Tag the release",
-                    "Write the changelog",
-                    "Publish the binaries",
-                ]
+            rows(tree) == ["Tag the release", "Write the changelog", "Publish the binaries"]
         });
         app.capture("checklist-editor");
     });
 
-    step(
-        "Enter cuts a row at the caret, Backspace joins it back",
-        || {
-            app.click_nth("checklist-text", 2);
-            app.press(Key::End, Modifiers::NONE);
-            for _ in 0.."binaries".len() {
-                app.press(Key::ArrowLeft, Modifiers::NONE);
-            }
-            app.press(Key::Enter, Modifiers::NONE);
-            app.eventually("the row cut in two", |tree| {
-                rows(tree).get(2..) == Some(&["Publish the ".to_owned(), "binaries".to_owned()][..])
-            });
-            app.press(Key::Backspace, Modifiers::NONE);
-            app.eventually("joined back", |tree| rows(tree).len() == 3);
-        },
-    );
+    step("Enter cuts a row at the caret, Backspace joins it back", || {
+        app.click_nth("checklist-text", 2);
+        app.press(Key::End, Modifiers::NONE);
+        for _ in 0.."binaries".len() {
+            app.press(Key::ArrowLeft, Modifiers::NONE);
+        }
+        app.press(Key::Enter, Modifiers::NONE);
+        app.eventually("the row cut in two", |tree| {
+            rows(tree).get(2..) == Some(&["Publish the ".to_owned(), "binaries".to_owned()][..])
+        });
+        app.press(Key::Backspace, Modifiers::NONE);
+        app.eventually("joined back", |tree| rows(tree).len() == 3);
+    });
 
-    step(
-        "lines pasted into a row are as many items, their boxes read",
-        || {
-            add(&mut app, "");
-            app.paste("- Freeze the merges\n- [x] Back the database up");
-            app.eventually("two rows from the paste", |tree| {
-                rows(tree).get(3..)
-                    == Some(
-                        &[
-                            "Freeze the merges".to_owned(),
-                            "Back the database up".to_owned(),
-                        ][..],
-                    )
-            });
-            app.eventually("the box pasted ticked", |tree| {
-                ticks(tree) == [false, false, false, false, true]
-            });
-        },
-    );
+    step("lines pasted into a row are as many items, their boxes read", || {
+        add(&mut app, "");
+        app.paste("- Freeze the merges\n- [x] Back the database up");
+        app.eventually("two rows from the paste", |tree| {
+            rows(tree).get(3..)
+                == Some(&["Freeze the merges".to_owned(), "Back the database up".to_owned()][..])
+        });
+        app.eventually("the box pasted ticked", |tree| ticks(tree) == [false, false, false, false, true]);
+    });
 
     step("a row is ticked, moved up by Alt+↑ and removed", || {
         app.click_nth("checklist-check", 0);
-        app.eventually("the first row ticked", |tree| {
-            ticks(tree).first() == Some(&true)
-        });
+        app.eventually("the first row ticked", |tree| ticks(tree).first() == Some(&true));
         app.click_nth("checklist-text", 1);
         app.press(Key::ArrowUp, Modifiers::ALT);
         app.eventually("the second row first", |tree| {
@@ -134,12 +112,7 @@ fn checklists() {
         open(&mut app);
         app.eventually("as left", |tree| {
             rows(tree)
-                == [
-                    "Write the changelog",
-                    "Tag the release",
-                    "Publish the binaries",
-                    "Freeze the merges",
-                ]
+                == ["Write the changelog", "Tag the release", "Publish the binaries", "Freeze the merges"]
                 && ticks(tree) == [false, true, false, false]
         });
         close(&mut app);
@@ -152,9 +125,7 @@ fn checklists() {
             tree.text("note-card-progress").as_deref() == Some("2/4")
         });
         open(&mut app);
-        app.eventually("the first open row ticked", |tree| {
-            ticks(tree).first() == Some(&true)
-        });
+        app.eventually("the first open row ticked", |tree| ticks(tree).first() == Some(&true));
         close(&mut app);
     });
 

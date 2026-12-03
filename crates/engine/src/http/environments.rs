@@ -191,25 +191,15 @@ mod tests {
     use super::*;
 
     fn variable(name: &str, value: &str) -> Variable {
-        Variable {
-            name: name.to_string(),
-            value: value.to_string(),
-            ..Variable::default()
-        }
+        Variable { name: name.to_string(), value: value.to_string(), ..Variable::default() }
     }
 
     fn number(name: &str, value: &str) -> Variable {
-        Variable {
-            kind: VariableKind::Number,
-            ..variable(name, value)
-        }
+        Variable { kind: VariableKind::Number, ..variable(name, value) }
     }
 
     fn secret(name: &str) -> Variable {
-        Variable {
-            kind: VariableKind::Secret,
-            ..variable(name, "s")
-        }
+        Variable { kind: VariableKind::Secret, ..variable(name, "s") }
     }
 
     /// What a `{{…}}` can hold: letters, digits, `_` and `-`, as a snippet's field.
@@ -242,10 +232,7 @@ mod tests {
             number("many", "many"),
             number("endless", "inf"),
             variable(" host ", "again"),
-            Variable {
-                enabled: false,
-                ..variable("bad name", "x")
-            },
+            Variable { enabled: false, ..variable("bad name", "x") },
             variable("  ", "unnamed"),
         ];
 
@@ -269,20 +256,9 @@ mod tests {
 
     #[test]
     fn a_set_counts_its_named_variables_and_its_secrets() {
-        let counts = variable_counts(&[
-            variable("a", "1"),
-            secret("b"),
-            secret(" "),
-            variable("", "x"),
-        ]);
+        let counts = variable_counts(&[variable("a", "1"), secret("b"), secret(" "), variable("", "x")]);
 
-        assert_eq!(
-            counts,
-            VariableCounts {
-                count: 2,
-                secrets: 1
-            }
-        );
+        assert_eq!(counts, VariableCounts { count: 2, secrets: 1 });
     }
 
     /// What reads without changing anything goes unasked; a socket asks before it opens,
@@ -300,10 +276,7 @@ mod tests {
                 !method.changes_nothing(),
                 "{method:?}"
             );
-            assert!(
-                asks_before_sending(RequestKind::Websocket, method),
-                "{method:?}"
-            );
+            assert!(asks_before_sending(RequestKind::Websocket, method), "{method:?}");
         }
     }
 
@@ -316,10 +289,7 @@ mod tests {
             protected: false,
             variables: vec![variable("host", "staging")],
         };
-        let patch = EnvironmentPatch {
-            protected: Some(true),
-            ..EnvironmentPatch::default()
-        };
+        let patch = EnvironmentPatch { protected: Some(true), ..EnvironmentPatch::default() };
         let full = EnvironmentPatch {
             name: Some("ignored".to_string()),
             colour: Some(FolderColour::Red),
@@ -330,13 +300,7 @@ mod tests {
         let protected = document.clone().patched(&patch, None);
         let renamed = document.clone().patched(&full, Some("Production"));
 
-        assert_eq!(
-            protected,
-            EnvironmentDocument {
-                protected: true,
-                ..document
-            }
-        );
+        assert_eq!(protected, EnvironmentDocument { protected: true, ..document });
         assert_eq!(
             renamed,
             EnvironmentDocument {

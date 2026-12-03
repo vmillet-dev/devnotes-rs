@@ -43,14 +43,8 @@ pub fn split(content: &[Inline], at: usize) -> (Vec<Inline>, Vec<Inline>) {
             right.push(inline.clone());
         } else if let Inline::Text { text, marks } = inline {
             let byte = byte_of(text, at - seen);
-            left.push(Inline::Text {
-                text: text[..byte].to_owned(),
-                marks: marks.clone(),
-            });
-            right.push(Inline::Text {
-                text: text[byte..].to_owned(),
-                marks: marks.clone(),
-            });
+            left.push(Inline::Text { text: text[..byte].to_owned(), marks: marks.clone() });
+            right.push(Inline::Text { text: text[byte..].to_owned(), marks: marks.clone() });
         }
         seen += length;
     }
@@ -58,9 +52,7 @@ pub fn split(content: &[Inline], at: usize) -> (Vec<Inline>, Vec<Inline>) {
 }
 
 fn byte_of(text: &str, chars: usize) -> usize {
-    text.char_indices()
-        .nth(chars)
-        .map_or(text.len(), |(at, _)| at)
+    text.char_indices().nth(chars).map_or(text.len(), |(at, _)| at)
 }
 
 pub fn insert(content: &mut Vec<Inline>, at: usize, inline: Inline) {
@@ -86,13 +78,8 @@ pub fn normalize(content: &mut Vec<Inline>) {
         if inline.is_empty() {
             continue;
         }
-        if let (
-            Some(Inline::Text { text, marks }),
-            Inline::Text {
-                text: more,
-                marks: worn,
-            },
-        ) = (joined.last_mut(), &inline)
+        if let (Some(Inline::Text { text, marks }), Inline::Text { text: more, marks: worn }) =
+            (joined.last_mut(), &inline)
             && marks == worn
         {
             text.push_str(more);
@@ -179,19 +166,13 @@ mod tests {
     use super::*;
 
     fn bold(text: &str) -> Inline {
-        let marks = Marks {
-            bold: true,
-            ..Marks::default()
-        };
+        let marks = Marks { bold: true, ..Marks::default() };
         let text = text.to_owned();
         Inline::Text { text, marks }
     }
 
     fn linked(text: &str, href: &str) -> Inline {
-        let marks = Marks {
-            link: Some(href.to_owned()),
-            ..Marks::default()
-        };
+        let marks = Marks { link: Some(href.to_owned()), ..Marks::default() };
         let text = text.to_owned();
         Inline::Text { text, marks }
     }
@@ -236,25 +217,14 @@ mod tests {
         insert(&mut content, 3, bold("x"));
         assert_eq!(content, [Inline::text("aéb"), bold("xc")]);
         insert(&mut content, 1, Inline::HardBreak);
-        assert_eq!(
-            content,
-            [
-                Inline::text("a"),
-                Inline::HardBreak,
-                Inline::text("éb"),
-                bold("xc")
-            ]
-        );
+        assert_eq!(content, [Inline::text("a"), Inline::HardBreak, Inline::text("éb"), bold("xc")]);
     }
 
     #[test]
     fn what_is_deleted_goes_and_the_runs_around_it_join() {
         for (range, left) in [
             (1..4, vec![Inline::text("a"), bold("é"), Inline::HardBreak]),
-            (
-                0..0,
-                vec![Inline::text("ab"), bold("cdé"), Inline::HardBreak],
-            ),
+            (0..0, vec![Inline::text("ab"), bold("cdé"), Inline::HardBreak]),
             (2..5, vec![Inline::text("ab"), Inline::HardBreak]),
             (5..6, vec![Inline::text("ab"), bold("cdé")]),
             (0..6, vec![]),
@@ -282,15 +252,7 @@ mod tests {
         ];
         normalize(&mut content);
 
-        assert_eq!(
-            content,
-            [
-                bold("ab"),
-                Inline::text("cd"),
-                Inline::HardBreak,
-                Inline::HardBreak
-            ]
-        );
+        assert_eq!(content, [bold("ab"), Inline::text("cd"), Inline::HardBreak, Inline::HardBreak]);
     }
 
     #[test]
@@ -298,14 +260,8 @@ mod tests {
         let content = [Inline::text("ab"), bold("cd"), Inline::text("e")];
         let typed_bold = |at| marks_at(&content, at).bold;
 
-        assert_eq!(
-            [0, 1, 2, 3, 4, 5].map(typed_bold),
-            [false, false, false, true, true, false]
-        );
-        assert!(
-            marks_at(&[bold("a")], 0).bold,
-            "with nothing before, those after"
-        );
+        assert_eq!([0, 1, 2, 3, 4, 5].map(typed_bold), [false, false, false, true, true, false]);
+        assert!(marks_at(&[bold("a")], 0).bold, "with nothing before, those after");
         assert!(!marks_at(&[Inline::text("a"), Inline::HardBreak, bold("b")], 2).bold);
         assert_eq!(marks_at(&[], 0), Marks::default());
         assert_eq!(marks_at(&[bold("a")], 4), Marks::default());
@@ -317,10 +273,7 @@ mod tests {
         let content = [Inline::text("a"), linked("bc", "u"), linked("d", "v")];
         let link_at = |at| marks_at(&content, at).link;
 
-        assert_eq!(
-            [0, 1, 2, 3, 4].map(link_at),
-            [None, None, Some("u".to_owned()), None, None]
-        );
+        assert_eq!([0, 1, 2, 3, 4].map(link_at), [None, None, Some("u".to_owned()), None, None]);
         assert_eq!(marks_at(&content[1..], 0).link, Some("u".to_owned()));
     }
 

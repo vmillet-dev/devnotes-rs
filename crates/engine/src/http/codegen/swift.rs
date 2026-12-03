@@ -10,18 +10,11 @@ pub fn write(request: &CodeRequest) -> String {
     let mut lines = vec![
         "import Foundation".to_string(),
         String::new(),
-        format!(
-            "var request = URLRequest(url: URL(string: {})!)",
-            quoted(&request.url)
-        ),
+        format!("var request = URLRequest(url: URL(string: {})!)", quoted(&request.url)),
         format!("request.httpMethod = {}", quoted(request.method.as_str())),
     ];
     for (name, value) in &request.headers {
-        lines.push(format!(
-            "request.setValue({}, forHTTPHeaderField: {})",
-            quoted(value),
-            quoted(name)
-        ));
+        lines.push(format!("request.setValue({}, forHTTPHeaderField: {})", quoted(value), quoted(name)));
     }
     if let Some((user, password)) = &request.basic {
         lines.push(format!(
@@ -34,19 +27,15 @@ pub fn write(request: &CodeRequest) -> String {
         CodeBody::Text(text) => {
             lines.push(format!("request.httpBody = Data({}.utf8)", quoted(text)));
         }
-        CodeBody::Form(fields) => lines.push(format!(
-            "request.httpBody = Data({}.utf8)",
-            quoted(&form_encoded(fields))
-        )),
-        CodeBody::File(path) => lines.push(format!(
-            "request.httpBody = try Data(contentsOf: URL(fileURLWithPath: {}))",
-            quoted(path)
-        )),
+        CodeBody::Form(fields) => {
+            lines.push(format!("request.httpBody = Data({}.utf8)", quoted(&form_encoded(fields))));
+        }
+        CodeBody::File(path) => lines
+            .push(format!("request.httpBody = try Data(contentsOf: URL(fileURLWithPath: {}))", quoted(path))),
     }
     lines.push("let (data, response) = try await URLSession.shared.data(for: request)".to_string());
     lines.push(
-        "print((response as! HTTPURLResponse).statusCode, String(decoding: data, as: UTF8.self))"
-            .to_string(),
+        "print((response as! HTTPURLResponse).statusCode, String(decoding: data, as: UTF8.self))".to_string(),
     );
     lines.join("\n")
 }

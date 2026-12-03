@@ -24,11 +24,7 @@ pub(crate) fn start(directory: &Path) -> Option<LoggerHandle> {
             logger
                 .log_to_file(file)
                 .append()
-                .rotate(
-                    Criterion::Size(5_000_000),
-                    Naming::Numbers,
-                    Cleanup::KeepLogFiles(3),
-                )
+                .rotate(Criterion::Size(5_000_000), Naming::Numbers, Cleanup::KeepLogFiles(3))
                 .duplicate_to_stderr(Duplicate::Error)
                 .start()
         })
@@ -74,11 +70,7 @@ fn notice(language: i18n::Language, logs: &Path) -> (String, String) {
     let app = || Value::from(engine::app_info::METADATA.name.to_owned());
     let title = i18n::translate(language, keys::crash::TITLE, &[("app", app())]);
     let folder = Value::from(logs.display().to_string());
-    let words = i18n::translate(
-        language,
-        keys::crash::BODY,
-        &[("app", app()), ("folder", folder)],
-    );
+    let words = i18n::translate(language, keys::crash::BODY, &[("app", app()), ("folder", folder)]);
     (title, words)
 }
 
@@ -87,12 +79,7 @@ fn report(info: &PanicHookInfo<'_>) -> String {
     let thread = std::thread::current();
     let name = thread.name().unwrap_or("unnamed");
     match info.location() {
-        Some(at) => format!(
-            "Panicked at {}:{}:{} on thread {name}",
-            at.file(),
-            at.line(),
-            at.column()
-        ),
+        Some(at) => format!("Panicked at {}:{}:{} on thread {name}", at.file(), at.line(), at.column()),
         None => format!("Panicked on thread {name}"),
     }
 }
@@ -182,9 +169,7 @@ mod tests {
         logger();
         let profile = tempfile::tempdir().unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let paths = engine::Paths {
-            profile: profile.path().to_path_buf(),
-        };
+        let paths = engine::Paths { profile: profile.path().to_path_buf() };
         let sink = Arc::new(engine::RecordingSink::default());
         let closed = engine::Engine::new(paths, sink, runtime.handle().clone());
         let patch = NotePatch {
@@ -193,9 +178,8 @@ mod tests {
             ..Default::default()
         };
 
-        let failed = engine::db::run_here(&closed, |engine| {
-            engine::notes::update_note(engine, "note-id", &patch)
-        });
+        let failed =
+            engine::db::run_here(&closed, |engine| engine::notes::update_note(engine, "note-id", &patch));
         ui::services::errors::ErrorNotifier::default()
             .report(i18n::keys::errors::NOTE_GONE, &failed.unwrap_err());
 
@@ -210,14 +194,10 @@ mod tests {
         logger();
         let profile = tempfile::tempdir().unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let paths = engine::Paths {
-            profile: profile.path().to_path_buf(),
-        };
+        let paths = engine::Paths { profile: profile.path().to_path_buf() };
         let sink = Arc::new(engine::RecordingSink::default());
         let engine = engine::Engine::new(paths, sink, runtime.handle().clone());
-        let draft = || engine::spaces::model::SpaceDraft {
-            name: "Clients Dupont-Aignan".to_owned(),
-        };
+        let draft = || engine::spaces::model::SpaceDraft { name: "Clients Dupont-Aignan".to_owned() };
         let duplicate = engine::db::run_here(&engine, |engine| {
             let phrase = engine::vault::secret("correct horse battery staple".to_owned());
             engine::vault::create_vault(engine, phrase)?;
@@ -275,10 +255,7 @@ mod tests {
         assert!(title.contains(engine::app_info::METADATA.name), "{title}");
         assert!(words.contains("C:/profil/logs"), "{words}");
         assert_ne!(words, english);
-        assert!(
-            !words.contains("{{") && !english.contains("{{"),
-            "{words} {english}"
-        );
+        assert!(!words.contains("{{") && !english.contains("{{"), "{words} {english}");
     }
 
     /// Where the process that panics for the test below writes its log.
@@ -295,10 +272,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
 
         let ended = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "logging::tests::a_panic_ends_the_process_once_its_place_is_in_the_log",
-            ])
+            .args(["--exact", "logging::tests::a_panic_ends_the_process_once_its_place_is_in_the_log"])
             .env(PANIC_IN, directory.path())
             .output()
             .unwrap();

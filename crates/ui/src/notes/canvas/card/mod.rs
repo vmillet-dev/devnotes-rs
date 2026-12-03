@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
-    Color32, CornerRadius, FontFamily, FontId, Galley, Pos2, Rect, Role, Sense, Stroke, StrokeKind,
-    Ui, WidgetInfo, pos2, vec2,
+    Color32, CornerRadius, FontFamily, FontId, Galley, Pos2, Rect, Role, Sense, Stroke, StrokeKind, Ui,
+    WidgetInfo, pos2, vec2,
 };
 use engine::folders::board::PreviewLines;
 use engine::notes::model::DisplayNote;
@@ -94,15 +94,9 @@ pub(super) fn show(
     // after it, a task's box, takes the click first.
     // ⚠️ Named after the note, not its place: the focus follows a card the list moves. Its layer
     // too: the silhouette of a drag is the same card, drawn above.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "named and addressed just below, as the card"
-    )]
-    let open = ui.interact(
-        rect,
-        egui::Id::unique(("note-card-open", &note.id)).with(ui.layer_id()),
-        Sense::click(),
-    );
+    #[expect(clippy::disallowed_methods, reason = "named and addressed just below, as the card")]
+    let open =
+        ui.interact(rect, egui::Id::unique(("note-card-open", &note.id)).with(ui.layer_id()), Sense::click());
     open.widget_info(|| WidgetInfo::labeled(Role::Button, true, &title));
     address(ui, &open, "note-card-open");
     crate::theme::focus::ring(ui, &open, CornerRadius::same(radius::CARD));
@@ -116,10 +110,7 @@ pub(super) fn show(
         canvas_view.focused = Some(note.id.clone());
         // The arrows and Escape are the canvas's table's: egui would move the focus itself.
         crate::widgets::keep_arrows(ui, &open);
-        let kept = egui::EventFilter {
-            escape: true,
-            ..egui::EventFilter::default()
-        };
+        let kept = egui::EventFilter { escape: true, ..egui::EventFilter::default() };
         ui.memory_mut(|memory| memory.set_focus_lock_filter(open.id, kept));
     }
     if open.clicked() {
@@ -158,16 +149,11 @@ pub(super) fn show(
 
     let inner = rect.shrink(1.0);
     let top = Rect::from_min_size(inner.min, vec2(inner.width(), bands::TOP_HEIGHT));
-    let bottom = Rect::from_min_max(
-        pos2(inner.left(), inner.bottom() - bands::BOTTOM_HEIGHT),
-        inner.max,
-    );
+    let bottom = Rect::from_min_max(pos2(inner.left(), inner.bottom() - bands::BOTTOM_HEIGHT), inner.max);
     bands::frame(ui, (top, bottom), hovered, armed);
     let lit = hovered || context.selecting;
     if bands::top(ui, top, (note, &title), context, (checked, lit)) {
-        actions.push(crate::action::Action::Notes(crate::notes::Action::Check(
-            note.id.clone(),
-        )));
+        actions.push(crate::action::Action::Notes(crate::notes::Action::Check(note.id.clone())));
     }
     let inset = spacing(ui.ctx()).card.min(12.0);
     let room = Rect::from_min_max(
@@ -190,10 +176,7 @@ fn clicked(ui: &Ui, note: &DisplayNote, canvas_view: &super::CanvasView, actions
     let asked = if modifiers.command {
         crate::notes::Action::Check(id)
     } else if modifiers.shift {
-        crate::notes::Action::CheckRange {
-            id,
-            anchor: canvas_view.anchor.clone(),
-        }
+        crate::notes::Action::CheckRange { id, anchor: canvas_view.anchor.clone() }
     } else {
         crate::notes::Action::OpenNote(id)
     };
@@ -210,21 +193,11 @@ pub(super) struct Font {
 
 impl Font {
     pub(super) fn proportional(size: f32, weight: f32, line: f32) -> Self {
-        Self {
-            size,
-            weight,
-            family: FontFamily::Proportional,
-            line,
-        }
+        Self { size, weight, family: FontFamily::Proportional, line }
     }
 
     pub(super) fn mono(size: f32, line: f32) -> Self {
-        Self {
-            size,
-            weight: 400.0,
-            family: FontFamily::Monospace,
-            line,
-        }
+        Self { size, weight: 400.0, family: FontFamily::Monospace, line }
     }
 
     pub(super) fn height(&self) -> f32 {
@@ -269,13 +242,7 @@ pub(super) fn label(ui: &mut Ui, rect: Rect, words: &str, author_id: &str) {
 }
 
 /// `galley` drawn at `at`, and its node.
-pub(super) fn text_at(
-    ui: &mut Ui,
-    at: Pos2,
-    galley: Arc<Galley>,
-    words: &str,
-    author_id: &str,
-) -> Rect {
+pub(super) fn text_at(ui: &mut Ui, at: Pos2, galley: Arc<Galley>, words: &str, author_id: &str) -> Rect {
     let rect = Rect::from_min_size(at, galley.size());
     label(ui, rect, words, author_id);
     ui.painter().galley(at, galley, Color32::TRANSPARENT);

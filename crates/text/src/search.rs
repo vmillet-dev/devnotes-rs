@@ -33,11 +33,7 @@ impl Query {
         if self.search.is_empty() {
             return None;
         }
-        let pattern = if self.regexp {
-            self.search.clone()
-        } else {
-            regex::escape(&self.search)
-        };
+        let pattern = if self.regexp { self.search.clone() } else { regex::escape(&self.search) };
         RegexBuilder::new(&pattern)
             .case_insensitive(!self.case_sensitive)
             .multi_line(true)
@@ -77,9 +73,7 @@ fn expanded(template: &str, captures: &Captures<'_>) -> String {
         // The longest number that is a group: `$12` with two groups is the first, then `2`.
         let group = (1..=digits).rev().find_map(|length| {
             let number: usize = after[..length].parse().ok()?;
-            (1..captures.len())
-                .contains(&number)
-                .then_some((number, length))
+            (1..captures.len()).contains(&number).then_some((number, length))
         });
         let taken = if let Some((number, length)) = group {
             out.push_str(captures.get(number).map_or("", |found| found.as_str()));
@@ -138,17 +132,11 @@ mod tests {
     use super::*;
 
     fn query(search: &str) -> Query {
-        Query {
-            search: search.into(),
-            ..Query::default()
-        }
+        Query { search: search.into(), ..Query::default() }
     }
 
     fn pattern(search: &str) -> Query {
-        Query {
-            regexp: true,
-            ..query(search)
-        }
+        Query { regexp: true, ..query(search) }
     }
 
     fn found(text: &str, query: &Query) -> Vec<Range<usize>> {
@@ -157,10 +145,7 @@ mod tests {
 
     #[test]
     fn a_text_is_found_ignoring_case_unless_asked() {
-        let exact = Query {
-            case_sensitive: true,
-            ..query("été")
-        };
+        let exact = Query { case_sensitive: true, ..query("été") };
 
         assert_eq!(found("Été été", &query("été")), [0..3, 4..7]);
         assert_eq!(found("Été été", &exact), vec![4..7]);
@@ -169,10 +154,7 @@ mod tests {
     /// An underscore and an accented letter are of a word.
     #[test]
     fn whole_words_skip_a_match_inside_a_word() {
-        let whole = Query {
-            whole_word: true,
-            ..query("id")
-        };
+        let whole = Query { whole_word: true, ..query("id") };
 
         assert_eq!(found("id user_id idx éid (id)", &whole), [0..2, 20..22]);
     }
@@ -216,11 +198,7 @@ mod tests {
     }
 
     fn replaced(search: &str, replace: &str, found: &str) -> String {
-        Query {
-            replace: replace.into(),
-            ..pattern(search)
-        }
-        .replacement(found)
+        Query { replace: replace.into(), ..pattern(search) }.replacement(found)
     }
 
     /// `$1px` was read as a group named `1px`, and replaced by nothing (#1776).
@@ -237,11 +215,7 @@ mod tests {
             ("é$2é", "é5432é"),
             ("", ""),
         ] {
-            assert_eq!(
-                replaced(r"(\w+):(\w+)", template, "port:5432"),
-                expected,
-                "{template}"
-            );
+            assert_eq!(replaced(r"(\w+):(\w+)", template, "port:5432"), expected, "{template}");
         }
     }
 
@@ -258,9 +232,6 @@ mod tests {
     }
 
     fn query_replacing(search: &str, replace: &str) -> Query {
-        Query {
-            replace: replace.into(),
-            ..query(search)
-        }
+        Query { replace: replace.into(), ..query(search) }
     }
 }

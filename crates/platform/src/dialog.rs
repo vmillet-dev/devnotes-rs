@@ -80,10 +80,7 @@ mod tests {
         let dialog = Fixed(PathBuf::from("export.devnotes"));
 
         assert_eq!(dialog.open(), Some(PathBuf::from("export.devnotes")));
-        assert_eq!(
-            dialog.save("notes.devnotes"),
-            Some(PathBuf::from("export.devnotes"))
-        );
+        assert_eq!(dialog.save("notes.devnotes"), Some(PathBuf::from("export.devnotes")));
     }
 
     #[test]

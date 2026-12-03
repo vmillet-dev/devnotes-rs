@@ -16,11 +16,7 @@ pub(super) fn show(ui: &mut Ui, tab: &Tab, language: i18n::Language) -> Option<V
     let p = palette(ui.ctx());
     let tr = |key| i18n::translate(language, key, &[]);
     let rules = &tab.draft.document.extractions;
-    let head = format!(
-        "{} · {}",
-        tr(keys::http::extract::LIST_TITLE),
-        tr(keys::http::extract::LIST_HINT)
-    );
+    let head = format!("{} · {}", tr(keys::http::extract::LIST_TITLE), tr(keys::http::extract::LIST_HINT));
     let head = egui::RichText::new(head).size(font::LABEL).color(p.text_2);
     let shown = ui.add(egui::Label::new(head));
     widgets::address(ui, &shown, "http-extractions");
@@ -42,12 +38,7 @@ fn row(ui: &mut Ui, rule: &Extraction, language: i18n::Language) -> bool {
     let p = palette(ui.ctx());
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(gap::CONTROLS, 0.0);
-        let mono = |words: String, ink| {
-            egui::RichText::new(words)
-                .monospace()
-                .size(font::BODY)
-                .color(ink)
-        };
+        let mono = |words: String, ink| egui::RichText::new(words).monospace().size(font::BODY).color(ink);
         let path = ui.add(egui::Label::new(mono(rule.path.clone(), p.text_1)));
         widgets::address(ui, &path, "http-extraction");
         let (arrow, _) = ui.allocate_exact_size(Vec2::splat(12.0), egui::Sense::hover());
@@ -64,9 +55,7 @@ fn row(ui: &mut Ui, rule: &Extraction, language: i18n::Language) -> bool {
             keys::http::extract::REMOVE,
             &[("variable", rule.variable.as_str().into())],
         );
-        IconButton::new(Icon::X, &label, "http-extraction-remove")
-            .show(ui)
-            .clicked()
+        IconButton::new(Icon::X, &label, "http-extraction-remove").show(ui).clicked()
     })
     .inner
 }

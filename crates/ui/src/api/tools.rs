@@ -135,10 +135,7 @@ pub fn estimate_transfer(backend: &Backend, request: TransferRequest) -> Pending
     backend.compute(move |_| Ok(transfer::estimate(&request)))
 }
 
-pub fn describe_permissions(
-    backend: &Backend,
-    request: PermissionsRequest,
-) -> Pending<PermissionsAnswer> {
+pub fn describe_permissions(backend: &Backend, request: PermissionsRequest) -> Pending<PermissionsAnswer> {
     backend.compute(move |_| Ok(permissions::describe(&request)))
 }
 
@@ -172,10 +169,7 @@ pub fn generate_json(backend: &Backend, request: GenerateRequest) -> Pending<Gen
     backend.compute(move |_| Ok(generate::generate(&request)))
 }
 
-pub fn generate_identifiers(
-    backend: &Backend,
-    request: IdentifiersRequest,
-) -> Pending<Vec<String>> {
+pub fn generate_identifiers(backend: &Backend, request: IdentifiersRequest) -> Pending<Vec<String>> {
     backend.compute(move |_| tools::generate_identifiers(&request))
 }
 

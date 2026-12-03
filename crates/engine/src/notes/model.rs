@@ -107,11 +107,8 @@ pub struct NotePatch {
 impl NoteDraft {
     /// Only a snippet is read for a language: a checklist has no body, and a Note's is prose.
     pub fn into_note(self, id: String, now: DateTime<Utc>) -> Note {
-        let language = if self.kind.has_language() {
-            language::for_draft(&self)
-        } else {
-            Language::default()
-        };
+        let language =
+            if self.kind.has_language() { language::for_draft(&self) } else { Language::default() };
         let tags = normalize_tags(&self.tags);
         let items = checklist::normalize_items(&self.items);
 
@@ -280,11 +277,7 @@ impl OutlineLine {
         let indent = |depth: &u32| "  ".repeat(usize::try_from(*depth).unwrap_or(0));
         match self {
             Self::Heading { text } | Self::Text { text } | Self::Code { text } => text.clone(),
-            Self::Item {
-                text,
-                depth,
-                marker,
-            } => format!("{}{marker} {text}", indent(depth)),
+            Self::Item { text, depth, marker } => format!("{}{marker} {text}", indent(depth)),
             Self::Task { text, depth, done } => {
                 format!("{}{} {text}", indent(depth), if *done { '☑' } else { '☐' })
             }
@@ -337,9 +330,7 @@ impl DisplayNote {
     /// The age a list sorted by creation shows: a deadline or a source keeps its place.
     pub fn dated_by_creation(&mut self) {
         if matches!(self.footer, NoteFooter::Age { .. }) {
-            self.footer = NoteFooter::Created {
-                at: self.note.created_at,
-            };
+            self.footer = NoteFooter::Created { at: self.note.created_at };
         }
     }
 
@@ -359,11 +350,7 @@ impl DisplayNote {
             // One parse for both: the words a copy must not mistake for the Markdown, and the
             // lines the card draws.
             let lines = markdown::outline(&self.note.content);
-            let readable = lines
-                .iter()
-                .map(OutlineLine::plain)
-                .collect::<Vec<_>>()
-                .join("\n");
+            let readable = lines.iter().map(OutlineLine::plain).collect::<Vec<_>>().join("\n");
             // Marked cut even when it fits: a copy taken from the list would copy the words
             // without their Markdown.
             if readable != self.note.content {
@@ -391,14 +378,8 @@ fn outline_preview(lines: Vec<OutlineLine>) -> Vec<OutlineLine> {
             break;
         }
         let text = line.text_mut();
-        let rows_end = text
-            .match_indices('\n')
-            .nth(rows_left - 1)
-            .map_or(text.len(), |(at, _)| at);
-        let end = text[..rows_end]
-            .char_indices()
-            .nth(chars_left)
-            .map_or(rows_end, |(at, _)| at);
+        let rows_end = text.match_indices('\n').nth(rows_left - 1).map_or(text.len(), |(at, _)| at);
+        let end = text[..rows_end].char_indices().nth(chars_left).map_or(rows_end, |(at, _)| at);
         text.truncate(end);
 
         rows_left = rows_left.saturating_sub(text.lines().count().max(1));
@@ -411,10 +392,7 @@ fn outline_preview(lines: Vec<OutlineLine>) -> Vec<OutlineLine> {
 
 /// `None` when the body already fits, which is most snippets.
 fn preview_of(body: &str) -> Option<String> {
-    let lines_end = body
-        .match_indices('\n')
-        .nth(PREVIEW_LINES - 1)
-        .map_or(body.len(), |(at, _)| at);
+    let lines_end = body.match_indices('\n').nth(PREVIEW_LINES - 1).map_or(body.len(), |(at, _)| at);
     let end = body[..lines_end]
         .char_indices()
         .nth(PREVIEW_CHARS)
@@ -435,9 +413,7 @@ impl Note {
         match self.kind {
             NoteKind::Note => Cow::Owned(markdown::plain(&self.content)),
             NoteKind::Drawing => Cow::Owned(drawing::words(&self.content)),
-            NoteKind::Snippet | NoteKind::Checklist | NoteKind::Calc => {
-                Cow::Borrowed(&self.content)
-            }
+            NoteKind::Snippet | NoteKind::Checklist | NoteKind::Calc => Cow::Borrowed(&self.content),
         }
     }
 
@@ -447,8 +423,7 @@ impl Note {
     pub fn normalized(mut self) -> Self {
         self.tags = normalize_tags(&self.tags);
         self.items = checklist::normalize_items(&self.items);
-        self.placeholder_values =
-            placeholder::normalize_values(std::mem::take(&mut self.placeholder_values));
+        self.placeholder_values = placeholder::normalize_values(std::mem::take(&mut self.placeholder_values));
 
         self
     }
@@ -457,14 +432,7 @@ impl Note {
     /// history stays with the original: the copy starts its own.
     #[must_use]
     pub fn duplicate(self, id: String, title: String, now: DateTime<Utc>) -> Self {
-        Self {
-            id,
-            title,
-            pinned: false,
-            created_at: now,
-            updated_at: now,
-            ..self
-        }
+        Self { id, title, pinned: false, created_at: now, updated_at: now, ..self }
     }
 }
 
@@ -513,20 +481,11 @@ fn footer_of(note: &Note) -> NoteFooter {
         return NoteFooter::Expiry { at };
     }
 
-    if let Some(root) = note
-        .source
-        .split(" / ")
-        .next()
-        .filter(|root| !root.trim().is_empty())
-    {
-        return NoteFooter::Source {
-            value: root.to_string(),
-        };
+    if let Some(root) = note.source.split(" / ").next().filter(|root| !root.trim().is_empty()) {
+        return NoteFooter::Source { value: root.to_string() };
     }
 
-    NoteFooter::Age {
-        at: note.updated_at,
-    }
+    NoteFooter::Age { at: note.updated_at }
 }
 
 pub(crate) fn expires_soon(note: &Note, now: DateTime<Utc>) -> bool {
@@ -630,10 +589,7 @@ mod tests {
     }
 
     fn item(text: &str, done: bool) -> ChecklistItem {
-        ChecklistItem {
-            text: text.into(),
-            done,
-        }
+        ChecklistItem { text: text.into(), done }
     }
 
     fn draft(kind: NoteKind, language: Language, content: &str) -> NoteDraft {
@@ -654,11 +610,7 @@ mod tests {
     }
 
     fn of_kind(kind: NoteKind, content: &str) -> Note {
-        Note {
-            kind,
-            content: content.into(),
-            ..note()
-        }
+        Note { kind, content: content.into(), ..note() }
     }
 
     fn patched(mut target: Note, patch: &NotePatch) -> Note {
@@ -700,8 +652,7 @@ mod tests {
     #[test]
     fn a_snippet_draft_keeps_the_language_chosen_or_detects_one() {
         let chosen = draft(NoteKind::Snippet, Language::Sh, PYTHON).into_note("n".into(), at(NOW));
-        let detected =
-            draft(NoteKind::Snippet, Language::Txt, PYTHON).into_note("n".into(), at(NOW));
+        let detected = draft(NoteKind::Snippet, Language::Txt, PYTHON).into_note("n".into(), at(NOW));
 
         assert_eq!(chosen.language, Language::Sh);
         assert_eq!(detected.language, Language::Py);
@@ -709,12 +660,7 @@ mod tests {
 
     #[test]
     fn a_draft_of_another_kind_has_no_language() {
-        for kind in [
-            NoteKind::Note,
-            NoteKind::Checklist,
-            NoteKind::Calc,
-            NoteKind::Drawing,
-        ] {
+        for kind in [NoteKind::Note, NoteKind::Checklist, NoteKind::Calc, NoteKind::Drawing] {
             let made = draft(kind, Language::Py, PYTHON).into_note("n".into(), at(NOW));
 
             assert_eq!(made.language, Language::Txt, "{kind}");
@@ -732,60 +678,17 @@ mod tests {
     fn each_field_a_patch_sets_is_written_and_dates_the_edit() {
         type Written = fn(&Note) -> bool;
         let cases: [(NotePatch, Written); 8] = [
+            (NotePatch { title: Some("New".into()), ..NotePatch::default() }, |n| n.title == "New"),
+            (NotePatch { content: Some("body".into()), ..NotePatch::default() }, |n| n.content == "body"),
+            (NotePatch { source: Some("A / B".into()), ..NotePatch::default() }, |n| n.source == "A / B"),
+            (NotePatch { pinned: Some(true), ..NotePatch::default() }, |n| n.pinned),
+            (NotePatch { language: Some(Language::Rs), ..NotePatch::default() }, |n| {
+                n.language == Language::Rs
+            }),
+            (NotePatch { space_id: Some("s-2".into()), ..NotePatch::default() }, |n| n.space_id == "s-2"),
+            (NotePatch { kind: Some(NoteKind::Calc), ..NotePatch::default() }, |n| n.kind == NoteKind::Calc),
             (
-                NotePatch {
-                    title: Some("New".into()),
-                    ..NotePatch::default()
-                },
-                |n| n.title == "New",
-            ),
-            (
-                NotePatch {
-                    content: Some("body".into()),
-                    ..NotePatch::default()
-                },
-                |n| n.content == "body",
-            ),
-            (
-                NotePatch {
-                    source: Some("A / B".into()),
-                    ..NotePatch::default()
-                },
-                |n| n.source == "A / B",
-            ),
-            (
-                NotePatch {
-                    pinned: Some(true),
-                    ..NotePatch::default()
-                },
-                |n| n.pinned,
-            ),
-            (
-                NotePatch {
-                    language: Some(Language::Rs),
-                    ..NotePatch::default()
-                },
-                |n| n.language == Language::Rs,
-            ),
-            (
-                NotePatch {
-                    space_id: Some("s-2".into()),
-                    ..NotePatch::default()
-                },
-                |n| n.space_id == "s-2",
-            ),
-            (
-                NotePatch {
-                    kind: Some(NoteKind::Calc),
-                    ..NotePatch::default()
-                },
-                |n| n.kind == NoteKind::Calc,
-            ),
-            (
-                NotePatch {
-                    lifecycle: Some(NoteLifecycle::Expires { at: later() }),
-                    ..NotePatch::default()
-                },
+                NotePatch { lifecycle: Some(NoteLifecycle::Expires { at: later() }), ..NotePatch::default() },
                 |n| n.lifecycle == NoteLifecycle::Expires { at: later() },
             ),
         ];
@@ -819,10 +722,7 @@ mod tests {
 
     #[test]
     fn pictures_alone_are_no_edit_of_the_note() {
-        let patch = NotePatch {
-            pictures: Some(drawing::DrawingPictures::default()),
-            ..NotePatch::default()
-        };
+        let patch = NotePatch { pictures: Some(drawing::DrawingPictures::default()), ..NotePatch::default() };
 
         assert_eq!(patched(note(), &patch), note());
     }
@@ -843,18 +743,9 @@ mod tests {
 
     #[test]
     fn moving_to_another_space_leaves_the_folder_and_staying_keeps_it() {
-        let filed = Note {
-            folder_id: Some("f-1".into()),
-            ..note()
-        };
-        let moving = NotePatch {
-            space_id: Some("s-2".into()),
-            ..NotePatch::default()
-        };
-        let staying = NotePatch {
-            space_id: Some(filed.space_id.clone()),
-            ..NotePatch::default()
-        };
+        let filed = Note { folder_id: Some("f-1".into()), ..note() };
+        let moving = NotePatch { space_id: Some("s-2".into()), ..NotePatch::default() };
+        let staying = NotePatch { space_id: Some(filed.space_id.clone()), ..NotePatch::default() };
 
         assert_eq!(patched(filed.clone(), &moving).folder_id, None);
         assert_eq!(patched(filed, &staying).folder_id.as_deref(), Some("f-1"));
@@ -862,15 +753,9 @@ mod tests {
 
     #[test]
     fn a_note_leaving_the_snippets_loses_its_language() {
-        let snippet = Note {
-            language: Language::Py,
-            ..of_kind(NoteKind::Snippet, PYTHON)
-        };
-        let patch = NotePatch {
-            kind: Some(NoteKind::Note),
-            language: Some(Language::Py),
-            ..NotePatch::default()
-        };
+        let snippet = Note { language: Language::Py, ..of_kind(NoteKind::Snippet, PYTHON) };
+        let patch =
+            NotePatch { kind: Some(NoteKind::Note), language: Some(Language::Py), ..NotePatch::default() };
 
         assert_eq!(patched(snippet, &patch).language, Language::Txt);
     }
@@ -878,51 +763,29 @@ mod tests {
     #[test]
     fn an_empty_snippet_s_first_content_decides_its_language() {
         let empty = of_kind(NoteKind::Snippet, "  ");
-        let patch = NotePatch {
-            content: Some(PYTHON.into()),
-            ..NotePatch::default()
-        };
+        let patch = NotePatch { content: Some(PYTHON.into()), ..NotePatch::default() };
 
         assert_eq!(patched(empty, &patch).language, Language::Py);
     }
 
     #[test]
     fn a_language_already_there_or_chosen_is_not_detected_over() {
-        let patch = NotePatch {
-            content: Some(PYTHON.into()),
-            ..NotePatch::default()
-        };
-        let chosen = NotePatch {
-            language: Some(Language::Sh),
-            ..patch.clone()
-        };
+        let patch = NotePatch { content: Some(PYTHON.into()), ..NotePatch::default() };
+        let chosen = NotePatch { language: Some(Language::Sh), ..patch.clone() };
         let written = of_kind(NoteKind::Snippet, "echo hi");
-        let set = Note {
-            language: Language::Rs,
-            ..of_kind(NoteKind::Snippet, "")
-        };
+        let set = Note { language: Language::Rs, ..of_kind(NoteKind::Snippet, "") };
 
         assert_eq!(patched(written, &patch).language, Language::Txt);
         assert_eq!(patched(set, &patch).language, Language::Rs);
-        assert_eq!(
-            patched(of_kind(NoteKind::Snippet, ""), &chosen).language,
-            Language::Sh
-        );
+        assert_eq!(patched(of_kind(NoteKind::Snippet, ""), &chosen).language, Language::Sh);
     }
 
     #[test]
     fn a_note_written_as_prose_is_not_read_for_a_language() {
-        let patch = NotePatch {
-            content: Some(PYTHON.into()),
-            ..NotePatch::default()
-        };
+        let patch = NotePatch { content: Some(PYTHON.into()), ..NotePatch::default() };
 
         for kind in [NoteKind::Note, NoteKind::Checklist] {
-            assert_eq!(
-                patched(of_kind(kind, ""), &patch).language,
-                Language::Txt,
-                "{kind}"
-            );
+            assert_eq!(patched(of_kind(kind, ""), &patch).language, Language::Txt, "{kind}");
         }
     }
 
@@ -937,82 +800,36 @@ mod tests {
 
         let edited = patched(of_kind(NoteKind::Note, ""), &patch);
 
-        assert_eq!(
-            (edited.kind, edited.language),
-            (NoteKind::Snippet, Language::Sql)
-        );
+        assert_eq!((edited.kind, edited.language), (NoteKind::Snippet, Language::Sql));
     }
 
     // --- What a card shows.
 
     #[test]
     fn the_footer_is_the_deadline_then_the_source_s_root_then_the_age() {
-        let expiring = Note {
-            lifecycle: NoteLifecycle::Expires { at: later() },
-            source: "API / Auth".into(),
-            ..note()
-        };
+        let expiring =
+            Note { lifecycle: NoteLifecycle::Expires { at: later() }, source: "API / Auth".into(), ..note() };
         // Unpinned: the source was once shown on pinned notes alone.
-        let sourced = Note {
-            source: "API Gateway / Auth / Tokens".into(),
-            pinned: false,
-            ..note()
-        };
-        let blank_root = Note {
-            source: "  / Auth".into(),
-            ..note()
-        };
+        let sourced = Note { source: "API Gateway / Auth / Tokens".into(), pinned: false, ..note() };
+        let blank_root = Note { source: "  / Auth".into(), ..note() };
 
-        assert_eq!(
-            decorate(expiring, at(NOW)).footer,
-            NoteFooter::Expiry { at: later() }
-        );
-        assert_eq!(
-            decorate(sourced, at(NOW)).footer,
-            NoteFooter::Source {
-                value: "API Gateway".into()
-            }
-        );
-        assert_eq!(
-            decorate(blank_root, at(NOW)).footer,
-            NoteFooter::Age { at: at(NOW) }
-        );
-        assert_eq!(
-            decorate(note(), at(NOW)).footer,
-            NoteFooter::Age { at: at(NOW) }
-        );
+        assert_eq!(decorate(expiring, at(NOW)).footer, NoteFooter::Expiry { at: later() });
+        assert_eq!(decorate(sourced, at(NOW)).footer, NoteFooter::Source { value: "API Gateway".into() });
+        assert_eq!(decorate(blank_root, at(NOW)).footer, NoteFooter::Age { at: at(NOW) });
+        assert_eq!(decorate(note(), at(NOW)).footer, NoteFooter::Age { at: at(NOW) });
     }
 
     #[test]
     fn a_list_by_creation_dates_the_age_from_creation_and_leaves_the_rest() {
-        let edited = Note {
-            created_at: at("2026-01-01T00:00:00.000Z"),
-            ..note()
-        };
+        let edited = Note { created_at: at("2026-01-01T00:00:00.000Z"), ..note() };
         let mut aged = decorate(edited.clone(), at(NOW));
-        let mut sourced = decorate(
-            Note {
-                source: "API".into(),
-                ..edited
-            },
-            at(NOW),
-        );
+        let mut sourced = decorate(Note { source: "API".into(), ..edited }, at(NOW));
 
         aged.dated_by_creation();
         sourced.dated_by_creation();
 
-        assert_eq!(
-            aged.footer,
-            NoteFooter::Created {
-                at: at("2026-01-01T00:00:00.000Z")
-            }
-        );
-        assert_eq!(
-            sourced.footer,
-            NoteFooter::Source {
-                value: "API".into()
-            }
-        );
+        assert_eq!(aged.footer, NoteFooter::Created { at: at("2026-01-01T00:00:00.000Z") });
+        assert_eq!(sourced.footer, NoteFooter::Source { value: "API".into() });
     }
 
     #[test]
@@ -1027,10 +844,7 @@ mod tests {
             (now, true),
             (now - three_days, true),
         ] {
-            let expiring = Note {
-                lifecycle: NoteLifecycle::Expires { at: deadline },
-                ..note()
-            };
+            let expiring = Note { lifecycle: NoteLifecycle::Expires { at: deadline }, ..note() };
 
             assert_eq!(expires_soon(&expiring, now), soon, "{deadline}");
             assert_eq!(decorate(expiring, now).expiring_soon, soon);
@@ -1050,49 +864,25 @@ mod tests {
 
         let found: Vec<_> = fields
             .iter()
-            .map(|field| {
-                (
-                    field.name.as_str(),
-                    field.value.as_str(),
-                    field.default_value.as_str(),
-                )
-            })
+            .map(|field| (field.name.as_str(), field.value.as_str(), field.default_value.as_str()))
             .collect();
         assert_eq!(found, [("user", "ada", ""), ("host", "", "db")]);
     }
 
     #[test]
     fn words_written_on_a_drawing_are_no_field() {
-        let drawing = of_kind(
-            NoteKind::Drawing,
-            r#"{"scene":{"objects":[{"text":"{{host}}"}]}}"#,
-        );
+        let drawing = of_kind(NoteKind::Drawing, r#"{"scene":{"objects":[{"text":"{{host}}"}]}}"#);
 
         assert!(decorate(drawing, at(NOW)).placeholders.is_empty());
     }
 
     #[test]
     fn only_a_todo_list_copies_as_something_other_than_its_body() {
-        let list = Note {
-            items: vec![item("a", true)],
-            ..of_kind(NoteKind::Checklist, "")
-        };
+        let list = Note { items: vec![item("a", true)], ..of_kind(NoteKind::Checklist, "") };
 
-        assert_eq!(
-            decorate(list, at(NOW)).copy_text.as_deref(),
-            Some("- [x] a")
-        );
-        for kind in [
-            NoteKind::Snippet,
-            NoteKind::Note,
-            NoteKind::Calc,
-            NoteKind::Drawing,
-        ] {
-            assert_eq!(
-                decorate(of_kind(kind, "x"), at(NOW)).copy_text,
-                None,
-                "{kind}"
-            );
+        assert_eq!(decorate(list, at(NOW)).copy_text.as_deref(), Some("- [x] a"));
+        for kind in [NoteKind::Snippet, NoteKind::Note, NoteKind::Calc, NoteKind::Drawing] {
+            assert_eq!(decorate(of_kind(kind, "x"), at(NOW)).copy_text, None, "{kind}");
         }
     }
 
@@ -1116,13 +906,7 @@ mod tests {
         let found: Vec<_> = shown
             .placeholders
             .iter()
-            .map(|field| {
-                (
-                    field.name.as_str(),
-                    field.value.as_str(),
-                    field.default_value.as_str(),
-                )
-            })
+            .map(|field| (field.name.as_str(), field.value.as_str(), field.default_value.as_str()))
             .collect();
         assert_eq!(found, [("host", "", "db"), ("port", "6543", "5432")]);
     }
@@ -1167,14 +951,8 @@ mod tests {
         assert_eq!(
             shown.outline,
             [
-                OutlineLine::Heading {
-                    text: "Plan".into()
-                },
-                OutlineLine::Task {
-                    text: "ship".into(),
-                    depth: 0,
-                    done: true
-                },
+                OutlineLine::Heading { text: "Plan".into() },
+                OutlineLine::Task { text: "ship".into(), depth: 0, done: true },
             ]
         );
     }
@@ -1195,14 +973,7 @@ mod tests {
 
         assert_eq!(
             shown.outline,
-            [
-                OutlineLine::Text {
-                    text: "intro".into()
-                },
-                OutlineLine::Code {
-                    text: "a\nb\nc\nd".into()
-                },
-            ]
+            [OutlineLine::Text { text: "intro".into() }, OutlineLine::Code { text: "a\nb\nc\nd".into() },]
         );
     }
 
@@ -1214,14 +985,7 @@ mod tests {
 
         assert_eq!(
             shown.outline,
-            [
-                OutlineLine::Text {
-                    text: "a".repeat(600)
-                },
-                OutlineLine::Text {
-                    text: "b".repeat(400)
-                },
-            ]
+            [OutlineLine::Text { text: "a".repeat(600) }, OutlineLine::Text { text: "b".repeat(400) },]
         );
     }
 
@@ -1235,18 +999,11 @@ mod tests {
 
     #[test]
     fn a_sheet_s_card_lines_are_read_from_the_whole_sheet_before_it_is_cut() {
-        let sheet = (1..=8)
-            .map(|n| n.to_string())
-            .collect::<Vec<_>>()
-            .join("\n");
+        let sheet = (1..=8).map(|n| n.to_string()).collect::<Vec<_>>().join("\n");
 
         let shown = preview(of_kind(NoteKind::Calc, &sheet));
 
-        let expressions: Vec<_> = shown
-            .calc
-            .iter()
-            .map(|line| line.expression.as_str())
-            .collect();
+        let expressions: Vec<_> = shown.calc.iter().map(|line| line.expression.as_str()).collect();
         assert_eq!(expressions, ["5", "6", "7", "8"]);
         assert_eq!(shown.content, "1\n2\n3\n4\n5");
     }
@@ -1261,10 +1018,7 @@ mod tests {
 
     #[test]
     fn the_fields_are_read_from_the_whole_body_before_it_is_cut() {
-        let shown = preview(of_kind(
-            NoteKind::Snippet,
-            "1\n2\n3\n4\n5\npsql -h {{host}}",
-        ));
+        let shown = preview(of_kind(NoteKind::Snippet, "1\n2\n3\n4\n5\npsql -h {{host}}"));
 
         assert_eq!(shown.placeholders[0].name, "host");
         assert!(shown.truncated);
@@ -1298,11 +1052,7 @@ mod tests {
     #[test]
     fn only_a_note_is_rich_text() {
         for kind in NoteKind::ALL {
-            assert_eq!(
-                of_kind(kind, "").is_rich_text(),
-                kind == NoteKind::Note,
-                "{kind}"
-            );
+            assert_eq!(of_kind(kind, "").is_rich_text(), kind == NoteKind::Note, "{kind}");
         }
     }
 
@@ -1324,10 +1074,7 @@ mod tests {
 
         assert_eq!(normalized.tags, ["a"]);
         assert_eq!(normalized.items, [item("x", false)]);
-        assert_eq!(
-            normalized.placeholder_values,
-            [("host".to_string(), "db".to_string())].into()
-        );
+        assert_eq!(normalized.placeholder_values, [("host".to_string(), "db".to_string())].into());
     }
 
     #[test]
@@ -1341,9 +1088,7 @@ mod tests {
             ..note()
         };
 
-        let copy = original
-            .clone()
-            .duplicate("n-2".into(), "Copy".into(), later());
+        let copy = original.clone().duplicate("n-2".into(), "Copy".into(), later());
 
         assert_eq!(
             copy,
@@ -1377,9 +1122,7 @@ mod tests {
 
     #[test]
     fn tags_are_kept_once_each_folding_case_and_keeping_the_first_spelling_and_order() {
-        let tags = normalize_tags(&strings(&[
-            "Rust", "#ops", "rust", " ", "OPS", "Été", "été",
-        ]));
+        let tags = normalize_tags(&strings(&["Rust", "#ops", "rust", " ", "OPS", "Été", "été"]));
 
         assert_eq!(tags, ["Rust", "ops", "Été"]);
     }
@@ -1392,10 +1135,7 @@ mod tests {
 
     #[test]
     fn a_rename_normalises_its_sources_and_refuses_an_unreadable_target() {
-        assert_eq!(
-            retagging(&strings(&["#a", "A", "b"]), "#c"),
-            Ok((strings(&["a", "b"]), "c".to_string()))
-        );
+        assert_eq!(retagging(&strings(&["#a", "A", "b"]), "#c"), Ok((strings(&["a", "b"]), "c".to_string())));
         assert_eq!(retagging(&strings(&["a"]), "#").unwrap_err().field, "tag");
     }
 
@@ -1403,10 +1143,7 @@ mod tests {
 
     #[test]
     fn a_note_is_written_in_camel_case_its_lifecycle_tagged_by_kind() {
-        let expiring = Note {
-            lifecycle: NoteLifecycle::Expires { at: later() },
-            ..note()
-        };
+        let expiring = Note { lifecycle: NoteLifecycle::Expires { at: later() }, ..note() };
 
         let json = serde_json::to_value(&expiring).unwrap();
 
@@ -1414,10 +1151,7 @@ mod tests {
         assert!(json.get("folderId").is_some());
         assert!(json.get("createdAt").is_some() && json.get("placeholderValues").is_some());
         assert_eq!(json["lifecycle"]["kind"], "expires");
-        assert_eq!(
-            serde_json::to_value(note()).unwrap()["lifecycle"]["kind"],
-            "permanent"
-        );
+        assert_eq!(serde_json::to_value(note()).unwrap()["lifecycle"]["kind"], "permanent");
         assert_eq!(serde_json::from_value::<Note>(json).unwrap(), expiring);
     }
 

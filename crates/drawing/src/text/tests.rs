@@ -14,8 +14,7 @@ fn wrapped(text: &str, width: f64) -> Vec<String> {
 }
 
 /// Where Fabric's lines, in a browser, kerned, break elsewhere than these.
-const KERNED_ELSEWHERE: [&str; 1] =
-    ["The quick brown fox jumps over the lazy dog, twice over, then rests"];
+const KERNED_ELSEWHERE: [&str; 1] = ["The quick brown fox jumps over the lazy dog, twice over, then rests"];
 
 #[test]
 fn the_lines_are_those_fabric_broke_in_a_browser() {
@@ -42,10 +41,7 @@ fn the_lines_are_those_fabric_broke_in_a_browser() {
 
 #[test]
 fn a_word_is_never_broken_and_widens_the_box() {
-    assert_eq!(
-        wrapped("supercalifragilistic ok", 10.0),
-        ["supercalifragilistic", "ok"]
-    );
+    assert_eq!(wrapped("supercalifragilistic ok", 10.0), ["supercalifragilistic", "ok"]);
 }
 
 #[test]

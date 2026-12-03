@@ -18,10 +18,7 @@ impl platform::notify::Notifier for Toasts {
     }
 }
 
-fn copied_from_the_palette(
-    harness: &mut Harness<'_, DevNotesApp>,
-    from_elsewhere: bool,
-) -> Arc<Toasts> {
+fn copied_from_the_palette(harness: &mut Harness<'_, DevNotesApp>, from_elsewhere: bool) -> Arc<Toasts> {
     let toasts = Arc::new(Toasts::default());
     let ctx = harness.ctx.clone();
     let app = harness.state_mut();
@@ -29,8 +26,7 @@ fn copied_from_the_palette(
     app.state.palette.open(&app.backend, from_elsewhere);
     app.state.palette.copying();
     let said = i18n::Message::new(i18n::keys::settings::COPIED);
-    app.state
-        .copy_out(&ctx, &app.backend, "echo copied".to_owned(), said);
+    app.state.copy_out(&ctx, &app.backend, "echo copied".to_owned(), said);
     harness.step();
     toasts
 }

@@ -18,26 +18,17 @@ pub fn write(request: &CodeRequest, multiline: bool) -> String {
         arguments.push("--location".to_string());
     }
     for (name, value) in &request.headers {
-        arguments.push(format!(
-            "--header {}",
-            shell_quoted(&format!("{name}: {value}"))
-        ));
+        arguments.push(format!("--header {}", shell_quoted(&format!("{name}: {value}"))));
     }
     if let Some((user, password)) = &request.basic {
-        arguments.push(format!(
-            "--user {}",
-            shell_quoted(&format!("{user}:{password}"))
-        ));
+        arguments.push(format!("--user {}", shell_quoted(&format!("{user}:{password}"))));
     }
     match &request.body {
         CodeBody::None => {}
         CodeBody::Text(text) => arguments.push(format!("--data-raw {}", shell_quoted(text))),
         CodeBody::Form(fields) => {
             for (name, value) in fields {
-                arguments.push(format!(
-                    "--data-urlencode {}",
-                    shell_quoted(&format!("{name}={value}"))
-                ));
+                arguments.push(format!("--data-urlencode {}", shell_quoted(&format!("{name}={value}"))));
             }
         }
         CodeBody::Multipart(parts) => {
@@ -52,10 +43,7 @@ pub fn write(request: &CodeRequest, multiline: bool) -> String {
             }
         }
         CodeBody::File(path) => {
-            arguments.push(format!(
-                "--data-binary {}",
-                shell_quoted(&format!("@{path}"))
-            ));
+            arguments.push(format!("--data-binary {}", shell_quoted(&format!("@{path}"))));
         }
     }
     shell_lines(&first, &arguments, multiline)
@@ -78,10 +66,7 @@ mod tests {
             follow_redirects: false,
         };
 
-        let text = write(
-            &request(CodeBody::Text("@/etc/hostname".to_string())),
-            false,
-        );
+        let text = write(&request(CodeBody::Text("@/etc/hostname".to_string())), false);
         let form = write(
             &request(CodeBody::Multipart(vec![super::super::CodePart {
                 name: "a".to_string(),

@@ -19,12 +19,7 @@ pub(crate) struct Watched {
 
 impl Watched {
     pub(crate) fn new(app: ui::DevNotesApp) -> Self {
-        Watched {
-            app,
-            hidden: false,
-            put_away: 0,
-            read: 0,
-        }
+        Watched { app, hidden: false, put_away: 0, read: 0 }
     }
 
     fn follow(&mut self, ctx: &Context) {
@@ -55,11 +50,7 @@ impl eframe::App for Watched {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.app.ui(ui, frame);
         self.follow(ui.ctx());
-        let said = if self.hidden {
-            "window-hidden"
-        } else {
-            "window-shown"
-        };
+        let said = if self.hidden { "window-hidden" } else { "window-shown" };
         mark(ui, said, said);
         mark(ui, "window-put-away", &self.put_away.to_string());
     }

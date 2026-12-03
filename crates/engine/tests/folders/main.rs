@@ -22,17 +22,12 @@ fn note_in(connection: &mut Library, space_id: &str) -> Note {
 }
 
 fn filed(connection: &mut Library, space_id: &str, folder_id: &str) -> String {
-    let draft = NoteDraft {
-        folder_id: Some(folder_id.to_string()),
-        ..snippet(space_id)
-    };
+    let draft = NoteDraft { folder_id: Some(folder_id.to_string()), ..snippet(space_id) };
     create_note(connection, draft, t0()).unwrap().id
 }
 
 fn folder(connection: &mut Library, space_id: &str, parent_id: Option<&str>, name: &str) -> String {
-    create(connection, space_id, parent_id, name, t0())
-        .unwrap()
-        .id
+    create(connection, space_id, parent_id, name, t0()).unwrap().id
 }
 
 fn names(connection: &mut Library, space_id: &str) -> Vec<String> {
@@ -54,10 +49,5 @@ fn place_of(connection: &mut Library, note_id: &str) -> (String, Option<String>)
 
 /// A zone at the default width, too short for any card.
 fn flat_frame() -> BoardFrame {
-    BoardFrame {
-        x: 0,
-        y: 0,
-        width: default_zone_width(),
-        height: 10,
-    }
+    BoardFrame { x: 0, y: 0, width: default_zone_width(), height: 10 }
 }

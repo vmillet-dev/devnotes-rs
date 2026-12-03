@@ -30,10 +30,7 @@ pub(crate) fn show(ui: &Ui, state: &AppState, view: &mut View, actions: &mut Act
         ui,
         (
             "http-leave-dialog",
-            (
-                &i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]),
-                "http-leave-cross",
-            ),
+            (&i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]), "http-leave-cross"),
         ),
         |ui| body(ui, state),
     );
@@ -49,41 +46,19 @@ fn body(ui: &mut Ui, state: &AppState) -> Option<Ask> {
     let p = palette(ui.ctx());
     let language = state.language;
     let tr = |key| i18n::translate(language, key, &[]);
-    let names: Vec<&str> = state
-        .http
-        .modified()
-        .map(|tab| tab.draft.name.as_str())
-        .collect();
+    let names: Vec<&str> = state.http.modified().map(|tab| tab.draft.name.as_str()).collect();
     ui.set_width(WIDTH.min(ui.ctx().content_rect().width() * 0.9));
     ui.spacing_mut().item_spacing.y = gap::INSET;
     let count = u32::try_from(names.len()).unwrap_or(u32::MAX);
-    let title = i18n::translate(
-        language,
-        keys::http::leave::TITLE,
-        &[("count", count.into())],
-    );
+    let title = i18n::translate(language, keys::http::leave::TITLE, &[("count", count.into())]);
     crate::widgets::dialog_title(ui, &title, "http-leave-dialog");
     let (hint, discard) = match state.http.leave().reason() {
-        Reason::Quit => (
-            keys::http::leave::hint::QUIT,
-            keys::http::leave::discard::QUIT,
-        ),
-        Reason::Switch => (
-            keys::http::leave::hint::SWITCH,
-            keys::http::leave::discard::SWITCH,
-        ),
-        Reason::Restore => (
-            keys::http::leave::hint::RESTORE,
-            keys::http::leave::discard::RESTORE,
-        ),
-        Reason::Update => (
-            keys::http::leave::hint::UPDATE,
-            keys::http::leave::discard::UPDATE,
-        ),
+        Reason::Quit => (keys::http::leave::hint::QUIT, keys::http::leave::discard::QUIT),
+        Reason::Switch => (keys::http::leave::hint::SWITCH, keys::http::leave::discard::SWITCH),
+        Reason::Restore => (keys::http::leave::hint::RESTORE, keys::http::leave::discard::RESTORE),
+        Reason::Update => (keys::http::leave::hint::UPDATE, keys::http::leave::discard::UPDATE),
     };
-    let hint = egui::RichText::new(tr(hint))
-        .size(font::BODY)
-        .color(p.text_2);
+    let hint = egui::RichText::new(tr(hint)).size(font::BODY).color(p.text_2);
     ui.add(egui::Label::new(hint).wrap());
     for name in names {
         let words = egui::RichText::new(name).size(font::BODY).color(p.text_0);
@@ -92,11 +67,7 @@ fn body(ui: &mut Ui, state: &AppState) -> Option<Ask> {
     }
     let connected = state.http.connected();
     if connected > 0 {
-        let words = i18n::translate(
-            language,
-            keys::http::leave::CONNECTED,
-            &[("count", connected.into())],
-        );
+        let words = i18n::translate(language, keys::http::leave::CONNECTED, &[("count", connected.into())]);
         let words = egui::RichText::new(words).size(font::BODY).color(p.text_2);
         let said = ui.add(egui::Label::new(words).wrap());
         widgets::address(ui, &said, "http-leave-connected");

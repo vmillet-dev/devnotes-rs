@@ -9,11 +9,7 @@ fn corpus(connection: &mut Library, tags: &[&[&str]], trash_last: bool) -> Vec<S
     let space_id = space(connection, "Work");
     let ids: Vec<String> = tags
         .iter()
-        .map(|carried| {
-            create(connection, tagged(&space_id, carried), t0())
-                .unwrap()
-                .id
-        })
+        .map(|carried| create(connection, tagged(&space_id, carried), t0()).unwrap().id)
         .collect();
     if trash_last {
         trash(connection, ids.last().unwrap(), t1()).unwrap();
@@ -33,54 +29,28 @@ fn tags_of(connection: &mut Library, id: &str) -> Vec<String> {
 #[test]
 fn the_tags_in_use_are_counted_over_the_live_notes_in_the_column_s_order() {
     let mut connection = open_in_memory().unwrap();
-    corpus(
-        &mut connection,
-        &[&["ops", "Ci"], &["ops"], &["ops", "gone"]],
-        true,
-    );
+    corpus(&mut connection, &[&["ops", "Ci"], &["ops"], &["ops", "gone"]], true);
 
-    assert_eq!(
-        tag_usage(&mut connection).unwrap(),
-        [("Ci".to_string(), 1), ("ops".to_string(), 2)]
-    );
+    assert_eq!(tag_usage(&mut connection).unwrap(), [("Ci".to_string(), 1), ("ops".to_string(), 2)]);
 }
 
 /// A note carrying two of the tags is one note; the trash counts, as the rename touches it.
 #[test]
 fn the_notes_tagged_are_counted_once_each_the_trash_included() {
     let mut connection = open_in_memory().unwrap();
-    corpus(
-        &mut connection,
-        &[&["a", "b"], &["b"], &["c"], &["a"]],
-        true,
-    );
+    corpus(&mut connection, &[&["a", "b"], &["b"], &["c"], &["a"]], true);
 
-    assert_eq!(
-        count_notes_tagged(&mut connection, &strings(&["a", "b"])).unwrap(),
-        3
-    );
-    assert_eq!(
-        count_notes_tagged(&mut connection, &strings(&["none"])).unwrap(),
-        0
-    );
+    assert_eq!(count_notes_tagged(&mut connection, &strings(&["a", "b"])).unwrap(), 3);
+    assert_eq!(count_notes_tagged(&mut connection, &strings(&["none"])).unwrap(), 0);
     assert_eq!(count_notes_tagged(&mut connection, &[]).unwrap(), 0);
 }
 
 #[test]
 fn a_rename_moves_every_note_onto_the_new_tag_and_answers_how_many_it_touched() {
     let mut connection = open_in_memory().unwrap();
-    let ids = corpus(
-        &mut connection,
-        &[&["auth"], &["authentication", "auth"], &["ops"]],
-        false,
-    );
+    let ids = corpus(&mut connection, &[&["auth"], &["authentication", "auth"], &["ops"]], false);
 
-    let renamed = retag(
-        &mut connection,
-        &strings(&["auth", "authentication"]),
-        "security",
-    )
-    .unwrap();
+    let renamed = retag(&mut connection, &strings(&["auth", "authentication"]), "security").unwrap();
 
     assert_eq!(renamed, 2);
     assert_eq!(tags_of(&mut connection, &ids[0]), ["security"]);
@@ -92,19 +62,12 @@ fn a_rename_moves_every_note_onto_the_new_tag_and_answers_how_many_it_touched() 
 #[test]
 fn a_rename_onto_a_tag_in_use_merges_the_two() {
     let mut connection = open_in_memory().unwrap();
-    let ids = corpus(
-        &mut connection,
-        &[&["auth", "security"], &["security"]],
-        false,
-    );
+    let ids = corpus(&mut connection, &[&["auth", "security"], &["security"]], false);
 
     retag(&mut connection, &strings(&["auth"]), "security").unwrap();
 
     assert_eq!(tags_of(&mut connection, &ids[0]), ["security"]);
-    assert_eq!(
-        tag_usage(&mut connection).unwrap(),
-        [("security".to_string(), 2)]
-    );
+    assert_eq!(tag_usage(&mut connection).unwrap(), [("security".to_string(), 2)]);
 }
 
 /// The key folds ASCII case: without sweeping the target along, `auth` → `Auth` would change
@@ -147,11 +110,7 @@ fn a_rename_and_its_confirmation_count_the_same_notes() {
 #[test]
 fn dropping_tags_takes_them_off_every_note_and_answers_how_many_carried_them() {
     let mut connection = open_in_memory().unwrap();
-    let ids = corpus(
-        &mut connection,
-        &[&["a", "b", "keep"], &["b"], &["a"]],
-        true,
-    );
+    let ids = corpus(&mut connection, &[&["a", "b", "keep"], &["b"], &["a"]], true);
     let dropped = strings(&["a", "b"]);
     let announced = count_notes_tagged(&mut connection, &dropped).unwrap();
 

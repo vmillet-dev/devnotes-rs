@@ -44,12 +44,7 @@ fn text_of(entry: &SocketEntry) -> &str {
     }
 }
 
-pub(super) fn show(
-    ui: &mut Ui,
-    state: &AppState,
-    (tab, view): (&Tab, &mut LogView),
-    actions: &mut Actions,
-) {
+pub(super) fn show(ui: &mut Ui, state: &AppState, (tab, view): (&Tab, &mut LogView), actions: &mut Actions) {
     let p = palette(ui.ctx());
     let pane = ui.max_rect();
     ui.painter().rect_filled(pane, CornerRadius::ZERO, p.bg_0);
@@ -63,12 +58,7 @@ pub(super) fn show(
             ui.set_min_size(ui.available_size());
             ui.spacing_mut().item_spacing.y = gap::INSET;
             bar(ui, state, (tab, view), actions);
-            if let Some(notice) = state
-                .http
-                .sockets()
-                .of(&tab.key)
-                .and_then(|it| it.notice.as_ref())
-            {
+            if let Some(notice) = state.http.sockets().of(&tab.key).and_then(|it| it.notice.as_ref()) {
                 failure(ui, tab, notice, state.language, actions);
             }
             entries(ui, state, tab, (&view.filter, &mut view.kept));
@@ -93,10 +83,7 @@ fn bar(ui: &mut Ui, state: &AppState, (tab, view): (&Tab, &mut LogView), actions
         if phase == Phase::Connecting {
             widgets::spinner(ui, 14.0, &tr(key));
         }
-        let words = egui::RichText::new(tr(key))
-            .size(font::LABEL)
-            .strong()
-            .color(p.text_1);
+        let words = egui::RichText::new(tr(key)).size(font::LABEL).strong().color(p.text_1);
         let said = egui::Frame::new()
             .fill(hue.gamma_multiply(0.15))
             .corner_radius(egui::CornerRadius::same(radius::CONTROL))
@@ -105,11 +92,8 @@ fn bar(ui: &mut Ui, state: &AppState, (tab, view): (&Tab, &mut LogView), actions
             .inner;
         widgets::address(ui, &said, "http-socket-phase");
         if let Some(protocol) = socket.and_then(|socket| socket.protocol.as_deref()) {
-            let words = i18n::translate(
-                language,
-                keys::http::socket::PROTOCOL,
-                &[("protocol", protocol.into())],
-            );
+            let words =
+                i18n::translate(language, keys::http::socket::PROTOCOL, &[("protocol", protocol.into())]);
             let words = egui::RichText::new(words).size(font::LABEL).color(p.text_2);
             ui.add(egui::Label::new(words));
         }
@@ -138,21 +122,13 @@ fn bar(ui: &mut Ui, state: &AppState, (tab, view): (&Tab, &mut LogView), actions
 }
 
 /// « Network error » alone tells nothing: the cause's own words go with it.
-fn failure(
-    ui: &mut Ui,
-    tab: &Tab,
-    notice: &AppError,
-    language: i18n::Language,
-    actions: &mut Actions,
-) {
+fn failure(ui: &mut Ui, tab: &Tab, notice: &AppError, language: i18n::Language, actions: &mut Actions) {
     let p = palette(ui.ctx());
     let message = crate::services::errors::message_of(notice)
         .unwrap_or_else(|| i18n::Message::new(keys::http::socket::FAILED));
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = gap::CONTROLS;
-        let words = egui::RichText::new(message.text(language))
-            .size(font::BODY)
-            .color(p.red);
+        let words = egui::RichText::new(message.text(language)).size(font::BODY).color(p.red);
         let said = ui.add(egui::Label::new(words).wrap());
         widgets::address(ui, &said, "http-socket-failure");
         if let Some(cause) = notice.params.get("cause") {
@@ -161,11 +137,8 @@ fn failure(
             widgets::address(ui, &said, "http-socket-cause");
         }
         if let Some(twin) = notice.params.get("twin") {
-            let words = i18n::translate(
-                language,
-                keys::http::socket::USE_TWIN,
-                &[("url", twin.as_str().into())],
-            );
+            let words =
+                i18n::translate(language, keys::http::socket::USE_TWIN, &[("url", twin.as_str().into())]);
             if Button::new(&words, "http-socket-twin").show(ui).clicked() {
                 actions.push(Asked::Http(Action::Edit {
                     key: tab.key.clone(),
@@ -188,9 +161,7 @@ fn entries(ui: &mut Ui, state: &AppState, tab: &Tab, (filter, kept): (&str, &mut
     if kept.of != of {
         let places = log.into_iter().flatten().enumerate();
         kept.places = places
-            .filter(|(_, entry)| {
-                wanted.is_empty() || text_of(entry).to_lowercase().contains(&wanted)
-            })
+            .filter(|(_, entry)| wanted.is_empty() || text_of(entry).to_lowercase().contains(&wanted))
             .map(|(at, _)| at)
             .collect();
         kept.of = of;
@@ -215,11 +186,9 @@ fn entries(ui: &mut Ui, state: &AppState, tab: &Tab, (filter, kept): (&str, &mut
 fn words_of(entry: &SocketEntry, language: i18n::Language) -> String {
     let tr = |key| i18n::translate(language, key, &[]);
     match &entry.event {
-        SocketEvent::Opened { url, .. } => i18n::translate(
-            language,
-            keys::http::socket::OPENED,
-            &[("url", url.as_str().into())],
-        ),
+        SocketEvent::Opened { url, .. } => {
+            i18n::translate(language, keys::http::socket::OPENED, &[("url", url.as_str().into())])
+        }
         SocketEvent::Closed { code, reason } => {
             let code = code.map_or_else(String::new, |code| code.to_string());
             format!("{} {code} {reason}", tr(keys::http::socket::CLOSED))
@@ -235,11 +204,7 @@ fn words_of(entry: &SocketEntry, language: i18n::Language) -> String {
 fn size_of(entry: &SocketEntry, language: i18n::Language) -> Option<String> {
     match entry.event {
         SocketEvent::Sent { size, .. } | SocketEvent::Received { size, .. } => {
-            Some(i18n::translate(
-                language,
-                keys::http::response::BYTES,
-                &[("value", size.into())],
-            ))
+            Some(i18n::translate(language, keys::http::response::BYTES, &[("value", size.into())]))
         }
         _ => None,
     }
@@ -253,25 +218,11 @@ fn row(ui: &mut Ui, entry: &SocketEntry, language: i18n::Language) {
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
     widgets::address(ui, &response, "http-socket-entry");
     let middle = rect.center().y;
-    let time = entry
-        .at
-        .with_timezone(&Local)
-        .format("%H:%M:%S%.3f")
-        .to_string();
-    let galley = widgets::text(
-        ui,
-        &time,
-        font::META,
-        400.0,
-        FontFamily::Monospace,
-        p.text_2,
-    );
+    let time = entry.at.with_timezone(&Local).format("%H:%M:%S%.3f").to_string();
+    let galley = widgets::text(ui, &time, font::META, 400.0, FontFamily::Monospace, p.text_2);
     let width = galley.size().x;
-    ui.painter().galley(
-        pos2(rect.left(), middle - galley.size().y / 2.0),
-        galley,
-        p.text_2,
-    );
+    ui.painter()
+        .galley(pos2(rect.left(), middle - galley.size().y / 2.0), galley, p.text_2);
     let glyph = Rect::from_center_size(pos2(rect.left() + width + 16.0, middle), Vec2::splat(12.0));
     match entry.event {
         SocketEvent::Sent { .. } => icons::paint(ui, glyph, Icon::ArrowUp, p.amber_text),
@@ -283,14 +234,7 @@ fn row(ui: &mut Ui, entry: &SocketEntry, language: i18n::Language) {
     let size_words = size_of(entry, language);
     let right = rect.right()
         - size_words.as_ref().map_or(0.0, |words| {
-            let galley = widgets::text(
-                ui,
-                words,
-                font::META,
-                400.0,
-                FontFamily::Proportional,
-                p.text_2,
-            );
+            let galley = widgets::text(ui, words, font::META, 400.0, FontFamily::Proportional, p.text_2);
             let width = galley.size().x;
             let at = pos2(rect.right() - width, middle - galley.size().y / 2.0);
             ui.painter().galley(at, galley, p.text_2);
@@ -298,11 +242,7 @@ fn row(ui: &mut Ui, entry: &SocketEntry, language: i18n::Language) {
         });
     let left = glyph.right() + 8.0;
     let line = words.replace(['\n', '\r'], " ");
-    let ink = if matches!(entry.event, SocketEvent::Failed { .. }) {
-        p.red
-    } else {
-        p.text_0
-    };
+    let ink = if matches!(entry.event, SocketEvent::Failed { .. }) { p.red } else { p.text_0 };
     let galley = widgets::text(ui, &line, font::LABEL, 400.0, FontFamily::Monospace, ink);
     let clip = Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom()));
     let at = pos2(left, middle - galley.size().y / 2.0);

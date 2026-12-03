@@ -42,10 +42,7 @@ pub struct RecordingSink(Mutex<Vec<EngineEvent>>);
 
 impl RecordingSink {
     pub fn events(&self) -> Vec<EngineEvent> {
-        self.0
-            .lock()
-            .map(|events| events.clone())
-            .unwrap_or_default()
+        self.0.lock().map(|events| events.clone()).unwrap_or_default()
     }
 }
 
@@ -65,11 +62,7 @@ mod tests {
     fn finished(id: &str) -> EngineEvent {
         EngineEvent::Run(RunEvent {
             id: id.to_string(),
-            step: RunStep::Finished {
-                cancelled: false,
-                millis: 1,
-                capped: false,
-            },
+            step: RunStep::Finished { cancelled: false, millis: 1, capped: false },
         })
     }
 

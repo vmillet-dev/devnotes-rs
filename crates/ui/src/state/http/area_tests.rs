@@ -4,9 +4,7 @@ use std::sync::Arc;
 
 use engine::folders::model::FolderColour;
 use engine::http::environments::Variable;
-use engine::http::model::{
-    HttpItem, HttpItemKind, HttpMethod, HttpRequest, RequestBody, RequestKind,
-};
+use engine::http::model::{HttpItem, HttpItemKind, HttpMethod, HttpRequest, RequestBody, RequestKind};
 use platform::dialog::{Fixed, NoDialog};
 
 use super::bodies::{BodiesLeft, BodyKind, FileFor, body_of_kind, with_file};
@@ -43,13 +41,7 @@ fn area() -> Area {
     let mut held = held((backend, profile));
     held.state.settings.area = crate::state::Area::Http;
     held.settle();
-    Area {
-        held,
-        login,
-        users,
-        auth: auth.id,
-        api: api.id,
-    }
+    Area { held, login, users, auth: auth.id, api: api.id }
 }
 
 impl Area {
@@ -68,51 +60,31 @@ impl Area {
     }
 
     fn edit(&mut self, key: &str, edit: DraftEdit) {
-        self.ask(Http::Edit {
-            key: key.to_owned(),
-            edit,
-        });
+        self.ask(Http::Edit { key: key.to_owned(), edit });
     }
 
     /// The environment of that name, made.
     fn environment(&mut self, name: &str) -> String {
         self.env(Env::Create(name.to_owned()));
-        let made = self
-            .held
-            .state
-            .http
-            .environments()
-            .all()
-            .iter()
-            .find(|set| set.name == name);
+        let made = self.held.state.http.environments().all().iter().find(|set| set.name == name);
         made.unwrap().id.clone()
     }
 
     fn sent(&mut self, path: &str) -> String {
         let port = testing::serve();
         let key = self.open(&self.users.id.clone());
-        self.edit(
-            &key,
-            DraftEdit::Url(format!("http://127.0.0.1:{port}{path}")),
-        );
+        self.edit(&key, DraftEdit::Url(format!("http://127.0.0.1:{port}{path}")));
         self.ask(Http::Send(Some(key.clone())));
         key
     }
 }
 
 fn item(kind: HttpItemKind, id: &str) -> HttpItem {
-    HttpItem {
-        kind,
-        id: id.to_owned(),
-    }
+    HttpItem { kind, id: id.to_owned() }
 }
 
 fn row(name: &str, value: &str) -> Variable {
-    Variable {
-        name: name.to_owned(),
-        value: value.to_owned(),
-        ..Variable::default()
-    }
+    Variable { name: name.to_owned(), value: value.to_owned(), ..Variable::default() }
 }
 
 // Environments
@@ -121,28 +93,13 @@ fn row(name: &str, value: &str) -> Variable {
 fn an_environment_is_made_shown_renamed_recoloured_and_protected() {
     let mut area = area();
     let id = area.environment("Prod");
-    assert_eq!(
-        area.held.state.http.environments().target(),
-        &Target::Environment(id.clone())
-    );
+    assert_eq!(area.held.state.http.environments().target(), &Target::Environment(id.clone()));
 
-    area.env(Env::Rename {
-        id: id.clone(),
-        name: "Production".to_owned(),
-    });
-    area.env(Env::Recolour {
-        id: id.clone(),
-        colour: FolderColour::Purple,
-    });
-    area.env(Env::Protect {
-        id: id.clone(),
-        protect: true,
-    });
+    area.env(Env::Rename { id: id.clone(), name: "Production".to_owned() });
+    area.env(Env::Recolour { id: id.clone(), colour: FolderColour::Purple });
+    area.env(Env::Protect { id: id.clone(), protect: true });
     let set = area.held.state.http.environments().shown().unwrap();
-    assert_eq!(
-        (set.name.as_str(), set.colour, set.protected),
-        ("Production", FolderColour::Purple, true)
-    );
+    assert_eq!((set.name.as_str(), set.colour, set.protected), ("Production", FolderColour::Purple, true));
 }
 
 #[test]
@@ -155,10 +112,7 @@ fn the_rows_typed_are_written_in_the_set_they_were_typed_in() {
     area.env(Env::Select(Target::Environment(id)));
 
     let environments = area.held.state.http.environments();
-    assert_eq!(
-        environments.shown().unwrap().variables[0].value,
-        "prod.example.com"
-    );
+    assert_eq!(environments.shown().unwrap().variables[0].value, "prod.example.com");
     assert_eq!(environments.globals()[0].value, "abc");
 }
 
@@ -172,15 +126,8 @@ fn an_environment_deleted_is_shown_and_used_no_more() {
 
     let environments = area.held.state.http.environments();
     assert!(environments.all().is_empty());
-    assert_eq!(
-        (environments.active_id(), environments.target()),
-        (None, &Target::Globals)
-    );
-    assert_eq!(
-        area.held.failed(),
-        None,
-        "what was typed in it is written nowhere"
-    );
+    assert_eq!((environments.active_id(), environments.target()), (None, &Target::Globals));
+    assert_eq!(area.held.failed(), None, "what was typed in it is written nowhere");
 }
 
 #[test]
@@ -189,16 +136,10 @@ fn a_copy_of_an_environment_keeps_its_rows() {
     let id = area.environment("Prod");
     area.env(Env::Rows(vec![row("host", "prod")]));
     area.env(Env::Select(Target::Globals));
-    area.env(Env::Duplicate {
-        id,
-        name: "Staging".to_owned(),
-    });
+    area.env(Env::Duplicate { id, name: "Staging".to_owned() });
 
     let copy = area.held.state.http.environments().shown().unwrap();
-    assert_eq!(
-        (copy.name.as_str(), copy.variables[0].value.as_str()),
-        ("Staging", "prod")
-    );
+    assert_eq!((copy.name.as_str(), copy.variables[0].value.as_str()), ("Staging", "prod"));
 }
 
 /// Where the send would look first: the environment chosen, or the globals without one.
@@ -206,10 +147,7 @@ fn a_copy_of_an_environment_keeps_its_rows() {
 fn a_name_nothing_sets_gets_a_row_where_the_send_looks() {
     let mut area = area();
     area.ask(Http::Define("host".to_owned()));
-    assert_eq!(
-        area.held.state.http.environments().target(),
-        &Target::Globals
-    );
+    assert_eq!(area.held.state.http.environments().target(), &Target::Globals);
     let names = |area: &Area| -> Vec<String> {
         area.held
             .state
@@ -227,10 +165,7 @@ fn a_name_nothing_sets_gets_a_row_where_the_send_looks() {
     let id = area.environment("Prod");
     area.ask(Http::ChooseEnvironment(Some(id.clone())));
     area.ask(Http::Define("token".to_owned()));
-    assert_eq!(
-        area.held.state.http.environments().target(),
-        &Target::Environment(id)
-    );
+    assert_eq!(area.held.state.http.environments().target(), &Target::Environment(id));
     assert_eq!(names(&area), ["token"]);
 }
 
@@ -247,10 +182,7 @@ fn what_is_typed_in_a_request_is_written_once_saved() {
     area.ask(Http::SaveActive);
     assert!(!area.held.state.http.tabs().active().unwrap().is_dirty());
     let found = tree::find_request(area.held.state.http.tree(), &area.users.id).unwrap();
-    assert_eq!(
-        (found.name.as_str(), found.method),
-        ("People", HttpMethod::Post)
-    );
+    assert_eq!((found.name.as_str(), found.method), ("People", HttpMethod::Post));
 }
 
 #[test]
@@ -278,14 +210,7 @@ fn a_tab_is_moved_one_place_at_a_time_and_stays_within_the_strip() {
     let first = area.open(&area.users.id.clone());
     let second = area.open(&area.login.id.clone());
     let order = |area: &Area| -> Vec<String> {
-        area.held
-            .state
-            .http
-            .tabs()
-            .tabs()
-            .iter()
-            .map(|tab| tab.key.clone())
-            .collect()
+        area.held.state.http.tabs().tabs().iter().map(|tab| tab.key.clone()).collect()
     };
     for (key, right, expected) in [
         (&first, true, [&second, &first]),
@@ -293,10 +218,7 @@ fn a_tab_is_moved_one_place_at_a_time_and_stays_within_the_strip() {
         (&first, false, [&first, &second]),
         (&first, false, [&first, &second]),
     ] {
-        area.ask(Http::NudgeTab {
-            key: key.clone(),
-            right,
-        });
+        area.ask(Http::NudgeTab { key: key.clone(), right });
         assert_eq!(order(&area), expected.map(Clone::clone));
     }
 }
@@ -307,31 +229,19 @@ fn what_is_asked_of_a_tab_that_is_gone_does_nothing() {
     let key = area.open(&area.users.id.clone());
     let gone = || "gone".to_owned();
     for action in [
-        Http::NudgeTab {
-            key: gone(),
-            right: true,
-        },
-        Http::MoveTab {
-            key: gone(),
-            gap: 0,
-        },
+        Http::NudgeTab { key: gone(), right: true },
+        Http::MoveTab { key: gone(), gap: 0 },
         Http::AskClose(gone()),
         Http::Close(gone()),
         Http::Save(gone()),
         Http::SaveAndClose(gone()),
-        Http::ChooseBody {
-            key: gone(),
-            kind: BodyKind::Json,
-        },
+        Http::ChooseBody { key: gone(), kind: BodyKind::Json },
         Http::Send(Some(gone())),
         Http::SendAnyway(gone()),
         Http::SendFile(gone(), "a.txt".to_owned()),
         Http::CancelSend(gone()),
         Http::ClearResponse(gone()),
-        Http::SendMessage {
-            key: gone(),
-            text: "a".to_owned(),
-        },
+        Http::SendMessage { key: gone(), text: "a".to_owned() },
         Http::ClearSocketLog(gone()),
         Http::Activate(gone()),
     ] {
@@ -358,19 +268,11 @@ fn a_request_deleted_elsewhere_cannot_be_opened_and_says_so() {
 fn a_file_chosen_goes_where_it_was_asked_for() {
     let path = || "a.png".to_owned();
     assert_eq!(
-        with_file(
-            &RequestBody::Binary {
-                path: String::new()
-            },
-            FileFor::Body,
-            path()
-        ),
+        with_file(&RequestBody::Binary { path: String::new() }, FileFor::Body, path()),
         Some(RequestBody::Binary { path: path() })
     );
     let parts = RequestBody::Multipart { parts: Vec::new() };
-    let Some(RequestBody::Multipart { parts: filled }) =
-        with_file(&parts, FileFor::Part(0), path())
-    else {
+    let Some(RequestBody::Multipart { parts: filled }) = with_file(&parts, FileFor::Part(0), path()) else {
         panic!("a part");
     };
     assert!(filled.len() == 1 && filled[0].file && filled[0].value == "a.png");
@@ -378,12 +280,7 @@ fn a_file_chosen_goes_where_it_was_asked_for() {
         (&parts, FileFor::Part(1)),
         (&parts, FileFor::Body),
         (&RequestBody::None, FileFor::Body),
-        (
-            &RequestBody::Text {
-                text: String::new(),
-            },
-            FileFor::Part(0),
-        ),
+        (&RequestBody::Text { text: String::new() }, FileFor::Part(0)),
     ] {
         assert_eq!(with_file(body, target, path()), None, "{target:?}");
     }
@@ -400,43 +297,16 @@ fn each_kind_of_body_starts_empty_and_is_read_back_as_its_kind() {
 fn a_file_is_picked_for_a_body_and_a_dialog_cancelled_leaves_it() {
     let mut area = area();
     let key = area.open(&area.users.id.clone());
-    area.ask(Http::ChooseBody {
-        key: key.clone(),
-        kind: BodyKind::Binary,
-    });
-    let pick = || Http::PickFile {
-        key: key.clone(),
-        target: FileFor::Body,
-    };
+    area.ask(Http::ChooseBody { key: key.clone(), kind: BodyKind::Binary });
+    let pick = || Http::PickFile { key: key.clone(), target: FileFor::Body };
     area.held.state.dialog = Arc::new(NoDialog);
     area.ask(pick());
     area.held.state.dialog = Arc::new(Fixed("plan.bin".into()));
-    let body = |area: &Area| {
-        area.held
-            .state
-            .http
-            .tabs()
-            .active()
-            .unwrap()
-            .draft
-            .document
-            .body
-            .clone()
-    };
-    assert_eq!(
-        body(&area),
-        RequestBody::Binary {
-            path: String::new()
-        }
-    );
+    let body = |area: &Area| area.held.state.http.tabs().active().unwrap().draft.document.body.clone();
+    assert_eq!(body(&area), RequestBody::Binary { path: String::new() });
 
     area.ask(pick());
-    assert_eq!(
-        body(&area),
-        RequestBody::Binary {
-            path: "plan.bin".to_owned()
-        }
-    );
+    assert_eq!(body(&area), RequestBody::Binary { path: "plan.bin".to_owned() });
 }
 
 /// The tab closed while the dialog was open.
@@ -445,13 +315,8 @@ fn a_file_picked_for_a_tab_closed_since_goes_nowhere() {
     let mut area = area();
     let key = area.open(&area.users.id.clone());
     area.held.state.dialog = Arc::new(Fixed("plan.bin".into()));
-    let pick = Http::PickFile {
-        key: key.clone(),
-        target: FileFor::Body,
-    };
-    area.held
-        .state
-        .apply(Action::Http(pick), &area.held.ctx, &area.held.backend);
+    let pick = Http::PickFile { key: key.clone(), target: FileFor::Body };
+    area.held.state.apply(Action::Http(pick), &area.held.ctx, &area.held.backend);
     area.ask(Http::Close(key));
 
     assert!(area.held.state.http.tabs().tabs().is_empty());
@@ -473,11 +338,7 @@ fn a_move_with_nowhere_to_go_says_why() {
         (&folder, KeyMove::Out, refused::AT_ROOT),
         (&collection, KeyMove::In, refused::COLLECTION),
     ] {
-        area.ask(Http::KeyMove {
-            item: moved.clone(),
-            name: "it".to_owned(),
-            key,
-        });
+        area.ask(Http::KeyMove { item: moved.clone(), name: "it".to_owned(), key });
         assert_eq!(area.held.state.http.said().unwrap().1.key, said, "{key:?}");
     }
 }
@@ -488,10 +349,7 @@ fn a_container_is_found_by_its_id_at_any_depth() {
     let tree = area.held.state.http.tree();
 
     let auth = tree::container_of(tree, &area.auth).unwrap();
-    assert_eq!(
-        (auth.name.as_str(), auth.collection_id.as_str()),
-        ("Auth", area.api.as_str())
-    );
+    assert_eq!((auth.name.as_str(), auth.collection_id.as_str()), ("Auth", area.api.as_str()));
     assert_eq!(tree::container_of(tree, &area.api).unwrap().name, "API");
     for id in [area.users.id.as_str(), "gone"] {
         assert!(tree::container_of(tree, id).is_none(), "{id}");
@@ -508,10 +366,7 @@ fn an_answer_is_saved_to_a_file_and_a_dialog_cancelled_saves_none() {
     let id = sent.id.clone();
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("answer.json");
-    let save = || Http::SaveResponseFile {
-        send_id: id.clone(),
-        name: "answer.json".to_owned(),
-    };
+    let save = || Http::SaveResponseFile { send_id: id.clone(), name: "answer.json".to_owned() };
     area.held.state.dialog = Arc::new(NoDialog);
     area.ask(save());
     assert_eq!(area.held.done(), None);
@@ -527,15 +382,9 @@ fn an_answer_let_go_cannot_be_saved_and_says_so() {
     let mut area = area();
     let directory = tempfile::tempdir().unwrap();
     area.held.state.dialog = Arc::new(Fixed(directory.path().join("answer.json")));
-    area.ask(Http::SaveResponseFile {
-        send_id: "gone".to_owned(),
-        name: "a".to_owned(),
-    });
+    area.ask(Http::SaveResponseFile { send_id: "gone".to_owned(), name: "a".to_owned() });
 
-    assert_eq!(
-        area.held.state.status.latest().unwrap().1.key,
-        i18n::keys::http::response::SAVE_FAILED
-    );
+    assert_eq!(area.held.state.status.latest().unwrap().1.key, i18n::keys::http::response::SAVE_FAILED);
 }
 
 #[test]
@@ -543,10 +392,7 @@ fn an_answer_copied_is_on_the_clipboard_and_said() {
     let mut area = area();
     area.ask(Http::Copy("text".to_owned()));
 
-    assert_eq!(
-        area.held.state.status.latest().unwrap().1.key,
-        i18n::keys::settings::COPIED
-    );
+    assert_eq!(area.held.state.status.latest().unwrap().1.key, i18n::keys::settings::COPIED);
 }
 
 // The history
@@ -558,10 +404,7 @@ fn an_entry_deleted_is_selected_no_more_and_comes_back_by_undo() {
     area.ask(Http::ShowPage(super::Page::History));
     let entry = area.held.state.http.history().days()[0].items[0].id.clone();
     area.ask(Http::History(Hist::Select(entry.clone())));
-    assert_eq!(
-        area.held.state.http.history().selected(),
-        Some(entry.as_str())
-    );
+    assert_eq!(area.held.state.http.history().selected(), Some(entry.as_str()));
     area.ask(Http::History(Hist::Delete(entry)));
     assert!(area.held.state.http.history().days().is_empty());
     assert_eq!(area.held.state.http.history().selected(), None);
@@ -608,18 +451,9 @@ fn the_cookies_of_a_domain_go_together_and_the_jar_once_agreed_to() {
     let mut area = area();
     area.sent("/json");
     area.ask(Http::Cookies(cookies::Asked::Open));
-    let domains = |area: &Area| {
-        area.held
-            .state
-            .http
-            .cookies()
-            .domains()
-            .map_or(0, <[_]>::len)
-    };
+    let domains = |area: &Area| area.held.state.http.cookies().domains().map_or(0, <[_]>::len);
     assert_eq!(domains(&area), 1);
-    area.ask(Http::Cookies(cookies::Asked::RemoveDomain(
-        "127.0.0.1".to_owned(),
-    )));
+    area.ask(Http::Cookies(cookies::Asked::RemoveDomain("127.0.0.1".to_owned())));
     assert_eq!(domains(&area), 0);
 
     area.ask(Http::Cookies(cookies::Asked::AskClear));
@@ -633,10 +467,7 @@ fn the_cookies_of_a_domain_go_together_and_the_jar_once_agreed_to() {
 // The runner
 
 fn collection_run(area: &mut Area) {
-    let target = RunTarget {
-        item: item(HttpItemKind::Collection, &area.api),
-        name: "API".to_owned(),
-    };
+    let target = RunTarget { item: item(HttpItemKind::Collection, &area.api), name: "API".to_owned() };
     area.ask(Http::Runner(Run::Open(target)));
 }
 
@@ -705,20 +536,13 @@ fn what_is_refused_in_the_area_is_said() {
         }),
         ("move", |a| {
             let moved = item(HttpItemKind::Request, &a.users.id);
-            a.ask(Http::KeyMove {
-                item: moved,
-                name: "Users".to_owned(),
-                key: KeyMove::Up,
-            });
+            a.ask(Http::KeyMove { item: moved, name: "Users".to_owned(), key: KeyMove::Up });
         }),
         ("create an environment", |a| {
             a.env(Env::Create("Prod".to_owned()));
         }),
         ("rename an environment", |a| {
-            a.env(Env::Rename {
-                id: "a".to_owned(),
-                name: "b".to_owned(),
-            });
+            a.env(Env::Rename { id: "a".to_owned(), name: "b".to_owned() });
         }),
         ("the cookies", |a| {
             a.ask(Http::Cookies(cookies::Asked::Open));
@@ -739,10 +563,7 @@ fn what_is_refused_in_the_area_is_said() {
         assert_eq!(area.held.failed(), None, "{name}: before");
         area.held.close_library();
         asks(&mut area);
-        assert!(
-            area.held.failed().is_some(),
-            "{name} is refused and nothing says it"
-        );
+        assert!(area.held.failed().is_some(), "{name} is refused and nothing says it");
     }
 }
 
@@ -788,14 +609,8 @@ fn a_socket_follows_its_events_to_its_end() {
     let (_area, mut sockets, key) = connecting();
     assert!(sockets.is_live(&key) && !sockets.is_open(&key));
 
-    let opened = event(
-        &sockets,
-        &key,
-        SocketEvent::Opened {
-            url: String::new(),
-            protocol: Some("chat".to_owned()),
-        },
-    );
+    let opened =
+        event(&sockets, &key, SocketEvent::Opened { url: String::new(), protocol: Some("chat".to_owned()) });
     sockets.receive(opened);
     assert!(sockets.is_open(&key));
     assert_eq!(sockets.of(&key).unwrap().protocol.as_deref(), Some("chat"));
@@ -812,10 +627,7 @@ fn a_socket_follows_its_events_to_its_end() {
     sockets.receive(failed);
     let state = sockets.of(&key).unwrap();
     assert_eq!(state.phase, SocketPhase::Closed);
-    assert_eq!(
-        state.notice.as_ref().unwrap().code,
-        engine::error::ErrorCode::HttpNetwork
-    );
+    assert_eq!(state.notice.as_ref().unwrap().code, engine::error::ErrorCode::HttpNetwork);
     assert!(!sockets.is_live(&key));
 }
 
@@ -823,14 +635,7 @@ fn a_socket_follows_its_events_to_its_end() {
 fn an_event_of_another_connection_changes_nothing() {
     use engine::http::websocket::SocketEvent;
     let (_area, mut sockets, key) = connecting();
-    let mut other = event(
-        &sockets,
-        &key,
-        SocketEvent::Opened {
-            url: String::new(),
-            protocol: None,
-        },
-    );
+    let mut other = event(&sockets, &key, SocketEvent::Opened { url: String::new(), protocol: None });
     "another".clone_into(&mut other.id);
     sockets.receive(other);
 
@@ -846,14 +651,7 @@ fn one_socket_a_tab_while_it_lives_and_its_log_kept_for_the_next() {
     sockets.connect(&area.held.backend, &tab, None);
     assert_eq!(sockets.of(&key).unwrap().socket_id(), first);
 
-    let closed = event(
-        &sockets,
-        &key,
-        SocketEvent::Closed {
-            code: Some(1000),
-            reason: String::new(),
-        },
-    );
+    let closed = event(&sockets, &key, SocketEvent::Closed { code: Some(1000), reason: String::new() });
     sockets.receive(closed);
     let logged = sockets.of(&key).unwrap().log.len();
     assert!(logged > 0);
@@ -872,11 +670,7 @@ fn a_socket_closed_by_the_person_is_closing_until_it_is_closed() {
     let before = area.held.backend.launched();
     sockets.close(&area.held.backend, &key);
     sockets.send(&area.held.backend, &key, "late".to_owned());
-    assert_eq!(
-        area.held.backend.launched(),
-        before,
-        "nothing more is asked of it"
-    );
+    assert_eq!(area.held.backend.launched(), before, "nothing more is asked of it");
 }
 
 #[test]

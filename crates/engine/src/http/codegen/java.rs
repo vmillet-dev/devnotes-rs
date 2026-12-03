@@ -14,20 +14,14 @@ pub fn write(request: &CodeRequest) -> String {
         "java.net.http.HttpResponse",
     ];
     let publisher = match &request.body {
-        CodeBody::None | CodeBody::Multipart(_) => {
-            "HttpRequest.BodyPublishers.noBody()".to_string()
-        }
+        CodeBody::None | CodeBody::Multipart(_) => "HttpRequest.BodyPublishers.noBody()".to_string(),
         CodeBody::Text(text) => format!("HttpRequest.BodyPublishers.ofString({})", quoted(text)),
-        CodeBody::Form(fields) => format!(
-            "HttpRequest.BodyPublishers.ofString({})",
-            quoted(&form_encoded(fields))
-        ),
+        CodeBody::Form(fields) => {
+            format!("HttpRequest.BodyPublishers.ofString({})", quoted(&form_encoded(fields)))
+        }
         CodeBody::File(path) => {
             imports.push("java.nio.file.Path");
-            format!(
-                "HttpRequest.BodyPublishers.ofFile(Path.of({}))",
-                quoted(path)
-            )
+            format!("HttpRequest.BodyPublishers.ofFile(Path.of({}))", quoted(path))
         }
     };
     if request.basic.is_some() {
@@ -35,34 +29,20 @@ pub fn write(request: &CodeRequest) -> String {
     }
     imports.sort_unstable();
 
-    let mut lines: Vec<String> = imports
-        .iter()
-        .map(|import| format!("import {import};"))
-        .collect();
+    let mut lines: Vec<String> = imports.iter().map(|import| format!("import {import};")).collect();
     lines.push(String::new());
     lines.push("public class Main {".to_string());
     lines.push("    public static void main(String[] args) throws Exception {".to_string());
     lines.push("        HttpClient client = HttpClient.newBuilder()".to_string());
     lines.push(format!(
         "            .followRedirects(HttpClient.Redirect.{})",
-        if request.follow_redirects {
-            "NORMAL"
-        } else {
-            "NEVER"
-        }
+        if request.follow_redirects { "NORMAL" } else { "NEVER" }
     ));
     lines.push("            .build();".to_string());
     lines.push("        HttpRequest request = HttpRequest.newBuilder()".to_string());
-    lines.push(format!(
-        "            .uri(URI.create({}))",
-        quoted(&request.url)
-    ));
+    lines.push(format!("            .uri(URI.create({}))", quoted(&request.url)));
     for (name, value) in &request.headers {
-        lines.push(format!(
-            "            .header({}, {})",
-            quoted(name),
-            quoted(value)
-        ));
+        lines.push(format!("            .header({}, {})", quoted(name), quoted(value)));
     }
     if let Some((user, password)) = &request.basic {
         lines.push(format!(
@@ -70,18 +50,13 @@ pub fn write(request: &CodeRequest) -> String {
             quoted(&format!("{user}:{password}"))
         ));
     }
-    lines.push(format!(
-        "            .method({}, {publisher})",
-        quoted(request.method.as_str())
-    ));
+    lines.push(format!("            .method({}, {publisher})", quoted(request.method.as_str())));
     lines.push("            .build();".to_string());
     lines.push(
         "        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());"
             .to_string(),
     );
-    lines.push(
-        "        System.out.println(response.statusCode() + \" \" + response.body());".to_string(),
-    );
+    lines.push("        System.out.println(response.statusCode() + \" \" + response.body());".to_string());
     lines.push("    }".to_string());
     lines.push("}".to_string());
     lines.join("\n")

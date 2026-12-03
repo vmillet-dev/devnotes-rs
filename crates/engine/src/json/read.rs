@@ -28,10 +28,7 @@ pub(crate) struct Read {
 
 pub(crate) fn read(text: &str, format: StructureFormat) -> Result<Read, JsonError> {
     match format {
-        StructureFormat::Json => parse(text).map(|root| Read {
-            root,
-            notices: Vec::new(),
-        }),
+        StructureFormat::Json => parse(text).map(|root| Read { root, notices: Vec::new() }),
         StructureFormat::Yaml => yaml::read(text),
         StructureFormat::Toml => toml::read(text),
         StructureFormat::Xml => xml::read(text),
@@ -84,16 +81,9 @@ mod tests {
             let Value::Object(members) = read.root.value else {
                 panic!("{format:?}");
             };
-            assert_eq!(
-                (members[0].0.as_str(), &members[0].1.value),
-                ("a", &Value::String("b".to_string()))
-            );
+            assert_eq!((members[0].0.as_str(), &members[0].1.value), ("a", &Value::String("b".to_string())));
         }
-        for format in [
-            StructureFormat::Json,
-            StructureFormat::Toml,
-            StructureFormat::Xml,
-        ] {
+        for format in [StructureFormat::Json, StructureFormat::Toml, StructureFormat::Xml] {
             assert!(read("a: b", format).is_err(), "{format:?}");
         }
     }

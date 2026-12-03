@@ -33,30 +33,18 @@ fn module(out: &mut String, entries: &serde_json::Map<String, Value>, prefix: &s
     let mut constants = BTreeMap::new();
     let mut modules = BTreeMap::new();
     for (segment, value) in entries {
-        let path = if prefix.is_empty() {
-            segment.clone()
-        } else {
-            format!("{prefix}.{segment}")
-        };
+        let path = if prefix.is_empty() { segment.clone() } else { format!("{prefix}.{segment}") };
         let clash = match value {
-            Value::Object(children) => modules
-                .insert(module_name(segment), (path.clone(), children))
-                .is_some(),
-            Value::String(_) => constants
-                .insert(constant_name(segment), path.clone())
-                .is_some(),
+            Value::Object(children) => {
+                modules.insert(module_name(segment), (path.clone(), children)).is_some()
+            }
+            Value::String(_) => constants.insert(constant_name(segment), path.clone()).is_some(),
             other => panic!("{path} is neither a text nor a group: {other}"),
         };
-        assert!(
-            !clash,
-            "{path} makes the same name as one of its neighbours"
-        );
+        assert!(!clash, "{path} makes the same name as one of its neighbours");
     }
     for (name, path) in constants {
-        let _ = writeln!(
-            out,
-            "{indent}pub const {name}: crate::Key = crate::Key(\"{path}\");"
-        );
+        let _ = writeln!(out, "{indent}pub const {name}: crate::Key = crate::Key(\"{path}\");");
     }
     for (name, (path, children)) in modules {
         let _ = writeln!(out, "{indent}pub mod {name} {{");
@@ -106,8 +94,7 @@ fn module_name(segment: &str) -> String {
 }
 
 const KEYWORDS: [&str; 36] = [
-    "as", "async", "await", "box", "break", "const", "continue", "dyn", "else", "enum", "extern",
-    "false", "fn", "for", "gen", "if", "impl", "in", "let", "loop", "macro", "match", "mod",
-    "move", "mut", "pub", "ref", "return", "static", "struct", "trait", "true", "type", "unsafe",
-    "use", "where",
+    "as", "async", "await", "box", "break", "const", "continue", "dyn", "else", "enum", "extern", "false",
+    "fn", "for", "gen", "if", "impl", "in", "let", "loop", "macro", "match", "mod", "move", "mut", "pub",
+    "ref", "return", "static", "struct", "trait", "true", "type", "unsafe", "use", "where",
 ];

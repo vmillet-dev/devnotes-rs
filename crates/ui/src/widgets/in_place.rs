@@ -29,10 +29,7 @@ pub fn ask_in_place(
         return asked.clicked().then_some(InPlace::Ask);
     };
     let mut pressed = None;
-    if Button::new(cancel, &format!("{author_id}-cancel"))
-        .show(ui)
-        .clicked()
-    {
+    if Button::new(cancel, &format!("{author_id}-cancel")).show(ui).clicked() {
         pressed = Some(InPlace::Cancel);
     }
     if Button::new(word, &format!("{author_id}-confirm"))
@@ -42,9 +39,7 @@ pub fn ask_in_place(
     {
         pressed = Some(InPlace::Confirm);
     }
-    let question = egui::RichText::new(question)
-        .size(font::BODY)
-        .color(palette(ui.ctx()).text_1);
+    let question = egui::RichText::new(question).size(font::BODY).color(palette(ui.ctx()).text_1);
     let said = ui.add(egui::Label::new(question));
     address(ui, &said, &format!("{author_id}-count"));
     pressed

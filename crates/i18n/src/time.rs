@@ -88,38 +88,15 @@ pub fn short_expiry<Tz: TimeZone>(at: DateTime<Utc>, now: DateTime<Utc>, local: 
 pub fn span(at: DateTime<Utc>, now: DateTime<Utc>) -> Message {
     const DAY: f64 = 86_400_000.0;
     let units = [
-        (
-            keys::time::span::past::YEARS,
-            keys::time::span::future::YEARS,
-            365.2425 * DAY,
-        ),
-        (
-            keys::time::span::past::MONTHS,
-            keys::time::span::future::MONTHS,
-            30.436_875 * DAY,
-        ),
-        (
-            keys::time::span::past::DAYS,
-            keys::time::span::future::DAYS,
-            DAY,
-        ),
-        (
-            keys::time::span::past::HOURS,
-            keys::time::span::future::HOURS,
-            3_600_000.0,
-        ),
-        (
-            keys::time::span::past::MINUTES,
-            keys::time::span::future::MINUTES,
-            60_000.0,
-        ),
+        (keys::time::span::past::YEARS, keys::time::span::future::YEARS, 365.2425 * DAY),
+        (keys::time::span::past::MONTHS, keys::time::span::future::MONTHS, 30.436_875 * DAY),
+        (keys::time::span::past::DAYS, keys::time::span::future::DAYS, DAY),
+        (keys::time::span::past::HOURS, keys::time::span::future::HOURS, 3_600_000.0),
+        (keys::time::span::past::MINUTES, keys::time::span::future::MINUTES, 60_000.0),
     ];
     #[allow(clippy::cast_precision_loss)]
     let gap = (at - now).num_milliseconds() as f64;
-    let Some((past, future, length)) = units
-        .into_iter()
-        .find(|(_, _, length)| gap.abs() >= *length)
-    else {
+    let Some((past, future, length)) = units.into_iter().find(|(_, _, length)| gap.abs() >= *length) else {
         return Message::new(keys::time::span::NOW);
     };
     let key = if gap < 0.0 { past } else { future };
@@ -143,11 +120,7 @@ mod tests {
         for case in corpus.as_array().unwrap() {
             let instant = |name: &str| case["input"][name].as_str().unwrap().parse().unwrap();
             let (now, at): (DateTime<Utc>, DateTime<Utc>) = (instant("now"), instant("at"));
-            let language = if case["options"]["lang"] == "fr" {
-                Language::Fr
-            } else {
-                Language::En
-            };
+            let language = if case["options"]["lang"] == "fr" { Language::Fr } else { Language::En };
             let message = match case["options"]["kind"].as_str().unwrap() {
                 "relative" => relative(at, now),
                 "expiry" => expiry(at, now, &Paris),
@@ -284,31 +257,11 @@ mod tests {
             assert_eq!(read(seconds), keys::time::span::NOW, "{seconds}");
         }
         for (seconds, past, future) in [
-            (
-                60,
-                keys::time::span::past::MINUTES,
-                keys::time::span::future::MINUTES,
-            ),
-            (
-                3_600,
-                keys::time::span::past::HOURS,
-                keys::time::span::future::HOURS,
-            ),
-            (
-                86_400,
-                keys::time::span::past::DAYS,
-                keys::time::span::future::DAYS,
-            ),
-            (
-                2_629_746,
-                keys::time::span::past::MONTHS,
-                keys::time::span::future::MONTHS,
-            ),
-            (
-                31_556_952,
-                keys::time::span::past::YEARS,
-                keys::time::span::future::YEARS,
-            ),
+            (60, keys::time::span::past::MINUTES, keys::time::span::future::MINUTES),
+            (3_600, keys::time::span::past::HOURS, keys::time::span::future::HOURS),
+            (86_400, keys::time::span::past::DAYS, keys::time::span::future::DAYS),
+            (2_629_746, keys::time::span::past::MONTHS, keys::time::span::future::MONTHS),
+            (31_556_952, keys::time::span::past::YEARS, keys::time::span::future::YEARS),
         ] {
             assert_eq!((read(seconds), read(-seconds)), (past, future), "{seconds}");
             assert_ne!(read(seconds - 1), past, "{seconds}");

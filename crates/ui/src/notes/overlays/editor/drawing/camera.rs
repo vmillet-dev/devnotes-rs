@@ -22,20 +22,14 @@ pub(super) struct Camera {
 
 impl Default for Camera {
     fn default() -> Self {
-        Self {
-            zoom: 1.0,
-            pan: Vec2::ZERO,
-        }
+        Self { zoom: 1.0, pan: Vec2::ZERO }
     }
 }
 
 impl Camera {
     pub(super) fn scene_at(&self, stage: Rect, at: Pos2) -> Point {
         let from = (at - stage.min - self.pan) / self.zoom;
-        Point {
-            x: f64::from(from.x),
-            y: f64::from(from.y),
-        }
+        Point { x: f64::from(from.x), y: f64::from(from.y) }
     }
 
     pub(super) fn screen_at(&self, stage: Rect, at: Point) -> Pos2 {
@@ -52,10 +46,7 @@ impl Camera {
     }
 
     pub(super) fn rect(&self, stage: Rect, of: &Box) -> Rect {
-        let min = Point {
-            x: of.left,
-            y: of.top,
-        };
+        let min = Point { x: of.left, y: of.top };
         let size = Vec2::new(self.length(of.width), self.length(of.height));
         Rect::from_min_size(self.screen_at(stage, min), size)
     }
@@ -84,10 +75,7 @@ impl Camera {
         };
         let room = (stage - Vec2::splat(2.0 * MARGIN)).max(Vec2::splat(1.0));
         let zoom = (room / size).min_elem().clamp(LEAST, 1.0);
-        Self {
-            zoom,
-            pan: stage / 2.0 - centre * zoom,
-        }
+        Self { zoom, pan: stage / 2.0 - centre * zoom }
     }
 
     /// As a drawing opens: as it was drawn where the stage holds it, fitted where it does not.
@@ -108,22 +96,14 @@ impl Camera {
 mod tests {
     use super::*;
 
-    const STAGE: Rect = Rect {
-        min: Pos2::new(100.0, 50.0),
-        max: Pos2::new(700.0, 450.0),
-    };
+    const STAGE: Rect = Rect { min: Pos2::new(100.0, 50.0), max: Pos2::new(700.0, 450.0) };
 
     fn near(a: Pos2, b: Pos2) -> bool {
         (a - b).length() < 0.01
     }
 
     fn drawn(left: f64, top: f64, width: f64, height: f64) -> Box {
-        Box {
-            left,
-            top,
-            width,
-            height,
-        }
+        Box { left, top, width, height }
     }
 
     #[test]
@@ -171,10 +151,7 @@ mod tests {
         assert_eq!(Camera::opening(size, None), Camera::default());
         let small = drawn(20.0, 20.0, 200.0, 100.0);
         assert_eq!(Camera::opening(size, Some(&small)), Camera::default());
-        for beyond in [
-            drawn(20.0, 20.0, 900.0, 100.0),
-            drawn(-50.0, 0.0, 60.0, 60.0),
-        ] {
+        for beyond in [drawn(20.0, 20.0, 900.0, 100.0), drawn(-50.0, 0.0, 60.0, 60.0)] {
             let camera = Camera::opening(size, Some(&beyond));
             assert!(STAGE.contains_rect(camera.rect(STAGE, &beyond)));
         }

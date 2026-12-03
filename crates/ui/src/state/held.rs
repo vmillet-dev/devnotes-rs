@@ -20,12 +20,7 @@ pub(crate) fn held((backend, profile): (Backend, tempfile::TempDir)) -> Held {
     let mut state = AppState::new(Preferences::default(), true);
     state.language = i18n::Language::En;
     state.gate.ask(&backend);
-    let mut held = Held {
-        state,
-        backend,
-        ctx: egui::Context::default(),
-        profile,
-    };
+    let mut held = Held { state, backend, ctx: egui::Context::default(), profile };
     held.settle();
     held
 }
@@ -50,9 +45,7 @@ impl Held {
             self.backend.settle();
             let launched = self.backend.launched();
             let state = &mut self.state;
-            state
-                .gate
-                .update(&self.backend, &mut state.status, &mut state.errors);
+            state.gate.update(&self.backend, &mut state.status, &mut state.errors);
             state.update_library(&self.ctx, &self.backend);
             if self.backend.launched() == launched {
                 return;
@@ -81,10 +74,8 @@ impl Held {
 
     pub(crate) fn note(&self, id: &str) -> engine::notes::model::DisplayNote {
         let id = id.to_owned();
-        engine::db::run_here(self.backend.engine(), move |engine| {
-            engine::notes::get_note(engine, &id)
-        })
-        .unwrap()
+        engine::db::run_here(self.backend.engine(), move |engine| engine::notes::get_note(engine, &id))
+            .unwrap()
     }
 
     /// The library closed under the window: whatever is asked next, the core refuses.

@@ -52,13 +52,7 @@ pub enum GlobalAction {
 }
 
 impl GlobalAction {
-    pub const ALL: [Self; 5] = [
-        Self::Capture,
-        Self::NewNote,
-        Self::Palette,
-        Self::PaletteHere,
-        Self::Quit,
-    ];
+    pub const ALL: [Self; 5] = [Self::Capture, Self::NewNote, Self::Palette, Self::PaletteHere, Self::Quit];
 
     /// The name a second launch of the `e2e` flavour hands over (`--action new-note`).
     pub fn name(self) -> &'static str {

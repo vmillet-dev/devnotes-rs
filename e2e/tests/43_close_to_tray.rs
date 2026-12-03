@@ -53,26 +53,18 @@ fn close_to_tray() {
         tree.count("note-card") == CARDS && tree.has("window-shown")
     });
 
-    step(
-        "closed, it hides, and a second launch, as the menu's entry, brings it back",
-        || {
-            let before = close(&mut app);
-            app.launch_again();
-            back(&mut app, before, |tree| {
-                tree.count("note-card") == CARDS && !tree.has("palette-input")
-            });
-        },
-    );
+    step("closed, it hides, and a second launch, as the menu's entry, brings it back", || {
+        let before = close(&mut app);
+        app.launch_again();
+        back(&mut app, before, |tree| tree.count("note-card") == CARDS && !tree.has("palette-input"));
+    });
 
-    step(
-        "hidden, the palette's global action brings it back with the palette",
-        || {
-            let before = close(&mut app);
-            app.act("palette");
-            back(&mut app, before, with_the_palette);
-            close_the_palette(&mut app);
-        },
-    );
+    step("hidden, the palette's global action brings it back with the palette", || {
+        let before = close(&mut app);
+        app.act("palette");
+        back(&mut app, before, with_the_palette);
+        close_the_palette(&mut app);
+    });
 
     step("the tray's Palette does the same", || {
         let before = close(&mut app);
@@ -95,11 +87,8 @@ fn close_to_tray() {
 #[test]
 fn with_the_preference_off_the_close_button_ends_the_application() {
     let profile = tempfile::tempdir().unwrap();
-    std::fs::write(
-        profile.path().join("preferences.json"),
-        r#"{ "devnotes.closeToTray": "false" }"#,
-    )
-    .unwrap();
+    std::fs::write(profile.path().join("preferences.json"), r#"{ "devnotes.closeToTray": "false" }"#)
+        .unwrap();
     let mut app = App::launch("43_close_to_tray", profile.path());
     app.wait_for("vault-confirmation");
 
@@ -113,29 +102,21 @@ fn the_linux_tray_answers_a_watcher_started_after_it() {
     let profile = tempfile::tempdir().unwrap();
     let mut app = App::launch_on_bus("43_close_to_tray", profile.path(), &bus.address);
     app.create_library();
-    app.eventually("the samples are drawn", |tree| {
-        tree.count("note-card") == CARDS
-    });
+    app.eventually("the samples are drawn", |tree| tree.count("note-card") == CARDS);
 
     let watcher = linux::Watcher::serve(&bus.address);
     let menu = linux::Menu::of(&watcher);
-    step(
-        "a watcher started after the application gets its item and menu",
-        || {
-            assert_eq!(menu.entries.len(), 6, "{:?}", menu.entries);
-            assert_eq!(menu.entries[4].1, "separator");
-        },
-    );
+    step("a watcher started after the application gets its item and menu", || {
+        assert_eq!(menu.entries.len(), 6, "{:?}", menu.entries);
+        assert_eq!(menu.entries[4].1, "separator");
+    });
 
-    step(
-        "hidden, the menu's Palette brings the window back with the palette",
-        || {
-            let before = close(&mut app);
-            menu.click(menu.entries[3].0);
-            back(&mut app, before, with_the_palette);
-            close_the_palette(&mut app);
-        },
-    );
+    step("hidden, the menu's Palette brings the window back with the palette", || {
+        let before = close(&mut app);
+        menu.click(menu.entries[3].0);
+        back(&mut app, before, with_the_palette);
+        close_the_palette(&mut app);
+    });
 
     menu.click(menu.entries[5].0);
     app.ended();
@@ -173,10 +154,7 @@ mod linux {
             BufReader::new(daemon.stdout.take().expect("its address"))
                 .read_line(&mut address)
                 .expect("dbus-daemon says its address");
-            Bus {
-                daemon,
-                address: address.trim().to_owned(),
-            }
+            Bus { daemon, address: address.trim().to_owned() }
         }
     }
 
@@ -195,10 +173,7 @@ mod linux {
     #[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
     impl Registry {
         /// By its bus name, or by its path from its own connection.
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "zbus hands the header over by value"
-        )]
+        #[expect(clippy::needless_pass_by_value, reason = "zbus hands the header over by value")]
         fn register_status_notifier_item(
             &self,
             service: &str,
@@ -229,10 +204,7 @@ mod linux {
                 .unwrap()
                 .build()
                 .unwrap();
-            Watcher {
-                connection,
-                registered,
-            }
+            Watcher { connection, registered }
         }
     }
 
@@ -257,16 +229,11 @@ mod linux {
             )
             .unwrap();
             let path: OwnedObjectPath = sni.get_property("Menu").unwrap();
-            let proxy = Proxy::new(
-                &watcher.connection,
-                item,
-                path.as_str().to_owned(),
-                "com.canonical.dbusmenu",
-            )
-            .unwrap();
-            let (_, (_, _, children)): (u32, Entry) = proxy
-                .call("GetLayout", &(0_i32, 1_i32, Vec::<String>::new()))
-                .unwrap();
+            let proxy =
+                Proxy::new(&watcher.connection, item, path.as_str().to_owned(), "com.canonical.dbusmenu")
+                    .unwrap();
+            let (_, (_, _, children)): (u32, Entry) =
+                proxy.call("GetLayout", &(0_i32, 1_i32, Vec::<String>::new())).unwrap();
             let entries = children.iter().map(entry).collect();
             Menu { proxy, entries }
         }
@@ -282,8 +249,7 @@ mod linux {
         let child = Structure::try_from(child.try_clone().unwrap()).expect("an entry");
         let fields = child.fields();
         let id = i32::try_from(&fields[0]).expect("an entry's id");
-        let properties =
-            HashMap::<String, OwnedValue>::try_from(fields[1].try_clone().unwrap()).unwrap();
+        let properties = HashMap::<String, OwnedValue>::try_from(fields[1].try_clone().unwrap()).unwrap();
         let kind = properties
             .get("type")
             .and_then(|kind| kind.downcast_ref::<String>().ok())

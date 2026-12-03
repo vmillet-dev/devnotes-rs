@@ -170,12 +170,8 @@ mod tests {
     /// In characters: six accented letters are twelve bytes, and a byte count would let them by.
     #[test]
     fn a_passphrase_is_chosen_twelve_characters_long_at_least() {
-        let cases = [
-            ("eleven char", false),
-            ("twelve chars", true),
-            ("éééééé", false),
-            ("éééééééééééé", true),
-        ];
+        let cases =
+            [("eleven char", false), ("twelve chars", true), ("éééééé", false), ("éééééééééééé", true)];
 
         for (phrase, accepted) in cases {
             let answer = validate(phrase);

@@ -6,9 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::closed_enum::closed_enum;
-use crate::http::model::{
-    FormPart, HttpMethod, KeyValue, RequestBody, RequestDocument, RequestKind,
-};
+use crate::http::model::{FormPart, HttpMethod, KeyValue, RequestBody, RequestDocument, RequestKind};
 use crate::http::response::Cookie;
 
 closed_enum! {
@@ -110,18 +108,11 @@ pub enum RequestFault {
 }
 
 fn row(key: &str, value: &str, enabled: bool) -> ScriptRow {
-    ScriptRow {
-        key: key.to_string(),
-        value: value.to_string(),
-        disabled: !enabled,
-        part: None,
-    }
+    ScriptRow { key: key.to_string(), value: value.to_string(), disabled: !enabled, part: None }
 }
 
 fn rows_of(rows: &[KeyValue]) -> Vec<ScriptRow> {
-    rows.iter()
-        .map(|kv| row(&kv.key, &kv.value, kv.enabled))
-        .collect()
+    rows.iter().map(|kv| row(&kv.key, &kv.value, kv.enabled)).collect()
 }
 
 /// The script's rows back as the request's, each keeping the description of the row of its name.
@@ -142,11 +133,7 @@ fn key_values(rows: &[ScriptRow], before: &[KeyValue]) -> Vec<KeyValue> {
 
 impl ScriptBody {
     fn of(kind: RequestKind, document: &RequestDocument) -> Self {
-        let mut body = Self {
-            mode: "none".to_string(),
-            language: "text".to_string(),
-            ..Self::default()
-        };
+        let mut body = Self { mode: "none".to_string(), language: "text".to_string(), ..Self::default() };
         if kind == RequestKind::Graphql {
             body.mode = "graphql".to_string();
             body.graphql = ScriptGraphql {
@@ -192,20 +179,16 @@ impl ScriptBody {
     fn onto(&self, before: &RequestBody) -> RequestBody {
         match self.mode.as_str() {
             "none" => RequestBody::None,
-            "raw" if self.language.eq_ignore_ascii_case("json") => RequestBody::Json {
-                text: self.raw.clone(),
-            },
-            "raw" => RequestBody::Text {
-                text: self.raw.clone(),
-            },
+            "raw" if self.language.eq_ignore_ascii_case("json") => {
+                RequestBody::Json { text: self.raw.clone() }
+            }
+            "raw" => RequestBody::Text { text: self.raw.clone() },
             "urlencoded" => {
                 let fields = match before {
                     RequestBody::Form { fields } => fields.as_slice(),
                     _ => &[],
                 };
-                RequestBody::Form {
-                    fields: key_values(&self.urlencoded, fields),
-                }
+                RequestBody::Form { fields: key_values(&self.urlencoded, fields) }
             }
             "formdata" => RequestBody::Multipart {
                 parts: self
@@ -220,9 +203,7 @@ impl ScriptBody {
                     })
                     .collect(),
             },
-            "file" => RequestBody::Binary {
-                path: self.file.src.clone(),
-            },
+            "file" => RequestBody::Binary { path: self.file.src.clone() },
             _ => before.clone(),
         }
     }
@@ -257,10 +238,7 @@ impl ScriptRequest {
         if kind == RequestKind::Graphql {
             if self.body.mode == "graphql" {
                 document.graphql.query.clone_from(&self.body.graphql.query);
-                document
-                    .graphql
-                    .variables
-                    .clone_from(&self.body.graphql.variables);
+                document.graphql.variables.clone_from(&self.body.graphql.variables);
             }
         } else {
             document.body = self.body.onto(&document.body);
@@ -271,10 +249,7 @@ impl ScriptRequest {
     /// A request a script sends by itself, its body by Postman's modes.
     #[must_use]
     pub fn document(&self) -> RequestDocument {
-        let mut document = RequestDocument {
-            url: self.url.clone(),
-            ..RequestDocument::default()
-        };
+        let mut document = RequestDocument { url: self.url.clone(), ..RequestDocument::default() };
         document.headers = key_values(&self.headers, &[]);
         document.body = self.body.onto(&RequestBody::None);
         document
@@ -424,11 +399,7 @@ impl TestResult {
         };
         let code = self.line.and_then(|line| {
             let index = usize::try_from(line).ok()?.checked_sub(1)?;
-            script
-                .source
-                .lines()
-                .nth(index)
-                .map(|code| code.trim().to_string())
+            script.source.lines().nth(index).map(|code| code.trim().to_string())
         });
         Self {
             kind: Some(script.kind),
@@ -491,10 +462,7 @@ pub struct Outcome {
 impl Outcome {
     #[must_use]
     pub fn failed(failure: ScriptFailure) -> Self {
-        Self {
-            failure: Some(failure),
-            ..Self::default()
-        }
+        Self { failure: Some(failure), ..Self::default() }
     }
 }
 
@@ -588,10 +556,7 @@ pub enum ScriptError {
     #[error("A script set the method {0}, which no request is sent with")]
     Method(String),
     #[error("The scripts made the request a {method} on {environment}, which is protected")]
-    Protected {
-        method: HttpMethod,
-        environment: String,
-    },
+    Protected { method: HttpMethod, environment: String },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -645,10 +610,7 @@ mod tests {
             ("test('a', () => {});", 1),
             ("pm.test('a', f);\ntest ('b', f);", 2),
             ("test.skip('c');", 0),
-            (
-                "const latest = 1; env.test('x'); attest(1); _test(1); my9test(1);",
-                0,
-            ),
+            ("const latest = 1; env.test('x'); attest(1); _test(1); my9test(1);", 0),
             ("test", 0),
         ] {
             assert_eq!(tests_declared(source), count, "{source}");
@@ -691,14 +653,8 @@ mod tests {
     fn a_stop_read_from_an_error_that_says_little_says_as_little() {
         let stop = ScriptStop::of_params(&params(&[("failure", "unheard of"), ("line", "many")]));
 
-        assert_eq!(
-            (stop.kind, stop.level, stop.line),
-            (FailureKind::Error, None, None)
-        );
-        assert_eq!(
-            (stop.name, stop.owner, stop.message.as_str()),
-            (None, None, "")
-        );
+        assert_eq!((stop.kind, stop.level, stop.line), (FailureKind::Error, None, None));
+        assert_eq!((stop.name, stop.owner, stop.message.as_str()), (None, None, ""));
     }
 
     fn script(id: &str, name: &str) -> Script {
@@ -723,33 +679,19 @@ mod tests {
 
     #[test]
     fn a_stop_names_the_script_its_failure_names() {
-        let stop = ScriptStop::of(
-            &failure(Some("s2")),
-            &[script("s1", "First"), script("s2", "Second")],
-        );
+        let stop = ScriptStop::of(&failure(Some("s2")), &[script("s1", "First"), script("s2", "Second")]);
 
-        assert_eq!(
-            (stop.kind, stop.line, stop.message.as_str()),
-            (FailureKind::Memory, Some(2), "boom")
-        );
-        assert_eq!(
-            (stop.level, stop.script),
-            (Some(ScriptLevel::Folder), Some(ScriptKind::Tests))
-        );
-        assert_eq!(
-            (stop.name.as_deref(), stop.owner.as_deref()),
-            (Some("Second"), Some("f1"))
-        );
+        assert_eq!((stop.kind, stop.line, stop.message.as_str()), (FailureKind::Memory, Some(2), "boom"));
+        assert_eq!((stop.level, stop.script), (Some(ScriptLevel::Folder), Some(ScriptKind::Tests)));
+        assert_eq!((stop.name.as_deref(), stop.owner.as_deref()), (Some("Second"), Some("f1")));
     }
 
     /// A timeout names no script: with one alone to blame it is that one, with several none.
     #[test]
     fn a_stop_of_no_named_script_is_the_only_one_there_is() {
         let one = ScriptStop::of(&failure(None), &[script("s1", "First")]);
-        let several = ScriptStop::of(
-            &failure(Some("gone")),
-            &[script("s1", "First"), script("s2", "Second")],
-        );
+        let several =
+            ScriptStop::of(&failure(Some("gone")), &[script("s1", "First"), script("s2", "Second")]);
 
         assert_eq!(one.name.as_deref(), Some("First"));
         assert_eq!((several.name, several.level), (None, None));
@@ -757,22 +699,12 @@ mod tests {
 
     #[test]
     fn a_test_is_placed_in_the_script_that_wrote_it_with_its_line_of_code() {
-        let test = TestResult {
-            script: Some("s1".to_string()),
-            line: Some(2),
-            ..TestResult::default()
-        };
+        let test = TestResult { script: Some("s1".to_string()), line: Some(2), ..TestResult::default() };
 
         let placed = test.placed(&[script("s0", "Other"), script("s1", "Auth")]);
 
-        assert_eq!(
-            (placed.kind, placed.level),
-            (Some(ScriptKind::Tests), Some(ScriptLevel::Folder))
-        );
-        assert_eq!(
-            (placed.holder.as_deref(), placed.owner.as_deref()),
-            (Some("Auth"), Some("f1"))
-        );
+        assert_eq!((placed.kind, placed.level), (Some(ScriptKind::Tests), Some(ScriptLevel::Folder)));
+        assert_eq!((placed.holder.as_deref(), placed.owner.as_deref()), (Some("Auth"), Some("f1")));
         assert_eq!(placed.code.as_deref(), Some("expect(a).toBe(2);"));
     }
 
@@ -787,17 +719,10 @@ mod tests {
 
         for line in [None, Some(0), Some(9)] {
             let placed = on("s1", line).placed(&scripts);
-            assert_eq!(
-                (placed.holder.as_deref(), placed.code),
-                (Some("Auth"), None),
-                "{line:?}"
-            );
+            assert_eq!((placed.holder.as_deref(), placed.code), (Some("Auth"), None), "{line:?}");
         }
         assert_eq!(on("gone", Some(2)).placed(&scripts), on("gone", Some(2)));
-        assert_eq!(
-            TestResult::default().placed(&scripts),
-            TestResult::default()
-        );
+        assert_eq!(TestResult::default().placed(&scripts), TestResult::default());
     }
 
     fn header(key: &str, value: &str) -> KeyValue {
@@ -815,10 +740,8 @@ mod tests {
 
     #[test]
     fn what_a_script_changed_is_what_the_request_sends() {
-        let mut document = RequestDocument {
-            url: "{{baseUrl}}/pay".to_string(),
-            ..RequestDocument::default()
-        };
+        let mut document =
+            RequestDocument { url: "{{baseUrl}}/pay".to_string(), ..RequestDocument::default() };
         let mut request = handed(&document);
         request.method = " put ".to_string();
         request.url.push_str("?retry=1");
@@ -827,10 +750,7 @@ mod tests {
 
         let method = request.onto(RequestKind::Http, &mut document).unwrap();
 
-        assert_eq!(
-            (method, document.url.as_str()),
-            (HttpMethod::Put, "{{baseUrl}}/pay?retry=1")
-        );
+        assert_eq!((method, document.url.as_str()), (HttpMethod::Put, "{{baseUrl}}/pay?retry=1"));
         let sent: Vec<_> = document
             .headers
             .iter()
@@ -844,9 +764,7 @@ mod tests {
     fn a_row_a_script_hands_back_keeps_its_description() {
         let mut document = RequestDocument {
             headers: vec![header("Accept", "application/json")],
-            body: RequestBody::Form {
-                fields: vec![header("q", "1")],
-            },
+            body: RequestBody::Form { fields: vec![header("q", "1")] },
             ..RequestDocument::default()
         };
         let mut request = handed(&document);
@@ -856,25 +774,18 @@ mod tests {
         request.onto(RequestKind::Http, &mut document).unwrap();
 
         assert_eq!(
-            (
-                document.headers[0].value.as_str(),
-                document.headers[0].description.as_str()
-            ),
+            (document.headers[0].value.as_str(), document.headers[0].description.as_str()),
             ("text/csv", "about Accept")
         );
-        let RequestBody::Form { fields } = &document.body else {
-            panic!("no form")
-        };
+        let RequestBody::Form { fields } = &document.body else { panic!("no form") };
         let described: Vec<_> = fields.iter().map(|row| row.description.as_str()).collect();
         assert_eq!(described, ["about q", ""]);
     }
 
     #[test]
     fn a_method_rust_does_not_send_is_refused_by_its_name_and_changes_nothing() {
-        let mut document = RequestDocument {
-            url: "https://shop.test".to_string(),
-            ..RequestDocument::default()
-        };
+        let mut document =
+            RequestDocument { url: "https://shop.test".to_string(), ..RequestDocument::default() };
         let mut request = handed(&document);
         request.method = "PURGE".to_string();
         request.url = "https://other.test".to_string();
@@ -897,45 +808,19 @@ mod tests {
         };
         for (body, mode, language) in [
             (RequestBody::None, "none", "text"),
-            (
-                RequestBody::Text {
-                    text: text("hello"),
-                },
-                "raw",
-                "text",
-            ),
+            (RequestBody::Text { text: text("hello") }, "raw", "text"),
             (RequestBody::Json { text: text("{}") }, "raw", "json"),
+            (RequestBody::Form { fields: vec![header("q", "1")] }, "urlencoded", "text"),
             (
-                RequestBody::Form {
-                    fields: vec![header("q", "1")],
-                },
-                "urlencoded",
-                "text",
-            ),
-            (
-                RequestBody::Multipart {
-                    parts: vec![part("file", true), part("text", false)],
-                },
+                RequestBody::Multipart { parts: vec![part("file", true), part("text", false)] },
                 "formdata",
                 "text",
             ),
-            (
-                RequestBody::Binary {
-                    path: text("/tmp/a.bin"),
-                },
-                "file",
-                "text",
-            ),
+            (RequestBody::Binary { path: text("/tmp/a.bin") }, "file", "text"),
         ] {
-            let mut document = RequestDocument {
-                body: body.clone(),
-                ..RequestDocument::default()
-            };
+            let mut document = RequestDocument { body: body.clone(), ..RequestDocument::default() };
             let request = handed(&document);
-            assert_eq!(
-                (request.body.mode.as_str(), request.body.language.as_str()),
-                (mode, language)
-            );
+            assert_eq!((request.body.mode.as_str(), request.body.language.as_str()), (mode, language));
 
             request.onto(RequestKind::Http, &mut document).unwrap();
 
@@ -946,9 +831,7 @@ mod tests {
     #[test]
     fn a_body_of_a_mode_rust_has_no_kind_for_stays_the_one_it_was() {
         let mut document = RequestDocument {
-            body: RequestBody::Text {
-                text: "kept".to_string(),
-            },
+            body: RequestBody::Text { text: "kept".to_string() },
             ..RequestDocument::default()
         };
         let mut request = handed(&document);
@@ -956,12 +839,7 @@ mod tests {
 
         request.onto(RequestKind::Http, &mut document).unwrap();
 
-        assert_eq!(
-            document.body,
-            RequestBody::Text {
-                text: "kept".to_string()
-            }
-        );
+        assert_eq!(document.body, RequestBody::Text { text: "kept".to_string() });
     }
 
     fn graphql() -> RequestDocument {
@@ -981,20 +859,14 @@ mod tests {
         let mut request = ScriptRequest::of(RequestKind::Graphql, HttpMethod::Post, &document);
         assert_eq!(request.body.mode, "graphql");
         let handed = &request.body.graphql;
-        assert_eq!(
-            (handed.query.as_str(), handed.variables.as_str()),
-            ("{ me { id } }", "{}")
-        );
+        assert_eq!((handed.query.as_str(), handed.variables.as_str()), ("{ me { id } }", "{}"));
         request.body.graphql.query = "{ me { name } }".to_string();
         request.body.graphql.variables = "{\"a\":1}".to_string();
 
         request.onto(RequestKind::Graphql, &mut document).unwrap();
 
         assert_eq!(
-            (
-                document.graphql.query.as_str(),
-                document.graphql.variables.as_str()
-            ),
+            (document.graphql.query.as_str(), document.graphql.variables.as_str()),
             ("{ me { name } }", "{\"a\":1}")
         );
     }
@@ -1029,19 +901,8 @@ mod tests {
         let document = request.document();
 
         assert_eq!(document.url, "https://auth.test/login");
-        assert_eq!(
-            (
-                document.headers[0].key.as_str(),
-                document.headers[0].value.as_str()
-            ),
-            ("X-Trace", "1")
-        );
-        assert_eq!(
-            document.body,
-            RequestBody::Json {
-                text: "{}".to_string()
-            }
-        );
+        assert_eq!((document.headers[0].key.as_str(), document.headers[0].value.as_str()), ("X-Trace", "1"));
+        assert_eq!(document.body, RequestBody::Json { text: "{}".to_string() });
     }
 
     #[test]
@@ -1063,9 +924,6 @@ mod tests {
             (read.name, read.value, read.domain, read.path),
             (cookie.name, cookie.value, cookie.domain, cookie.path)
         );
-        assert_eq!(
-            (read.expires, read.http_only, read.secure),
-            (cookie.expires, true, true)
-        );
+        assert_eq!((read.expires, read.http_only, read.secure), (cookie.expires, true, true));
     }
 }

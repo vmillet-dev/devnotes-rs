@@ -29,11 +29,7 @@ impl Locations {
     /// Everything inside `directory`, the `--profile` of tests and development: nothing of a
     /// run is written anywhere else.
     pub fn inside(directory: PathBuf) -> Self {
-        Self {
-            logs: directory.join("logs"),
-            window: directory.join(WINDOW_FILE),
-            profile: directory,
-        }
+        Self { logs: directory.join("logs"), window: directory.join(WINDOW_FILE), profile: directory }
     }
 }
 
@@ -63,15 +59,7 @@ mod tests {
         };
 
         assert!(locations.profile.ends_with(DEFAULT_PROFILE));
-        assert!(
-            locations
-                .logs
-                .ends_with(Path::new(DEFAULT_PROFILE).join("logs"))
-        );
-        assert!(
-            locations
-                .window
-                .ends_with(Path::new(DEFAULT_PROFILE).join(WINDOW_FILE))
-        );
+        assert!(locations.logs.ends_with(Path::new(DEFAULT_PROFILE).join("logs")));
+        assert!(locations.window.ends_with(Path::new(DEFAULT_PROFILE).join(WINDOW_FILE)));
     }
 }

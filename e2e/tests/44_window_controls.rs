@@ -16,9 +16,7 @@ fn maximized_on_disk(profile: &Path) -> bool {
 }
 
 fn name_of(app: &mut App, author_id: &str) -> String {
-    app.tree()
-        .text(author_id)
-        .unwrap_or_else(|| panic!("{author_id} is named"))
+    app.tree().text(author_id).unwrap_or_else(|| panic!("{author_id} is named"))
 }
 
 #[test]
@@ -31,8 +29,7 @@ fn maximised_then_restored_and_the_next_launch_remembers() {
     step("maximised, the control names the restore", || {
         app.click("window-maximize");
         app.eventually("the window is maximised", |tree| {
-            tree.text("window-maximize")
-                .is_some_and(|name| name != maximize)
+            tree.text("window-maximize").is_some_and(|name| name != maximize)
         });
         app.capture("maximised");
     });
@@ -41,8 +38,7 @@ fn maximised_then_restored_and_the_next_launch_remembers() {
     step("the next launch opens maximised", || {
         assert!(maximized_on_disk(profile.path()));
         app.eventually("the window comes back maximised", |tree| {
-            tree.text("window-maximize")
-                .is_some_and(|name| name != maximize)
+            tree.text("window-maximize").is_some_and(|name| name != maximize)
         });
     });
 
@@ -81,11 +77,8 @@ fn minimised_it_goes_out_of_sight_and_a_launch_brings_it_back() {
 #[test]
 fn with_the_preference_off_close_ends_the_application() {
     let profile = tempfile::tempdir().unwrap();
-    std::fs::write(
-        profile.path().join("preferences.json"),
-        r#"{ "devnotes.closeToTray": "false" }"#,
-    )
-    .unwrap();
+    std::fs::write(profile.path().join("preferences.json"), r#"{ "devnotes.closeToTray": "false" }"#)
+        .unwrap();
     let mut app = App::launch("44_window_controls", profile.path());
     app.wait_for("window-close");
 

@@ -86,10 +86,7 @@ fn a_start_that_writes_no_block_stays_text() {
         "—— ",
     ] {
         let document = typed_in("", text);
-        assert!(
-            matches!(document.blocks.as_slice(), [Block::Paragraph(_)]),
-            "{text}: {document:?}"
-        );
+        assert!(matches!(document.blocks.as_slice(), [Block::Paragraph(_)]), "{text}: {document:?}");
     }
 }
 
@@ -97,10 +94,7 @@ fn a_start_that_writes_no_block_stays_text() {
 #[test]
 fn a_rule_typed_before_a_text_keeps_it() {
     let mut document = read("a");
-    let start = Selection::caret(Position {
-        path: vec![0],
-        offset: 0,
-    });
+    let start = Selection::caret(Position { path: vec![0], offset: 0 });
     let hash = edit::insert_text(&mut document, &start, "# ", &Marks::default());
 
     let applied = after_typing(&mut document, &hash).unwrap();
@@ -157,30 +151,16 @@ fn a_mark_closed_at_the_caret_is_put_on_what_it_encloses() {
 /// What is typed next does not wear it.
 #[test]
 fn the_mark_applied_is_named() {
-    for (text, mark) in [
-        ("**a**", Mark::Bold),
-        ("*a*", Mark::Italic),
-        ("~~a~~", Mark::Strike),
-        ("`a`", Mark::Code),
-    ] {
+    for (text, mark) in
+        [("**a**", Mark::Bold), ("*a*", Mark::Italic), ("~~a~~", Mark::Strike), ("`a`", Mark::Code)]
+    {
         let mut document = read("");
-        document
-            .blocks
-            .push(Block::Paragraph(vec![Inline::text(text)]));
-        let end = Position {
-            path: vec![0],
-            offset: text.chars().count(),
-        };
+        document.blocks.push(Block::Paragraph(vec![Inline::text(text)]));
+        let end = Position { path: vec![0], offset: text.chars().count() };
 
         let applied = after_typing(&mut document, &Selection::caret(end)).unwrap();
         assert_eq!(applied.mark, Some(mark), "{text}");
-        assert_eq!(
-            applied.selection,
-            Selection::caret(Position {
-                path: vec![0],
-                offset: 1
-            })
-        );
+        assert_eq!(applied.selection, Selection::caret(Position { path: vec![0], offset: 1 }));
     }
 }
 
@@ -215,14 +195,8 @@ fn what_encloses_nothing_or_stands_in_a_word_stays_text() {
 #[test]
 fn nothing_is_read_inside_code() {
     let mut document = read("`a *b`");
-    let code = Marks {
-        code: true,
-        ..Marks::default()
-    };
-    let end = Selection::caret(Position {
-        path: vec![0],
-        offset: 4,
-    });
+    let code = Marks { code: true, ..Marks::default() };
+    let end = Selection::caret(Position { path: vec![0], offset: 4 });
 
     let after = edit::insert_text(&mut document, &end, "*", &code);
     assert!(after_typing(&mut document, &after).is_none());
@@ -232,16 +206,10 @@ fn nothing_is_read_inside_code() {
 #[test]
 fn nothing_is_read_over_a_selection_or_off_a_text() {
     let mut document = read("*a*");
-    let place = |path: usize, offset| Position {
-        path: vec![path],
-        offset,
-    };
+    let place = |path: usize, offset| Position { path: vec![path], offset };
     document.blocks = vec![Block::Paragraph(vec![Inline::text("*a*")])];
 
-    let selected = Selection {
-        anchor: place(0, 0),
-        head: place(0, 3),
-    };
+    let selected = Selection { anchor: place(0, 0), head: place(0, 3) };
     assert!(after_typing(&mut document, &selected).is_none());
     assert!(after_typing(&mut document, &Selection::caret(place(4, 0))).is_none());
     let mut code = read("```\n*a*\n```");

@@ -31,19 +31,13 @@ fn a_cookie_s_flags_are_those_it_was_set_with() {
     };
     let words = flags(&all, Language::En);
 
-    assert!(
-        words.starts_with("Secure · HttpOnly · SameSite=Lax · "),
-        "{words}"
-    );
+    assert!(words.starts_with("Secure · HttpOnly · SameSite=Lax · "), "{words}");
 }
 
 #[test]
 fn a_cookie_lasts_the_session_or_until_its_date() {
     let until = chrono::DateTime::from_timestamp(1_800_000_000, 0);
-    let dated = JarCookie {
-        expires: until,
-        ..cookie()
-    };
+    let dated = JarCookie { expires: until, ..cookie() };
 
     assert_eq!(expiry(&dated, Language::En), "2027-01-15 08:00");
     assert_ne!(expiry(&cookie(), Language::En), "");

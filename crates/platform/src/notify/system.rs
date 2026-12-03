@@ -9,10 +9,7 @@ use super::Notifier;
 
 struct System {
     name: String,
-    #[cfg_attr(
-        not(windows),
-        expect(dead_code, reason = "only Windows names its sender")
-    )]
+    #[cfg_attr(not(windows), expect(dead_code, reason = "only Windows names its sender"))]
     identifier: String,
 }
 
@@ -29,8 +26,5 @@ impl Notifier for System {
 }
 
 pub fn system(name: &str, identifier: &str) -> Arc<dyn Notifier + Send + Sync> {
-    Arc::new(System {
-        name: name.to_owned(),
-        identifier: identifier.to_owned(),
-    })
+    Arc::new(System { name: name.to_owned(), identifier: identifier.to_owned() })
 }

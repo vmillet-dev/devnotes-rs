@@ -12,12 +12,7 @@ const DELETE: u32 = 127;
 const GROUPS: [&str; 5] = ["control", "punctuation", "digits", "upper", "lower"];
 
 /// The abbreviation, the standard's own name, the usual escape, and what else it is searched by.
-struct Control(
-    &'static str,
-    &'static str,
-    &'static str,
-    &'static [&'static str],
-);
+struct Control(&'static str, &'static str, &'static str, &'static [&'static str]);
 
 const CONTROLS: [Control; 32] = [
     Control("NUL", "Null", "\\0", &[]),
@@ -96,9 +91,7 @@ fn code_in(query: &str) -> Option<u32> {
     let hexadecimal = lower.len() == 2
         && lower.bytes().all(|it| it.is_ascii_hexdigit())
         && lower.bytes().any(|it| it.is_ascii_alphabetic());
-    hexadecimal
-        .then(|| u32::from_str_radix(&lower, 16).ok())
-        .flatten()
+    hexadecimal.then(|| u32::from_str_radix(&lower, 16).ok()).flatten()
 }
 
 /// One character is that character, case and all, or a one-digit code: « A » is 65 alone, « 6 »
@@ -125,21 +118,13 @@ fn row(code: u32, language: Language) -> ReferenceRow {
     };
     let name = control.map_or_else(|| said.clone(), |it| it.1.to_owned());
     let name = Cell::text(name);
-    let name = if control.is_some() {
-        name.below(said.clone())
-    } else {
-        name
-    };
+    let name = if control.is_some() { name.below(said.clone()) } else { name };
     let cells = vec![
         Cell::mono(code.to_string()),
         Cell::mono(format!("{code:02X}")),
         Cell::mono(format!("{code:03o}")),
         Cell::mono(format!("{code:08b}")),
-        if control.is_some() {
-            Cell::chips(vec![shown.clone()])
-        } else {
-            Cell::mono(shown.clone())
-        },
+        if control.is_some() { Cell::chips(vec![shown.clone()]) } else { Cell::mono(shown.clone()) },
         name,
         Cell::mono(control.map_or("", |it| it.2)),
         Cell::mono(ctrl.clone()),
@@ -150,23 +135,11 @@ fn row(code: u32, language: Language) -> ReferenceRow {
         searched.extend([control.0, control.1, control.2]);
         searched.extend(control.3);
     }
-    let what = if code == SPACE {
-        said.clone()
-    } else {
-        shown.clone()
-    };
+    let what = if code == SPACE { said.clone() } else { shown.clone() };
     let title = format!("{shown} ({code})");
-    let said_as = if said.is_empty() {
-        control.map_or("", |it| it.1)
-    } else {
-        said.as_str()
-    };
+    let said_as = if said.is_empty() { control.map_or("", |it| it.1) } else { said.as_str() };
     let hexadecimal = format!("0x{code:02X}");
-    let line = if said_as.is_empty() {
-        hexadecimal
-    } else {
-        format!("{said_as} · {hexadecimal}")
-    };
+    let line = if said_as.is_empty() { hexadecimal } else { format!("{said_as} · {hexadecimal}") };
     let mut row = ReferenceRow::new(code.to_string(), group, cells)
         .searched_by(searched)
         .found_as(title, line);
@@ -176,10 +149,7 @@ fn row(code: u32, language: Language) -> ReferenceRow {
 
 pub(crate) fn table(language: Language) -> Table {
     let tr = |id: &str| word(language, &format!("tools.ascii.columns.{id}"));
-    let column = |id: &str, share| Column {
-        label: tr(id),
-        share,
-    };
+    let column = |id: &str, share| Column { label: tr(id), share };
     Table {
         rows: (0..128).map(|code| row(code, language)).collect(),
         groups: GROUPS

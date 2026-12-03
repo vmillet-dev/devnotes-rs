@@ -7,9 +7,7 @@ mod sheet;
 mod whats_new;
 
 use crate::theme::tokens::{font, gap};
-use egui::{
-    Align, FontFamily, Id, Layout, Popup, PopupCloseBehavior, Rect, Sense, Stroke, Ui, Vec2,
-};
+use egui::{Align, FontFamily, Id, Layout, Popup, PopupCloseBehavior, Rect, Sense, Stroke, Ui, Vec2};
 use engine::app_info::METADATA;
 use i18n::{Message, keys};
 
@@ -71,10 +69,7 @@ pub(super) fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut
         .frame(widgets::menu_frame(ui.ctx()))
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| widgets::fitted_menu(ui, anchor.rect.width(), |ui| entries(ui, state, actions)));
-    let answered = matches!(
-        state.updates.check_state(),
-        CheckState::UpToDate | CheckState::Failed
-    );
+    let answered = matches!(state.updates.check_state(), CheckState::UpToDate | CheckState::Failed);
     if shown.is_none() && answered {
         actions.push(Asked::Menu(Action::Update(Ask::ForgetCheck)));
     }
@@ -99,24 +94,9 @@ fn entries(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
             ui.close();
         }
     };
-    entry(
-        ui,
-        &tr(keys::about::WHATS_NEW),
-        "about-whats-new",
-        Panel::WhatsNew,
-    );
-    entry(
-        ui,
-        &tr(keys::about::DOCUMENTATION),
-        "about-documentation",
-        Panel::Docs(docs::FIRST),
-    );
-    entry(
-        ui,
-        &tr(keys::about::SHORTCUTS),
-        "about-shortcuts",
-        Panel::Sheet,
-    );
+    entry(ui, &tr(keys::about::WHATS_NEW), "about-whats-new", Panel::WhatsNew);
+    entry(ui, &tr(keys::about::DOCUMENTATION), "about-documentation", Panel::Docs(docs::FIRST));
+    entry(ui, &tr(keys::about::SHORTCUTS), "about-shortcuts", Panel::Sheet);
     super::separator(ui);
     entry(ui, &about, "about-about", Panel::About);
     widgets::menu_arrows(ui, &ids);
@@ -164,9 +144,7 @@ fn check_entry(ui: &mut Ui, state: &AppState, actions: &mut Actions) -> Id {
     let said = match state.updates.check_state() {
         CheckState::Idle => None,
         CheckState::Checking => Some(Message::new(keys::about::CHECKING)),
-        CheckState::UpToDate => {
-            Some(Message::new(keys::about::UP_TO_DATE).with("app", METADATA.name))
-        }
+        CheckState::UpToDate => Some(Message::new(keys::about::UP_TO_DATE).with("app", METADATA.name)),
         CheckState::Failed => Some(Message::new(keys::about::CHECK_FAILED)),
     };
     if let Some(said) = said {
@@ -180,12 +158,7 @@ fn check_entry(ui: &mut Ui, state: &AppState, actions: &mut Actions) -> Id {
     row.id
 }
 
-pub(super) fn panels(
-    ctx: &egui::Context,
-    state: &AppState,
-    view: &mut View,
-    actions: &mut Actions,
-) {
+pub(super) fn panels(ctx: &egui::Context, state: &AppState, view: &mut View, actions: &mut Actions) {
     let Some(panel) = view.panel else {
         return;
     };
@@ -214,14 +187,7 @@ fn framed(
     let whole = ui.max_rect();
     let line = Stroke::new(1.0, p.line_soft);
     let bottom = whole.bottom() - FOOTER;
-    let words = widgets::text(
-        ui,
-        title,
-        font::TITLE,
-        600.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    let words = widgets::text(ui, title, font::TITLE, 600.0, FontFamily::Proportional, p.text_0);
     let at = egui::pos2(whole.left() + 20.0, whole.top() + 16.0);
     let height = words.size().y;
     let heading = ui.allocate_rect(Rect::from_min_size(at, words.size()), Sense::hover());
@@ -234,20 +200,12 @@ fn framed(
         whole.width() - 40.0,
     );
     let top = at.y + height + 4.0 + under.size().y + 12.0;
-    ui.painter()
-        .galley(at + Vec2::new(0.0, height + 4.0), under, p.text_2);
+    ui.painter().galley(at + Vec2::new(0.0, height + 4.0), under, p.text_2);
     ui.painter().hline(whole.x_range(), top, line);
     ui.painter().hline(whole.x_range(), bottom, line);
 
-    let room = Rect::from_min_max(
-        egui::pos2(whole.left(), top),
-        egui::pos2(whole.right(), bottom),
-    );
-    let mut page = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(room)
-            .layout(Layout::top_down(Align::Min)),
-    );
+    let room = Rect::from_min_max(egui::pos2(whole.left(), top), egui::pos2(whole.right(), bottom));
+    let mut page = ui.new_child(egui::UiBuilder::new().max_rect(room).layout(Layout::top_down(Align::Min)));
     egui::ScrollArea::vertical()
         .id_salt("about-panel-body")
         .auto_shrink(false)

@@ -45,10 +45,7 @@ fn the_innermost_entry_holds_the_caret() {
     let view = view(EVENT, JsonOpening::All);
     let at = EVENT.find("Pro").unwrap();
     let offset = u32::try_from(EVENT[..at].encode_utf16().count()).unwrap();
-    assert_eq!(
-        entry_at(&view, offset),
-        Some("$.data.object.lines[0].description")
-    );
+    assert_eq!(entry_at(&view, offset), Some("$.data.object.lines[0].description"));
     let span = span_of(&view, "$.data.object.lines[0].description").unwrap();
     assert_eq!(utf16_slice(EVENT, span), "\"Pro · mensuel\"");
 }
@@ -63,16 +60,8 @@ fn a_span_is_read_back_in_utf16_units_past_a_wide_character() {
 #[test]
 fn the_preview_shows_one_level_its_containers_folded() {
     let view = view(EVENT, JsonOpening::All);
-    let data = view
-        .graph
-        .nodes
-        .iter()
-        .find(|node| node.path == "$.data.object")
-        .unwrap();
-    assert_eq!(
-        preview(data),
-        "{\n  \"amount\": 4900,\n  \"lines\": [ … ]\n}"
-    );
+    let data = view.graph.nodes.iter().find(|node| node.path == "$.data.object").unwrap();
+    assert_eq!(preview(data), "{\n  \"amount\": 4900,\n  \"lines\": [ … ]\n}");
 }
 
 #[test]
@@ -81,18 +70,9 @@ fn folded_away_the_selection_falls_back_to_what_held_it_and_comes_back() {
     let mut explorer = Explorer::default();
     explorer.select("$.data.object.amount");
     explorer.collapse_all(&open);
-    let folded = view(
-        EVENT,
-        JsonOpening::Paths {
-            paths: Vec::new(),
-            reveal: None,
-        },
-    );
+    let folded = view(EVENT, JsonOpening::Paths { paths: Vec::new(), reveal: None });
     assert_eq!(explorer.selected_path(&folded).as_deref(), Some("$.data"));
-    assert_eq!(
-        explorer.selected_path(&open).as_deref(),
-        Some("$.data.object.amount")
-    );
+    assert_eq!(explorer.selected_path(&open).as_deref(), Some("$.data.object.amount"));
 }
 
 #[test]

@@ -2,9 +2,7 @@
 
 use super::transport::{self, Limits, SetBy, Transport, TransportSettings};
 
-use super::model::{
-    ContainerSettings, HttpItemKind, KeyValue, RequestAuth, RequestBody, RequestScripts,
-};
+use super::model::{ContainerSettings, HttpItemKind, KeyValue, RequestAuth, RequestBody, RequestScripts};
 use super::variables::{VariableLayer, VariableScope};
 
 /// Where an inherited value was set: what the request says it comes from.
@@ -67,10 +65,7 @@ pub fn inherit(levels: &[(HttpOrigin, ContainerSettings)]) -> Inherited {
             .iter()
             .filter(|header| header.enabled && !header.key.trim().is_empty())
         {
-            let inherited = InheritedHeader {
-                header: header.clone(),
-                from: origin.clone(),
-            };
+            let inherited = InheritedHeader { header: header.clone(), from: origin.clone() };
             match headers
                 .iter_mut()
                 .find(|known| known.header.key.eq_ignore_ascii_case(&header.key))
@@ -98,9 +93,7 @@ pub fn inherit(levels: &[(HttpOrigin, ContainerSettings)]) -> Inherited {
             timeout: set_by(|transport| transport.timeout_ms.is_some()),
             redirects: set_by(|transport| transport.max_redirects.is_some()),
         },
-        user_agent_off: levels
-            .iter()
-            .any(|(_, settings)| switches_off(&settings.headers, "user-agent")),
+        user_agent_off: levels.iter().any(|(_, settings)| switches_off(&settings.headers, "user-agent")),
         variables: levels
             .iter()
             .rev()
@@ -125,8 +118,7 @@ pub fn inherit(levels: &[(HttpOrigin, ContainerSettings)]) -> Inherited {
 
 /// Whether a row of that name is written and switched off.
 pub fn switches_off(rows: &[KeyValue], name: &str) -> bool {
-    rows.iter()
-        .any(|row| !row.enabled && row.key.trim().eq_ignore_ascii_case(name))
+    rows.iter().any(|row| !row.enabled && row.key.trim().eq_ignore_ascii_case(name))
 }
 
 /// The `Content-Type` a body implies, sent unless the request sets one by hand. A multipart one
@@ -148,11 +140,7 @@ mod tests {
     use crate::http::environments::Variable;
 
     fn origin(kind: HttpItemKind, name: &str) -> HttpOrigin {
-        HttpOrigin {
-            kind,
-            id: name.to_lowercase(),
-            name: name.to_string(),
-        }
+        HttpOrigin { kind, id: name.to_lowercase(), name: name.to_string() }
     }
 
     fn collection() -> HttpOrigin {
@@ -164,44 +152,27 @@ mod tests {
     }
 
     fn row(key: &str, value: &str) -> KeyValue {
-        KeyValue {
-            key: key.to_string(),
-            value: value.to_string(),
-            ..KeyValue::default()
-        }
+        KeyValue { key: key.to_string(), value: value.to_string(), ..KeyValue::default() }
     }
 
     fn off(key: &str) -> KeyValue {
-        KeyValue {
-            enabled: false,
-            ..row(key, "")
-        }
+        KeyValue { enabled: false, ..row(key, "") }
     }
 
     fn bearer(token: &str) -> RequestAuth {
-        RequestAuth::Bearer {
-            token: token.to_string(),
-        }
+        RequestAuth::Bearer { token: token.to_string() }
     }
 
     fn with_auth(auth: RequestAuth) -> ContainerSettings {
-        ContainerSettings {
-            auth,
-            ..ContainerSettings::default()
-        }
+        ContainerSettings { auth, ..ContainerSettings::default() }
     }
 
     /// The nearest level that sets one wins, and is named; `Inherit` all the way up is none.
     #[test]
     fn the_nearest_auth_set_is_inherited_and_named() {
-        let both = inherit(&[
-            (collection(), with_auth(bearer("c"))),
-            (folder(), with_auth(bearer("f"))),
-        ]);
-        let up = inherit(&[
-            (collection(), with_auth(bearer("c"))),
-            (folder(), with_auth(RequestAuth::Inherit)),
-        ]);
+        let both = inherit(&[(collection(), with_auth(bearer("c"))), (folder(), with_auth(bearer("f")))]);
+        let up =
+            inherit(&[(collection(), with_auth(bearer("c"))), (folder(), with_auth(RequestAuth::Inherit))]);
         let nothing = inherit(&[(collection(), with_auth(RequestAuth::Inherit))]);
 
         assert_eq!((both.auth, both.auth_from), (bearer("f"), Some(folder())));
@@ -214,12 +185,7 @@ mod tests {
     #[test]
     fn a_folder_s_header_overrides_its_collection_s_of_the_same_name() {
         let above = ContainerSettings {
-            headers: vec![
-                row("Accept", "text/plain"),
-                row("X-Shop", "1"),
-                off("X-Off"),
-                row(" ", "unnamed"),
-            ],
+            headers: vec![row("Accept", "text/plain"), row("X-Shop", "1"), off("X-Off"), row(" ", "unnamed")],
             ..ContainerSettings::default()
         };
         let near = ContainerSettings {
@@ -232,21 +198,11 @@ mod tests {
         let shown: Vec<(&str, &str, &str)> = inherited
             .headers
             .iter()
-            .map(|known| {
-                (
-                    known.header.key.as_str(),
-                    known.header.value.as_str(),
-                    known.from.name.as_str(),
-                )
-            })
+            .map(|known| (known.header.key.as_str(), known.header.value.as_str(), known.from.name.as_str()))
             .collect();
         assert_eq!(
             shown,
-            [
-                ("accept", "application/json", "Orders"),
-                ("X-Shop", "1", "Shop"),
-                ("X-Orders", "2", "Orders"),
-            ]
+            [("accept", "application/json", "Orders"), ("X-Shop", "1", "Shop"), ("X-Orders", "2", "Orders"),]
         );
     }
 
@@ -274,13 +230,7 @@ mod tests {
         let inherited = inherit(&[(collection(), above), (folder(), near)]);
         let bare = inherit(&[(collection(), ContainerSettings::default())]);
 
-        assert_eq!(
-            (
-                inherited.transport.timeout_ms,
-                inherited.transport.max_redirects
-            ),
-            (2_000, 3)
-        );
+        assert_eq!((inherited.transport.timeout_ms, inherited.transport.max_redirects), (2_000, 3));
         assert!(!inherited.transport.verify_tls);
         assert_eq!(inherited.limits.timeout, SetBy::Above(folder()));
         assert_eq!(inherited.limits.redirects, SetBy::Above(collection()));
@@ -290,18 +240,9 @@ mod tests {
     /// A level holding a `User-Agent` row switched off: the application's own is not sent.
     #[test]
     fn a_user_agent_switched_off_above_keeps_the_application_s_off() {
-        let above = ContainerSettings {
-            headers: vec![off(" user-agent ")],
-            ..ContainerSettings::default()
-        };
+        let above = ContainerSettings { headers: vec![off(" user-agent ")], ..ContainerSettings::default() };
 
-        assert!(
-            inherit(&[
-                (collection(), above),
-                (folder(), ContainerSettings::default())
-            ])
-            .user_agent_off
-        );
+        assert!(inherit(&[(collection(), above), (folder(), ContainerSettings::default())]).user_agent_off);
         assert!(!inherit(&[(collection(), ContainerSettings::default())]).user_agent_off);
     }
 
@@ -310,14 +251,8 @@ mod tests {
     #[test]
     fn variables_come_nearest_first_and_scripts_from_the_collection_down() {
         let settings = |name: &str| ContainerSettings {
-            variables: vec![Variable {
-                name: name.to_string(),
-                ..Variable::default()
-            }],
-            scripts: RequestScripts {
-                before: name.to_string(),
-                ..RequestScripts::default()
-            },
+            variables: vec![Variable { name: name.to_string(), ..Variable::default() }],
+            scripts: RequestScripts { before: name.to_string(), ..RequestScripts::default() },
             ..ContainerSettings::default()
         };
 
@@ -326,20 +261,11 @@ mod tests {
         let layers: Vec<(VariableScope, &str, &str)> = inherited
             .variables
             .iter()
-            .map(|layer| {
-                (
-                    layer.scope,
-                    layer.from.as_str(),
-                    layer.variables[0].name.as_str(),
-                )
-            })
+            .map(|layer| (layer.scope, layer.from.as_str(), layer.variables[0].name.as_str()))
             .collect();
         assert_eq!(
             layers,
-            [
-                (VariableScope::Folder, "Orders", "f"),
-                (VariableScope::Collection, "Shop", "c")
-            ]
+            [(VariableScope::Folder, "Orders", "f"), (VariableScope::Collection, "Shop", "c")]
         );
         let scripts: Vec<(&str, &str)> = inherited
             .scripts
@@ -354,32 +280,11 @@ mod tests {
     fn a_body_implies_its_content_type() {
         for (body, implied) in [
             (RequestBody::None, None),
-            (
-                RequestBody::Json {
-                    text: String::new(),
-                },
-                Some("application/json"),
-            ),
-            (
-                RequestBody::Text {
-                    text: String::new(),
-                },
-                Some("text/plain"),
-            ),
-            (
-                RequestBody::Form { fields: Vec::new() },
-                Some("application/x-www-form-urlencoded"),
-            ),
-            (
-                RequestBody::Multipart { parts: Vec::new() },
-                Some("multipart/form-data"),
-            ),
-            (
-                RequestBody::Binary {
-                    path: String::new(),
-                },
-                Some("application/octet-stream"),
-            ),
+            (RequestBody::Json { text: String::new() }, Some("application/json")),
+            (RequestBody::Text { text: String::new() }, Some("text/plain")),
+            (RequestBody::Form { fields: Vec::new() }, Some("application/x-www-form-urlencoded")),
+            (RequestBody::Multipart { parts: Vec::new() }, Some("multipart/form-data")),
+            (RequestBody::Binary { path: String::new() }, Some("application/octet-stream")),
         ] {
             assert_eq!(implied_content_type(&body), implied, "{body:?}");
         }

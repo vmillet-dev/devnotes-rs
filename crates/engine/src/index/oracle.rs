@@ -15,9 +15,7 @@ use crate::notes::kind::NoteKind;
 use crate::notes::language::Language;
 use crate::notes::model::{NoteDraft, NoteLifecycle, NotePatch};
 use crate::notes::priority::Priority;
-use crate::notes::view::{
-    Grouping, NoteFilter, NoteOrder, NotesQuery, NotesView, SortDirection, SortKey,
-};
+use crate::notes::view::{Grouping, NoteFilter, NoteOrder, NotesQuery, NotesView, SortDirection, SortKey};
 use crate::spaces::model::SpaceDraft;
 use crate::{Engine, Paths, RecordingSink, folders, notes, spaces};
 
@@ -51,29 +49,15 @@ struct World {
 
 impl World {
     fn new(seed: u64) -> Self {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .unwrap();
-        let paths = Paths {
-            profile: std::env::temp_dir(),
-        };
-        let engine = Arc::new(Engine::new(
-            paths,
-            Arc::new(RecordingSink::default()),
-            runtime.handle().clone(),
-        ));
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let paths = Paths { profile: std::env::temp_dir() };
+        let engine =
+            Arc::new(Engine::new(paths, Arc::new(RecordingSink::default()), runtime.handle().clone()));
         *engine.db.lock().unwrap() = Some(open_in_memory().unwrap());
-        let mut world = Self {
-            _runtime: runtime,
-            engine,
-            spaces: Vec::new(),
-            folders: Vec::new(),
-            dice: Dice(seed),
-        };
+        let mut world =
+            Self { _runtime: runtime, engine, spaces: Vec::new(), folders: Vec::new(), dice: Dice(seed) };
         for name in ["Perso", "Travail"] {
-            let draft = SpaceDraft {
-                name: name.to_string(),
-            };
+            let draft = SpaceDraft { name: name.to_string() };
             let id = spaces::create_space(&world.engine, &draft).unwrap().id;
             world.spaces.push(id);
         }
@@ -87,11 +71,8 @@ impl World {
     }
 
     fn folder(&mut self, name: &str, space: usize) {
-        let draft = FolderDraft {
-            space_id: self.spaces[space].clone(),
-            name: name.to_string(),
-            parent_id: None,
-        };
+        let draft =
+            FolderDraft { space_id: self.spaces[space].clone(), name: name.to_string(), parent_id: None };
         let id = folders::create_folder(&self.engine, &draft).unwrap().id;
         self.folders.push(id);
     }
@@ -106,9 +87,7 @@ impl World {
             space_id: self.dice.pick(&self.spaces).clone(),
             folder_id: None,
             title: self.text(),
-            language: *self
-                .dice
-                .pick(&[Language::Txt, Language::Sql, Language::Py]),
+            language: *self.dice.pick(&[Language::Txt, Language::Sql, Language::Py]),
             content: if kind == NoteKind::Checklist {
                 String::new()
             } else {
@@ -118,19 +97,14 @@ impl World {
             tags: vec![(*self.dice.pick(&TAGS)).to_string()],
             pinned: self.dice.roll(3) == 0,
             lifecycle: if self.dice.roll(4) == 0 {
-                NoteLifecycle::Expires {
-                    at: at(NOW) + TimeDelta::days(3),
-                }
+                NoteLifecycle::Expires { at: at(NOW) + TimeDelta::days(3) }
             } else {
                 NoteLifecycle::Permanent
             },
             kind,
             priority: *self.dice.pick(&Priority::ALL),
             items: if kind == NoteKind::Checklist {
-                vec![ChecklistItem {
-                    text: self.text(),
-                    done: false,
-                }]
+                vec![ChecklistItem { text: self.text(), done: false }]
             } else {
                 Vec::new()
             },
@@ -172,11 +146,7 @@ impl World {
             2 => drop(notes::tag_notes(&engine, &one, &[tag])),
             3 => drop(notes::remove_tag(&engine, &one, tag)),
             4 => drop(notes::set_pinned(&engine, &one, self.dice.roll(2) == 0)),
-            5 => drop(notes::set_priority(
-                &engine,
-                &one,
-                *self.dice.pick(&Priority::ALL),
-            )),
+            5 => drop(notes::set_priority(&engine, &one, *self.dice.pick(&Priority::ALL))),
             6 => drop(notes::delete_notes(&engine, &one)),
             7 => {
                 let space = self.dice.pick(&self.spaces).clone();
@@ -213,29 +183,15 @@ impl World {
             space_id,
             folder_id,
             search: (*self.dice.pick(&NEEDLES)).to_string(),
-            filter: *self
-                .dice
-                .pick(&[NoteFilter::All, NoteFilter::Pinned, NoteFilter::Untriaged]),
+            filter: *self.dice.pick(&[NoteFilter::All, NoteFilter::Pinned, NoteFilter::Untriaged]),
             tags: if self.dice.roll(4) == 0 {
                 vec![(*self.dice.pick(&TAGS)).to_string()]
             } else {
                 Vec::new()
             },
-            languages: if self.dice.roll(6) == 0 {
-                vec![Language::Sql]
-            } else {
-                Vec::new()
-            },
-            kinds: if self.dice.roll(6) == 0 {
-                vec![NoteKind::Checklist]
-            } else {
-                Vec::new()
-            },
-            priorities: if self.dice.roll(6) == 0 {
-                vec![Priority::High]
-            } else {
-                Vec::new()
-            },
+            languages: if self.dice.roll(6) == 0 { vec![Language::Sql] } else { Vec::new() },
+            kinds: if self.dice.roll(6) == 0 { vec![NoteKind::Checklist] } else { Vec::new() },
+            priorities: if self.dice.roll(6) == 0 { vec![Priority::High] } else { Vec::new() },
             order: NoteOrder {
                 key: *self.dice.pick(&[
                     SortKey::Modified,
@@ -244,9 +200,7 @@ impl World {
                     SortKey::Format,
                     SortKey::Title,
                 ]),
-                direction: *self
-                    .dice
-                    .pick(&[SortDirection::Descending, SortDirection::Ascending]),
+                direction: *self.dice.pick(&[SortDirection::Descending, SortDirection::Ascending]),
             },
             grouping: *self.dice.pick(&[
                 Grouping::Date,
@@ -269,11 +223,7 @@ fn drawn(view: &NotesView) -> String {
         .sections
         .iter()
         .map(|section| {
-            let cards: Vec<_> = section
-                .cards
-                .iter()
-                .map(|card| view.display(card))
-                .collect();
+            let cards: Vec<_> = section.cards.iter().map(|card| view.display(card)).collect();
             (
                 &section.key,
                 &section.id,
@@ -309,13 +259,8 @@ fn every_query_answers_what_the_database_answers_through_random_writes() {
             for _ in 0..4 {
                 let query = world.query();
                 let from_index = notes::query_notes(&world.engine, &query).unwrap();
-                let from_database =
-                    notes::query_notes_from_database(&world.engine, &query).unwrap();
-                assert_eq!(
-                    drawn(&from_index),
-                    drawn(&from_database),
-                    "seed {seed}, step {step}, {query:?}"
-                );
+                let from_database = notes::query_notes_from_database(&world.engine, &query).unwrap();
+                assert_eq!(drawn(&from_index), drawn(&from_database), "seed {seed}, step {step}, {query:?}");
             }
             let tags = notes::list_tags(&world.engine).unwrap();
             let mut library = crate::db::lock(&world.engine.db).unwrap();

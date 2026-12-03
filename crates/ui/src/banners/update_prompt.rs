@@ -43,25 +43,14 @@ pub(crate) fn id() -> Id {
     Id::unique("update-prompt")
 }
 
-pub(crate) fn show(
-    ctx: &egui::Context,
-    state: &AppState,
-    view: &mut UpdateView,
-    actions: &mut Actions,
-) {
+pub(crate) fn show(ctx: &egui::Context, state: &AppState, view: &mut UpdateView, actions: &mut Actions) {
     let Some(update) = state.updates.offered().filter(|_| state.gate.is_open()) else {
         return;
     };
     let cross = i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]);
-    let shown = widgets::dialog(
-        ctx,
-        &state.dialogs,
-        (id(), (&cross, "update-cross")),
-        WIDTH,
-        |ui| {
-            body(ui, state, update, view, actions);
-        },
-    );
+    let shown = widgets::dialog(ctx, &state.dialogs, (id(), (&cross, "update-cross")), WIDTH, |ui| {
+        body(ui, state, update, view, actions);
+    });
     let busy = state.updates.is_busy();
     if shown.is_some_and(|shown| shown.should_close()) && !busy {
         let skip = view.skip;
@@ -135,10 +124,7 @@ fn body(
         {
             ask(Ask::Install);
         }
-        if Button::new(&tr(keys::update::LATER), "update-later")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&tr(keys::update::LATER), "update-later").show(ui).clicked() {
             ask(Ask::Later { skip });
         }
     });
@@ -149,9 +135,9 @@ fn progress(ui: &mut Ui, state: &AppState) {
     let p = palette(ui.ctx());
     let percent = state.updates.progress();
     let said = match (state.updates.status(), percent) {
-        (Status::Installed, _) => Message::new(keys::update::RESTARTING)
-            .with("app", METADATA.name)
-            .text(language),
+        (Status::Installed, _) => {
+            Message::new(keys::update::RESTARTING).with("app", METADATA.name).text(language)
+        }
         (_, Some(percent)) => Message::new(keys::update::DOWNLOADING_PERCENT)
             .with("percent", percent)
             .text(language),
@@ -161,8 +147,7 @@ fn progress(ui: &mut Ui, state: &AppState) {
     widgets::address(ui, &status, "update-status");
     #[expect(clippy::cast_precision_loss, reason = "a percent")]
     let done = percent.map_or(0.0, |percent| percent as f32 / 100.0);
-    let (rect, _) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
     let corner = egui::CornerRadius::same(radius::TAG);
     ui.painter().rect_filled(rect, corner, p.bg_3);
     let filled = egui::Rect::from_min_size(rect.min, Vec2::new(rect.width() * done, rect.height()));

@@ -2,9 +2,7 @@ use engine::Engine;
 use engine::error::ErrorCode;
 use engine::notes::{create_note, query_notes};
 use engine::transfer::model::ExportScope;
-use engine::transfer::{
-    count_export, export_is_protected, export_notes, import_notes, share_notes,
-};
+use engine::transfer::{count_export, export_is_protected, export_notes, import_notes, share_notes};
 
 use super::common::snippet;
 use super::{Session, code};
@@ -13,10 +11,7 @@ use super::{Session, code};
 const PHRASE: &str = "a long export phrase";
 
 fn note(session: &Session, space_id: &str, title: &str) -> String {
-    let draft = engine::notes::model::NoteDraft {
-        title: title.to_string(),
-        ..snippet(space_id)
-    };
+    let draft = engine::notes::model::NoteDraft { title: title.to_string(), ..snippet(space_id) };
     session.call(|e| create_note(e, draft)).unwrap().note.id
 }
 
@@ -42,10 +37,7 @@ fn titles(session: &Session) -> Vec<String> {
         pinned_first: true,
     };
     let view = session.call(|e| query_notes(e, &query)).unwrap();
-    let mut titles: Vec<String> = view
-        .cards()
-        .map(|card| view.display(card).note.title.clone())
-        .collect();
+    let mut titles: Vec<String> = view.cards().map(|card| view.display(card).note.title.clone()).collect();
     titles.sort();
     titles
 }
@@ -63,10 +55,7 @@ fn nothing_answers_before_a_library_is_open() {
         code(session.call(|e| share_notes(e, &["n".to_string()]))),
     ];
 
-    assert!(
-        codes.iter().all(|found| *found == ErrorCode::Locked),
-        "{codes:?}"
-    );
+    assert!(codes.iter().all(|found| *found == ErrorCode::Locked), "{codes:?}");
 }
 
 /// Checked before anything is read or written: no file chosen, or a phrase too short to protect.
@@ -78,20 +67,12 @@ fn an_export_without_a_file_or_with_a_short_phrase_is_refused_as_input() {
 
     let answers = [
         code(session.wait(|e| export_notes(e, " ".to_string(), ExportScope::Library, None))),
-        code(
-            session
-                .wait(|e| export_notes(e, export, ExportScope::Library, Some("short".to_string()))),
-        ),
+        code(session.wait(|e| export_notes(e, export, ExportScope::Library, Some("short".to_string())))),
         code(session.wait(|e| import_notes(e, String::new(), None))),
         code(export_is_protected("")),
     ];
 
-    assert!(
-        answers
-            .iter()
-            .all(|found| *found == ErrorCode::InvalidInput),
-        "{answers:?}"
-    );
+    assert!(answers.iter().all(|found| *found == ErrorCode::InvalidInput), "{answers:?}");
 }
 
 /// An empty file would read as an export of something.
@@ -102,25 +83,13 @@ fn an_export_of_nothing_writes_no_file() {
     let export = path_in(&scratch, "notes.devnotes");
 
     let report = session
-        .wait(|e| {
-            export_notes(
-                e,
-                export.clone(),
-                ExportScope::Library,
-                Some(PHRASE.to_string()),
-            )
-        })
+        .wait(|e| export_notes(e, export.clone(), ExportScope::Library, Some(PHRASE.to_string())))
         .unwrap();
 
     assert_eq!(report.notes, 0);
     assert!(report.protected);
     assert!(!std::path::Path::new(&export).exists());
-    assert_eq!(
-        session
-            .call(|e| count_export(e, &ExportScope::Library))
-            .unwrap(),
-        0
-    );
+    assert_eq!(session.call(|e| count_export(e, &ExportScope::Library)).unwrap(), 0);
 }
 
 /// From one library to another, through a protected file: the second asks for the phrase,
@@ -133,37 +102,19 @@ fn a_protected_export_imports_into_another_library_with_its_phrase() {
     note(&sender, &work, "Deploy");
     note(&sender, &work, "Rollback");
     let export = path_in(&scratch, "notes.devnotes");
-    assert_eq!(
-        sender
-            .call(|e| count_export(e, &ExportScope::Library))
-            .unwrap(),
-        2
-    );
+    assert_eq!(sender.call(|e| count_export(e, &ExportScope::Library)).unwrap(), 2);
 
     let sent = sender
-        .wait(|e| {
-            export_notes(
-                e,
-                export.clone(),
-                ExportScope::Library,
-                Some(PHRASE.to_string()),
-            )
-        })
+        .wait(|e| export_notes(e, export.clone(), ExportScope::Library, Some(PHRASE.to_string())))
         .unwrap();
 
     assert_eq!((sent.notes, sent.spaces, sent.protected), (2, 1, true));
     assert!(export_is_protected(&export).unwrap());
     let receiver = Session::on_disk(&scratch.path().join("receiver"));
     receiver.wait(engine::index::fill);
-    assert_eq!(
-        code(receiver.wait(|e| import_notes(e, export.clone(), None))),
-        ErrorCode::PassphraseRequired
-    );
+    assert_eq!(code(receiver.wait(|e| import_notes(e, export.clone(), None))), ErrorCode::PassphraseRequired);
     let wrong = Some("another long phrase".to_string());
-    assert_eq!(
-        code(receiver.wait(|e| import_notes(e, export.clone(), wrong))),
-        ErrorCode::WrongPassphrase
-    );
+    assert_eq!(code(receiver.wait(|e| import_notes(e, export.clone(), wrong))), ErrorCode::WrongPassphrase);
     let report = receiver
         .wait(|e| import_notes(e, export.clone(), Some(PHRASE.to_string())))
         .unwrap();
@@ -183,9 +134,7 @@ fn an_unprotected_export_imports_without_a_phrase() {
     let export = path_in(&scratch, "notes.devnotes");
     let chosen = ExportScope::Notes { ids: vec![kept] };
 
-    let sent = sender
-        .wait(|e| export_notes(e, export.clone(), chosen, None))
-        .unwrap();
+    let sent = sender.wait(|e| export_notes(e, export.clone(), chosen, None)).unwrap();
 
     assert_eq!((sent.notes, sent.protected), (1, false));
     assert!(!export_is_protected(&export).unwrap());
@@ -202,14 +151,8 @@ fn a_file_that_is_no_export_is_answered_by_its_code() {
     std::fs::write(&garbage, b"not an export").unwrap();
     let missing = path_in(&scratch, "missing.devnotes");
 
-    assert_eq!(
-        code(session.wait(|e| import_notes(e, garbage, None))),
-        ErrorCode::ImportFormat
-    );
-    assert_eq!(
-        code(session.wait(|e| import_notes(e, missing, None))),
-        ErrorCode::FileAccess
-    );
+    assert_eq!(code(session.wait(|e| import_notes(e, garbage, None))), ErrorCode::ImportFormat);
+    assert_eq!(code(session.wait(|e| import_notes(e, missing, None))), ErrorCode::FileAccess);
 }
 
 /// Nothing is sent anywhere: "share" stops at Markdown for the clipboard.

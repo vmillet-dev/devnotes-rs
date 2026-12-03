@@ -75,9 +75,7 @@ const NOT_DRAWN: &[&str] = &[
     "contentSchema",
 ];
 
-const TYPES: &[&str] = &[
-    "object", "array", "string", "number", "integer", "boolean", "null",
-];
+const TYPES: &[&str] = &["object", "array", "string", "number", "integer", "boolean", "null"];
 
 fn is_schema(value: &Value) -> bool {
     value.is_object() || value.is_boolean()
@@ -92,24 +90,20 @@ fn says_schema(key: &str, value: &Value) -> bool {
             Value::String(name) => TYPES.contains(&name.as_str()),
             Value::Array(names) => {
                 !names.is_empty()
-                    && names
-                        .iter()
-                        .all(|name| name.as_str().is_some_and(|name| TYPES.contains(&name)))
+                    && names.iter().all(|name| name.as_str().is_some_and(|name| TYPES.contains(&name)))
             }
             _ => false,
         },
-        "properties" | "patternProperties" | "$defs" | "definitions" => value
-            .as_object()
-            .is_some_and(|schemas| schemas.values().all(is_schema)),
+        "properties" | "patternProperties" | "$defs" | "definitions" => {
+            value.as_object().is_some_and(|schemas| schemas.values().all(is_schema))
+        }
         // ⚠️ `items` as one schema alone: a list of objects under it is what an example holds too.
         "items" | "additionalProperties" | "not" | "contains" | "propertyNames" => is_schema(value),
         "enum" => value.is_array(),
         "oneOf" | "anyOf" | "allOf" | "prefixItems" => value
             .as_array()
             .is_some_and(|schemas| !schemas.is_empty() && schemas.iter().all(is_schema)),
-        "required" => value
-            .as_array()
-            .is_some_and(|names| names.iter().all(Value::is_string)),
+        "required" => value.as_array().is_some_and(|names| names.iter().all(Value::is_string)),
         _ => false,
     }
 }
@@ -152,10 +146,7 @@ pub(super) struct Generator<'a> {
 
 impl<'a> Generator<'a> {
     pub(super) fn new(root: &'a Value) -> Self {
-        Self {
-            root,
-            unsupported: BTreeSet::new(),
-        }
+        Self { root, unsupported: BTreeSet::new() }
     }
 
     pub(super) fn unsupported(self) -> Vec<Unsupported> {
@@ -170,13 +161,7 @@ impl<'a> Generator<'a> {
     }
 
     /// `path` is where `schema` stands in the schema, which is what an unsupported keyword names.
-    pub(super) fn value(
-        &mut self,
-        schema: &'a Value,
-        path: &str,
-        draw: &mut Draw,
-        depth: usize,
-    ) -> Value {
+    pub(super) fn value(&mut self, schema: &'a Value, path: &str, draw: &mut Draw, depth: usize) -> Value {
         let Value::Object(map) = schema else {
             return if *schema == Value::Bool(true) {
                 Value::String(text(draw, TextKind::Words, 2))
@@ -192,9 +177,7 @@ impl<'a> Generator<'a> {
         }
 
         if let Some(reference) = map.get("$ref").and_then(Value::as_str) {
-            let target = reference
-                .strip_prefix('#')
-                .and_then(|pointer| self.root.pointer(pointer));
+            let target = reference.strip_prefix('#').and_then(|pointer| self.root.pointer(pointer));
             if let Some(target) = target {
                 return self.value(target, reference, draw, depth + 1);
             }
@@ -211,17 +194,11 @@ impl<'a> Generator<'a> {
             return draw.pick(choices).clone();
         }
         for keyword in ["oneOf", "anyOf"] {
-            if let Some(Value::Array(branches)) = map
-                .get(keyword)
-                .filter(|b| b.as_array().is_some_and(|b| !b.is_empty()))
+            if let Some(Value::Array(branches)) =
+                map.get(keyword).filter(|b| b.as_array().is_some_and(|b| !b.is_empty()))
             {
                 let index = draw.below(branches.len());
-                return self.value(
-                    &branches[index],
-                    &format!("{path}.{keyword}[{index}]"),
-                    draw,
-                    depth + 1,
-                );
+                return self.value(&branches[index], &format!("{path}.{keyword}[{index}]"), draw, depth + 1);
             }
         }
 
@@ -240,9 +217,7 @@ impl<'a> Generator<'a> {
     fn kind(map: &'a Map<String, Value>, draw: &mut Draw) -> &'a str {
         match map.get("type") {
             Some(Value::String(kind)) => kind,
-            Some(Value::Array(kinds)) if !kinds.is_empty() => {
-                draw.pick(kinds).as_str().unwrap_or("string")
-            }
+            Some(Value::Array(kinds)) if !kinds.is_empty() => draw.pick(kinds).as_str().unwrap_or("string"),
             _ if map.contains_key("properties") => "object",
             _ if map.contains_key("items") => "array",
             _ if map.contains_key("minimum") || map.contains_key("maximum") => "number",
@@ -251,13 +226,7 @@ impl<'a> Generator<'a> {
     }
 
     /// Every required property, and each of the others one time in two.
-    fn object(
-        &mut self,
-        map: &'a Map<String, Value>,
-        path: &str,
-        draw: &mut Draw,
-        depth: usize,
-    ) -> Value {
+    fn object(&mut self, map: &'a Map<String, Value>, path: &str, draw: &mut Draw, depth: usize) -> Value {
         let required: Vec<&str> = map
             .get("required")
             .and_then(Value::as_array)
@@ -275,23 +244,14 @@ impl<'a> Generator<'a> {
         Value::Object(object)
     }
 
-    fn array(
-        &mut self,
-        map: &'a Map<String, Value>,
-        path: &str,
-        draw: &mut Draw,
-        depth: usize,
-    ) -> Value {
+    fn array(&mut self, map: &'a Map<String, Value>, path: &str, draw: &mut Draw, depth: usize) -> Value {
         let cap = i64::try_from(MAX_ITEMS).unwrap_or(i64::MAX);
         let asked = bound(map, "minItems").unwrap_or(1);
         if asked > cap {
             self.note(format!("minItems: {MAX_ITEMS}"), path);
         }
         let low = asked.min(cap);
-        let high = bound(map, "maxItems")
-            .unwrap_or(low + 2)
-            .min(low + 10)
-            .min(cap);
+        let high = bound(map, "maxItems").unwrap_or(low + 2).min(low + 10).min(cap);
         let items = map.get("items");
         let length = draw.between(low, high.max(low));
         Value::Array(
@@ -306,16 +266,13 @@ impl<'a> Generator<'a> {
 
     fn string(&mut self, map: &'a Map<String, Value>, path: &str, draw: &mut Draw) -> Value {
         let kind = match map.get("format").and_then(Value::as_str) {
-            Some(format) => FORMATS
-                .iter()
-                .find(|(name, _)| *name == format)
-                .map_or_else(
-                    || {
-                        self.note(format!("format: {format}"), path);
-                        TextKind::Words
-                    },
-                    |(_, kind)| *kind,
-                ),
+            Some(format) => FORMATS.iter().find(|(name, _)| *name == format).map_or_else(
+                || {
+                    self.note(format!("format: {format}"), path);
+                    TextKind::Words
+                },
+                |(_, kind)| *kind,
+            ),
             None => TextKind::Words,
         };
         let mut drawn = text(draw, kind, 2);
@@ -332,8 +289,7 @@ impl<'a> Generator<'a> {
                 drawn.push(' ');
                 drawn.push_str(&word);
             }
-            if let Some(high) = bound(map, "maxLength").and_then(|high| usize::try_from(high).ok())
-            {
+            if let Some(high) = bound(map, "maxLength").and_then(|high| usize::try_from(high).ok()) {
                 if let Some((at, _)) = drawn.char_indices().nth(high) {
                     drawn.truncate(at);
                 }
@@ -372,10 +328,7 @@ fn range(map: &Map<String, Value>, step: f64, default: (f64, f64)) -> (f64, f64)
 fn integer(map: &Map<String, Value>, draw: &mut Draw) -> Value {
     let (low, high) = range(map, 1.0, (0.0, 1000.0));
     #[allow(clippy::cast_possible_truncation)]
-    let (low, high) = (
-        low.ceil().clamp(-1e15, 1e15) as i64,
-        high.floor().clamp(-1e15, 1e15) as i64,
-    );
+    let (low, high) = (low.ceil().clamp(-1e15, 1e15) as i64, high.floor().clamp(-1e15, 1e15) as i64);
     Value::from(draw.between(low, high.max(low)))
 }
 
@@ -415,17 +368,9 @@ mod tests {
             count,
             seed: Some(seed.to_string()),
         });
-        let GenerateAnswer::Generated {
-            text, unsupported, ..
-        } = answer
-        else {
-            panic!("{answer:?}")
-        };
+        let GenerateAnswer::Generated { text, unsupported, .. } = answer else { panic!("{answer:?}") };
         let value: Value = serde_json::from_str(&text).unwrap();
-        (
-            value.as_array().cloned().unwrap_or_else(|| vec![value]),
-            unsupported,
-        )
+        (value.as_array().cloned().unwrap_or_else(|| vec![value]), unsupported)
     }
 
     /// A schema's bounds are its author's word, not this machine's: an array or a text past
@@ -450,12 +395,7 @@ mod tests {
         let answer = finished
             .recv_timeout(std::time::Duration::from_secs(10))
             .expect("the generation ended");
-        let GenerateAnswer::Generated {
-            text, unsupported, ..
-        } = answer
-        else {
-            panic!("{answer:?}")
-        };
+        let GenerateAnswer::Generated { text, unsupported, .. } = answer else { panic!("{answer:?}") };
         let value: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(value["many"].as_array().unwrap().len(), MAX_ITEMS);
         assert!(value["long"].as_str().unwrap().chars().count() <= MAX_LENGTH + 20);
@@ -476,18 +416,8 @@ mod tests {
             if let Some(code) = document.get("code") {
                 assert!(code.as_str().unwrap().chars().count() <= 3);
             }
-            assert_eq!(
-                document["lines"],
-                serde_json::json!([{ "sku": "PRO-M" }, { "sku": "PRO-M" }])
-            );
-            assert!(
-                document["customer"]["name"]
-                    .as_str()
-                    .unwrap()
-                    .chars()
-                    .count()
-                    >= 12
-            );
+            assert_eq!(document["lines"], serde_json::json!([{ "sku": "PRO-M" }, { "sku": "PRO-M" }]));
+            assert!(document["customer"]["name"].as_str().unwrap().chars().count() >= 12);
         }
     }
 
@@ -495,10 +425,7 @@ mod tests {
     fn a_keyword_it_does_not_draw_from_is_listed_where_it_stands() {
         assert_eq!(
             documents(1, 1).1,
-            [Unsupported {
-                keyword: "pattern".to_owned(),
-                path: "$.properties.code".to_owned()
-            }]
+            [Unsupported { keyword: "pattern".to_owned(), path: "$.properties.code".to_owned() }]
         );
     }
 
@@ -512,11 +439,7 @@ mod tests {
         let mut draw = Draw::new(1);
         generator.value(&schema, "$", &mut draw, 0);
 
-        let keywords: Vec<String> = generator
-            .unsupported()
-            .into_iter()
-            .map(|each| each.keyword)
-            .collect();
+        let keywords: Vec<String> = generator.unsupported().into_iter().map(|each| each.keyword).collect();
         assert_eq!(keywords, ["format: phone", "$ref: other.json#/a"]);
     }
 
@@ -527,11 +450,7 @@ mod tests {
         });
         let mut generator = Generator::new(&schema);
 
-        assert!(
-            generator
-                .value(&schema, "$", &mut Draw::new(1), 0)
-                .is_object()
-        );
+        assert!(generator.value(&schema, "$", &mut Draw::new(1), 0).is_object());
     }
 
     /// A key that is a keyword **and** holds what that keyword holds.
@@ -599,10 +518,7 @@ mod tests {
         };
         for (schema, expected) in [
             (json!({ "type": "boolean" }), vec!["boolean"]),
-            (
-                json!({ "type": ["null", "integer"] }),
-                vec!["null", "number"],
-            ),
+            (json!({ "type": ["null", "integer"] }), vec!["null", "number"]),
             (json!({ "type": [], "minLength": 1 }), vec!["string"]),
             (json!({ "properties": { "a": true } }), vec!["object"]),
             (json!({ "items": { "type": "null" } }), vec!["array"]),
@@ -611,16 +527,9 @@ mod tests {
             (json!({ "minLength": 1 }), vec!["string"]),
             (json!({ "enum": [1, "a"] }), vec!["number", "string"]),
             (json!({ "const": null }), vec!["null"]),
-            (
-                json!({ "anyOf": [{ "type": "null" }, { "type": "boolean" }] }),
-                vec!["boolean", "null"],
-            ),
+            (json!({ "anyOf": [{ "type": "null" }, { "type": "boolean" }] }), vec!["boolean", "null"]),
         ] {
-            assert_eq!(
-                kinds(schema.clone()),
-                expected.into_iter().collect(),
-                "{schema}"
-            );
+            assert_eq!(kinds(schema.clone()), expected.into_iter().collect(), "{schema}");
         }
     }
 
@@ -644,29 +553,14 @@ mod tests {
     fn a_list_is_as_long_as_its_bounds_say() {
         let lengths = |bounds: serde_json::Value| -> std::collections::BTreeSet<usize> {
             let mut schema = serde_json::json!({ "type": "array", "items": { "type": "null" } });
-            schema
-                .as_object_mut()
-                .unwrap()
-                .extend(bounds.as_object().unwrap().clone());
-            drawn(&schema)
-                .iter()
-                .map(|list| list.as_array().unwrap().len())
-                .collect()
+            schema.as_object_mut().unwrap().extend(bounds.as_object().unwrap().clone());
+            drawn(&schema).iter().map(|list| list.as_array().unwrap().len()).collect()
         };
 
         assert_eq!(lengths(serde_json::json!({})), [1, 2, 3].into());
-        assert_eq!(
-            lengths(serde_json::json!({ "minItems": 2, "maxItems": 3 })),
-            [2, 3].into()
-        );
-        assert_eq!(
-            lengths(serde_json::json!({ "minItems": 4 })),
-            [4, 5, 6].into()
-        );
-        assert_eq!(
-            lengths(serde_json::json!({ "minItems": 0, "maxItems": 0 })),
-            [0].into()
-        );
+        assert_eq!(lengths(serde_json::json!({ "minItems": 2, "maxItems": 3 })), [2, 3].into());
+        assert_eq!(lengths(serde_json::json!({ "minItems": 4 })), [4, 5, 6].into());
+        assert_eq!(lengths(serde_json::json!({ "minItems": 0, "maxItems": 0 })), [0].into());
         assert!(
             lengths(serde_json::json!({ "minItems": 1, "maxItems": 90 }))
                 .iter()
@@ -678,8 +572,7 @@ mod tests {
     #[test]
     fn a_text_is_as_long_as_its_bounds_say() {
         for (low, high) in [(0, 5), (30, 31), (12, 12)] {
-            let schema =
-                serde_json::json!({ "type": "string", "minLength": low, "maxLength": high });
+            let schema = serde_json::json!({ "type": "string", "minLength": low, "maxLength": high });
             for document in drawn(&schema) {
                 let text = document.as_str().unwrap();
                 assert!(text.chars().count() <= high, "{text:?}");
@@ -711,20 +604,8 @@ mod tests {
         let list = |items: usize| serde_json::json!({ "type": "array", "items": { "type": "null" }, "minItems": items });
         let word = |length: usize| serde_json::json!({ "type": "string", "minLength": length });
 
-        assert_eq!(
-            (
-                unsupported(list(MAX_ITEMS)),
-                unsupported(list(MAX_ITEMS + 1))
-            ),
-            (0, 1)
-        );
-        assert_eq!(
-            (
-                unsupported(word(MAX_LENGTH)),
-                unsupported(word(MAX_LENGTH + 1))
-            ),
-            (0, 1)
-        );
+        assert_eq!((unsupported(list(MAX_ITEMS)), unsupported(list(MAX_ITEMS + 1))), (0, 1));
+        assert_eq!((unsupported(word(MAX_LENGTH)), unsupported(word(MAX_LENGTH + 1))), (0, 1));
     }
 
     /// A value past the depth is drawn as nothing rather than refused.

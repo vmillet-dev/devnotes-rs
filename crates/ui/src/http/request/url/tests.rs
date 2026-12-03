@@ -16,16 +16,5 @@ fn each_scope_has_its_hue_and_nothing_set_is_red() {
     ]
     .map(|scope| hue(p, scope));
 
-    assert_eq!(
-        hues,
-        [
-            p.red,
-            p.green,
-            p.teal,
-            p.blue,
-            p.amber_text,
-            p.pink,
-            p.purple
-        ]
-    );
+    assert_eq!(hues, [p.red, p.green, p.teal, p.blue, p.amber_text, p.pink, p.purple]);
 }

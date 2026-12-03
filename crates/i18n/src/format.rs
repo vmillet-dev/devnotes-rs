@@ -20,13 +20,7 @@ pub fn number(value: f64, language: Language) -> String {
 
 /// Always `digits` decimals: « 0,0 », « 12,3 ».
 pub fn fixed(value: f64, digits: usize, language: Language) -> String {
-    decimal(
-        value,
-        language,
-        Digits::new(digits, digits),
-        Sign::Negative,
-        true,
-    )
+    decimal(value, language, Digits::new(digits, digits), Sign::Negative, true)
 }
 
 /// Up to `max` decimals, none written when they are zeros.
@@ -36,13 +30,7 @@ pub fn at_most(value: f64, max: usize, language: Language) -> String {
 
 /// At least `min` decimals, three at most unless `min` asks more.
 pub fn at_least(value: f64, min: usize, language: Language) -> String {
-    decimal(
-        value,
-        language,
-        Digits::new(min, min.max(3)),
-        Sign::Negative,
-        true,
-    )
+    decimal(value, language, Digits::new(min, min.max(3)), Sign::Negative, true)
 }
 
 /// A Calcul sheet's difference: « +1,25 », « -0,5 », « 0 ».
@@ -84,19 +72,8 @@ pub fn exact(
     language: Language,
 ) -> String {
     let magnitude = value.strip_prefix('-');
-    let sign = if signed {
-        Sign::ExceptZero
-    } else {
-        Sign::Negative
-    };
-    written(
-        magnitude.unwrap_or(value),
-        magnitude.is_some(),
-        language,
-        Digits::new(min, max),
-        sign,
-        grouped,
-    )
+    let sign = if signed { Sign::ExceptZero } else { Sign::Negative };
+    written(magnitude.unwrap_or(value), magnitude.is_some(), language, Digits::new(min, max), sign, grouped)
 }
 
 fn decimal(value: f64, language: Language, digits: Digits, sign: Sign, grouped: bool) -> String {
@@ -115,19 +92,14 @@ fn written(
     grouped: bool,
 ) -> String {
     let (whole, fraction) = round(magnitude, digits);
-    let is_zero =
-        whole.bytes().all(|byte| byte == b'0') && fraction.bytes().all(|byte| byte == b'0');
+    let is_zero = whole.bytes().all(|byte| byte == b'0') && fraction.bytes().all(|byte| byte == b'0');
     let mut out = String::new();
     if negative && !(sign == Sign::ExceptZero && is_zero) {
         out.push('-');
     } else if sign == Sign::ExceptZero && !is_zero {
         out.push('+');
     }
-    out.push_str(&if grouped {
-        group(&whole, language)
-    } else {
-        whole
-    });
+    out.push_str(&if grouped { group(&whole, language) } else { whole });
     if !fraction.is_empty() {
         out.push(match language {
             Language::Fr => ',',
@@ -207,10 +179,8 @@ const MONTHS_FR: [&str; 12] = [
     "novembre",
     "décembre",
 ];
-const MONTHS_FR_SHORT: [&str; 12] = [
-    "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.",
-    "déc.",
-];
+const MONTHS_FR_SHORT: [&str; 12] =
+    ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const MONTHS_EN: [&str; 12] = [
     "January",
     "February",
@@ -340,11 +310,7 @@ pub fn time_seconds_24h(time: NaiveTime) -> String {
 
 /// « 25 juil. 2026, 11:05 », « Jul 25, 2026, 1:00 AM ».
 pub fn date_time(at: NaiveDateTime, language: Language) -> String {
-    format!(
-        "{}, {}",
-        date_short(at.date(), language),
-        clock(at.time(), language, Precision::Minutes, false)
-    )
+    format!("{}, {}", date_short(at.date(), language), clock(at.time(), language, Precision::Minutes, false))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -376,10 +342,7 @@ fn clock(time: NaiveTime, language: Language, precision: Precision, padded: bool
             Language::Fr => ',',
             Language::En => '.',
         });
-        let _ = std::fmt::Write::write_fmt(
-            &mut out,
-            format_args!("{:03}", time.nanosecond() / 1_000_000),
-        );
+        let _ = std::fmt::Write::write_fmt(&mut out, format_args!("{:03}", time.nanosecond() / 1_000_000));
     }
     out.push_str(suffix);
     out
@@ -441,27 +404,16 @@ mod tests {
     /// What the reference's machine showed: Europe/Paris, unless the call said UTC.
     fn wall(input: &str, utc: bool) -> NaiveDateTime {
         let at: DateTime<Utc> = input.parse().unwrap();
-        if utc {
-            at.naive_utc()
-        } else {
-            Paris.from_utc_datetime(&at.naive_utc()).naive_local()
-        }
+        if utc { at.naive_utc() } else { Paris.from_utc_datetime(&at.naive_utc()).naive_local() }
     }
 
-    fn written(
-        site: &str,
-        input: &serde_json::Value,
-        language: Language,
-        utc: bool,
-    ) -> Option<String> {
+    fn written(site: &str, input: &serde_json::Value, language: Language, utc: bool) -> Option<String> {
         let at = || wall(input.as_str().unwrap(), utc);
         let value = || input.as_f64().unwrap();
         Some(match site {
             "calc-format DATE_STYLES.numeric" => date_numeric(at().date(), language),
             "calc-format DATE_STYLES.short" => date_short(at().date(), language),
-            "calc-format DATE_STYLES.long" | "dates-tool day" => {
-                date_with_weekday(at().date(), language)
-            }
+            "calc-format DATE_STYLES.long" | "dates-tool day" => date_with_weekday(at().date(), language),
             "http-history.store draft name" => time_minutes(at().time(), language),
             "history-page day" => day_with_weekday(at().date(), language),
             "history-page time" => time_seconds(at().time(), language),
@@ -480,17 +432,9 @@ mod tests {
             "calc-format signed" => signed(value(), language),
             "calc-format ungrouped" => ungrouped(value(), language),
             "cron-tool" | "note-picker" => {
-                let items: Vec<&str> = input
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|item| item.as_str().unwrap())
-                    .collect();
-                if site == "cron-tool" {
-                    and_list(&items, language)
-                } else {
-                    or_list(&items, language)
-                }
+                let items: Vec<&str> =
+                    input.as_array().unwrap().iter().map(|item| item.as_str().unwrap()).collect();
+                if site == "cron-tool" { and_list(&items, language) } else { or_list(&items, language) }
             }
             "checks-tool" => country(input.as_str().unwrap(), language)?.to_string(),
             "plural-transpiler" => plural_category(value(), language).to_string(),
@@ -507,11 +451,7 @@ mod tests {
         for case in corpus.as_array().unwrap() {
             let options = &case["options"];
             let site = options["site"].as_str().unwrap();
-            let language = if options["lang"] == "fr" {
-                Language::Fr
-            } else {
-                Language::En
-            };
+            let language = if options["lang"] == "fr" { Language::Fr } else { Language::En };
             let utc = options["timeZone"] == "UTC";
             let expected = case["output"].as_str().unwrap();
             match written(site, &case["input"], language, utc) {
@@ -530,10 +470,7 @@ mod tests {
     #[test]
     fn every_iban_country_has_both_names() {
         for (code, fr, en) in COUNTRIES {
-            assert!(
-                code.len() == 2 && !fr.is_empty() && !en.is_empty(),
-                "{code}"
-            );
+            assert!(code.len() == 2 && !fr.is_empty() && !en.is_empty(), "{code}");
         }
         assert_eq!(country("ZZ", Language::Fr), None);
     }
@@ -543,10 +480,7 @@ mod tests {
         assert_eq!(and_list(&["un"], Language::Fr), "un");
         let none: [&str; 0] = [];
         assert_eq!(or_list(&none, Language::En), "");
-        assert_eq!(
-            or_list(&["one", "two", "three"], Language::En),
-            "one, two, or three"
-        );
+        assert_eq!(or_list(&["one", "two", "three"], Language::En), "one, two, or three");
     }
 
     #[test]
@@ -632,34 +566,21 @@ mod tests {
             (23, "11:05 PM", "23:05"),
         ] {
             let time = NaiveTime::from_hms_opt(hour, 5, 0).unwrap();
-            assert_eq!(
-                time_minutes(time, Language::En).replace('\u{202f}', " "),
-                english
-            );
+            assert_eq!(time_minutes(time, Language::En).replace('\u{202f}', " "), english);
             assert_eq!(time_minutes(time, Language::Fr), french);
         }
     }
 
     #[test]
     fn each_month_and_each_day_has_its_name_in_both_languages() {
-        let day =
-            |offset: u64| NaiveDate::from_ymd_opt(2026, 1, 5).unwrap() + chrono::Days::new(offset);
-        let days: Vec<String> = (0..7)
-            .map(|offset| weekday(day(offset), Language::Fr).to_owned())
-            .collect();
-        assert_eq!(
-            days,
-            [
-                "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"
-            ]
-        );
+        let day = |offset: u64| NaiveDate::from_ymd_opt(2026, 1, 5).unwrap() + chrono::Days::new(offset);
+        let days: Vec<String> = (0..7).map(|offset| weekday(day(offset), Language::Fr).to_owned()).collect();
+        assert_eq!(days, ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]);
         assert_eq!(weekday(day(6), Language::En), "Sunday");
 
-        for (number, short_fr, short_en, long_en) in [
-            (1, "janv.", "Jan", "January"),
-            (5, "mai", "May", "May"),
-            (12, "déc.", "Dec", "December"),
-        ] {
+        for (number, short_fr, short_en, long_en) in
+            [(1, "janv.", "Jan", "January"), (5, "mai", "May", "May"), (12, "déc.", "Dec", "December")]
+        {
             let date = NaiveDate::from_ymd_opt(2026, number, 1).unwrap();
             assert_eq!(month_short(date, Language::Fr), short_fr);
             assert_eq!(month_short(date, Language::En), short_en);

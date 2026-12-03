@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use egui::text::LayoutJob;
 use egui::{
-    Align2, Color32, CornerRadius, FontFamily, FontId, Galley, Pos2, Rect, Sense, Stroke,
-    StrokeKind, TextFormat, Ui, Vec2, pos2, vec2,
+    Align2, Color32, CornerRadius, FontFamily, FontId, Galley, Pos2, Rect, Sense, Stroke, StrokeKind,
+    TextFormat, Ui, Vec2, pos2, vec2,
 };
 use richtext::picture::drawing_id;
 use richtext::{Block, Document, Inline, Item, ListKind, Marks, Selection};
@@ -114,14 +114,7 @@ struct Frame<'a> {
 
 impl<'a> RichView<'a> {
     pub fn new(document: &'a Document) -> Self {
-        Self {
-            document,
-            scale: 1.0,
-            found: &[],
-            pictures: None,
-            selection: None,
-            slide: None,
-        }
+        Self { document, scale: 1.0, found: &[], pictures: None, selection: None, slide: None }
     }
 
     /// Presented: text no wider than `widest`, a code block no wider than its code, its lines
@@ -239,10 +232,8 @@ fn draw_block(ui: &mut Ui, block: &Block, path: &mut Vec<usize>, frame: &mut Fra
             }
         }
         Block::Rule => {
-            let (rect, _) =
-                ui.allocate_exact_size(vec2(ui.available_width(), size), Sense::hover());
-            ui.painter()
-                .hline(rect.x_range(), rect.center().y, Stroke::new(1.0, p.line));
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), size), Sense::hover());
+            ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, p.line));
         }
     }
 }
@@ -260,13 +251,7 @@ struct Style {
 
 impl Style {
     fn body(p: &Palette, size: f32) -> Self {
-        Self {
-            size,
-            weight: 400.0,
-            line_height: LINE_HEIGHT,
-            colour: p.text_0,
-            struck: false,
-        }
+        Self { size, weight: 400.0, line_height: LINE_HEIGHT, colour: p.text_0, struck: false }
     }
 }
 
@@ -315,11 +300,7 @@ fn format(p: &Palette, marks: &Marks, style: Style) -> TextFormat {
         color: colour,
         italics: marks.italic,
         line_height: Some(style.size * style.line_height),
-        background: if marks.code {
-            p.bg_3
-        } else {
-            Color32::TRANSPARENT
-        },
+        background: if marks.code { p.bg_3 } else { Color32::TRANSPARENT },
         ..TextFormat::default()
     };
     let weight = if marks.bold { 650.0 } else { style.weight };
@@ -349,11 +330,7 @@ fn paragraph(ui: &mut Ui, content: &[Inline], style: Style, path: &[usize], fram
 
 /// Read, a leaf that holds a link takes the click; edited, the surface under it does.
 fn sense_of(links: &Links, frame: &Frame<'_>) -> Sense {
-    if frame.selection.is_none() && !links.is_empty() {
-        Sense::click()
-    } else {
-        Sense::hover()
-    }
+    if frame.selection.is_none() && !links.is_empty() { Sense::click() } else { Sense::hover() }
 }
 
 /// The link under the pointer, followed by a click; edited, by Ctrl and a click.
@@ -365,11 +342,7 @@ fn follow(
     frame: &mut Frame<'_>,
 ) {
     let within = Rect::from_min_size(origin, galley.size());
-    let Some(pointer) = ui
-        .ctx()
-        .pointer_hover_pos()
-        .filter(|at| within.contains(*at))
-    else {
+    let Some(pointer) = ui.ctx().pointer_hover_pos().filter(|at| within.contains(*at)) else {
         return;
     };
     let local = pointer - origin;
@@ -384,11 +357,8 @@ fn follow(
     if reading || ctrl {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let clicked = if reading {
-        response.clicked()
-    } else {
-        ctrl && ui.input(|input| input.pointer.primary_clicked())
-    };
+    let clicked =
+        if reading { response.clicked() } else { ctrl && ui.input(|input| input.pointer.primary_clicked()) };
     if clicked && is_web(href) {
         frame.painted.link = Some(href.clone());
     }
@@ -406,8 +376,7 @@ fn paint_leaf(
     let p = palette(ui.ctx());
     for (_, range) in frame.found.iter().filter(|(at, _)| at.as_slice() == path) {
         for rect in crate::widgets::editor::selection_rects(&galley, range.clone(), false, 4.0) {
-            ui.painter()
-                .rect_filled(rect.translate(origin.to_vec2()), 2.0, p.bg_3);
+            ui.painter().rect_filled(rect.translate(origin.to_vec2()), 2.0, p.bg_3);
         }
     }
     if let Some(selection) = frame.selection {
@@ -415,26 +384,17 @@ fn paint_leaf(
         let path = path.to_vec();
         if start.path <= path && path <= end.path && start != end {
             let from = if path == start.path { start.offset } else { 0 };
-            let to = if path == end.path {
-                end.offset
-            } else {
-                galley.text().chars().count()
-            };
+            let to = if path == end.path { end.offset } else { galley.text().chars().count() };
             let past_end = path != end.path;
             let fill = p.amber_fill.gamma_multiply(0.3);
             for rect in crate::widgets::editor::selection_rects(&galley, from..to, past_end, 4.0) {
-                ui.painter()
-                    .rect_filled(rect.translate(origin.to_vec2()), 2.0, fill);
+                ui.painter().rect_filled(rect.translate(origin.to_vec2()), 2.0, fill);
             }
         }
     }
     ui.painter().galley(origin, Arc::clone(&galley), colour);
     if frame.selection.is_some() {
-        frame.painted.leaves.push(Laid {
-            path: path.to_vec(),
-            origin,
-            galley,
-        });
+        frame.painted.leaves.push(Laid { path: path.to_vec(), origin, galley });
     }
 }
 
@@ -447,11 +407,7 @@ fn is_web(href: &str) -> bool {
 fn list(ui: &mut Ui, kind: ListKind, items: &[Item], path: &mut Vec<usize>, frame: &mut Frame<'_>) {
     let p = palette(ui.ctx());
     let size = frame.size;
-    let indent = if kind == ListKind::Task {
-        14.0 * size / BODY + 8.0
-    } else {
-        INDENT * size
-    };
+    let indent = if kind == ListKind::Task { 14.0 * size / BODY + 8.0 } else { INDENT * size };
     for (at, item) in items.iter().enumerate() {
         if at > 0 {
             ui.add_space(0.2 * size);
@@ -463,8 +419,7 @@ fn list(ui: &mut Ui, kind: ListKind, items: &[Item], path: &mut Vec<usize>, fram
             match kind {
                 ListKind::Bullet => {
                     let centre = pos2(marker.right() - 0.6 * size, marker.center().y);
-                    ui.painter()
-                        .circle_filled(centre, 2.5 * size / BODY, p.text_1);
+                    ui.painter().circle_filled(centre, 2.5 * size / BODY, p.text_1);
                 }
                 ListKind::Ordered { start } => {
                     let number = format!("{}.", start + u64::try_from(at).unwrap_or(0));
@@ -478,13 +433,8 @@ fn list(ui: &mut Ui, kind: ListKind, items: &[Item], path: &mut Vec<usize>, fram
                 }
                 ListKind::Task => {
                     let rect = checkbox(ui, marker, item.checked, size);
-                    let sense = if frame.selection.is_some() {
-                        Sense::click()
-                    } else {
-                        Sense::hover()
-                    };
-                    let response =
-                        crate::widgets::region(ui, rect.expand(3.0), path.clone(), sense);
+                    let sense = if frame.selection.is_some() { Sense::click() } else { Sense::hover() };
+                    let response = crate::widgets::region(ui, rect.expand(3.0), path.clone(), sense);
                     let checked = item.checked;
                     let name = match item.blocks.first() {
                         Some(Block::Paragraph(content)) if !content.is_empty() => {
@@ -511,10 +461,7 @@ fn list(ui: &mut Ui, kind: ListKind, items: &[Item], path: &mut Vec<usize>, fram
                     path.push(index);
                     match block {
                         Block::Paragraph(content) if kind == ListKind::Task => {
-                            let style = Style {
-                                struck: item.checked,
-                                ..Style::body(p, size)
-                            };
+                            let style = Style { struck: item.checked, ..Style::body(p, size) };
                             paragraph(ui, content, style, path, frame);
                         }
                         _ => draw_block(ui, block, path, frame),
@@ -531,10 +478,7 @@ fn list(ui: &mut Ui, kind: ListKind, items: &[Item], path: &mut Vec<usize>, fram
 fn checkbox(ui: &Ui, marker: Rect, checked: bool, size: f32) -> Rect {
     let p = palette(ui.ctx());
     let edge = 14.0 * size / BODY;
-    let rect = Rect::from_min_size(
-        pos2(marker.left(), marker.center().y - edge / 2.0),
-        Vec2::splat(edge),
-    );
+    let rect = Rect::from_min_size(pos2(marker.left(), marker.center().y - edge / 2.0), Vec2::splat(edge));
     let corner = CornerRadius::same(radius::TAG);
     if checked {
         ui.painter().rect_filled(rect, corner, p.amber_fill);
@@ -543,8 +487,7 @@ fn checkbox(ui: &Ui, marker: Rect, checked: bool, size: f32) -> Rect {
             pos2(rect.left() + edge * 0.43, rect.bottom() - edge * 0.28),
             pos2(rect.right() - edge * 0.22, rect.top() + edge * 0.3),
         ];
-        ui.painter()
-            .line(tick.to_vec(), Stroke::new(1.6, p.amber_ink));
+        ui.painter().line(tick.to_vec(), Stroke::new(1.6, p.amber_ink));
     } else {
         ui.painter()
             .rect_stroke(rect, corner, Stroke::new(1.0, p.line), StrokeKind::Inside);
@@ -568,10 +511,7 @@ fn quote(ui: &mut Ui, inner: &[Block], path: &mut Vec<usize>, frame: &mut Frame<
                 path.push(at);
                 match block {
                     Block::Paragraph(content) => {
-                        let style = Style {
-                            colour: p.text_1,
-                            ..Style::body(p, size)
-                        };
+                        let style = Style { colour: p.text_1, ..Style::body(p, size) };
                         paragraph(ui, content, style, path, frame);
                     }
                     _ => draw_block(ui, block, path, frame),
@@ -584,8 +524,7 @@ fn quote(ui: &mut Ui, inner: &[Block], path: &mut Vec<usize>, frame: &mut Frame<
     let bottom = ui.cursor().top();
     let left = ui.max_rect().left();
     let bar = Rect::from_min_max(pos2(left, top), pos2(left + 3.0, bottom));
-    ui.painter()
-        .rect_filled(bar, CornerRadius::ZERO, p.amber_dim);
+    ui.painter().rect_filled(bar, CornerRadius::ZERO, p.amber_dim);
 }
 
 fn code_block(ui: &mut Ui, language: &str, text: &str, path: &[usize], frame: &mut Frame<'_>) {
@@ -603,11 +542,7 @@ fn code_block(ui: &mut Ui, language: &str, text: &str, path: &[usize], frame: &m
     }
     let padding = vec2(14.0, 12.0);
     let column = ui.available_width();
-    job.wrap.max_width = if frame.slide.is_some() {
-        column - 2.0 * padding.x
-    } else {
-        f32::INFINITY
-    };
+    job.wrap.max_width = if frame.slide.is_some() { column - 2.0 * padding.x } else { f32::INFINITY };
     let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
     let width = if frame.slide.is_some() {
         (galley.size().x + 2.0 * padding.x + fence_room(ui, language)).min(column)
@@ -643,10 +578,7 @@ fn code_block(ui: &mut Ui, language: &str, text: &str, path: &[usize], frame: &m
     let mut clipped = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     // ⚠️ Within the scroll area's clip, never instead of it: a block scrolled under the top of
     // the body was painted over the editor's header.
-    clipped.set_clip_rect(
-        rect.shrink2(vec2(0.0, padding.y - 2.0))
-            .intersect(ui.clip_rect()),
-    );
+    clipped.set_clip_rect(rect.shrink2(vec2(0.0, padding.y - 2.0)).intersect(ui.clip_rect()));
     paint_leaf(&clipped, path, rect.min + padding, galley, p.text_0, frame);
 }
 
@@ -656,9 +588,7 @@ fn fence_room(ui: &Ui, language: &str) -> f32 {
         return 0.0;
     }
     let font = FontId::monospace(font::CAPTION);
-    let word = ui
-        .painter()
-        .layout_no_wrap(language.to_owned(), font, Color32::PLACEHOLDER);
+    let word = ui.painter().layout_no_wrap(language.to_owned(), font, Color32::PLACEHOLDER);
     word.size().x + 10.0
 }
 
@@ -685,11 +615,7 @@ pub(crate) fn append_coloured(
         job.append(line, 0.0, plain(p.text_0));
         return;
     };
-    let byte = |chars: usize| {
-        line.char_indices()
-            .nth(chars)
-            .map_or(line.len(), |(at, _)| at)
-    };
+    let byte = |chars: usize| line.char_indices().nth(chars).map_or(line.len(), |(at, _)| at);
     let mut from = 0;
     for (range, token) in tokens {
         let (start, end) = (byte(range.start), byte(range.end));
@@ -697,10 +623,7 @@ pub(crate) fn append_coloured(
             job.append(&line[from..start], 0.0, plain(p.text_0));
         }
         let (colour, leans) = crate::services::highlight::colour(p, *token);
-        let format = TextFormat {
-            italics: leans,
-            ..plain(colour)
-        };
+        let format = TextFormat { italics: leans, ..plain(colour) };
         job.append(&line[start..end.max(start)], 0.0, format);
         from = end.max(start);
     }
@@ -721,10 +644,7 @@ fn table(ui: &mut Ui, rows: &[Vec<richtext::Cell>], path: &[usize], frame: &mut 
     let padding = vec2(10.0, 6.0);
     for (at, row) in rows.iter().enumerate() {
         let header = at == 0;
-        let style = Style {
-            weight: if header { 600.0 } else { 400.0 },
-            ..Style::body(p, size)
-        };
+        let style = Style { weight: if header { 600.0 } else { 400.0 }, ..Style::body(p, size) };
         let cells: Vec<_> = (0..columns)
             .map(|index| {
                 let content = row.get(index).map_or(&[][..], Vec::as_slice);
@@ -745,12 +665,8 @@ fn table(ui: &mut Ui, rows: &[Vec<richtext::Cell>], path: &[usize], frame: &mut 
             if header {
                 ui.painter().rect_filled(cell, CornerRadius::ZERO, p.bg_2);
             }
-            ui.painter().rect_stroke(
-                cell,
-                CornerRadius::ZERO,
-                Stroke::new(1.0, p.line),
-                StrokeKind::Middle,
-            );
+            ui.painter()
+                .rect_stroke(cell, CornerRadius::ZERO, Stroke::new(1.0, p.line), StrokeKind::Middle);
             let cell_path = [path, &[at, index]].concat();
             let sense = sense_of(&links, frame);
             let response = crate::widgets::region(ui, cell, &cell_path, sense);
@@ -779,11 +695,7 @@ impl Drawn {
 
 /// An image's room: edited, a click picks it.
 fn image_room(ui: &mut Ui, size: Vec2, words: &str, frame: &Frame<'_>) -> egui::Response {
-    let sense = if frame.selection.is_some() {
-        Sense::CLICK
-    } else {
-        Sense::hover()
-    };
+    let sense = if frame.selection.is_some() { Sense::CLICK } else { Sense::hover() };
     let (_, response) = ui.allocate_exact_size(size, sense);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, words));
     crate::widgets::address(ui, &response, "rich-embed");
@@ -815,10 +727,7 @@ fn picture_of(
         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
         Color32::WHITE,
     );
-    Drawn {
-        response,
-        whole: Some(whole),
-    }
+    Drawn { response, whole: Some(whole) }
 }
 
 /// Where a picture is coming, or says it will not.
@@ -841,10 +750,7 @@ fn placeholder(ui: &mut Ui, words: &str, frame: &Frame<'_>) -> Drawn {
         FontId::proportional(font::LABEL),
         p.text_2,
     );
-    Drawn {
-        response,
-        whole: None,
-    }
+    Drawn { response, whole: None }
 }
 
 /// A drawing embedded by `devnotes:drawing/<id>`, its picture read by id where it is shown; any

@@ -36,9 +36,7 @@ pub fn leaf<'a>(document: &'a Document, path: &[usize]) -> Option<Leaf<'a>> {
 fn leaf_in<'a>(blocks: &'a [Block], path: &[usize]) -> Option<Leaf<'a>> {
     let (first, rest) = path.split_first()?;
     match (blocks.get(*first)?, rest) {
-        (Block::Paragraph(content) | Block::Heading { content, .. }, []) => {
-            Some(Leaf::Inlines(content))
-        }
+        (Block::Paragraph(content) | Block::Heading { content, .. }, []) => Some(Leaf::Inlines(content)),
         (Block::CodeBlock { text, .. }, []) => Some(Leaf::Code(text)),
         (Block::List { items, .. }, [item, rest @ ..]) => leaf_in(&items.get(*item)?.blocks, rest),
         (Block::Quote(inner), rest) => leaf_in(inner, rest),
@@ -54,17 +52,13 @@ pub fn leaf_mut<'a>(document: &'a mut Document, path: &[usize]) -> Option<LeafMu
 fn leaf_mut_in<'a>(blocks: &'a mut [Block], path: &[usize]) -> Option<LeafMut<'a>> {
     let (first, rest) = path.split_first()?;
     match (blocks.get_mut(*first)?, rest) {
-        (Block::Paragraph(content) | Block::Heading { content, .. }, []) => {
-            Some(LeafMut::Inlines(content))
-        }
+        (Block::Paragraph(content) | Block::Heading { content, .. }, []) => Some(LeafMut::Inlines(content)),
         (Block::CodeBlock { text, .. }, []) => Some(LeafMut::Code(text)),
         (Block::List { items, .. }, [item, rest @ ..]) => {
             leaf_mut_in(&mut items.get_mut(*item)?.blocks, rest)
         }
         (Block::Quote(inner), rest) => leaf_mut_in(inner, rest),
-        (Block::Table(rows), [row, cell]) => {
-            Some(LeafMut::Inlines(rows.get_mut(*row)?.get_mut(*cell)?))
-        }
+        (Block::Table(rows), [row, cell]) => Some(LeafMut::Inlines(rows.get_mut(*row)?.get_mut(*cell)?)),
         _ => None,
     }
 }
@@ -106,10 +100,7 @@ fn collect(blocks: &[Block], prefix: &mut Vec<usize>, found: &mut Vec<Vec<usize>
 
 /// The list of blocks a path's block sits in, and its index there: the document's, a quote's
 /// or an item's. `None` for a table's cell.
-pub fn siblings_mut<'a>(
-    document: &'a mut Document,
-    path: &[usize],
-) -> Option<(&'a mut Vec<Block>, usize)> {
+pub fn siblings_mut<'a>(document: &'a mut Document, path: &[usize]) -> Option<(&'a mut Vec<Block>, usize)> {
     let (last, parent) = path.split_last()?;
     let blocks = container_mut(&mut document.blocks, parent)?;
     (*last < blocks.len()).then_some((blocks, *last))
@@ -143,9 +134,7 @@ fn container<'a>(blocks: &'a [Block], path: &[usize]) -> Option<&'a [Block]> {
         return Some(blocks);
     };
     match (blocks.get(*first)?, rest) {
-        (Block::List { items, .. }, [item, rest @ ..]) => {
-            container(&items.get(*item)?.blocks, rest)
-        }
+        (Block::List { items, .. }, [item, rest @ ..]) => container(&items.get(*item)?.blocks, rest),
         (Block::Quote(inner), rest) => container(inner, rest),
         _ => None,
     }
@@ -153,10 +142,7 @@ fn container<'a>(blocks: &'a [Block], path: &[usize]) -> Option<&'a [Block]> {
 
 /// Where a leaf's path enters a list: the list's path, the item's index, and what follows in
 /// the item. `None` when the leaf is in no list.
-pub fn innermost_item(
-    document: &Document,
-    path: &[usize],
-) -> Option<(Vec<usize>, usize, Vec<usize>)> {
+pub fn innermost_item(document: &Document, path: &[usize]) -> Option<(Vec<usize>, usize, Vec<usize>)> {
     let mut found = None;
     let mut blocks = document.blocks.as_slice();
     let mut at = 0;
@@ -182,17 +168,11 @@ pub fn innermost_item(
 /// next one in reading order, or the end of the last.
 pub fn clamp(document: &Document, position: &Position) -> Position {
     if let Some(found) = leaf(document, &position.path) {
-        return Position {
-            path: position.path.clone(),
-            offset: position.offset.min(found.len()),
-        };
+        return Position { path: position.path.clone(), offset: position.offset.min(found.len()) };
     }
     let all = leaves(document);
     if let Some(next) = all.iter().find(|path| **path >= position.path) {
-        return Position {
-            path: next.clone(),
-            offset: 0,
-        };
+        return Position { path: next.clone(), offset: 0 };
     }
     all.last().map_or_else(Position::default, |path| Position {
         path: path.clone(),
@@ -219,15 +199,9 @@ mod tests {
     #[test]
     fn the_leaves_are_met_in_reading_order() {
         let document = read(NOTE);
-        let met: Vec<String> = leaves(&document)
-            .iter()
-            .map(|path| text(&document, path).unwrap())
-            .collect();
+        let met: Vec<String> = leaves(&document).iter().map(|path| text(&document, path).unwrap()).collect();
 
-        assert_eq!(
-            met,
-            ["ab", "c", "d", "e", "f", "g", "j", "k", "l", "m", "nop"]
-        );
+        assert_eq!(met, ["ab", "c", "d", "e", "f", "g", "j", "k", "l", "m", "nop"]);
     }
 
     #[test]
@@ -274,10 +248,7 @@ mod tests {
     fn a_leaf_s_length_counts_chars_and_breaks() {
         let document = read("é  \nb\n\n```\né\nb\n```");
 
-        assert_eq!(
-            [0, 1].map(|block| leaf(&document, &[block]).unwrap().len()),
-            [3, 3]
-        );
+        assert_eq!([0, 1].map(|block| leaf(&document, &[block]).unwrap().len()), [3, 3]);
         assert!(!leaf(&document, &[0]).unwrap().is_empty());
         assert!(leaf(&read("-"), &[0, 0, 0]).unwrap().is_empty());
     }
@@ -285,13 +256,9 @@ mod tests {
     #[test]
     fn a_block_is_found_with_the_blocks_it_sits_among() {
         let mut document = read(NOTE);
-        for (path, among) in [
-            (&[2][..], 7),
-            (&[1, 0, 2], 3),
-            (&[1, 0, 1, 0, 0], 1),
-            (&[3, 1], 2),
-            (&[3, 1, 0, 0], 1),
-        ] {
+        for (path, among) in
+            [(&[2][..], 7), (&[1, 0, 2], 3), (&[1, 0, 1, 0, 0], 1), (&[3, 1], 2), (&[3, 1, 0, 0], 1)]
+        {
             let found = block(&document, path).cloned();
             let (blocks, index) = siblings_mut(&mut document, path).unwrap();
             assert_eq!(blocks.len(), among, "{path:?}");
@@ -302,17 +269,7 @@ mod tests {
     #[test]
     fn a_cell_and_what_is_past_the_end_are_no_block() {
         let mut document = read(NOTE);
-        for path in [
-            &[][..],
-            &[7],
-            &[0, 0],
-            &[1, 0],
-            &[1, 9, 0],
-            &[1, 0, 3],
-            &[3, 2],
-            &[5, 0, 0],
-            &[9, 0],
-        ] {
+        for path in [&[][..], &[7], &[0, 0], &[1, 0], &[1, 9, 0], &[1, 0, 3], &[3, 2], &[5, 0, 0], &[9, 0]] {
             assert!(block(&document, path).is_none(), "{path:?}");
             assert!(siblings_mut(&mut document, path).is_none(), "{path:?}");
         }
@@ -341,13 +298,7 @@ mod tests {
     fn a_position_is_brought_back_on_a_text() {
         let document = read(NOTE);
         let clamped = |path: &[usize], offset| {
-            let found = clamp(
-                &document,
-                &Position {
-                    path: path.to_vec(),
-                    offset,
-                },
-            );
+            let found = clamp(&document, &Position { path: path.to_vec(), offset });
             (found.path, found.offset)
         };
 
@@ -365,15 +316,6 @@ mod tests {
         let alone = read("![a](b)");
 
         assert!(leaves(&alone).is_empty());
-        assert_eq!(
-            clamp(
-                &alone,
-                &Position {
-                    path: vec![3],
-                    offset: 1
-                }
-            ),
-            Position::default()
-        );
+        assert_eq!(clamp(&alone, &Position { path: vec![3], offset: 1 }), Position::default());
     }
 }

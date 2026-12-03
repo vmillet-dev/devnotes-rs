@@ -19,10 +19,7 @@ fn palette() -> Harness<'static, Bench> {
     space(&backend, "Work");
     let mut draft = testing::snippet(home.id, "psql prod".to_owned());
     draft.tags = vec!["db".to_owned()];
-    engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::create_note(engine, draft)
-    })
-    .unwrap();
+    engine::db::run_here(backend.engine(), move |engine| engine::notes::create_note(engine, draft)).unwrap();
     let api = crate::http::tests::collection(&backend, "API");
     let socket = (RequestKind::Websocket, HttpMethod::Get);
     crate::http::tests::request(&backend, (&api, None), "Events", socket);
@@ -68,13 +65,8 @@ fn chips(harness: &Harness<'_, Bench>) -> usize {
 fn a_space_is_found_by_its_name_and_shown() {
     let mut harness = palette();
     typed(&mut harness, "Work");
-    lists(&mut harness, "the space is found", |names| {
-        names.iter().any(|name| name == "Work")
-    });
-    let at = options(&harness)
-        .iter()
-        .position(|name| name == "Work")
-        .unwrap();
+    lists(&mut harness, "the space is found", |names| names.iter().any(|name| name == "Work"));
+    let at = options(&harness).iter().position(|name| name == "Work").unwrap();
     for _ in 0..at {
         press(&mut harness, Key::ArrowDown);
     }
@@ -82,16 +74,7 @@ fn a_space_is_found_by_its_name_and_shown() {
 
     let state = &harness.state().state;
     let shown = state.spaces.active_space().unwrap();
-    assert_eq!(
-        state
-            .spaces
-            .spaces()
-            .iter()
-            .find(|space| space.id == shown)
-            .unwrap()
-            .name,
-        "Work"
-    );
+    assert_eq!(state.spaces.spaces().iter().find(|space| space.id == shown).unwrap().name, "Work");
 }
 
 #[test]
@@ -99,9 +82,7 @@ fn what_is_found_nowhere_is_offered_as_a_note() {
     let mut harness = palette();
     typed(&mut harness, "pg_dump nightly");
     until(&mut harness, "the creation is offered", |harness| {
-        harness
-            .query_by(|node| node.author_id() == Some("palette-create"))
-            .is_some()
+        harness.query_by(|node| node.author_id() == Some("palette-create")).is_some()
     });
     press(&mut harness, Key::Enter);
 
@@ -115,12 +96,7 @@ fn what_matches_no_chip_and_no_command_says_so() {
         let mut harness = palette();
         typed(&mut harness, words);
         lists(&mut harness, words, <[String]>::is_empty);
-        assert!(
-            harness
-                .query_by(|node| node.author_id() == Some("palette-empty"))
-                .is_some(),
-            "{words}"
-        );
+        assert!(harness.query_by(|node| node.author_id() == Some("palette-empty")).is_some(), "{words}");
     }
 }
 
@@ -134,40 +110,28 @@ fn a_tag_narrows_to_the_notes_that_carry_it() {
     press(&mut harness, Key::Tab);
     assert_eq!(chips(&harness), 1);
 
-    lists(&mut harness, "its note alone", |names| {
-        names == ["psql prod"]
-    });
+    lists(&mut harness, "its note alone", |names| names == ["psql prod"]);
 }
 
 #[test]
 fn a_space_narrows_to_its_notes() {
     let mut harness = palette();
     typed(&mut harness, "@Work");
-    lists(&mut harness, "the space is offered", |names| {
-        names.len() == 1
-    });
+    lists(&mut harness, "the space is offered", |names| names.len() == 1);
     press(&mut harness, Key::Enter);
 
     assert_eq!(chips(&harness), 1);
-    lists(&mut harness, "no note there", |names| {
-        !names.iter().any(|name| name == "psql prod")
-    });
+    lists(&mut harness, "no note there", |names| !names.iter().any(|name| name == "psql prod"));
 }
 
 #[test]
 fn each_scope_lists_its_own() {
-    for (scope, holds) in [
-        ("@notes", "psql prod"),
-        ("@requests", "Events"),
-        ("@spaces", "Work"),
-    ] {
+    for (scope, holds) in [("@notes", "psql prod"), ("@requests", "Events"), ("@spaces", "Work")] {
         let mut harness = palette();
         typed(&mut harness, scope);
         press(&mut harness, Key::Tab);
         assert_eq!(chips(&harness), 1, "{scope}");
-        lists(&mut harness, scope, |names| {
-            names.iter().any(|name| name == holds)
-        });
+        lists(&mut harness, scope, |names| names.iter().any(|name| name == holds));
     }
 }
 
@@ -182,9 +146,7 @@ fn a_chip_is_taken_off_by_the_key_before_it_or_by_its_cross() {
 
     press(&mut harness, Key::Backspace);
     assert_eq!(chips(&harness), 1);
-    harness
-        .get_by(|node| node.author_id() == Some("palette-chip-remove"))
-        .click();
+    harness.get_by(|node| node.author_id() == Some("palette-chip-remove")).click();
     settle(&mut harness);
     assert_eq!(chips(&harness), 0);
 }
@@ -215,14 +177,10 @@ fn the_arrows_and_tab_walk_the_options_and_stay_on_them() {
 fn ctrl_c_copies_the_note_in_hand_and_closes() {
     let mut harness = palette();
     typed(&mut harness, "psql prod");
-    lists(&mut harness, "the note is found", |names| {
-        names.first().is_some_and(|name| name == "psql prod")
-    });
+    lists(&mut harness, "the note is found", |names| names.first().is_some_and(|name| name == "psql prod"));
     harness.key_press_modifiers(Modifiers::COMMAND, Key::C);
     settle(&mut harness);
-    until(&mut harness, "it is copied", |harness| {
-        harness.state().state.status.latest().is_some()
-    });
+    until(&mut harness, "it is copied", |harness| harness.state().state.status.latest().is_some());
 
     assert!(!harness.state().state.palette.is_open());
 }
@@ -241,9 +199,7 @@ fn escape_closes_it() {
 fn every_command_is_listed_by_its_prefix_and_found_by_its_words() {
     let mut harness = palette();
     typed(&mut harness, ">");
-    lists(&mut harness, "all of them", |names| {
-        names.len() >= COMMANDS.len() - 1
-    });
+    lists(&mut harness, "all of them", |names| names.len() >= COMMANDS.len() - 1);
 
     let mut harness = palette();
     typed(&mut harness, "> http");

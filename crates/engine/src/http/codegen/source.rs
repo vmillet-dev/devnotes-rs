@@ -43,13 +43,7 @@ pub fn single_quoted(text: &str) -> String {
 pub fn dart(text: &str) -> String {
     let inner = double_quoted(text);
     let inner = &inner[1..inner.len() - 1];
-    format!(
-        "'{}'",
-        inner
-            .replace("\\\"", "\"")
-            .replace('\'', "\\'")
-            .replace('$', "\\$")
-    )
+    format!("'{}'", inner.replace("\\\"", "\"").replace('\'', "\\'").replace('$', "\\$"))
 }
 
 /// The last part of a path: what a file part is sent as.

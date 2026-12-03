@@ -80,16 +80,13 @@ fn libraries() {
         pass_the_gate(&mut app);
     });
 
-    step(
-        "it is a library of its own, seeded as a first launch",
-        || {
-            app.eventually("its samples are drawn", |tree| tree.has("note-card"));
-            assert!(!has_space(&app.tree(), HOME));
-            panel(&mut app);
-            assert_eq!(app.tree().count("library-row"), 2);
-            close_panel(&mut app);
-        },
-    );
+    step("it is a library of its own, seeded as a first launch", || {
+        app.eventually("its samples are drawn", |tree| tree.has("note-card"));
+        assert!(!has_space(&app.tree(), HOME));
+        panel(&mut app);
+        assert_eq!(app.tree().count("library-row"), 2);
+        close_panel(&mut app);
+    });
 
     step("a switch asks before it loses an unsaved request", || {
         leave_a_request_unsaved(&mut app);
@@ -98,9 +95,7 @@ fn libraries() {
         app.wait_for("http-leave-dialog");
         assert_eq!(app.tree().count("http-leave-name"), 1);
         app.click("http-leave-cancel");
-        app.eventually("the question is gone", |tree| {
-            !tree.has("http-leave-dialog")
-        });
+        app.eventually("the question is gone", |tree| !tree.has("http-leave-dialog"));
         assert!(!app.has("vault-passphrase"), "nothing changed");
 
         app.click("library-switch");
@@ -109,21 +104,16 @@ fn libraries() {
         assert!(!app.has("vault-confirmation"), "this one has its phrase");
     });
 
-    step(
-        "the gate goes from one library to the other, and back",
-        || {
-            app.click("vault-library-switch");
-            app.click("vault-library-switch-1");
-            app.eventually("the gate asks for the other", |tree| {
-                gate_library(tree) == OTHER
-            });
-            app.click("vault-library-switch");
-            app.click("vault-library-switch-0");
-            app.eventually("the gate asks for the first", |tree| {
-                tree.has("vault-library-switch") && gate_library(tree) != OTHER
-            });
-        },
-    );
+    step("the gate goes from one library to the other, and back", || {
+        app.click("vault-library-switch");
+        app.click("vault-library-switch-1");
+        app.eventually("the gate asks for the other", |tree| gate_library(tree) == OTHER);
+        app.click("vault-library-switch");
+        app.click("vault-library-switch-0");
+        app.eventually("the gate asks for the first", |tree| {
+            tree.has("vault-library-switch") && gate_library(tree) != OTHER
+        });
+    });
 
     step("what was left there is found", || {
         pass_the_gate(&mut app);
@@ -138,9 +128,7 @@ fn libraries() {
         assert!(said.contains(OTHER), "{said}");
         assert_eq!(app.tree().count("library-row"), 2);
         app.click("library-confirm-delete");
-        app.eventually("the library is erased", |tree| {
-            tree.count("library-row") == 1
-        });
+        app.eventually("the library is erased", |tree| tree.count("library-row") == 1);
     });
 
     step("the one that is left offers no deletion", || {
@@ -156,10 +144,7 @@ fn libraries() {
 
     step("a registry cut short still opens on the library", || {
         app.wait_for("vault-passphrase");
-        assert!(
-            !app.has("vault-confirmation"),
-            "not taken for a first launch"
-        );
+        assert!(!app.has("vault-confirmation"), "not taken for a first launch");
         pass_the_gate(&mut app);
         app.eventually("its own spaces are listed", |tree| has_space(tree, HOME));
     });

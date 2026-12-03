@@ -13,8 +13,7 @@ use crate::api;
 use crate::theme::palette;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::{
-    ResultRow, card, check, columns, hint, label, named, paragraph, problem, result_rows,
-    section_title,
+    ResultRow, card, check, columns, hint, label, named, paragraph, problem, result_rows, section_title,
 };
 use crate::tools::{Drawn, Tool, ToolResult};
 use crate::widgets::{TextField, address};
@@ -86,15 +85,11 @@ fn say(language: Language, path: &str) -> String {
 
 /// « read, write, execute ».
 fn rights_words(rights: &ClassRights, language: Language) -> String {
-    let granted: Vec<String> = [
-        (rights.read, "read"),
-        (rights.write, "write"),
-        (rights.execute, "execute"),
-    ]
-    .into_iter()
-    .filter(|(on, _)| *on)
-    .map(|(_, id)| say(language, &format!("tools.permissions.words.{id}")))
-    .collect();
+    let granted: Vec<String> = [(rights.read, "read"), (rights.write, "write"), (rights.execute, "execute")]
+        .into_iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, id)| say(language, &format!("tools.permissions.words.{id}")))
+        .collect();
     if granted.is_empty() {
         i18n::translate(language, keys::tools::permissions::words::NONE, &[])
     } else {
@@ -134,11 +129,7 @@ impl PermissionsTool {
         let next = self.bits() ^ mask_of(class, right);
         self.boxes = Some(next);
         self.field = Field::Octal;
-        self.text = if next > 0o777 {
-            format!("{next:04o}")
-        } else {
-            format!("{next:03o}")
-        };
+        self.text = if next > 0o777 { format!("{next:04o}") } else { format!("{next:03o}") };
     }
 
     fn input(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -176,9 +167,7 @@ impl PermissionsTool {
                         let name = tr(name);
                         label(ui, &name);
                         let mut shown = self.shown(field);
-                        let edited = TextField::new(&mut shown, &name, id)
-                            .hint(&tr(hint_key))
-                            .show(ui);
+                        let edited = TextField::new(&mut shown, &name, id).hint(&tr(hint_key)).show(ui);
                         if edited.changed() {
                             self.field = field;
                             self.text = shown;
@@ -195,17 +184,11 @@ impl PermissionsTool {
             return;
         };
         match &answer.mode {
-            ModeReading::Refused {
-                problem: reason,
-                at,
-            } => {
+            ModeReading::Refused { problem: reason, at } => {
                 let words = refused(*reason, *at, language);
                 problem(ui, &words, "permissions-problem");
             }
-            ModeReading::Read {
-                file_type: Some(kind),
-                ..
-            } => {
+            ModeReading::Read { file_type: Some(kind), .. } => {
                 let kind = named(language, "tools.permissions.types", &json!(kind));
                 let words = Message::new(keys::tools::permissions::FILE_TYPE)
                     .with("type", kind)
@@ -268,8 +251,7 @@ impl PermissionsTool {
 
     fn warnings(&self, ui: &mut Ui, language: Language) {
         let p = palette(ui.ctx());
-        let Some(ModeReading::Read { warnings, .. }) = self.answer.value().map(|it| &it.mode)
-        else {
+        let Some(ModeReading::Read { warnings, .. }) = self.answer.value().map(|it| &it.mode) else {
             return;
         };
         for warning in warnings {
@@ -301,10 +283,7 @@ impl PermissionsTool {
                     result_rows(ui, &rows, language);
                 });
             }
-            Some(UmaskReading::Refused {
-                problem: reason,
-                at,
-            }) => {
+            Some(UmaskReading::Refused { problem: reason, at }) => {
                 let words = refused(*reason, *at, language);
                 problem(ui, &words, "permissions-umask-problem");
             }
@@ -324,10 +303,7 @@ impl PermissionsTool {
         let octal = format!("chmod {} {file}", mode.octal);
         let symbolic = format!("chmod {} {file}", mode.chmod_symbolic);
         card(ui, "permissions-commands", |ui| {
-            let rows = [
-                ResultRow::new("chmod", &octal),
-                ResultRow::new("chmod", &symbolic),
-            ];
+            let rows = [ResultRow::new("chmod", &octal), ResultRow::new("chmod", &symbolic)];
             result_rows(ui, &rows, language);
         });
         section_title(ui, &tr(keys::tools::permissions::CAN));
@@ -346,10 +322,8 @@ impl PermissionsTool {
             })
             .collect();
         card(ui, "permissions-words", |ui| {
-            let rows: Vec<_> = lines
-                .iter()
-                .map(|(name, text)| ResultRow::new(name, text).reading())
-                .collect();
+            let rows: Vec<_> =
+                lines.iter().map(|(name, text)| ResultRow::new(name, text).reading()).collect();
             result_rows(ui, &rows, language);
         });
         hint(ui, &tr(keys::tools::permissions::DIRECTORY_EXECUTE));
@@ -358,24 +332,16 @@ impl PermissionsTool {
 
 fn refused(reason: engine::tools::permissions::ModeProblem, at: u32, language: Language) -> String {
     let id = json!(reason);
-    let path = format!(
-        "tools.permissions.problems.{}",
-        id.as_str().unwrap_or_default()
-    );
-    i18n::Key::find(&path).map_or_else(String::new, |key| {
-        Message::new(key).with("at", at).text(language)
-    })
+    let path = format!("tools.permissions.problems.{}", id.as_str().unwrap_or_default());
+    i18n::Key::find(&path).map_or_else(String::new, |key| Message::new(key).with("at", at).text(language))
 }
 
 impl Tool for PermissionsTool {
     fn update(&mut self, turn: &mut Turn<'_>) {
         let empty = self.text.trim().is_empty() && self.umask.trim().is_empty();
-        let request = (!empty).then(|| PermissionsRequest {
-            mode: self.text.clone(),
-            umask: self.umask.clone(),
-        });
-        self.answer
-            .update(turn, request, api::tools::describe_permissions);
+        let request =
+            (!empty).then(|| PermissionsRequest { mode: self.text.clone(), umask: self.umask.clone() });
+        self.answer.update(turn, request, api::tools::describe_permissions);
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {

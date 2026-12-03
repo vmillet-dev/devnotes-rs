@@ -42,11 +42,7 @@ pub struct Revision {
 }
 
 pub(crate) fn describe(id: String, taken_at: DateTime<Utc>, content: &str) -> Revision {
-    Revision {
-        id,
-        taken_at,
-        characters: saturating_u32(content.chars().count()),
-    }
+    Revision { id, taken_at, characters: saturating_u32(content.chars().count()) }
 }
 
 /// One line of a kept body, compared with the text restoring it would replace.
@@ -109,9 +105,7 @@ pub fn diff(current: &str, version: &str) -> Vec<DiffLine> {
 
 fn skip(lines: &mut Vec<DiffLine>, count: usize) {
     if count > 0 {
-        lines.push(DiffLine::Skipped {
-            count: saturating_u32(count),
-        });
+        lines.push(DiffLine::Skipped { count: saturating_u32(count) });
     }
 }
 
@@ -155,9 +149,7 @@ mod tests {
                 kept("3"),
                 kept("4"),
                 DiffLine::Dropped { text: "5".into() },
-                DiffLine::Restored {
-                    text: "five".into()
-                },
+                DiffLine::Restored { text: "five".into() },
                 kept("6"),
                 kept("7"),
                 kept("8"),
@@ -168,46 +160,26 @@ mod tests {
 
     #[test]
     fn a_line_only_the_kept_body_has_is_restored_and_one_only_the_current_has_dropped() {
-        assert_eq!(
-            diff("a\n", "a\nb\n"),
-            [kept("a"), DiffLine::Restored { text: "b".into() }]
-        );
-        assert_eq!(
-            diff("a\nb\n", "a\n"),
-            [kept("a"), DiffLine::Dropped { text: "b".into() }]
-        );
+        assert_eq!(diff("a\n", "a\nb\n"), [kept("a"), DiffLine::Restored { text: "b".into() }]);
+        assert_eq!(diff("a\nb\n", "a\n"), [kept("a"), DiffLine::Dropped { text: "b".into() }]);
     }
 
     #[test]
     fn two_changes_far_apart_are_two_groups_with_the_run_between_folded() {
         let current = numbered(1..=20);
-        let version = current
-            .replace("\n2\n", "\ntwo\n")
-            .replace("19", "nineteen");
+        let version = current.replace("\n2\n", "\ntwo\n").replace("19", "nineteen");
 
         let lines = diff(&current, &version);
 
         assert!(lines.contains(&DiffLine::Skipped { count: 10 }));
-        assert_eq!(
-            lines
-                .iter()
-                .filter(|line| matches!(line, DiffLine::Restored { .. }))
-                .count(),
-            2
-        );
+        assert_eq!(lines.iter().filter(|line| matches!(line, DiffLine::Restored { .. })).count(), 2);
     }
 
     /// A body typed in the editor seldom ends with a newline.
     #[test]
     fn a_line_both_texts_hold_shows_once_whichever_ends_without_a_newline() {
-        assert_eq!(
-            diff("a", "a\nb"),
-            [kept("a"), DiffLine::Restored { text: "b".into() }]
-        );
-        assert_eq!(
-            diff("a\nb", "a"),
-            [kept("a"), DiffLine::Dropped { text: "b".into() }]
-        );
+        assert_eq!(diff("a", "a\nb"), [kept("a"), DiffLine::Restored { text: "b".into() }]);
+        assert_eq!(diff("a\nb", "a"), [kept("a"), DiffLine::Dropped { text: "b".into() }]);
         assert!(diff("a\nb\n", "a\nb").is_empty());
     }
 
@@ -215,10 +187,7 @@ mod tests {
     fn a_line_s_ending_is_not_part_of_its_text() {
         assert_eq!(
             diff("a\r\n", "b\r\n"),
-            [
-                DiffLine::Dropped { text: "a".into() },
-                DiffLine::Restored { text: "b".into() }
-            ]
+            [DiffLine::Dropped { text: "a".into() }, DiffLine::Restored { text: "b".into() }]
         );
     }
 
@@ -228,11 +197,7 @@ mod tests {
 
         assert_eq!(
             describe("r".into(), taken_at, "héllo"),
-            Revision {
-                id: "r".into(),
-                taken_at,
-                characters: 5
-            }
+            Revision { id: "r".into(), taken_at, characters: 5 }
         );
     }
 }

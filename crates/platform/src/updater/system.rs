@@ -62,12 +62,10 @@ impl Updater for System {
                 progress(u32::try_from(percent).unwrap_or(100));
             }
         };
-        let bytes = update
-            .download_extended(on_chunk, || {})
-            .map_err(|error| match error {
-                Error::Minisign(_) => DownloadError::Refused(error.to_string()),
-                _ => DownloadError::Failed(error.to_string()),
-            })?;
+        let bytes = update.download_extended(on_chunk, || {}).map_err(|error| match error {
+            Error::Minisign(_) => DownloadError::Refused(error.to_string()),
+            _ => DownloadError::Failed(error.to_string()),
+        })?;
         if let Ok(mut kept) = self.downloaded.lock() {
             *kept = Some(bytes);
         }
@@ -76,11 +74,7 @@ impl Updater for System {
 
     fn install_and_relaunch(&self) {
         let update = self.found.lock().ok().and_then(|mut found| found.take());
-        let bytes = self
-            .downloaded
-            .lock()
-            .ok()
-            .and_then(|mut bytes| bytes.take());
+        let bytes = self.downloaded.lock().ok().and_then(|mut bytes| bytes.take());
         let (Some(update), Some(bytes)) = (update, bytes) else {
             return;
         };
@@ -116,8 +110,7 @@ fn come_back() {
 /// taken, hand over to it, and leave nothing running.
 #[cfg(unix)]
 fn start_once_gone(command: impl IntoIterator<Item = std::ffi::OsString>) {
-    const AFTER_US: &str =
-        r#"while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; shift; exec "$@""#;
+    const AFTER_US: &str = r#"while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; shift; exec "$@""#;
     let started = std::process::Command::new("sh")
         .args(["-c", AFTER_US, "sh"])
         .arg(std::process::id().to_string())
@@ -140,8 +133,7 @@ fn installs_itself() -> bool {
     if cfg!(target_os = "macos") {
         return bundle_of(&exe).is_some();
     }
-    exe.parent()
-        .is_some_and(|folder| folder.join("uninstall.exe").is_file())
+    exe.parent().is_some_and(|folder| folder.join("uninstall.exe").is_file())
 }
 
 /// The `.app` a macOS executable is in.
@@ -155,11 +147,7 @@ pub(super) fn built(source: &Source<'_>, can_install: bool) -> Option<System> {
     let endpoint = Url::parse(source.endpoint).ok()?;
     Some(System {
         current,
-        config: Config {
-            endpoints: vec![endpoint],
-            pubkey: source.public_key.to_owned(),
-            windows: None,
-        },
+        config: Config { endpoints: vec![endpoint], pubkey: source.public_key.to_owned(), windows: None },
         found: Mutex::new(None),
         downloaded: Mutex::new(None),
         can_install,

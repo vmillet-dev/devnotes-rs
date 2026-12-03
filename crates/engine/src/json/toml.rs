@@ -17,17 +17,10 @@ pub(crate) fn read(text: &str) -> Result<Read, JsonError> {
     })?;
     // The document's own span is empty: the root is the whole text.
     let root = table(root.get_ref(), &positions, 0, text.len(), 0)?;
-    Ok(Read {
-        root,
-        notices: Vec::new(),
-    })
+    Ok(Read { root, notices: Vec::new() })
 }
 
-fn value(
-    spanned: &Spanned<DeValue<'_>>,
-    positions: &Positions<'_>,
-    depth: usize,
-) -> Result<Node, JsonError> {
+fn value(spanned: &Spanned<DeValue<'_>>, positions: &Positions<'_>, depth: usize) -> Result<Node, JsonError> {
     let span = spanned.span();
     if depth > MAX_DEPTH {
         return Err(positions.error(JsonErrorReason::TooDeep, span.start));
@@ -46,10 +39,7 @@ fn value(
         ),
         DeValue::Table(members) => return table(members, positions, span.start, span.end, depth),
     };
-    Ok(Node {
-        value,
-        span: positions.span(span.start, span.end),
-    })
+    Ok(Node { value, span: positions.span(span.start, span.end) })
 }
 
 /// A table written as `[name]` is placed on its header, an implicit one on its key.
@@ -67,17 +57,9 @@ fn table(
     written.sort_by_key(|(key, _)| key.span().start);
     let members = written
         .into_iter()
-        .map(|(key, child)| {
-            Ok((
-                key.get_ref().to_string(),
-                value(child, positions, depth + 1)?,
-            ))
-        })
+        .map(|(key, child)| Ok((key.get_ref().to_string(), value(child, positions, depth + 1)?)))
         .collect::<Result<_, JsonError>>()?;
-    Ok(Node {
-        value: Value::Object(members),
-        span: positions.span(start, end),
-    })
+    Ok(Node { value: Value::Object(members), span: positions.span(start, end) })
 }
 
 #[cfg(test)]
@@ -100,10 +82,7 @@ mod tests {
     fn the_tables_and_keys_keep_the_order_they_were_written_in() {
         let root = root(CONFIG);
 
-        assert_eq!(
-            keys(&root),
-            ["title", "when", "site", "server", "a", "products"]
-        );
+        assert_eq!(keys(&root), ["title", "when", "site", "server", "a", "products"]);
         let products = array(&members(&root)[5].1);
         assert_eq!(keys(&products[1]), ["inline", "name"]);
     }
@@ -167,11 +146,7 @@ mod tests {
     fn an_unreadable_document_says_where_it_breaks() {
         for (text, line) in [("a = 1\nb = \n", 2), ("a = 1\na = 2", 2), ("\n\n[a", 3)] {
             let error = read(text).expect_err(text);
-            assert_eq!(
-                (error.reason, error.line),
-                (JsonErrorReason::Malformed, line),
-                "{text}"
-            );
+            assert_eq!((error.reason, error.line), (JsonErrorReason::Malformed, line), "{text}");
         }
     }
 
@@ -186,14 +161,8 @@ mod tests {
 
         assert!(read(&nested(79, "1")).is_ok());
         let too_deep = nested(39, &format!("{{ {} = 1 }}", path("c")));
-        assert_eq!(
-            read(&too_deep).expect_err("too deep").reason,
-            JsonErrorReason::TooDeep
-        );
+        assert_eq!(read(&too_deep).expect_err("too deep").reason, JsonErrorReason::TooDeep);
         let brackets = format!("a = {}1{}", "[".repeat(300), "]".repeat(300));
-        assert_eq!(
-            read(&brackets).expect_err("too deep").reason,
-            JsonErrorReason::Malformed
-        );
+        assert_eq!(read(&brackets).expect_err("too deep").reason, JsonErrorReason::Malformed);
     }
 }

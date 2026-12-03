@@ -8,11 +8,7 @@ use engine::json::parse::Span;
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Found<'a> {
     Node(&'a JsonNode),
-    Row {
-        node: &'a JsonNode,
-        row: &'a JsonRow,
-        index: usize,
-    },
+    Row { node: &'a JsonNode, row: &'a JsonRow, index: usize },
 }
 
 impl<'a> Found<'a> {
@@ -29,11 +25,7 @@ pub(super) fn find<'a>(graph: &'a JsonGraph, path: &str) -> Option<Found<'a>> {
     }
     graph.nodes.iter().find_map(|node| {
         let index = node.rows.iter().position(|row| row.path == path)?;
-        Some(Found::Row {
-            node,
-            row: &node.rows[index],
-            index,
-        })
+        Some(Found::Row { node, row: &node.rows[index], index })
     })
 }
 
@@ -106,11 +98,7 @@ pub(super) fn preview(node: &JsonNode) -> String {
                 JsonKind::Array => "[ … ]",
                 _ => row.value.as_str(),
             };
-            if object {
-                format!("  {}: {value}", quoted(&row.key))
-            } else {
-                format!("  {value}")
-            }
+            if object { format!("  {}: {value}", quoted(&row.key)) } else { format!("  {value}") }
         })
         .collect();
     if node.hidden_rows > 0 {
@@ -133,11 +121,7 @@ pub fn span_of(view: &JsonView, path: &str) -> Option<Span> {
     match find(&view.graph, path) {
         Some(Found::Node(node)) => Some(node.span),
         Some(Found::Row { row, .. }) => Some(row.span),
-        None => view
-            .tree
-            .iter()
-            .find(|line| line.path == path)
-            .map(|line| line.span),
+        None => view.tree.iter().find(|line| line.path == path).map(|line| line.span),
     }
 }
 

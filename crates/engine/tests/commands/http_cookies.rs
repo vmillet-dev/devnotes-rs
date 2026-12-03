@@ -2,8 +2,7 @@ use chrono::Utc;
 use engine::error::ErrorCode;
 use engine::http::cookies::{Change, JarCookie, store};
 use engine::http::{
-    clear_http_cookies, count_http_cookies, delete_http_cookie, delete_http_cookie_domain,
-    http_cookies,
+    clear_http_cookies, count_http_cookies, delete_http_cookie, delete_http_cookie_domain, http_cookies,
 };
 
 use super::{Session, code};
@@ -54,20 +53,12 @@ fn the_manager_lists_the_jar_and_empties_it() {
         cookie("d", "c.test"),
     ]);
     let domains = session.call(http_cookies).unwrap();
-    let listed: Vec<&str> = domains
-        .iter()
-        .map(|domain| domain.domain.as_str())
-        .collect();
+    let listed: Vec<&str> = domains.iter().map(|domain| domain.domain.as_str()).collect();
     assert_eq!(listed, ["a.test", "b.test", "c.test"]);
     let one = domains[1].cookies[0].id.clone();
 
     assert_eq!(session.call(|e| delete_http_cookie(e, &one)).unwrap(), 1);
-    assert_eq!(
-        session
-            .call(|e| delete_http_cookie_domain(e, "a.test"))
-            .unwrap(),
-        2
-    );
+    assert_eq!(session.call(|e| delete_http_cookie_domain(e, "a.test")).unwrap(), 2);
     assert_eq!(session.call(count_http_cookies).unwrap(), 1);
     assert_eq!(session.call(clear_http_cookies).unwrap(), 1);
     assert!(session.call(http_cookies).unwrap().is_empty());

@@ -16,10 +16,7 @@ pub fn normalize_items(items: &[ChecklistItem]) -> Vec<ChecklistItem> {
         .iter()
         .filter_map(|item| {
             let text = item.text.trim();
-            (!text.is_empty()).then(|| ChecklistItem {
-                text: text.to_string(),
-                done: item.done,
-            })
+            (!text.is_empty()).then(|| ChecklistItem { text: text.to_string(), done: item.done })
         })
         .collect()
 }
@@ -38,10 +35,7 @@ mod tests {
     use super::*;
 
     fn item(text: &str, done: bool) -> ChecklistItem {
-        ChecklistItem {
-            text: text.into(),
-            done,
-        }
+        ChecklistItem { text: text.into(), done }
     }
 
     #[test]
@@ -62,10 +56,7 @@ mod tests {
     fn two_identical_items_are_two_items_in_their_order() {
         let items = normalize_items(&[item("b", false), item("a", false), item("b", false)]);
 
-        assert_eq!(
-            items,
-            [item("b", false), item("a", false), item("b", false)]
-        );
+        assert_eq!(items, [item("b", false), item("a", false), item("b", false)]);
     }
 
     #[test]

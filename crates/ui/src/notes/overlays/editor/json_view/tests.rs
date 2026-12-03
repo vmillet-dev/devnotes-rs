@@ -24,20 +24,12 @@ const EVENT: &str = r#"{
 fn snippet(content: &str, language: Language) -> Harness<'static> {
     let (backend, profile) = testing::unlocked();
     let id = testing::note(&backend, "webhook").id.clone();
-    let patch = NotePatch {
-        content: Some(content.into()),
-        language: Some(language),
-        ..NotePatch::default()
-    };
-    engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::update_note(engine, &id, &patch)
-    })
-    .unwrap();
+    let patch = NotePatch { content: Some(content.into()), language: Some(language), ..NotePatch::default() };
+    engine::db::run_here(backend.engine(), move |engine| engine::notes::update_note(engine, &id, &patch))
+        .unwrap();
     let mut harness = expanded_area(backend, profile);
     click_id(&mut harness, "note-card-open");
-    until(&mut harness, "the draft explored", |harness| {
-        has(harness, "editor-json-validity")
-    });
+    until(&mut harness, "the draft explored", |harness| has(harness, "editor-json-validity"));
     harness
 }
 
@@ -46,17 +38,13 @@ fn has(harness: &Harness<'_>, author_id: &str) -> bool {
 }
 
 fn count(harness: &Harness<'_>, author_id: &str) -> usize {
-    harness
-        .query_all_by(|node| node.author_id() == Some(author_id))
-        .count()
+    harness.query_all_by(|node| node.author_id() == Some(author_id)).count()
 }
 
 /// The entry of the graph or the tree written at `path`.
 fn click_at(harness: &mut Harness<'_>, author_id: &str, path: &str) {
     harness
-        .get_by(|node| {
-            node.author_id() == Some(author_id) && node.description().as_deref() == Some(path)
-        })
+        .get_by(|node| node.author_id() == Some(author_id) && node.description().as_deref() == Some(path))
         .click();
     settle(harness);
 }
@@ -84,9 +72,7 @@ fn press(harness: &mut Harness<'_>, modifiers: Modifiers, key: Key) {
 
 fn graph(harness: &mut Harness<'_>) {
     click_id(harness, "editor-view-graph");
-    until(harness, "the nodes drawn", |harness| {
-        has(harness, "json-node-head")
-    });
+    until(harness, "the nodes drawn", |harness| has(harness, "json-node-head"));
 }
 
 #[test]
@@ -113,13 +99,9 @@ fn a_row_closes_and_opens_its_container_one_level() {
     let mut harness = snippet(EVENT, Language::Json);
     graph(&mut harness);
     click_at(&mut harness, "json-row", "$.data.object.lines");
-    until(&mut harness, "the lines closed", |harness| {
-        count(harness, "json-node-head") == 3
-    });
+    until(&mut harness, "the lines closed", |harness| count(harness, "json-node-head") == 3);
     click_at(&mut harness, "json-row", "$.data.object.lines");
-    until(&mut harness, "the lines open again", |harness| {
-        count(harness, "json-node-head") == 4
-    });
+    until(&mut harness, "the lines open again", |harness| count(harness, "json-node-head") == 4);
 }
 
 #[test]
@@ -129,26 +111,18 @@ fn folded_to_the_root_the_selection_falls_back_then_comes_back() {
     click_id(&mut harness, "json-fit");
     click_at(&mut harness, "json-node-head", "$.data.object");
     click_id(&mut harness, "json-collapse-all");
-    until(&mut harness, "the root alone", |harness| {
-        count(harness, "json-node-head") == 1
-    });
+    until(&mut harness, "the root alone", |harness| count(harness, "json-node-head") == 1);
     assert_eq!(selected(&harness), "$.data");
 
     click_id(&mut harness, "json-open-all");
-    until(&mut harness, "every node again", |harness| {
-        count(harness, "json-node-head") == 5
-    });
+    until(&mut harness, "every node again", |harness| count(harness, "json-node-head") == 5);
     assert_eq!(selected(&harness), "$.data.object");
 
     click_at(&mut harness, "json-node-head", "$");
     press(&mut harness, Modifiers::SHIFT, Key::ArrowLeft);
-    until(&mut harness, "the root alone, from the keys", |harness| {
-        count(harness, "json-node-head") == 1
-    });
+    until(&mut harness, "the root alone, from the keys", |harness| count(harness, "json-node-head") == 1);
     press(&mut harness, Modifiers::SHIFT, Key::ArrowRight);
-    until(&mut harness, "every node, from the keys", |harness| {
-        count(harness, "json-node-head") == 5
-    });
+    until(&mut harness, "every node, from the keys", |harness| count(harness, "json-node-head") == 5);
 }
 
 #[test]
@@ -158,8 +132,7 @@ fn a_node_moved_with_alt_and_an_arrow_is_put_back_by_the_reset() {
     let top = |harness: &Harness<'_>| {
         harness
             .get_by(|node| {
-                node.author_id() == Some("json-node-head")
-                    && node.description().as_deref() == Some("$.data")
+                node.author_id() == Some("json-node-head") && node.description().as_deref() == Some("$.data")
             })
             .rect()
             .top()
@@ -177,9 +150,7 @@ fn a_node_moved_with_alt_and_an_arrow_is_put_back_by_the_reset() {
 fn a_match_found_is_stepped_to_and_shown_in_the_code() {
     let mut harness = snippet(EVENT, Language::Json);
     graph(&mut harness);
-    harness
-        .get_by(|node| node.author_id() == Some("json-search"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("json-search")).focus();
     harness.step();
     harness
         .get_by(|node| node.author_id() == Some("json-search"))
@@ -201,14 +172,10 @@ fn a_match_found_is_stepped_to_and_shown_in_the_code() {
 fn the_tree_folds_a_container_clicked() {
     let mut harness = snippet(EVENT, Language::Json);
     click_id(&mut harness, "editor-view-tree");
-    until(&mut harness, "the lines drawn", |harness| {
-        has(harness, "json-line")
-    });
+    until(&mut harness, "the lines drawn", |harness| has(harness, "json-line"));
     let lines = count(&harness, "json-line");
     click_at(&mut harness, "json-line", "$.data");
-    until(&mut harness, "the tree folded", |harness| {
-        count(harness, "json-line") < lines
-    });
+    until(&mut harness, "the tree folded", |harness| count(harness, "json-line") < lines);
 }
 
 #[test]
@@ -249,9 +216,7 @@ fn a_broken_draft_says_where_it_breaks() {
             .is_some()
     });
     click_id(&mut harness, "editor-view-graph");
-    until(&mut harness, "the place said", |harness| {
-        has(harness, "json-invalid")
-    });
+    until(&mut harness, "the place said", |harness| has(harness, "json-invalid"));
     click_id(&mut harness, "json-error-show");
     assert!(has(&harness, "editor-body"));
 }
@@ -277,18 +242,13 @@ fn another_language_is_another_reader_or_none() {
     let mut harness = snippet(EVENT, Language::Json);
     graph(&mut harness);
     let pick = |harness: &mut Harness<'_>, language: Language| {
-        let edit = crate::state::editor::Edit {
-            language: Some(language),
-            ..Default::default()
-        };
+        let edit = crate::state::editor::Edit { language: Some(language), ..Default::default() };
         let session = harness.state().state.editor.opened().unwrap().session;
         let bench = harness.state_mut();
         let save = crate::notes::Action::Editor(crate::notes::Editing::Save { session, edit });
-        bench.state.apply(
-            crate::action::Action::Notes(save),
-            &egui::Context::default(),
-            &bench.backend,
-        );
+        bench
+            .state
+            .apply(crate::action::Action::Notes(save), &egui::Context::default(), &bench.backend);
         settle(harness);
     };
     pick(&mut harness, Language::Yml);
@@ -303,9 +263,7 @@ fn another_language_is_another_reader_or_none() {
 fn too_narrow_for_both_it_says_so_and_shows_one_at_a_time() {
     let mut harness = snippet(EVENT, Language::Json);
     click_id(&mut harness, "editor-side-by-side");
-    until(&mut harness, "side by side", |harness| {
-        has(harness, "side-by-side")
-    });
+    until(&mut harness, "side by side", |harness| has(harness, "side-by-side"));
     harness.set_size(egui::vec2(760.0, 800.0));
     settle(&mut harness);
 
@@ -319,9 +277,7 @@ fn too_narrow_for_both_it_says_so_and_shows_one_at_a_time() {
 fn the_line_between_the_code_and_the_explorer_moves() {
     let mut harness = snippet(EVENT, Language::Json);
     click_id(&mut harness, "editor-side-by-side");
-    until(&mut harness, "side by side", |harness| {
-        has(harness, "side-by-side")
-    });
+    until(&mut harness, "side by side", |harness| has(harness, "side-by-side"));
     let left = |harness: &Harness<'_>| {
         harness
             .get_by(|node| node.author_id() == Some("side-by-side-handle"))
@@ -329,18 +285,12 @@ fn the_line_between_the_code_and_the_explorer_moves() {
             .left()
     };
     let before = left(&harness);
-    harness
-        .get_by(|node| node.author_id() == Some("side-by-side-handle"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("side-by-side-handle")).focus();
     settle(&mut harness);
     press(&mut harness, Modifiers::NONE, Key::ArrowRight);
     press(&mut harness, Modifiers::NONE, Key::ArrowRight);
 
-    assert!(
-        (left(&harness) - before - 32.0).abs() < 1.0,
-        "{before} {}",
-        left(&harness)
-    );
+    assert!((left(&harness) - before - 32.0).abs() < 1.0, "{before} {}", left(&harness));
 }
 
 #[test]
@@ -350,9 +300,7 @@ fn the_tree_it_proposes_is_the_one_it_shows() {
     let mut harness = snippet(&format!("{{{}}}", arrays.join(",")), Language::Json);
     graph(&mut harness);
     click_id(&mut harness, "json-open-all");
-    until(&mut harness, "it is folded", |harness| {
-        has(harness, "json-show-tree")
-    });
+    until(&mut harness, "it is folded", |harness| has(harness, "json-show-tree"));
     click_id(&mut harness, "json-show-tree");
 
     assert!(has(&harness, "json-tree"));
@@ -373,7 +321,5 @@ fn what_is_typed_is_explored_once_the_keys_rest() {
     harness
         .get_by(|node| node.author_id() == Some("editor-body"))
         .type_text(r#""b":2}"#);
-    until(&mut harness, "the draft read", |harness| {
-        !said(harness, "editor-json-validity").contains("line")
-    });
+    until(&mut harness, "the draft read", |harness| !said(harness, "editor-json-validity").contains("line"));
 }

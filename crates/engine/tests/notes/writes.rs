@@ -1,10 +1,7 @@
 use super::*;
 
 fn retitled(title: &str) -> NotePatch {
-    NotePatch {
-        title: Some(title.to_string()),
-        ..NotePatch::default()
-    }
+    NotePatch { title: Some(title.to_string()), ..NotePatch::default() }
 }
 
 #[test]
@@ -49,10 +46,7 @@ fn a_note_s_tags_read_back_in_the_column_s_order_folding_ascii_case() {
     let created = create(&mut connection, tagged(&space_id, &["b", "A", "c"]), t0()).unwrap();
 
     assert_eq!(created.tags, ["A", "b", "c"]);
-    assert_eq!(
-        get(&mut connection, &created.id).unwrap().tags,
-        ["A", "b", "c"]
-    );
+    assert_eq!(get(&mut connection, &created.id).unwrap().tags, ["A", "b", "c"]);
 }
 
 #[test]
@@ -75,11 +69,7 @@ fn an_edit_writes_what_it_carries_and_dates_the_note() {
     let read = get(&mut connection, &id).unwrap();
     assert_eq!(read, edited);
     assert_eq!(
-        (
-            read.title.as_str(),
-            read.content.as_str(),
-            read.source.as_str()
-        ),
+        (read.title.as_str(), read.content.as_str(), read.source.as_str()),
         ("Renamed", "Body", "Elsewhere")
     );
     assert!(read.pinned);
@@ -94,13 +84,7 @@ fn an_edit_that_changes_nothing_leaves_the_date() {
     let space_id = space(&mut connection, "Work");
     let created = create(&mut connection, draft(&space_id), t0()).unwrap();
 
-    update(
-        &mut connection,
-        &created.id,
-        &retitled(&created.title),
-        t1(),
-    )
-    .unwrap();
+    update(&mut connection, &created.id, &retitled(&created.title), t1()).unwrap();
 
     assert_eq!(get(&mut connection, &created.id).unwrap().updated_at, t0());
 }
@@ -109,22 +93,13 @@ fn an_edit_that_changes_nothing_leaves_the_date() {
 fn a_deadline_taken_away_makes_the_note_permanent_again() {
     let mut connection = open_in_memory().unwrap();
     let space_id = space(&mut connection, "Work");
-    let expiring = NoteDraft {
-        lifecycle: NoteLifecycle::Expires { at: t1() },
-        ..draft(&space_id)
-    };
+    let expiring = NoteDraft { lifecycle: NoteLifecycle::Expires { at: t1() }, ..draft(&space_id) };
     let id = create(&mut connection, expiring, t0()).unwrap().id;
-    let permanent = NotePatch {
-        lifecycle: Some(NoteLifecycle::Permanent),
-        ..NotePatch::default()
-    };
+    let permanent = NotePatch { lifecycle: Some(NoteLifecycle::Permanent), ..NotePatch::default() };
 
     update(&mut connection, &id, &permanent, t1()).unwrap();
 
-    assert_eq!(
-        get(&mut connection, &id).unwrap().lifecycle,
-        NoteLifecycle::Permanent
-    );
+    assert_eq!(get(&mut connection, &id).unwrap().lifecycle, NoteLifecycle::Permanent);
 }
 
 #[test]
@@ -153,10 +128,7 @@ fn a_move_to_a_space_that_does_not_exist_fails_and_changes_nothing() {
         Err(StorageError::SpaceNotFound(space)) if space == "nowhere"
     ));
     let read = get(&mut connection, &id).unwrap();
-    assert_eq!(
-        (read.space_id.as_str(), read.title.as_str()),
-        (space_id.as_str(), "Titre")
-    );
+    assert_eq!((read.space_id.as_str(), read.title.as_str()), (space_id.as_str(), "Titre"));
 }
 
 #[test]
@@ -167,15 +139,9 @@ fn a_move_to_another_space_leaves_its_folder_behind() {
     let folder = engine::folders::store::create(&mut connection, &space_id, None, "Infra", t0())
         .unwrap()
         .id;
-    let filed = NoteDraft {
-        folder_id: Some(folder),
-        ..draft(&space_id)
-    };
+    let filed = NoteDraft { folder_id: Some(folder), ..draft(&space_id) };
     let id = create(&mut connection, filed, t0()).unwrap().id;
-    let moving = NotePatch {
-        space_id: Some(other.clone()),
-        ..NotePatch::default()
-    };
+    let moving = NotePatch { space_id: Some(other.clone()), ..NotePatch::default() };
 
     update(&mut connection, &id, &moving, t1()).unwrap();
 
@@ -188,15 +154,10 @@ fn a_move_to_another_space_leaves_its_folder_behind() {
 fn the_first_body_of_an_empty_plain_snippet_is_read_for_its_language() {
     let mut connection = open_in_memory().unwrap();
     let space_id = space(&mut connection, "Work");
-    let empty = NoteDraft {
-        content: String::new(),
-        ..draft(&space_id)
-    };
+    let empty = NoteDraft { content: String::new(), ..draft(&space_id) };
     let id = create(&mut connection, empty, t0()).unwrap().id;
-    let body = NotePatch {
-        content: Some("#!/usr/bin/env python\nprint(1)".to_string()),
-        ..NotePatch::default()
-    };
+    let body =
+        NotePatch { content: Some("#!/usr/bin/env python\nprint(1)".to_string()), ..NotePatch::default() };
 
     update(&mut connection, &id, &body, t1()).unwrap();
 
@@ -222,14 +183,9 @@ fn a_trashed_or_missing_note_cannot_be_read() {
 fn a_kind_written_by_an_edit_reads_back() {
     let mut connection = open_in_memory().unwrap();
     let space_id = space(&mut connection, "Work");
-    let id = create(&mut connection, written_in(&space_id, Language::Sh), t0())
-        .unwrap()
-        .id;
-    let calc = NotePatch {
-        kind: Some(NoteKind::Calc),
-        content: Some("2 + 2".to_string()),
-        ..NotePatch::default()
-    };
+    let id = create(&mut connection, written_in(&space_id, Language::Sh), t0()).unwrap().id;
+    let calc =
+        NotePatch { kind: Some(NoteKind::Calc), content: Some("2 + 2".to_string()), ..NotePatch::default() };
 
     update(&mut connection, &id, &calc, t1()).unwrap();
 

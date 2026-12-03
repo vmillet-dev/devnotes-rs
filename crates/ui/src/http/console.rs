@@ -63,8 +63,7 @@ pub(super) fn show(
     let p = palette(ui.ctx());
     let pane = ui.max_rect();
     ui.painter().rect_filled(pane, CornerRadius::ZERO, p.bg_1);
-    ui.painter()
-        .hline(pane.x_range(), pane.top(), Stroke::new(1.0, p.line_soft));
+    ui.painter().hline(pane.x_range(), pane.top(), Stroke::new(1.0, p.line_soft));
     if state.http.console().is_open() {
         unfolded(ui, state, (of, view), actions);
     } else {
@@ -106,35 +105,22 @@ fn folded(ui: &mut Ui, state: &AppState, of: Of<'_>, actions: &mut Actions) {
     let summary = format!("   {traffic} · {logs}");
     job.append(&summary, 0.0, TextFormat::simple(font.clone(), p.text_2));
     if errors > 0 {
-        let said = i18n::translate(
-            language,
-            keys::http::console::ERRORS,
-            &[("count", errors.into())],
-        );
+        let said = i18n::translate(language, keys::http::console::ERRORS, &[("count", errors.into())]);
         job.append(&format!("   {said}"), 0.0, TextFormat::simple(font, p.red));
     }
     let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
     let at = pos2(pane.left() + 20.0, pane.center().y - galley.size().y / 2.0);
-    let mut over =
-        ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, galley.size())));
+    let mut over = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, galley.size())));
     let said = over.add(egui::Label::new(galley).selectable(false));
     widgets::address(ui, &said, "http-console-summary");
-    let glyph = Rect::from_center_size(
-        pos2(pane.right() - 20.0, pane.center().y),
-        egui::Vec2::splat(12.0),
-    );
+    let glyph = Rect::from_center_size(pos2(pane.right() - 20.0, pane.center().y), egui::Vec2::splat(12.0));
     crate::theme::icons::paint(ui, glyph, Icon::ChevronUp, p.text_2);
     if response.clicked() {
         actions.push(Asked::Http(Action::ToggleConsole));
     }
 }
 
-fn unfolded(
-    ui: &mut Ui,
-    state: &AppState,
-    (of, view): (Of<'_>, &mut ConsoleView),
-    actions: &mut Actions,
-) {
+fn unfolded(ui: &mut Ui, state: &AppState, (of, view): (Of<'_>, &mut ConsoleView), actions: &mut Actions) {
     let p = palette(ui.ctx());
     let language = state.language;
     egui::Frame::new()
@@ -172,12 +158,7 @@ fn rows_of<'a>(state: &'a AppState, key: &str, filter: Filter) -> Vec<(&'a Conso
     rows
 }
 
-fn head(
-    ui: &mut Ui,
-    state: &AppState,
-    (of, view): (Of<'_>, &mut ConsoleView),
-    actions: &mut Actions,
-) {
+fn head(ui: &mut Ui, state: &AppState, (of, view): (Of<'_>, &mut ConsoleView), actions: &mut Actions) {
     let p = palette(ui.ctx());
     let language = state.language;
     let tr = |key| i18n::translate(language, key, &[]);
@@ -190,11 +171,7 @@ fn head(
         let said = ui.add(egui::Label::new(title));
         widgets::address(ui, &said, "http-console");
         for filter in Filter::ALL {
-            let words = format!(
-                "{} {}",
-                tr(filter_name(filter)),
-                counted(state, of.key, filter)
-            );
+            let words = format!("{} {}", tr(filter_name(filter)), counted(state, of.key, filter));
             let id = format!("http-console-filter-{filter:?}").to_lowercase();
             if Button::new(&words, &id)
                 .kind(widgets::Kind::Quiet)
@@ -243,13 +220,7 @@ fn sentence(line: &ConsoleLine, language: i18n::Language) -> String {
     use keys::http::console as said;
     match line {
         ConsoleLine::Out { method, url, .. } => format!("{method} {url}"),
-        ConsoleLine::In {
-            status,
-            reason,
-            millis,
-            size,
-            ..
-        } => i18n::translate(
+        ConsoleLine::In { status, reason, millis, size, .. } => i18n::translate(
             language,
             said::IN,
             &[
@@ -260,23 +231,14 @@ fn sentence(line: &ConsoleLine, language: i18n::Language) -> String {
             ],
         ),
         ConsoleLine::Failed { code, params, .. } => {
-            let error = engine::error::AppError {
-                code: *code,
-                params: params.clone(),
-                detail: String::new(),
-            };
+            let error =
+                engine::error::AppError { code: *code, params: params.clone(), detail: String::new() };
             crate::services::errors::message_of(&error)
                 .unwrap_or_else(|| i18n::Message::new(keys::http::send::FAILED))
                 .text(language)
         }
         ConsoleLine::Log { text, .. } => text.clone(),
-        ConsoleLine::Test {
-            name,
-            expected,
-            actual,
-            message,
-            ..
-        } => {
+        ConsoleLine::Test { name, expected, actual, message, .. } => {
             if expected.is_some() || actual.is_some() {
                 i18n::translate(
                     language,
@@ -302,10 +264,7 @@ fn sentence(line: &ConsoleLine, language: i18n::Language) -> String {
         ConsoleLine::Missed { path, variable } => i18n::translate(
             language,
             said::MISSED,
-            &[
-                ("path", path.as_str().into()),
-                ("variable", variable.as_str().into()),
-            ],
+            &[("path", path.as_str().into()), ("variable", variable.as_str().into())],
         ),
     }
 }
@@ -327,10 +286,8 @@ fn origin(event: &ConsoleEvent, of: Of<'_>, language: i18n::Language) -> String 
     use keys::http::console::origins;
     let line = &event.line;
     if let Some(by) = by_of(line) {
-        let traffic = matches!(
-            line,
-            ConsoleLine::Out { .. } | ConsoleLine::In { .. } | ConsoleLine::Failed { .. }
-        );
+        let traffic =
+            matches!(line, ConsoleLine::Out { .. } | ConsoleLine::In { .. } | ConsoleLine::Failed { .. });
         let key = match by.kind {
             _ if traffic => origins::SENT,
             ScriptKind::Before => origins::BEFORE,
@@ -339,11 +296,7 @@ fn origin(event: &ConsoleEvent, of: Of<'_>, language: i18n::Language) -> String 
         };
         return i18n::translate(language, key, &[("name", by.name.as_str().into())]);
     }
-    let name = if event.request.is_empty() {
-        of.name
-    } else {
-        event.request.as_str()
-    };
+    let name = if event.request.is_empty() { of.name } else { event.request.as_str() };
     i18n::translate(language, origins::REQUEST, &[("name", name.into())])
 }
 
@@ -390,36 +343,18 @@ fn row(ui: &mut Ui, (event, headers): (&ConsoleEvent, bool), of: Of<'_>, languag
         sentence(line, language)
     };
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
-    let id = if headers {
-        "http-console-sub"
-    } else {
-        "http-console-line"
-    };
+    let id = if headers { "http-console-sub" } else { "http-console-line" };
     widgets::address(ui, &response, id);
     let middle = rect.center().y;
     let mut left = rect.left();
     if headers {
         left += 88.0;
     } else {
-        let time = event
-            .at
-            .with_timezone(&Local)
-            .format("%H:%M:%S%.3f")
-            .to_string();
-        let galley = widgets::text(
-            ui,
-            &time,
-            font::META,
-            400.0,
-            FontFamily::Monospace,
-            p.text_2,
-        );
+        let time = event.at.with_timezone(&Local).format("%H:%M:%S%.3f").to_string();
+        let galley = widgets::text(ui, &time, font::META, 400.0, FontFamily::Monospace, p.text_2);
         left += galley.size().x + 8.0;
-        ui.painter().galley(
-            pos2(rect.left(), middle - galley.size().y / 2.0),
-            galley,
-            p.text_2,
-        );
+        ui.painter()
+            .galley(pos2(rect.left(), middle - galley.size().y / 2.0), galley, p.text_2);
         let glyph = Rect::from_center_size(pos2(left + 6.0, middle), Vec2::splat(12.0));
         mark(ui, glyph, line, ink);
     }
@@ -427,19 +362,9 @@ fn row(ui: &mut Ui, (event, headers): (&ConsoleEvent, bool), of: Of<'_>, languag
     let mut right = rect.right();
     if !headers {
         let from = origin(event, of, language);
-        let galley = widgets::text(
-            ui,
-            &from,
-            font::META,
-            400.0,
-            FontFamily::Proportional,
-            p.text_2,
-        );
+        let galley = widgets::text(ui, &from, font::META, 400.0, FontFamily::Proportional, p.text_2);
         right -= galley.size().x + 12.0;
-        let at = pos2(
-            rect.right() - galley.size().x,
-            middle - galley.size().y / 2.0,
-        );
+        let at = pos2(rect.right() - galley.size().x, middle - galley.size().y / 2.0);
         ui.painter().galley(at, galley, p.text_2);
     }
     let job = job_of(&words, ink, p);

@@ -66,10 +66,7 @@ mod tests {
     use super::*;
     use crate::testing;
 
-    fn settled<T>(
-        backend: &Backend,
-        mut pending: Pending<T>,
-    ) -> Result<T, engine::error::AppError> {
+    fn settled<T>(backend: &Backend, mut pending: Pending<T>) -> Result<T, engine::error::AppError> {
         backend.settle();
         pending.poll().expect("answered once settled")
     }
@@ -78,20 +75,14 @@ mod tests {
     fn a_created_library_is_open() {
         let (backend, _profile) = testing::unlocked();
 
-        assert_eq!(
-            settled(&backend, state(&backend)).unwrap(),
-            VaultState::Unlocked
-        );
+        assert_eq!(settled(&backend, state(&backend)).unwrap(), VaultState::Unlocked);
     }
 
     #[test]
     fn a_library_reopens_with_its_phrase_and_only_with_it() {
         let profile = testing::locked();
         let backend = testing::backend_on(profile.path());
-        assert_eq!(
-            settled(&backend, state(&backend)).unwrap(),
-            VaultState::Locked
-        );
+        assert_eq!(settled(&backend, state(&backend)).unwrap(), VaultState::Locked);
 
         let wrong = Zeroizing::new("not the phrase at all".to_string());
         let refused = settled(&backend, unlock(&backend, wrong)).unwrap_err();
@@ -99,9 +90,6 @@ mod tests {
 
         let right = Zeroizing::new(testing::PASSPHRASE.to_string());
         settled(&backend, unlock(&backend, right)).unwrap();
-        assert_eq!(
-            settled(&backend, state(&backend)).unwrap(),
-            VaultState::Unlocked
-        );
+        assert_eq!(settled(&backend, state(&backend)).unwrap(), VaultState::Unlocked);
     }
 }

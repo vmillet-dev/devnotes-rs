@@ -106,18 +106,10 @@ pub fn bound_to(bindings: &Bindings) -> Vec<Binding> {
             };
             let moved = rebindable(canvas)
                 .filter(|_| binding.key != Key::Backspace)
-                .and_then(|id| {
-                    crate::services::shortcuts::ACTIONS
-                        .iter()
-                        .find(|it| it.id == id)
-                })
+                .and_then(|id| crate::services::shortcuts::ACTIONS.iter().find(|it| it.id == id))
                 .and_then(|action| bindings.keystroke(*action));
             match moved {
-                Some((key, modifiers)) => Binding {
-                    key,
-                    modifiers,
-                    ..binding.clone()
-                },
+                Some((key, modifiers)) => Binding { key, modifiers, ..binding.clone() },
                 None => binding.clone(),
             }
         })
@@ -171,9 +163,7 @@ mod tests {
             table.iter().any(|binding| {
                 binding.key == key
                     && binding.action
-                        == crate::action::Action::Notes(crate::notes::Action::Canvas(
-                            super::CanvasKey::Pin,
-                        ))
+                        == crate::action::Action::Notes(crate::notes::Action::Canvas(super::CanvasKey::Pin))
             })
         };
         assert!(pin(Key::J));
@@ -247,10 +237,7 @@ mod tests {
         press(&mut harness, Key::P);
 
         let view = harness.state().state.notes_query.view().unwrap();
-        assert!(
-            view.cards().all(|card| !card.pinned),
-            "the same note, twice"
-        );
+        assert!(view.cards().all(|card| !card.pinned), "the same note, twice");
     }
 
     #[test]
@@ -262,11 +249,7 @@ mod tests {
         press(&mut harness, Key::Delete);
         harness.get_by(|node| node.author_id() == Some("note-card-arming"));
         press(&mut harness, Key::Escape);
-        assert!(
-            harness
-                .query_by(|node| node.author_id() == Some("note-card-arming"))
-                .is_none()
-        );
+        assert!(harness.query_by(|node| node.author_id() == Some("note-card-arming")).is_none());
         assert_eq!(cards(&harness), 1);
 
         press(&mut harness, Key::Delete);
@@ -300,10 +283,7 @@ mod tests {
         press(&mut harness, Key::Escape);
 
         assert_eq!(harness.state().state.notes_query.typed(), "");
-        assert_eq!(
-            harness.state().state.active_folder(),
-            Some(folder.id.as_str())
-        );
+        assert_eq!(harness.state().state.active_folder(), Some(folder.id.as_str()));
 
         press(&mut harness, Key::Escape);
         assert_eq!(harness.state().state.active_folder(), None);
@@ -318,10 +298,7 @@ mod tests {
         settle(&mut harness);
 
         let opened = harness.state().state.editor.opened().unwrap();
-        assert_eq!(
-            opened.note().unwrap().kind,
-            engine::notes::kind::NoteKind::Snippet
-        );
+        assert_eq!(opened.note().unwrap().kind, engine::notes::kind::NoteKind::Snippet);
     }
 
     /// Held, the key comes back at every frame: egui would walk the focus off the cards between
@@ -337,12 +314,7 @@ mod tests {
                 .any(|node| node.is_focused())
         };
         for pauses in 0..4 {
-            for key in [
-                Key::ArrowRight,
-                Key::ArrowLeft,
-                Key::ArrowLeft,
-                Key::ArrowLeft,
-            ] {
+            for key in [Key::ArrowRight, Key::ArrowLeft, Key::ArrowLeft, Key::ArrowLeft] {
                 harness.event(egui::Event::Key {
                     key,
                     physical_key: Some(key),

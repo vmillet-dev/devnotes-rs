@@ -154,11 +154,7 @@ pub(crate) fn list(library: &Path) -> Vec<Backup> {
 /// Moved aside into `replaced/`, never deleted, and `vault.json` with it: the copy brings its
 /// own, and a database and a key from two wrappings open nothing. `attachments/` goes too, and
 /// the copy's is linked back: an attachment added since is kept aside, not lost.
-pub(crate) fn replace(
-    library: &Path,
-    id: &str,
-    now: DateTime<Utc>,
-) -> Result<PathBuf, StorageError> {
+pub(crate) fn replace(library: &Path, id: &str, now: DateTime<Utc>) -> Result<PathBuf, StorageError> {
     // ⚠️ Matched against the listing, never joined: the id comes from the front end, and
     // `../2026-01-01_00-00-00` joins to a path outside `backups/` that still parses as a stamp.
     let copy = existing(&library.join(BACKUPS))
@@ -213,11 +209,7 @@ fn copy_back(copy: &Path, library: &Path) -> Result<(), String> {
 
 fn put_back(moved: &[(PathBuf, PathBuf)], aside: &Path) {
     for (from, to) in moved {
-        let _ = if from.is_dir() {
-            std::fs::remove_dir_all(from)
-        } else {
-            std::fs::remove_file(from)
-        };
+        let _ = if from.is_dir() { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) };
         let _ = std::fs::rename(to, from);
     }
     let _ = std::fs::remove_dir_all(aside);
@@ -250,10 +242,7 @@ pub(crate) fn rewrap(library: &Path, vault: &Vault, passphrase: &str, cost: Cost
         match crate::vault::file::write_wrapped(&path, vault, passphrase, cost) {
             Ok(()) => tally.done += 1,
             Err(error) => {
-                log::warn!(
-                    "{}: still opens with the old passphrase: {error}",
-                    path.display()
-                );
+                log::warn!("{}: still opens with the old passphrase: {error}", path.display());
                 tally.left += 1;
             }
         }
@@ -298,9 +287,7 @@ mod tests {
         let vault = file::create(directory, PHRASE, Cost::FOR_TESTS).unwrap();
         let mut connection = db::open(&directory.join(layout::DATABASE), vault).unwrap();
         let space = spaces::create(&mut connection, "Work").unwrap().id;
-        let note = notes::create(&mut connection, draft(&space, "Kept"), at(0))
-            .unwrap()
-            .id;
+        let note = notes::create(&mut connection, draft(&space, "Kept"), at(0)).unwrap().id;
         std::fs::create_dir_all(directory.join(ATTACHMENTS)).unwrap();
         std::fs::write(directory.join(ATTACHMENTS).join("a-1.png"), b"png").unwrap();
 
@@ -315,10 +302,7 @@ mod tests {
     }
 
     fn ids(directory: &Path) -> Vec<String> {
-        list(directory)
-            .into_iter()
-            .map(|backup| backup.id)
-            .collect()
+        list(directory).into_iter().map(|backup| backup.id).collect()
     }
 
     /// A copy that cannot be opened is no backup: its key file travels, its attachments too.
@@ -327,19 +311,11 @@ mod tests {
         let scratch = tempfile::tempdir().unwrap();
         let (mut connection, _) = library(scratch.path());
 
-        let target = rotate(scratch.path(), &mut connection, at(0))
-            .unwrap()
-            .unwrap();
+        let target = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
 
-        assert_eq!(
-            target,
-            scratch.path().join(BACKUPS).join(layout::stamp(at(0)))
-        );
+        assert_eq!(target, scratch.path().join(BACKUPS).join(layout::stamp(at(0))));
         assert_eq!(titles_in(&target, PHRASE), ["Kept"]);
-        assert_eq!(
-            std::fs::read(target.join(ATTACHMENTS).join("a-1.png")).unwrap(),
-            b"png"
-        );
+        assert_eq!(std::fs::read(target.join(ATTACHMENTS).join("a-1.png")).unwrap(), b"png");
     }
 
     /// One file under two names: the copy costs no disk, and a purge in the library only
@@ -350,16 +326,11 @@ mod tests {
 
         let scratch = tempfile::tempdir().unwrap();
         let (mut connection, _) = library(scratch.path());
-        let target = rotate(scratch.path(), &mut connection, at(0))
-            .unwrap()
-            .unwrap();
+        let target = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
         let live = scratch.path().join(ATTACHMENTS).join("a-1.png");
         let copied = target.join(ATTACHMENTS).join("a-1.png");
 
-        let mut through_the_library = std::fs::OpenOptions::new()
-            .append(true)
-            .open(&live)
-            .unwrap();
+        let mut through_the_library = std::fs::OpenOptions::new().append(true).open(&live).unwrap();
         through_the_library.write_all(b", once").unwrap();
         drop(through_the_library);
         std::fs::remove_file(&live).unwrap();
@@ -374,9 +345,7 @@ mod tests {
         let (mut connection, _) = library(scratch.path());
         std::fs::create_dir_all(scratch.path().join(ATTACHMENTS).join("stray")).unwrap();
 
-        let target = rotate(scratch.path(), &mut connection, at(0))
-            .unwrap()
-            .unwrap();
+        let target = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
 
         assert!(target.join(ATTACHMENTS).join("a-1.png").is_file());
         assert!(!target.join(ATTACHMENTS).join("stray").exists());
@@ -415,25 +384,13 @@ mod tests {
         }
         std::fs::write(directory.join(KEY_FILE), b"half copied").unwrap();
         std::fs::create_dir_all(directory.join(ATTACHMENTS)).unwrap();
-        std::fs::write(
-            directory.join(ATTACHMENTS).join("from-the-copy.png"),
-            b"half",
-        )
-        .unwrap();
+        std::fs::write(directory.join(ATTACHMENTS).join("from-the-copy.png"), b"half").unwrap();
 
         put_back(&moved, &aside);
 
-        assert_eq!(
-            std::fs::read(directory.join(KEY_FILE)).unwrap(),
-            b"live key"
-        );
+        assert_eq!(std::fs::read(directory.join(KEY_FILE)).unwrap(), b"live key");
         assert!(directory.join(ATTACHMENTS).join("a-1.png").is_file());
-        assert!(
-            !directory
-                .join(ATTACHMENTS)
-                .join("from-the-copy.png")
-                .exists()
-        );
+        assert!(!directory.join(ATTACHMENTS).join("from-the-copy.png").exists());
         assert!(!aside.exists());
     }
 
@@ -450,10 +407,7 @@ mod tests {
         let retried = rotate(scratch.path(), &mut connection, at(1)).unwrap();
 
         assert!(matches!(failed, Err(StorageError::File(_))));
-        assert_eq!(
-            retried,
-            Some(scratch.path().join(BACKUPS).join(layout::stamp(at(1))))
-        );
+        assert_eq!(retried, Some(scratch.path().join(BACKUPS).join(layout::stamp(at(1)))));
         assert_eq!(list(scratch.path()).len(), 1);
     }
 
@@ -482,10 +436,7 @@ mod tests {
             rotate(scratch.path(), &mut connection, at(24 * day)).unwrap();
         }
 
-        let kept: Vec<String> = [4, 3, 2]
-            .iter()
-            .map(|day| layout::stamp(at(24 * day)))
-            .collect();
+        let kept: Vec<String> = [4, 3, 2].iter().map(|day| layout::stamp(at(24 * day))).collect();
         assert_eq!(ids(scratch.path()), kept);
     }
 
@@ -495,30 +446,19 @@ mod tests {
     fn a_copy_is_listed_with_its_size_and_whether_it_opens() {
         let scratch = tempfile::tempdir().unwrap();
         let (mut connection, _) = library(scratch.path());
-        let whole = rotate(scratch.path(), &mut connection, at(0))
-            .unwrap()
-            .unwrap();
-        let keyless = rotate(scratch.path(), &mut connection, at(48))
-            .unwrap()
-            .unwrap();
+        let whole = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
+        let keyless = rotate(scratch.path(), &mut connection, at(48)).unwrap().unwrap();
         std::fs::remove_file(keyless.join(KEY_FILE)).unwrap();
         std::fs::create_dir_all(scratch.path().join(BACKUPS).join("not a stamp")).unwrap();
 
         let listed = list(scratch.path());
 
-        let shown: Vec<(&str, bool)> = listed
-            .iter()
-            .map(|backup| (backup.id.as_str(), backup.openable))
-            .collect();
+        let shown: Vec<(&str, bool)> =
+            listed.iter().map(|backup| (backup.id.as_str(), backup.openable)).collect();
         let (whole_id, keyless_id) = (layout::stamp(at(0)), layout::stamp(at(48)));
-        assert_eq!(
-            shown,
-            [(keyless_id.as_str(), false), (whole_id.as_str(), true)]
-        );
+        assert_eq!(shown, [(keyless_id.as_str(), false), (whole_id.as_str(), true)]);
         assert_eq!(listed[1].taken_at, at(0));
-        let size = std::fs::metadata(whole.join(layout::DATABASE))
-            .unwrap()
-            .len();
+        let size = std::fs::metadata(whole.join(layout::DATABASE)).unwrap().len();
         assert_eq!(listed[1].bytes, size);
     }
 
@@ -550,9 +490,7 @@ mod tests {
     fn a_copy_not_there_or_without_its_key_is_not_put_back() {
         let scratch = tempfile::tempdir().unwrap();
         let (mut connection, _) = library(scratch.path());
-        let copy = rotate(scratch.path(), &mut connection, at(0))
-            .unwrap()
-            .unwrap();
+        let copy = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
         std::fs::remove_file(copy.join(KEY_FILE)).unwrap();
         drop(connection);
 
@@ -570,9 +508,7 @@ mod tests {
     fn a_copy_is_found_by_its_listing_never_by_a_path() {
         let scratch = tempfile::tempdir().unwrap();
         let (mut connection, _) = library(scratch.path());
-        let copy = rotate(scratch.path(), &mut connection, at(0))
-            .unwrap()
-            .unwrap();
+        let copy = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
         drop(connection);
         let stamp = layout::stamp(at(0));
         let outside = scratch.path().join(&stamp);
@@ -600,17 +536,8 @@ mod tests {
         let failed = replace(scratch.path(), &layout::stamp(at(0)), at(1));
 
         assert!(matches!(failed, Err(StorageError::File(_))));
-        assert_eq!(
-            std::fs::read(scratch.path().join(layout::DATABASE)).unwrap(),
-            database
-        );
-        assert!(
-            !scratch
-                .path()
-                .join(REPLACED)
-                .join(layout::stamp(at(1)))
-                .exists()
-        );
+        assert_eq!(std::fs::read(scratch.path().join(layout::DATABASE)).unwrap(), database);
+        assert!(!scratch.path().join(REPLACED).join(layout::stamp(at(1))).exists());
     }
 
     /// ⚠️ What makes a new phrase revoke anything: every retained copy's key file is rewrapped
@@ -620,34 +547,16 @@ mod tests {
     fn a_new_phrase_reaches_every_copy_s_key_file() {
         let scratch = tempfile::tempdir().unwrap();
         let (mut connection, _) = library(scratch.path());
-        let first = rotate(scratch.path(), &mut connection, at(0))
-            .unwrap()
-            .unwrap();
-        let keyless = rotate(scratch.path(), &mut connection, at(48))
-            .unwrap()
-            .unwrap();
+        let first = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
+        let keyless = rotate(scratch.path(), &mut connection, at(48)).unwrap().unwrap();
         std::fs::remove_file(keyless.join(KEY_FILE)).unwrap();
         let vault = file::unlock(scratch.path(), PHRASE).unwrap();
-        file::write_wrapped(
-            &first.join(KEY_FILE),
-            &vault,
-            "an older one",
-            Cost::FOR_TESTS,
-        )
-        .unwrap();
+        file::write_wrapped(&first.join(KEY_FILE), &vault, "an older one", Cost::FOR_TESTS).unwrap();
 
-        let tally = rewrap(
-            scratch.path(),
-            &vault,
-            "the next passphrase",
-            Cost::FOR_TESTS,
-        );
+        let tally = rewrap(scratch.path(), &vault, "the next passphrase", Cost::FOR_TESTS);
 
         assert_eq!(tally, Rewrapped { done: 1, left: 0 });
-        assert!(matches!(
-            file::unlock(&first, "an older one"),
-            Err(StorageError::WrongPassphrase)
-        ));
+        assert!(matches!(file::unlock(&first, "an older one"), Err(StorageError::WrongPassphrase)));
         assert_eq!(titles_in(&first, "the next passphrase"), ["Kept"]);
         assert!(!keyless.join(KEY_FILE).exists());
     }
@@ -658,15 +567,9 @@ mod tests {
     fn a_key_file_that_cannot_be_rewritten_is_counted_as_left() {
         let scratch = tempfile::tempdir().unwrap();
         let (mut connection, _) = library(scratch.path());
-        let copy = rotate(scratch.path(), &mut connection, at(0))
-            .unwrap()
-            .unwrap();
+        let copy = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
         let vault = file::unlock(scratch.path(), PHRASE).unwrap();
-        let refused = Cost {
-            memory_kib: 0,
-            passes: 0,
-            lanes: 0,
-        };
+        let refused = Cost { memory_kib: 0, passes: 0, lanes: 0 };
 
         let tally = rewrap(scratch.path(), &vault, "the next passphrase", refused);
 

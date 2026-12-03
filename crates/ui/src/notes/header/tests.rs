@@ -6,15 +6,11 @@ use engine::notes::model::NotePatch;
 use engine::notes::view::{Grouping, SortKey};
 
 use crate::notes::bench::{Bench, area, cards, click, click_id, remembered, settle, until};
-use crate::state::notes_query::{
-    ARRANGEMENT_KEY, Arrangement, DIRECTIONS, SORT_KEYS, natural_order,
-};
+use crate::state::notes_query::{ARRANGEMENT_KEY, Arrangement, DIRECTIONS, SORT_KEYS, natural_order};
 use crate::testing;
 
 fn headings(harness: &egui_kittest::Harness<'_, crate::notes::bench::Bench>) -> usize {
-    harness
-        .query_all_by(|node| node.author_id() == Some("note-section"))
-        .count()
+    harness.query_all_by(|node| node.author_id() == Some("note-section")).count()
 }
 
 #[test]
@@ -28,9 +24,7 @@ fn a_search_narrows_the_canvas_once_the_keys_rest_and_its_cross_empties_it() {
     harness
         .get_by(|node| node.author_id() == Some("search-input"))
         .type_text("PSQL");
-    until(&mut harness, "the search narrowed the canvas", |harness| {
-        cards(harness) == 1
-    });
+    until(&mut harness, "the search narrowed the canvas", |harness| cards(harness) == 1);
 
     let matched = harness
         .get_by(|node| node.author_id() == Some("search-matched"))
@@ -40,11 +34,7 @@ fn a_search_narrows_the_canvas_once_the_keys_rest_and_its_cross_empties_it() {
     assert_eq!(matched, "1 result");
     click_id(&mut harness, "search-clear");
     assert_eq!(cards(&harness), 2);
-    assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("search-matched"))
-            .is_none()
-    );
+    assert!(harness.query_by(|node| node.author_id() == Some("search-matched")).is_none());
 }
 
 #[test]
@@ -58,9 +48,7 @@ fn nothing_found_is_still_a_count() {
         .get_by(|node| node.author_id() == Some("search-input"))
         .type_text("nothing matches this");
     until(&mut harness, "the canvas says nothing matches", |harness| {
-        harness
-            .query_by(|node| node.author_id() == Some("canvas-no-results"))
-            .is_some()
+        harness.query_by(|node| node.author_id() == Some("canvas-no-results")).is_some()
     });
 
     let matched = harness
@@ -76,14 +64,9 @@ fn the_quick_filter_keeps_the_pinned_notes() {
     let (backend, profile) = testing::unlocked();
     let pinned = testing::note(&backend, "pinned").id.clone();
     testing::note(&backend, "loose");
-    let patch = NotePatch {
-        pinned: Some(true),
-        ..NotePatch::default()
-    };
-    engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::update_note(engine, &pinned, &patch)
-    })
-    .unwrap();
+    let patch = NotePatch { pinned: Some(true), ..NotePatch::default() };
+    engine::db::run_here(backend.engine(), move |engine| engine::notes::update_note(engine, &pinned, &patch))
+        .unwrap();
     let mut harness = area(backend, profile);
     assert_eq!(cards(&harness), 2);
 
@@ -107,10 +90,7 @@ fn a_grouping_chosen_lays_the_canvas_out_and_is_the_librarys() {
     // The menu stays open: order, direction and grouping are set together.
     harness.get_by(|node| node.author_id() == Some("sort-pinned-first"));
     let mut stored = crate::services::preferences::Preferences::default();
-    stored.set(
-        ARRANGEMENT_KEY,
-        &remembered(&harness, ARRANGEMENT_KEY).unwrap(),
-    );
+    stored.set(ARRANGEMENT_KEY, &remembered(&harness, ARRANGEMENT_KEY).unwrap());
     assert_eq!(Arrangement::read(&stored).grouping, Grouping::None);
 }
 
@@ -122,11 +102,7 @@ fn ctrl_k_puts_the_caret_in_the_search() {
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
     settle(&mut harness);
 
-    assert!(
-        harness
-            .get_by(|node| node.author_id() == Some("search-input"))
-            .is_focused()
-    );
+    assert!(harness.get_by(|node| node.author_id() == Some("search-input")).is_focused());
 }
 
 #[test]
@@ -149,25 +125,14 @@ fn the_switchers_take_the_rails_place_when_it_is_put_away() {
     testing::note(&backend, "in home");
     let work = crate::notes::bench::space(&backend, "Work");
     let mut harness = area(backend, profile);
-    assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("space-switcher"))
-            .is_none()
-    );
+    assert!(harness.query_by(|node| node.author_id() == Some("space-switcher")).is_none());
 
     hide_the_rail(&mut harness);
-    assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("space-option"))
-            .is_none()
-    );
+    assert!(harness.query_by(|node| node.author_id() == Some("space-option")).is_none());
     click_id(&mut harness, "space-switcher");
     click(&mut harness, "space-option", "Work");
 
-    assert_eq!(
-        harness.state().state.spaces.active_space(),
-        Some(work.id.as_str())
-    );
+    assert_eq!(harness.state().state.spaces.active_space(), Some(work.id.as_str()));
     let name = harness
         .get_by(|node| node.author_id() == Some("space-switcher-name"))
         .accesskit_node()
@@ -212,10 +177,7 @@ fn a_folder_open_is_a_breadcrumb_back_to_its_space() {
         .unwrap_or_default();
     assert_eq!(here, "api");
     click(&mut harness, "folder-breadcrumb-step", "Runbooks");
-    assert_eq!(
-        harness.state().state.active_folder(),
-        Some(runbooks.id.as_str())
-    );
+    assert_eq!(harness.state().state.active_folder(), Some(runbooks.id.as_str()));
     click_id(&mut harness, "folder-breadcrumb-back");
     assert_eq!(harness.state().state.active_folder(), None);
     harness.get_by(|node| node.author_id() == Some("folder-switcher"));
@@ -231,10 +193,7 @@ fn the_kind_menu_opens_a_draft_of_its_kind() {
     click_id(&mut harness, "new-note-checklist");
 
     let opened = harness.state().state.editor.opened().unwrap();
-    assert_eq!(
-        opened.note().unwrap().kind,
-        engine::notes::kind::NoteKind::Checklist
-    );
+    assert_eq!(opened.note().unwrap().kind, engine::notes::kind::NoteKind::Checklist);
     harness.get_by(|node| node.author_id() == Some("editor-title"));
 }
 
@@ -242,10 +201,7 @@ fn the_kind_menu_opens_a_draft_of_its_kind() {
 #[test]
 fn a_moved_new_note_key_is_the_one_shown() {
     use crate::services::shortcuts::{ACTIONS, Bindings};
-    let action = *ACTIONS
-        .iter()
-        .find(|action| action.id == "canvas.newSnippet")
-        .unwrap();
+    let action = *ACTIONS.iter().find(|action| action.id == "canvas.newSnippet").unwrap();
     let mut bindings = Bindings::default();
     bindings.set(action, "Ctrl+Alt+N".to_owned());
 
@@ -283,19 +239,12 @@ fn choose(harness: &mut Harness<'_, Bench>, author_id: &str, rank: usize) {
 fn a_sort_key_starts_the_way_it_reads_first() {
     for (rank, key) in SORT_KEYS.into_iter().enumerate() {
         let mut harness = sorting();
-        let (grouping, pinned_first) = (
-            arrangement(&harness).grouping,
-            arrangement(&harness).pinned_first,
-        );
+        let (grouping, pinned_first) = (arrangement(&harness).grouping, arrangement(&harness).pinned_first);
         choose(&mut harness, "sort-key", rank);
 
         let now = arrangement(&harness);
         assert_eq!(now.order, natural_order(key), "{key:?}");
-        assert_eq!(
-            (now.grouping, now.pinned_first),
-            (grouping, pinned_first),
-            "{key:?}"
-        );
+        assert_eq!((now.grouping, now.pinned_first), (grouping, pinned_first), "{key:?}");
     }
 }
 
@@ -325,10 +274,7 @@ fn the_key_in_force_chosen_again_changes_nothing() {
     let mut harness = sorting();
     choose(&mut harness, "sort-direction", 1);
     let before = arrangement(&harness);
-    let rank = SORT_KEYS
-        .iter()
-        .position(|key| *key == before.order.key)
-        .unwrap();
+    let rank = SORT_KEYS.iter().position(|key| *key == before.order.key).unwrap();
     choose(&mut harness, "sort-key", rank);
 
     assert_eq!(arrangement(&harness), before);
@@ -338,10 +284,7 @@ fn the_key_in_force_chosen_again_changes_nothing() {
 fn a_wide_window_says_the_order_in_words() {
     let mut harness = sorting();
     let said = |harness: &Harness<'_, Bench>| {
-        harness
-            .get_by(|node| node.author_id() == Some("sort-trigger"))
-            .rect()
-            .width()
+        harness.get_by(|node| node.author_id() == Some("sort-trigger")).rect().width()
     };
     assert!(said(&harness) <= 32.0);
     harness.set_size(egui::vec2(1_400.0, 700.0));
@@ -373,9 +316,7 @@ fn present(harness: &Harness<'_, Bench>, author_id: &str) -> bool {
 }
 
 fn retype(harness: &mut Harness<'_, Bench>, author_id: &str, words: &str) {
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some(author_id)).focus();
     settle(harness);
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     crate::notes::bench::type_and_enter(harness, author_id, words);
@@ -418,27 +359,13 @@ fn a_space_deleted_hands_its_notes_to_the_other_once_confirmed() {
         .into_iter()
         .find(|space| space.name != "Work")
         .unwrap();
-    click(
-        &mut harness,
-        "space-edit",
-        &format!("Options for space {}", home.name),
-    );
+    click(&mut harness, "space-edit", &format!("Options for space {}", home.name));
     click_id(&mut harness, "space-delete");
-    assert_eq!(
-        crate::notes::bench::spaces_of(&harness).len(),
-        2,
-        "asked first"
-    );
+    assert_eq!(crate::notes::bench::spaces_of(&harness).len(), 2, "asked first");
     click_id(&mut harness, "space-delete");
 
     let spaces = crate::notes::bench::spaces_of(&harness);
-    assert_eq!(
-        spaces
-            .iter()
-            .map(|space| space.name.as_str())
-            .collect::<Vec<_>>(),
-        ["Work"]
-    );
+    assert_eq!(spaces.iter().map(|space| space.name.as_str()).collect::<Vec<_>>(), ["Work"]);
     assert_eq!(cards(&harness), 1);
 }
 
@@ -446,18 +373,8 @@ fn a_space_deleted_hands_its_notes_to_the_other_once_confirmed() {
 #[test]
 fn a_panel_left_open_is_not_there_the_next_time() {
     for (switcher, edit, name, field) in [
-        (
-            "space-switcher",
-            "space-edit",
-            "Options for space Work",
-            "space-rename-input",
-        ),
-        (
-            "folder-switcher",
-            "folder-edit",
-            "Options for folder Runbooks",
-            "folder-rename-input",
-        ),
+        ("space-switcher", "space-edit", "Options for space Work", "space-rename-input"),
+        ("folder-switcher", "folder-edit", "Options for folder Runbooks", "folder-rename-input"),
     ] {
         let mut harness = switching(switcher);
         click(&mut harness, edit, name);
@@ -465,10 +382,7 @@ fn a_panel_left_open_is_not_there_the_next_time() {
         harness.key_press(egui::Key::Escape);
         settle(&mut harness);
         click_id(&mut harness, switcher);
-        assert!(
-            !present(&harness, field) && present(&harness, edit),
-            "{switcher}"
-        );
+        assert!(!present(&harness, field) && present(&harness, edit), "{switcher}");
     }
 }
 
@@ -480,22 +394,10 @@ fn a_folder_is_made_in_the_space_shown() {
     click_id(&mut harness, "folder-create-open");
     crate::notes::bench::type_and_enter(&mut harness, "folder-create-input", "Backlog");
 
-    let work = harness
-        .state()
-        .state
-        .spaces
-        .active_space()
-        .unwrap()
-        .to_owned();
+    let work = harness.state().state.spaces.active_space().unwrap().to_owned();
     let folders = harness.state().state.folders.list();
-    let made = folders
-        .iter()
-        .find(|folder| folder.name == "Backlog")
-        .unwrap();
-    assert_eq!(
-        (made.space_id.as_str(), made.parent_id.as_deref()),
-        (work.as_str(), None)
-    );
+    let made = folders.iter().find(|folder| folder.name == "Backlog").unwrap();
+    assert_eq!((made.space_id.as_str(), made.parent_id.as_deref()), (work.as_str(), None));
 }
 
 /// Across every space, nothing says which one it would be in.

@@ -71,11 +71,7 @@ fn a_new_drawing_is_written_as_a_scene_read_back() {
     let read = Drawing::read(&editor.body()).unwrap();
 
     assert_eq!(read.objects.len(), 1);
-    assert!(
-        editor
-            .body()
-            .starts_with(r#"{"version":1,"scene":{"version":"7.4.0""#)
-    );
+    assert!(editor.body().starts_with(r#"{"version":1,"scene":{"version":"7.4.0""#));
 }
 
 #[test]
@@ -256,10 +252,7 @@ fn a_text_is_typed_where_clicked_its_left_edge_there() {
 
     assert_eq!(editor.tool(), Tool::Select);
     assert_eq!(text.centre(), at(100.0, 20.0));
-    assert_eq!(
-        (text.text(), text.font_size(), text.stroke_width()),
-        (Some(""), 18.0, 0.0)
-    );
+    assert_eq!((text.text(), text.font_size(), text.stroke_width()), (Some(""), 18.0, 0.0));
     assert_eq!(text.font_family(), "Inter Variable, sans-serif");
     assert!(editor.editing().is_some_and(|(index, _)| index == 0));
     assert_eq!(editor.frame(), None, "typed into, it has no handles");
@@ -430,10 +423,7 @@ fn a_marquee_is_shown_while_it_is_dragged() {
     editor.drag(at(50.0, 300.0));
 
     let shown = editor.marquee().unwrap();
-    assert_eq!(
-        (shown.left, shown.top, shown.width, shown.height),
-        (50.0, 250.0, 70.0, 50.0)
-    );
+    assert_eq!((shown.left, shown.top, shown.width, shown.height), (50.0, 250.0, 70.0, 50.0));
     editor.release(at(50.0, 300.0));
     assert_eq!(editor.marquee(), None);
 }
@@ -491,11 +481,7 @@ fn a_corner_keeps_the_proportions_from_the_opposite_corner() {
     let corner = frame.grip(Grip::BottomRight);
     let anchor = frame.grip(Grip::TopLeft);
 
-    drag(
-        &mut editor,
-        corner,
-        at(anchor.x + frame.width * 2.0, anchor.y + frame.height * 2.0),
-    );
+    drag(&mut editor, corner, at(anchor.x + frame.width * 2.0, anchor.y + frame.height * 2.0));
 
     let shape = object(&editor, 0);
     assert_eq!((shape.scale_x(), shape.scale_y()), (2.0, 2.0));
@@ -587,11 +573,7 @@ fn a_text_is_scaled_by_its_corners() {
     let frame = editor.frame().unwrap();
     let corner = frame.grip(Grip::BottomRight);
 
-    drag(
-        &mut editor,
-        corner,
-        at(corner.x + frame.width, corner.y + frame.height),
-    );
+    drag(&mut editor, corner, at(corner.x + frame.width, corner.y + frame.height));
 
     assert_eq!(object(&editor, 0).scale_x(), 2.0);
     assert_eq!(object(&editor, 0).width(), 180.0);
@@ -602,11 +584,7 @@ fn the_rotation_handle_turns_around_the_centre() {
     let mut editor = with_a_rectangle();
     let frame = editor.frame().unwrap();
 
-    drag(
-        &mut editor,
-        frame.grip(Grip::Rotate),
-        at(frame.centre.x + 100.0, frame.centre.y),
-    );
+    drag(&mut editor, frame.grip(Grip::Rotate), at(frame.centre.x + 100.0, frame.centre.y));
 
     assert_eq!(object(&editor, 0).angle(), 90.0);
     assert_eq!(object(&editor, 0).centre(), frame.centre);
@@ -621,11 +599,7 @@ fn several_objects_turn_around_their_frame() {
     editor.release(at(150.0, 130.0));
     let frame = editor.frame().unwrap();
 
-    drag(
-        &mut editor,
-        frame.grip(Grip::Rotate),
-        at(frame.centre.x, frame.centre.y + 100.0),
-    );
+    drag(&mut editor, frame.grip(Grip::Rotate), at(frame.centre.x, frame.centre.y + 100.0));
 
     assert_eq!(object(&editor, 0).angle(), 180.0);
     assert!(object(&editor, 0).centre().x > object(&editor, 1).centre().x);
@@ -734,11 +708,7 @@ fn the_history_keeps_sixty_states() {
     let mut editor = with_a_rectangle();
     for step in 0..70 {
         let from = object(&editor, 0).centre();
-        drag(
-            &mut editor,
-            from,
-            at(from.x + 1.0, from.y + f64::from(step % 2)),
-        );
+        drag(&mut editor, from, at(from.x + 1.0, from.y + f64::from(step % 2)));
     }
 
     let mut back = 0;
@@ -772,10 +742,7 @@ fn a_click_leaves_an_arrow_where_it_stands_until_its_shape_moves() {
     let mut editor = Editor::open(body, Arc::new(fonts()));
 
     drag(&mut editor, at(100.0, 100.0), at(100.0, 100.0));
-    assert_eq!(
-        object(&editor, 1).ends(),
-        Some([300.0, 100.0, 400.0, 100.0])
-    );
+    assert_eq!(object(&editor, 1).ends(), Some([300.0, 100.0, 400.0, 100.0]));
 
     drag(&mut editor, at(100.0, 100.0), at(100.0, 110.0));
     assert_ne!(object(&editor, 1).ends().unwrap()[0], 300.0);
@@ -994,10 +961,7 @@ fn the_shape_an_end_would_hold_is_told_while_an_arrow_is_drawn_or_an_end_moved()
     editor.set_tool(Tool::Arrow);
     assert!(editor.attaching(on_the_second).is_some());
     editor.press(at(50.0, 30.0), false);
-    assert!(
-        editor.attaching(at(60.0, 30.0)).is_none(),
-        "not the one it starts on"
-    );
+    assert!(editor.attaching(at(60.0, 30.0)).is_none(), "not the one it starts on");
     editor.release(at(200.0, 200.0));
 
     let end = editor.arrow_ends().unwrap()[1].1;
@@ -1029,27 +993,15 @@ fn an_arrow_follows_a_shape_resized_and_rotated() {
     drag(&mut editor, at(350.0, 30.0), at(350.0, 30.0));
     // Its left side pulled 50 to the left.
     drag(&mut editor, at(299.0, 30.0), at(249.0, 30.0));
-    assert!(
-        (ends(&editor)[2] - 249.0).abs() < 1.0,
-        "{:?}",
-        ends(&editor)
-    );
+    assert!((ends(&editor)[2] - 249.0).abs() < 1.0, "{:?}", ends(&editor));
 
     let mut editor = joined();
     drag(&mut editor, at(350.0, 30.0), at(350.0, 30.0));
     let frame = editor.frame().unwrap();
     let handle = frame.grip(Grip::Rotate);
-    drag(
-        &mut editor,
-        handle,
-        at(frame.centre.x + 200.0, frame.centre.y),
-    );
+    drag(&mut editor, handle, at(frame.centre.x + 200.0, frame.centre.y));
     // Turned a quarter, it is 62 wide: its left side came closer to its centre.
-    assert!(
-        (ends(&editor)[2] - 319.0).abs() < 1.5,
-        "{:?}",
-        ends(&editor)
-    );
+    assert!((ends(&editor)[2] - 319.0).abs() < 1.5, "{:?}", ends(&editor));
 }
 
 #[test]
@@ -1057,11 +1009,7 @@ fn an_end_let_go_on_the_middle_of_a_side_stays_on_it() {
     let mut editor = joined();
     drag(&mut editor, at(299.0, 30.0), at(352.0, 64.0));
     assert_eq!(object(&editor, 2).to(), object(&editor, 1).id());
-    assert_eq!(
-        ends(&editor)[2..],
-        [350.0, 61.0],
-        "the middle of its bottom"
-    );
+    assert_eq!(ends(&editor)[2..], [350.0, 61.0], "the middle of its bottom");
     let stored = editor.body();
     assert!(stored.contains(r#""toAnchor":"bottom""#), "{stored}");
     assert!(!stored.contains("fromAnchor"));
@@ -1070,19 +1018,11 @@ fn an_end_let_go_on_the_middle_of_a_side_stays_on_it() {
     drag(&mut editor, at(380.0, 10.0), at(380.0, 110.0));
     assert_eq!(ends(&editor)[2..], [350.0, 161.0]);
     drag(&mut editor, at(401.0, 130.0), at(501.0, 130.0));
-    assert!(
-        (ends(&editor)[2] - 400.0).abs() < 1.0,
-        "{:?}",
-        ends(&editor)
-    );
+    assert!((ends(&editor)[2] - 400.0).abs() < 1.0, "{:?}", ends(&editor));
 
     let mut reopened = Editor::open(&editor.body(), Arc::new(fonts()));
     drag(&mut reopened, at(480.0, 150.0), at(480.0, 50.0));
-    assert_eq!(
-        ends(&reopened)[3],
-        61.0,
-        "read back, it is on the same point"
-    );
+    assert_eq!(ends(&reopened)[3], 61.0, "read back, it is on the same point");
 }
 
 #[test]
@@ -1162,10 +1102,7 @@ fn a_shape_is_shown_while_it_is_dragged() {
     let shown = editor.revision();
     editor.drag(at(40.0, 20.0));
 
-    assert_eq!(
-        (object(&editor, 0).width(), object(&editor, 0).height()),
-        (40.0, 20.0)
-    );
+    assert_eq!((object(&editor, 0).width(), object(&editor, 0).height()), (40.0, 20.0));
     assert!(editor.revision() > shown);
     assert!(!editor.can_undo(), "a step of the history once let go");
 }
@@ -1191,12 +1128,7 @@ fn a_click_is_told_from_a_drag_on_the_screen() {
 
 #[test]
 fn a_handle_is_taken_from_as_far_on_the_screen_whatever_the_scale() {
-    for (scale, away, taken) in [
-        (1.0, 8.0, true),
-        (1.0, 8.5, false),
-        (2.0, 4.0, true),
-        (2.0, 4.5, false),
-    ] {
+    for (scale, away, taken) in [(1.0, 8.0, true), (1.0, 8.5, false), (2.0, 4.0, true), (2.0, 4.5, false)] {
         let mut editor = with_a_rectangle();
         editor.set_scale(scale);
         let corner = editor.frame().unwrap().grip(Grip::BottomRight);
@@ -1208,12 +1140,7 @@ fn a_handle_is_taken_from_as_far_on_the_screen_whatever_the_scale() {
 
 #[test]
 fn an_end_of_an_arrow_is_taken_from_as_far_on_the_screen() {
-    for (dx, dy, taken) in [
-        (8.0, 0.0, true),
-        (0.0, 8.0, true),
-        (8.5, 0.0, false),
-        (0.0, 8.5, false),
-    ] {
+    for (dx, dy, taken) in [(8.0, 0.0, true), (0.0, 8.0, true), (8.5, 0.0, false), (0.0, 8.5, false)] {
         let mut editor = joined();
         let end = at(299.0 + dx, 30.0 + dy);
         editor.press(end, false);
@@ -1244,10 +1171,7 @@ fn the_frame_of_a_turned_shape_turns_with_it() {
             .into_iter()
             .zip([(181.0, 79.0), (181.0, 181.0), (119.0, 181.0), (119.0, 79.0)])
     {
-        assert!(
-            (corner.x - x).abs() < 1e-6 && (corner.y - y).abs() < 1e-6,
-            "{corner:?}"
-        );
+        assert!((corner.x - x).abs() < 1e-6 && (corner.y - y).abs() < 1e-6, "{corner:?}");
     }
 }
 
@@ -1267,15 +1191,8 @@ fn a_turned_shape_is_scaled_along_its_own_sides() {
 fn where_an_arrow_is_held_is_told_from_as_far_as_its_side_is_reached() {
     let mut editor = joined();
     editor.set_tool(Tool::Arrow);
-    for (dx, dy, told) in [
-        (8.0, 0.0, true),
-        (8.5, 0.0, false),
-        (0.0, 8.0, true),
-        (0.0, 8.5, false),
-    ] {
-        let chosen = editor
-            .attaching(at(401.0 + dx, 30.0 + dy))
-            .and_then(|found| found.chosen);
+    for (dx, dy, told) in [(8.0, 0.0, true), (8.5, 0.0, false), (0.0, 8.0, true), (0.0, 8.5, false)] {
+        let chosen = editor.attaching(at(401.0 + dx, 30.0 + dy)).and_then(|found| found.chosen);
         assert_eq!(chosen, told.then_some(at(401.0, 30.0)), "{dx} {dy}");
     }
 }
@@ -1298,10 +1215,7 @@ fn an_arrow_bound_to_a_shape_that_is_gone_stays_where_it_is() {
     let mut editor = Editor::open(body, Arc::new(fonts()));
     drag(&mut editor, at(100.0, 100.0), at(100.0, 110.0));
 
-    assert_eq!(
-        object(&editor, 1).ends(),
-        Some([300.0, 100.0, 400.0, 100.0])
-    );
+    assert_eq!(object(&editor, 1).ends(), Some([300.0, 100.0, 400.0, 100.0]));
 }
 
 #[test]
@@ -1338,9 +1252,6 @@ fn the_eraser_tells_what_it_would_take_by_its_frame() {
     let editor = with_a_rectangle();
     let frame = editor.erasable(at(150.0, 130.0)).unwrap();
 
-    assert_eq!(
-        (frame.centre, frame.width, frame.height),
-        (at(150.0, 130.0), 102.0, 62.0)
-    );
+    assert_eq!((frame.centre, frame.width, frame.height), (at(150.0, 130.0), 102.0, 62.0));
     assert!(editor.erasable(at(0.0, 0.0)).is_none());
 }

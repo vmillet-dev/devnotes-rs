@@ -89,19 +89,12 @@ impl Default for Thumbnails {
 impl Thumbnails {
     /// The large pictures, which a Note embeds by id: its stamp is the id alone.
     pub fn large() -> Self {
-        Self {
-            reader: api::notes::drawing_picture,
-            taken: |pictures| pictures.picture,
-            ..Self::default()
-        }
+        Self { reader: api::notes::drawing_picture, taken: |pictures| pictures.picture, ..Self::default() }
     }
 
     /// An embed's stamp: the id is all a Note holds; a drawing saved again drops it.
     pub fn embedded(id: &str) -> Stamp {
-        Stamp {
-            id: id.to_owned(),
-            updated_at: DateTime::UNIX_EPOCH,
-        }
+        Stamp { id: id.to_owned(), updated_at: DateTime::UNIX_EPOCH }
     }
 
     pub fn get(&self, stamp: &Stamp) -> Thumbnail<'_> {
@@ -142,8 +135,7 @@ impl Thumbnails {
             if entry.is_done() {
                 continue;
             }
-            if let Some(next) = advance(ctx, backend, stamp, entry, (&mut self.writes, self.taken))
-            {
+            if let Some(next) = advance(ctx, backend, stamp, entry, (&mut self.writes, self.taken)) {
                 *entry = next;
             }
             if entry.is_done() {
@@ -182,11 +174,7 @@ fn advance(
             Ok(note) if note.kind == NoteKind::Drawing => {
                 let palette = crate::notes::picture_palette(crate::theme::palette(ctx));
                 let scene = note.content.clone();
-                Entry::Taking(api::notes::picture_drawing(
-                    backend,
-                    scene,
-                    Arc::new(palette),
-                ))
+                Entry::Taking(api::notes::picture_drawing(backend, scene, Arc::new(palette)))
             }
             Ok(_) => Entry::Missing,
             Err(error) => failed(error),
@@ -194,10 +182,7 @@ fn advance(
         Entry::Taking(pending) => match pending.poll()? {
             Ok(pictures) if pictures.thumbnail.is_empty() => Entry::Empty,
             Ok(pictures) => {
-                let patch = NotePatch {
-                    pictures: Some(pictures.clone()),
-                    ..NotePatch::default()
-                };
+                let patch = NotePatch { pictures: Some(pictures.clone()), ..NotePatch::default() };
                 writes.push(api::notes::update(backend, stamp.id.clone(), patch));
                 decoding(taken(pictures))
             }
@@ -228,10 +213,7 @@ fn decode(uri: &str) -> Option<ColorImage> {
     let mut reader = decoder.read_info().ok()?;
     let mut pixels = vec![0; reader.output_buffer_size()?];
     let frame = reader.next_frame(&mut pixels).ok()?;
-    let size = [
-        usize::try_from(frame.width).ok()?,
-        usize::try_from(frame.height).ok()?,
-    ];
+    let size = [usize::try_from(frame.width).ok()?, usize::try_from(frame.height).ok()?];
     let pixels = &pixels[..frame.buffer_size()];
     match frame.color_type {
         png::ColorType::Rgba => Some(ColorImage::from_rgba_unmultiplied(size, pixels)),
@@ -252,9 +234,7 @@ mod tests {
             encoder.set_color(png::ColorType::Rgba);
             encoder.set_depth(png::BitDepth::Eight);
             let mut writer = encoder.write_header().unwrap();
-            writer
-                .write_image_data(&[255, 0, 0, 255, 0, 0, 0, 0])
-                .unwrap();
+            writer.write_image_data(&[255, 0, 0, 255, 0, 0, 0, 0]).unwrap();
         }
         format!("{PNG}{}", BASE64.encode(bytes))
     }

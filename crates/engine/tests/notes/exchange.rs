@@ -39,10 +39,7 @@ fn an_import_whose_id_is_taken_writes_nothing() {
     let space_id = space(&mut connection, "Work");
     let first = exported(&space_id, "n-1", "2020-01-01T00:00:00.000Z");
     insert_imported(&mut connection, &first).unwrap();
-    let again = Note {
-        title: "other".to_string(),
-        ..first.clone()
-    };
+    let again = Note { title: "other".to_string(), ..first.clone() };
 
     assert!(!insert_imported(&mut connection, &again).unwrap());
     assert_eq!(get(&mut connection, "n-1").unwrap(), first);
@@ -76,18 +73,9 @@ fn an_export_takes_the_live_notes_oldest_first_of_a_space_or_all() {
     trash(&mut connection, "w-gone", t1()).unwrap();
     let ids = |notes: Vec<Note>| notes.into_iter().map(|note| note.id).collect::<Vec<_>>();
 
-    assert_eq!(
-        ids(all(&mut connection, Some(&work)).unwrap()),
-        ["w-old", "w-new"]
-    );
-    assert_eq!(
-        ids(all(&mut connection, None).unwrap()),
-        ["w-old", "h", "w-new"]
-    );
-    assert_eq!(
-        all(&mut connection, Some(&work)).unwrap()[0].tags,
-        ["imported"]
-    );
+    assert_eq!(ids(all(&mut connection, Some(&work)).unwrap()), ["w-old", "w-new"]);
+    assert_eq!(ids(all(&mut connection, None).unwrap()), ["w-old", "h", "w-new"]);
+    assert_eq!(all(&mut connection, Some(&work)).unwrap()[0].tags, ["imported"]);
 }
 
 #[test]

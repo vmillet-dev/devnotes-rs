@@ -4,8 +4,7 @@
 use engine::folders::{
     self,
     board::{
-        BoardArrangement, BoardQuery, BoardScope, BoardView, CardPlacement, PreviewLines,
-        ZonePlacement,
+        BoardArrangement, BoardQuery, BoardScope, BoardView, CardPlacement, PreviewLines, ZonePlacement,
     },
 };
 
@@ -35,6 +34,5 @@ pub fn arrange(
     scope: BoardScope,
     lines: PreviewLines,
 ) -> Pending<BoardArrangement> {
-    backend
-        .db(move |engine| folders::arrange_board(engine, &space_id, root_id.as_ref(), scope, lines))
+    backend.db(move |engine| folders::arrange_board(engine, &space_id, root_id.as_ref(), scope, lines))
 }

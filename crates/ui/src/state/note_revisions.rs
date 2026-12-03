@@ -35,10 +35,7 @@ impl RevisionsState {
     /// The note the editor shows; `None` for a draft or a todo list, which keep no body.
     pub fn follow(&mut self, note: Option<&str>) {
         if self.note.as_deref() != note {
-            *self = Self {
-                note: note.map(str::to_owned),
-                ..Self::default()
-            };
+            *self = Self { note: note.map(str::to_owned), ..Self::default() };
         }
     }
 
@@ -69,10 +66,9 @@ impl RevisionsState {
 
     /// The kept body `id` compared with the current text.
     pub fn look(&mut self, backend: &Backend, id: &str) {
-        let (Some(note), Some(newer)) = (
-            self.note.clone(),
-            self.kept().iter().position(|kept| kept.id == id),
-        ) else {
+        let (Some(note), Some(newer)) =
+            (self.note.clone(), self.kept().iter().position(|kept| kept.id == id))
+        else {
             return;
         };
         let pending = api::notes::revision_diff(backend, note, id.to_owned());
@@ -98,17 +94,12 @@ impl RevisionsState {
     ) -> Option<String> {
         if let Some(note) = &self.note {
             self.list.want((note.clone(), *revision));
-            let answered = self
-                .list
-                .update(|(id, _)| api::notes::list_revisions(backend, id.clone()));
+            let answered = self.list.update(|(id, _)| api::notes::list_revisions(backend, id.clone()));
             if answered && let Some(error) = self.list.error() {
                 errors.report(keys::errors::REVISIONS_LIST_FAILED, error);
             }
         }
-        let compared = self
-            .comparing
-            .as_mut()
-            .and_then(|(_, _, pending)| pending.poll());
+        let compared = self.comparing.as_mut().and_then(|(_, _, pending)| pending.poll());
         if let Some(answer) = compared
             && let Some((id, newer, _)) = self.comparing.take()
         {

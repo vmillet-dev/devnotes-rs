@@ -25,18 +25,8 @@ pub struct Rebindable {
     pub scope: Scope,
 }
 
-const fn rebindable(
-    id: &'static str,
-    label: i18n::Key,
-    fallback: &'static str,
-    scope: Scope,
-) -> Rebindable {
-    Rebindable {
-        id,
-        label,
-        fallback,
-        scope,
-    }
+const fn rebindable(id: &'static str, label: i18n::Key, fallback: &'static str, scope: Scope) -> Rebindable {
+    Rebindable { id, label, fallback, scope }
 }
 
 pub const PALETTE: &str = "palette";
@@ -46,90 +36,20 @@ pub const RAIL: &str = "areas.rail";
 
 /// In the order the page lists them.
 pub const ACTIONS: [Rebindable; 14] = [
-    rebindable(
-        PALETTE,
-        keys::shortcuts::global::PALETTE,
-        "Ctrl+Alt+P",
-        Scope::Global,
-    ),
-    rebindable(
-        CAPTURE,
-        keys::shortcuts::global::CAPTURE,
-        "Ctrl+Alt+V",
-        Scope::Global,
-    ),
-    rebindable(
-        NEW_NOTE,
-        keys::shortcuts::global::NEW_NOTE,
-        "Ctrl+Alt+N",
-        Scope::Global,
-    ),
-    rebindable(
-        "canvas.newSnippet",
-        keys::shortcuts::canvas::NEW_SNIPPET,
-        "Ctrl+N",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.newNote",
-        keys::shortcuts::canvas::NEW_NOTE,
-        "Ctrl+Shift+N",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.newChecklist",
-        keys::shortcuts::canvas::NEW_CHECKLIST,
-        "Ctrl+Shift+L",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.newCalc",
-        keys::shortcuts::canvas::NEW_CALC,
-        "Ctrl+Shift+M",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.newDrawing",
-        keys::shortcuts::canvas::NEW_DRAWING,
-        "Ctrl+Shift+D",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.copy",
-        keys::shortcuts::canvas::COPY,
-        "C",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.pin",
-        keys::shortcuts::canvas::PIN,
-        "P",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.check",
-        keys::shortcuts::canvas::CHECK,
-        "X",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.align",
-        keys::shortcuts::canvas::ALIGN,
-        "A",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.trash",
-        keys::shortcuts::canvas::TRASH,
-        "Delete",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.undo",
-        keys::shortcuts::canvas::UNDO,
-        "Ctrl+Z",
-        Scope::Canvas,
-    ),
+    rebindable(PALETTE, keys::shortcuts::global::PALETTE, "Ctrl+Alt+P", Scope::Global),
+    rebindable(CAPTURE, keys::shortcuts::global::CAPTURE, "Ctrl+Alt+V", Scope::Global),
+    rebindable(NEW_NOTE, keys::shortcuts::global::NEW_NOTE, "Ctrl+Alt+N", Scope::Global),
+    rebindable("canvas.newSnippet", keys::shortcuts::canvas::NEW_SNIPPET, "Ctrl+N", Scope::Canvas),
+    rebindable("canvas.newNote", keys::shortcuts::canvas::NEW_NOTE, "Ctrl+Shift+N", Scope::Canvas),
+    rebindable("canvas.newChecklist", keys::shortcuts::canvas::NEW_CHECKLIST, "Ctrl+Shift+L", Scope::Canvas),
+    rebindable("canvas.newCalc", keys::shortcuts::canvas::NEW_CALC, "Ctrl+Shift+M", Scope::Canvas),
+    rebindable("canvas.newDrawing", keys::shortcuts::canvas::NEW_DRAWING, "Ctrl+Shift+D", Scope::Canvas),
+    rebindable("canvas.copy", keys::shortcuts::canvas::COPY, "C", Scope::Canvas),
+    rebindable("canvas.pin", keys::shortcuts::canvas::PIN, "P", Scope::Canvas),
+    rebindable("canvas.check", keys::shortcuts::canvas::CHECK, "X", Scope::Canvas),
+    rebindable("canvas.align", keys::shortcuts::canvas::ALIGN, "A", Scope::Canvas),
+    rebindable("canvas.trash", keys::shortcuts::canvas::TRASH, "Delete", Scope::Canvas),
+    rebindable("canvas.undo", keys::shortcuts::canvas::UNDO, "Ctrl+Z", Scope::Canvas),
 ];
 
 /// The rail's, apart from the canvas's: it acts in the three areas.
@@ -303,9 +223,7 @@ pub struct Bindings(BTreeMap<&'static str, String>);
 
 impl Bindings {
     pub fn of(&self, action: Rebindable) -> &str {
-        self.0
-            .get(action.id)
-            .map_or(action.fallback, String::as_str)
+        self.0.get(action.id).map_or(action.fallback, String::as_str)
     }
 
     pub fn is_default(&self, action: Rebindable) -> bool {
@@ -334,15 +252,9 @@ impl Bindings {
     pub fn conflicts(&self) -> Vec<(String, Vec<Rebindable>)> {
         let mut claims: BTreeMap<String, Vec<Rebindable>> = BTreeMap::new();
         for action in every() {
-            claims
-                .entry(self.of(action).to_owned())
-                .or_default()
-                .push(action);
+            claims.entry(self.of(action).to_owned()).or_default().push(action);
         }
-        claims
-            .into_iter()
-            .filter(|(_, actions)| actions.len() > 1)
-            .collect()
+        claims.into_iter().filter(|(_, actions)| actions.len() > 1).collect()
     }
 }
 
@@ -398,11 +310,7 @@ mod tests {
 
         let azerty = capture(GLOBAL, (Key::Q, Some(Key::A)), modified(), &bindings);
 
-        let heard = if platform::shortcuts::BY_POSITION {
-            "Ctrl+Alt+A"
-        } else {
-            "Ctrl+Alt+Q"
-        };
+        let heard = if platform::shortcuts::BY_POSITION { "Ctrl+Alt+A" } else { "Ctrl+Alt+Q" };
         assert_eq!(azerty.as_deref(), Ok(heard));
     }
 
@@ -412,12 +320,7 @@ mod tests {
     fn a_mark_with_no_name_here_is_refused_rather_than_named_after_its_place() {
         let bindings = Bindings::default();
 
-        let colon = capture(
-            GLOBAL,
-            (Key::Colon, Some(Key::Period)),
-            modified(),
-            &bindings,
-        );
+        let colon = capture(GLOBAL, (Key::Colon, Some(Key::Period)), modified(), &bindings);
 
         if platform::shortcuts::BY_POSITION {
             assert_eq!(colon.as_deref(), Ok("Ctrl+Alt+Period"));
@@ -443,10 +346,7 @@ mod tests {
             capture(GLOBAL, (Key::J, Some(Key::J)), Modifiers::NONE, &bindings),
             Err(Refused::NeedsModifier)
         );
-        assert_eq!(
-            capture(PIN, (Key::J, Some(Key::J)), Modifiers::NONE, &bindings).as_deref(),
-            Ok("J")
-        );
+        assert_eq!(capture(PIN, (Key::J, Some(Key::J)), Modifiers::NONE, &bindings).as_deref(), Ok("J"));
     }
 
     #[test]
@@ -454,10 +354,7 @@ mod tests {
         let bindings = Bindings::default();
 
         for key in [Key::ArrowLeft, Key::Tab, Key::Escape, Key::Space] {
-            assert_eq!(
-                capture(PIN, (key, Some(key)), Modifiers::NONE, &bindings),
-                Err(Refused::Reserved)
-            );
+            assert_eq!(capture(PIN, (key, Some(key)), Modifiers::NONE, &bindings), Err(Refused::Reserved));
         }
     }
 
@@ -467,13 +364,7 @@ mod tests {
 
         let refused = capture(CHECK, (Key::C, Some(Key::C)), Modifiers::NONE, &bindings);
 
-        assert_eq!(
-            refused,
-            Err(Refused::Taken {
-                accelerator: "C".to_owned(),
-                by: ACTIONS[8],
-            })
-        );
+        assert_eq!(refused, Err(Refused::Taken { accelerator: "C".to_owned(), by: ACTIONS[8] }));
     }
 
     #[test]
@@ -527,15 +418,7 @@ mod tests {
         ] {
             assert_eq!(parse(written_key), Some((key, modifiers)), "{written_key}");
         }
-        for unreadable in [
-            "",
-            "Ctrl",
-            "Ctrl+",
-            "Hyper+P",
-            "Ctrl+Nothing",
-            "P+Ctrl",
-            "Ctrl++",
-        ] {
+        for unreadable in ["", "Ctrl", "Ctrl+", "Hyper+P", "Ctrl+Nothing", "P+Ctrl", "Ctrl++"] {
             assert_eq!(parse(unreadable), None, "{unreadable}");
         }
     }
@@ -555,10 +438,7 @@ mod tests {
     fn an_action_keeps_the_key_it_has() {
         let bindings = Bindings::default();
 
-        assert_eq!(
-            capture(PIN, (Key::P, None), Modifiers::NONE, &bindings).as_deref(),
-            Ok("P")
-        );
+        assert_eq!(capture(PIN, (Key::P, None), Modifiers::NONE, &bindings).as_deref(), Ok("P"));
     }
 
     #[test]
@@ -566,10 +446,7 @@ mod tests {
         let mut bindings = Bindings::default();
         bindings.set(PIN, "J".to_owned());
 
-        assert_eq!(
-            capture(CHECK, (Key::P, None), Modifiers::NONE, &bindings).as_deref(),
-            Ok("P")
-        );
+        assert_eq!(capture(CHECK, (Key::P, None), Modifiers::NONE, &bindings).as_deref(), Ok("P"));
         assert!(matches!(
             capture(CHECK, (Key::J, None), Modifiers::NONE, &bindings),
             Err(Refused::Taken { by, .. }) if by == PIN
@@ -582,13 +459,7 @@ mod tests {
         let bindings = Bindings::default();
 
         assert_eq!(
-            capture(
-                GLOBAL,
-                (Key::ArrowUp, Some(Key::ArrowUp)),
-                modified(),
-                &bindings
-            )
-            .as_deref(),
+            capture(GLOBAL, (Key::ArrowUp, Some(Key::ArrowUp)), modified(), &bindings).as_deref(),
             Ok("Ctrl+Alt+ArrowUp")
         );
     }

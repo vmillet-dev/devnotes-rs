@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use egui::text::{CCursor, LayoutJob};
 use egui::{
-    Align, Color32, CornerRadius, FontFamily, FontId, Galley, Pos2, Rect, Role, Sense, Stroke,
-    StrokeKind, TextFormat, Ui, Vec2, WidgetInfo, vec2,
+    Align, Color32, CornerRadius, FontFamily, FontId, Galley, Pos2, Rect, Role, Sense, Stroke, StrokeKind,
+    TextFormat, Ui, Vec2, WidgetInfo, vec2,
 };
 use engine::docs::model::{Inline, Target, text_of};
 
@@ -31,11 +31,7 @@ pub(super) struct Style {
 
 impl Style {
     pub(super) fn body(p: &Palette) -> Self {
-        Self {
-            size: font::READING,
-            weight: 400.0,
-            colour: p.text_1,
-        }
+        Self { size: font::READING, weight: 400.0, colour: p.text_1 }
     }
 }
 
@@ -62,13 +58,7 @@ pub(super) fn lay<'a>(
         writer.run(run, bindings);
     }
     writer.job.wrap.max_width = width;
-    let Writer {
-        job,
-        caps,
-        arrows,
-        links,
-        ..
-    } = writer;
+    let Writer { job, caps, arrows, links, .. } = writer;
     Laid {
         galley: ui.fonts_mut(|fonts| fonts.layout_job(job)),
         style,
@@ -116,8 +106,7 @@ impl<'a> Laid<'a> {
                 );
             }
         }
-        ui.painter()
-            .galley(at, Arc::clone(&self.galley), self.style.colour);
+        ui.painter().galley(at, Arc::clone(&self.galley), self.style.colour);
         for (range, icon, ink) in &self.arrows {
             for rect in self.rects(range, at) {
                 let side = rect.width().min(font::READING);
@@ -139,11 +128,7 @@ impl<'a> Laid<'a> {
             for (row, rect) in rects.iter().enumerate() {
                 let salt = ("docs-link", range.start, row, at.y.to_bits());
                 // One stop of Tab per link, over the first row it takes.
-                let sense = if rect == first {
-                    Sense::click()
-                } else {
-                    Sense::CLICK
-                };
+                let sense = if rect == first { Sense::click() } else { Sense::CLICK };
                 let link = widgets::region(ui, *rect, salt, sense);
                 if rect == first {
                     link.widget_info(|| WidgetInfo::labeled(Role::Link, true, *text));
@@ -173,11 +158,7 @@ impl<'a> Laid<'a> {
             if from < to {
                 // A cursor between two rows is read at the end of the first one.
                 let x = |at: usize| self.galley.pos_from_cursor(CCursor::new(at)).left();
-                let left = if from == start {
-                    row.rect().left()
-                } else {
-                    x(from)
-                };
+                let left = if from == start { row.rect().left() } else { x(from) };
                 let right = if to == end { row.rect().right() } else { x(to) };
                 let rect = Rect::from_x_y_ranges(left..=right, row.min_y()..=row.max_y());
                 rects.push(rect.translate(at.to_vec2()));
@@ -246,10 +227,7 @@ impl<'a> Writer<'a> {
             valign: Align::Center,
             ..self.format(self.style.weight, self.palette.text_0)
         };
-        let between = TextFormat {
-            font_id: FontId::proportional(font::BADGE),
-            ..cap.clone()
-        };
+        let between = TextFormat { font_id: FontId::proportional(font::BADGE), ..cap.clone() };
         for (at, key) in keys.iter().enumerate() {
             if at > 0 {
                 self.write("\u{a0}", &between);
@@ -299,10 +277,7 @@ pub(super) fn held(keys: &[String], bindings: &Bindings) -> Vec<String> {
     let shipped = keys.join("+");
     shortcuts::every()
         .find(|action| keys.len() > 1 && action.fallback == shipped)
-        .map_or_else(
-            || keys.to_vec(),
-            |action| bindings.of(action).split('+').map(str::to_owned).collect(),
-        )
+        .map_or_else(|| keys.to_vec(), |action| bindings.of(action).split('+').map(str::to_owned).collect())
 }
 
 #[cfg(test)]
@@ -313,11 +288,7 @@ mod tests {
     fn a_combination_moved_in_the_preferences_is_the_one_shown() {
         let keys = |text: &str| -> Vec<String> { text.split(' ').map(str::to_owned).collect() };
         let mut bindings = Bindings::default();
-        assert_eq!(
-            held(&keys("Ctrl Alt P"), &bindings),
-            keys("Ctrl Alt P"),
-            "nothing moved"
-        );
+        assert_eq!(held(&keys("Ctrl Alt P"), &bindings), keys("Ctrl Alt P"), "nothing moved");
 
         let palette = shortcuts::every()
             .find(|action| action.id == shortcuts::PALETTE)

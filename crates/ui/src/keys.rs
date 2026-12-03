@@ -148,8 +148,7 @@ pub fn read(state: &crate::state::AppState, ctx: &Context) -> Option<Action> {
     let bindings = &state.settings.bindings;
     let canvas = crate::notes::canvas::shortcuts::bound_to(bindings);
     let rail = [rail(bindings)];
-    let modal =
-        state.dialogs.top().is_some() || ctx.memory(egui::Memory::top_modal_layer).is_some();
+    let modal = state.dialogs.top().is_some() || ctx.memory(egui::Memory::top_modal_layer).is_some();
     let levels: &[&[Binding]] = if state.palette.is_open() {
         &[&APPLICATION]
     } else if modal {
@@ -178,14 +177,7 @@ pub fn dispatch(ctx: &Context, levels: &[&[Binding]]) -> Option<Action> {
     let typing = ctx.output(|output| output.ime.is_some());
     ctx.input_mut(|input| {
         let (at, action) = input.events.iter().enumerate().find_map(|(at, event)| {
-            let Event::Key {
-                key,
-                physical_key,
-                pressed: true,
-                modifiers,
-                ..
-            } = event
-            else {
+            let Event::Key { key, physical_key, pressed: true, modifiers, .. } = event else {
                 return None;
             };
             levels
@@ -227,13 +219,7 @@ mod tests {
     use crate::action::GlobalAction;
 
     fn key(key: Key, physical: Key, modifiers: Modifiers) -> Event {
-        Event::Key {
-            key,
-            physical_key: Some(physical),
-            pressed: true,
-            repeat: false,
-            modifiers,
-        }
+        Event::Key { key, physical_key: Some(physical), pressed: true, repeat: false, modifiers }
     }
 
     fn escape(action: GlobalAction) -> Binding {
@@ -260,28 +246,18 @@ mod tests {
                 if frame.field {
                     let mut text = String::new();
                     let label = ui.label("Search");
-                    ui.text_edit_singleline(&mut text)
-                        .labelled_by(label.id)
-                        .request_focus();
+                    ui.text_edit_singleline(&mut text).labelled_by(label.id).request_focus();
                 }
                 for event in frame.events.drain(..) {
                     ui.ctx().input_mut(|input| input.events.push(event));
                 }
                 let modal = [escape(GlobalAction::Quit)];
                 let area = [escape(GlobalAction::NewNote)];
-                let levels: Vec<&[Binding]> = if frame.modal {
-                    vec![&modal, &area, &APPLICATION]
-                } else {
-                    vec![&area, &APPLICATION]
-                };
+                let levels: Vec<&[Binding]> =
+                    if frame.modal { vec![&modal, &area, &APPLICATION] } else { vec![&area, &APPLICATION] };
                 frame.heard = frame.heard.take().or(dispatch(ui.ctx(), &levels));
             },
-            Frame {
-                events: Vec::new(),
-                field,
-                modal,
-                heard: None,
-            },
+            Frame { events: Vec::new(), field, modal, heard: None },
         );
         harness.run();
         harness.state_mut().events = events;
@@ -293,14 +269,8 @@ mod tests {
     fn escape_goes_to_the_modal_before_the_area() {
         let pressed = || vec![key(Key::Escape, Key::Escape, Modifiers::NONE)];
 
-        assert_eq!(
-            run(pressed(), false, true),
-            Some(Action::Global(GlobalAction::Quit))
-        );
-        assert_eq!(
-            run(pressed(), false, false),
-            Some(Action::Global(GlobalAction::NewNote))
-        );
+        assert_eq!(run(pressed(), false, true), Some(Action::Global(GlobalAction::Quit)));
+        assert_eq!(run(pressed(), false, false), Some(Action::Global(GlobalAction::NewNote)));
     }
 
     #[test]
@@ -308,10 +278,7 @@ mod tests {
         // AZERTY: the key at the place of « 1 » types « & », which egui names after its place.
         let ampersand = key(Key::Num1, Key::Num1, Modifiers::COMMAND);
 
-        assert_eq!(
-            run(vec![ampersand], false, false),
-            Some(Action::App(AppAction::ShowArea(Area::Notes)))
-        );
+        assert_eq!(run(vec![ampersand], false, false), Some(Action::App(AppAction::ShowArea(Area::Notes))));
     }
 
     #[test]
@@ -320,10 +287,7 @@ mod tests {
         let tools = || vec![key(Key::Num2, Key::Num2, Modifiers::COMMAND)];
 
         assert_eq!(run(escape(), true, false), None);
-        assert_eq!(
-            run(tools(), true, false),
-            Some(Action::App(AppAction::ShowArea(Area::Tools)))
-        );
+        assert_eq!(run(tools(), true, false), Some(Action::App(AppAction::ShowArea(Area::Tools))));
     }
 
     #[test]
@@ -336,10 +300,7 @@ mod tests {
     #[test]
     fn a_composition_keeps_its_keys() {
         let events = vec![
-            Event::Ime(ImeEvent::Preedit {
-                text: "か".to_string(),
-                active_range_chars: None,
-            }),
+            Event::Ime(ImeEvent::Preedit { text: "か".to_string(), active_range_chars: None }),
             key(Key::Escape, Key::Escape, Modifiers::NONE),
         ];
 
@@ -350,9 +311,7 @@ mod tests {
     fn a_key_taken_is_consumed() {
         let ctx = Context::default();
         let mut input = egui::RawInput::default();
-        input
-            .events
-            .push(key(Key::Escape, Key::Escape, Modifiers::NONE));
+        input.events.push(key(Key::Escape, Key::Escape, Modifiers::NONE));
         let area = [escape(GlobalAction::NewNote)];
         let mut output = ctx.run_ui(input, |ui| {
             assert!(dispatch(ui.ctx(), &[&area]).is_some());
@@ -400,11 +359,7 @@ mod tests {
         ] {
             held.state.settings.area = area;
             assert_eq!(heard(&held.state, pressed), answer, "{area:?}");
-            assert_eq!(
-                heard(&held.state, ctrl(Key::Num2)),
-                Some(ELSEWHERE),
-                "{area:?}"
-            );
+            assert_eq!(heard(&held.state, ctrl(Key::Num2)), Some(ELSEWHERE), "{area:?}");
             assert_eq!(
                 heard(&held.state, ctrl(Key::B)),
                 Some(Action::App(AppAction::ToggleRail)),
@@ -415,8 +370,7 @@ mod tests {
 
     #[test]
     fn before_the_library_is_open_only_the_application_hears() {
-        let state =
-            crate::state::AppState::new(crate::services::preferences::Preferences::default(), true);
+        let state = crate::state::AppState::new(crate::services::preferences::Preferences::default(), true);
 
         assert_eq!(heard(&state, ctrl(Key::K)), None);
         assert_eq!(heard(&state, ctrl(Key::B)), None);
@@ -426,11 +380,9 @@ mod tests {
     #[test]
     fn a_modal_keeps_the_keys_from_all_that_is_under_it() {
         let mut held = unlocked();
-        held.state.dialogs.open(
-            crate::widgets::Layer::App,
-            egui::Id::unique("a-modal"),
-            None,
-        );
+        held.state
+            .dialogs
+            .open(crate::widgets::Layer::App, egui::Id::unique("a-modal"), None);
 
         for pressed in [ctrl(Key::K), ctrl(Key::Num2), bare(Key::J)] {
             assert_eq!(heard(&held.state, pressed), None);
@@ -450,8 +402,7 @@ mod tests {
                 if pass == 1 {
                     answers.push(read(&held.state, ui.ctx()));
                 }
-                egui::Modal::new(egui::Id::unique("in-a-view"))
-                    .show(ui.ctx(), |ui| ui.label("kept"));
+                egui::Modal::new(egui::Id::unique("in-a-view")).show(ui.ctx(), |ui| ui.label("kept"));
             });
             output.textures_delta.clear();
         }
@@ -474,26 +425,18 @@ mod tests {
         let (backend, profile) = crate::testing::unlocked();
         let id = crate::testing::note(&backend, "psql").id.clone();
         let mut held = crate::state::held::held((backend, profile));
-        let pin = Action::Notes(crate::notes::Action::Canvas(
-            crate::notes::canvas::shortcuts::CanvasKey::Pin,
-        ));
+        let pin =
+            Action::Notes(crate::notes::Action::Canvas(crate::notes::canvas::shortcuts::CanvasKey::Pin));
         assert_eq!(heard(&held.state, bare(Key::P)), Some(pin));
         assert_eq!(heard(&held.state, bare(Key::J)), None);
 
         held.notes(crate::notes::Action::OpenNote(id));
         assert!(held.state.editor.is_open());
         assert_eq!(heard(&held.state, bare(Key::P)), None);
-        assert_eq!(
-            heard(&held.state, bare(Key::J)),
-            Some(EDITOR[0].action.clone())
-        );
+        assert_eq!(heard(&held.state, bare(Key::J)), Some(EDITOR[0].action.clone()));
 
         held.notes(crate::notes::Action::Trash(crate::notes::Trash::Open));
-        assert_eq!(
-            heard(&held.state, bare(Key::J)),
-            None,
-            "the trash is over the note"
-        );
+        assert_eq!(heard(&held.state, bare(Key::J)), None, "the trash is over the note");
         assert_eq!(heard(&held.state, ctrl(Key::K)), None);
     }
 
@@ -505,34 +448,19 @@ mod tests {
             .bindings
             .set(crate::services::shortcuts::RAIL_ACTION, "Ctrl+L".to_owned());
 
-        assert_eq!(
-            heard(&held.state, ctrl(Key::L)),
-            Some(Action::App(AppAction::ToggleRail))
-        );
+        assert_eq!(heard(&held.state, ctrl(Key::L)), Some(Action::App(AppAction::ToggleRail)));
         assert_eq!(heard(&held.state, ctrl(Key::B)), None);
     }
 
     #[test]
     fn a_composition_ended_gives_the_keys_back() {
-        let ime = |text: &str| {
-            Event::Ime(ImeEvent::Preedit {
-                text: text.to_owned(),
-                active_range_chars: None,
-            })
-        };
+        let ime =
+            |text: &str| Event::Ime(ImeEvent::Preedit { text: text.to_owned(), active_range_chars: None });
         let area = [escape(GlobalAction::NewNote)];
         let ctx = Context::default();
         let mut answers = Vec::new();
-        for events in [
-            vec![ime("か")],
-            vec![bare(Key::Escape)],
-            vec![ime("")],
-            vec![bare(Key::Escape)],
-        ] {
-            let input = egui::RawInput {
-                events,
-                ..Default::default()
-            };
+        for events in [vec![ime("か")], vec![bare(Key::Escape)], vec![ime("")], vec![bare(Key::Escape)]] {
+            let input = egui::RawInput { events, ..Default::default() };
             let mut output = ctx.run_ui(input, |ui| {
                 answers.push(dispatch(ui.ctx(), &[&area]).is_some());
             });

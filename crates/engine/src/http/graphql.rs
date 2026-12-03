@@ -117,8 +117,7 @@ impl Reader<'_> {
     }
 
     fn word(&mut self) -> String {
-        std::iter::from_fn(|| self.next_if(|next| next.is_ascii_alphanumeric() || next == '_'))
-            .collect()
+        std::iter::from_fn(|| self.next_if(|next| next.is_ascii_alphanumeric() || next == '_')).collect()
     }
 
     fn skip_spaces(&mut self) {
@@ -164,11 +163,7 @@ impl Reader<'_> {
 /// One pass over a query, past its strings and comments: its operations with what each
 /// declares, and the first brace, parenthesis or string that does not pair.
 fn scan(query: &str) -> Scanned {
-    let mut reader = Reader {
-        chars: query.chars().peekable(),
-        line: 1,
-        column: 1,
-    };
+    let mut reader = Reader { chars: query.chars().peekable(), line: 1, column: 1 };
     let mut scanned = Scanned::default();
     // What is open, and where it was opened.
     let mut open: Vec<(char, u32, u32)> = Vec::new();
@@ -177,11 +172,7 @@ fn scan(query: &str) -> Scanned {
     // The depth at which the operation being read declares its variables.
     let mut declaring: Option<usize> = None;
     let fault = |scanned: &mut Scanned, fault, line, column| {
-        scanned.problem.get_or_insert(QueryProblem {
-            fault,
-            line,
-            column,
-        });
+        scanned.problem.get_or_insert(QueryProblem { fault, line, column });
     };
 
     while let Some((read, line, column)) = reader.next() {
@@ -209,11 +200,8 @@ fn scan(query: &str) -> Scanned {
                 if open.last().is_some_and(|(opened, ..)| *opened == pair) {
                     open.pop();
                 } else {
-                    let stray = if read == '}' {
-                        QueryFault::StrayBrace
-                    } else {
-                        QueryFault::StrayParenthesis
-                    };
+                    let stray =
+                        if read == '}' { QueryFault::StrayBrace } else { QueryFault::StrayParenthesis };
                     fault(&mut scanned, stray, line, column);
                 }
                 if declaring.is_some_and(|depth| open.len() < depth) {
@@ -223,10 +211,7 @@ fn scan(query: &str) -> Scanned {
             '$' if declaring == Some(open.len()) => {
                 let name = reader.word();
                 if let (Some(operation), false) = (scanned.operations.last_mut(), name.is_empty()) {
-                    operation.variables.push(Variable {
-                        name,
-                        has_default: false,
-                    });
+                    operation.variables.push(Variable { name, has_default: false });
                 }
             }
             '=' if declaring == Some(open.len()) => {
@@ -259,11 +244,8 @@ fn scan(query: &str) -> Scanned {
     }
     // Left open at the end: the innermost, the one nearest to where the typing stopped.
     if let Some((opened, line, column)) = open.last().copied() {
-        let unclosed = if opened == '{' {
-            QueryFault::UnclosedBrace
-        } else {
-            QueryFault::UnclosedParenthesis
-        };
+        let unclosed =
+            if opened == '{' { QueryFault::UnclosedBrace } else { QueryFault::UnclosedParenthesis };
         fault(&mut scanned, unclosed, line, column);
     }
     scanned
@@ -284,11 +266,7 @@ fn sent<'a>(operations: &'a [Operation], document: &GraphqlDocument) -> Option<&
         .operation_name
         .as_deref()
         .filter(|name| !name.is_empty())
-        .and_then(|name| {
-            operations
-                .iter()
-                .find(|operation| operation.name.as_deref() == Some(name))
-        })
+        .and_then(|name| operations.iter().find(|operation| operation.name.as_deref() == Some(name)))
         .or_else(|| operations.first())
 }
 
@@ -306,10 +284,8 @@ fn given(variables: &str) -> Option<Vec<String>> {
 pub fn describe(document: &GraphqlDocument) -> GraphqlAnswer {
     let scanned = scan(&document.query);
     let (mut missing, mut unknown) = (Vec::new(), Vec::new());
-    if let (Some(operation), Some(given)) = (
-        sent(&scanned.operations, document),
-        given(&document.variables),
-    ) {
+    if let (Some(operation), Some(given)) = (sent(&scanned.operations, document), given(&document.variables))
+    {
         missing = operation
             .variables
             .iter()
@@ -318,20 +294,11 @@ pub fn describe(document: &GraphqlDocument) -> GraphqlAnswer {
             .collect();
         unknown = given
             .into_iter()
-            .filter(|key| {
-                !operation
-                    .variables
-                    .iter()
-                    .any(|variable| &variable.name == key)
-            })
+            .filter(|key| !operation.variables.iter().any(|variable| &variable.name == key))
             .collect();
     }
     GraphqlAnswer {
-        operations: scanned
-            .operations
-            .into_iter()
-            .filter_map(|operation| operation.name)
-            .collect(),
+        operations: scanned.operations.into_iter().filter_map(|operation| operation.name).collect(),
         variables_problem: if document.variables.trim().is_empty() {
             None
         } else {
@@ -388,11 +355,7 @@ pub(crate) fn body(document: &GraphqlDocument, variables: Option<&str>) -> Strin
         body.push_str(",\"variables\":");
         body.push_str(variables);
     }
-    if let Some(name) = document
-        .operation_name
-        .as_deref()
-        .filter(|name| !name.is_empty())
-    {
+    if let Some(name) = document.operation_name.as_deref().filter(|name| !name.is_empty()) {
         body.push_str(",\"operationName\":");
         body.push_str(&quoted(name));
     }
@@ -513,23 +476,14 @@ mod tests {
     fn a_sign_the_query_leaves_unpaired_is_said_where_it_stands() {
         for (query, expected) in [
             ("{ a { b }", Some((QueryFault::UnclosedBrace, 1, 1))),
-            (
-                "query Q {\n  a(x: 1 {\n}",
-                Some((QueryFault::UnclosedParenthesis, 2, 4)),
-            ),
+            ("query Q {\n  a(x: 1 {\n}", Some((QueryFault::UnclosedParenthesis, 2, 4))),
             ("{ a(x: \"open) }", Some((QueryFault::UnclosedString, 1, 8))),
             ("{ a }\n}", Some((QueryFault::StrayBrace, 2, 1))),
             ("{ a(x: 1}) }", Some((QueryFault::StrayBrace, 1, 9))),
             ("{ a ) }", Some((QueryFault::StrayParenthesis, 1, 5))),
             ("{ a(x: \"\"\"one\ntwo \\\"\"\" three\"\"\") }", None),
-            (
-                "{ a(x: \"\"\"never closed) }",
-                Some((QueryFault::UnclosedString, 1, 8)),
-            ),
-            (
-                "{ a(x: \"quote \\\" inside\") } # } stray in a comment",
-                None,
-            ),
+            ("{ a(x: \"\"\"never closed) }", Some((QueryFault::UnclosedString, 1, 8))),
+            ("{ a(x: \"quote \\\" inside\") } # } stray in a comment", None),
             ("{ a(x: \"\") }", None),
         ] {
             assert_eq!(problem(query), expected, "{query:?}");
@@ -540,18 +494,14 @@ mod tests {
     /// keys given that it does not declare.
     #[test]
     fn the_variables_say_what_the_operation_lacks_and_what_it_does_not_take() {
-        let query =
-            "query Orders($first: Int = 10, $after: String, $status: Status!) { orders { id } }";
+        let query = "query Orders($first: Int = 10, $after: String, $status: Status!) { orders { id } }";
 
         let answer = describe(&document(query, r#"{"status": "PAID", "extra": 1}"#, None));
 
         assert_eq!(answer.operations, ["Orders"]);
         assert_eq!(answer.missing, ["after"]);
         assert_eq!(answer.unknown, ["extra"]);
-        assert_eq!(
-            (answer.variables_problem, answer.query_problem),
-            (None, None)
-        );
+        assert_eq!((answer.variables_problem, answer.query_problem), (None, None));
     }
 
     /// The operation named, or the first as the server takes it; a variable used in a selection
@@ -584,10 +534,7 @@ mod tests {
         assert!(broken.variables_problem.is_some());
         assert!(broken.missing.is_empty() && array.missing.is_empty());
         assert_eq!(array.variables_problem, None);
-        assert_eq!(
-            (empty.variables_problem, empty.missing),
-            (None, vec!["id".to_string()])
-        );
+        assert_eq!((empty.variables_problem, empty.missing), (None, vec!["id".to_string()]));
     }
 
     /// A `null` for each value lacking, written at the end of the object as typed — nothing
@@ -596,19 +543,12 @@ mod tests {
     fn the_values_lacking_are_added_as_null_at_the_end_of_the_object() {
         let query = "query Q($a: Int, $b: String, $c: Int = 1) { x }";
 
-        let typed = with_missing(&document(
-            query,
-            "{\n  \"big\": 12345678901234567890\n}",
-            None,
-        ));
+        let typed = with_missing(&document(query, "{\n  \"big\": 12345678901234567890\n}", None));
         let blank = with_missing(&document(query, "", None));
         let empty = with_missing(&document(query, " { } ", None));
         let whole = with_missing(&document(query, "{\"a\": 1, \"b\": \"x\"}", None));
 
-        assert_eq!(
-            typed,
-            "{\n  \"big\": 12345678901234567890,\n  \"a\": null,\n  \"b\": null\n}"
-        );
+        assert_eq!(typed, "{\n  \"big\": 12345678901234567890,\n  \"a\": null,\n  \"b\": null\n}");
         assert_eq!(blank, "{\n  \"a\": null,\n  \"b\": null\n}");
         assert_eq!(empty, blank);
         assert_eq!(whole, "{\"a\": 1, \"b\": \"x\"}");
@@ -618,10 +558,7 @@ mod tests {
     /// refused.
     #[test]
     fn the_variables_sent_are_the_object_as_typed() {
-        assert_eq!(
-            variables(&document("", "  {\"n\": 1.10} ", None)),
-            Ok(Some("{\"n\": 1.10}"))
-        );
+        assert_eq!(variables(&document("", "  {\"n\": 1.10} ", None)), Ok(Some("{\"n\": 1.10}")));
         assert_eq!(variables(&document("", " ", None)), Ok(None));
         assert!(variables(&document("", "[1]", None)).is_err());
         assert!(variables(&document("", "{\"a\":", None)).is_err());
@@ -656,16 +593,8 @@ mod tests {
                     path: Some("orders[0].total".to_string()),
                     location: Some("3:5".to_string()),
                 },
-                GraphqlError {
-                    message: "bare".to_string(),
-                    path: Some("[0]".to_string()),
-                    location: None,
-                },
-                GraphqlError {
-                    message: String::new(),
-                    path: None,
-                    location: None,
-                },
+                GraphqlError { message: "bare".to_string(), path: Some("[0]".to_string()), location: None },
+                GraphqlError { message: String::new(), path: None, location: None },
             ]
         );
         assert_eq!(null_data.data, None);

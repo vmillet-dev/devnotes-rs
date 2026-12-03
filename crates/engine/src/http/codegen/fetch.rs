@@ -23,11 +23,7 @@ pub fn write(request: &CodeRequest) -> String {
     if !request.follow_redirects {
         options.push(("redirect".to_string(), string("manual")));
     }
-    lines.push(format!(
-        "const response = await fetch({}, {});",
-        string(&request.url),
-        object(&options, "")
-    ));
+    lines.push(format!("const response = await fetch({}, {});", string(&request.url), object(&options, "")));
     lines.push("console.log(response.status, await response.text());".to_string());
     lines.join("\n")
 }

@@ -16,9 +16,7 @@ fn open(marked: &str) -> (Document, Selection) {
 
 fn take(document: &mut Document, marker: char) -> Option<Position> {
     for path in tree::leaves(document) {
-        let offset = text_of(document, &path)
-            .chars()
-            .position(|glyph| glyph == marker);
+        let offset = text_of(document, &path).chars().position(|glyph| glyph == marker);
         if let Some(offset) = offset {
             cut(document, &path, offset..offset + 1);
             return Some(at(path, offset));
@@ -54,10 +52,7 @@ fn mark_place(document: &mut Document, place: &Position, marker: &str) {
             inlines::insert(content, place.offset, Inline::Text { text, marks });
         }
         Some(LeafMut::Code(text)) => {
-            let byte = text
-                .char_indices()
-                .nth(place.offset)
-                .map_or(text.len(), |(at, _)| at);
+            let byte = text.char_indices().nth(place.offset).map_or(text.len(), |(at, _)| at);
             text.insert_str(byte, marker);
         }
         None => panic!("the caret is on no text: {place:?}"),
@@ -99,10 +94,7 @@ fn marked(before: &str, edit: impl Fn(&mut Document, &Selection)) -> String {
 #[test]
 fn a_selection_reads_the_same_from_either_end() {
     let (document, selection) = open("a‹b\n\nc›d");
-    let backward = Selection {
-        anchor: selection.head.clone(),
-        head: selection.anchor.clone(),
-    };
+    let backward = Selection { anchor: selection.head.clone(), head: selection.anchor.clone() };
 
     assert_eq!(ordered(&selection), ordered(&backward));
     assert_eq!(selected_text(&document, &backward), "b\nc");
@@ -133,17 +125,11 @@ fn a_copy_keeps_the_markers_of_its_blocks_and_none_of_the_marks() {
         ("> ‹quoted\n>\n> again›", "> quoted\n> again"),
         ("# ‹Title\n\n**bold** and `code`›", "Title\nbold and code"),
         ("- ‹one  \n  broken\n- two›", "- one\n  broken\n- two"),
-        (
-            "- ‹one\n  ```\n  a\n  b\n  ```\n- two›",
-            "- one\n  a\n  b\n- two",
-        ),
+        ("- ‹one\n  ```\n  a\n  b\n  ```\n- two›", "- one\n  a\n  b\n- two"),
         ("- > ‹one\n  >\n  > two›", "- > one\n  > two"),
         ("> - ‹one\n> - two›", "> - one\n> - two"),
         ("- ‹a\n- - b\n  - c\n- d›", "- a\n- - b\n  - c\n- d"),
-        (
-            "- ‹a\n- | b | c |\n  | --- | --- |\n- d›",
-            "- a\n- b\n  c\n- d",
-        ),
+        ("- ‹a\n- | b | c |\n  | --- | --- |\n- d›", "- a\n- b\n  c\n- d"),
         ("‹a\n\n---\n\n![b](c)\n\nd›", "a\nd"),
         ("‹a\n\n| b | c |\n| --- | --- |\n\nd›", "a\nb\nc\nd"),
     ] {
@@ -219,10 +205,7 @@ fn text_is_typed_over_what_is_selected() {
 #[test]
 fn text_is_typed_with_the_marks_given() {
     let (mut document, selection) = open("ab¦");
-    let bold = Marks {
-        bold: true,
-        ..Marks::default()
-    };
+    let bold = Marks { bold: true, ..Marks::default() };
 
     let after = insert_text(&mut document, &selection, "c", &bold);
     assert_eq!(shown(&document, &after), "ab**c¦**");
@@ -291,10 +274,7 @@ fn blocks_pasted_leave_no_empty_paragraph_behind() {
 
 #[test]
 fn blocks_pasted_in_an_item_stay_in_the_list() {
-    assert_eq!(
-        pasted("- a¦b", "<h2>T</h2><p>x</p>"),
-        "- a\n- ## T\n  x\n\n  ¦b",
-    );
+    assert_eq!(pasted("- a¦b", "<h2>T</h2><p>x</p>"), "- a\n- ## T\n  x\n\n  ¦b",);
 }
 
 #[test]
@@ -309,12 +289,7 @@ fn a_page_pasted_in_code_or_in_a_cell_is_its_markdown() {
 fn a_selection_inside_a_block_is_taken_out() {
     each(
         delete_selection,
-        &[
-            ("a‹bc›d", "a¦d"),
-            ("‹abc›", "¦"),
-            ("```\na‹b\nc›d\n```", "```\na¦d\n```"),
-            ("a¦b", "a¦b"),
-        ],
+        &[("a‹bc›d", "a¦d"), ("‹abc›", "¦"), ("```\na‹b\nc›d\n```", "```\na¦d\n```"), ("a¦b", "a¦b")],
     );
 }
 
@@ -343,14 +318,8 @@ fn a_selection_that_covers_cells_empties_them() {
     each(
         delete_selection,
         &[
-            (
-                "| a‹b | c |\n| --- | --- |\n| d | e›f |",
-                "| a¦f |     |\n| --- | --- |\n|     |     |",
-            ),
-            (
-                "| a | b‹c |\n| --- | --- |\n| d | e |\n\nf›g",
-                "| a   | b¦g |\n| --- | --- |\n|     |     |",
-            ),
+            ("| a‹b | c |\n| --- | --- |\n| d | e›f |", "| a¦f |     |\n| --- | --- |\n|     |     |"),
+            ("| a | b‹c |\n| --- | --- |\n| d | e |\n\nf›g", "| a   | b¦g |\n| --- | --- |\n|     |     |"),
         ],
     );
 }
@@ -361,24 +330,13 @@ fn a_selection_that_covers_cells_empties_them() {
 fn enter_splits_a_paragraph() {
     each(
         split,
-        &[
-            ("a¦b", "a\n\n¦b"),
-            ("a¦", "a\n\n¦"),
-            ("a‹b›c", "a\n\n¦c"),
-            ("**a¦b**", "**a**\n\n**¦b**"),
-        ],
+        &[("a¦b", "a\n\n¦b"), ("a¦", "a\n\n¦"), ("a‹b›c", "a\n\n¦c"), ("**a¦b**", "**a**\n\n**¦b**")],
     );
 }
 
 #[test]
 fn enter_in_a_heading_keeps_its_level_and_at_its_end_opens_a_paragraph() {
-    each(
-        split,
-        &[
-            ("## a¦b", "## a\n\n## ¦b"),
-            ("## a¦\n\nb", "## a\n\n¦\n\nb"),
-        ],
-    );
+    each(split, &[("## a¦b", "## a\n\n## ¦b"), ("## a¦\n\nb", "## a\n\n¦\n\nb")]);
 }
 
 #[test]
@@ -414,14 +372,7 @@ fn enter_in_an_empty_item_leaves_the_list() {
 
 #[test]
 fn enter_in_an_empty_paragraph_of_a_quote_leaves_it() {
-    each(
-        split,
-        &[
-            ("> a\n>\n> ¦", "> a\n\n¦"),
-            ("> ¦", "¦"),
-            ("> a¦", "> a\n>\n> ¦"),
-        ],
-    );
+    each(split, &[("> a\n>\n> ¦", "> a\n\n¦"), ("> ¦", "¦"), ("> a¦", "> a\n>\n> ¦")]);
 }
 
 #[test]
@@ -534,12 +485,7 @@ fn a_first_item_and_what_is_no_item_are_not_sunk() {
 fn backspace_takes_the_glyph_before_or_what_is_selected() {
     each(
         delete_backward,
-        &[
-            ("aé¦b", "a¦b"),
-            ("a‹bc›d", "a¦d"),
-            ("```\na\n¦b\n```", "```\na¦b\n```"),
-            ("- a¦b", "- ¦b"),
-        ],
+        &[("aé¦b", "a¦b"), ("a‹bc›d", "a¦d"), ("```\na\n¦b\n```", "```\na¦b\n```"), ("- a¦b", "- ¦b")],
     );
 }
 
@@ -560,10 +506,7 @@ fn backspace_at_a_block_s_start_joins_it_to_the_one_before() {
 
 #[test]
 fn backspace_at_an_item_s_start_lifts_it() {
-    each(
-        delete_backward,
-        &[("- a\n- ¦b", "- a\n\n¦b"), ("- a\n  - ¦b", "- a\n- ¦b")],
-    );
+    each(delete_backward, &[("- a\n- ¦b", "- a\n\n¦b"), ("- a\n  - ¦b", "- a\n- ¦b")]);
 }
 
 #[test]
@@ -587,12 +530,8 @@ fn backspace_after_an_image_or_a_rule_takes_it_out() {
 
 #[test]
 fn backspace_at_the_start_of_a_cell_or_of_code_or_after_one_does_nothing() {
-    for before in [
-        "a\n\n| ¦b |\n| --- |",
-        "a\n\n```\n¦b\n```",
-        "| a |\n| --- |\n\n¦b",
-        "```\na\n```\n\n¦b",
-    ] {
+    for before in ["a\n\n| ¦b |\n| --- |", "a\n\n```\n¦b\n```", "| a |\n| --- |\n\n¦b", "```\na\n```\n\n¦b"]
+    {
         let (mut document, selection) = open(before);
         let after = delete_backward(&mut document, &selection);
         assert_eq!((document, after), open(before), "{before}");
@@ -603,14 +542,7 @@ fn backspace_at_the_start_of_a_cell_or_of_code_or_after_one_does_nothing() {
 
 #[test]
 fn delete_takes_the_glyph_after_or_what_is_selected() {
-    each(
-        delete_forward,
-        &[
-            ("a¦éb", "a¦b"),
-            ("a‹bc›d", "a¦d"),
-            ("```\na¦\nb\n```", "```\na¦b\n```"),
-        ],
-    );
+    each(delete_forward, &[("a¦éb", "a¦b"), ("a‹bc›d", "a¦d"), ("```\na¦\nb\n```", "```\na¦b\n```")]);
 }
 
 #[test]
@@ -630,11 +562,7 @@ fn delete_at_a_block_s_end_joins_the_next_onto_it() {
 
 #[test]
 fn delete_never_joins_a_cell() {
-    for before in [
-        "a¦\n\n| b |\n| --- |",
-        "| a¦ | b |\n| --- | --- |",
-        "| a¦ |\n| --- |\n\nb",
-    ] {
+    for before in ["a¦\n\n| b |\n| --- |", "| a¦ | b |\n| --- | --- |", "| a¦ |\n| --- |\n\nb"] {
         let (mut document, selection) = open(before);
         let after = delete_forward(&mut document, &selection);
         assert_eq!((document, after), open(before), "{before}");
@@ -655,29 +583,18 @@ fn a_mark_is_put_over_a_selection_and_taken_off_it() {
     assert_eq!(bold("a‹**b**\n\n**c**›d"), "ab\n\ncd");
     assert_eq!(bold("a‹**b**c›"), "a**bc**");
     assert_eq!(bold("‹**a**  \n**b**›"), "a  \nb");
-    assert_eq!(
-        bold("‹**a**\n\n```\nb\n```\n\n**c**›"),
-        "a\n\n```\nb\n```\n\nc"
-    );
+    assert_eq!(bold("‹**a**\n\n```\nb\n```\n\n**c**›"), "a\n\n```\nb\n```\n\nc");
 }
 
 #[test]
 fn a_link_is_put_over_a_selection_and_taken_off_it() {
     let link = |marked_text: &str, href: Option<&str>| {
         marked(marked_text, |document, selection| {
-            set_mark(
-                document,
-                selection,
-                &Mark::Link(href.map(str::to_owned)),
-                true,
-            );
+            set_mark(document, selection, &Mark::Link(href.map(str::to_owned)), true);
         })
     };
 
-    assert_eq!(
-        link("a ‹b› c", Some("https://a.fr")),
-        "a [b](https://a.fr) c"
-    );
+    assert_eq!(link("a ‹b› c", Some("https://a.fr")), "a [b](https://a.fr) c");
     assert_eq!(link("a [‹b›](https://a.fr) c", None), "a b c");
 }
 
@@ -700,18 +617,12 @@ fn each_paragraph_and_heading_selected_becomes_a_heading_or_a_paragraph() {
 
 #[test]
 fn a_paragraph_or_a_heading_becomes_a_list_of_one() {
-    each(
-        to_bullets,
-        &[("a¦b", "- a¦b"), ("# a¦", "- # a¦"), ("> a¦", "> - a¦")],
-    );
+    each(to_bullets, &[("a¦b", "- a¦b"), ("# a¦", "- # a¦"), ("> a¦", "> - a¦")]);
 }
 
 #[test]
 fn a_list_of_another_kind_changes_kind_whole() {
-    each(
-        to_bullets,
-        &[("1. a\n2. b¦", "- a\n- b¦"), ("- [x] a¦", "- a¦")],
-    );
+    each(to_bullets, &[("1. a\n2. b¦", "- a\n- b¦"), ("- [x] a¦", "- a¦")]);
     each(
         |document, selection| toggle_list(document, selection, ListKind::Task),
         &[("- a¦\n- b", "- [ ] a¦\n- [ ] b")],
@@ -815,10 +726,7 @@ fn shift_tab_in_code_takes_a_level_off_the_caret_s_line() {
             ("```\n      a¦\n```", "```\n  a¦\n```"),
             ("```\n  a¦\n```", "```\na¦\n```"),
             ("```\n  ¦  a\n```", "```\n¦a\n```"),
-            (
-                "```\n    a\n    b¦\n    c\n```",
-                "```\n    a\nb¦\n    c\n```",
-            ),
+            ("```\n    a\n    b¦\n    c\n```", "```\n    a\nb¦\n    c\n```"),
             ("```\n    a\n¦    b\n```", "```\n    a\n¦b\n```"),
             ("```\na¦\n    b\n```", "```\na¦\n    b\n```"),
             ("a¦", "a¦"),
@@ -826,10 +734,7 @@ fn shift_tab_in_code_takes_a_level_off_the_caret_s_line() {
     );
     each(
         |document, selection| outdent_code(document, selection, "\t"),
-        &[
-            ("```\n\t\ta¦\n```", "```\n\ta¦\n```"),
-            ("```\n  a¦\n```", "```\n a¦\n```"),
-        ],
+        &[("```\n\t\ta¦\n```", "```\n\ta¦\n```"), ("```\n  a¦\n```", "```\n a¦\n```")],
     );
 }
 
@@ -837,21 +742,11 @@ fn shift_tab_in_code_takes_a_level_off_the_caret_s_line() {
 fn a_rule_takes_the_paragraph_s_place_what_follows_under_it() {
     each(
         replace_with_rule,
-        &[
-            ("a\n\n¦b\n\nc", "a\n\n---\n\n¦b\n\nc"),
-            ("a¦", "---\n\n¦"),
-            ("- ¦a", "- \n  ---\n  ¦a"),
-        ],
+        &[("a\n\n¦b\n\nc", "a\n\n---\n\n¦b\n\nc"), ("a¦", "---\n\n¦"), ("- ¦a", "- \n  ---\n  ¦a")],
     );
 }
 
 #[test]
 fn a_rule_goes_after_the_top_block() {
-    each(
-        insert_rule,
-        &[
-            ("a¦\n\nb", "a\n\n---\n\n¦\n\nb"),
-            ("- a¦\n- b\n\nc", "- a\n- b\n\n---\n\n¦\n\nc"),
-        ],
-    );
+    each(insert_rule, &[("a¦\n\nb", "a\n\n---\n\n¦\n\nb"), ("- a¦\n- b\n\nc", "- a\n- b\n\n---\n\n¦\n\nc")]);
 }

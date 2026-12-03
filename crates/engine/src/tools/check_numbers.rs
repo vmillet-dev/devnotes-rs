@@ -14,16 +14,8 @@ pub const MAX_NUMBERS: u32 = 50;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NumbersRequest {
-    Luhn {
-        prefix: String,
-        suffix: String,
-        length: u32,
-        count: u32,
-    },
-    Iban {
-        country: Country,
-        count: u32,
-    },
+    Luhn { prefix: String, suffix: String, length: u32, count: u32 },
+    Iban { country: Country, count: u32 },
 }
 
 /// A number as it is stored, and as it is printed.
@@ -66,15 +58,10 @@ pub fn iban_countries() -> Vec<Country> {
 pub fn draw(request: &NumbersRequest) -> Result<NumbersAnswer, NoRandomness> {
     let mut draw = Draw::new(uniform(u32::MAX)?);
     Ok(match request {
-        NumbersRequest::Luhn {
-            prefix,
-            suffix,
-            length,
-            count,
-        } => luhn(&mut draw, (prefix, suffix), *length, *count),
-        NumbersRequest::Iban { country, count } => {
-            NumbersAnswer::Drawn(ibans(&mut draw, *country, *count))
+        NumbersRequest::Luhn { prefix, suffix, length, count } => {
+            luhn(&mut draw, (prefix, suffix), *length, *count)
         }
+        NumbersRequest::Iban { country, count } => NumbersAnswer::Drawn(ibans(&mut draw, *country, *count)),
     })
 }
 
@@ -95,10 +82,7 @@ fn digits_of(text: &str, affix: Affix) -> Result<Vec<u32>, NumbersAnswer> {
 }
 
 fn luhn(draw: &mut Draw, (prefix, suffix): (&str, &str), length: u32, count: u32) -> NumbersAnswer {
-    let (prefix, suffix) = match (
-        digits_of(prefix, Affix::Prefix),
-        digits_of(suffix, Affix::Suffix),
-    ) {
+    let (prefix, suffix) = match (digits_of(prefix, Affix::Prefix), digits_of(suffix, Affix::Suffix)) {
         (Ok(prefix), Ok(suffix)) => (prefix, suffix),
         (Err(refused), _) | (_, Err(refused)) => return refused,
     };
@@ -138,24 +122,15 @@ fn luhn(draw: &mut Draw, (prefix, suffix): (&str, &str), length: u32, count: u32
 }
 
 fn drawn_number(digits: &[u32]) -> DrawnNumber {
-    let raw: String = digits
-        .iter()
-        .filter_map(|digit| char::from_digit(*digit, 10))
-        .collect();
+    let raw: String = digits.iter().filter_map(|digit| char::from_digit(*digit, 10)).collect();
     let network = CardNetwork::of(&raw);
-    DrawnNumber {
-        printed: network.map_or_else(|| by_four(&raw), |network| network.grouped(&raw)),
-        raw,
-    }
+    DrawnNumber { printed: network.map_or_else(|| by_four(&raw), |network| network.grouped(&raw)), raw }
 }
 
 fn ibans(draw: &mut Draw, country: Country, count: u32) -> Vec<DrawnNumber> {
     (0..count.clamp(1, MAX_NUMBERS))
         .filter_map(|_| identity::iban(country, draw))
-        .map(|printed| DrawnNumber {
-            raw: printed.replace(' ', ""),
-            printed,
-        })
+        .map(|printed| DrawnNumber { raw: printed.replace(' ', ""), printed })
         .collect()
 }
 
@@ -165,13 +140,8 @@ mod tests {
     use crate::tools::checks::{CheckAnswer, CheckRequest, IbanVerdict, check};
 
     fn series(prefix: &str, suffix: &str, length: u32, count: u32) -> NumbersAnswer {
-        draw(&NumbersRequest::Luhn {
-            prefix: prefix.to_owned(),
-            suffix: suffix.to_owned(),
-            length,
-            count,
-        })
-        .unwrap()
+        draw(&NumbersRequest::Luhn { prefix: prefix.to_owned(), suffix: suffix.to_owned(), length, count })
+            .unwrap()
     }
 
     fn drawn(answer: NumbersAnswer) -> Vec<DrawnNumber> {
@@ -182,10 +152,7 @@ mod tests {
     }
 
     fn valid(text: &str) -> bool {
-        match check(&CheckRequest {
-            text: text.to_owned(),
-            kind: None,
-        }) {
+        match check(&CheckRequest { text: text.to_owned(), kind: None }) {
             CheckAnswer::Luhn { valid, .. } => valid,
             CheckAnswer::Iban { verdict, .. } => matches!(verdict, IbanVerdict::Valid { .. }),
             _ => false,
@@ -230,32 +197,14 @@ mod tests {
         let whole = drawn(series("4111 1111", "1111 1111", 16, 5));
         assert_eq!(whole.len(), 1);
         assert_eq!(whole[0].printed, "4111 1111 1111 1111");
-        assert_eq!(
-            series("4111111111111111", "2", 17, 1),
-            NumbersAnswer::Impossible
-        );
+        assert_eq!(series("4111111111111111", "2", 17, 1), NumbersAnswer::Impossible);
     }
 
     #[test]
     fn what_cannot_be_drawn_says_why() {
-        assert_eq!(
-            series("41a", "", 16, 1),
-            NumbersAnswer::NotDigits {
-                affix: Affix::Prefix,
-                at: 3
-            }
-        );
-        assert_eq!(
-            series("", "-1", 16, 1),
-            NumbersAnswer::NotDigits {
-                affix: Affix::Suffix,
-                at: 1
-            }
-        );
-        assert_eq!(
-            series("12345", "678", 6, 1),
-            NumbersAnswer::TooLong { digits: 8 }
-        );
+        assert_eq!(series("41a", "", 16, 1), NumbersAnswer::NotDigits { affix: Affix::Prefix, at: 3 });
+        assert_eq!(series("", "-1", 16, 1), NumbersAnswer::NotDigits { affix: Affix::Suffix, at: 1 });
+        assert_eq!(series("12345", "678", 6, 1), NumbersAnswer::TooLong { digits: 8 });
     }
 
     #[test]

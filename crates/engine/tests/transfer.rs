@@ -21,18 +21,13 @@ mod common;
 use common::{snippet, space, t0, t1};
 
 fn note_in(connection: &mut Library, space_id: &str, folder_id: Option<&str>, title: &str) -> Note {
-    let draft = NoteDraft {
-        title: title.to_string(),
-        folder_id: folder_id.map(str::to_string),
-        ..snippet(space_id)
-    };
+    let draft =
+        NoteDraft { title: title.to_string(), folder_id: folder_id.map(str::to_string), ..snippet(space_id) };
     notes::create(connection, draft, t0()).unwrap()
 }
 
 fn folder_in(connection: &mut Library, space_id: &str, parent: Option<&str>, name: &str) -> String {
-    folders::create(connection, space_id, parent, name, t0())
-        .unwrap()
-        .id
+    folders::create(connection, space_id, parent, name, t0()).unwrap().id
 }
 
 fn titles(notes: &[Note]) -> Vec<&str> {
@@ -49,10 +44,7 @@ fn names<T>(items: &[T], name: impl Fn(&T) -> &str) -> Vec<String> {
 
 /// The bundle as it left, merged into `connection`, with nothing to say about its values.
 fn import(connection: &mut Library, bundle: Bundle) -> ImportReport {
-    let incoming = IncomingBundle {
-        bundle,
-        degraded: BTreeSet::new(),
-    };
+    let incoming = IncomingBundle { bundle, degraded: BTreeSet::new() };
     let nowhere = tempfile::tempdir().unwrap();
     merge(connection, incoming, &mut Payload::Empty, nowhere.path()).unwrap()
 }
@@ -75,13 +67,7 @@ fn sent(folders: Vec<Folder>, notes: Vec<Note>) -> Bundle {
     let mut bundle = collect(&mut library, Vec::new()).unwrap();
     bundle.spaces = engine::spaces::store::list(&mut library).unwrap();
     bundle.folders = folders;
-    bundle.notes = notes
-        .into_iter()
-        .map(|note| Note {
-            space_id: work.clone(),
-            ..note
-        })
-        .collect();
+    bundle.notes = notes.into_iter().map(|note| Note { space_id: work.clone(), ..note }).collect();
     bundle
 }
 
@@ -89,11 +75,7 @@ fn sent_note(id: &str, folder_id: Option<&str>) -> Note {
     let mut library = open_in_memory().unwrap();
     let work = space(&mut library, "Elsewhere");
     let made = note_in(&mut library, &work, None, id);
-    Note {
-        id: id.to_string(),
-        folder_id: folder_id.map(str::to_string),
-        ..made
-    }
+    Note { id: id.to_string(), folder_id: folder_id.map(str::to_string), ..made }
 }
 
 fn the_space(bundle: &Bundle) -> String {
@@ -102,10 +84,7 @@ fn the_space(bundle: &Bundle) -> String {
 
 fn folder_paths(connection: &mut Library) -> Vec<String> {
     let all = folders::list(connection, None).unwrap();
-    let by_id: BTreeMap<&str, &Folder> = all
-        .iter()
-        .map(|folder| (folder.id.as_str(), folder))
-        .collect();
+    let by_id: BTreeMap<&str, &Folder> = all.iter().map(|folder| (folder.id.as_str(), folder)).collect();
     let mut paths: Vec<String> = all
         .iter()
         .map(|folder| {
@@ -135,12 +114,7 @@ fn an_export_counts_the_live_notes_its_scope_covers() {
     let cases = [
         (ExportScope::Library, 2),
         (ExportScope::Space { space_id: work }, 1),
-        (
-            ExportScope::Notes {
-                ids: vec![kept, trashed, "missing".to_string()],
-            },
-            1,
-        ),
+        (ExportScope::Notes { ids: vec![kept, trashed, "missing".to_string()] }, 1),
     ];
 
     for (scope, counted) in cases {
@@ -168,10 +142,7 @@ fn an_export_carries_its_notes_their_spaces_and_the_folders_they_sit_in_with_the
     assert_eq!(bundle.version, FORMAT_VERSION);
     assert_eq!(titles(&bundle.notes), ["Filed", "Loose"]);
     assert_eq!(names(&bundle.spaces, |space| &space.name), ["Work"]);
-    assert_eq!(
-        names(&bundle.folders, |folder| &folder.name),
-        ["Infra", "Perf"]
-    );
+    assert_eq!(names(&bundle.folders, |folder| &folder.name), ["Infra", "Perf"]);
 }
 
 #[test]
@@ -261,18 +232,12 @@ fn an_import_matches_folders_under_their_parent_and_creates_the_rest_in_order() 
         sent_folder("perf", &from, Some("infra"), "Perf"),
         sent_folder("infra", &from, None, "INFRA"),
     ];
-    bundle.notes = vec![Note {
-        space_id: from,
-        ..sent_note("filed", Some("deep"))
-    }];
+    bundle.notes = vec![Note { space_id: from, ..sent_note("filed", Some("deep")) }];
 
     let report = import(&mut destination, bundle);
 
     assert_eq!(report.folders_created, 2);
-    assert_eq!(
-        folder_paths(&mut destination),
-        ["Infra", "Infra/Perf", "Infra/Perf/Deep", "Perf"]
-    );
+    assert_eq!(folder_paths(&mut destination), ["Infra", "Infra/Perf", "Infra/Perf/Deep", "Perf"]);
     let filed = notes::get(&mut destination, "filed").unwrap();
     let deep = folders::list(&mut destination, None)
         .unwrap()
@@ -327,12 +292,7 @@ fn a_tree_deeper_than_folders_nest_brings_its_last_level_up_to_the_top() {
     bundle.folders = (0..levels)
         .map(|level| {
             let parent = level.checked_sub(1).map(|up| format!("f{up}"));
-            sent_folder(
-                &format!("f{level}"),
-                &from,
-                parent.as_deref(),
-                &format!("F{level}"),
-            )
+            sent_folder(&format!("f{level}"), &from, parent.as_deref(), &format!("F{level}"))
         })
         .collect();
 
@@ -352,10 +312,7 @@ fn a_note_in_a_folder_the_file_does_not_carry_comes_in_loose() {
     let report = import(&mut destination, bundle);
 
     assert_eq!(report.notes_imported, 1);
-    assert_eq!(
-        notes::get(&mut destination, "filed").unwrap().folder_id,
-        None
-    );
+    assert_eq!(notes::get(&mut destination, "filed").unwrap().folder_id, None);
 }
 
 /// Only what came in: re-importing must not keep reporting the same loss.
@@ -365,25 +322,11 @@ fn a_note_brought_down_to_a_default_is_counted_once_it_has_come_in() {
     let bundle = sent(Vec::new(), vec![sent_note("newer", None)]);
     let degraded = BTreeSet::from(["newer".to_string()]);
     let nowhere = tempfile::tempdir().unwrap();
-    let incoming = |bundle: Bundle| IncomingBundle {
-        bundle,
-        degraded: degraded.clone(),
-    };
+    let incoming = |bundle: Bundle| IncomingBundle { bundle, degraded: degraded.clone() };
 
-    let first = merge(
-        &mut destination,
-        incoming(bundle.clone()),
-        &mut Payload::Empty,
-        nowhere.path(),
-    )
-    .unwrap();
-    let again = merge(
-        &mut destination,
-        incoming(bundle),
-        &mut Payload::Empty,
-        nowhere.path(),
-    )
-    .unwrap();
+    let first =
+        merge(&mut destination, incoming(bundle.clone()), &mut Payload::Empty, nowhere.path()).unwrap();
+    let again = merge(&mut destination, incoming(bundle), &mut Payload::Empty, nowhere.path()).unwrap();
 
     assert_eq!((first.notes_degraded, again.notes_degraded), (1, 0));
 }
@@ -400,10 +343,7 @@ fn an_imported_note_is_normalized_on_the_way_in() {
 
     import(&mut destination, sent(Vec::new(), vec![raw]));
 
-    assert_eq!(
-        notes::get(&mut destination, "tagged").unwrap().tags,
-        ["Ops"]
-    );
+    assert_eq!(notes::get(&mut destination, "tagged").unwrap().tags, ["Ops"]);
 }
 
 /// Revisions would multiply the file by their cap: a note leaves without its history.
@@ -411,15 +351,10 @@ fn an_imported_note_is_normalized_on_the_way_in() {
 fn an_export_carries_the_current_body_and_none_of_the_ones_it_replaced() {
     let mut library = open_in_memory().unwrap();
     let work = space(&mut library, "Work");
-    let draft = NoteDraft {
-        content: "select 1".to_string(),
-        ..snippet(&work)
-    };
+    let draft = NoteDraft { content: "select 1".to_string(), ..snippet(&work) };
     let id = notes::create(&mut library, draft, t0()).unwrap().id;
-    let patch = engine::notes::model::NotePatch {
-        content: Some("select 2".to_string()),
-        ..Default::default()
-    };
+    let patch =
+        engine::notes::model::NotePatch { content: Some("select 2".to_string()), ..Default::default() };
     notes::update(&mut library, &id, &patch, t1()).unwrap();
 
     let bundle = of(&mut library, &ExportScope::Library).unwrap();
@@ -433,10 +368,7 @@ fn every_space_is_named_by_its_id_for_a_shared_note_s_breadcrumb() {
     let mut library = open_in_memory().unwrap();
     let work = space(&mut library, "Work");
 
-    assert_eq!(
-        space_names(&mut library).unwrap(),
-        BTreeMap::from([(work, "Work".to_string())])
-    );
+    assert_eq!(space_names(&mut library).unwrap(), BTreeMap::from([(work, "Work".to_string())]));
 }
 
 /// Two libraries on disk, an attachment in the first one, sent through a real file.
@@ -474,38 +406,16 @@ fn shipment(passphrase: Option<&str>, file_present: bool) -> Shipment {
         sealed::write_sealed(vault, &source_files.join(record.stored_name()), b"pixels").unwrap();
     }
     let bundle = of(&mut source, &ExportScope::Library).unwrap();
-    let export = scratch
-        .path()
-        .join("notes.devnotes")
-        .to_string_lossy()
-        .to_string();
-    file::write(
-        &export,
-        &bundle,
-        &source_files,
-        &source.shared_vault(),
-        passphrase,
-    )
-    .unwrap();
+    let export = scratch.path().join("notes.devnotes").to_string_lossy().to_string();
+    file::write(&export, &bundle, &source_files, &source.shared_vault(), passphrase).unwrap();
     let (destination, attachments) = library_at("destination");
     let read = file::read(&export, passphrase).unwrap();
-    Shipment {
-        _scratch: scratch,
-        destination,
-        attachments,
-        read: Some(read),
-    }
+    Shipment { _scratch: scratch, destination, attachments, read: Some(read) }
 }
 
 fn land(shipment: &mut Shipment) -> ImportReport {
     let (incoming, mut payload) = shipment.read.take().unwrap();
-    merge(
-        &mut shipment.destination,
-        incoming,
-        &mut payload,
-        &shipment.attachments,
-    )
-    .unwrap()
+    merge(&mut shipment.destination, incoming, &mut payload, &shipment.attachments).unwrap()
 }
 
 fn files_in(directory: &Path) -> usize {
@@ -520,22 +430,13 @@ fn an_attachment_comes_in_with_its_note_under_a_new_id() {
 
         let report = land(&mut shipment);
 
-        assert_eq!(
-            (report.attachments_imported, report.attachments_missing),
-            (1, 0)
-        );
-        let note = notes::all(&mut shipment.destination, None).unwrap()[0]
-            .id
-            .clone();
+        assert_eq!((report.attachments_imported, report.attachments_missing), (1, 0));
+        let note = notes::all(&mut shipment.destination, None).unwrap()[0].id.clone();
         let records = attachments::list(&mut shipment.destination, &note).unwrap();
         assert_ne!(records[0].id, "a-1");
-        assert_eq!(
-            (records[0].file_name.as_str(), records[0].byte_size),
-            ("shot.png", 6)
-        );
+        assert_eq!((records[0].file_name.as_str(), records[0].byte_size), ("shot.png", 6));
         let (_, bytes) =
-            engine::attachments::files::read_plain(&mut shipment.destination, &records[0].id)
-                .unwrap();
+            engine::attachments::files::read_plain(&mut shipment.destination, &records[0].id).unwrap();
         assert_eq!(bytes, b"pixels");
     }
 }
@@ -547,10 +448,7 @@ fn an_attachment_the_file_does_not_carry_is_counted_missing() {
 
     let report = land(&mut shipment);
 
-    assert_eq!(
-        (report.attachments_imported, report.attachments_missing),
-        (0, 1)
-    );
+    assert_eq!((report.attachments_imported, report.attachments_missing), (0, 1));
     assert_eq!(files_in(&shipment.attachments), 0);
 }
 
@@ -564,18 +462,12 @@ fn an_attachment_of_a_note_already_there_is_not_brought_in_again() {
 
     let again = merge(
         &mut shipment.destination,
-        IncomingBundle {
-            bundle,
-            degraded: BTreeSet::new(),
-        },
+        IncomingBundle { bundle, degraded: BTreeSet::new() },
         &mut Payload::Empty,
         nowhere.path(),
     )
     .unwrap();
 
-    assert_eq!(
-        (again.attachments_imported, again.attachments_missing),
-        (0, 0)
-    );
+    assert_eq!((again.attachments_imported, again.attachments_missing), (0, 0));
     assert_eq!(files_in(&shipment.attachments), 1);
 }

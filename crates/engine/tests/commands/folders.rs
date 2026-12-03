@@ -1,9 +1,7 @@
 use chrono::Utc;
 use engine::Engine;
 use engine::error::ErrorCode;
-use engine::folders::board::{
-    BoardFrame, BoardQuery, BoardScope, BoardView, PreviewLines, ZonePlacement,
-};
+use engine::folders::board::{BoardFrame, BoardQuery, BoardScope, BoardView, PreviewLines, ZonePlacement};
 use engine::folders::model::{FolderColour, FolderContents, FolderDraft};
 use engine::folders::{
     arrange_board, board_view, count_folder_contents, create_folder, delete_folder, file_notes,
@@ -12,9 +10,7 @@ use engine::folders::{
 };
 use engine::notes::model::{HeldNotes, NoteDraft};
 use engine::notes::view::{Grouping, NoteFilter, NoteOrder, NotesQuery, NotesView};
-use engine::notes::{
-    create_note, get_note, list_trash, move_notes_back, query_notes, restore_notes,
-};
+use engine::notes::{create_note, get_note, list_trash, move_notes_back, query_notes, restore_notes};
 
 use super::common::snippet;
 use super::{Session, code};
@@ -22,11 +18,7 @@ use super::{Session, code};
 const LINES: PreviewLines = PreviewLines::Four;
 
 fn draft(space_id: &str, parent_id: Option<&String>, name: &str) -> FolderDraft {
-    FolderDraft {
-        space_id: space_id.to_string(),
-        name: name.to_string(),
-        parent_id: parent_id.cloned(),
-    }
+    FolderDraft { space_id: space_id.to_string(), name: name.to_string(), parent_id: parent_id.cloned() }
 }
 
 fn board_query(space_id: &str, root_id: Option<&String>) -> BoardQuery {
@@ -71,10 +63,7 @@ impl Session {
     }
 
     fn note(&self, space_id: &str, folder_id: Option<&String>) -> String {
-        let draft = NoteDraft {
-            folder_id: folder_id.cloned(),
-            ..snippet(space_id)
-        };
+        let draft = NoteDraft { folder_id: folder_id.cloned(), ..snippet(space_id) };
         self.call(|e| create_note(e, draft)).unwrap().note.id
     }
 
@@ -128,10 +117,7 @@ fn nothing_answers_before_a_library_is_open() {
         code(session.call(|e| arrange_board(e, &work, None, BoardScope::Everything, LINES))),
     ];
 
-    assert!(
-        codes.iter().all(|found| *found == ErrorCode::Locked),
-        "{codes:?}"
-    );
+    assert!(codes.iter().all(|found| *found == ErrorCode::Locked), "{codes:?}");
 }
 
 /// Checked before the lock: a name with nothing readable never reaches it.
@@ -139,14 +125,8 @@ fn nothing_answers_before_a_library_is_open() {
 fn a_folder_name_with_nothing_readable_is_refused_as_input_first() {
     let session = Session::locked();
 
-    assert_eq!(
-        code(session.call(|e| create_folder(e, &draft("s", None, "  ")))),
-        ErrorCode::InvalidInput
-    );
-    assert_eq!(
-        code(session.call(|e| rename_folder(e, "f", "\t"))),
-        ErrorCode::InvalidInput
-    );
+    assert_eq!(code(session.call(|e| create_folder(e, &draft("s", None, "  ")))), ErrorCode::InvalidInput);
+    assert_eq!(code(session.call(|e| rename_folder(e, "f", "\t"))), ErrorCode::InvalidInput);
 }
 
 #[test]
@@ -156,9 +136,7 @@ fn a_folder_is_created_and_renamed_trimmed_and_recoloured() {
     let id = session.folder(&work, None, "  Infra ");
 
     let renamed = session.call(|e| rename_folder(e, &id, " Ops ")).unwrap();
-    let recoloured = session
-        .call(|e| recolour_folder(e, &id, FolderColour::Red))
-        .unwrap();
+    let recoloured = session.call(|e| recolour_folder(e, &id, FolderColour::Red)).unwrap();
 
     assert_eq!(renamed.name, "Ops");
     assert_eq!(recoloured.colour, FolderColour::Red);
@@ -194,18 +172,9 @@ fn what_cannot_be_done_is_answered_by_its_code() {
             code(session.call(|e| create_folder(e, &draft(&work, Some(&garden), "Perf")))),
             ErrorCode::InvalidInput,
         ),
-        (
-            code(session.call(|e| rename_folder(e, "missing", "Ops"))),
-            ErrorCode::FolderNotFound,
-        ),
-        (
-            code(session.call(|e| recolour_folder(e, "missing", FolderColour::Red))),
-            ErrorCode::FolderNotFound,
-        ),
-        (
-            code(session.call(|e| count_folder_contents(e, "missing"))),
-            ErrorCode::FolderNotFound,
-        ),
+        (code(session.call(|e| rename_folder(e, "missing", "Ops"))), ErrorCode::FolderNotFound),
+        (code(session.call(|e| recolour_folder(e, "missing", FolderColour::Red))), ErrorCode::FolderNotFound),
+        (code(session.call(|e| count_folder_contents(e, "missing"))), ErrorCode::FolderNotFound),
         (
             code(session.call(|e| delete_folder(e, "missing", LINES, HeldNotes::Keep))),
             ErrorCode::FolderNotFound,
@@ -214,20 +183,12 @@ fn what_cannot_be_done_is_answered_by_its_code() {
             code(session.call(|e| file_notes(e, &note, Some(&"missing".to_string()), LINES))),
             ErrorCode::FolderNotFound,
         ),
-        (
-            code(session.call(|e| move_notes_into(e, &note, "missing", LINES))),
-            ErrorCode::FolderNotFound,
-        ),
+        (code(session.call(|e| move_notes_into(e, &note, "missing", LINES))), ErrorCode::FolderNotFound),
         (
             code(session.call(|e| {
                 let gone = [ZonePlacement {
                     folder_id: "missing".to_string(),
-                    frame: BoardFrame {
-                        x: 0,
-                        y: 0,
-                        width: 600,
-                        height: 400,
-                    },
+                    frame: BoardFrame { x: 0, y: 0, width: 600, height: 400 },
                 }];
                 save_board_layout(e, None, &gone, &[])
             })),
@@ -251,9 +212,7 @@ fn a_folder_moved_to_another_space_takes_its_notes_and_comes_back_with_them() {
     let id = session.note(&work, Some(&perf));
     session.fill_index();
 
-    let was = session
-        .call(|e| move_folder(e, &infra, (&home, None)))
-        .unwrap();
+    let was = session.call(|e| move_folder(e, &infra, (&home, None))).unwrap();
 
     assert_eq!(was.notes, std::slice::from_ref(&id));
     assert_eq!(session.place(&id), (home, Some(perf.clone())));
@@ -271,9 +230,7 @@ fn a_folder_moved_under_another_lands_there_with_what_it_holds() {
     let infra = session.folder(&work, None, "Infra");
     let perf = session.folder(&work, Some(&infra), "Perf");
 
-    session
-        .call(|e| move_folder(e, &infra, (&work, Some(&docs))))
-        .unwrap();
+    session.call(|e| move_folder(e, &infra, (&work, Some(&docs)))).unwrap();
 
     let parents: Vec<(String, Option<String>)> = session
         .call(|e| list_folders(e, Some(&work)))
@@ -292,12 +249,8 @@ fn a_move_whose_old_parent_is_gone_is_not_undone() {
     let work = session.space("Work");
     let docs = session.folder(&work, None, "Docs");
     let infra = session.folder(&work, Some(&docs), "Infra");
-    let was = session
-        .call(|e| move_folder(e, &infra, (&work, None)))
-        .unwrap();
-    session
-        .call(|e| delete_folder(e, &docs, LINES, HeldNotes::Keep))
-        .unwrap();
+    let was = session.call(|e| move_folder(e, &infra, (&work, None))).unwrap();
+    session.call(|e| delete_folder(e, &docs, LINES, HeldNotes::Keep)).unwrap();
 
     assert!(!session.call(|e| move_folder_back(e, &was)).unwrap());
 }
@@ -313,10 +266,7 @@ fn a_folder_counts_the_live_notes_under_it_and_its_sub_folders() {
 
     assert_eq!(
         session.call(|e| count_folder_contents(e, &infra)).unwrap(),
-        FolderContents {
-            notes: 2,
-            folders: 1
-        }
+        FolderContents { notes: 2, folders: 1 }
     );
 }
 
@@ -330,9 +280,7 @@ fn a_folder_deleted_keeping_its_notes_hands_them_to_its_parent() {
     let id = session.note(&work, Some(&perf));
     session.fill_index();
 
-    let held = session
-        .call(|e| delete_folder(e, &perf, LINES, HeldNotes::Keep))
-        .unwrap();
+    let held = session.call(|e| delete_folder(e, &perf, LINES, HeldNotes::Keep)).unwrap();
 
     assert_eq!(held, 1);
     assert_eq!(session.place(&id), (work, Some(infra)));
@@ -348,16 +296,12 @@ fn a_folder_deleted_with_its_notes_sends_them_to_the_trash_to_come_back_loose() 
     let id = session.note(&work, Some(&infra));
     session.fill_index();
 
-    let held = session
-        .call(|e| delete_folder(e, &infra, LINES, HeldNotes::Trash))
-        .unwrap();
+    let held = session.call(|e| delete_folder(e, &infra, LINES, HeldNotes::Trash)).unwrap();
 
     assert_eq!(held, 1);
     assert_eq!(session.call(|e| list_trash(e, "")).unwrap().len(), 1);
     session.index_holds();
-    session
-        .call(|e| restore_notes(e, std::slice::from_ref(&id)))
-        .unwrap();
+    session.call(|e| restore_notes(e, std::slice::from_ref(&id))).unwrap();
     assert_eq!(session.place(&id), (work, None));
 }
 
@@ -369,19 +313,12 @@ fn a_filing_answers_where_each_note_was_and_its_undo_puts_them_back() {
     let ids = [session.note(&work, None), session.note(&work, None)];
     session.fill_index();
 
-    let filings = session
-        .call(|e| file_notes(e, &ids, Some(&infra), LINES))
-        .unwrap();
+    let filings = session.call(|e| file_notes(e, &ids, Some(&infra), LINES)).unwrap();
 
     assert_eq!(filings.len(), 2);
-    assert!(
-        ids.iter()
-            .all(|id| session.place(id).1.as_ref() == Some(&infra))
-    );
+    assert!(ids.iter().all(|id| session.place(id).1.as_ref() == Some(&infra)));
     session.index_holds();
-    let undone = session
-        .call(|e| file_notes_back(e, &filings, LINES))
-        .unwrap();
+    let undone = session.call(|e| file_notes_back(e, &filings, LINES)).unwrap();
     assert_eq!(undone, 2);
     assert!(ids.iter().all(|id| session.place(id).1.is_none()));
     session.index_holds();
@@ -401,9 +338,7 @@ fn notes_moved_into_a_folder_join_its_space_until_the_move_is_undone() {
     let ids = [filed.clone(), loose.clone()];
     session.fill_index();
 
-    let placements = session
-        .call(|e| move_notes_into(e, &ids, &runbooks, LINES))
-        .unwrap();
+    let placements = session.call(|e| move_notes_into(e, &ids, &runbooks, LINES)).unwrap();
 
     assert_eq!(placements.len(), 2);
     for id in &ids {
@@ -432,10 +367,7 @@ fn the_board_draws_the_zones_and_names_a_card_s_folder_only_from_below() {
     let board = session.board(&work, None);
 
     let chip = |id: &str| {
-        let entry = board.zones[0]
-            .notes
-            .iter()
-            .find(|entry| entry.note.note.id == id);
+        let entry = board.zones[0].notes.iter().find(|entry| entry.note.note.id == id);
         entry.and_then(|entry| entry.note.folder.clone())
     };
     assert_eq!(board.zones.len(), 1);
@@ -459,12 +391,7 @@ fn an_opened_folder_s_list_names_only_the_folders_below_it() {
 
     let chips: Vec<Option<String>> = view
         .cards()
-        .map(|card| {
-            view.display(card)
-                .folder
-                .as_ref()
-                .map(|chip| chip.name.clone())
-        })
+        .map(|card| view.display(card).folder.as_ref().map(|chip| chip.name.clone()))
         .collect();
     assert_eq!(chips.len(), 2);
     assert!(chips.contains(&None) && chips.contains(&Some("Perf".to_string())));
@@ -485,16 +412,8 @@ fn the_board_reads_today_as_the_list_does() {
     let now = chrono::DateTime::parse_from_rfc3339("2026-07-25T22:30:00Z")
         .unwrap()
         .with_timezone(&Utc);
-    let in_list = NotesQuery {
-        now,
-        tz_offset_minutes: -120,
-        ..list_query(&work, None)
-    };
-    let on_board = BoardQuery {
-        now,
-        tz_offset_minutes: -120,
-        ..board_query(&work, None)
-    };
+    let in_list = NotesQuery { now, tz_offset_minutes: -120, ..list_query(&work, None) };
+    let on_board = BoardQuery { now, tz_offset_minutes: -120, ..board_query(&work, None) };
 
     let listed = session.call(|e| query_notes(e, &in_list)).unwrap();
     let board = session.call(|e| board_view(e, &on_board)).unwrap();
@@ -524,19 +443,9 @@ fn a_tidy_up_answers_the_layout_it_replaced_and_saving_that_puts_the_board_back(
     let session = Session::open();
     let work = session.space("Work");
     let infra = session.folder(&work, None, "Infra");
-    let by_hand = BoardFrame {
-        x: 2_000,
-        y: 2_000,
-        width: 900,
-        height: 900,
-    };
-    let zones = [ZonePlacement {
-        folder_id: infra.clone(),
-        frame: by_hand,
-    }];
-    session
-        .call(|e| save_board_layout(e, None, &zones, &[]))
-        .unwrap();
+    let by_hand = BoardFrame { x: 2_000, y: 2_000, width: 900, height: 900 };
+    let zones = [ZonePlacement { folder_id: infra.clone(), frame: by_hand }];
+    session.call(|e| save_board_layout(e, None, &zones, &[])).unwrap();
 
     let done = session
         .call(|e| arrange_board(e, &work, None, BoardScope::Everything, LINES))

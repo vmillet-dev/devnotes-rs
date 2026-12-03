@@ -85,11 +85,7 @@ pub fn take_restored_aside(engine: &Engine) -> Option<String> {
 
 fn restore(db: &Db, id: &str, now: DateTime<Utc>) -> Result<PathBuf, StorageError> {
     let mut open = db.lock().map_err(|_| StorageError::Unavailable)?;
-    let directory = open
-        .as_ref()
-        .ok_or(StorageError::Locked)?
-        .directory()
-        .to_path_buf();
+    let directory = open.as_ref().ok_or(StorageError::Locked)?.directory().to_path_buf();
     // Dropped before a single file moves, and the lock held for the whole swap.
     *open = None;
 

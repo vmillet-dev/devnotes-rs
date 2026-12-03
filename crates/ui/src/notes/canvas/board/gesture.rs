@@ -42,13 +42,7 @@ pub(super) struct Gesture {
 
 impl Gesture {
     pub(super) fn new(kind: Kind, origin: BoardPoint, from: BoardFrame) -> Self {
-        Self {
-            kind,
-            origin,
-            from,
-            to: from,
-            moved: false,
-        }
+        Self { kind, origin, from, to: from, moved: false }
     }
 
     /// The pointer is at `at`: the frame follows once it has travelled.
@@ -113,11 +107,7 @@ pub(super) fn worth_drawing(band: BoardFrame) -> bool {
 
 /// What a drawn band becomes once it is a zone: never too small to drop a card into.
 pub(super) fn as_zone(band: BoardFrame) -> BoardFrame {
-    BoardFrame {
-        width: band.width.max(MIN_ZONE_WIDTH),
-        height: band.height.max(MIN_ZONE_HEIGHT),
-        ..band
-    }
+    BoardFrame { width: band.width.max(MIN_ZONE_WIDTH), height: band.height.max(MIN_ZONE_HEIGHT), ..band }
 }
 
 /// Touching is enough, as with any rubber band; half-open on the far edges.
@@ -137,23 +127,14 @@ pub(super) fn nudged(frame: BoardFrame, (dx, dy): (i32, i32), resizing: bool) ->
             ..frame
         };
     }
-    BoardFrame {
-        x: snap(frame.x + dx * GRID_PX).max(0),
-        y: snap(frame.y + dy * GRID_PX).max(0),
-        ..frame
-    }
+    BoardFrame { x: snap(frame.x + dx * GRID_PX).max(0), y: snap(frame.y + dy * GRID_PX).max(0), ..frame }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const ZONE: BoardFrame = BoardFrame {
-        x: 100,
-        y: 100,
-        width: 300,
-        height: 240,
-    };
+    const ZONE: BoardFrame = BoardFrame { x: 100, y: 100, width: 300, height: 240 };
 
     fn at(x: i32, y: i32) -> BoardPoint {
         BoardPoint { x, y }
@@ -178,19 +159,9 @@ mod tests {
         let mut gesture = Gesture::new(Kind::ResizeZone("perf".into()), at(400, 340), ZONE);
 
         gesture.follow(at(470, 350));
-        assert_eq!(
-            gesture.to,
-            BoardFrame {
-                width: 380,
-                height: 260,
-                ..ZONE
-            }
-        );
+        assert_eq!(gesture.to, BoardFrame { width: 380, height: 260, ..ZONE });
         gesture.follow(at(0, 0));
-        assert_eq!(
-            (gesture.to.width, gesture.to.height),
-            (MIN_ZONE_WIDTH, MIN_ZONE_HEIGHT)
-        );
+        assert_eq!((gesture.to.width, gesture.to.height), (MIN_ZONE_WIDTH, MIN_ZONE_HEIGHT));
         assert_eq!((gesture.to.x, gesture.to.y), (100, 100));
     }
 
@@ -200,54 +171,17 @@ mod tests {
         let backward = drawn_to(at(483, 1218), at(61, 899));
 
         assert_eq!(forward, backward);
-        assert_eq!(
-            forward,
-            BoardFrame {
-                x: 60,
-                y: 900,
-                width: 420,
-                height: 320
-            }
-        );
+        assert_eq!(forward, BoardFrame { x: 60, y: 900, width: 420, height: 320 });
         assert!(!worth_drawing(drawn_to(at(10, 10), at(30, 30))));
-        assert_eq!(
-            as_zone(BoardFrame {
-                width: 40,
-                height: 40,
-                ..forward
-            })
-            .width,
-            MIN_ZONE_WIDTH
-        );
+        assert_eq!(as_zone(BoardFrame { width: 40, height: 40, ..forward }).width, MIN_ZONE_WIDTH);
     }
 
     #[test]
     fn touching_is_overlapping_and_the_far_edges_are_open() {
-        let card = BoardFrame {
-            x: 0,
-            y: 0,
-            width: 240,
-            height: 150,
-        };
+        let card = BoardFrame { x: 0, y: 0, width: 240, height: 150 };
 
-        assert!(overlaps(
-            BoardFrame {
-                x: 239,
-                y: 149,
-                width: 10,
-                height: 10
-            },
-            card
-        ));
-        assert!(!overlaps(
-            BoardFrame {
-                x: 240,
-                y: 0,
-                width: 10,
-                height: 10
-            },
-            card
-        ));
+        assert!(overlaps(BoardFrame { x: 239, y: 149, width: 10, height: 10 }, card));
+        assert!(!overlaps(BoardFrame { x: 240, y: 0, width: 10, height: 10 }, card));
     }
 
     #[test]

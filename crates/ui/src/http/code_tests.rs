@@ -29,15 +29,11 @@ fn dialog() -> Harness<'static, Bench> {
     let tabs = harness.state_mut().state.http.tabs_mut();
     let key = tabs.active().unwrap().key.clone();
     tabs.edit(&key, |draft| {
-        draft.apply(DraftEdit::Auth(RequestAuth::Bearer {
-            token: "{{token}}".to_owned(),
-        }));
+        draft.apply(DraftEdit::Auth(RequestAuth::Bearer { token: "{{token}}".to_owned() }));
     });
     settle(&mut harness);
     click_id(&mut harness, "http-code-open");
-    until(&mut harness, "the code is written", |harness| {
-        code_of(harness).contains("api.example.com")
-    });
+    until(&mut harness, "the code is written", |harness| code_of(harness).contains("api.example.com"));
     rest(&mut harness);
     harness
 }
@@ -58,19 +54,11 @@ fn the_code_is_rust_s_and_each_target_writes_its_own() {
     assert!(code_of(&harness).starts_with("curl"));
 
     click_named(&mut harness, "http-code-target", "JavaScript · fetch");
-    until(&mut harness, "the fetch call", |harness| {
-        code_of(harness).contains("await fetch(")
-    });
-    assert_eq!(
-        harness.state().state.http.code().target(),
-        CodeTarget::Fetch
-    );
+    until(&mut harness, "the fetch call", |harness| code_of(harness).contains("await fetch("));
+    assert_eq!(harness.state().state.http.code().target(), CodeTarget::Fetch);
 
     let multiline = harness.get_by(|node| node.author_id() == Some("http-code-multiline"));
-    assert!(
-        multiline.accesskit_node().is_disabled(),
-        "a program is laid out on its own"
-    );
+    assert!(multiline.accesskit_node().is_disabled(), "a program is laid out on its own");
 
     click_id(&mut harness, "http-code-copy");
     click_id(&mut harness, "http-code-copy");
@@ -106,15 +94,9 @@ fn secrets_are_written_in_clear_only_after_a_yes() {
     rest(&mut harness);
     click_id(&mut harness, "http-code-secrets-yes");
     assert!(harness.state().state.http.code().options().include_secrets);
-    until(&mut harness, "the note says so", |harness| {
-        has(harness, "http-code-note")
-    });
+    until(&mut harness, "the note says so", |harness| has(harness, "http-code-note"));
 
-    harness
-        .state_mut()
-        .state
-        .http
-        .ask_code(Asked::ToggleSecrets);
+    harness.state_mut().state.http.ask_code(Asked::ToggleSecrets);
     settle(&mut harness);
     assert!(!harness.state().state.http.code().options().include_secrets);
     assert!(!has(&harness, "http-code-secrets-ask"), "off never asks");
@@ -123,9 +105,7 @@ fn secrets_are_written_in_clear_only_after_a_yes() {
 /// A draft begun from the empty workspace, some typing in it.
 fn draft(harness: &mut Harness<'_, Bench>) {
     click_id(harness, "http-tab-new");
-    until(harness, "the draft is open", |harness| {
-        has(harness, "http-url")
-    });
+    until(harness, "the draft is open", |harness| has(harness, "http-url"));
     let tabs = harness.state_mut().state.http.tabs_mut();
     let key = tabs.active().unwrap().key.clone();
     tabs.edit(&key, |draft| {
@@ -138,9 +118,7 @@ fn type_field(harness: &mut Harness<'_, Bench>, author_id: &str, words: &str) {
     let field = harness.get_by(|node| node.author_id() == Some(author_id));
     field.focus();
     settle(harness);
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .type_text(words);
+    harness.get_by(|node| node.author_id() == Some(author_id)).type_text(words);
     settle(harness);
 }
 
@@ -160,9 +138,7 @@ fn a_draft_s_first_save_makes_the_collection_it_lacks() {
 
     type_field(&mut harness, "http-save-collection", "API");
     click_id(&mut harness, "http-save-submit");
-    until(&mut harness, "the request is in the rail", |harness| {
-        names(harness, "http-node-name").len() == 2
-    });
+    until(&mut harness, "the request is in the rail", |harness| names(harness, "http-node-name").len() == 2);
     assert!(!has(&harness, "http-save-dialog"));
     let tab = harness.state().state.http.tabs().active().unwrap();
     assert_eq!(tab.request_id.as_deref(), Some(tab.key.as_str()));
@@ -186,17 +162,7 @@ fn a_draft_is_saved_in_a_place_of_the_tree_and_in_a_folder_it_names() {
     until(&mut harness, "the folder is in the rail", |harness| {
         names(harness, "http-node-name").contains(&"Neuf".to_owned())
     });
-    assert!(
-        harness
-            .state()
-            .state
-            .http
-            .tabs()
-            .active()
-            .unwrap()
-            .place
-            .is_some()
-    );
+    assert!(harness.state().state.http.tabs().active().unwrap().place.is_some());
 }
 
 #[test]
@@ -218,32 +184,16 @@ fn closing_a_draft_can_save_it_first_and_the_tab_goes_once_it_is_written() {
 }
 
 fn active_key(harness: &Harness<'_, Bench>) -> String {
-    harness
-        .state()
-        .state
-        .http
-        .tabs()
-        .active()
-        .unwrap()
-        .key
-        .clone()
+    harness.state().state.http.tabs().active().unwrap().key.clone()
 }
 
 #[test]
 fn each_switch_turns_its_own_option() {
-    for (switch, of) in [
-        ("http-code-resolve", 0),
-        ("http-code-multiline", 1),
-        ("http-code-follow", 2),
-    ] {
+    for (switch, of) in [("http-code-resolve", 0), ("http-code-multiline", 1), ("http-code-follow", 2)] {
         let mut harness = dialog();
         let options = |harness: &Harness<'_, Bench>| {
             let options = harness.state().state.http.code().options();
-            [
-                options.resolve_variables,
-                options.multiline,
-                options.follow_redirects,
-            ]
+            [options.resolve_variables, options.multiline, options.follow_redirects]
         };
         let before = options(&harness);
         click_id(&mut harness, switch);
@@ -257,9 +207,7 @@ fn each_switch_turns_its_own_option() {
 #[test]
 fn what_no_target_is_called_is_said() {
     let mut harness = dialog();
-    harness
-        .get_by(|node| node.author_id() == Some("http-code-filter"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("http-code-filter")).focus();
     settle(&mut harness);
     harness
         .get_by(|node| node.author_id() == Some("http-code-filter"))
@@ -276,9 +224,7 @@ fn what_no_target_is_called_is_said() {
 fn the_code_is_kept_as_a_note() {
     let mut harness = dialog();
     click_id(&mut harness, "http-code-save");
-    until(&mut harness, "its form is there", |harness| {
-        has(harness, "save-as-note-title")
-    });
+    until(&mut harness, "its form is there", |harness| has(harness, "save-as-note-title"));
     let title = harness.get_by(|node| node.author_id() == Some("save-as-note-title"));
     let title = title.accesskit_node().value().unwrap_or_default();
 

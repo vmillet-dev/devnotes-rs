@@ -20,10 +20,7 @@ fn a_trashed_note_leaves_every_read_and_waits_in_the_trash() {
 
     trash(&mut connection, &ids[0], t1()).unwrap();
 
-    assert!(matches!(
-        get(&mut connection, &ids[0]),
-        Err(StorageError::NoteNotFound(_))
-    ));
+    assert!(matches!(get(&mut connection, &ids[0]), Err(StorageError::NoteNotFound(_))));
     assert_eq!(
         list(&mut connection)
             .unwrap()
@@ -64,10 +61,7 @@ fn trashing_many_answers_what_moved_and_skips_what_could_not() {
     assert_eq!(trash_many(&mut connection, &asked, t1()).unwrap(), 1);
     assert_eq!(trash_many(&mut connection, &[], t1()).unwrap(), 0);
     let trashed = list_trashed(&mut connection).unwrap();
-    assert_eq!(
-        trashed.iter().map(|(_, at)| *at).collect::<Vec<_>>(),
-        [t1(), t0()]
-    );
+    assert_eq!(trashed.iter().map(|(_, at)| *at).collect::<Vec<_>>(), [t1(), t0()]);
 }
 
 #[test]
@@ -109,33 +103,19 @@ fn a_note_expires_thirty_days_after_its_deletion_to_the_millisecond() {
     let ids = notes(&mut connection, 3);
     let edge = t0() - RETENTION;
     trash(&mut connection, &ids[0], edge).unwrap();
-    trash(
-        &mut connection,
-        &ids[1],
-        edge + chrono::TimeDelta::milliseconds(1),
-    )
-    .unwrap();
+    trash(&mut connection, &ids[1], edge + chrono::TimeDelta::milliseconds(1)).unwrap();
 
-    assert_eq!(
-        expired_ids(&mut connection, t0()).unwrap(),
-        [ids[0].clone()]
-    );
+    assert_eq!(expired_ids(&mut connection, t0()).unwrap(), [ids[0].clone()]);
 }
 
 #[test]
 fn a_purge_erases_only_trashed_notes_with_their_tags_items_and_fields() {
     let mut connection = open_in_memory().unwrap();
     let space_id = space(&mut connection, "Work");
-    let list_id = create(
-        &mut connection,
-        checklist(&space_id, vec![item("a", false)]),
-        t0(),
-    )
-    .unwrap()
-    .id;
-    let live = create(&mut connection, templated(&space_id), t0())
+    let list_id = create(&mut connection, checklist(&space_id, vec![item("a", false)]), t0())
         .unwrap()
         .id;
+    let live = create(&mut connection, templated(&space_id), t0()).unwrap().id;
     set_placeholder_values(&mut connection, &live, &values(&[("host", "db")])).unwrap();
     trash(&mut connection, &list_id, t1()).unwrap();
 
@@ -144,14 +124,8 @@ fn a_purge_erases_only_trashed_notes_with_their_tags_items_and_fields() {
     assert_eq!(purged, 1);
     assert_eq!(purge(&mut connection, &[]).unwrap(), 0);
     assert!(list_trashed(&mut connection).unwrap().is_empty());
-    let items: i64 = note_items::table
-        .count()
-        .get_result(connection.db())
-        .unwrap();
-    let tags: Vec<String> = note_tags::table
-        .select(note_tags::note_id)
-        .load(connection.db())
-        .unwrap();
+    let items: i64 = note_items::table.count().get_result(connection.db()).unwrap();
+    let tags: Vec<String> = note_tags::table.select(note_tags::note_id).load(connection.db()).unwrap();
     assert_eq!(items, 0);
     assert!(tags.iter().all(|note_id| *note_id == live));
     assert_eq!(get(&mut connection, &live).unwrap().id, live);
@@ -169,10 +143,7 @@ fn a_trashed_note_with_an_unreadable_deletion_date_fails_the_trash_by_its_field(
 
     assert!(matches!(
         list_trashed(&mut connection),
-        Err(StorageError::CorruptRow {
-            field: "deletedAt",
-            ..
-        })
+        Err(StorageError::CorruptRow { field: "deletedAt", .. })
     ));
 }
 

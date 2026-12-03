@@ -26,10 +26,8 @@ struct AttachmentRow {
 /// `{id}.{extension}`, so the type is already public. Sealing it would be theatre.
 impl AttachmentRow {
     fn open(row: Self, vault: &Vault) -> Result<Attachment, StorageError> {
-        let created_at = iso8601::parse(&row.created_at).map_err(|_| StorageError::CorruptRow {
-            id: row.id.clone(),
-            field: "createdAt",
-        })?;
+        let created_at = iso8601::parse(&row.created_at)
+            .map_err(|_| StorageError::CorruptRow { id: row.id.clone(), field: "createdAt" })?;
 
         Ok(Attachment {
             byte_size: saturating_u32(row.byte_size),
@@ -116,10 +114,7 @@ pub fn delete(connection: &mut SqliteConnection, id: &str) -> Result<(), Storage
 
 /// The records an export carries. The bytes are not here: the caller reads them from the
 /// attachments directory by [`model::stored_name`].
-pub fn for_notes(
-    connection: &mut Library,
-    note_ids: &[String],
-) -> Result<Vec<Attachment>, StorageError> {
+pub fn for_notes(connection: &mut Library, note_ids: &[String]) -> Result<Vec<Attachment>, StorageError> {
     if note_ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -137,10 +132,7 @@ pub fn for_notes(
 }
 
 /// ⚠️ Collected before a purge: the cascade takes the records, never the files.
-pub fn stored_names_of(
-    connection: &mut Library,
-    note_ids: &[String],
-) -> Result<Vec<String>, StorageError> {
+pub fn stored_names_of(connection: &mut Library, note_ids: &[String]) -> Result<Vec<String>, StorageError> {
     if note_ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -211,12 +203,7 @@ mod tests {
             .id
     }
 
-    fn attachment(
-        id: &str,
-        note_id: &str,
-        file_name: &str,
-        created_at: DateTime<Utc>,
-    ) -> Attachment {
+    fn attachment(id: &str, note_id: &str, file_name: &str, created_at: DateTime<Utc>) -> Attachment {
         Attachment {
             id: id.to_string(),
             note_id: note_id.to_string(),
@@ -233,10 +220,7 @@ mod tests {
     }
 
     fn ids(attachments: &[Attachment]) -> Vec<&str> {
-        attachments
-            .iter()
-            .map(|attachment| attachment.id.as_str())
-            .collect()
+        attachments.iter().map(|attachment| attachment.id.as_str()).collect()
     }
 
     /// The foreign key would refuse it too, in words the screen cannot translate.
@@ -250,10 +234,7 @@ mod tests {
         for note_id in ["missing", trashed.as_str()] {
             let refused = create(db, vault, &attachment("a-1", note_id, "x.png", Utc::now()));
 
-            assert!(
-                matches!(refused, Err(StorageError::NoteNotFound(id)) if id == note_id),
-                "{note_id}"
-            );
+            assert!(matches!(refused, Err(StorageError::NoteNotFound(id)) if id == note_id), "{note_id}");
         }
     }
 
@@ -262,18 +243,9 @@ mod tests {
         let mut library = open_in_memory().unwrap();
         let note = note_in(&mut library);
         let other = note_in(&mut library);
-        record(
-            &mut library,
-            &attachment("late", &note, "b.png", at("2026-07-25T11:00:00.000Z")),
-        );
-        record(
-            &mut library,
-            &attachment("early", &note, "a.png", at("2026-07-25T10:00:00.000Z")),
-        );
-        record(
-            &mut library,
-            &attachment("else", &other, "c.png", at("2026-07-25T10:00:00.000Z")),
-        );
+        record(&mut library, &attachment("late", &note, "b.png", at("2026-07-25T11:00:00.000Z")));
+        record(&mut library, &attachment("early", &note, "a.png", at("2026-07-25T10:00:00.000Z")));
+        record(&mut library, &attachment("else", &other, "c.png", at("2026-07-25T10:00:00.000Z")));
 
         assert_eq!(ids(&list(&mut library, &note).unwrap()), ["early", "late"]);
     }
@@ -283,12 +255,7 @@ mod tests {
     fn a_record_s_name_is_sealed_and_read_back_whole() {
         let mut library = open_in_memory().unwrap();
         let note = note_in(&mut library);
-        let made = attachment(
-            "a-1",
-            &note,
-            "secret plan.png",
-            at("2026-07-25T10:00:00.000Z"),
-        );
+        let made = attachment("a-1", &note, "secret plan.png", at("2026-07-25T10:00:00.000Z"));
         record(&mut library, &made);
 
         let (name, mime): (String, String) = attachments::table
@@ -344,18 +311,9 @@ mod tests {
         let first = note_in(&mut library);
         let second = note_in(&mut library);
         let left = note_in(&mut library);
-        record(
-            &mut library,
-            &attachment("a-1", &first, "Shot.PNG", at("2026-07-25T10:00:00.000Z")),
-        );
-        record(
-            &mut library,
-            &attachment("a-2", &second, "notes", at("2026-07-25T11:00:00.000Z")),
-        );
-        record(
-            &mut library,
-            &attachment("a-3", &left, "x.pdf", at("2026-07-25T12:00:00.000Z")),
-        );
+        record(&mut library, &attachment("a-1", &first, "Shot.PNG", at("2026-07-25T10:00:00.000Z")));
+        record(&mut library, &attachment("a-2", &second, "notes", at("2026-07-25T11:00:00.000Z")));
+        record(&mut library, &attachment("a-3", &left, "x.pdf", at("2026-07-25T12:00:00.000Z")));
         let chosen = [first, second];
 
         let records = for_notes(&mut library, &chosen).unwrap();

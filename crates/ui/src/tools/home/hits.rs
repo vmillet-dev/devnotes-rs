@@ -74,17 +74,9 @@ fn found_in((tool, table): &(&'static ToolEntry, Table), query: &str) -> Option<
     let hits: Vec<Hit> = rows
         .iter()
         .take(HITS_PER_REFERENCE)
-        .map(|row| Hit {
-            key: row.key.clone(),
-            title: row.found_as.0.clone(),
-            line: row.found_as.1.clone(),
-        })
+        .map(|row| Hit { key: row.key.clone(), title: row.found_as.0.clone(), line: row.found_as.1.clone() })
         .collect();
-    (!hits.is_empty()).then(|| Found {
-        tool,
-        hits,
-        more: rows.len().saturating_sub(HITS_PER_REFERENCE),
-    })
+    (!hits.is_empty()).then(|| Found { tool, hits, more: rows.len().saturating_sub(HITS_PER_REFERENCE) })
 }
 
 /// On that row: its table whole, the row brought into view and lit.
@@ -162,17 +154,13 @@ fn hit_row(
     view.results.push(response.id);
     let rect = response.rect;
     let fill = towards(egui::Color32::TRANSPARENT, p.bg_2, hovered(ui, &response));
-    ui.painter()
-        .rect_filled(rect, CornerRadius::same(radius::MENU), fill);
+    ui.painter().rect_filled(rect, CornerRadius::same(radius::MENU), fill);
     let left = rect.left() + 14.0;
     let title_size = title.size();
     title.paint(ui, Pos2::new(left, rect.top() + 8.0), p.text_0);
     let below = rect.top() + 8.0 + title_size.y + 2.0;
     line.paint(ui, Pos2::new(left, below), p.text_2);
-    let at = Pos2::new(
-        rect.right() - 14.0 - where_.size().x,
-        rect.center().y - where_.size().y / 2.0,
-    );
+    let at = Pos2::new(rect.right() - 14.0 - where_.size().x, rect.center().y - where_.size().y / 2.0);
     where_.paint(ui, at, p.text_2);
     if first {
         let cap = Pos2::new(left + title_size.x + 6.0, rect.top() + 7.0);
@@ -206,8 +194,7 @@ fn more_row(
     view.results.push(response.id);
     let rect = response.rect;
     let fill = towards(egui::Color32::TRANSPARENT, p.bg_2, hovered(ui, &response));
-    ui.painter()
-        .rect_filled(rect, CornerRadius::same(radius::MENU), fill);
+    ui.painter().rect_filled(rect, CornerRadius::same(radius::MENU), fill);
     shown.paint(ui, rect.min + Vec2::new(14.0, 6.0), p.amber_text);
     response
 }

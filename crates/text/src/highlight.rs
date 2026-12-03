@@ -55,13 +55,10 @@ pub fn is_ready() -> bool {
 
 /// Whether a grammar of that name exists; `false` while they load.
 pub fn has_syntax(name: &str) -> bool {
-    SYNTAXES
-        .get()
-        .is_some_and(|set| set.find_syntax_by_name(name).is_some())
+    SYNTAXES.get().is_some_and(|set| set.find_syntax_by_name(name).is_some())
 }
 
-static KEY: LazyLock<Scope> =
-    LazyLock::new(|| Scope::new("meta.mapping.key").expect("a valid scope"));
+static KEY: LazyLock<Scope> = LazyLock::new(|| Scope::new("meta.mapping.key").expect("a valid scope"));
 
 /// Which class the innermost scope that has one gives, a scope's answer kept.
 #[derive(Default)]
@@ -70,11 +67,7 @@ struct Classes(HashMap<Scope, Option<Token>>);
 impl Classes {
     fn of(&mut self, stack: &ScopeStack) -> Option<Token> {
         // A key is a property whatever it is written as, its quotes included, as Lezer reads it.
-        if stack
-            .as_slice()
-            .iter()
-            .any(|scope| KEY.is_prefix_of(*scope))
-        {
+        if stack.as_slice().iter().any(|scope| KEY.is_prefix_of(*scope)) {
             return Some(Token::Property);
         }
         stack
@@ -155,10 +148,7 @@ impl Highlighter {
     pub fn new(name: &str) -> Option<Self> {
         let syntax = SYNTAXES.get()?.find_syntax_by_name(name)?;
         Some(Self {
-            checkpoints: vec![Checkpoint {
-                state: ParseState::new(syntax),
-                stack: ScopeStack::new(),
-            }],
+            checkpoints: vec![Checkpoint { state: ParseState::new(syntax), stack: ScopeStack::new() }],
             classes: Classes::default(),
         })
     }
@@ -175,12 +165,7 @@ impl Highlighter {
 
     /// The states kept up to `line`'s block, parsing at most `budget` lines; `true` once there.
     /// `line_of(i)` gives line `i` with its line ending.
-    pub fn extend(
-        &mut self,
-        line_of: impl Fn(usize) -> Option<String>,
-        line: usize,
-        budget: usize,
-    ) -> bool {
+    pub fn extend(&mut self, line_of: impl Fn(usize) -> Option<String>, line: usize, budget: usize) -> bool {
         let wanted = line / EVERY;
         let mut parsed = 0;
         while self.checkpoints.len() <= wanted {
@@ -236,24 +221,23 @@ impl Highlighter {
         let mut coloured: Line = Vec::new();
         let mut from_byte = 0;
         let mut from_char = 0;
-        let mut push =
-            |coloured: &mut Line, stack: &ScopeStack, to_byte: usize, classes: &mut Classes| {
-                let to_byte = to_byte.min(text.len());
-                if to_byte <= from_byte {
-                    return;
-                }
-                let to_char = from_char + text[from_byte..to_byte].chars().count();
-                if let Some(token) = classes.of(stack) {
-                    match coloured.last_mut() {
-                        Some((range, last)) if *last == token && range.end == from_char => {
-                            range.end = to_char;
-                        }
-                        _ => coloured.push((from_char..to_char, token)),
+        let mut push = |coloured: &mut Line, stack: &ScopeStack, to_byte: usize, classes: &mut Classes| {
+            let to_byte = to_byte.min(text.len());
+            if to_byte <= from_byte {
+                return;
+            }
+            let to_char = from_char + text[from_byte..to_byte].chars().count();
+            if let Some(token) = classes.of(stack) {
+                match coloured.last_mut() {
+                    Some((range, last)) if *last == token && range.end == from_char => {
+                        range.end = to_char;
                     }
+                    _ => coloured.push((from_char..to_char, token)),
                 }
-                from_byte = to_byte;
-                from_char = to_char;
-            };
+            }
+            from_byte = to_byte;
+            from_char = to_char;
+        };
         for (at, op) in ops {
             push(&mut coloured, &point.stack, at, &mut self.classes);
             let _ = point.stack.apply(&op);
@@ -271,9 +255,7 @@ pub fn highlight(text: &str, name: &str) -> Vec<Line> {
     };
     let lines: Vec<String> = text.split_inclusive('\n').map(str::to_owned).collect();
     let count = lines.len();
-    highlighter
-        .lines(|at| lines.get(at).cloned(), 0..count)
-        .unwrap_or_default()
+    highlighter.lines(|at| lines.get(at).cloned(), 0..count).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -297,27 +279,11 @@ mod tests {
     #[test]
     fn typescript_reads_as_the_reference_s_classes() {
         warm();
-        let found = tokens(
-            "// note\nconst port: number = 5432;\nlog(\"up\");\n",
-            "TypeScript",
-        );
-        assert!(
-            found.contains(&("// note".into(), Token::Comment)),
-            "{found:?}"
-        );
-        assert!(
-            found.contains(&("const".into(), Token::Keyword)),
-            "{found:?}"
-        );
-        assert!(
-            found.contains(&("5432".into(), Token::Literal)),
-            "{found:?}"
-        );
-        assert!(
-            found
-                .iter()
-                .any(|(text, token)| text.contains("up") && *token == Token::String)
-        );
+        let found = tokens("// note\nconst port: number = 5432;\nlog(\"up\");\n", "TypeScript");
+        assert!(found.contains(&("// note".into(), Token::Comment)), "{found:?}");
+        assert!(found.contains(&("const".into(), Token::Keyword)), "{found:?}");
+        assert!(found.contains(&("5432".into(), Token::Literal)), "{found:?}");
+        assert!(found.iter().any(|(text, token)| text.contains("up") && *token == Token::String));
         assert!(found.contains(&("log".into(), Token::Name)), "{found:?}");
     }
 
@@ -331,10 +297,7 @@ mod tests {
                 .any(|(text, token)| text.contains("host") && *token == Token::Property),
             "{found:?}"
         );
-        assert!(
-            found.contains(&("5432".into(), Token::Literal)),
-            "{found:?}"
-        );
+        assert!(found.contains(&("5432".into(), Token::Literal)), "{found:?}");
     }
 
     #[test]
@@ -342,15 +305,9 @@ mod tests {
         warm();
         assert!(has_syntax("Prisma"));
         let found = tokens("model User {\n  id Int @id // key\n}\n", "Prisma");
-        assert!(
-            found.contains(&("model".into(), Token::Keyword)),
-            "{found:?}"
-        );
+        assert!(found.contains(&("model".into(), Token::Keyword)), "{found:?}");
         assert!(found.contains(&("@id".into(), Token::Name)), "{found:?}");
-        assert!(
-            found.contains(&("// key".into(), Token::Comment)),
-            "{found:?}"
-        );
+        assert!(found.contains(&("// key".into(), Token::Comment)), "{found:?}");
     }
 
     #[test]
@@ -367,20 +324,13 @@ mod tests {
         let line_of = |at: usize| lines.get(at).cloned();
         let mut highlighter = Highlighter::new("JavaScript").unwrap();
 
-        assert!(
-            highlighter.lines(line_of, 600..610).is_none(),
-            "not reached yet"
-        );
+        assert!(highlighter.lines(line_of, 600..610).is_none(), "not reached yet");
         assert!(!highlighter.extend(line_of, 600, 200));
         assert!(highlighter.extend(line_of, 600, 1000));
         assert!(highlighter.reach() + EVERY > 600);
         let coloured = highlighter.lines(line_of, 600..610).unwrap();
         assert_eq!(coloured.len(), 10);
-        assert!(
-            coloured[0]
-                .iter()
-                .any(|(_, token)| *token == Token::Keyword)
-        );
+        assert!(coloured[0].iter().any(|(_, token)| *token == Token::Keyword));
 
         highlighter.invalidate_from(300);
         assert_eq!(highlighter.reach(), 256);
@@ -410,16 +360,10 @@ mod tests {
         warm();
         let (mut ts, mut json) = (String::new(), String::new());
         for n in 0..14_000 {
-            let _ = writeln!(
-                ts,
-                "export const f{n} = (a: number): string => `${{a}}` + \"x\"; // {n}"
-            );
+            let _ = writeln!(ts, "export const f{n} = (a: number): string => `${{a}}` + \"x\"; // {n}");
         }
         for n in 0..22_000 {
-            let _ = writeln!(
-                json,
-                "  {{\"id\": {n}, \"name\": \"item {n}\", \"ok\": true}},"
-            );
+            let _ = writeln!(json, "  {{\"id\": {n}, \"name\": \"item {n}\", \"ok\": true}},");
         }
         for (name, text) in [("TypeScript", ts), ("JSON", json)] {
             let text = &text[..text.len().min(1 << 20)];
@@ -430,10 +374,7 @@ mod tests {
             highlighter.lines(line_of, 0..60);
             let screen = started.elapsed();
             highlighter.extend(line_of, lines.len(), usize::MAX);
-            println!(
-                "{name} 1 MB: first screen {screen:?}, whole {:?}",
-                started.elapsed()
-            );
+            println!("{name} 1 MB: first screen {screen:?}, whole {:?}", started.elapsed());
         }
     }
 
@@ -442,10 +383,7 @@ mod tests {
         warm();
         let lines = highlight("[1, 2]\n", "JSON");
 
-        let literals: Vec<_> = lines[0]
-            .iter()
-            .filter(|(_, token)| *token == Token::Literal)
-            .collect();
+        let literals: Vec<_> = lines[0].iter().filter(|(_, token)| *token == Token::Literal).collect();
         assert_eq!(literals, [&(1..2, Token::Literal), &(4..5, Token::Literal)]);
     }
 
@@ -455,16 +393,8 @@ mod tests {
         let lines = highlight("x=\"a\"//b\n", "TypeScript");
 
         let tokens: Vec<Token> = lines[0].iter().map(|(_, token)| *token).collect();
-        assert!(
-            tokens.ends_with(&[Token::String, Token::Comment]),
-            "{:?}",
-            lines[0]
-        );
-        assert!(
-            lines[0]
-                .windows(2)
-                .all(|pair| pair[0].0.end <= pair[1].0.start)
-        );
+        assert!(tokens.ends_with(&[Token::String, Token::Comment]), "{:?}", lines[0]);
+        assert!(lines[0].windows(2).all(|pair| pair[0].0.end <= pair[1].0.start));
     }
 
     /// Read past the end of a block, its state is kept for the next.

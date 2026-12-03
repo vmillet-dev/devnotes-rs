@@ -9,9 +9,9 @@ use diesel::prelude::*;
 use uuid::Uuid;
 
 use super::model::{
-    ContainerSettings, HttpCollection, HttpCollectionNode, HttpContents, HttpFolder, HttpItem,
-    HttpItemKind, HttpNode, HttpPlace, HttpRequest, HttpRequestDraft, HttpRequestPatch,
-    HttpRequestSummary, HttpTree, RequestDocument,
+    ContainerSettings, HttpCollection, HttpCollectionNode, HttpContents, HttpFolder, HttpItem, HttpItemKind,
+    HttpNode, HttpPlace, HttpRequest, HttpRequestDraft, HttpRequestPatch, HttpRequestSummary, HttpTree,
+    RequestDocument,
 };
 use super::search::{Candidate, RequestHit};
 use super::settings::{HttpOrigin, Inherited};
@@ -61,10 +61,7 @@ fn rank(position: i32) -> u32 {
 }
 
 fn instant(id: &str, field: &'static str, text: &str) -> Result<DateTime<Utc>, StorageError> {
-    iso8601::parse(text).map_err(|_| StorageError::CorruptRow {
-        id: id.to_string(),
-        field,
-    })
+    iso8601::parse(text).map_err(|_| StorageError::CorruptRow { id: id.to_string(), field })
 }
 
 impl CollectionRow {
@@ -107,12 +104,8 @@ impl RequestRow {
 
     fn open(self, vault: &Vault) -> Result<HttpRequest, StorageError> {
         let summary = self.summary(vault)?;
-        let document = serde_json::from_str(&vault.open(&self.document)?).map_err(|_| {
-            StorageError::CorruptRow {
-                id: self.id.clone(),
-                field: "document",
-            }
-        })?;
+        let document = serde_json::from_str(&vault.open(&self.document)?)
+            .map_err(|_| StorageError::CorruptRow { id: self.id.clone(), field: "document" })?;
         Ok(HttpRequest {
             created_at: instant(&self.id, "createdAt", &self.created_at)?,
             updated_at: instant(&self.id, "updatedAt", &self.updated_at)?,
@@ -137,10 +130,7 @@ fn seal_json<T: serde::Serialize>(vault: &Vault, value: &T) -> Result<String, St
     vault.seal(&json)
 }
 
-fn find_collection(
-    connection: &mut SqliteConnection,
-    id: &str,
-) -> Result<CollectionRow, StorageError> {
+fn find_collection(connection: &mut SqliteConnection, id: &str) -> Result<CollectionRow, StorageError> {
     http_collections::table
         .find(id)
         .select(CollectionRow::as_select())
@@ -178,9 +168,7 @@ fn folder_of_collection(
     if let Some(folder_id) = folder_id
         && find_folder(connection, folder_id)?.collection_id != collection_id
     {
-        return Err(
-            ValidationError::new("folderId", "the folder belongs to another collection").into(),
-        );
+        return Err(ValidationError::new("folderId", "the folder belongs to another collection").into());
     }
     Ok(())
 }
@@ -192,12 +180,8 @@ pub fn tree(connection: &mut Library) -> Result<HttpTree, StorageError> {
         .select(CollectionRow::as_select())
         .order((http_collections::position.asc(), http_collections::id.asc()))
         .load(connection)?;
-    let folders = http_folders::table
-        .select(FolderRow::as_select())
-        .load(connection)?;
-    let requests = http_requests::table
-        .select(RequestRow::as_select())
-        .load(connection)?;
+    let folders = http_folders::table.select(FolderRow::as_select()).load(connection)?;
+    let requests = http_requests::table.select(RequestRow::as_select()).load(connection)?;
 
     let mut nodes: Branches = HashMap::new();
     for row in folders {
@@ -205,24 +189,14 @@ pub fn tree(connection: &mut Library) -> Result<HttpTree, StorageError> {
         nodes
             .entry((folder.collection_id.clone(), folder.parent_id.clone()))
             .or_default()
-            .push((
-                folder.position,
-                0,
-                folder.id.clone(),
-                Branch::Folder(folder),
-            ));
+            .push((folder.position, 0, folder.id.clone(), Branch::Folder(folder)));
     }
     for row in &requests {
         let request = row.summary(vault)?;
         nodes
             .entry((request.collection_id.clone(), request.folder_id.clone()))
             .or_default()
-            .push((
-                request.position,
-                1,
-                request.id.clone(),
-                Branch::Request(request),
-            ));
+            .push((request.position, 1, request.id.clone(), Branch::Request(request)));
     }
     for siblings in nodes.values_mut() {
         siblings.sort_by(|a, b| (a.0, a.1, &a.2).cmp(&(b.0, b.1, &b.2)));
@@ -233,10 +207,7 @@ pub fn tree(connection: &mut Library) -> Result<HttpTree, StorageError> {
         .map(|row| {
             let collection = row.open(vault)?;
             let children = grow(&mut nodes, &collection.id, None);
-            Ok(HttpCollectionNode {
-                collection,
-                children,
-            })
+            Ok(HttpCollectionNode { collection, children })
         })
         .collect::<Result<_, StorageError>>()?;
 
@@ -263,9 +234,7 @@ pub fn search_candidates(connection: &mut Library) -> Result<Vec<Candidate>, Sto
             Ok((folder.id.clone(), (folder.parent_id, folder.name)))
         })
         .collect::<Result<HashMap<_, _>, StorageError>>()?;
-    let requests = http_requests::table
-        .select(RequestRow::as_select())
-        .load(connection)?;
+    let requests = http_requests::table.select(RequestRow::as_select()).load(connection)?;
 
     requests
         .iter()
@@ -289,10 +258,7 @@ pub fn search_candidates(connection: &mut Library) -> Result<Vec<Candidate>, Sto
                 folder.clone_from(parent);
             }
             let collection = collections.get(&summary.collection_id).cloned();
-            let place = collection
-                .into_iter()
-                .chain(chain.into_iter().rev())
-                .collect();
+            let place = collection.into_iter().chain(chain.into_iter().rev()).collect();
 
             Ok(Candidate {
                 updated_at: instant(&row.id, "updatedAt", &row.updated_at)?,
@@ -324,10 +290,9 @@ fn grow(nodes: &mut Branches, collection_id: &str, folder_id: Option<&str>) -> V
     siblings
         .into_iter()
         .map(|(_, _, id, branch)| match branch {
-            Branch::Folder(folder) => HttpNode::Folder {
-                children: grow(nodes, collection_id, Some(&id)),
-                folder,
-            },
+            Branch::Folder(folder) => {
+                HttpNode::Folder { children: grow(nodes, collection_id, Some(&id)), folder }
+            }
             Branch::Request(request) => HttpNode::Request { request },
         })
         .collect()
@@ -371,11 +336,7 @@ fn siblings(
     Ok(ranked
         .into_iter()
         .map(|(_, kind, id)| HttpItem {
-            kind: if kind == 0 {
-                HttpItemKind::Folder
-            } else {
-                HttpItemKind::Request
-            },
+            kind: if kind == 0 { HttpItemKind::Folder } else { HttpItemKind::Request },
             id,
         })
         .collect())
@@ -424,10 +385,7 @@ fn collections_in_order(connection: &mut SqliteConnection) -> Result<Vec<HttpIte
         .order((http_collections::position.asc(), http_collections::id.asc()))
         .load::<String>(connection)?
         .into_iter()
-        .map(|id| HttpItem {
-            kind: HttpItemKind::Collection,
-            id,
-        })
+        .map(|id| HttpItem { kind: HttpItemKind::Collection, id })
         .collect())
 }
 
@@ -487,10 +445,7 @@ fn insert_folder(
     insert_at(
         connection,
         others,
-        HttpItem {
-            kind: HttpItemKind::Folder,
-            id: folder.id.clone(),
-        },
+        HttpItem { kind: HttpItemKind::Folder, id: folder.id.clone() },
         usize::MAX,
     )?;
     Ok(folder)
@@ -521,15 +476,7 @@ fn insert_request(
             http_requests::updated_at.eq(iso8601::format(now)),
         ))
         .execute(connection)?;
-    insert_at(
-        connection,
-        others,
-        HttpItem {
-            kind: HttpItemKind::Request,
-            id: id.clone(),
-        },
-        usize::MAX,
-    )?;
+    insert_at(connection, others, HttpItem { kind: HttpItemKind::Request, id: id.clone() }, usize::MAX)?;
     find_request(connection, &id)?.open(vault)
 }
 
@@ -581,14 +528,7 @@ pub fn create_request_in(
         }
         if let Some(folder) = folder {
             let parent = placed.folder_id.as_deref();
-            let created = insert_folder(
-                connection,
-                vault,
-                &placed.collection_id,
-                parent,
-                folder,
-                now,
-            )?;
+            let created = insert_folder(connection, vault, &placed.collection_id, parent, folder, now)?;
             placed.folder_id = Some(created.id);
         }
         insert_request(connection, vault, &placed, name, now)
@@ -659,12 +599,8 @@ pub fn delete(connection: &mut Library, item: &HttpItem) -> Result<(), StorageEr
         HttpItemKind::Collection => {
             diesel::delete(http_collections::table.find(&item.id)).execute(connection)?
         }
-        HttpItemKind::Folder => {
-            diesel::delete(http_folders::table.find(&item.id)).execute(connection)?
-        }
-        HttpItemKind::Request => {
-            diesel::delete(http_requests::table.find(&item.id)).execute(connection)?
-        }
+        HttpItemKind::Folder => diesel::delete(http_folders::table.find(&item.id)).execute(connection)?,
+        HttpItemKind::Request => diesel::delete(http_requests::table.find(&item.id)).execute(connection)?,
     };
     if deleted == 0 {
         return Err(not_found(&item.id));
@@ -673,10 +609,7 @@ pub fn delete(connection: &mut Library, item: &HttpItem) -> Result<(), StorageEr
 }
 
 /// Every folder below `folder_id`, at any depth, not counting it.
-fn descendants(
-    connection: &mut SqliteConnection,
-    folder_id: &str,
-) -> Result<Vec<String>, StorageError> {
+fn descendants(connection: &mut SqliteConnection, folder_id: &str) -> Result<Vec<String>, StorageError> {
     let mut found: Vec<String> = Vec::new();
     let mut frontier = vec![folder_id.to_string()];
     while !frontier.is_empty() {
@@ -685,10 +618,7 @@ fn descendants(
             .select(http_folders::id)
             .load(connection)?;
         // A damaged library may name a folder its own ancestor: what was met is not walked again.
-        frontier = next
-            .into_iter()
-            .filter(|id| id != folder_id && !found.contains(id))
-            .collect();
+        frontier = next.into_iter().filter(|id| id != folder_id && !found.contains(id)).collect();
         found.extend(frontier.iter().cloned());
     }
     Ok(found)
@@ -711,10 +641,7 @@ pub fn contents(connection: &mut Library, item: &HttpItem) -> Result<HttpContent
                 .filter(http_requests::collection_id.eq(&item.id))
                 .count()
                 .get_result(connection)?;
-            Ok(HttpContents {
-                folders: count(folders),
-                requests: count(requests),
-            })
+            Ok(HttpContents { folders: count(folders), requests: count(requests) })
         }
         HttpItemKind::Folder => {
             find_folder(connection, &item.id)?;
@@ -739,11 +666,7 @@ pub fn contents(connection: &mut Library, item: &HttpItem) -> Result<HttpContent
 
 /// Moves a folder or a request under another parent, or to another rank under its own. A
 /// folder takes everything below it, into another collection if need be.
-pub fn move_item(
-    connection: &mut Library,
-    item: &HttpItem,
-    place: &HttpPlace,
-) -> Result<(), StorageError> {
+pub fn move_item(connection: &mut Library, item: &HttpItem, place: &HttpPlace) -> Result<(), StorageError> {
     connection.transaction(|connection, _| {
         let target_folder = place.folder_id.as_deref();
         folder_of_collection(connection, &place.collection_id, target_folder)?;
@@ -751,9 +674,7 @@ pub fn move_item(
 
         let (from_collection, from_folder) = match item.kind {
             HttpItemKind::Collection => {
-                return Err(
-                    ValidationError::new("kind", "a collection is reordered, not moved").into(),
-                );
+                return Err(ValidationError::new("kind", "a collection is reordered, not moved").into());
             }
             HttpItemKind::Folder => {
                 let folder = find_folder(connection, &item.id)?;
@@ -761,11 +682,7 @@ pub fn move_item(
                 if target_folder
                     .is_some_and(|target| target == item.id || below.iter().any(|id| id == target))
                 {
-                    return Err(ValidationError::new(
-                        "folderId",
-                        "a folder cannot move into itself",
-                    )
-                    .into());
+                    return Err(ValidationError::new("folderId", "a folder cannot move into itself").into());
                 }
                 if folder.collection_id != place.collection_id {
                     let mut subtree = below;
@@ -773,11 +690,9 @@ pub fn move_item(
                     diesel::update(http_folders::table.filter(http_folders::id.eq_any(&subtree)))
                         .set(http_folders::collection_id.eq(&place.collection_id))
                         .execute(connection)?;
-                    diesel::update(
-                        http_requests::table.filter(http_requests::folder_id.eq_any(&subtree)),
-                    )
-                    .set(http_requests::collection_id.eq(&place.collection_id))
-                    .execute(connection)?;
+                    diesel::update(http_requests::table.filter(http_requests::folder_id.eq_any(&subtree)))
+                        .set(http_requests::collection_id.eq(&place.collection_id))
+                        .execute(connection)?;
                 }
                 diesel::update(http_folders::table.find(&item.id))
                     .set(http_folders::parent_id.eq(target_folder))
@@ -803,21 +718,14 @@ pub fn move_item(
     })
 }
 
-pub fn reorder_collection(
-    connection: &mut Library,
-    id: &str,
-    index: u32,
-) -> Result<(), StorageError> {
+pub fn reorder_collection(connection: &mut Library, id: &str, index: u32) -> Result<(), StorageError> {
     connection.transaction(|connection, _| {
         find_collection(connection, id)?;
         let order = collections_in_order(connection)?;
         insert_at(
             connection,
             order,
-            HttpItem {
-                kind: HttpItemKind::Collection,
-                id: id.to_string(),
-            },
+            HttpItem { kind: HttpItemKind::Collection, id: id.to_string() },
             usize::try_from(index).unwrap_or(usize::MAX),
         )
     })
@@ -847,20 +755,14 @@ pub fn duplicate(
                     ))
                     .execute(connection)?;
                 copy_children(connection, &item.id, None, &id, None, now)?;
-                let copy = HttpItem {
-                    kind: HttpItemKind::Collection,
-                    id,
-                };
+                let copy = HttpItem { kind: HttpItemKind::Collection, id };
                 let order = collections_in_order(connection)?;
                 place_after(connection, order, item, copy.clone())?;
                 copy
             }
             HttpItemKind::Folder => {
                 let source = find_folder(connection, &item.id)?;
-                let renamed = FolderRow {
-                    name: sealed,
-                    ..source.clone()
-                };
+                let renamed = FolderRow { name: sealed, ..source.clone() };
                 let id = copy_folder(
                     connection,
                     &renamed,
@@ -868,24 +770,14 @@ pub fn duplicate(
                     source.parent_id.as_deref(),
                     now,
                 )?;
-                let copy = HttpItem {
-                    kind: HttpItemKind::Folder,
-                    id,
-                };
-                let others = siblings(
-                    connection,
-                    &source.collection_id,
-                    source.parent_id.as_deref(),
-                )?;
+                let copy = HttpItem { kind: HttpItemKind::Folder, id };
+                let others = siblings(connection, &source.collection_id, source.parent_id.as_deref())?;
                 place_after(connection, others, item, copy.clone())?;
                 copy
             }
             HttpItemKind::Request => {
                 let source = find_request(connection, &item.id)?;
-                let renamed = RequestRow {
-                    name: sealed,
-                    ..source.clone()
-                };
+                let renamed = RequestRow { name: sealed, ..source.clone() };
                 let id = copy_request(
                     connection,
                     &renamed,
@@ -893,15 +785,8 @@ pub fn duplicate(
                     source.folder_id.as_deref(),
                     now,
                 )?;
-                let copy = HttpItem {
-                    kind: HttpItemKind::Request,
-                    id,
-                };
-                let others = siblings(
-                    connection,
-                    &source.collection_id,
-                    source.folder_id.as_deref(),
-                )?;
+                let copy = HttpItem { kind: HttpItemKind::Request, id };
+                let others = siblings(connection, &source.collection_id, source.folder_id.as_deref())?;
                 place_after(connection, others, item, copy.clone())?;
                 copy
             }
@@ -970,14 +855,7 @@ fn copy_folder(
             http_folders::created_at.eq(iso8601::format(now)),
         ))
         .execute(connection)?;
-    copy_children(
-        connection,
-        &source.collection_id,
-        Some(&source.id),
-        collection_id,
-        Some(&id),
-        now,
-    )?;
+    copy_children(connection, &source.collection_id, Some(&source.id), collection_id, Some(&id), now)?;
     Ok(id)
 }
 
@@ -1014,25 +892,18 @@ fn copy_children(
 }
 
 fn open_settings(vault: &Vault, id: &str, sealed: &str) -> Result<ContainerSettings, StorageError> {
-    serde_json::from_str(&vault.open(sealed)?).map_err(|_| StorageError::CorruptRow {
-        id: id.to_string(),
-        field: "settings",
-    })
+    serde_json::from_str(&vault.open(sealed)?)
+        .map_err(|_| StorageError::CorruptRow { id: id.to_string(), field: "settings" })
 }
 
 /// A collection's or a folder's own settings, what its requests inherit.
-pub fn settings(
-    connection: &mut Library,
-    item: &HttpItem,
-) -> Result<ContainerSettings, StorageError> {
+pub fn settings(connection: &mut Library, item: &HttpItem) -> Result<ContainerSettings, StorageError> {
     let (connection, vault) = connection.split();
     let sealed = match item.kind {
         HttpItemKind::Collection => find_collection(connection, &item.id)?.settings,
         HttpItemKind::Folder => find_folder(connection, &item.id)?.settings,
         HttpItemKind::Request => {
-            return Err(
-                ValidationError::new("kind", "a request has no settings of its own").into(),
-            );
+            return Err(ValidationError::new("kind", "a request has no settings of its own").into());
         }
     };
     open_settings(vault, &item.id, &sealed)
@@ -1053,9 +924,7 @@ pub fn save_settings(
             .set(http_folders::settings.eq(sealed))
             .execute(connection)?,
         HttpItemKind::Request => {
-            return Err(
-                ValidationError::new("kind", "a request has no settings of its own").into(),
-            );
+            return Err(ValidationError::new("kind", "a request has no settings of its own").into());
         }
     };
     if changed == 0 {
@@ -1095,11 +964,7 @@ pub fn inherited(
     )];
     for folder in folders.into_iter().rev() {
         levels.push((
-            HttpOrigin {
-                kind: HttpItemKind::Folder,
-                id: folder.id.clone(),
-                name: vault.open(&folder.name)?,
-            },
+            HttpOrigin { kind: HttpItemKind::Folder, id: folder.id.clone(), name: vault.open(&folder.name)? },
             open_settings(vault, &folder.id, &folder.settings)?,
         ));
     }

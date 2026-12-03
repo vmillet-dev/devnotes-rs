@@ -61,20 +61,17 @@ fn backups() {
         close(&mut app);
     });
 
-    step(
-        "the trigger names what a restore would do, and runs none",
-        || {
-            security(&mut app);
-            app.click("backup-restore");
-            app.wait_for("backup-confirm");
-            strip_shown(&mut app);
-            assert!(!app.has("backup-restore"), "the trigger gave way");
-            assert!(app.has("settings-dialog"));
-            app.click("backup-cancel");
-            app.eventually("the strip is gone", |tree| !tree.has("backup-confirm"));
-            close(&mut app);
-        },
-    );
+    step("the trigger names what a restore would do, and runs none", || {
+        security(&mut app);
+        app.click("backup-restore");
+        app.wait_for("backup-confirm");
+        strip_shown(&mut app);
+        assert!(!app.has("backup-restore"), "the trigger gave way");
+        assert!(app.has("settings-dialog"));
+        app.click("backup-cancel");
+        app.eventually("the strip is gone", |tree| !tree.has("backup-confirm"));
+        close(&mut app);
+    });
 
     step("it replaces the library and goes back to the gate", || {
         app.click("new-note");

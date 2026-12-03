@@ -25,10 +25,7 @@ pub(crate) fn area(backend: Backend, profile: tempfile::TempDir) -> Harness<'sta
 
 /// The notes area with the editor expanded over it: what a test of the editor's own content
 /// draws, as wide as a person would give it.
-pub(crate) fn expanded_area(
-    backend: Backend,
-    profile: tempfile::TempDir,
-) -> Harness<'static, Bench> {
+pub(crate) fn expanded_area(backend: Backend, profile: tempfile::TempDir) -> Harness<'static, Bench> {
     let mut harness = area(backend, profile);
     harness.state_mut().state.settings.editor_fullscreen = true;
     // The header stays above an expanded note: the room it takes is given back below.
@@ -36,73 +33,61 @@ pub(crate) fn expanded_area(
     harness
 }
 
-pub(crate) fn area_of(
-    shown: Area,
-    backend: Backend,
-    profile: tempfile::TempDir,
-) -> Harness<'static, Bench> {
+pub(crate) fn area_of(shown: Area, backend: Backend, profile: tempfile::TempDir) -> Harness<'static, Bench> {
     let mut state = AppState::new(Preferences::default(), true);
     state.language = i18n::Language::En;
     state.settings.area = shown;
     // Unlocked already: the gate learns it as the window's does, and stays open.
     state.gate.ask(&backend);
-    let mut harness = testing::harness()
-        .with_size(vec2(1_100.0, 700.0))
-        .build_ui_state(
-            |ui, bench: &mut Bench| {
-                crate::theme::motion::set_reduced(ui.ctx(), true);
-                let ctx = ui.ctx().clone();
-                let state = &mut bench.state;
-                state
-                    .gate
-                    .update(&bench.backend, &mut state.status, &mut state.errors);
-                bench.state.update_library(&ctx, &bench.backend);
-                let mut actions = Actions::default();
-                if bench.state.settings.area == Area::Http {
-                    let mut view = std::mem::take(&mut bench.state.http_view);
-                    crate::http::show(ui, &bench.state, &mut view, &mut actions);
-                    crate::http::leave::show(ui, &bench.state, &mut view, &mut actions);
-                    bench.state.http_view = view;
-                    if let Some(action) = crate::keys::read(&bench.state, &ctx) {
-                        actions.push(action);
-                    }
-                    for action in actions.drain().collect::<Vec<_>>() {
-                        bench.state.apply(action, &ctx, &bench.backend);
-                    }
-                    return;
-                }
-                if bench.state.settings.area == Area::Tools {
-                    let mut view = std::mem::take(&mut bench.state.tools_view);
-                    crate::tools::show(ui, &bench.state, &mut view, &mut actions);
-                    bench.state.tools_view = view;
-                    if let Some(action) = crate::keys::read(&bench.state, &ctx) {
-                        actions.push(action);
-                    }
-                    for action in actions.drain().collect::<Vec<_>>() {
-                        bench.state.apply(action, &ctx, &bench.backend);
-                    }
-                    return;
-                }
-                let mut view = std::mem::take(&mut bench.state.notes_view);
-                crate::notes::show(ui, &bench.state, &mut view, &mut actions);
-                let mut palette = std::mem::take(&mut bench.state.palette_view);
-                crate::palette::show(&ctx, &bench.state, &mut palette, &mut actions);
-                bench.state.palette_view = palette;
-                crate::notes::fill_form(ui, &bench.state, &mut view, &mut actions);
-                bench.state.notes_view = view;
+    let mut harness = testing::harness().with_size(vec2(1_100.0, 700.0)).build_ui_state(
+        |ui, bench: &mut Bench| {
+            crate::theme::motion::set_reduced(ui.ctx(), true);
+            let ctx = ui.ctx().clone();
+            let state = &mut bench.state;
+            state.gate.update(&bench.backend, &mut state.status, &mut state.errors);
+            bench.state.update_library(&ctx, &bench.backend);
+            let mut actions = Actions::default();
+            if bench.state.settings.area == Area::Http {
+                let mut view = std::mem::take(&mut bench.state.http_view);
+                crate::http::show(ui, &bench.state, &mut view, &mut actions);
+                crate::http::leave::show(ui, &bench.state, &mut view, &mut actions);
+                bench.state.http_view = view;
                 if let Some(action) = crate::keys::read(&bench.state, &ctx) {
                     actions.push(action);
                 }
                 for action in actions.drain().collect::<Vec<_>>() {
                     bench.state.apply(action, &ctx, &bench.backend);
                 }
-            },
-            Bench {
-                backend,
-                state,
-                _profile: profile,
-            },
-        );
+                return;
+            }
+            if bench.state.settings.area == Area::Tools {
+                let mut view = std::mem::take(&mut bench.state.tools_view);
+                crate::tools::show(ui, &bench.state, &mut view, &mut actions);
+                bench.state.tools_view = view;
+                if let Some(action) = crate::keys::read(&bench.state, &ctx) {
+                    actions.push(action);
+                }
+                for action in actions.drain().collect::<Vec<_>>() {
+                    bench.state.apply(action, &ctx, &bench.backend);
+                }
+                return;
+            }
+            let mut view = std::mem::take(&mut bench.state.notes_view);
+            crate::notes::show(ui, &bench.state, &mut view, &mut actions);
+            let mut palette = std::mem::take(&mut bench.state.palette_view);
+            crate::palette::show(&ctx, &bench.state, &mut palette, &mut actions);
+            bench.state.palette_view = palette;
+            crate::notes::fill_form(ui, &bench.state, &mut view, &mut actions);
+            bench.state.notes_view = view;
+            if let Some(action) = crate::keys::read(&bench.state, &ctx) {
+                actions.push(action);
+            }
+            for action in actions.drain().collect::<Vec<_>>() {
+                bench.state.apply(action, &ctx, &bench.backend);
+            }
+        },
+        Bench { backend, state, _profile: profile },
+    );
     settle(&mut harness);
     harness
 }
@@ -113,27 +98,18 @@ pub(crate) fn settle(harness: &mut Harness<'_, Bench>) {
 
 pub(crate) fn space(backend: &Backend, name: &str) -> Space {
     let draft = SpaceDraft { name: name.into() };
-    engine::db::run_here(backend.engine(), move |engine| {
-        engine::spaces::create_space(engine, &draft)
-    })
-    .unwrap()
+    engine::db::run_here(backend.engine(), move |engine| engine::spaces::create_space(engine, &draft))
+        .unwrap()
 }
 
-pub(crate) fn folder(
-    backend: &Backend,
-    space: &Space,
-    parent: Option<&Folder>,
-    name: &str,
-) -> Folder {
+pub(crate) fn folder(backend: &Backend, space: &Space, parent: Option<&Folder>, name: &str) -> Folder {
     let draft = FolderDraft {
         space_id: space.id.clone(),
         name: name.into(),
         parent_id: parent.map(|parent| parent.id.clone()),
     };
-    engine::db::run_here(backend.engine(), move |engine| {
-        engine::folders::create_folder(engine, &draft)
-    })
-    .unwrap()
+    engine::db::run_here(backend.engine(), move |engine| engine::folders::create_folder(engine, &draft))
+        .unwrap()
 }
 
 /// The names of the rows wearing `author_id`, top to bottom.
@@ -152,9 +128,7 @@ pub(crate) fn click(harness: &mut Harness<'_, Bench>, author_id: &str, name: &st
 }
 
 pub(crate) fn click_id(harness: &mut Harness<'_, Bench>, author_id: &str) {
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .click();
+    harness.get_by(|node| node.author_id() == Some(author_id)).click();
     settle(harness);
 }
 
@@ -168,9 +142,7 @@ pub(crate) fn type_and_enter(harness: &mut Harness<'_, Bench>, author_id: &str, 
 }
 
 pub(crate) fn cards(harness: &Harness<'_, Bench>) -> usize {
-    harness
-        .query_all_by(|node| node.author_id() == Some("note-card"))
-        .count()
+    harness.query_all_by(|node| node.author_id() == Some("note-card")).count()
 }
 
 pub(crate) fn spaces_of_backend(backend: &Backend) -> Vec<Space> {
@@ -178,19 +150,13 @@ pub(crate) fn spaces_of_backend(backend: &Backend) -> Vec<Space> {
 }
 
 pub(crate) fn spaces_of(harness: &Harness<'_, Bench>) -> Vec<Space> {
-    engine::db::run_here(
-        harness.state().backend.engine(),
-        engine::spaces::list_spaces,
-    )
-    .unwrap()
+    engine::db::run_here(harness.state().backend.engine(), engine::spaces::list_spaces).unwrap()
 }
 
 pub(crate) fn remembered(harness: &Harness<'_, Bench>, key: &str) -> Option<String> {
-    let directory = engine::db::run_here(
-        harness.state().backend.engine(),
-        engine::libraries::open_library_directory,
-    )
-    .unwrap();
+    let directory =
+        engine::db::run_here(harness.state().backend.engine(), engine::libraries::open_library_directory)
+            .unwrap();
     Preferences::read(&directory.join(engine::layout::PREFERENCES))
         .get(key)
         .map(str::to_owned)

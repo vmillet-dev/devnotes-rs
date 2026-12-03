@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use engine::Engine;
 use engine::attachments::{
-    attach_file, attach_image, decrypted_copy, delete_attachment, list_attachments,
-    read_attachment, save_attachment, sweep_copies,
+    attach_file, attach_image, decrypted_copy, delete_attachment, list_attachments, read_attachment,
+    save_attachment, sweep_copies,
 };
 use engine::error::ErrorCode;
 use engine::notes::create_note;
@@ -15,11 +15,7 @@ const RED: [u8; 4] = [255, 0, 0, 255];
 
 fn a_note(session: &Session) -> String {
     let space = session.space("Work");
-    session
-        .call(|e| create_note(e, snippet(&space)))
-        .unwrap()
-        .note
-        .id
+    session.call(|e| create_note(e, snippet(&space))).unwrap().note.id
 }
 
 fn source(directory: &Path, name: &str, bytes: &[u8]) -> String {
@@ -51,10 +47,7 @@ fn nothing_answers_before_a_library_is_open() {
         code(session.call(|e| delete_attachment(e, "a"))),
     ];
 
-    assert!(
-        codes.iter().all(|found| *found == ErrorCode::Locked),
-        "{codes:?}"
-    );
+    assert!(codes.iter().all(|found| *found == ErrorCode::Locked), "{codes:?}");
 }
 
 /// Under its own name, whatever path it came from; read back opened, with its type.
@@ -66,15 +59,10 @@ fn a_file_is_attached_under_its_own_name_and_read_back_whole() {
     let path = source(scratch.path(), "report.pdf", b"%PDF-1.7");
     session.wait(engine::index::fill);
 
-    let attached = session
-        .wait(|e| attach_file(e, note.clone(), path))
-        .unwrap();
+    let attached = session.wait(|e| attach_file(e, note.clone(), path)).unwrap();
 
     assert_eq!(attached.file_name, "report.pdf");
-    assert_eq!(
-        (attached.mime_type.as_str(), attached.byte_size),
-        ("application/pdf", 8)
-    );
+    assert_eq!((attached.mime_type.as_str(), attached.byte_size), ("application/pdf", 8));
     let listed = session.call(|e| list_attachments(e, &note)).unwrap();
     assert_eq!(listed.len(), 1);
     let read = session.call(|e| read_attachment(e, &attached.id)).unwrap();
@@ -89,31 +77,14 @@ fn a_file_past_ten_megabytes_or_unreadable_is_refused_by_its_code() {
     let note = a_note(&session);
     let big = vec![0u8; 10 * 1024 * 1024 + 1];
     let too_big = source(scratch.path(), "big.bin", &big);
-    let missing = scratch
-        .path()
-        .join("missing.bin")
-        .to_string_lossy()
-        .to_string();
+    let missing = scratch.path().join("missing.bin").to_string_lossy().to_string();
 
-    let refused = session
-        .wait(|e| attach_file(e, note.clone(), too_big))
-        .unwrap_err();
+    let refused = session.wait(|e| attach_file(e, note.clone(), too_big)).unwrap_err();
     assert_eq!(refused.code, ErrorCode::FileTooLarge);
-    assert_eq!(
-        refused.params.get("name").map(String::as_str),
-        Some("big.bin")
-    );
+    assert_eq!(refused.params.get("name").map(String::as_str), Some("big.bin"));
     assert_eq!(refused.params.get("limit").map(String::as_str), Some("10"));
-    assert_eq!(
-        code(session.wait(|e| attach_file(e, note.clone(), missing))),
-        ErrorCode::FileAccess
-    );
-    assert!(
-        session
-            .call(|e| list_attachments(e, &note))
-            .unwrap()
-            .is_empty()
-    );
+    assert_eq!(code(session.wait(|e| attach_file(e, note.clone(), missing))), ErrorCode::FileAccess);
+    assert!(session.call(|e| list_attachments(e, &note)).unwrap().is_empty());
 }
 
 /// What the clipboard hands over, raw, comes out a PNG under a name the preview knows.
@@ -123,9 +94,7 @@ fn a_pasted_image_is_stored_as_a_png() {
     let session = Session::on_disk(scratch.path());
     let note = a_note(&session);
 
-    let attached = session
-        .call(|e| attach_image(e, note.clone(), " ", (1, 1), &RED))
-        .unwrap();
+    let attached = session.call(|e| attach_image(e, note.clone(), " ", (1, 1), &RED)).unwrap();
 
     assert_eq!(attached.file_name, "capture.png");
     let (mime, bytes) = session.call(|e| read_attachment(e, &attached.id)).unwrap();
@@ -156,9 +125,7 @@ fn an_attachment_opened_is_a_decrypted_copy_under_the_profile_until_the_sweep() 
     let scratch = tempfile::tempdir().unwrap();
     let session = Session::on_disk(&scratch.path().join("library"));
     let note = a_note(&session);
-    let attached = session
-        .call(|e| attach_image(e, note, "shot", (1, 1), &RED))
-        .unwrap();
+    let attached = session.call(|e| attach_image(e, note, "shot", (1, 1), &RED)).unwrap();
 
     let copy = session.call(|e| decrypted_copy(e, &attached.id)).unwrap();
 
@@ -180,9 +147,7 @@ fn an_attachment_saved_as_is_written_in_the_clear() {
     let saved = scratch.path().join("saved.txt");
 
     let target = saved.to_string_lossy().to_string();
-    session
-        .call(|e| save_attachment(e, &attached.id, &target))
-        .unwrap();
+    session.call(|e| save_attachment(e, &attached.id, &target)).unwrap();
 
     assert_eq!(std::fs::read(&saved).unwrap(), b"plain words");
 }
@@ -193,26 +158,14 @@ fn an_attachment_deleted_takes_its_file_with_it() {
     let scratch = tempfile::tempdir().unwrap();
     let session = Session::on_disk(scratch.path());
     let note = a_note(&session);
-    let attached = session
-        .call(|e| attach_image(e, note.clone(), "", (1, 1), &RED))
-        .unwrap();
+    let attached = session.call(|e| attach_image(e, note.clone(), "", (1, 1), &RED)).unwrap();
     session.wait(engine::index::fill);
 
-    session
-        .call(|e| delete_attachment(e, &attached.id))
-        .unwrap();
+    session.call(|e| delete_attachment(e, &attached.id)).unwrap();
 
-    assert!(
-        session
-            .call(|e| list_attachments(e, &note))
-            .unwrap()
-            .is_empty()
-    );
+    assert!(session.call(|e| list_attachments(e, &note)).unwrap().is_empty());
     assert!(stored_files(scratch.path()).is_empty());
-    assert_eq!(
-        code(session.call(|e| delete_attachment(e, &attached.id))),
-        ErrorCode::AttachmentNotFound
-    );
+    assert_eq!(code(session.call(|e| delete_attachment(e, &attached.id))), ErrorCode::AttachmentNotFound);
     assert_eq!(session.call(Engine::index_matches_library), Ok(()));
 }
 

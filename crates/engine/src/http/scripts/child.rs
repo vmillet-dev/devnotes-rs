@@ -21,11 +21,7 @@ const STACK: usize = 16 * 1024 * 1024;
 
 /// What the application writes to the host.
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ToHost {
     Run { job: Box<Job>, millis: u64 },
     Reply { id: u64, answer: String },
@@ -33,29 +29,14 @@ pub enum ToHost {
 
 /// What the host writes back.
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum FromHost {
-    Call {
-        id: u64,
-        kind: String,
-        payload: String,
-    },
-    Log {
-        entry: LogEntry,
-    },
-    Done {
-        outcome: Box<Outcome>,
-    },
+    Call { id: u64, kind: String, payload: String },
+    Log { entry: LogEntry },
+    Done { outcome: Box<Outcome> },
 }
 
-pub(crate) fn write_line<W: Write, T: Serialize>(
-    output: &mut W,
-    message: &T,
-) -> std::io::Result<()> {
+pub(crate) fn write_line<W: Write, T: Serialize>(output: &mut W, message: &T) -> std::io::Result<()> {
     serde_json::to_writer(&mut *output, message)?;
     output.write_all(b"\n")?;
     output.flush()
@@ -92,20 +73,13 @@ impl<R: BufRead, W: Write> Host for Stdio<R, W> {
         let mut channel = self.0.borrow_mut();
         channel.last += 1;
         let id = channel.last;
-        let asked = FromHost::Call {
-            id,
-            kind: kind.to_string(),
-            payload: payload.to_string(),
-        };
+        let asked = FromHost::Call { id, kind: kind.to_string(), payload: payload.to_string() };
         if write_line(&mut channel.output, &asked).is_err() {
             return refusal("The application stopped answering");
         }
         loop {
             match read_line(&mut channel.input) {
-                Some(ToHost::Reply {
-                    id: answered,
-                    answer,
-                }) if answered == id => return answer,
+                Some(ToHost::Reply { id: answered, answer }) if answered == id => return answer,
                 Some(_) => {}
                 None => return refusal("The application stopped answering"),
             }
@@ -119,11 +93,7 @@ impl<R: BufRead, W: Write> Host for Stdio<R, W> {
 
 /// Serves until the application closes the input: `0`, or `1` when it could not answer.
 pub fn serve_on<R: BufRead + 'static, W: Write + 'static>(input: R, output: W) -> i32 {
-    let channel = Rc::new(RefCell::new(Channel {
-        input,
-        output,
-        last: 0,
-    }));
+    let channel = Rc::new(RefCell::new(Channel { input, output, last: 0 }));
     let engine = Engine::new(Box::new(Stdio(Rc::clone(&channel))));
     loop {
         let message = read_line(&mut channel.borrow_mut().input);
@@ -140,9 +110,7 @@ pub fn serve_on<R: BufRead + 'static, W: Write + 'static>(input: R, output: W) -
                 ..ScriptFailure::default()
             }),
         };
-        let done = FromHost::Done {
-            outcome: Box::new(outcome),
-        };
+        let done = FromHost::Done { outcome: Box::new(outcome) };
         if write_line(&mut channel.borrow_mut().output, &done).is_err() {
             return 1;
         }
@@ -204,11 +172,7 @@ mod tests {
             }],
             ..Job::default()
         };
-        serde_json::to_string(&ToHost::Run {
-            job: Box::new(job),
-            millis: 2000,
-        })
-        .unwrap()
+        serde_json::to_string(&ToHost::Run { job: Box::new(job), millis: 2000 }).unwrap()
     }
 
     fn reply(id: u64) -> String {
@@ -219,10 +183,7 @@ mod tests {
     /// What the host wrote for these lines, and the code it ended with.
     fn served(lines: &[String]) -> (Vec<FromHost>, i32) {
         let output = Shared::default();
-        let code = serve_on(
-            Cursor::new(format!("{}\n", lines.join("\n"))),
-            output.clone(),
-        );
+        let code = serve_on(Cursor::new(format!("{}\n", lines.join("\n"))), output.clone());
         let bytes = output.0.lock().unwrap().clone();
         let messages = String::from_utf8(bytes)
             .unwrap()
@@ -239,34 +200,23 @@ mod tests {
         }
     }
 
-    const JAR: &str =
-        "pm.cookies.jar().getAll('https://x.y', (e, all) => env.set('n', all.length));";
+    const JAR: &str = "pm.cookies.jar().getAll('https://x.y', (e, all) => env.set('n', all.length));";
 
     #[test]
     fn a_job_is_answered_with_its_logs_its_calls_and_its_outcome_then_the_host_ends() {
-        let (messages, code) =
-            served(&[run_message(&format!("console.log('hi'); {JAR}")), reply(1)]);
+        let (messages, code) = served(&[run_message(&format!("console.log('hi'); {JAR}")), reply(1)]);
 
         assert_eq!((messages.len(), code), (3, 0));
         assert!(matches!(&messages[0], FromHost::Log { entry } if entry.text == "hi"));
         assert!(matches!(&messages[1], FromHost::Call { id: 1, kind, .. } if kind == "jarAll"));
         let outcome = outcome(&messages[2]);
-        assert_eq!(
-            (&outcome.failure, outcome.writes[0].value.as_deref()),
-            (&None, Some("0"))
-        );
+        assert_eq!((&outcome.failure, outcome.writes[0].value.as_deref()), (&None, Some("0")));
     }
 
     #[test]
     fn a_line_that_does_not_read_and_an_answer_to_another_call_are_passed_over() {
-        let lines = [
-            "not json".to_string(),
-            reply(9),
-            run_message(JAR),
-            "{}".to_string(),
-            reply(7),
-            reply(1),
-        ];
+        let lines =
+            ["not json".to_string(), reply(9), run_message(JAR), "{}".to_string(), reply(7), reply(1)];
 
         let (messages, code) = served(&lines);
 
@@ -283,10 +233,7 @@ mod tests {
         let (messages, _) = served(&[first, second]);
 
         assert_eq!(messages.len(), 2);
-        assert_eq!(
-            outcome(&messages[1]).writes[0].value.as_deref(),
-            Some("yes")
-        );
+        assert_eq!(outcome(&messages[1]).writes[0].value.as_deref(), Some("yes"));
     }
 
     #[test]
@@ -294,11 +241,7 @@ mod tests {
         let (messages, _) = served(&[run_message("await pm.sendRequest('https://x.y');")]);
 
         let failure = outcome(messages.last().unwrap()).failure.clone().unwrap();
-        assert!(
-            failure.message.contains("stopped answering"),
-            "{}",
-            failure.message
-        );
+        assert!(failure.message.contains("stopped answering"), "{}", failure.message);
     }
 
     #[test]

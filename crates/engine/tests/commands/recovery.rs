@@ -12,9 +12,7 @@ const PHRASE: &str = "correct horse battery staple";
 /// A library created at the gate, then closed with the process: where it lives.
 fn closed_library(session: &Session) -> PathBuf {
     session.engine.keep_launch_copies(false);
-    session
-        .call(|e| create_vault(e, secret(PHRASE.to_owned())))
-        .unwrap();
+    session.call(|e| create_vault(e, secret(PHRASE.to_owned()))).unwrap();
     let directory = session.call(open_library_directory).unwrap();
     *session.engine.db().lock().unwrap() = None;
 
@@ -26,14 +24,8 @@ fn closed_library(session: &Session) -> PathBuf {
 fn an_open_library_is_never_set_aside() {
     let session = Session::open();
 
-    assert_eq!(
-        code(session.call(set_aside_damaged_library)),
-        ErrorCode::LibraryOpen
-    );
-    assert_eq!(
-        code(session.call(archive_locked_library)),
-        ErrorCode::LibraryOpen
-    );
+    assert_eq!(code(session.call(set_aside_damaged_library)), ErrorCode::LibraryOpen);
+    assert_eq!(code(session.call(archive_locked_library)), ErrorCode::LibraryOpen);
 }
 
 /// Damaged, the phrase still works: the gate asks for it, and opens a fresh library under it.
@@ -46,9 +38,7 @@ fn a_damaged_library_set_aside_leaves_the_gate_asking_for_the_same_phrase() {
 
     assert!(Path::new(&aside).starts_with(directory.join("damaged")));
     assert_eq!(session.call(vault_state).unwrap(), VaultState::Locked);
-    session
-        .call(|e| unlock_vault(e, secret(PHRASE.to_owned())))
-        .unwrap();
+    session.call(|e| unlock_vault(e, secret(PHRASE.to_owned()))).unwrap();
 }
 
 /// Forgotten, the key file leaves with the notes: the gate starts a fresh library on a new
@@ -71,8 +61,5 @@ fn a_forgotten_library_archived_leaves_the_gate_asking_for_a_new_phrase() {
 fn a_library_never_created_has_nothing_to_set_aside() {
     let session = Session::locked();
 
-    assert_eq!(
-        code(session.call(set_aside_damaged_library)),
-        ErrorCode::NothingToSetAside
-    );
+    assert_eq!(code(session.call(set_aside_damaged_library)), ErrorCode::NothingToSetAside);
 }

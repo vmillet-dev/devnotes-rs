@@ -1,9 +1,7 @@
 //! The run's order: dragged by its grip, or moved with Alt + ↑ ↓ on a row; Space leaves a row out.
 
 use crate::theme::tokens::{font, gap, radius};
-use egui::{
-    CornerRadius, FontFamily, Key, Modifiers, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2,
-};
+use egui::{CornerRadius, FontFamily, Key, Modifiers, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2};
 use i18n::keys;
 
 use super::{Ask, ask, badge_of};
@@ -42,48 +40,31 @@ pub(super) fn show(ui: &mut Ui, state: &AppState, view: &mut OrderView, actions:
         keys::http::runner::ORDER,
         &[
             ("running", runner.enabled_count().into()),
-            (
-                "count",
-                u32::try_from(rows.len()).unwrap_or(u32::MAX).into(),
-            ),
+            ("count", u32::try_from(rows.len()).unwrap_or(u32::MAX).into()),
         ],
     );
-    let caption = egui::RichText::new(caption)
-        .size(font::LABEL)
-        .color(p.text_2);
+    let caption = egui::RichText::new(caption).size(font::LABEL).color(p.text_2);
     let said = ui.add(egui::Label::new(caption));
     widgets::address(ui, &said, "http-runner-order");
     let room = ui.available_rect_before_wrap();
     let list = Rect::from_min_max(room.min, pos2(room.right(), room.bottom() - HINT));
-    let mut inside = ui.new_child(
-        egui::UiBuilder::new()
-            .id_salt("http-runner-rows")
-            .max_rect(list),
-    );
+    let mut inside = ui.new_child(egui::UiBuilder::new().id_salt("http-runner-rows").max_rect(list));
     inside.spacing_mut().item_spacing.y = 0.0;
     let disabled = runner.is_running();
     // Taken before the rows: one set while they are drawn is for the order of the next frame.
     let focus = view.focus.take();
-    virtual_list(
-        &mut inside,
-        "http-runner-rows",
-        ROW,
-        rows.len(),
-        |ui, at| {
-            let id = rows[at].id.as_str();
-            ui.push_id(id, |ui| {
-                let response = row(ui, (rows, at, disabled), view, language, actions);
-                if focus == Some(at) {
-                    response.request_focus();
-                }
-            });
-        },
-    );
+    virtual_list(&mut inside, "http-runner-rows", ROW, rows.len(), |ui, at| {
+        let id = rows[at].id.as_str();
+        ui.push_id(id, |ui| {
+            let response = row(ui, (rows, at, disabled), view, language, actions);
+            if focus == Some(at) {
+                response.request_focus();
+            }
+        });
+    });
     ui.advance_cursor_after_rect(list);
     let hint = i18n::translate(language, keys::http::runner::ORDER_HINT, &[]);
-    let hint = egui::RichText::new(hint)
-        .size(font::CONTROL)
-        .color(p.text_2);
+    let hint = egui::RichText::new(hint).size(font::CONTROL).color(p.text_2);
     ui.add(egui::Label::new(hint).wrap());
 }
 
@@ -113,17 +94,9 @@ fn row(
         keys_of(ui, &response, (rows.len(), at), view, actions);
     }
     let rect = response.rect;
-    if view
-        .dragging
-        .is_some_and(|drag| drag.to == at && drag.from != at)
-    {
-        let line = if view.dragging.is_some_and(|drag| drag.from < at) {
-            rect.bottom()
-        } else {
-            rect.top()
-        };
-        ui.painter()
-            .hline(rect.x_range(), line, Stroke::new(2.0, p.amber_edge));
+    if view.dragging.is_some_and(|drag| drag.to == at && drag.from != at) {
+        let line = if view.dragging.is_some_and(|drag| drag.from < at) { rect.bottom() } else { rect.top() };
+        ui.painter().hline(rect.x_range(), line, Stroke::new(2.0, p.amber_edge));
     }
     let mut inside = ui.new_child(
         egui::UiBuilder::new()
@@ -131,11 +104,7 @@ fn row(
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
     inside.spacing_mut().item_spacing.x = gap::TIGHT;
-    let label = i18n::translate(
-        language,
-        keys::http::runner::INCLUDE,
-        &[("name", name.into())],
-    );
+    let label = i18n::translate(language, keys::http::runner::INCLUDE, &[("name", name.into())]);
     let mut enabled = shown.enabled;
     let checked = Checkbox::new(&mut enabled, &label, "http-runner-row-enabled")
         .enabled(!disabled)
@@ -158,10 +127,7 @@ fn keys_of(
     if !widgets::takes_keys(ui, row) {
         return;
     }
-    let arrows = egui::EventFilter {
-        vertical_arrows: true,
-        ..Default::default()
-    };
+    let arrows = egui::EventFilter { vertical_arrows: true, ..Default::default() };
     ui.memory_mut(|memory| memory.set_focus_lock_filter(row.id, arrows));
     let (space, up, down) = ui.input_mut(|input| {
         (
@@ -175,23 +141,11 @@ fn keys_of(
     }
     if up && at > 0 {
         view.focus = Some(at - 1);
-        ask(
-            actions,
-            Ask::Move {
-                from: at,
-                to: at - 1,
-            },
-        );
+        ask(actions, Ask::Move { from: at, to: at - 1 });
     }
     if down && at + 1 < count {
         view.focus = Some(at + 1);
-        ask(
-            actions,
-            Ask::Move {
-                from: at,
-                to: at + 1,
-            },
-        );
+        ask(actions, Ask::Move { from: at, to: at + 1 });
     }
 }
 
@@ -234,13 +188,7 @@ fn grip(
         && let Some(drag) = view.dragging.take()
         && drag.from != drag.to
     {
-        ask(
-            actions,
-            Ask::Move {
-                from: drag.from,
-                to: drag.to,
-            },
-        );
+        ask(actions, Ask::Move { from: drag.from, to: drag.to });
     }
 }
 
@@ -249,14 +197,7 @@ fn words(ui: &mut Ui, shown: &Row) {
     let ink = if shown.enabled { p.text_0 } else { p.text_2 };
     let badge = badge_of(shown.kind, shown.method);
     let hue = badge_hue(ui, badge);
-    let mark = widgets::text(
-        ui,
-        badge.short(),
-        font::META,
-        600.0,
-        FontFamily::Monospace,
-        hue,
-    );
+    let mark = widgets::text(ui, badge.short(), font::META, 600.0, FontFamily::Monospace, hue);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(32.0, mark.size().y), Sense::hover());
     ui.painter().galley(rect.min, mark, hue);
     let mut name = shown.path.iter().fold(String::new(), |mut name, folder| {

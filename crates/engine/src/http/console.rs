@@ -28,14 +28,8 @@ pub struct ConsoleOrigin {
 impl ConsoleOrigin {
     #[must_use]
     pub fn of(id: Option<&str>, scripts: &[Script]) -> Option<Self> {
-        let script = scripts
-            .iter()
-            .find(|script| Some(script.id.as_str()) == id)?;
-        Some(Self {
-            kind: script.kind,
-            level: script.level,
-            name: script.name.clone(),
-        })
+        let script = scripts.iter().find(|script| Some(script.id.as_str()) == id)?;
+        Some(Self { kind: script.kind, level: script.level, name: script.name.clone() })
     }
 }
 
@@ -126,18 +120,9 @@ pub fn secret_segments(text: &str) -> Vec<(String, bool)> {
 /// A request as the console shows it: each secret in force written as its name, an auth or a
 /// cookie header masked as the history masks it.
 #[must_use]
-pub fn out(
-    exchange: &Exchange,
-    secrets: &[(String, String)],
-    by: Option<ConsoleOrigin>,
-) -> ConsoleLine {
+pub fn out(exchange: &Exchange, secrets: &[(String, String)], by: Option<ConsoleOrigin>) -> ConsoleLine {
     let shown = history::shown(exchange, secrets);
-    ConsoleLine::Out {
-        method: shown.method.to_string(),
-        url: shown.url,
-        headers: shown.headers,
-        by,
-    }
+    ConsoleLine::Out { method: shown.method.to_string(), url: shown.url, headers: shown.headers, by }
 }
 
 #[must_use]
@@ -153,11 +138,7 @@ pub fn answered(response: &SentResponse, by: Option<ConsoleOrigin>) -> ConsoleLi
 
 #[must_use]
 pub fn failed(error: AppError, by: Option<ConsoleOrigin>) -> ConsoleLine {
-    ConsoleLine::Failed {
-        code: error.code,
-        params: error.params,
-        by,
-    }
+    ConsoleLine::Failed { code: error.code, params: error.params, by }
 }
 
 /// What a phase leaves in the console, in the order it happened: its logs and its sends, then
@@ -205,12 +186,7 @@ pub fn phase(
             .map(|test| (now, tested(test, scripts, secrets))),
     );
     if let Some(failure) = &outcome.failure {
-        lines.push((
-            now,
-            ConsoleLine::Stopped {
-                stop: ScriptStop::of(failure, scripts),
-            },
-        ));
+        lines.push((now, ConsoleLine::Stopped { stop: ScriptStop::of(failure, scripts) }));
     }
     lines
 }
@@ -234,13 +210,7 @@ mod tests {
     use crate::http::send::{SendError, SentBody};
 
     fn script(id: &str, kind: ScriptKind, level: ScriptLevel, name: &str) -> Script {
-        Script {
-            id: id.to_string(),
-            kind,
-            level,
-            name: name.to_string(),
-            ..Script::default()
-        }
+        Script { id: id.to_string(), kind, level, name: name.to_string(), ..Script::default() }
     }
 
     fn scripts() -> [Script; 2] {
@@ -251,28 +221,15 @@ mod tests {
     }
 
     fn origin(script: &Script) -> ConsoleOrigin {
-        ConsoleOrigin {
-            kind: script.kind,
-            level: script.level,
-            name: script.name.clone(),
-        }
+        ConsoleOrigin { kind: script.kind, level: script.level, name: script.name.clone() }
     }
 
     fn header(key: &str, value: &str) -> KeyValue {
-        KeyValue {
-            key: key.to_string(),
-            value: value.to_string(),
-            ..KeyValue::default()
-        }
+        KeyValue { key: key.to_string(), value: value.to_string(), ..KeyValue::default() }
     }
 
     fn exchange(url: &str, headers: Vec<KeyValue>) -> Exchange {
-        Exchange {
-            method: HttpMethod::Delete,
-            url: url.to_string(),
-            headers,
-            body: SentBody::None,
-        }
+        Exchange { method: HttpMethod::Delete, url: url.to_string(), headers, body: SentBody::None }
     }
 
     fn secrets() -> [(String, String); 1] {
@@ -312,24 +269,14 @@ mod tests {
 
     #[test]
     fn a_request_leaves_with_its_secrets_written_as_their_names_and_its_auth_masked() {
-        let headers = vec![
-            header("Authorization", "Bearer s3cr3t"),
-            header("X-Trace", "s3cr3t-1"),
-        ];
+        let headers = vec![header("Authorization", "Bearer s3cr3t"), header("X-Trace", "s3cr3t-1")];
 
-        let line = out(
-            &exchange("https://shop.test/me?key=s3cr3t", headers),
-            &secrets(),
-            None,
-        );
+        let line = out(&exchange("https://shop.test/me?key=s3cr3t", headers), &secrets(), None);
 
         let expected = ConsoleLine::Out {
             method: "DELETE".to_string(),
             url: "https://shop.test/me?key={{token}}".to_string(),
-            headers: vec![
-                header("Authorization", "Bearer ••••••••"),
-                header("X-Trace", "{{token}}-1"),
-            ],
+            headers: vec![header("Authorization", "Bearer ••••••••"), header("X-Trace", "{{token}}-1")],
             by: None,
         };
         assert_eq!(line, expected);
@@ -353,10 +300,7 @@ mod tests {
             by: Some(origin(&scripts()[0])),
         };
         assert_eq!(answered(&response, Some(origin(&scripts()[0]))), expected);
-        assert_eq!(
-            lines(Vec::new(), vec![sent(Ok(response))], &Outcome::default())[1],
-            expected
-        );
+        assert_eq!(lines(Vec::new(), vec![sent(Ok(response))], &Outcome::default())[1], expected);
     }
 
     /// The order it happened in: a script's send around what it logged meanwhile.
@@ -364,11 +308,7 @@ mod tests {
     fn a_phase_says_its_logs_and_its_sends_in_the_order_they_came() {
         let logs = vec![log("s3cr3t between", "s1", 2), log("last", "gone", 4)];
 
-        let said = lines(
-            logs,
-            vec![sent(Err(SendError::Refused("down".to_string())))],
-            &Outcome::default(),
-        );
+        let said = lines(logs, vec![sent(Err(SendError::Refused("down".to_string())))], &Outcome::default());
 
         let by = Some(origin(&scripts()[0]));
         let expected = [
@@ -378,21 +318,9 @@ mod tests {
                 headers: Vec::new(),
                 by: by.clone(),
             },
-            ConsoleLine::Log {
-                level: LogLevel::Warn,
-                text: "{{token}} between".to_string(),
-                by: by.clone(),
-            },
-            ConsoleLine::Failed {
-                code: ErrorCode::HttpRefused,
-                params: BTreeMap::new(),
-                by,
-            },
-            ConsoleLine::Log {
-                level: LogLevel::Warn,
-                text: "last".to_string(),
-                by: None,
-            },
+            ConsoleLine::Log { level: LogLevel::Warn, text: "{{token}} between".to_string(), by: by.clone() },
+            ConsoleLine::Failed { code: ErrorCode::HttpRefused, params: BTreeMap::new(), by },
+            ConsoleLine::Log { level: LogLevel::Warn, text: "last".to_string(), by: None },
         ];
         assert_eq!(said, expected);
     }
@@ -437,14 +365,8 @@ mod tests {
         };
         let outcome = Outcome {
             tests: vec![
-                TestResult {
-                    passed: true,
-                    ..test("passes")
-                },
-                TestResult {
-                    skipped: true,
-                    ..test("later")
-                },
+                TestResult { passed: true, ..test("passes") },
+                TestResult { skipped: true, ..test("later") },
                 failed,
             ],
             failure: Some(failure.clone()),
@@ -462,12 +384,7 @@ mod tests {
         };
         assert_eq!(said.len(), 3);
         assert_eq!(said[1], expected);
-        assert_eq!(
-            said[2],
-            ConsoleLine::Stopped {
-                stop: ScriptStop::of(&failure, &scripts())
-            }
-        );
+        assert_eq!(said[2], ConsoleLine::Stopped { stop: ScriptStop::of(&failure, &scripts()) });
     }
 
     #[test]
@@ -476,27 +393,13 @@ mod tests {
             ("", vec![]),
             ("plain", vec![("plain", false)]),
             ("{{token}}", vec![("{{token}}", true)]),
-            (
-                "a {{b}} c {{d}}",
-                vec![
-                    ("a ", false),
-                    ("{{b}}", true),
-                    (" c ", false),
-                    ("{{d}}", true),
-                ],
-            ),
+            ("a {{b}} c {{d}}", vec![("a ", false), ("{{b}}", true), (" c ", false), ("{{d}}", true)]),
             ("open {{b", vec![("open {{b", false)]),
             ("{{}} x", vec![("{{", false), ("}} x", false)]),
-            (
-                "{{a{{b}}",
-                vec![("{{", false), ("a", false), ("{{b}}", true)],
-            ),
+            ("{{a{{b}}", vec![("{{", false), ("a", false), ("{{b}}", true)]),
         ] {
             let cut = secret_segments(text);
-            let cut: Vec<(&str, bool)> = cut
-                .iter()
-                .map(|(part, secret)| (part.as_str(), *secret))
-                .collect();
+            let cut: Vec<(&str, bool)> = cut.iter().map(|(part, secret)| (part.as_str(), *secret)).collect();
             assert_eq!(cut, parts, "{text}");
         }
     }

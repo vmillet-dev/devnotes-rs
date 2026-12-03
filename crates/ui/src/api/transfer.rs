@@ -14,10 +14,7 @@ use crate::backend::{Backend, Pending};
 /// `json` stays on the way in: an export written before the archive is still importable.
 const READABLE: [&str; 2] = ["devnotes", "json"];
 
-pub fn pick_bundle(
-    backend: &Backend,
-    dialog: Arc<dyn FileDialog + Send + Sync>,
-) -> Pending<Option<PathBuf>> {
+pub fn pick_bundle(backend: &Backend, dialog: Arc<dyn FileDialog + Send + Sync>) -> Pending<Option<PathBuf>> {
     backend.compute(move |_| Ok(dialog.open_of(&READABLE)))
 }
 
@@ -46,11 +43,7 @@ pub fn is_protected(backend: &Backend, path: String) -> Pending<bool> {
     backend.compute(move |_| transfer::export_is_protected(&path))
 }
 
-pub fn import(
-    backend: &Backend,
-    path: String,
-    passphrase: Option<String>,
-) -> Pending<ImportReport> {
+pub fn import(backend: &Backend, path: String, passphrase: Option<String>) -> Pending<ImportReport> {
     backend.spawn(move |engine| transfer::import_notes(engine, path, passphrase))
 }
 

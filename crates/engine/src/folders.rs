@@ -69,12 +69,7 @@ pub fn save_board_layout(
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(store::board::save_layout(
-        &mut connection,
-        root_id.map(std::string::String::as_str),
-        zones,
-        cards,
-    )?)
+    Ok(store::board::save_layout(&mut connection, root_id.map(std::string::String::as_str), zones, cards)?)
 }
 
 /// `None` = every space, like [`crate::notes::view::NotesQuery::space_id`].
@@ -82,10 +77,7 @@ pub fn list_folders(engine: &Engine, space_id: Option<&String>) -> Result<Vec<Fo
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(store::list(
-        &mut connection,
-        space_id.map(std::string::String::as_str),
-    )?)
+    Ok(store::list(&mut connection, space_id.map(std::string::String::as_str))?)
 }
 
 pub fn create_folder(engine: &Engine, draft: &FolderDraft) -> Result<Folder, AppError> {
@@ -94,17 +86,9 @@ pub fn create_folder(engine: &Engine, draft: &FolderDraft) -> Result<Folder, App
 
         let mut connection = lock(db)?;
 
-        let answer = store::create(
-            &mut connection,
-            &draft.space_id,
-            draft.parent_id.as_deref(),
-            &name,
-            Utc::now(),
-        )?;
-        let changed = Changed {
-            folders: true,
-            ..Changed::default()
-        };
+        let answer =
+            store::create(&mut connection, &draft.space_id, draft.parent_id.as_deref(), &name, Utc::now())?;
+        let changed = Changed { folders: true, ..Changed::default() };
         Ok((answer, changed))
     })
 }
@@ -116,27 +100,17 @@ pub fn rename_folder(engine: &Engine, id: &str, name: &str) -> Result<Folder, Ap
         let mut connection = lock(db)?;
 
         let answer = store::rename(&mut connection, id, &name)?;
-        let changed = Changed {
-            folders: true,
-            ..Changed::default()
-        };
+        let changed = Changed { folders: true, ..Changed::default() };
         Ok((answer, changed))
     })
 }
 
-pub fn recolour_folder(
-    engine: &Engine,
-    id: &str,
-    colour: FolderColour,
-) -> Result<Folder, AppError> {
+pub fn recolour_folder(engine: &Engine, id: &str, colour: FolderColour) -> Result<Folder, AppError> {
     engine.write(|db| {
         let mut connection = lock(db)?;
 
         let answer = store::recolour(&mut connection, id, colour)?;
-        let changed = Changed {
-            folders: true,
-            ..Changed::default()
-        };
+        let changed = Changed { folders: true, ..Changed::default() };
         Ok((answer, changed))
     })
 }
@@ -152,15 +126,9 @@ pub fn move_folder(
     engine.write(|db| {
         let mut connection = lock(db)?;
 
-        let answer = store::move_to(
-            &mut connection,
-            id,
-            (space_id, parent_id.map(std::string::String::as_str)),
-        )?;
-        let changed = Changed {
-            folders: true,
-            ..Changed::notes(answer.notes.clone())
-        };
+        let answer =
+            store::move_to(&mut connection, id, (space_id, parent_id.map(std::string::String::as_str)))?;
+        let changed = Changed { folders: true, ..Changed::notes(answer.notes.clone()) };
         Ok((answer, changed))
     })
 }
@@ -171,10 +139,7 @@ pub fn move_folder_back(engine: &Engine, was: &FolderMove) -> Result<bool, AppEr
         let mut connection = lock(db)?;
 
         let went = store::move_back(&mut connection, was)?;
-        let changed = Changed {
-            folders: true,
-            ..Changed::notes(went.clone().unwrap_or_default())
-        };
+        let changed = Changed { folders: true, ..Changed::notes(went.clone().unwrap_or_default()) };
         Ok((went.is_some(), changed))
     })
 }
@@ -257,11 +222,7 @@ pub fn file_notes_back(
     engine.write(|db| {
         let mut connection = lock(db)?;
 
-        let answer = count(store::restore_filings(
-            &mut connection,
-            filings,
-            lines.card_height(),
-        )?);
+        let answer = count(store::restore_filings(&mut connection, filings, lines.card_height())?);
         let changed = Changed::notes(filings.iter().map(|one| one.note_id.clone()));
         Ok((answer, changed))
     })

@@ -1,9 +1,7 @@
 //! « Copy », beside a result, and what it says for a moment once done.
 
 use crate::theme::tokens::{font, gap, radius};
-use egui::{
-    CornerRadius, FontFamily, Id, Rect, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo,
-};
+use egui::{CornerRadius, FontFamily, Id, Rect, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 use i18n::{Key, Language, Message, keys};
 
 use crate::theme::icons::{self, Icon};
@@ -23,14 +21,7 @@ pub struct CopyValue<'a> {
 
 impl<'a> CopyValue<'a> {
     pub fn new(value: &'a str, what: &'a str, language: Language) -> Self {
-        Self {
-            value,
-            what,
-            language,
-            compact: false,
-            raw: false,
-            label: keys::tools::COPY,
-        }
+        Self { value, what, language, compact: false, raw: false, label: keys::tools::COPY }
     }
 
     /// The icon alone, at the end of a row: its word is the tooltip's.
@@ -58,11 +49,7 @@ impl<'a> CopyValue<'a> {
         let time = ui.input(|input| input.time);
         let copied = copied_until(ui, id).is_some_and(|until| until > time);
         let enabled = !self.value.is_empty();
-        let key = if copied {
-            keys::tools::COPIED
-        } else {
-            self.label
-        };
+        let key = if copied { keys::tools::COPIED } else { self.label };
         let word = i18n::translate(self.language, key, &[]);
         let response = if self.raw {
             self.word(ui, copied)
@@ -81,14 +68,8 @@ impl<'a> CopyValue<'a> {
     }
 
     fn accessible_name(&self) -> String {
-        let key = if self.raw {
-            keys::tools::COPY_RAW_WHAT
-        } else {
-            keys::tools::COPY_WHAT
-        };
-        Message::new(key)
-            .with("what", self.what)
-            .text(self.language)
+        let key = if self.raw { keys::tools::COPY_RAW_WHAT } else { keys::tools::COPY_WHAT };
+        Message::new(key).with("what", self.what).text(self.language)
     }
 
     fn word(&self, ui: &mut Ui, copied: bool) -> Response {
@@ -119,8 +100,7 @@ impl<'a> CopyValue<'a> {
         } else {
             let ink = towards(p.text_2, p.text_0, hover);
             let at = pill.center() - galley.size() / 2.0;
-            ui.painter()
-                .galley_with_override_text_color(at, galley, ink);
+            ui.painter().galley_with_override_text_color(at, galley, ink);
         }
         let hint = i18n::translate(self.language, keys::tools::COPY_RAW_HINT, &[]);
         widgets::tooltip(response, &hint)
@@ -148,11 +128,7 @@ impl<'a> CopyValue<'a> {
                 egui::StrokeKind::Inside,
             );
         }
-        let ink = if copied {
-            p.green
-        } else {
-            towards(p.text_2, p.text_0, hover)
-        };
+        let ink = if copied { p.green } else { towards(p.text_2, p.text_0, hover) };
         let glyph = Rect::from_center_size(response.rect.center(), Vec2::splat(12.0));
         icons::paint(ui, glyph, mark(copied), ink);
         widgets::tooltip(response, word)
@@ -161,14 +137,7 @@ impl<'a> CopyValue<'a> {
     fn framed(&self, ui: &mut Ui, copied: bool, enabled: bool, word: &str) -> Response {
         let p = palette(ui.ctx());
         let name = self.accessible_name();
-        let galley = widgets::text(
-            ui,
-            word,
-            font::CONTROL,
-            400.0,
-            FontFamily::Proportional,
-            p.text_1,
-        );
+        let galley = widgets::text(ui, word, font::CONTROL, 400.0, FontFamily::Proportional, p.text_1);
         let corner = CornerRadius::same(radius::CONTROL);
         let response = interact(
             ui,
@@ -187,15 +156,9 @@ impl<'a> CopyValue<'a> {
             Stroke::new(1.0, towards(p.line, p.amber_dim, hover)),
             egui::StrokeKind::Inside,
         );
-        let ink = if copied {
-            p.amber_text
-        } else {
-            towards(p.text_1, p.text_0, hover)
-        };
-        let glyph = Rect::from_center_size(
-            egui::pos2(rect.left() + 16.0, rect.center().y),
-            Vec2::splat(12.0),
-        );
+        let ink = if copied { p.amber_text } else { towards(p.text_1, p.text_0, hover) };
+        let glyph =
+            Rect::from_center_size(egui::pos2(rect.left() + 16.0, rect.center().y), Vec2::splat(12.0));
         icons::paint(ui, glyph, mark(copied), ink);
         let at = egui::pos2(rect.left() + 28.0, rect.center().y - galley.size().y / 2.0);
         ui.painter().galley(at, galley, ink);
@@ -208,11 +171,7 @@ fn copied_until(ui: &Ui, id: Id) -> Option<f64> {
 }
 
 fn sense(enabled: bool) -> Sense {
-    if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    }
+    if enabled { Sense::click() } else { Sense::hover() }
 }
 
 fn mark(copied: bool) -> Icon {
@@ -232,9 +191,7 @@ fn raw_word(ui: &Ui, language: Language) -> std::sync::Arc<egui::Galley> {
 /// What the copies of a result take at the end of its row.
 pub fn copies_width(ui: &Ui, (shown, raw): (&str, Option<&str>), language: Language) -> f32 {
     let second = raw.filter(|raw| *raw != shown);
-    28.0 + second.map_or(0.0, |_| {
-        gap::LINE + raw_word(ui, language).size().x + RAW_ROOM
-    })
+    28.0 + second.map_or(0.0, |_| gap::LINE + raw_word(ui, language).size().x + RAW_ROOM)
 }
 
 /// The result as it is shown and, where it is written otherwise, as it is stored: two buttons

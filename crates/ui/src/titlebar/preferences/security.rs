@@ -39,18 +39,13 @@ impl ChangeView {
     }
 
     fn can_submit(&self) -> bool {
-        !self.current.is_empty()
-            && length(&self.next) >= MINIMUM_LENGTH
-            && *self.confirmation == *self.next
+        !self.current.is_empty() && length(&self.next) >= MINIMUM_LENGTH && *self.confirmation == *self.next
     }
 
     /// The two phrases, the three fields left empty: nothing typed outlives the attempt.
     pub(super) fn take(&mut self) -> (Zeroizing<String>, Zeroizing<String>) {
         self.confirmation = Zeroizing::new(String::new());
-        (
-            passphrase::take(&mut self.current),
-            passphrase::take(&mut self.next),
-        )
+        (passphrase::take(&mut self.current), passphrase::take(&mut self.next))
     }
 }
 
@@ -130,13 +125,7 @@ fn copies(ui: &mut Ui, state: &AppState, reveal: &mut bool, actions: &mut Action
     }
 }
 
-fn copy_row(
-    ui: &mut Ui,
-    state: &AppState,
-    copy: &Backup,
-    reveal: &mut bool,
-    actions: &mut Actions,
-) {
+fn copy_row(ui: &mut Ui, state: &AppState, copy: &Backup, reveal: &mut bool, actions: &mut Actions) {
     let language = state.language;
     let p = palette(ui.ctx());
     let when = i18n::time::relative(copy.taken_at, state.clock.now()).text(language);
@@ -144,12 +133,7 @@ fn copy_row(
     let shown = ui.horizontal(|ui| {
         ui.set_min_height(36.0);
         ui.label(RichText::new(when).size(font::BODY).color(p.text_1));
-        let words = ui.label(
-            RichText::new(detail)
-                .size(font::META)
-                .monospace()
-                .color(p.text_2),
-        );
+        let words = ui.label(RichText::new(detail).size(font::META).monospace().color(p.text_2));
         widgets::address(ui, &words, "backup-detail");
         ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
             if !copy.openable {
@@ -169,13 +153,7 @@ fn copy_row(
 }
 
 /// The trigger gives way to a sentence naming what will happen, and the confirm sits elsewhere.
-fn confirm_restore(
-    ui: &mut Ui,
-    state: &AppState,
-    copy: &Backup,
-    reveal: &mut bool,
-    actions: &mut Actions,
-) {
+fn confirm_restore(ui: &mut Ui, state: &AppState, copy: &Backup, reveal: &mut bool, actions: &mut Actions) {
     let language = state.language;
     let p = palette(ui.ctx());
     let tr = |key: Key| i18n::translate(language, key, &[]);
@@ -188,17 +166,10 @@ fn confirm_restore(
     let answers = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap::CONTROLS;
         let mut ask = |ask| actions.push(Asked::Menu(Action::Preferences(ask)));
-        if Button::new(&tr(keys::backups::CANCEL), "backup-cancel")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&tr(keys::backups::CANCEL), "backup-cancel").show(ui).clicked() {
             ask(Ask::KeepLibrary);
         }
-        let action = if working {
-            keys::backups::RESTORING
-        } else {
-            keys::backups::CONFIRM_RESTORE
-        };
+        let action = if working { keys::backups::RESTORING } else { keys::backups::CONFIRM_RESTORE };
         if Button::new(&tr(action), "backup-confirm-restore")
             .kind(Kind::Destructive)
             .enabled(!working)
@@ -230,12 +201,7 @@ fn human_size(bytes: u64, language: Language) -> String {
         .text(language)
 }
 
-pub(super) fn dialog(
-    ctx: &egui::Context,
-    state: &AppState,
-    view: &mut View,
-    actions: &mut Actions,
-) {
+pub(super) fn dialog(ctx: &egui::Context, state: &AppState, view: &mut View, actions: &mut Actions) {
     let working = state.security.is_changing();
     let cross = i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]);
     let shown = widgets::dialog(
@@ -267,20 +233,10 @@ fn body(ui: &mut Ui, state: &AppState, view: &mut ChangeView, actions: &mut Acti
     );
     widgets::address(ui, &heading, "change-passphrase");
     ui.add(
-        egui::Label::new(
-            RichText::new(tr(security::DIALOG_LEAD))
-                .size(font::LABEL)
-                .color(p.text_2),
-        )
-        .wrap(),
+        egui::Label::new(RichText::new(tr(security::DIALOG_LEAD)).size(font::LABEL).color(p.text_2)).wrap(),
     );
     let copies = ui.add(
-        egui::Label::new(
-            RichText::new(tr(security::COPIES_NOTE))
-                .size(font::CONTROL)
-                .color(p.text_2),
-        )
-        .wrap(),
+        egui::Label::new(RichText::new(tr(security::COPIES_NOTE)).size(font::CONTROL).color(p.text_2)).wrap(),
     );
     widgets::address(ui, &copies, "change-passphrase-copies");
     let mut submitted = false;
@@ -297,19 +253,12 @@ fn body(ui: &mut Ui, state: &AppState, view: &mut ChangeView, actions: &mut Acti
         field.request_focus();
     }
     submitted |= typed.submitted;
-    let (_, typed) = phrase_field(
-        ui,
-        (&tr(security::NEXT), "change-passphrase-next"),
-        &mut view.next,
-        (false, working),
-    );
+    let (_, typed) =
+        phrase_field(ui, (&tr(security::NEXT), "change-passphrase-next"), &mut view.next, (false, working));
     submitted |= typed.submitted;
     let (_, typed) = phrase_field(
         ui,
-        (
-            &tr(keys::vault::CONFIRMATION),
-            "change-passphrase-confirmation",
-        ),
+        (&tr(keys::vault::CONFIRMATION), "change-passphrase-confirmation"),
         &mut view.confirmation,
         (false, working),
     );
@@ -321,11 +270,7 @@ fn body(ui: &mut Ui, state: &AppState, view: &mut ChangeView, actions: &mut Acti
     let mut ask = |ask| actions.push(Asked::Menu(Action::Preferences(ask)));
     ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = gap::CONTROLS;
-        let action = if working {
-            security::CHANGING
-        } else {
-            security::CHANGE
-        };
+        let action = if working { security::CHANGING } else { security::CHANGE };
         let submit = Button::new(&tr(action), "change-passphrase-submit")
             .kind(Kind::Filled)
             .enabled(ready)

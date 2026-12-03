@@ -129,10 +129,7 @@ fn take_each<E: std::fmt::Display>(
 
 fn action_of(active: &Active, id: u32) -> Option<Global> {
     let active = active.lock().ok()?;
-    active
-        .iter()
-        .find(|(key, _)| key.id() == id)
-        .map(|(_, action)| *action)
+    active.iter().find(|(key, _)| key.id() == id).map(|(_, action)| *action)
 }
 
 #[cfg(test)]
@@ -140,10 +137,7 @@ mod tests {
     use super::*;
 
     fn wanted() -> Vec<(Global, String)> {
-        vec![
-            (Global::Palette, "Ctrl+Alt+P".to_owned()),
-            (Global::Capture, "Ctrl+Alt+V".to_owned()),
-        ]
+        vec![(Global::Palette, "Ctrl+Alt+P".to_owned()), (Global::Capture, "Ctrl+Alt+V".to_owned())]
     }
 
     #[test]
@@ -152,23 +146,15 @@ mod tests {
         let id = taken[1].0.id();
 
         assert!(unavailable.is_empty());
-        assert_eq!(
-            action_of(&Arc::new(Mutex::new(taken)), id),
-            Some(Global::Capture)
-        );
+        assert_eq!(action_of(&Arc::new(Mutex::new(taken)), id), Some(Global::Capture));
     }
 
     #[test]
     fn a_key_another_application_holds_is_answered_and_the_others_still_taken() {
         let held = HotKey::from_str("Ctrl+Alt+P").unwrap();
 
-        let (taken, unavailable) = take_each(&wanted(), |key| {
-            if key == held {
-                Err("already registered")
-            } else {
-                Ok(())
-            }
-        });
+        let (taken, unavailable) =
+            take_each(&wanted(), |key| if key == held { Err("already registered") } else { Ok(()) });
 
         assert_eq!(unavailable, ["Ctrl+Alt+P"]);
         assert_eq!(taken.len(), 1);

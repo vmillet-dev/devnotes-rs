@@ -29,14 +29,8 @@ pub enum Asked {
 
 /// Back in the request it came from, or a draft of its own.
 pub enum Reopened {
-    Onto {
-        request_id: String,
-        draft: HistoryDraft,
-    },
-    Draft {
-        name: String,
-        draft: HistoryDraft,
-    },
+    Onto { request_id: String, draft: HistoryDraft },
+    Draft { name: String, draft: HistoryDraft },
 }
 
 enum Reopening {
@@ -56,10 +50,7 @@ enum Reopening {
 /// A draft is named after the send and its time.
 fn named(draft: HistoryDraft, sent_at: DateTime<Utc>) -> Reopened {
     let time = sent_at.with_timezone(&chrono::Local).format("%H:%M");
-    Reopened::Draft {
-        name: format!("{} · {time}", draft.name),
-        draft,
-    }
+    Reopened::Draft { name: format!("{} · {time}", draft.name), draft }
 }
 
 #[derive(Default)]
@@ -109,9 +100,7 @@ impl History {
         }
         if let Some(id) = &self.selected {
             self.entry.want(id.clone());
-            if self
-                .entry
-                .update(|id| api::http::history_entry(backend, id))
+            if self.entry.update(|id| api::http::history_entry(backend, id))
                 && let Some(error) = self.entry.error()
             {
                 errors.report(keys::http::history::FAILED, error);
@@ -175,21 +164,11 @@ impl History {
         }
     }
 
-    fn adopt_reopening(
-        &mut self,
-        backend: &Backend,
-        errors: &mut ErrorNotifier,
-    ) -> Option<Reopened> {
+    fn adopt_reopening(&mut self, backend: &Backend, errors: &mut ErrorNotifier) -> Option<Reopened> {
         match self.reopening.as_mut()? {
-            Reopening::Onto {
-                request_id,
-                entry_id,
-                sent_at,
-                pending,
-            } => {
+            Reopening::Onto { request_id, entry_id, sent_at, pending } => {
                 let answer = pending.poll()?;
-                let (request_id, entry_id, sent_at) =
-                    (request_id.clone(), entry_id.clone(), *sent_at);
+                let (request_id, entry_id, sent_at) = (request_id.clone(), entry_id.clone(), *sent_at);
                 self.reopening = None;
                 match answer {
                     Ok(Some(draft)) => return Some(Reopened::Onto { request_id, draft }),
@@ -255,10 +234,7 @@ impl History {
 
     pub fn reopen_draft(&mut self, backend: &Backend, id: String, sent_at: DateTime<Utc>) {
         self.replacing = None;
-        self.reopening = Some(Reopening::Draft {
-            sent_at,
-            pending: api::http::history_draft(backend, id),
-        });
+        self.reopening = Some(Reopening::Draft { sent_at, pending: api::http::history_draft(backend, id) });
     }
 
     pub fn days(&self) -> &[HistoryDay] {

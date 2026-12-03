@@ -166,11 +166,7 @@ pub fn explore(query: &JsonQuery) -> JsonView {
         graph: graph(&entries, &open, folded),
         tree,
         tree_truncated,
-        matches: hits
-            .iter()
-            .take(MAX_MATCHES)
-            .map(|entry| entry.path.clone())
-            .collect(),
+        matches: hits.iter().take(MAX_MATCHES).map(|entry| entry.path.clone()).collect(),
         match_count: count(hits.len()),
         notices,
     }
@@ -180,17 +176,8 @@ impl JsonView {
     fn invalid(error: JsonError, bytes: u32) -> Self {
         Self {
             error: Some(error),
-            stats: JsonStats {
-                keys: 0,
-                depth: 0,
-                bytes,
-            },
-            graph: JsonGraph {
-                nodes: Vec::new(),
-                width: 0,
-                height: 0,
-                folded: false,
-            },
+            stats: JsonStats { keys: 0, depth: 0, bytes },
+            graph: JsonGraph { nodes: Vec::new(), width: 0, height: 0, folded: false },
             tree: Vec::new(),
             tree_truncated: false,
             matches: Vec::new(),
@@ -221,15 +208,7 @@ struct Entry {
 impl Entry {
     fn flatten(root: &Node, needle: &str) -> Vec<Self> {
         let mut entries = Vec::new();
-        visit(
-            root,
-            None,
-            "$".to_string(),
-            "$".to_string(),
-            false,
-            &mut entries,
-            needle,
-        );
+        visit(root, None, "$".to_string(), "$".to_string(), false, &mut entries, needle);
         entries
     }
 
@@ -252,8 +231,7 @@ fn visit(
     let (kind, value, size, searched) = describe(&node.value);
     let hit = parent.is_some()
         && !needle.is_empty()
-        && (fold(&key).contains(needle)
-            || searched.is_some_and(|text| fold(text).contains(needle)));
+        && (fold(&key).contains(needle) || searched.is_some_and(|text| fold(text).contains(needle)));
 
     entries.push(Entry {
         parent,
@@ -281,15 +259,7 @@ fn visit(
         Value::Object(members) => {
             for (name, child) in members {
                 let path = member_path(&entries[index].path, name);
-                visit(
-                    child,
-                    Some(index),
-                    name.clone(),
-                    path,
-                    false,
-                    entries,
-                    needle,
-                );
+                visit(child, Some(index), name.clone(), path, false, entries, needle);
             }
         }
         Value::Array(items) => {
@@ -306,24 +276,9 @@ fn visit(
 /// The kind, what a row shows, the size, and what the search reads of a scalar.
 fn describe(value: &Value) -> (JsonKind, String, u32, Option<&str>) {
     match value {
-        Value::Object(members) => (
-            JsonKind::Object,
-            "{ … }".to_string(),
-            count(members.len()),
-            None,
-        ),
-        Value::Array(items) => (
-            JsonKind::Array,
-            format!("[ {} ]", items.len()),
-            count(items.len()),
-            None,
-        ),
-        Value::String(text) => (
-            JsonKind::String,
-            format!("\"{}\"", cut(text)),
-            0,
-            Some(text),
-        ),
+        Value::Object(members) => (JsonKind::Object, "{ … }".to_string(), count(members.len()), None),
+        Value::Array(items) => (JsonKind::Array, format!("[ {} ]", items.len()), count(items.len()), None),
+        Value::String(text) => (JsonKind::String, format!("\"{}\"", cut(text)), 0, Some(text)),
         Value::Number(raw) => (JsonKind::Number, cut(raw), 0, Some(raw)),
         Value::Bool(true) => (JsonKind::Boolean, "true".to_string(), 0, Some("true")),
         Value::Bool(false) => (JsonKind::Boolean, "false".to_string(), 0, Some("false")),
@@ -340,10 +295,7 @@ fn cut(text: &str) -> String {
         .take(VALUE_CHARS + 1)
         .collect();
     if line.chars().count() > VALUE_CHARS {
-        format!(
-            "{}…",
-            line.chars().take(VALUE_CHARS - 1).collect::<String>()
-        )
+        format!("{}…", line.chars().take(VALUE_CHARS - 1).collect::<String>())
     } else {
         line
     }
@@ -355,16 +307,11 @@ pub(crate) fn member_path(parent: &str, key: &str) -> String {
         .chars()
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
-        && key
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+        && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
     if identifier {
         format!("{parent}.{key}")
     } else {
-        format!(
-            "{parent}['{}']",
-            key.replace('\\', "\\\\").replace('\'', "\\'")
-        )
+        format!("{parent}['{}']", key.replace('\\', "\\\\").replace('\'', "\\'"))
     }
 }
 
@@ -377,11 +324,7 @@ fn stats(entries: &[Entry], bytes: u32) -> JsonStats {
         .max()
         .unwrap_or(0);
 
-    JsonStats {
-        keys: count(keys),
-        depth,
-        bytes,
-    }
+    JsonStats { keys: count(keys), depth, bytes }
 }
 
 /// Which containers are open, in breadth-first order so a cap keeps the levels nearest the
@@ -400,9 +343,7 @@ fn opened(entries: &[Entry], opening: &JsonOpening) -> (BTreeSet<usize>, bool) {
             JsonOpening::Paths { .. } => {
                 index == 0
                     || revealed.contains(&index)
-                    || asked
-                        .as_ref()
-                        .is_some_and(|asked| asked.contains(entry.path.as_str()))
+                    || asked.as_ref().is_some_and(|asked| asked.contains(entry.path.as_str()))
             }
         }
     };
@@ -443,11 +384,7 @@ fn opened(entries: &[Entry], opening: &JsonOpening) -> (BTreeSet<usize>, bool) {
 
 /// The containers above the path to reveal, which open whatever the paths say.
 fn revealed(entries: &[Entry], opening: &JsonOpening) -> BTreeSet<usize> {
-    let JsonOpening::Paths {
-        reveal: Some(target),
-        ..
-    } = opening
-    else {
+    let JsonOpening::Paths { reveal: Some(target), .. } = opening else {
         return BTreeSet::new();
     };
     let mut above = BTreeSet::new();
@@ -512,12 +449,7 @@ fn graph(entries: &[Entry], open: &BTreeSet<usize>, folded: bool) -> JsonGraph {
         .collect();
 
     let (width, height) = super::layout::place(&mut nodes, COLUMN_GAP, NODE_GAP);
-    JsonGraph {
-        nodes,
-        width,
-        height,
-        folded,
-    }
+    JsonGraph { nodes, width, height, folded }
 }
 
 /// Wide enough for its widest row, within bounds: the front cuts what still overflows.
@@ -527,9 +459,7 @@ fn width(entry: &Entry, rows: &[JsonRow]) -> u32 {
     let header = entry.key.chars().count() + 12;
     let widest = rows
         .iter()
-        .map(|row| {
-            row.key.chars().count() + row.value.chars().count() + if row.opens { 8 } else { 5 }
-        })
+        .map(|row| row.key.chars().count() + row.value.chars().count() + if row.opens { 8 } else { 5 })
         .max()
         .unwrap_or(0);
 
@@ -620,10 +550,7 @@ mod tests {
     }
 
     fn paths(paths: &[&str]) -> JsonOpening {
-        JsonOpening::Paths {
-            paths: paths.iter().map(|path| (*path).to_string()).collect(),
-            reveal: None,
-        }
+        JsonOpening::Paths { paths: paths.iter().map(|path| (*path).to_string()).collect(), reveal: None }
     }
 
     fn searched(search: &str) -> JsonView {
@@ -632,11 +559,7 @@ mod tests {
 
     /// The nodes drawn, by path.
     fn drawn(view: &JsonView) -> Vec<&str> {
-        view.graph
-            .nodes
-            .iter()
-            .map(|node| node.path.as_str())
-            .collect()
+        view.graph.nodes.iter().map(|node| node.path.as_str()).collect()
     }
 
     fn node<'a>(view: &'a JsonView, path: &str) -> &'a JsonNode {
@@ -657,9 +580,7 @@ mod tests {
 
     /// `count` arrays of `each` objects, in one object.
     fn arrays(count: usize, each: usize) -> String {
-        let arrays: Vec<String> = (0..count)
-            .map(|i| format!(r#""a{i}": {}"#, objects(each)))
-            .collect();
+        let arrays: Vec<String> = (0..count).map(|i| format!(r#""a{i}": {}"#, objects(each))).collect();
         format!("{{{}}}", arrays.join(","))
     }
 
@@ -697,27 +618,15 @@ mod tests {
 
         assert_eq!(drawn(&view), ["$"]);
         let data = &node(&view, "$").rows[3];
-        assert_eq!(
-            (data.path.as_str(), data.child, data.size),
-            ("$.data", None, 1)
-        );
+        assert_eq!((data.path.as_str(), data.child, data.size), ("$.data", None, 1));
     }
 
     #[test]
     fn a_path_revealed_opens_everything_above_it() {
-        let reveal = |path: &str| JsonOpening::Paths {
-            paths: Vec::new(),
-            reveal: Some(path.to_string()),
-        };
+        let reveal = |path: &str| JsonOpening::Paths { paths: Vec::new(), reveal: Some(path.to_string()) };
 
         let view = opening(INVOICE, reveal("$.data.object.lines[1].description"));
-        let expected = [
-            "$",
-            "$.data",
-            "$.data.object",
-            "$.data.object.lines",
-            "$.data.object.lines[1]",
-        ];
+        let expected = ["$", "$.data", "$.data.object", "$.data.object.lines", "$.data.object.lines[1]"];
         assert_eq!(drawn(&view), expected);
         assert_eq!(drawn(&opening(INVOICE, reveal("$.gone"))), ["$"]);
     }
@@ -730,12 +639,7 @@ mod tests {
         assert!(view.graph.folded);
         assert_eq!(view.graph.nodes.len(), 21);
         let first = &view.graph.nodes[1];
-        assert!(
-            first
-                .rows
-                .iter()
-                .all(|row| row.opens && row.child.is_none())
-        );
+        assert!(first.rows.iter().all(|row| row.opens && row.child.is_none()));
     }
 
     /// The cap keeps the levels nearest the root, and nothing says the arrays were folded.
@@ -749,19 +653,9 @@ mod tests {
             .chain((0..20).map(|i| format!("$.a{i}")))
             .collect();
 
-        let view = opening(
-            &text,
-            JsonOpening::Paths {
-                paths: every,
-                reveal: None,
-            },
-        );
+        let view = opening(&text, JsonOpening::Paths { paths: every, reveal: None });
 
-        let arrays = view
-            .graph
-            .nodes
-            .iter()
-            .filter(|node| node.kind == JsonKind::Array);
+        let arrays = view.graph.nodes.iter().filter(|node| node.kind == JsonKind::Array);
         assert_eq!(arrays.count(), 20);
         assert!(view.graph.nodes.len() <= MAX_NODES);
     }
@@ -789,21 +683,14 @@ mod tests {
 
     #[test]
     fn a_node_lists_its_values_as_rows_of_one_line() {
-        let text = r#"{"s": "paid", "n": 4900, "t": true, "f": false, "z": null, "o": {"a": 1}, "l": [1, 2, 3]}"#;
+        let text =
+            r#"{"s": "paid", "n": 4900, "t": true, "f": false, "z": null, "o": {"a": 1}, "l": [1, 2, 3]}"#;
         let view = explored(text);
 
         let rows: Vec<_> = node(&view, "$")
             .rows
             .iter()
-            .map(|row| {
-                (
-                    row.key.as_str(),
-                    row.value.as_str(),
-                    row.kind,
-                    row.size,
-                    row.opens,
-                )
-            })
+            .map(|row| (row.key.as_str(), row.value.as_str(), row.kind, row.size, row.opens))
             .collect();
         assert_eq!(
             rows,
@@ -822,41 +709,27 @@ mod tests {
     #[test]
     fn a_node_says_what_it_is_under_and_links_the_rows_it_opened() {
         let view = explored(INVOICE);
-        let (root, data, lines) = (
-            node(&view, "$"),
-            node(&view, "$.data"),
-            node(&view, "$.data.object.lines"),
-        );
+        let (root, data, lines) =
+            (node(&view, "$"), node(&view, "$.data"), node(&view, "$.data.object.lines"));
 
         assert_eq!(
             (root.label.as_str(), root.kind, root.size, root.parent),
             ("$", JsonKind::Object, 4, None)
         );
-        assert_eq!(
-            (data.parent, root.rows[3].child),
-            (Some(root.id), Some(data.id))
-        );
-        assert_eq!(
-            (lines.label.as_str(), lines.kind, lines.size),
-            ("lines", JsonKind::Array, 2)
-        );
+        assert_eq!((data.parent, root.rows[3].child), (Some(root.id), Some(data.id)));
+        assert_eq!((lines.label.as_str(), lines.kind, lines.size), ("lines", JsonKind::Array, 2));
         assert_eq!(node(&view, "$.data.object.lines[0]").label, "[0]");
         assert_eq!(lines.rows[1].key, "[1]");
     }
 
     #[test]
     fn a_long_array_shows_its_first_rows_and_counts_the_rest() {
-        for (count, rows, hidden, height) in [
-            (ROWS_PER_NODE, 200, 0, 201),
-            (ROWS_PER_NODE + 1, 200, 1, 202),
-            (500, 200, 300, 202),
-        ] {
+        for (count, rows, hidden, height) in
+            [(ROWS_PER_NODE, 200, 0, 201), (ROWS_PER_NODE + 1, 200, 1, 202), (500, 200, 300, 202)]
+        {
             let view = explored(&numbers(count));
             let root = node(&view, "$");
-            assert_eq!(
-                (root.rows.len(), root.hidden_rows, root.height),
-                (rows, hidden, height)
-            );
+            assert_eq!((root.rows.len(), root.hidden_rows, root.height), (rows, hidden, height));
         }
     }
 
@@ -865,10 +738,7 @@ mod tests {
         let view = explored(INVOICE);
         let row = &node(&view, "$").rows[0];
 
-        assert_eq!(
-            &INVOICE[row.span.start as usize..row.span.end as usize],
-            "\"evt_1PqX4c\""
-        );
+        assert_eq!(&INVOICE[row.span.start as usize..row.span.end as usize], "\"evt_1PqX4c\"");
     }
 
     /// « Copier la valeur » put `"Lyon"` in the clipboard, its quotes with it (COD-23).
@@ -876,11 +746,7 @@ mod tests {
     fn a_string_carries_its_own_text_unquoted_and_nothing_else_does() {
         let view = explored(r#"{"ville": "Ly\"oné", "n": 4, "o": {"a": 1}}"#);
 
-        let texts: Vec<_> = node(&view, "$")
-            .rows
-            .iter()
-            .map(|row| row.text.as_deref())
-            .collect();
+        let texts: Vec<_> = node(&view, "$").rows.iter().map(|row| row.text.as_deref()).collect();
         assert_eq!(texts, [Some("Ly\"oné"), None, None]);
         let lines: Vec<_> = view.tree.iter().map(|line| line.text.as_deref()).collect();
         assert_eq!(lines, [None, Some("Ly\"oné"), None, None, None]);
@@ -888,23 +754,13 @@ mod tests {
 
     #[test]
     fn a_value_is_cut_to_one_line_of_what_a_row_holds() {
-        let shown = |text: &str| {
-            node(&explored(&format!("[{text}]")), "$").rows[0]
-                .value
-                .clone()
-        };
+        let shown = |text: &str| node(&explored(&format!("[{text}]")), "$").rows[0].value.clone();
         let long = |count: usize| format!("\"{}\"", "x".repeat(count));
 
         assert_eq!(shown(r#""a\nb\tc""#), "\"a b c\"");
         assert_eq!(shown(&long(VALUE_CHARS)), long(VALUE_CHARS));
-        assert_eq!(
-            shown(&long(VALUE_CHARS + 1)),
-            format!("\"{}…\"", "x".repeat(VALUE_CHARS - 1))
-        );
-        assert_eq!(
-            shown(&"1".repeat(60)),
-            format!("{}…", "1".repeat(VALUE_CHARS - 1))
-        );
+        assert_eq!(shown(&long(VALUE_CHARS + 1)), format!("\"{}…\"", "x".repeat(VALUE_CHARS - 1)));
+        assert_eq!(shown(&"1".repeat(60)), format!("{}…", "1".repeat(VALUE_CHARS - 1)));
     }
 
     #[test]
@@ -913,11 +769,7 @@ mod tests {
             r#"{"a key": 1, "it's": 2, "b\\s": 3, "1a": 4, "ok_1": 5, "$x": 6, "_": 7, "é": 8, "": 9}"#,
         );
 
-        let paths: Vec<&str> = node(&view, "$")
-            .rows
-            .iter()
-            .map(|row| row.path.as_str())
-            .collect();
+        let paths: Vec<&str> = node(&view, "$").rows.iter().map(|row| row.path.as_str()).collect();
         assert_eq!(
             paths,
             [
@@ -944,15 +796,9 @@ mod tests {
         let (root, data) = (column("$"), column("$.data"));
         assert_eq!(root.0, 0);
         assert_eq!(data.0, root.1 + COLUMN_GAP);
-        let (customer, lines) = (
-            column("$.data.object.customer"),
-            column("$.data.object.lines"),
-        );
+        let (customer, lines) = (column("$.data.object.customer"), column("$.data.object.lines"));
         assert_eq!(customer.0, lines.0);
-        assert_eq!(
-            column("$.data.object.lines[0]").0,
-            customer.0 + customer.1.max(lines.1) + COLUMN_GAP
-        );
+        assert_eq!(column("$.data.object.lines[0]").0, customer.0 + customer.1.max(lines.1) + COLUMN_GAP);
         let period = column("$.data.object.lines[0].period");
         assert_eq!(view.graph.width, period.0 + period.1);
     }
@@ -970,12 +816,7 @@ mod tests {
         assert_eq!(data.y, 1 + 3);
         assert_eq!(customer.y, node(&view, "$.data.object").y + 1 + 1);
         assert_eq!(lines.y, customer.y + customer.height + NODE_GAP);
-        let bottom = view
-            .graph
-            .nodes
-            .iter()
-            .map(|node| node.y + node.height)
-            .max();
+        let bottom = view.graph.nodes.iter().map(|node| node.y + node.height).max();
         assert_eq!(Some(view.graph.height), bottom);
     }
 
@@ -986,10 +827,7 @@ mod tests {
         assert_eq!(width(r#"{"a": 1}"#), MIN_WIDTH);
         assert_eq!(width(r#"{"a key of some length": 1234}"#), 20 + 4 + 5);
         assert_eq!(width(r#"{"a key of some length": {}}"#), 20 + 5 + 8);
-        assert_eq!(
-            width(&format!(r#"{{"key": "{}"}}"#, "x".repeat(200))),
-            MAX_WIDTH
-        );
+        assert_eq!(width(&format!(r#"{{"key": "{}"}}"#, "x".repeat(200))), MAX_WIDTH);
         let long = explored(r#"{"a label longer than its rows": {"a": 1}}"#);
         assert_eq!(long.graph.nodes[1].width, 28 + 12);
     }
@@ -1025,12 +863,8 @@ mod tests {
         assert!(node(&view, "$.data.object.lines[0].period").hit);
         assert!(node(&view, "$.data.object.lines[0]").rows[1].hit);
         assert!(!node(&view, "$.data.object.lines[0]").rows[0].hit);
-        let marked: Vec<&str> = view
-            .tree
-            .iter()
-            .filter(|line| line.hit)
-            .map(|line| line.key.as_str())
-            .collect();
+        let marked: Vec<&str> =
+            view.tree.iter().filter(|line| line.hit).map(|line| line.key.as_str()).collect();
         assert_eq!(marked, ["period"]);
     }
 
@@ -1039,10 +873,7 @@ mod tests {
     fn a_search_covers_what_is_not_open_in_the_document_s_order() {
         let view = explore(&query(INVOICE, "description", paths(&[])));
 
-        let expected = [
-            "$.data.object.lines[0].description",
-            "$.data.object.lines[1].description",
-        ];
+        let expected = ["$.data.object.lines[0].description", "$.data.object.lines[1].description"];
         assert_eq!(view.matches, expected);
         assert_eq!(view.graph.nodes.len(), 1);
     }
@@ -1086,10 +917,7 @@ mod tests {
         let whole = opening(&numbers(MAX_TREE_LINES - 1), JsonOpening::All);
         let cut = opening(&numbers(MAX_TREE_LINES), JsonOpening::All);
 
-        assert_eq!(
-            (whole.tree.len(), whole.tree_truncated),
-            (MAX_TREE_LINES, false)
-        );
+        assert_eq!((whole.tree.len(), whole.tree_truncated), (MAX_TREE_LINES, false));
         assert_eq!((cut.tree.len(), cut.tree_truncated), (MAX_TREE_LINES, true));
     }
 
@@ -1103,11 +931,7 @@ mod tests {
             (r#"[{"é": [[1]]}]"#, 1, 3),
         ] {
             let stats = explored(text).stats;
-            assert_eq!(
-                (stats.keys, stats.depth, stats.bytes as usize),
-                (keys, depth, text.len()),
-                "{text}"
-            );
+            assert_eq!((stats.keys, stats.depth, stats.bytes as usize), (keys, depth, text.len()), "{text}");
         }
     }
 
@@ -1118,14 +942,7 @@ mod tests {
         let error = view.error.unwrap();
         assert_eq!((error.line, error.column), (1, 7));
         assert!(view.graph.nodes.is_empty() && view.tree.is_empty() && view.matches.is_empty());
-        assert_eq!(
-            view.stats,
-            JsonStats {
-                keys: 0,
-                depth: 0,
-                bytes: 7
-            }
-        );
+        assert_eq!(view.stats, JsonStats { keys: 0, depth: 0, bytes: 7 });
     }
 
     #[test]
@@ -1141,19 +958,10 @@ mod tests {
     #[test]
     fn another_format_is_explored_in_the_same_model_under_the_same_caps() {
         let yaml = |text: &str, opening| {
-            explore(&JsonQuery {
-                format: StructureFormat::Yaml,
-                ..query(text, "", opening)
-            })
+            explore(&JsonQuery { format: StructureFormat::Yaml, ..query(text, "", opening) })
         };
-        let items = (0..150)
-            .map(|i| format!("  - i: {i}\n"))
-            .collect::<Vec<_>>()
-            .concat();
-        let lists = (0..20)
-            .map(|i| format!("a{i}:\n{items}"))
-            .collect::<Vec<_>>()
-            .concat();
+        let items = (0..150).map(|i| format!("  - i: {i}\n")).collect::<Vec<_>>().concat();
+        let lists = (0..20).map(|i| format!("a{i}:\n{items}")).collect::<Vec<_>>().concat();
 
         let capped = yaml(&lists, JsonOpening::All);
         assert_eq!((capped.graph.folded, capped.graph.nodes.len()), (true, 21));
@@ -1164,10 +972,7 @@ mod tests {
         assert_eq!(small.notices, [JsonNotice::FirstDocumentOnly]);
 
         let broken = yaml("a: [1\n", JsonOpening::Initial);
-        assert_eq!(
-            broken.error.map(|error| error.reason),
-            Some(JsonErrorReason::Malformed)
-        );
+        assert_eq!(broken.error.map(|error| error.reason), Some(JsonErrorReason::Malformed));
     }
 
     #[test]
@@ -1178,9 +983,6 @@ mod tests {
         });
 
         let row = &node(&view, "$").rows[0];
-        assert_eq!(
-            (row.kind, row.value.as_str(), row.hit),
-            (JsonKind::Datetime, "1979-05-27", true)
-        );
+        assert_eq!((row.kind, row.value.as_str(), row.hit), (JsonKind::Datetime, "1979-05-27", true));
     }
 }

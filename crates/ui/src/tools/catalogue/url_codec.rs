@@ -13,14 +13,15 @@ use crate::api;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::note_picker::PickedNote;
 use crate::tools::ui::{
-    CopyValue, ResultRow, card, columns, hint, named, note_import, problem, result_rows,
-    section_head, section_title, text_area,
+    CopyValue, ResultRow, card, columns, hint, named, note_import, problem, result_rows, section_head,
+    section_title, text_area,
 };
 use crate::tools::{Drawn, Tool, ToolResult};
 use crate::widgets::{Button, Segmented};
 
 /// Its query is encoded: decoded on one tab, its parameters read on the other.
-const SAMPLE: &str = "https://ada:secret@api.example.com:8443/v2/search?q=caf%C3%A9%20cr%C3%A8me&tag=a&tag=b#results";
+const SAMPLE: &str =
+    "https://ada:secret@api.example.com:8443/v2/search?q=caf%C3%A9%20cr%C3%A8me&tag=a&tag=b#results";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Side {
@@ -84,9 +85,7 @@ impl UrlCodecTool {
     /// An answer going the other way is not shown: typed on the other side, it is the reverse.
     fn current(&self) -> Option<&UrlCodecAnswer> {
         let asked = self.answer.answered()?;
-        (asked.direction == self.direction())
-            .then(|| self.answer.value())
-            .flatten()
+        (asked.direction == self.direction()).then(|| self.answer.value()).flatten()
     }
 
     fn translated(&self) -> &str {
@@ -97,11 +96,7 @@ impl UrlCodecTool {
     }
 
     fn of(&self, side: Side) -> &str {
-        if self.side == side {
-            &self.text
-        } else {
-            self.translated()
-        }
+        if self.side == side { &self.text } else { self.translated() }
     }
 
     fn parts(&self) -> Option<&UrlParts> {
@@ -120,10 +115,8 @@ impl UrlCodecTool {
             ui.spacing_mut().item_spacing.x = gap::BLOCKS;
             Segmented::new(&options, "url-tab").show(ui, &mut self.tab);
             if self.tab == Tab::Codec {
-                let options = [
-                    (UrlScope::Component, tr(scopes::COMPONENT)),
-                    (UrlScope::Whole, tr(scopes::WHOLE)),
-                ];
+                let options =
+                    [(UrlScope::Component, tr(scopes::COMPONENT)), (UrlScope::Whole, tr(scopes::WHOLE))];
                 let options = options.each_ref().map(|(id, name)| (*id, name.as_str()));
                 crate::tools::ui::label(ui, &tr(keys::tools::url_codec::SCOPE));
                 Segmented::new(&options, "url-codec-scope").show(ui, &mut self.scope);
@@ -168,8 +161,7 @@ impl UrlCodecTool {
             note_import(ui, drawn, "text");
         });
         self.codec_field(ui, Side::Decoded, language);
-        let offers =
-            self.parts().is_some() && self.parsed.answered().map(String::as_str) == Some(&*value);
+        let offers = self.parts().is_some() && self.parsed.answered().map(String::as_str) == Some(&*value);
         if offers {
             let words = i18n::translate(language, keys::tools::url_codec::ANALYSE_THIS, &[]);
             if Button::new(&words, "url-analyse-this").show(ui).clicked() {
@@ -194,11 +186,9 @@ impl UrlCodecTool {
                     .with("at", *at + 1)
                     .text(language),
             ),
-            Some(UrlCodecAnswer::NotUtf8) => Some(i18n::translate(
-                language,
-                keys::tools::url_codec::NOT_UTF8,
-                &[],
-            )),
+            Some(UrlCodecAnswer::NotUtf8) => {
+                Some(i18n::translate(language, keys::tools::url_codec::NOT_UTF8, &[]))
+            }
             _ => None,
         };
         if let Some(said) = said {
@@ -212,13 +202,7 @@ impl UrlCodecTool {
         section_title(ui, &tr(keys::tools::INPUT));
         let name = tr(keys::tools::url_codec::INPUT_LABEL);
         let placeholder = tr(keys::tools::url_codec::PLACEHOLDER);
-        text_area(
-            ui,
-            &mut self.text,
-            (&name, "url-parser-input"),
-            &placeholder,
-            8,
-        );
+        text_area(ui, &mut self.text, (&name, "url-parser-input"), &placeholder, 8);
         if let Some(UrlAnswer::Invalid { problem: reason }) = self.parsed.value() {
             let said = named(language, "tools.url-codec.problems", &json!(reason));
             problem(ui, &said, "url-parser-problem");
@@ -247,16 +231,8 @@ impl UrlCodecTool {
                 .zip(&names)
                 .map(|((id, value), name)| {
                     let row = ResultRow::new(name, value);
-                    let row = if *id == "password" {
-                        row.reading()
-                    } else {
-                        row
-                    };
-                    if *id == "port" && parts.port_is_default {
-                        row.meta(&aside)
-                    } else {
-                        row
-                    }
+                    let row = if *id == "password" { row.reading() } else { row };
+                    if *id == "port" && parts.port_is_default { row.meta(&aside) } else { row }
                 })
                 .collect();
             result_rows(ui, &shown, language);
