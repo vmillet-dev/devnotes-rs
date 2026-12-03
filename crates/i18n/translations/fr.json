@@ -13,7 +13,6 @@
     "spaceOptionsLabel": "Options de l’espace {{name}}",
     "pinSpace": "Épingler cet espace",
     "unpinSpace": "Ne plus épingler",
-    "pinnedSpace": "Espace épinglé",
     "renameSpaceLabel": "Nouveau nom de l’espace",
     "renameSpaceSubmit": "Renommer",
     "moveNotesTo": "Déplacer les notes vers",
@@ -33,14 +32,10 @@
     "noteOptionsLabel": "Options de la note {{title}}",
     "moveToSpace": "Déplacer vers un espace",
     "tags": "Tags",
-    "tagsGroupLabel": "Filtrer par tag",
     "languages": "Format",
-    "languagesGroupLabel": "Filtrer par format",
     "kinds": "Type",
-    "kindsGroupLabel": "Filtrer par type",
     "kindAll": "Tous",
     "priorities": "Priorité",
-    "prioritiesGroupLabel": "Filtrer par priorité",
     "priorityAll": "Toutes",
     "tagAll": "Tous",
     "languageAll": "Tous",
@@ -54,7 +49,6 @@
     },
     "createOrPaste": "Coller ou créer",
     "copyContent": "Copier",
-    "copied": "Copié",
     "copiedNote": "« {{title}} » copiée dans le presse-papier.",
     "copiedUntitled": "Note sans titre copiée dans le presse-papier.",
     "drawingNotCopied": "Un dessin ne se copie pas en texte.",
@@ -67,7 +61,6 @@
     "clearFilters": "Effacer les filtres",
     "clearSearch": "Effacer la recherche",
     "attachmentsCount": "{count, plural, =0 {aucune pièce jointe} one {# pièce jointe} other {# pièces jointes}}",
-    "moreTags": "{count, plural, one {# autre tag} other {# autres tags}}",
     "placeholdersCount": "{count, plural, =0 {aucun champ à remplir} one {# champ à remplir} other {# champs à remplir}}",
     "selectNote": "Sélectionner la note {{title}}",
     "keyboardHint": "↑↓←→ naviguer · Entrée ouvrir · C copier · X sélectionner · Suppr corbeille",
@@ -167,7 +160,6 @@
     "cards": "Les cartes"
   },
   "filters": {
-    "groupLabel": "Filtrer les notes",
     "all": "Tout",
     "pinned": "Épinglées",
     "untriaged": "À trier",
@@ -186,7 +178,6 @@
     "optionsLabel": "Options du dossier {{name}}",
     "renameLabel": "Renommer le dossier",
     "renameSubmit": "Renommer",
-    "colourLabel": "Couleur du dossier",
     "colour": {
       "blue": "Bleu",
       "amber": "Ambre",
@@ -202,7 +193,6 @@
     "deleteTrashFolders": "{count, plural, one {Son sous-dossier part avec lui.} other {Ses # sous-dossiers partent avec lui.}}",
     "deleted": "{count, plural, =0 {Dossier supprimé.} one {Dossier supprimé : sa note reste dans l’espace.} other {Dossier supprimé : ses # notes restent dans l’espace.}}",
     "deletedTrashed": "{count, plural, =0 {Dossier supprimé.} one {Dossier supprimé : sa note est dans la corbeille.} other {Dossier supprimé : ses # notes sont dans la corbeille.}}",
-    "breadcrumbLabel": "Fil d’Ariane du dossier",
     "selectNotes": "Sélectionner {count, plural, one {la note} other {les # notes}}"
   },
   "sidebar": {
@@ -211,12 +201,9 @@
     "expand": "Ouvrir l’espace {{name}}",
     "collapse": "Replier l’espace {{name}}",
     "noFolders": "Aucun dossier",
-    "resize": "Largeur de la barre latérale",
     "expandFolder": "Déplier le dossier {{name}}",
     "collapseFolder": "Replier le dossier {{name}}",
     "moved": {
-      "into": "« {{name}} » est maintenant dans {{other}}.",
-      "top": "« {{name}} » est maintenant en haut de {{other}}.",
       "already": "« {{name}} » est déjà là.",
       "refused": {
         "atTop": "« {{name}} » est déjà en haut de son espace.",
@@ -226,7 +213,6 @@
     }
   },
   "board": {
-    "viewSwitchLabel": "Choisir la vue",
     "listView": "Liste",
     "boardView": "Tableau",
     "needsASpace": "Choisissez un espace pour voir son tableau.",
@@ -288,7 +274,6 @@
     "week": "Cette semaine",
     "older": "Plus anciennes",
     "results": "Résultats",
-    "inFolder": "Dans « {{name}} »",
     "all": "Toutes les notes",
     "noPriority": "Sans priorité",
     "expiringHint": "à trier bientôt"
@@ -299,15 +284,8 @@
     "emptyBody": "Commencer à écrire…",
     "emptyRich": "Écrivez, ou collez un snippet : le code garde son langage.",
     "code": {
-      "close": "fermer",
-      "currentMatch": "résultat courant",
-      "onLine": "ligne",
-      "replacedMatches": "$ résultats remplacés",
-      "replacedOnLine": "résultat remplacé ligne $",
       "goToLine": "Aller à la ligne :",
-      "go": "Aller",
-      "controlCharacter": "Caractère de contrôle",
-      "selectionDeleted": "Sélection supprimée"
+      "go": "Aller"
     },
     "search": {
       "find": "Rechercher",
@@ -348,9 +326,7 @@
       "deleteTable": "Supprimer le tableau",
       "linkText": "Texte",
       "linkAddress": "Adresse du lien",
-      "linkApply": "Appliquer",
-      "linkHint": "Une adresse vide retire le lien · Ctrl+clic l’ouvre",
-      "linkOpen": "Ctrl+clic pour ouvrir"
+      "linkApply": "Appliquer"
     },
     "languageLabel": "Format du contenu",
     "placementLabel": "Emplacement",
@@ -367,7 +343,6 @@
       "title": "En-tête",
       "fold": "Replier l’en-tête",
       "unfold": "Déplier l’en-tête",
-      "show": "Afficher",
       "tags": "{count, plural, one {# tag} other {# tags}}",
       "attachments": "{count, plural, one {# pièce jointe} other {# pièces jointes}}"
     },
@@ -394,12 +369,10 @@
       "done": "Formaté avec Prettier",
       "changed": "{count, plural, =0 {lignes retirées seulement} one {# ligne modifiée} other {# lignes modifiées}}",
       "undo": "Annuler",
-      "undoKeys": "Ctrl Z",
       "unchanged": "Déjà formaté : rien à changer.",
       "syntax": "Erreur de syntaxe ligne {{line}}, colonne {{column}} : le texte n’a pas changé.",
       "fields": "Un champ n’aurait pas survécu au formatage : le texte n’a pas changé.",
       "failed": "Prettier n’a pas pu formater ce texte.",
-      "footer": "Prettier 3 · réglages de la bibliothèque",
       "settings": "Réglages du formatage",
       "scope": "pour toute la bibliothèque",
       "printWidth": "Largeur de ligne",
@@ -469,8 +442,7 @@
       "tags": "Tags",
       "priority": "Priorité",
       "expires": "Échéance",
-      "attachments": "Pièces jointes",
-      "history": "Historique"
+      "attachments": "Pièces jointes"
     },
     "export": "Exporter",
     "filledPreview": "Aperçu · avec vos champs",
@@ -526,8 +498,6 @@
   "errors": {
     "dismiss": "Masquer le message",
     "retry": "Réessayer",
-    "unexpected": "Une erreur inattendue est survenue.",
-    "ipcFailed": "La communication avec le moteur natif a échoué ({{command}}).",
     "notesLoadFailed": "Impossible de charger les notes.",
     "noteSaveFailed": "Impossible d’enregistrer la note. Votre texte est toujours à l’écran.",
     "noteCreateFailed": "Impossible de créer la note.",
@@ -576,7 +546,6 @@
     "attachmentsLoadFailed": "Impossible de lire les pièces jointes de cette note.",
     "attachmentReadFailed": "Impossible de lire la pièce jointe.",
     "attachmentDeleteFailed": "Impossible de retirer la pièce jointe.",
-    "copyFailed": "La copie dans le presse-papier a échoué.",
     "attachmentOpenFailed": "Impossible d’ouvrir la pièce jointe avec une application.",
     "attachmentSaveFailed": "Impossible d’enregistrer la pièce jointe à cet emplacement.",
     "variablesLoadFailed": "Impossible de charger les variables.",
@@ -595,9 +564,7 @@
     "boardLoadFailed": "Le tableau n’a pas pu être chargé.",
     "boardSaveFailed": "La disposition du tableau n’a pas pu être enregistrée.",
     "fileFailed": "La note n’a pas pu être rangée.",
-    "priorityFailed": "La priorité n’a pas pu être changée.",
     "convertFailed": "La note n’a pas pu être convertie.",
-    "pinFailed": "La note n’a pas pu être épinglée.",
     "boardArrangeFailed": "Le tableau n’a pas pu être rangé.",
     "backupsListFailed": "Impossible de lire les copies de sauvegarde.",
     "backupRestoreFailed": "Impossible de restaurer cette copie. La bibliothèque est restée en place.",
@@ -694,7 +661,6 @@
     "downloading": "Téléchargement…",
     "downloadingPercent": "Téléchargement… {{percent}} %",
     "restarting": "Redémarrage de {{app}}…",
-    "progressLabel": "Avancement du téléchargement",
     "skipVersion": "Ne plus me proposer la version {{version}}"
   },
   "about": {
@@ -706,8 +672,6 @@
     "openAbout": "À propos de {{app}}",
     "title": "{{app}}",
     "description": "Vos notes, vos snippets et vos listes de tâches, à portée de raccourci. Tout reste local.",
-    "versionLabel": "Version",
-    "versionUnknown": "inconnue",
     "developedBy": "Développé par",
     "repository": "Dépôt",
     "builtWith": "Construit avec",
@@ -749,7 +713,6 @@
     "empty": "Aucun tag pour le moment.",
     "loading": "Chargement…",
     "noteCount": "{count, plural, =0 {aucune note} one {# note} other {# notes}}",
-    "selectLabel": "Sélectionner le tag {{tag}}",
     "targetLabel": "Nom de destination",
     "targetPlaceholder": "nom du tag",
     "rename": "Renommer",
@@ -766,7 +729,6 @@
     "confirmCancel": "Annuler"
   },
   "selection": {
-    "label": "Actions sur la sélection",
     "count": "{count, plural, one {# sélectionnée} other {# sélectionnées}}",
     "clear": "Tout désélectionner",
     "moveTo": "Déplacer vers…",
@@ -783,17 +745,13 @@
     "deleteConfirm": "Confirmer ?"
   },
   "palette": {
-    "title": "Palette",
     "placeholder": "Une note, une requête, un outil, un espace…",
     "placeholderNarrowed": "Rechercher…",
     "searchLabel": "Tout rechercher : notes, requêtes, outils, espaces",
-    "resultsLabel": "Résultats",
     "removeChip": "Retirer {{chip}}",
     "copyLabel": "Copier « {{title}} »",
     "createNote": "+ Créer une note « {{query}} »",
     "copiedTitle": "Copié",
-    "copiedNote": "« {{title}} » est dans le presse-papiers",
-    "copiedUntitled": "La note est dans le presse-papiers",
     "groups": {
       "notes": "Notes",
       "requests": "Requêtes",
@@ -832,7 +790,6 @@
       "navigate": "naviguer",
       "open": "ouvrir",
       "copy": "copier",
-      "copyBack": "copier et revenir",
       "choose": "choisir",
       "run": "lancer",
       "create": "créer",
@@ -895,7 +852,6 @@
     "saved": "Pièce jointe enregistrée dans {{path}}.",
     "added": "« {{name}} » jointe à la note.",
     "dropHint": "Déposez un fichier ou collez une image (Ctrl+V) pour la joindre, jusqu’à {{limit}} Mo.",
-    "pasteEmpty": "Le presse-papier ne contient pas d’image.",
     "zoom": "Agrandir {{name}}",
     "closeZoom": "Fermer l’image"
   },
@@ -1063,7 +1019,6 @@
   },
   "settings": {
     "title": "Préférences",
-    "pagesLabel": "Sections des préférences",
     "pages": {
       "general": "Général",
       "variables": "Variables",
@@ -1289,10 +1244,6 @@
     "look": "Voir",
     "previewOf": "Version gardée",
     "identical": "Cette version est identique au texte actuel.",
-    "restoredLegend": "revient",
-    "droppedLegend": "part",
-    "restoredLine": "Revient :",
-    "droppedLine": "Part :",
     "skipped": "{count, plural, one {… # ligne identique} other {… # lignes identiques}}",
     "consequence": "{count, plural, =0 {Le texte actuel sera remplacé, sans être gardé.} one {Le texte actuel et la version plus récente seront effacés.} other {Le texte actuel et les # versions plus récentes seront effacés.}}",
     "back": "Retour à la liste",
@@ -1317,7 +1268,6 @@
     "menuEntry": "Bibliothèques…"
   },
   "json": {
-    "views": "Affichage",
     "tabs": {
       "code": "Code",
       "graph": "Graphe",
@@ -1327,9 +1277,7 @@
       "toggle": "Côte à côte",
       "hint": "Le code d’un côté, le graphe ou l’arbre de l’autre",
       "narrow": "Trop étroit pour le côte à côte",
-      "hideCode": "Masquer le code",
-      "handle": "Largeur du code",
-      "share": "Le code occupe {{share}} %"
+      "hideCode": "Masquer le code"
     },
     "valid": "{{format}} valide",
     "invalid": "{{format}} invalide · ligne {{line}}",
@@ -1358,13 +1306,11 @@
     "resetLayout": "Réinitialiser la disposition",
     "folded": "Plus de 2 000 nœuds : les tableaux restent repliés.",
     "showTree": "Voir l’arbre",
-    "crumbs": "Chemin",
     "selectionLabel": "Nœud sélectionné",
     "selection": "Sélection",
     "copyPath": "Copier le chemin",
     "copyValue": "Copier la valeur",
     "extract": "Extraire vers une variable…",
-    "menu": "Actions sur la valeur",
     "kinds": {
       "object": "{count, plural, =0 {Objet vide} one {Objet · # clé} other {Objet · # clés}}",
       "array": "{count, plural, =0 {Tableau vide} one {Tableau · # élément} other {Tableau · # éléments}}",
@@ -1393,12 +1339,10 @@
     "hiddenRows": "{count, plural, one {+ # autre} other {+ # autres}}",
     "tree": "Arbre du document",
     "treeTruncated": "L’arbre s’arrête à 5 000 lignes : repliez ce qui ne sert pas.",
-    "zoom": "Zoom",
     "zoomIn": "Zoomer",
     "zoomOut": "Dézoomer"
   },
   "areas": {
-    "label": "Zones",
     "hint": "{{area}} ({{key}})",
     "notes": "Notes",
     "tools": "Outils",
@@ -3383,7 +3327,6 @@
       "label": "Requêtes ouvertes",
       "untitled": "Nouvelle requête",
       "modified": "modifiée",
-      "sending": "envoi en cours",
       "close": "Fermer {{name}}",
       "new": "+ Nouvelle requête",
       "newKind": "Choisir le type de requête"
@@ -3395,7 +3338,6 @@
       "urlPlaceholder": "https://api.exemple.fr/ressource",
       "socketPlaceholder": "wss://api.exemple.fr/flux",
       "save": "Enregistrer",
-      "saveHint": "Enregistrer (Ctrl+S)",
       "parts": "Parties de la requête",
       "moreParts": "Autres parties de la requête",
       "sections": {
@@ -3413,13 +3355,11 @@
       }
     },
     "table": {
-      "enabled": "Envoyé",
       "enable": "Envoyer {{key}}",
       "key": "Clé",
       "value": "Valeur",
       "description": "Description",
       "newKey": "Nouvelle clé",
-      "remove": "Retirer",
       "removeRow": "Retirer {{key}}",
       "faults": {
         "name": "Un nom d’en-tête ne contient ni espace, ni deux-points, ni accent : la ligne marquée ne peut pas être envoyée.",
@@ -3507,7 +3447,6 @@
       "hide": "Masquer le secret"
     },
     "body": {
-      "kind": "Type de corps",
       "kinds": {
         "none": "Aucun",
         "json": "JSON",
@@ -3549,13 +3488,10 @@
       "sendFile": "Envoyer le fichier"
     },
     "split": {
-      "label": "Hauteur de la requête — flèches pour la changer, double-clic ou Entrée pour l’automatique",
-      "auto": "automatique",
-      "value": "{{share}} % pour la requête"
+      "label": "Hauteur de la requête — flèches pour la changer, double-clic ou Entrée pour l’automatique"
     },
     "response": {
       "label": "Réponse",
-      "unsent": "Non envoyée",
       "clear": "Effacer",
       "idle": "Envoyez la requête pour lire sa réponse ici.",
       "sending": "Envoi en cours…",
@@ -3572,17 +3508,13 @@
       "saved": "Réponse enregistrée dans {{path}}.",
       "saveFailed": "La réponse n’a pas pu être enregistrée.",
       "redirects": "{count, plural, one {après # redirection} other {après # redirections}}",
-      "graphqlErrors": "{count, plural, one {# erreur} other {# erreurs}}",
-      "parts": "Parties de la réponse",
       "sections": {
         "body": "Corps",
         "tests": "Tests",
         "headers": "En-têtes",
         "cookies": "Cookies",
-        "timeline": "Chronologie",
-        "errors": "Erreurs"
+        "timeline": "Chronologie"
       },
-      "view": "Affichage du corps",
       "views": {
         "pretty": "Formaté",
         "raw": "Brut",
@@ -3597,12 +3529,7 @@
         "name": "Nom",
         "value": "Valeur",
         "domain": "Domaine",
-        "path": "Chemin",
-        "expires": "Expire",
-        "flags": "Attributs",
-        "session": "fin de session",
-        "setBy": "Posé par",
-        "byAnswer": "la réponse"
+        "path": "Chemin"
       },
       "timeline": {
         "redirects": "Redirections",
@@ -3631,7 +3558,6 @@
       "replaceConfirm": "Remplacer",
       "delete": "Supprimer l’envoi {{name}}",
       "deleted": "Envoi « {{name}} » supprimé de l’historique.",
-      "resize": "Largeur de la liste des envois",
       "failed": "L’historique n’a pas pu être lu."
     },
     "graphql": {
@@ -3640,7 +3566,6 @@
       "variables": "Variables",
       "operation": "Opération envoyée",
       "asGet": "Envoyer en GET",
-      "at": "ligne:colonne {{location}}",
       "format": "Formater",
       "variablesHint": "Un objet JSON : une valeur pour chaque $variable de la requête.",
       "variablesPlaceholder": "{ \"code\": \"FR\" }",
@@ -3715,7 +3640,6 @@
       "secrets": "{count, plural, one {# secrète} other {# secrètes}}",
       "nameLabel": "Nom de l’environnement",
       "use": "Utiliser",
-      "colour": "Couleur de l’environnement",
       "protected": "Protégé",
       "protectedNote": "Demande avant d’envoyer autre chose qu’un GET, un HEAD ou un OPTIONS, et avant d’ouvrir un WebSocket.",
       "duplicate": "Dupliquer",
@@ -3736,7 +3660,6 @@
       "connectAnyway": "Connecter quand même"
     },
     "scripts": {
-      "phase": "Quand le script s’exécute",
       "phases": {
         "before": "Avant l’envoi",
         "after": "Après la réponse",
@@ -3762,7 +3685,6 @@
       "hint": "JavaScript, dans un processus à part, sans accès aux fichiers",
       "examples": {
         "open": "Exemples",
-        "title": "Insérer à la fin",
         "readResponse": "Lire une valeur de la réponse",
         "setVariable": "Définir une variable",
         "addHeader": "Ajouter un en-tête",
@@ -3819,7 +3741,6 @@
       "failed": "{count, plural, one {# échec} other {# échecs}}",
       "allPassed": "Tout passe",
       "ratio": "{{passed}}/{total, plural, one {# test} other {# tests}}",
-      "bar": "{passed, plural, one {# test réussi} other {# tests réussis}} sur {{total}}",
       "groups": {
         "request": "{{name}}",
         "folder": "{{name}} · tests du dossier",
@@ -3845,7 +3766,6 @@
     },
     "console": {
       "title": "Console",
-      "filter": "Filtrer la console",
       "filters": {
         "all": "Tout",
         "traffic": "Trafic",
@@ -3856,8 +3776,6 @@
       "clear": "Effacer",
       "fold": "Replier la console",
       "unfold": "Déplier la console",
-      "split": "Partage entre la réponse et la console",
-      "exchange": "Ouvrir l’échange ›",
       "empty": "Rien encore : ce que la requête envoie et ce que ses scripts disent s’affichent ici.",
       "traffic": "{count, plural, =0 {aucun échange} one {# échange} other {# échanges}}",
       "logs": "{count, plural, =0 {aucun log} one {# log} other {# logs}}",
@@ -3871,8 +3789,7 @@
         "sent": "pm.sendRequest · {{name}}",
         "before": "avant l’envoi · {{name}}",
         "after": "après la réponse · {{name}}",
-        "tests": "Tests · {{name}}",
-        "iteration": "{{name}} · itération {{iteration}}"
+        "tests": "Tests · {{name}}"
       }
     },
     "runner": {
@@ -3883,7 +3800,6 @@
       "start": "Lancer",
       "again": "Relancer",
       "startAnyway": "Lancer quand même",
-      "settings": "Réglages du run",
       "iterations": "Itérations",
       "delay": "Délai (ms)",
       "dataRows": "{count, plural, one {# ligne} other {# lignes}}",
@@ -3895,7 +3811,6 @@
       "keepVariables": "Garder les variables modifiées",
       "keepResponses": "Enregistrer les réponses",
       "order": "Ordre · {{running}} sur {count, plural, one {# requête} other {# requêtes}}",
-      "orderLabel": "Ordre des requêtes",
       "orderHint": "Glisser, ou Alt ↑ ↓ sur la ligne ; Espace la laisse de côté.",
       "include": "Exécuter {{name}}",
       "protected": "{{name}} est protégé : {count, plural, one {# requête sur {{total}} peut le modifier} other {# requêtes sur {{total}} peuvent le modifier}} ({{requests}}).",
@@ -3906,7 +3821,6 @@
       "allPassed": "Tout passe",
       "requests": "{count, plural, one {# requête} other {# requêtes}}",
       "iterationsCount": "{count, plural, one {# itération} other {# itérations}}",
-      "filter": "Filtrer les résultats",
       "filters": {
         "all": "Toutes",
         "passed": "Réussies",
@@ -3936,7 +3850,6 @@
         "number": "Une variable de type Nombre attend un nombre."
       },
       "used": {
-        "label": "Variables de la requête",
         "none": "introuvable",
         "define": "Définir dans {{name}}",
         "defineGlobals": "Définir dans les globales",
@@ -3962,9 +3875,7 @@
           "dynamic": "faite à l’envoi"
         }
       },
-      "filledBy": "remplie par {{name}}",
-      "from": "depuis {{name}}",
-      "openFiller": "Ouvrir {{name}} sur ses scripts"
+      "filledBy": "remplie par {{name}}"
     },
     "cookies": {
       "open": "Cookies",
@@ -3976,7 +3887,6 @@
       "count": "{count, plural, one {# cookie} other {# cookies}}",
       "removeDomain": "Supprimer le domaine",
       "removeOne": "Supprimer le cookie {{name}}",
-      "remove": "Supprimer",
       "name": "Nom",
       "value": "Valeur",
       "path": "Chemin",
@@ -3985,7 +3895,6 @@
       "session": "Session",
       "hostOnly": "Hôte seul",
       "empty": "Aucun cookie : ceux que les réponses déposent apparaîtront ici.",
-      "close": "Fermer",
       "failed": "Les cookies n’ont pas pu être lus ou supprimés."
     },
     "code": {
@@ -3994,7 +3903,6 @@
       "title": "Générer le code",
       "filter": "Filtrer les langages",
       "filterHint": "Langages et outils",
-      "targets": "Langage ou outil",
       "groups": {
         "shell": "Shell",
         "javascript": "JavaScript",
@@ -4018,12 +3926,10 @@
       "copy": "Copier",
       "copied": "Code copié.",
       "noteTitle": "{{name}} · {{target}}",
-      "noteWhat": "Le code de la requête, pour un autre outil.",
-      "multilineShell": "Un programme est mis en forme de lui-même : seule une ligne de commande se coupe."
+      "noteWhat": "Le code de la requête, pour un autre outil."
     }
   },
   "choiceMenu": {
-    "filterLabel": "Filtrer {{menu}}",
     "filterPlaceholder": "Filtrer…",
     "noResults": "Aucun résultat"
   },
@@ -4094,71 +4000,6 @@
       "euro": "€",
       "dollar": "$"
     },
-    "unitNames": {
-      "nanometre": "nanomètres",
-      "micrometre": "micromètres",
-      "millimetre": "millimètres",
-      "centimetre": "centimètres",
-      "metre": "mètres",
-      "kilometre": "kilomètres",
-      "inch": "pouces",
-      "foot": "pieds",
-      "yard": "yards",
-      "mile": "miles",
-      "pixel": "pixels",
-      "point": "points typographiques",
-      "em": "em (taille de police)",
-      "rem": "rem (taille de la racine)",
-      "milligram": "milligrammes",
-      "gram": "grammes",
-      "kilogram": "kilogrammes",
-      "tonne": "tonnes",
-      "pound": "livres",
-      "ounce": "onces",
-      "nanosecond": "nanosecondes",
-      "microsecond": "microsecondes",
-      "millisecond": "millisecondes",
-      "second": "secondes",
-      "minute": "minutes",
-      "hour": "heures",
-      "day": "jours",
-      "week": "semaines",
-      "month": "mois",
-      "year": "années",
-      "bit": "bits",
-      "kilobit": "kilobits",
-      "megabit": "mégabits",
-      "gigabit": "gigabits",
-      "terabit": "térabits",
-      "petabit": "pétabits",
-      "byte": "octets",
-      "kilobyte": "kilooctets",
-      "megabyte": "mégaoctets",
-      "gigabyte": "gigaoctets",
-      "terabyte": "téraoctets",
-      "petabyte": "pétaoctets",
-      "exabyte": "exaoctets",
-      "zettabyte": "zettaoctets",
-      "yottabyte": "yottaoctets",
-      "kibibyte": "kibioctets",
-      "mebibyte": "mébioctets",
-      "gibibyte": "gibioctets",
-      "tebibyte": "tébioctets",
-      "pebibyte": "pébioctets",
-      "exbibyte": "exbioctets",
-      "zebibyte": "zébioctets",
-      "yobibyte": "yobioctets",
-      "celsius": "degrés Celsius",
-      "fahrenheit": "degrés Fahrenheit",
-      "kelvin": "kelvins",
-      "hertz": "hertz",
-      "kilohertz": "kilohertz",
-      "megahertz": "mégahertz",
-      "gigahertz": "gigahertz",
-      "terahertz": "térahertz",
-      "euro": "euros",
-      "dollar": "dollars"
-    },
     "dimensions": {
       "number": "un nombre",
       "length": "une longueur",
@@ -4195,7 +4036,6 @@
     "editor": {
       "label": "Feuille de calcul",
       "placeholder": "Une ligne, un résultat : prix = 120 €, 3 h 20 min en min, 20 % de 340…",
-      "results": "Résultats",
       "lines": "{count, plural, one {# ligne} other {# lignes}}",
       "variables": "{count, plural, one {# variable} other {# variables}}",
       "decimals": "Décimales",
@@ -4215,7 +4055,6 @@
     }
   },
   "presentation": {
-    "label": "Présentation de « {{title}} »",
     "slide": "Diapositive {{at}} sur {{count}}",
     "previous": "Diapositive précédente (←)",
     "next": "Diapositive suivante (→)",
@@ -4225,7 +4064,6 @@
   },
   "drawing": {
     "label": "Dessin « {{title}} »",
-    "tools": "Outils de dessin",
     "select": "Sélection (V)",
     "rectangle": "Rectangle (R)",
     "ellipse": "Ellipse (O)",
@@ -4234,7 +4072,6 @@
     "pen": "Trait libre (P)",
     "eraser": "Gomme (E) : cliquer ou glisser sur les formes",
     "text": "Texte (T)",
-    "colours": "Couleur",
     "colour": {
       "ink": "Encre",
       "blue": "Bleu",
