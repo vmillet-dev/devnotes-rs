@@ -65,7 +65,7 @@ fn the_hash_tool_finds_the_algorithm_of_a_digest() {
 }
 
 #[test]
-fn an_hmac_key_changes_the_digests_and_goes_with_the_tool() {
+fn an_hmac_key_changes_the_digests() {
     let mut harness = opened("hash");
     type_in(&mut harness, "hash-input", "hello");
     waits_for(&mut harness, "it is hashed", |harness| {
@@ -78,15 +78,38 @@ fn an_hmac_key_changes_the_digests_and_goes_with_the_tool() {
     waits_for(&mut harness, "it is keyed", |harness| {
         output_values(harness) != plain
     });
+}
 
-    click(&mut harness, "tool-back");
-    let bench = harness.state_mut();
-    let open = crate::action::Action::Tools(crate::tools::Action::Open("hash"));
-    bench
-        .state
-        .apply(open, &egui::Context::default(), &bench.backend);
-    settle(&mut harness);
-    assert_eq!(value_of(&harness, "hash-key"), "");
+/// Nothing secret outlives the tool it was typed in.
+#[test]
+fn a_secret_typed_goes_with_its_tool() {
+    for (tool, before, field) in [
+        ("hash", Some("hash-hmac"), "hash-key"),
+        ("jwt", None, "jwt-token"),
+        ("jwt", None, "jwt-secret"),
+        ("checks", None, "checks-input"),
+    ] {
+        let mut harness = opened(tool);
+        if let Some(before) = before {
+            click(&mut harness, before);
+        }
+        type_in(&mut harness, field, "4111111111111111");
+        assert!(!value_of(&harness, field).is_empty(), "{field}");
+
+        click(&mut harness, "tool-back");
+        let bench = harness.state_mut();
+        let open = crate::action::Action::Tools(crate::tools::Action::Open(tool));
+        bench
+            .state
+            .apply(open, &egui::Context::default(), &bench.backend);
+        settle(&mut harness);
+        if let Some(before) = before
+            && !has(&harness, field)
+        {
+            click(&mut harness, before);
+        }
+        assert_eq!(value_of(&harness, field), "", "{field}");
+    }
 }
 
 #[test]
@@ -118,7 +141,7 @@ fn no_character_set_left_is_said() {
 }
 
 #[test]
-fn a_token_is_decoded_verified_and_gone_with_the_tool() {
+fn a_token_is_decoded_and_its_signature_verified() {
     let mut harness = opened("jwt");
 
     click(&mut harness, "tool-sample");
@@ -128,15 +151,6 @@ fn a_token_is_decoded_verified_and_gone_with_the_tool() {
     assert!(value_of(&harness, "jwt-header").contains("HS256"));
     assert!(value_of(&harness, "jwt-payload").contains("Ada Lovelace"));
     assert!(value_of(&harness, "jwt-verification").contains("Valid signature."));
-
-    click(&mut harness, "tool-back");
-    let bench = harness.state_mut();
-    let open = crate::action::Action::Tools(crate::tools::Action::Open("jwt"));
-    bench
-        .state
-        .apply(open, &egui::Context::default(), &bench.backend);
-    settle(&mut harness);
-    assert_eq!(value_of(&harness, "jwt-token"), "");
 }
 
 #[test]

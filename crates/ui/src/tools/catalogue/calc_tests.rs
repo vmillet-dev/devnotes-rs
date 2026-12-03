@@ -166,24 +166,16 @@ fn a_valid_iban_names_its_country_and_its_parts() {
 }
 
 #[test]
-fn a_wrong_card_number_gives_the_digit_it_asks_for_and_leaves_no_trace() {
+fn a_wrong_card_number_is_invalid_and_never_saved_as_a_note() {
     let mut harness = opened("checks");
 
     type_in(&mut harness, "checks-input", "4111111111111112");
     waits_for(&mut harness, "the number is checked", |harness| {
         has(harness, "checks-result")
     });
-    assert_eq!(value_of(&harness, "checks-verdict"), "Invalid");
 
+    assert_eq!(value_of(&harness, "checks-verdict"), "Invalid");
     assert!(!has(&harness, "tool-save-as-note"));
-    click(&mut harness, "tool-back");
-    let bench = harness.state_mut();
-    let open = crate::action::Action::Tools(crate::tools::Action::Open("checks"));
-    bench
-        .state
-        .apply(open, &egui::Context::default(), &bench.backend);
-    settle(&mut harness);
-    assert_eq!(value_of(&harness, "checks-input"), "");
 }
 
 #[test]
