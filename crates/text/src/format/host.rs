@@ -9,7 +9,7 @@ use rquickjs::{Array, Context, Ctx, Function, Object, Promise, Runtime, Value};
 
 use super::{Options, Parser};
 
-/// Prettier's own files, as `npm run prettier` copies them: each sets a global.
+/// Prettier's own files, as `scripts/prettier.mjs` copies them: each sets a global.
 const SOURCES: [&str; 10] = [
     include_str!("../../prettier/standalone.js"),
     include_str!("../../prettier/angular.js"),
