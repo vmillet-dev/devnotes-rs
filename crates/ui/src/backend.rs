@@ -368,7 +368,9 @@ mod tests {
         let flag = Arc::clone(&ended);
         let _begun = backend.spawn(move |_| async move {
             background.run(async move {
-                tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+                for _ in 0..1_000 {
+                    tokio::task::yield_now().await;
+                }
                 *flag.lock().unwrap() = true;
             });
             Ok(())
@@ -410,7 +412,7 @@ mod tests {
             Ok(())
         });
 
-        assert!(!backend.drain(std::time::Duration::from_millis(20)));
+        assert!(!backend.drain(std::time::Duration::ZERO));
         drop(release);
         backend.settle();
     }
