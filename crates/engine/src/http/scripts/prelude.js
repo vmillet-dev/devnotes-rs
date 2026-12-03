@@ -511,7 +511,9 @@
       this.path = parts[5] ? parts[5].replace(/^\//, '').split('/') : [];
       this._trailing = parts[5] !== undefined && parts[5].endsWith('/') && parts[5] !== '/';
       this._rootOnly = parts[5] === '/';
-      this.query = new PropertyList(queryRows(parts[6]), false);
+      this.query = new PropertyList([], false);
+      // As read: a pair with no `=` has no value, where a list's row is given an empty one.
+      this.query._rows = queryRows(parts[6]);
       this.hash = parts[7];
     }
     getHost() {
