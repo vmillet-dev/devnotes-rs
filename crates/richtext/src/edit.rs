@@ -569,10 +569,7 @@ pub fn lift_item(document: &mut Document, selection: &Selection) -> Selection {
     let Some((list, item, rest)) = tree::innermost_item(document, &path) else {
         return selection.clone();
     };
-    let Some((blocks, index)) = tree::siblings_mut(document, &list) else {
-        return selection.clone();
-    };
-    let Block::List { kind, items } = &mut blocks[index] else {
+    let Some(Block::List { kind, items }) = tree::block_mut(document, &list) else {
         return selection.clone();
     };
     let kind = *kind;
@@ -584,10 +581,7 @@ pub fn lift_item(document: &mut Document, selection: &Selection) -> Selection {
         if !after.is_empty() {
             lifted.blocks.push(Block::List { kind, items: after });
         }
-        let Some((blocks, index)) = tree::siblings_mut(document, &outer) else {
-            return selection.clone();
-        };
-        if let Block::List { items, .. } = &mut blocks[index] {
+        if let Some(Block::List { items, .. }) = tree::block_mut(document, &outer) {
             items.insert(outer_item + 1, lifted);
         }
         if emptied && let Some((blocks, index)) = tree::siblings_mut(document, &list) {
