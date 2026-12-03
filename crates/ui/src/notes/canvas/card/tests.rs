@@ -503,3 +503,121 @@ fn thumbnail(backend: &crate::backend::Backend, id: &str) -> Option<String> {
     })
     .unwrap()
 }
+
+/// A card's corner says when, whatever the footer is of.
+#[test]
+fn the_corner_says_when_the_note_was_created_once_sorted_by_it() {
+    use crate::state::notes_query::{Arrangement, natural_order};
+    use engine::notes::view::SortKey;
+
+    let (backend, profile) = testing::unlocked();
+    write(&backend, |draft| draft.title = "psql".into());
+    let mut harness = canvas(backend, profile);
+    let said = |harness: &Harness<'_, Bench>| label(harness, "note-card-when");
+    assert!(
+        said(&harness).starts_with("Modified") || said(&harness).starts_with("modified"),
+        "{}",
+        said(&harness)
+    );
+    let bench = harness.state_mut();
+    let arrangement = Arrangement {
+        order: natural_order(SortKey::Created),
+        ..bench.state.notes_query.arrangement()
+    };
+    bench.state.apply(
+        crate::action::Action::Notes(crate::notes::Action::Arrange(arrangement)),
+        &egui::Context::default(),
+        &bench.backend,
+    );
+    testing::settle(&mut harness, |bench| &bench.backend);
+
+    assert!(
+        said(&harness).to_lowercase().starts_with("created"),
+        "{}",
+        said(&harness)
+    );
+}
+
+/// The one a search found, what is left to do, then the last done.
+#[test]
+fn a_list_shows_what_is_left_to_do_first_and_what_was_found_always() {
+    use engine::notes::view::{SearchField, SearchHit};
+
+    let (backend, _profile) = testing::unlocked();
+    let item = |text: &str, done| ChecklistItem {
+        text: text.to_owned(),
+        done,
+    };
+    let id = write(&backend, move |draft| {
+        draft.kind = NoteKind::Checklist;
+        draft.items = vec![
+            item("a", true),
+            item("b", false),
+            item("c", true),
+            item("d", false),
+            item("e", true),
+        ];
+    });
+    let mut note = engine::db::run_here(backend.engine(), move |engine| {
+        engine::notes::get_note(engine, &id)
+    })
+    .unwrap();
+    for (count, seats) in [
+        (1, vec![1]),
+        (2, vec![1, 3]),
+        (3, vec![1, 3, 4]),
+        (4, vec![1, 2, 3, 4]),
+        (9, vec![0, 1, 2, 3, 4]),
+    ] {
+        assert_eq!(super::body::seats(&note, count), seats, "{count}");
+    }
+    let hit = |field, excerpt: &str| {
+        Some(SearchHit {
+            field,
+            excerpt: excerpt.to_owned(),
+        })
+    };
+    note.search_hit = hit(SearchField::Item, "a");
+    assert_eq!(super::body::seats(&note, 2), [0, 1]);
+    note.search_hit = hit(SearchField::Item, "c…");
+    assert_eq!(super::body::seats(&note, 1), [2]);
+    note.search_hit = hit(SearchField::Body, "a");
+    assert_eq!(super::body::seats(&note, 1), [1], "found elsewhere");
+}
+
+#[test]
+fn a_note_s_lines_are_drawn_with_what_they_are() {
+    let (backend, profile) = testing::unlocked();
+    write(&backend, |draft| {
+        draft.kind = NoteKind::Note;
+        draft.content =
+            "# Titre\n\n- point\n\n1. premier\n\n- [x] fait\n- [ ] reste\n\n```\ncode\n```".into();
+    });
+    let mut harness = canvas(backend, profile);
+    let bench = harness.state_mut();
+    bench.state.preview_lines = engine::folders::board::PreviewLines::Five;
+    testing::settle(&mut harness, |bench| &bench.backend);
+    let outline = label(&harness, "note-card-outline");
+
+    for words in ["Titre", "• point", "1. premier", "☑ fait", "☐ reste"] {
+        assert!(outline.contains(words), "{words}: {outline}");
+    }
+}
+
+#[test]
+fn each_line_of_a_sheet_has_its_result() {
+    let (backend, profile) = testing::unlocked();
+    write(&backend, |draft| {
+        draft.kind = NoteKind::Calc;
+        draft.content = "a = 10 / 4
+b = 4
+total"
+            .into();
+    });
+    let harness = canvas(backend, profile);
+    let painted = testing::painted(&harness);
+
+    for words in ["a = 10 / 4", "2.5", "4", "total", "6.5"] {
+        assert!(painted.contains(&words.to_owned()), "{words}: {painted:?}");
+    }
+}

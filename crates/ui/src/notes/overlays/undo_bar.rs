@@ -186,6 +186,7 @@ fn restore(ui: &mut Ui, language: i18n::Language, actions: &mut Actions) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use egui::{Key, Modifiers};
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
@@ -292,5 +293,58 @@ mod tests {
         click_id(&mut harness, "undo-restore");
         let view = harness.state().state.notes_query.view().unwrap();
         assert!(view.cards().all(|card| !card.pinned));
+    }
+
+    /// « 3 notes deleted » and « 3 notes moved » are not the same sentence.
+    #[test]
+    fn each_kind_of_thing_undone_has_its_own_words() {
+        use engine::notes::convert::NoteBody;
+
+        let pin = |pinned| Reversible::Pin {
+            ids: Vec::new(),
+            pinned,
+        };
+        let converted = |into| Reversible::Convert {
+            id: String::new(),
+            into,
+            previous: NoteBody {
+                kind: NoteKind::Snippet,
+                language: engine::notes::language::Language::Txt,
+                content: String::new(),
+                items: Vec::new(),
+            },
+        };
+        let mut words: Vec<String> = [
+            Reversible::Deletion {
+                ids: Vec::new(),
+                count: 2,
+            },
+            Reversible::Move(Vec::new()),
+            Reversible::Tag(Vec::new()),
+            Reversible::Untag(Vec::new()),
+            pin(true),
+            pin(false),
+            Reversible::Priority(Vec::new()),
+            Reversible::File(Vec::new()),
+            converted(NoteKind::Snippet),
+            converted(NoteKind::Note),
+            converted(NoteKind::Checklist),
+            converted(NoteKind::Calc),
+            converted(NoteKind::Drawing),
+        ]
+        .iter()
+        .map(|action| {
+            i18n::translate(
+                i18n::Language::En,
+                super::said(action),
+                &[("count", 2_u32.into())],
+            )
+        })
+        .collect();
+        let count = words.len();
+        words.sort();
+        words.dedup();
+
+        assert_eq!(words.len(), count, "{words:?}");
     }
 }

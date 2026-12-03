@@ -265,3 +265,145 @@ fn expanded_the_tasks_shown_narrow_to_those_open_or_done() {
         "a task added shows them all"
     );
 }
+
+/// The list, the row and the caret it leaves, and whether there is something to write.
+type Done = (Vec<(String, bool)>, Option<(usize, usize)>, bool);
+
+fn view(items: &[(&str, bool)]) -> super::ChecklistView {
+    super::ChecklistView {
+        items: items.iter().map(|(text, done)| item(text, *done)).collect(),
+        ..super::ChecklistView::default()
+    }
+}
+
+fn after(items: &[(&str, bool)], index: usize, outcome: super::Outcome) -> Done {
+    let mut view = view(items);
+    let written = super::apply(&mut view, index, outcome);
+    let items = view
+        .items
+        .into_iter()
+        .map(|item| (item.text, item.done))
+        .collect();
+    (items, view.focus, written)
+}
+
+#[test]
+fn each_thing_a_row_asks_is_done_to_the_list() {
+    use super::{Outcome, RowKey};
+
+    let two = [("un", false), ("deux", true)];
+    let end = usize::MAX;
+    for (index, outcome, items, focus, written) in [
+        (
+            1,
+            Outcome::Toggled,
+            vec![("un", false), ("deux", false)],
+            None,
+            true,
+        ),
+        (
+            1,
+            Outcome::Removed,
+            vec![("un", false)],
+            Some((0, end)),
+            true,
+        ),
+        (
+            0,
+            Outcome::Removed,
+            vec![("deux", true)],
+            Some((0, end)),
+            true,
+        ),
+        (0, Outcome::Left, two.to_vec(), None, true),
+        (
+            0,
+            Outcome::Dropped(1),
+            vec![("deux", true), ("un", false)],
+            None,
+            true,
+        ),
+        (0, Outcome::Dropped(0), two.to_vec(), None, false),
+        (0, Outcome::Dropped(2), two.to_vec(), None, false),
+        (0, Outcome::Key(RowKey::Move(-1)), two.to_vec(), None, false),
+        (
+            1,
+            Outcome::Key(RowKey::Split(2)),
+            vec![("un", false), ("de", true), ("ux", false)],
+            Some((2, 0)),
+            true,
+        ),
+        (
+            1,
+            Outcome::Key(RowKey::Split(9)),
+            vec![("un", false), ("deux", true), ("", false)],
+            Some((2, 0)),
+            true,
+        ),
+        (
+            1,
+            Outcome::Key(RowKey::Join),
+            vec![("undeux", false)],
+            Some((0, 2)),
+            true,
+        ),
+        (0, Outcome::Key(RowKey::Join), two.to_vec(), None, false),
+        (
+            1,
+            Outcome::Key(RowKey::Remove),
+            vec![("un", false)],
+            Some((0, end)),
+            true,
+        ),
+        (
+            0,
+            Outcome::Key(RowKey::Paste(Vec::new())),
+            two.to_vec(),
+            None,
+            true,
+        ),
+    ] {
+        let (list, at, wrote) = after(&two, index, outcome);
+        assert_eq!(list, owned(&items));
+        assert_eq!(wrote, written, "{items:?}");
+        if focus.is_some() {
+            assert_eq!(at, focus, "{items:?}");
+        }
+    }
+    let (list, focus, _) = after(&[("seul", false)], 0, super::Outcome::Removed);
+    assert!(list.is_empty() && focus.is_none());
+}
+
+/// What the row held goes before the first line, its tick with it; on an empty row, the lines alone.
+#[test]
+fn lines_pasted_follow_what_the_row_held() {
+    let lines = || super::RowKey::Paste(vec!["- [x] a".to_owned(), "2. b".to_owned()]);
+    let (list, focus, _) = after(
+        &[("avant ", false), ("suite", false)],
+        0,
+        super::Outcome::Key(lines()),
+    );
+    assert_eq!(
+        list,
+        owned(&[("avant a", false), ("b", false), ("suite", false)])
+    );
+    assert_eq!(focus, Some((1, 1)));
+
+    let (list, _, _) = after(&[("  ", false)], 0, super::Outcome::Key(lines()));
+    assert_eq!(list, owned(&[("a", true), ("b", false)]));
+}
+
+/// The drag's keyboard twin, from the grip as from the row.
+#[test]
+fn the_grip_moves_its_task_with_alt_and_an_arrow() {
+    let (mut harness, _) = list(&[item("un", false), item("deux", false)]);
+    harness
+        .query_all_by(|node| node.author_id() == Some("checklist-grip"))
+        .next()
+        .unwrap()
+        .focus();
+    settle(&mut harness);
+    press(&mut harness, Modifiers::ALT, Key::ArrowDown);
+
+    assert_eq!(rows(&harness), ["deux", "un"]);
+}

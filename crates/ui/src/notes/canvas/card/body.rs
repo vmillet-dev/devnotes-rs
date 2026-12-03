@@ -406,7 +406,7 @@ fn progress(
 
 /// Which items a card shows, in the note's order: the one a search found, then the first
 /// ones left to do, then the last ones — the top of a finished list says the least.
-fn seats(note: &DisplayNote, count: usize) -> Vec<usize> {
+pub(super) fn seats(note: &DisplayNote, count: usize) -> Vec<usize> {
     let items = &note.items;
     let mut seats = Vec::new();
     if let Some(hit) = note

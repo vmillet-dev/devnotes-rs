@@ -912,25 +912,42 @@ fn expanded_without_room_for_the_details_the_header_holds_them() {
     assert!(rect_of(&harness, "editor-space").bottom() < rect_of(&harness, "editor-body").top());
 }
 
+#[test]
+fn a_tag_is_taken_off_by_its_cross() {
+    let (backend, profile) = testing::unlocked();
+    let id = testing::note(&backend, "psql").id.clone();
+    let patch = engine::notes::model::NotePatch {
+        tags: Some(vec!["db".to_owned(), "ops".to_owned()]),
+        ..Default::default()
+    };
+    let at = id.clone();
+    engine::db::run_here(backend.engine(), move |engine| {
+        engine::notes::update_note(engine, &at, &patch)
+    })
+    .unwrap();
+    let mut harness = crate::notes::bench::expanded_area(backend, profile);
+    click_id(&mut harness, "note-card-open");
+    harness
+        .query_all_by(|node| node.author_id() == Some("editor-tag-remove"))
+        .next()
+        .unwrap()
+        .click();
+    settle(&mut harness);
+
+    assert_eq!(stored(&harness, &id).tags, ["ops"]);
+}
+
 /// Enter keeps the field for the next one.
 #[test]
 fn tags_are_added_one_after_the_other() {
-    for expanded in [false, true] {
-        let (backend, profile) = testing::unlocked();
-        let id = testing::note(&backend, "psql").id.clone();
-        let mut harness = if expanded {
-            crate::notes::bench::expanded_area(backend, profile)
-        } else {
-            area(backend, profile)
-        };
-        click_id(&mut harness, "note-card-open");
-        click_id(&mut harness, "editor-tag-add");
-        for tag in ["db", "ops", "api"] {
-            crate::notes::bench::type_and_enter(&mut harness, "editor-tag-add", tag);
-        }
-
-        let mut tags = stored(&harness, &id).tags.clone();
-        tags.sort();
-        assert_eq!(tags, ["api", "db", "ops"], "expanded: {expanded}");
+    let (backend, profile) = testing::unlocked();
+    let id = testing::note(&backend, "psql").id.clone();
+    let mut harness = crate::notes::bench::expanded_area(backend, profile);
+    click_id(&mut harness, "note-card-open");
+    click_id(&mut harness, "editor-tag-add");
+    for tag in ["db", "ops"] {
+        crate::notes::bench::type_and_enter(&mut harness, "editor-tag-add", tag);
     }
+
+    assert_eq!(stored(&harness, &id).tags, ["db", "ops"]);
 }

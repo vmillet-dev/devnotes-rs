@@ -181,4 +181,43 @@ mod tests {
         assert_eq!(clamp_width(12.4), Some(40));
         assert_eq!(clamp_width(f64::NAN), None);
     }
+
+    #[test]
+    fn what_is_written_reads_back_the_same() {
+        for indentation in Indentation::ALL {
+            for single_quote in [true, false] {
+                let settings = PrettierSettings {
+                    print_width: 88,
+                    indentation,
+                    single_quote,
+                    semicolons: single_quote,
+                    trailing_commas: !single_quote,
+                    format_on_save: single_quote,
+                };
+                assert_eq!(PrettierSettings::read(Some(&settings.written())), settings);
+            }
+        }
+    }
+
+    #[test]
+    fn each_indentation_is_what_prettier_is_asked() {
+        for (indentation, editor, (width, tabs)) in [
+            (Indentation::Editor, "   ", (3, false)),
+            (Indentation::Editor, "\t", (TAB_WIDTH, true)),
+            (Indentation::Two, "    ", (2, false)),
+            (Indentation::Four, "  ", (4, false)),
+            (Indentation::Tab, "  ", (TAB_WIDTH, true)),
+        ] {
+            let settings = PrettierSettings {
+                indentation,
+                ..PrettierSettings::default()
+            };
+            let options = settings.options(editor);
+            assert_eq!(
+                (options.tab_width, options.use_tabs),
+                (width, tabs),
+                "{indentation:?}"
+            );
+        }
+    }
 }

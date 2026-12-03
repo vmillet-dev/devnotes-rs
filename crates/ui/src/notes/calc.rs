@@ -683,4 +683,236 @@ mod tests {
         }
         assert_eq!(checked, 20);
     }
+
+    fn number_of(value: &str, unit: Option<(UnitId, Option<UnitId>)>) -> CalcValue {
+        CalcValue::Number {
+            value: value.to_owned(),
+            unit: unit.map(|(unit, per)| CalcUnit { unit, per }),
+        }
+    }
+
+    /// Each form a result takes: on its line, then whole, as a copy gives it.
+    #[test]
+    fn each_kind_of_value_is_written_on_its_line_and_whole() {
+        let base = |radix| CalcValue::Base {
+            digits: "ff".to_owned(),
+            radix,
+            negative: radix == 16,
+        };
+        let fraction = |denominator: &str, negative| CalcValue::Fraction {
+            numerator: "3".to_owned(),
+            denominator: denominator.to_owned(),
+            negative,
+        };
+        let science = |exponent| CalcValue::Scientific {
+            mantissa: "1.23456".to_owned(),
+            exponent,
+        };
+        let span = CalcValue::Span {
+            parts: vec![
+                SpanPart {
+                    value: "1250".to_owned(),
+                    unit: UnitId::Week,
+                },
+                SpanPart {
+                    value: "3".to_owned(),
+                    unit: UnitId::Day,
+                },
+            ],
+        };
+        for (value, shown, whole) in [
+            (base(16), "-0xff", "-0xff"),
+            (base(8), "0off", "0off"),
+            (base(2), "0bff", "0bff"),
+            (base(36), "ff", "ff"),
+            (fraction("4", false), "3/4", "3/4"),
+            (fraction("1", true), "-3", "-3"),
+            (science(6), "1.235e+6", "1.23456e+6"),
+            (science(-6), "1.235e-6", "1.23456e-6"),
+            (
+                CalcValue::Multiplier {
+                    value: "1234.5".to_owned(),
+                },
+                "×1,234.5",
+                "×1234.5",
+            ),
+            (
+                CalcValue::Percent {
+                    value: "1234.567".to_owned(),
+                    signed: true,
+                },
+                "+1,234.57%",
+                "+1234.567%",
+            ),
+            (span, "1,250 wk 3 d", "1250 wk 3 d"),
+            (
+                number_of("1234.5", Some((UnitId::Kilometre, Some(UnitId::Hour)))),
+                "1,234.5 km/h",
+                "1234.5 km/h",
+            ),
+        ] {
+            let plain = |text: String| text.replace(NBSP, " ");
+            let line = self::value(&value, None, Format::plain(Language::En)).text;
+            assert_eq!(plain(line), shown, "{value:?}");
+            assert_eq!(plain(exact(&value, Language::En)), whole, "{value:?}");
+        }
+    }
+
+    /// Two for money; four figures otherwise, two decimals at least; a small value keeps its first.
+    #[test]
+    fn a_value_keeps_the_decimals_that_say_it() {
+        let euro = Some((UnitId::Euro, None));
+        let rate = Some((UnitId::Euro, Some(UnitId::Hour)));
+        for (value, unit, shown, approx) in [
+            ("2", euro, "2.00 €", false),
+            ("2.005", euro, "2.01 €", true),
+            ("0.045", rate, "0.045 €/h", false),
+            ("1.23456", None, "1.235", true),
+            ("12.3456", None, "12.35", true),
+            ("12345.678", None, "12,345.68", true),
+            ("0.000123456", None, "0.0001235", true),
+            ("0.0000000001234", None, "0", true),
+            ("-0.5", None, "-0.5", false),
+            ("2.500", None, "2.5", false),
+            ("0", None, "0", false),
+        ] {
+            let value = number_of(value, unit);
+            let written = self::value(&value, None, Format::plain(Language::En));
+            let said = (written.text.replace(NBSP, " "), written.approx);
+            assert_eq!(said, (shown.to_owned(), approx), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn a_date_is_written_in_the_style_chosen() {
+        let date = CalcValue::Date {
+            date: chrono::NaiveDate::from_ymd_opt(2026, 11, 6).unwrap(),
+        };
+        let written = |dates| {
+            let format = Format {
+                dates,
+                ..Format::plain(Language::En)
+            };
+            self::value(&date, None, format).text
+        };
+        let styles = [CalcDate::Numeric, CalcDate::Short, CalcDate::Long].map(written);
+
+        assert!(
+            styles.iter().all(|text| text.contains("2026")),
+            "{styles:?}"
+        );
+        assert!(
+            styles[2].contains("November") && !styles[1].contains("November"),
+            "{styles:?}"
+        );
+        assert!(!styles[0].contains("Nov"), "{styles:?}");
+    }
+
+    #[test]
+    fn a_locale_is_the_one_named_or_the_language_s() {
+        assert_eq!(sample("1234.5", "de-DE", Language::En), "1.234,50");
+        assert_eq!(sample("1234.5", "ja-JP", Language::Fr), "1,234.50");
+        assert_eq!(sample("1234.5", "", Language::En), "1,234.50");
+        let settings = Settings {
+            calc_number_format: "sv-SE".to_owned(),
+            calc_decimals: Some(3),
+            ..Settings::default()
+        };
+        let format = Format::of(&settings, Language::En);
+        assert_eq!(format.numbers.map(|format| format.id), Some("sv-SE"));
+        assert_eq!(format.decimals, Some(3));
+    }
+
+    /// What is wrong, and what it is wrong about.
+    #[test]
+    fn each_error_is_said_in_its_own_words() {
+        let kilo = CalcUnit {
+            unit: UnitId::Kilogram,
+            per: None,
+        };
+        let mismatch = |unit| CalcError::Mismatch {
+            expected: Dimension::Length,
+            found: Dimension::Mass,
+            unit,
+        };
+        let not_convertible = |to| CalcError::NotConvertible {
+            from: Dimension::Length,
+            to,
+        };
+        let mut said = Vec::new();
+        for (wrong, about) in [
+            (CalcError::Unreadable { at: 3 }, vec![]),
+            (
+                CalcError::UnknownName {
+                    name: "prix".to_owned(),
+                },
+                vec!["prix"],
+            ),
+            (
+                CalcError::Reserved {
+                    word: "en".to_owned(),
+                },
+                vec!["en"],
+            ),
+            (mismatch(None), vec!["length", "mass"]),
+            (mismatch(Some(kilo)), vec!["length", "kg"]),
+            (CalcError::Currency, vec![]),
+            (not_convertible(Some(kilo)), vec!["length", "kg"]),
+            (not_convertible(None), vec!["length", "%"]),
+            (CalcError::DivisionByZero, vec![]),
+            (CalcError::NothingAbove, vec![]),
+            (CalcError::NoPrevious, vec![]),
+            (CalcError::DateShift, vec![]),
+            (CalcError::NegativeRoot, vec![]),
+            (CalcError::LogDomain, vec![]),
+            (CalcError::NotWhole, vec![]),
+            (CalcError::NotPositive, vec![]),
+            (CalcError::RateExpected, vec![]),
+            (CalcError::Overflow, vec![]),
+            (CalcError::Unsupported, vec![]),
+        ] {
+            let words = error(&wrong, Language::En);
+            assert!(!words.is_empty(), "{wrong:?}");
+            assert!(
+                about.iter().all(|each| words.contains(each)),
+                "{wrong:?}: {words:?}"
+            );
+            said.push(words);
+        }
+        let count = said.len();
+        said.sort();
+        said.dedup();
+        assert_eq!(said.len(), count, "{said:?}");
+    }
+
+    /// The same in both languages: a sheet reads either.
+    #[test]
+    fn what_is_after_a_conversion_word_is_a_unit_being_typed() {
+        for (before, typed) in [
+            ("3 km en m", Some("m")),
+            ("3 km to ", Some("")),
+            ("3 km EN  mi", Some("mi")),
+            ("en m", Some("m")),
+            ("3 km", None),
+            ("chien m", None),
+            ("", None),
+            ("3 kmen m", None),
+        ] {
+            assert_eq!(conversion_start(before), typed, "{before:?}");
+        }
+    }
+
+    #[test]
+    fn a_word_is_proposed_in_the_language_on_screen() {
+        assert!(complete("auj", Language::Fr).contains(&"aujourd'hui".to_owned()));
+        assert!(complete("AUJOURD’", Language::Fr).contains(&"aujourd'hui".to_owned()));
+        assert!(complete("auj", Language::En).is_empty());
+    }
+
+    #[test]
+    fn a_unit_is_proposed_by_its_start_whatever_its_case() {
+        assert_eq!(units_for(Dimension::Length, "K", Language::En), ["km"]);
+        let all = units_for(Dimension::Length, "", Language::En);
+        assert!(all.len() > 3 && !all.contains(&"%".to_owned()), "{all:?}");
+    }
 }

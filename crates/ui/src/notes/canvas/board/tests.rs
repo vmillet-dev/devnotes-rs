@@ -606,3 +606,132 @@ fn an_open_folder_s_list_is_named_after_it_until_something_is_searched() {
         !heading(harness).starts_with("PERF")
     });
 }
+
+fn present(harness: &Harness<'_, Bench>, author_id: &str) -> bool {
+    harness
+        .query_all_by(|node| node.author_id() == Some(author_id))
+        .next()
+        .is_some()
+}
+
+fn a_space_s_board(
+    backend: crate::backend::Backend,
+    profile: tempfile::TempDir,
+    name: &str,
+) -> Harness<'static, Bench> {
+    let mut harness = area(backend, profile);
+    harness.set_size(egui::vec2(1_600.0, 900.0));
+    click(&mut harness, "space-option", name);
+    click_id(&mut harness, "view-board");
+    harness
+}
+
+/// With what it is for, and the page that says how it works.
+#[test]
+fn a_board_with_nothing_on_it_says_so_and_opens_its_page() {
+    let (backend, profile) = testing::unlocked();
+    space(&backend, "Accueil");
+    space(&backend, "Vide");
+    let mut harness = a_space_s_board(backend, profile, "Vide");
+    assert!(present(&harness, "board-empty"));
+
+    click_id(&mut harness, "board-guide");
+    assert!(harness.state().state.dialogs.top().is_some());
+}
+
+#[test]
+fn a_board_that_failed_offers_to_retry() {
+    let (mut harness, _) = tableau();
+    click_id(&mut harness, "view-board");
+    testing::close_library(&harness.state().backend);
+    let bench = harness.state_mut();
+    bench.state.apply(
+        crate::action::Action::Notes(crate::notes::Action::Reload),
+        &egui::Context::default(),
+        &bench.backend,
+    );
+    until(&mut harness, "it failed", |harness| {
+        present(harness, "canvas-error")
+    });
+    let before = harness.state().state.revision;
+    harness
+        .get_by(|node| node.author_id() == Some("canvas-retry"))
+        .click();
+    harness.run();
+
+    assert_ne!(harness.state().state.revision, before);
+}
+
+/// One out of view is not drawn: the ground scrolls to it first.
+#[test]
+fn a_card_asked_for_is_scrolled_into_view() {
+    let (backend, profile) = testing::unlocked();
+    space(&backend, "Accueil");
+    let wide = space(&backend, "Grand");
+    let far = folder(&backend, &wide, None, "Loin");
+    let filed = note_in(&backend, &wide, "Rangée", Some(&far));
+    let loose: Vec<String> = (0..40)
+        .map(|at| note_in(&backend, &wide, &format!("Libre {at}"), None))
+        .collect();
+    let mut harness = a_space_s_board(backend, profile, "Grand");
+    harness.set_size(egui::vec2(1_100.0, 500.0));
+    crate::notes::bench::settle(&mut harness);
+    let drawn = |harness: &Harness<'_, Bench>, id: &str| {
+        harness.state().state.notes_view.canvas.focused.as_deref() == Some(id)
+    };
+    for id in [&loose[39], &loose[0], &filed] {
+        harness.state_mut().state.notes_view.canvas.request = Some(id.clone());
+        until(&mut harness, "it has the focus", |harness| {
+            drawn(harness, id)
+        });
+    }
+}
+
+fn button(pos: egui::Pos2, button: egui::PointerButton, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// Nobody chose the place under a pointer that left: the card goes back where it was.
+#[test]
+fn a_drag_whose_pointer_left_the_window_is_dropped() {
+    let (mut harness, _) = tableau();
+    click_id(&mut harness, "view-board");
+    let before = rect_of(&harness, "board-loose-card", "Dump nocturne");
+    let from = before.center();
+    harness.event(egui::Event::PointerMoved(from));
+    harness.event(button(from, egui::PointerButton::Primary, true));
+    harness.step();
+    for part in 1..=5_u8 {
+        harness.event(egui::Event::PointerMoved(
+            from + egui::vec2(20.0 * f32::from(part), 0.0),
+        ));
+        harness.step();
+    }
+    let dragging = |harness: &Harness<'_, Bench>| {
+        harness
+            .state()
+            .state
+            .notes_view
+            .canvas
+            .board
+            .gesture
+            .is_some()
+    };
+    assert!(dragging(&harness));
+    harness.event(egui::Event::PointerGone);
+    harness.step();
+    harness.step();
+    assert!(!dragging(&harness));
+    harness.event(button(from, egui::PointerButton::Primary, false));
+    crate::notes::bench::settle(&mut harness);
+
+    assert_eq!(
+        rect_of(&harness, "board-loose-card", "Dump nocturne"),
+        before
+    );
+}

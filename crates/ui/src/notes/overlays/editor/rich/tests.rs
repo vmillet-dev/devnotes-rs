@@ -1003,3 +1003,156 @@ abcd
 abcd|ef"
     );
 }
+
+/// The whole of `content` selected, then the keys; what is stored.
+fn formatted(content: &str, modifiers: Modifiers, key: Key) -> String {
+    let (mut harness, id) = note(content);
+    click_id(&mut harness, "editor-rich");
+    press(&mut harness, Modifiers::COMMAND, Key::A);
+    press(&mut harness, modifiers, key);
+    click_id(&mut harness, "editor-close");
+    stored(&harness, &id)
+}
+
+#[test]
+fn each_shortcut_formats_what_is_selected() {
+    let (ctrl, shift, alt) = (Modifiers::COMMAND, Modifiers::SHIFT, Modifiers::ALT);
+    for (modifiers, key, markdown) in [
+        (ctrl, Key::B, "**mot**"),
+        (ctrl, Key::I, "*mot*"),
+        (ctrl | shift, Key::S, "~~mot~~"),
+        (ctrl, Key::E, "`mot`"),
+        (ctrl | alt, Key::Num1, "# mot"),
+        (ctrl | alt, Key::Num6, "###### mot"),
+        (ctrl | shift, Key::Num7, "1. mot"),
+        (ctrl | shift, Key::Num8, "- mot"),
+        (ctrl | shift, Key::Num9, "- [ ] mot"),
+        (ctrl | shift, Key::B, "> mot"),
+        (ctrl | alt, Key::C, "```\nmot\n```"),
+    ] {
+        assert_eq!(
+            formatted("mot", modifiers, key),
+            markdown,
+            "{modifiers:?} {key:?}"
+        );
+    }
+    assert_eq!(formatted("## mot", ctrl | alt, Key::Num0), "mot");
+}
+
+/// Nothing selected, it is what is typed next that takes the mark.
+#[test]
+fn a_mark_asked_with_nothing_selected_is_the_next_word_s() {
+    for (key, shift, markdown) in [
+        (Key::I, false, "un *x*"),
+        (Key::S, true, "un ~~x~~"),
+        (Key::E, false, "un `x`"),
+    ] {
+        let (mut harness, id) = note("un ");
+        at_end(&mut harness);
+        let modifiers = if shift {
+            Modifiers::COMMAND | Modifiers::SHIFT
+        } else {
+            Modifiers::COMMAND
+        };
+        key_by_key(&mut harness, " ");
+        press(&mut harness, modifiers, key);
+        type_in(&mut harness, "x");
+        click_id(&mut harness, "editor-close");
+        assert_eq!(stored(&harness, &id), markdown, "{key:?}");
+    }
+}
+
+#[test]
+fn a_line_broken_stays_in_its_paragraph() {
+    for modifiers in [Modifiers::SHIFT, Modifiers::COMMAND] {
+        let (mut harness, _) = note("un");
+        at_end(&mut harness);
+        press(&mut harness, modifiers, Key::Enter);
+        type_in(&mut harness, "deux");
+        assert_eq!(surface_text(&harness), "un\ndeux", "{modifiers:?}");
+        click_id(&mut harness, "editor-close");
+    }
+}
+
+/// Its own undo, whatever runs after.
+#[test]
+fn redo_puts_back_what_undo_took() {
+    for (modifiers, key) in [
+        (Modifiers::COMMAND, Key::Y),
+        (Modifiers::COMMAND | Modifiers::SHIFT, Key::Z),
+    ] {
+        let (mut harness, _) = note("un");
+        at_end(&mut harness);
+        type_in(&mut harness, " deux");
+        press(&mut harness, Modifiers::COMMAND, Key::Z);
+        assert_eq!(surface_text(&harness), "un");
+        press(&mut harness, modifiers, key);
+        assert_eq!(surface_text(&harness), "un deux", "{key:?}");
+    }
+}
+
+#[test]
+fn a_tab_outside_a_list_is_text_and_shift_tab_takes_it_back() {
+    let (mut harness, _) = note("mot");
+    click_id(&mut harness, "editor-rich");
+    press(&mut harness, Modifiers::COMMAND, Key::Home);
+    press(&mut harness, Modifiers::NONE, Key::Tab);
+    assert_eq!(surface_text(&harness), "\tmot");
+    press(&mut harness, Modifiers::SHIFT, Key::Tab);
+    assert_eq!(surface_text(&harness), "mot");
+    press(&mut harness, Modifiers::SHIFT, Key::Tab);
+    assert_eq!(surface_text(&harness), "mot", "nothing more to take");
+    type_in(&mut harness, "|");
+    assert_eq!(surface_text(&harness), "|mot", "the caret stayed");
+}
+
+#[test]
+fn shift_tab_takes_a_level_off_a_line_of_code() {
+    let (mut harness, _) = note("```rs\n    let a = 1;\n```");
+    click_id(&mut harness, "editor-rich");
+    press(&mut harness, Modifiers::COMMAND, Key::End);
+    press(&mut harness, Modifiers::SHIFT, Key::Tab);
+
+    assert_eq!(surface_text(&harness), "let a = 1;");
+}
+
+#[test]
+fn the_menu_cuts_what_is_selected_and_asks_for_what_to_paste() {
+    let (mut harness, _) = note("hello world");
+    click_id(&mut harness, "editor-rich");
+    press(&mut harness, Modifiers::COMMAND, Key::Home);
+    press(
+        &mut harness,
+        Modifiers::SHIFT | Modifiers::COMMAND,
+        Key::ArrowRight,
+    );
+    let menu = |harness: &mut Harness<'_>| {
+        harness
+            .get_by(|node| node.author_id() == Some("editor-rich"))
+            .click_secondary();
+        settle(harness);
+    };
+    menu(&mut harness);
+    menu_entry(&harness, "rich-menu-cut");
+    assert_eq!(clipboard(&mut harness).as_deref(), Some("hello"));
+    assert_eq!(surface_text(&harness), " world");
+
+    menu(&mut harness);
+    menu_entry(&harness, "rich-menu-paste");
+    let mut asked = false;
+    for _ in 0..4 {
+        harness.step();
+        asked |= harness.output().viewport_output.values().any(|viewport| {
+            viewport
+                .commands
+                .contains(&egui::ViewportCommand::RequestPaste)
+        });
+    }
+    assert!(asked);
+
+    menu(&mut harness);
+    menu_entry(&harness, "rich-menu-select-all");
+    settle(&mut harness);
+    type_in(&mut harness, "x");
+    assert_eq!(surface_text(&harness), "x");
+}

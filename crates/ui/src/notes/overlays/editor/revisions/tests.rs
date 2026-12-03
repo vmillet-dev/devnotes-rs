@@ -99,3 +99,84 @@ fn a_new_note_and_a_todo_list_offer_no_history() {
             .is_none()
     );
 }
+
+/// A snippet whose body was each of `bodies` in turn, its history open.
+fn rewritten(bodies: &[String]) -> Harness {
+    let (backend, profile) = testing::unlocked();
+    let id = testing::note(&backend, "psql").id.clone();
+    let bodies = bodies.to_vec();
+    engine::db::run_here(backend.engine(), move |engine| {
+        for body in bodies {
+            let patch = NotePatch {
+                content: Some(body),
+                ..NotePatch::default()
+            };
+            engine::notes::update_note(engine, &id, &patch)?;
+        }
+        Ok::<_, engine::error::AppError>(())
+    })
+    .unwrap();
+    let mut harness = expanded_area(backend, profile);
+    click_id(&mut harness, "note-card-open");
+    click_id(&mut harness, "revisions-toggle");
+    harness
+}
+
+fn look(harness: &mut Harness, rank: usize) {
+    harness
+        .query_all_by(|node| node.author_id() == Some("revision-open"))
+        .nth(rank)
+        .unwrap()
+        .click();
+    settle(harness);
+}
+
+fn shown(harness: &Harness, author_id: &str) -> Vec<String> {
+    use egui_kittest::kittest::NodeT;
+
+    harness
+        .query_all_by(|node| node.author_id() == Some(author_id))
+        .map(|node| {
+            let node = node.accesskit_node();
+            node.value().or_else(|| node.label()).unwrap_or_default()
+        })
+        .collect()
+}
+
+/// The newest kept first; the one before the last edit was the same text.
+#[test]
+fn a_body_that_is_the_one_on_screen_says_so() {
+    let mut harness = rewritten(&["B".to_owned(), "A".to_owned(), "B".to_owned()]);
+    look(&mut harness, 1);
+
+    assert_eq!(shown(&harness, "revision-identical").len(), 1);
+    assert!(shown(&harness, "diff-kept").is_empty());
+}
+
+#[test]
+fn the_lines_far_from_a_change_are_counted_rather_than_shown() {
+    let lines: Vec<String> = (0..40).map(|at| format!("line {at}")).collect();
+    let mut changed = lines.clone();
+    changed[20] = "line twenty".to_owned();
+    let mut harness = rewritten(&[lines.join("\n"), changed.join("\n")]);
+    look(&mut harness, 0);
+
+    assert_eq!(shown(&harness, "diff-restored"), ["+ line 20"]);
+    assert_eq!(shown(&harness, "diff-dropped"), ["− line twenty"]);
+    let kept = shown(&harness, "diff-kept");
+    assert!(!kept.is_empty() && kept.len() < 10, "{kept:?}");
+    assert_eq!(shown(&harness, "diff-skipped").len(), 2, "above and below");
+}
+
+/// What is put back erases what came after it.
+#[test]
+fn the_consequence_counts_the_newer_bodies() {
+    let bodies: Vec<String> = ["B", "C", "D"].map(str::to_owned).to_vec();
+    let warned = |rank| {
+        let mut harness = rewritten(&bodies);
+        look(&mut harness, rank);
+        shown(&harness, "revision-consequence").join("")
+    };
+
+    assert_ne!(warned(0), warned(2));
+}

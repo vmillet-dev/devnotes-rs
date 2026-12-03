@@ -699,4 +699,45 @@ mod tests {
         assert_eq!(listed(&harness), ["#preprod", "#staging"]);
         assert_eq!(crate::notes::bench::cards(&harness), 3);
     }
+
+    /// Said before: it is the notes of both that end on one name.
+    #[test]
+    fn a_merge_is_asked_as_one() {
+        let mut harness = tagged();
+        tick(&mut harness, "staging");
+        propose(&mut harness, "preprod");
+        let merged = said(&harness);
+        click_id(&mut harness, "tag-confirm-cancel");
+        propose(&mut harness, "validation");
+
+        assert_ne!(merged, said(&harness));
+        assert!(merged.contains("preprod"), "{merged}");
+    }
+
+    /// Unticked down to one, it is that one's name that is edited.
+    #[test]
+    fn the_last_tag_left_ticked_fills_the_field() {
+        let mut harness = tagged();
+        tick(&mut harness, "staging");
+        tick(&mut harness, "urgent");
+        tick(&mut harness, "staging");
+
+        assert_eq!(field(&harness), "urgent");
+    }
+
+    #[test]
+    fn a_library_with_no_tag_says_so() {
+        let (backend, profile) = testing::unlocked();
+        testing::note(&backend, "alpha");
+        let mut harness = area(backend, profile);
+        let bench = harness.state_mut();
+        bench.state.apply(
+            crate::action::Action::Notes(crate::notes::Action::Tags(crate::notes::Tags::Open)),
+            &egui::Context::default(),
+            &bench.backend,
+        );
+        settle(&mut harness);
+
+        harness.get_by(|node| node.author_id() == Some("tag-manager-empty"));
+    }
 }
