@@ -316,3 +316,53 @@ fn a_variable_added_is_proposed_once_applied() {
             .is_empty()
     );
 }
+
+/// The library left and opened again: its launch copy is taken then, and listed on its page.
+fn copies(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
+    let first = open_library(directory);
+    crate::testing::close_library(first.state().backend());
+    drop(first);
+    let startup = super::tests::startup(directory);
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1_100.0, 720.0))
+        .build_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+    harness
+        .ctx
+        .set_missing_glyph_policy(egui::epaint::text::MissingGlyphPolicy::Tofu);
+    settle(&mut harness);
+    type_into(&mut harness, "vault-passphrase", PASSPHRASE);
+    harness.key_press(Key::Enter);
+    settle(&mut harness);
+    harness.set_size(egui::vec2(1_300.0, 2_400.0));
+    settle(&mut harness);
+    open(&mut harness);
+    click(&mut harness, "settings-page-backups");
+    harness
+}
+
+#[test]
+fn a_copy_put_back_is_asked_first_and_can_be_let_be() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut harness = copies(directory.path());
+    assert_eq!(count(&harness, "backup-row"), 1);
+    let said = said(&harness, "backup-detail");
+    assert!(said.contains(" · "), "its date and its size: {said}");
+
+    click(&mut harness, "backup-restore");
+    assert!(present(&harness, "backup-confirm") && !present(&harness, "backup-restore"));
+    click(&mut harness, "backup-cancel");
+    assert!(present(&harness, "backup-restore") && !present(&harness, "backup-confirm"));
+}
+
+/// The library closes under it: the copy's own phrase is asked for.
+#[test]
+fn a_copy_put_back_closes_the_library_and_asks_for_its_phrase() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut harness = copies(directory.path());
+    click(&mut harness, "backup-restore");
+    click(&mut harness, "backup-confirm-restore");
+    settle(&mut harness);
+
+    assert!(present(&harness, "vault-passphrase"));
+    assert!(!harness.state().state().gate.is_open());
+}

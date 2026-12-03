@@ -262,4 +262,58 @@ mod tests {
 
         assert_eq!(errors.shown().count(), 1);
     }
+
+    /// Two codes are never said in the same words: the sentence is what tells them apart.
+    #[test]
+    fn each_code_has_its_own_sentence() {
+        use engine::error::ErrorCode;
+
+        let sentence = |code| {
+            key_of(&AppError {
+                code,
+                params: std::collections::BTreeMap::default(),
+                detail: String::new(),
+            })
+        };
+        let said: Vec<Key> = [
+            ErrorCode::SpaceNotFound,
+            ErrorCode::FolderNotFound,
+            ErrorCode::AttachmentNotFound,
+            ErrorCode::HttpEnvironmentNotFound,
+            ErrorCode::DuplicateEnvironmentName,
+            ErrorCode::RevisionNotFound,
+            ErrorCode::LibraryOpen,
+            ErrorCode::LastLibrary,
+            ErrorCode::NothingToSetAside,
+            ErrorCode::BackupNotFound,
+            ErrorCode::BackupUnopenable,
+            ErrorCode::StorageUnavailable,
+            ErrorCode::PassphraseRequired,
+            ErrorCode::LibraryDamaged,
+            ErrorCode::HttpVariable,
+            ErrorCode::HttpInvalidUrl,
+            ErrorCode::HttpTls,
+            ErrorCode::HttpFileUnreadable,
+            ErrorCode::HttpFileTooLarge,
+            ErrorCode::HttpFell,
+            ErrorCode::HttpGraphqlVariables,
+            ErrorCode::HttpWebsocketRefused,
+            ErrorCode::HttpScriptSkipped,
+            ErrorCode::HttpScriptMethod,
+            ErrorCode::HttpScriptProtected,
+            ErrorCode::HttpScriptFile,
+        ]
+        .into_iter()
+        .map(|code| sentence(code).unwrap_or_else(|| panic!("{code:?}")))
+        .collect();
+        let mut words: Vec<String> = said
+            .iter()
+            .map(|key| i18n::translate(i18n::Language::En, *key, &[]))
+            .collect();
+        let count = words.len();
+        words.sort();
+        words.dedup();
+
+        assert_eq!(words.len(), count);
+    }
 }

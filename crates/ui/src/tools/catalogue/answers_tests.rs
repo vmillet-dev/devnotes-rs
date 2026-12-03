@@ -817,3 +817,206 @@ fn a_tool_cleared_has_nothing_typed_left() {
         }
     }
 }
+
+/// New York's, whatever the machine's own zone.
+fn in_new_york(text: &str, id: &str) -> Harness<'static, Bench> {
+    let here = "zones-type-in-America/New_York";
+    let mut harness = says(
+        "zones",
+        &[Type("zones-input", "2026-07-01 12:00")],
+        "zones-row",
+    );
+    if !has(&harness, here) {
+        type_in(&mut harness, "zones-search", "new york");
+        waits_for(&mut harness, "it is found", |harness| {
+            has(harness, "zones-found-America/New_York")
+        });
+        click(&mut harness, "zones-found-America/New_York");
+        waits_for(&mut harness, "it is a row", |harness| has(harness, here));
+    }
+    click(&mut harness, here);
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    let field = |harness: &Harness<'_, Bench>| value_of(harness, "zones-input");
+    harness
+        .get_by(|node| node.author_id() == Some("zones-input"))
+        .focus();
+    harness.step();
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.step();
+    type_in(&mut harness, "zones-input", text);
+    assert_eq!(field(&harness), text);
+    waits_for(&mut harness, text, |harness| has(harness, id));
+    harness
+}
+
+#[test]
+fn a_time_the_clocks_repeated_is_one_of_two() {
+    let mut harness = in_new_york("2026-11-01 01:30", "zones-reading-1");
+    click(&mut harness, "zones-reading-1");
+    waits_for(&mut harness, "the second is taken", |harness| {
+        let second = harness.get_by(|node| node.author_id() == Some("zones-reading-1"));
+        second.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+    });
+}
+
+#[test]
+fn a_time_the_clocks_skipped_says_so() {
+    let harness = in_new_york("2026-03-08 02:30", "zones-problem");
+
+    saying(&harness, "zones-problem", "America/New_York");
+}
+
+#[test]
+fn now_is_put_where_a_time_is_typed() {
+    let mut harness = opened("zones");
+    click(&mut harness, "zones-now");
+    waits_for(&mut harness, "a time is there", |harness| {
+        !value_of(harness, "zones-input").is_empty()
+    });
+}
+
+#[test]
+fn a_negative_or_endless_size_says_so() {
+    for text in ["-12 KB", "99999999999999999999999999999999999999 YB"] {
+        says("sizes", &[Type("sizes-input", text)], "sizes-problem");
+    }
+}
+
+/// Named by its field, so the wrong one is the one corrected.
+#[test]
+fn each_thing_wrong_with_a_transfer_is_said() {
+    for (size, rate) in [
+        ("lots", "100"),
+        ("1", "fast"),
+        ("-1", "100"),
+        ("1", "0"),
+        ("1", "-2"),
+    ] {
+        says(
+            "sizes",
+            &[Type("transfer-size", size), Type("transfer-rate", rate)],
+            "transfer-problem",
+        );
+    }
+}
+
+#[test]
+fn each_form_of_a_code_is_encoded() {
+    for (kind, fields) in [
+        (
+            "qr-kind-3",
+            [
+                ("qr-to", "ada@example.test"),
+                ("qr-subject", "Hello"),
+                ("qr-body", "Body"),
+                ("qr-to", "x"),
+            ],
+        ),
+        (
+            "qr-kind-4",
+            [
+                ("qr-name", "Ada Lovelace"),
+                ("qr-phone", "+33 1 02 03 04 05"),
+                ("qr-email", "ada@example.test"),
+                ("qr-organisation", "Analytical"),
+            ],
+        ),
+    ] {
+        let mut done = vec![Press(kind)];
+        done.extend(fields.map(|(field, text)| Type(field, text)));
+        says("qr", &done, "qr-facts");
+    }
+}
+
+#[test]
+fn an_identifier_is_recognised_or_said_not_to_be() {
+    for (text, id) in [
+        ("0190163d-8694-739b-aea5-966c26f8ad91", "identifiers-facts"),
+        ("00000000-0000-0000-0000-000000000000", "identifiers-facts"),
+        ("507f1f77bcf86cd799439011", "identifiers-facts"),
+        ("01ARZ3NDEKTSV4RRFFQ69G5FAV", "identifiers-facts"),
+        ("8ZZZZZZZZZZZZZZZZZZZZZZZZZ", "identifiers-out-of-range"),
+        ("V1StGXR8_Z5jdHi6B-myT", "identifiers-possible"),
+        ("no id at all !", "identifiers-unrecognised"),
+    ] {
+        says("identifiers", &[Type("identifiers-checked", text)], id);
+    }
+}
+
+#[test]
+fn how_many_are_drawn_goes_by_one_within_its_bounds() {
+    let mut harness = opened("identifiers");
+    let count = |harness: &Harness<'_, Bench>| value_of(harness, "identifiers-count");
+    assert_eq!(count(&harness), "5");
+    click(&mut harness, "identifiers-more");
+    assert_eq!(count(&harness), "6");
+    for _ in 0..8 {
+        click(&mut harness, "identifiers-fewer");
+    }
+    assert_eq!(count(&harness), "1");
+}
+
+#[test]
+fn another_draw_gives_other_identifiers() {
+    let mut harness = opened("identifiers");
+    waits_for(&mut harness, "they are drawn", |harness| {
+        has(harness, "identifiers-list")
+    });
+    let ids = |harness: &Harness<'_, Bench>| {
+        painted(harness)
+            .into_iter()
+            .filter(|text| text.len() == 36 && text.matches('-').count() == 4)
+            .collect::<Vec<_>>()
+    };
+    let before = ids(&harness);
+    assert_eq!(before.len(), 5, "{before:?}");
+    click(&mut harness, "identifiers-generate");
+    waits_for(&mut harness, "others are drawn", |harness| {
+        let now = ids(harness);
+        now.len() == 5 && now != before
+    });
+}
+
+/// Every tool that offers an example can be cleared of it.
+#[test]
+fn a_sample_is_gone_once_its_tool_is_cleared() {
+    for entry in &super::TOOLS {
+        let mut tool = (entry.make)();
+        if !tool.has_sample() {
+            continue;
+        }
+        tool.sample(i18n::Language::En);
+        tool.clear();
+        assert!(tool.result(i18n::Language::En).is_none(), "{}", entry.id);
+    }
+}
+
+/// Copied in once, where the tool says a note can fill it.
+#[test]
+fn a_note_is_taken_in_wherever_a_tool_offers_to() {
+    for entry in &super::TOOLS {
+        for (slot, _) in entry.from_note {
+            let mut tool = (entry.make)();
+            let note = crate::tools::PickedNote {
+                title: "Standup".to_owned(),
+                content: "picked from a note".to_owned(),
+                language: None,
+            };
+            tool.imported(slot, &note);
+            let mut harness = opened(entry.id);
+            harness.set_size(egui::vec2(1_300.0, 3_000.0));
+            harness.state_mut().state.tools_view.put(entry.id, tool);
+            settle(&mut harness);
+            if entry.id == "qr" {
+                click(&mut harness, "qr-kind-0");
+            }
+            assert!(
+                painted(&harness)
+                    .iter()
+                    .any(|text| text.contains("picked from a note")),
+                "{} {slot}",
+                entry.id
+            );
+        }
+    }
+}
