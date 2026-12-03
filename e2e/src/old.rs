@@ -1,47 +1,23 @@
 //! The driver as the scenarios not yet rewritten know it. ⚠️ Goes with the last of them: a journey
 //! is written on the SDK, and reaches nothing of this.
 
+use crate::driver::{PATIENCE, binary, connect, exchange, free_port, left, output, top};
 pub use crate::server::{serve, serve_socket};
 pub use crate::{PASSPHRASE, step};
 
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use egui::accesskit::{Node, NodeId, TreeUpdate};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2};
-use egui_inspection::protocol::{self, Request, Response};
-
-/// How long a condition may take to come true.
-const PATIENCE: Duration = Duration::from_secs(30);
+use egui_inspection::protocol::{Request, Response};
 
 /// One window at a time: the tests of a file run side by side, and a window another covers stops
 /// painting under xvfb.
 static ONE_WINDOW: Mutex<()> = Mutex::new(());
-
-/// Where the flavour is, unless `DEVNOTES_E2E_BIN` says otherwise.
-fn binary() -> PathBuf {
-    if let Some(path) = std::env::var_os("DEVNOTES_E2E_BIN") {
-        return PathBuf::from(path);
-    }
-    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let binary = workspace.join(format!("target/e2e/debug/devnotes{}", std::env::consts::EXE_SUFFIX));
-    assert!(
-        binary.exists(),
-        "no e2e flavour at {}: cargo build -p app --features e2e --target-dir target/e2e",
-        binary.display()
-    );
-    binary
-}
-
-/// Captures and what a failed scenario leaves behind, unless `DEVNOTES_E2E_OUTPUT` says
-/// otherwise.
-fn output() -> PathBuf {
-    std::env::var_os("DEVNOTES_E2E_OUTPUT")
-        .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/e2e/scenarios"), PathBuf::from)
-}
 
 /// What the window shows at one frame.
 pub struct Tree {
@@ -116,14 +92,6 @@ impl Tree {
         let node = self.find(author_id)?;
         node.label().or(node.value()).map(str::to_owned)
     }
-}
-
-fn top(node: &Node) -> f64 {
-    node.bounds().map_or(f64::INFINITY, |bounds| bounds.y0)
-}
-
-fn left(node: &Node) -> f64 {
-    node.bounds().map_or(f64::INFINITY, |bounds| bounds.x0)
 }
 
 /// The application, running on `profile`: a real process, a real window.
@@ -691,39 +659,11 @@ impl Drop for App {
     }
 }
 
-fn exchange(stream: &mut TcpStream, request: &Request) -> std::io::Result<Response> {
-    protocol::write_message(&mut *stream, request)?;
-    protocol::read_message(&mut *stream)
-}
-
 fn keep_logs(logs: &Path, into: &Path) {
     let Ok(entries) = std::fs::read_dir(logs) else {
         return;
     };
     for entry in entries.flatten() {
         let _ = std::fs::copy(entry.path(), into.join(entry.file_name()));
-    }
-}
-
-/// A port nobody listens on now: the system's choice, given back for the application to take.
-fn free_port() -> u16 {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a local port is free");
-    listener.local_addr().expect("the port is known").port()
-}
-
-/// The port opens once the window and its adapter exist, half a second on Windows.
-fn connect(port: u16, child: &mut Child) -> TcpStream {
-    let until = Instant::now() + PATIENCE;
-    loop {
-        if let Some(status) = child.try_wait().expect("the application is there") {
-            panic!("the application ended before it answered: {status}");
-        }
-        if let Ok(mut stream) = TcpStream::connect((Ipv4Addr::LOCALHOST, port)) {
-            let version = protocol::read_handshake(&mut stream).expect("an inspection handshake");
-            assert_eq!(version, protocol::PROTOCOL_VERSION, "another protocol");
-            return stream;
-        }
-        assert!(Instant::now() < until, "the application never opened its port");
-        std::thread::yield_now();
     }
 }

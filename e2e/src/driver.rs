@@ -16,7 +16,7 @@ use egui_inspection::protocol::{self, Request, Response};
 pub(crate) const PATIENCE: Duration = Duration::from_secs(30);
 
 /// Where the flavour is, unless `DEVNOTES_E2E_BIN` says otherwise.
-fn binary() -> PathBuf {
+pub(crate) fn binary() -> PathBuf {
     if let Some(path) = std::env::var_os("DEVNOTES_E2E_BIN") {
         return PathBuf::from(path);
     }
@@ -31,7 +31,7 @@ fn binary() -> PathBuf {
 }
 
 /// Captures and what a failed journey leaves behind, unless `DEVNOTES_E2E_OUTPUT` says otherwise.
-fn output() -> PathBuf {
+pub(crate) fn output() -> PathBuf {
     std::env::var_os("DEVNOTES_E2E_OUTPUT")
         .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/e2e/scenarios"), PathBuf::from)
 }
@@ -101,11 +101,11 @@ pub(crate) fn said(node: &Node) -> String {
     node.label().or(node.value()).unwrap_or_default().to_owned()
 }
 
-fn top(node: &Node) -> f64 {
+pub(crate) fn top(node: &Node) -> f64 {
     node.bounds().map_or(f64::INFINITY, |bounds| bounds.y0)
 }
 
-fn left(node: &Node) -> f64 {
+pub(crate) fn left(node: &Node) -> f64 {
     node.bounds().map_or(f64::INFINITY, |bounds| bounds.x0)
 }
 
@@ -241,7 +241,7 @@ fn start(profile: &Path, terminal: &Path, set: &[(&'static str, OsString)]) -> (
 }
 
 /// The port opens once the window and its adapter exist, half a second on Windows.
-fn connect(port: u16, child: &mut Child) -> TcpStream {
+pub(crate) fn connect(port: u16, child: &mut Child) -> TcpStream {
     let until = Instant::now() + PATIENCE;
     loop {
         if let Some(status) = child.try_wait().expect("the application is there") {
@@ -258,12 +258,12 @@ fn connect(port: u16, child: &mut Child) -> TcpStream {
 }
 
 /// A port nobody listens on now: the system's choice, given back for the application to take.
-fn free_port() -> u16 {
+pub(crate) fn free_port() -> u16 {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a local port is free");
     listener.local_addr().expect("the port is known").port()
 }
 
-fn exchange(stream: &mut TcpStream, request: &Request) -> std::io::Result<Response> {
+pub(crate) fn exchange(stream: &mut TcpStream, request: &Request) -> std::io::Result<Response> {
     protocol::write_message(&mut *stream, request)?;
     protocol::read_message(&mut *stream)
 }
