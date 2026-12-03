@@ -263,13 +263,15 @@ fn the_window(app: &mut App) {
     });
 
     step("minimised, it goes out of sight, and a new launch brings it back", || {
-        app.window().minimize_and_come_back();
+        app.window().minimize();
+        app.window().start_again();
+        app.window().expect_back("the window went out of sight and is back");
     });
 
     step("closed, with « Close to tray » off, it ends DevNotes", || {
         app.prefs().change(|prefs| prefs.flip(Switch::CloseToTray));
-        app.window().close_and_start_again();
-        app.gate().unlock(e2e::PASSPHRASE);
+        app.window().close_for_good();
+        app.start_after_the_end();
     });
 }
 

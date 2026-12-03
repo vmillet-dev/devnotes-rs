@@ -47,19 +47,38 @@ impl Window<'_> {
         self.0.double_click(middle(toggle) - egui::vec2(100.0, 0.0));
     }
 
-    /// Minimises the window by its control, then starts DevNotes again, which brings it back.
-    pub fn minimize_and_come_back(&mut self) {
-        let before = self.put_away();
+    /// Minimises the window by its control.
+    pub fn minimize(&mut self) {
+        self.0.put_away = self.times_put_away();
         self.0.click("window-minimize", "the window's « Minimise »");
-        self.0.launch_again();
-        self.expect_back_after(before, "the window went out of sight and is back");
     }
 
-    /// Closes the window by its control, DevNotes ending with it, then starts it again.
-    pub fn close_and_start_again(&mut self) {
-        self.0.click("window-close", "the window's « Close »");
-        self.0.ended();
-        self.0.start_again();
+    /// Minimises the window, « Minimize to tray » on: until the system says it is minimised, which
+    /// the preference acts on.
+    pub fn minimize_to_tray(&mut self) {
+        self.minimize();
+        self.0.driver.settle_out_of_sight();
+    }
+
+    /// Closes the window as its close button does, DevNotes staying in the tray.
+    pub fn close_to_tray(&mut self) {
+        self.0.put_away = self.times_put_away();
+        self.0.driver.hand_over(Some("close"));
+        self.0.driver.settle_out_of_sight();
+    }
+
+    /// Starts DevNotes a second time while it runs.
+    pub fn start_again(&mut self) {
+        self.0.launch_again();
+    }
+
+    /// Closes the window, DevNotes ending with it: by its control, or as macOS' own does.
+    pub fn close_for_good(&mut self) {
+        if cfg!(target_os = "macos") {
+            self.0.driver.hand_over(Some("close"));
+        } else {
+            self.0.click("window-close", "the window's « Close »");
+        }
     }
 
     /// The word the title bar has for the theme it would switch to, which says the theme on.
@@ -129,17 +148,23 @@ impl Window<'_> {
         self.0.expect(says, |tree| tree.text("file-menu").as_deref() == Some(word));
     }
 
-    /// How many times the window went out of sight.
-    fn put_away(&mut self) -> u32 {
-        let count = self.0.tree().text("window-put-away").and_then(|count| count.parse().ok());
-        count.expect("the e2e flavour counts the window put away")
-    }
-
-    fn expect_back_after(&mut self, before: u32, says: &str) {
-        let once_more = (before + 1).to_string();
+    /// The window went out of sight once since it was put away, and is back.
+    pub fn expect_back(&mut self, says: &str) {
+        let once_more = (self.0.put_away + 1).to_string();
         self.0.expect(says, |tree| {
             tree.has("window-shown") && tree.text("window-put-away").as_deref() == Some(once_more.as_str())
         });
+    }
+
+    /// The window never left the screen.
+    pub fn expect_in_sight(&mut self, says: &str) {
+        self.0.expect(says, |tree| tree.has("window-shown"));
+    }
+
+    /// How many times the window went out of sight.
+    fn times_put_away(&mut self) -> u32 {
+        let count = self.0.tree().text("window-put-away").and_then(|count| count.parse().ok());
+        count.expect("the e2e flavour counts the window put away")
     }
 }
 

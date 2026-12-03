@@ -54,6 +54,7 @@ pub enum Indent {
 pub enum Switch {
     WrapLines,
     CloseToTray,
+    MinimizeToTray,
     CopyAcknowledged,
 }
 
@@ -165,6 +166,7 @@ impl Prefs<'_> {
         match switch {
             Switch::WrapLines => self.choose("setting-code-wrap", "the switch of the wrapped lines"),
             Switch::CloseToTray => self.choose("setting-close-to-tray", "« Close to tray »"),
+            Switch::MinimizeToTray => self.choose("setting-minimize-to-tray", "« Minimize to tray »"),
             Switch::CopyAcknowledged => {
                 self.choose("setting-copy-confirmation", "the switch of the copy's acknowledgement");
             }

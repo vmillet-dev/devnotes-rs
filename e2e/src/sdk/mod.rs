@@ -17,6 +17,7 @@ mod history;
 mod http;
 mod json;
 mod notes;
+mod palette;
 mod prefs;
 mod rail;
 mod rich;
@@ -26,6 +27,7 @@ mod tags;
 mod todo;
 mod tools;
 mod trash;
+mod tray;
 mod window;
 
 pub use attachments::Attachments;
@@ -44,6 +46,7 @@ pub use history::History;
 pub use http::Http;
 pub use json::{Json, JsonView};
 pub use notes::{Kind, Named, Notes, QuickFilter, Sample};
+pub use palette::Palette;
 pub use prefs::{CardKey, DefaultKind, Density, Indent, Language, Page, Prefs, Switch, Theme};
 pub use rail::Rail;
 pub use rich::{DrawingSize, Presentation, Rich, RichTool};
@@ -53,6 +56,7 @@ pub use tags::Tags;
 pub use todo::Todo;
 pub use tools::Tools;
 pub use trash::Trash;
+pub use tray::{Tray, TrayEntry};
 pub use window::{Area, Window};
 
 use std::ffi::OsString;
@@ -72,6 +76,20 @@ pub struct App {
     room: TempDir,
     /// When the last click was.
     clicked: Option<Instant>,
+    /// How many times the window had gone out of sight before it last did.
+    put_away: u32,
+    /// The bus the tray is served on.
+    #[cfg(target_os = "linux")]
+    session: Option<tray::linux::Session>,
+}
+
+/// What a person asks of DevNotes from anywhere, by a key of the whole machine. A second launch
+/// stands for the key, which no driver presses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Global {
+    Palette,
+    NewNote,
+    PasteFromClipboard,
 }
 
 impl App {
@@ -91,6 +109,20 @@ impl App {
         Self::launch(journey, vec![(platform::updater::E2E_UPDATES, served.into())]).with_a_library()
     }
 
+    /// As `open`, the tray on a bus of the journey's own under Linux.
+    pub fn open_with_a_tray(journey: &'static str) -> Self {
+        #[cfg(target_os = "linux")]
+        {
+            let session = tray::linux::Session::start();
+            let bus = vec![("DBUS_SESSION_BUS_ADDRESS", session.address.clone().into())];
+            let mut app = Self::launch(journey, bus);
+            app.session = Some(session);
+            app.with_a_library()
+        }
+        #[cfg(not(target_os = "linux"))]
+        Self::open(journey)
+    }
+
     fn launch(journey: &'static str, mut set: Vec<(&'static str, OsString)>) -> Self {
         let room = TempDir::new().expect("a directory of the journey's own");
         let profile = room.path().join("profile");
@@ -99,7 +131,14 @@ impl App {
         }
         set.push((platform::dialog::E2E_DIALOG, files::answer(room.path()).into()));
         let driver = Driver::launch(journey, profile, terminal(room.path()), set);
-        App { driver, room, clicked: None }
+        App {
+            driver,
+            room,
+            clicked: None,
+            put_away: 0,
+            #[cfg(target_os = "linux")]
+            session: None,
+        }
     }
 
     fn with_a_library(mut self) -> Self {
@@ -218,6 +257,16 @@ impl App {
         Help(self)
     }
 
+    /// The palette.
+    pub fn palette(&mut self) -> Palette<'_> {
+        Palette(self)
+    }
+
+    /// The icon in the system's tray.
+    pub fn tray(&mut self) -> Tray<'_> {
+        Tray(self)
+    }
+
     /// The window itself.
     pub fn window(&mut self) -> Window<'_> {
         Window(self)
@@ -244,6 +293,23 @@ impl App {
     pub fn press_on_another_layout(&mut self, shortcut: Shortcut) {
         let (place, modifiers) = shortcut.keys();
         self.key_printed(Key::Semicolon, place, modifiers);
+    }
+
+    /// Asks for something from anywhere on the machine, the window in sight or not.
+    pub fn press_global(&mut self, global: Global) {
+        self.driver.hand_over(Some(match global {
+            Global::Palette => "palette",
+            Global::NewNote => "new-note",
+            Global::PasteFromClipboard => "capture",
+        }));
+        self.driver.settle();
+    }
+
+    /// DevNotes ends by itself, everything written; started again, its library is unlocked.
+    pub fn start_after_the_end(&mut self) {
+        self.driver.ended();
+        self.driver.start_again();
+        self.gate().unlock(PASSPHRASE);
     }
 
     /// Types a text where the keyboard is.
@@ -317,10 +383,6 @@ impl App {
     /// Waits for DevNotes to end by itself, everything written.
     fn ended(&mut self) {
         self.driver.ended();
-    }
-
-    fn start_again(&mut self) {
-        self.driver.start_again();
     }
 
     fn profile(&self) -> &Path {

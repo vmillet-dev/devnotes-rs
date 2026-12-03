@@ -238,6 +238,18 @@ impl Driver {
         self.ask(&Request::Settle { max_steps: 10 });
     }
 
+    /// Until what puts the window out of sight is done. A minimised window paints nothing, as one
+    /// closed to the tray on macOS: the frame waited for is answered « not painting », which says
+    /// the window is away and its process alive.
+    pub(crate) fn settle_out_of_sight(&mut self) {
+        match exchange(&mut self.stream, &Request::Settle { max_steps: 10 }) {
+            Ok(Response::Error { message }) if message.contains("not painting") => {}
+            Ok(Response::Error { message }) => panic!("the application refused to wait: {message}"),
+            Ok(_) => {}
+            Err(error) => panic!("the application stopped answering: {error}"),
+        }
+    }
+
     pub(crate) fn apply(&mut self, events: Vec<Event>) {
         self.ask(&Request::ApplyEvents { events });
     }

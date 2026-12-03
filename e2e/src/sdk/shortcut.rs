@@ -42,6 +42,8 @@ pub enum Shortcut {
     Undo,
     /// Ctrl+A.
     SelectAll,
+    /// Ctrl+Alt+P: the palette.
+    Palette,
     /// Ctrl+K: the search.
     Search,
     /// Ctrl+F.
@@ -84,6 +86,7 @@ impl Shortcut {
             Self::Delete => (Key::Delete, Modifiers::NONE),
             Self::Undo => (Key::Z, Modifiers::COMMAND),
             Self::SelectAll => (Key::A, Modifiers::COMMAND),
+            Self::Palette => (Key::P, Modifiers::COMMAND | Modifiers::ALT),
             Self::Search => (Key::K, Modifiers::COMMAND),
             Self::Find => (Key::F, Modifiers::COMMAND),
             Self::GoToLine => (Key::G, Modifiers::COMMAND | Modifiers::ALT),
