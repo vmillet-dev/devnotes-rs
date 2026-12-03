@@ -626,6 +626,8 @@ pub static TOOLS: [ToolEntry; 32] = [
 ];
 
 #[cfg(test)]
+mod answers_tests;
+#[cfg(test)]
 mod calc_tests;
 #[cfg(test)]
 mod data_tests;

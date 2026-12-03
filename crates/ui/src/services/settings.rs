@@ -529,6 +529,19 @@ mod tests {
         assert!(!draft.is_changed());
     }
 
+    /// A key put back leaves the file: what is no longer there counts too.
+    #[test]
+    fn a_key_put_back_to_its_default_waits_for_apply() {
+        let mut draft = SettingsDraft::open(Settings {
+            bindings: moved_key(),
+            ..Settings::default()
+        });
+        assert_eq!(draft.pending(), 0);
+
+        draft.edit(|settings| settings.bindings.reset(shortcuts::ACTIONS[9]));
+        assert_eq!(draft.pending(), 1);
+    }
+
     #[test]
     fn the_defaults_of_the_reference_read_from_an_empty_file() {
         let read = Settings::read(&Preferences::default());
