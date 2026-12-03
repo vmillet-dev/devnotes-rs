@@ -302,4 +302,36 @@ mod tests {
         assert_eq!(many.frequencies.len(), MAX_FREQUENCIES);
         assert!(many.frequencies_truncated);
     }
+
+    #[test]
+    fn the_frequencies_are_cut_past_their_cap_and_say_so() {
+        let distinct = |count: usize| {
+            let text: String = (0..count)
+                .filter_map(|at| char::from_u32(0x4e00 + u32::try_from(at).unwrap()))
+                .collect();
+            let stats = count_of(&text);
+            (
+                stats.frequencies.len(),
+                stats.frequencies_truncated,
+                stats.distinct as usize,
+            )
+        };
+
+        assert_eq!(
+            distinct(MAX_FREQUENCIES),
+            (MAX_FREQUENCIES, false, MAX_FREQUENCIES)
+        );
+        assert_eq!(
+            distinct(MAX_FREQUENCIES + 1),
+            (MAX_FREQUENCIES, true, MAX_FREQUENCIES + 1)
+        );
+    }
+
+    fn count_of(text: &str) -> TextStats {
+        count(&StatsRequest {
+            text: text.to_owned(),
+            count_whitespace: true,
+            fold_case: false,
+        })
+    }
 }

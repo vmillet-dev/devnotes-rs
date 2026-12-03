@@ -957,4 +957,99 @@ strasse-nummer"
         assert_eq!(answer.text, "");
         assert_eq!(answer.final_newline, FinalNewlineChange::Unchanged);
     }
+
+    /// An apostrophe after a separator, or before one, binds nothing.
+    #[test]
+    fn an_apostrophe_binds_only_two_words_it_stands_between() {
+        for (text, read) in [
+            ("l'été", "l'été"),
+            ("rock 'n roll", "rock n roll"),
+            ("the dogs' bowl", "the dogs bowl"),
+            ("a - 'b", "a b"),
+            ("a-'b", "a b"),
+            ("'quoted'", "quoted"),
+        ] {
+            assert_eq!(case(text, TextCase::Lower), read, "{text}");
+        }
+    }
+
+    /// An acronym ends before a capitalised word; a capital after a digit starts one.
+    #[test]
+    fn a_capital_starts_a_word_after_a_lower_case_a_digit_or_an_acronym() {
+        for (text, read) in [
+            ("HTTPServer", "http_server"),
+            ("HTTP", "http"),
+            ("v2Beta", "v2_beta"),
+            ("fooBAR", "foo_bar"),
+            ("a1b2", "a1b2"),
+            ("foo Bar", "foo_bar"),
+            ("foo-BAr", "foo_b_ar"),
+        ] {
+            assert_eq!(case(text, TextCase::Snake), read, "{text}");
+        }
+    }
+
+    /// In an English title, `l` is no article; in a French one, the word it elides into takes its
+    /// capital, and the second half of `aujourd'hui` does not.
+    #[test]
+    fn a_title_capitalises_after_an_elision_in_french_alone() {
+        let title = |text: &str, language: TitleLanguage| {
+            let request = CaseRequest {
+                title_case_language: language,
+                ..request(text)
+            };
+            case_of(&request, TextCase::Title)
+        };
+        for (text, english, french) in [
+            ("vers l'été", "Vers L'été", "Vers l'Été"),
+            ("don't stop", "Don't Stop", "Don't Stop"),
+            ("aujourd'hui", "Aujourd'hui", "Aujourd'hui"),
+            ("la fin", "La Fin", "La Fin"),
+            (
+                "la fin de la nuit",
+                "La Fin De La Nuit",
+                "La Fin de la Nuit",
+            ),
+        ] {
+            assert_eq!(title(text, TitleLanguage::English), english, "{text}");
+            assert_eq!(title(text, TitleLanguage::French), french, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_text_starting_with_a_separator_has_no_space_before_its_first_word() {
+        assert_eq!(case("'a b", TextCase::Sentence), "A b");
+    }
+
+    /// The text's own habit; a line feed on a tie, or with none.
+    #[test]
+    fn a_newline_added_is_the_text_s_own() {
+        for (text, ending) in [
+            ("a\r\nb\r\nc", "\r\n"),
+            ("a\rb\rc\nd", "\r"),
+            ("a\nb\r\nc", "\n"),
+            ("a\r\nb\rc", "\r\n"),
+            ("a\nb\rc", "\n"),
+            ("a", "\n"),
+        ] {
+            let answer = fix(text, None, false, FinalNewline::Add);
+            assert_eq!(answer.text, format!("{text}{ending}"), "{text:?}");
+            assert_eq!(answer.final_newline, FinalNewlineChange::Added);
+        }
+    }
+
+    #[test]
+    fn a_text_that_ends_with_a_newline_is_given_no_other() {
+        for text in ["a\n", "a\r\nb\r\n", "\n"] {
+            let answer = fix(text, None, false, FinalNewline::Add);
+            assert_eq!(
+                (answer.text.as_str(), answer.final_newline),
+                (text, FinalNewlineChange::Unchanged)
+            );
+        }
+        assert_eq!(
+            fix("a", None, false, FinalNewline::Remove).final_newline,
+            FinalNewlineChange::Unchanged
+        );
+    }
 }

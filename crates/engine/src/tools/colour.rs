@@ -763,4 +763,71 @@ mod tests {
             })
         );
     }
+
+    /// White on grey, its ratio either side of each level.
+    #[test]
+    fn a_level_is_reached_at_its_own_ratio() {
+        let grey = |value: u8| Rgba {
+            r: f64::from(value) / 255.0,
+            g: f64::from(value) / 255.0,
+            b: f64::from(value) / 255.0,
+            a: 1.0,
+        };
+        let sizes = |value: u8| {
+            let judged = contrast(grey(value), WHITE);
+            (
+                judged.ratio,
+                judged.aa.normal,
+                judged.aa.large,
+                judged.aaa.normal,
+                judged.aaa.large,
+            )
+        };
+        // The lightest grey that reaches 3, 4.5 and 7 on white, and the one after it.
+        for (value, aa, aa_large, aaa, aaa_large) in [
+            (149, false, false, false, false),
+            (148, false, true, false, false),
+            (119, false, true, false, false),
+            (118, true, true, false, true),
+            (90, true, true, false, true),
+            (89, true, true, true, true),
+        ] {
+            let (ratio, normal, large, high, high_large) = sizes(value);
+            assert_eq!(
+                (normal, large, high, high_large),
+                (aa, aa_large, aaa, aaa_large),
+                "{value}: {ratio}"
+            );
+        }
+    }
+
+    /// The level asked is the next one missed; nothing is mended past the highest.
+    #[test]
+    fn a_contrast_is_mended_to_the_level_it_misses() {
+        let fixed = |value: u8| {
+            let grey = f64::from(value) / 255.0;
+            contrast(
+                Rgba {
+                    r: grey,
+                    g: grey,
+                    b: grey,
+                    a: 1.0,
+                },
+                WHITE,
+            )
+            .fix
+            .map(|fix| match fix {
+                ContrastFix::Found { level, hex } => (level, hex),
+                ContrastFix::Unreachable { level } => (level, String::new()),
+            })
+        };
+
+        assert_eq!(fixed(149).map(|(level, _)| level), Some(WcagLevel::Aa));
+        assert_eq!(fixed(118).map(|(level, _)| level), Some(WcagLevel::Aaa));
+        assert_eq!(fixed(89), None);
+        // The nearest that does, not merely one that does.
+        let (_, hex) = fixed(149).unwrap();
+        let shade = u8::from_str_radix(&hex[1..3], 16).unwrap();
+        assert!((118..=119).contains(&shade), "{hex}");
+    }
 }

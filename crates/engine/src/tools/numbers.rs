@@ -178,4 +178,31 @@ mod tests {
         );
         assert_eq!(leading_number("750KiB"), Ok((Decimal::from(750), 3)));
     }
+
+    /// A space or a mark groups digits only between two of them.
+    #[test]
+    fn what_stands_apart_from_the_digits_ends_the_number() {
+        for (text, end) in [
+            ("1 000", 5),
+            ("1  000", 1),
+            ("1 x", 1),
+            ("1,x", 1),
+            ("1 000 ", 5),
+            ("1._2", 1),
+        ] {
+            assert_eq!(leading_number(text).map(|(_, end)| end), Ok(end), "{text}");
+        }
+    }
+
+    #[test]
+    fn an_exponent_without_digits_is_no_exponent() {
+        for (text, end) in [("1e", 1), ("1e+", 1), ("2ex", 1), ("1e0", 3)] {
+            let (value, stopped) = leading_number(text).unwrap();
+            assert_eq!(
+                (value.to_string().as_str(), stopped),
+                (&text[..1], end),
+                "{text}"
+            );
+        }
+    }
 }

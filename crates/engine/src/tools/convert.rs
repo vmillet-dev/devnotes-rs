@@ -541,7 +541,78 @@ mod tests {
 
     #[test]
     fn a_position_counts_characters_not_bytes() {
-        // Byte 8 is the `x`, after two characters of three and two bytes on its line.
-        assert_eq!(position("é\né€x", 8), (2, 3));
+        // Byte 8 is the `x`, after two characters of three and two bytes on its line; 9 is past
+        // it, 6 inside the euro sign.
+        for (offset, at) in [
+            (0, (1, 1)),
+            (2, (1, 2)),
+            (3, (2, 1)),
+            (8, (2, 3)),
+            (6, (2, 2)),
+            (99, (2, 4)),
+        ] {
+            assert_eq!(position("é\né€x", offset), at, "{offset}");
+        }
+    }
+
+    #[test]
+    fn a_yaml_refusal_says_its_column_from_one() {
+        assert_eq!(
+            read_value("a: 1\nb: *nowhere\n", DataFormat::Yaml),
+            Err((2, 4))
+        );
+    }
+
+    /// A list of mappings lends; an empty one, or one holding anything else, is a value.
+    #[test]
+    fn a_merge_key_that_lends_nothing_stays_an_ordinary_key() {
+        for (yaml, read) in [
+            ("a:\n  <<: []\n", serde_json::json!({ "a": { "<<": [] } })),
+            (
+                "a:\n  <<: [{b: 1}, 2]\n",
+                serde_json::json!({ "a": { "<<": [{ "b": 1 }, 2] } }),
+            ),
+            (
+                "a:\n  <<: [{b: 1}]\n",
+                serde_json::json!({ "a": { "b": 1 } }),
+            ),
+        ] {
+            assert_eq!(read_value(yaml, DataFormat::Yaml), Ok(read), "{yaml}");
+        }
+    }
+
+    /// The narrowest that fits: what parses as JSON is JSON, though YAML takes it too.
+    #[test]
+    fn a_format_is_known_by_the_shape_of_what_was_written() {
+        use DataFormat::{Json, Toml, Xml, Yaml};
+        for (text, format) in [
+            ("  <a/>", Xml),
+            ("\n{\"a\": 1}", Json),
+            ("{ broken", Json),
+            ("[1, 2]", Json),
+            ("[\"a\"]", Json),
+            ("[broken", Json),
+            ("[a, b]\n", Json),
+            ("[]", Json),
+            ("[server]\nport = 1", Toml),
+            ("[[products]] # a list\nname = 'x'", Toml),
+            ("[server", Json),
+            ("[a]b", Json),
+            ("42", Json),
+            ("\"a string\"", Json),
+            ("# a comment\n\n[server]\nport = 1", Toml),
+            ("title = \"x\"", Toml),
+            ("a.b-c_d = 1", Toml),
+            ("\"a key\" = 1", Toml),
+            ("# note\nname: x", Yaml),
+            ("= 1", Yaml),
+            ("a(b) = 1", Yaml),
+            ("f: x = 1", Yaml),
+            ("- a\n- b", Yaml),
+            ("plain text", Yaml),
+            ("", Yaml),
+        ] {
+            assert_eq!(detect(text), format, "{text:?}");
+        }
     }
 }

@@ -377,4 +377,40 @@ mod tests {
             ]
         );
     }
+
+    /// An attribute's name inside another's, or in a value, is not that attribute.
+    #[test]
+    fn an_svg_s_size_is_read_from_its_own_attributes() {
+        for (svg, sides) in [
+            (
+                r#"<svg stroke-width="2" width="24" height="16"/>"#,
+                (Some(24), Some(16)),
+            ),
+            (
+                r#"<svg data-width="2" viewBox="0 0 24 16"/>"#,
+                (Some(24), Some(16)),
+            ),
+            (
+                r#"<svg id="width" width = "24" height = "16"/>"#,
+                (Some(24), Some(16)),
+            ),
+            ("<svg>", (None, None)),
+            ("<svg/>", (None, None)),
+            ("<svg ", (None, None)),
+        ] {
+            assert_eq!(
+                size(svg.as_bytes()),
+                Some((ImageFormat::Svg, sides.0, sides.1)),
+                "{svg}"
+            );
+        }
+        assert_eq!(size(b"<svgs width='1' height='1'/>"), None);
+    }
+
+    /// A container of something else: sound, not a picture.
+    #[test]
+    fn a_riff_that_is_no_webp_is_no_picture() {
+        assert_eq!(size(b"RIFF\0\0\0\0WAVEfmt "), None);
+        assert_eq!(size(b"XXXX\0\0\0\0WEBPVP8 "), None);
+    }
 }

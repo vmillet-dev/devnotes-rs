@@ -816,4 +816,92 @@ mod tests {
         assert_eq!(rgba.len(), 290 * 290 * 4);
         assert!(rgba.chunks(4).all(|pixel| pixel[3] == u8::MAX));
     }
+
+    /// Byte for byte what a code holds, the version past nine counting its length on more bits.
+    #[test]
+    fn a_text_as_long_as_a_version_holds_is_that_version() {
+        for correction in [QrCorrection::Low, QrCorrection::High] {
+            for version in [1, 9, 10, 40] {
+                let room = byte_capacity(version, correction.level());
+                let answer = describe(&request(text(&"a".repeat(room)), correction));
+                let QrAnswer::Code {
+                    version: drawn,
+                    capacity,
+                    bytes,
+                    ..
+                } = answer
+                else {
+                    panic!("{version}: {answer:?}");
+                };
+                assert_eq!(
+                    (drawn, capacity),
+                    (u32::from(version.unsigned_abs()), bytes)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_scheme_is_spelled_as_rfc_3986_spells_one() {
+        for (url, spelled) in [
+            ("https://a", true),
+            ("git+ssh://a", true),
+            ("x-app:a", true),
+            ("h2:a", true),
+            ("2h:a", false),
+            ("ex.fr:80/a", false),
+            ("a/b", false),
+        ] {
+            assert_eq!(has_scheme(url), spelled, "{url}");
+        }
+    }
+
+    /// A text is not asked for a scheme.
+    #[test]
+    fn only_a_url_is_said_to_miss_its_scheme() {
+        for (content, missing) in [
+            (url("exemple.fr"), true),
+            (url("https://exemple.fr"), false),
+            (text("exemple.fr"), false),
+        ] {
+            let QrAnswer::Code { missing_scheme, .. } =
+                describe(&request(content, QrCorrection::Medium))
+            else {
+                panic!("no code");
+            };
+            assert_eq!(missing_scheme, missing);
+        }
+    }
+
+    /// A line of exactly its room is not folded; a line goes on with its space counted.
+    #[test]
+    fn a_vcard_line_is_folded_past_its_room_and_no_sooner() {
+        let room = VCARD_LINE_OCTETS;
+
+        assert_eq!(fold(&"a".repeat(room)), "a".repeat(room));
+        let folded = fold(&"a".repeat(room * 2));
+        let lines: Vec<&str> = folded.split("\r\n").collect();
+        assert_eq!(
+            lines.iter().map(|line| line.len()).collect::<Vec<_>>(),
+            [room, room, 2]
+        );
+        assert!(lines[1..].iter().all(|line| line.starts_with(' ')));
+    }
+
+    /// A viewer reads the PNG as it was drawn: eight bits of grey a pixel.
+    #[test]
+    fn the_png_says_how_its_pixels_are_written() {
+        let drawn = drawn(&request(text("a"), QrCorrection::Low)).unwrap();
+
+        let bytes = png(&drawn).unwrap();
+
+        let reader = png::Decoder::new(std::io::Cursor::new(bytes))
+            .read_info()
+            .unwrap();
+        let info = reader.info();
+        assert_eq!(
+            (info.color_type, info.bit_depth),
+            (png::ColorType::Grayscale, png::BitDepth::Eight)
+        );
+    }
 }
