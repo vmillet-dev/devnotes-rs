@@ -244,13 +244,6 @@ impl AppError {
         );
         if plain { format!("{:?}: {}", self.code, self.detail) } else { format!("{:?}", self.code) }
     }
-
-    pub fn storage_unavailable() -> Self {
-        Self::new(
-            ErrorCode::StorageUnavailable,
-            "Storage unavailable: a previous operation failed".to_string(),
-        )
-    }
 }
 
 impl From<ValidationError> for AppError {
@@ -404,12 +397,6 @@ mod tests {
 
         assert_eq!(answered.code, ErrorCode::Storage);
         assert!(answered.detail.contains("2099-01-01-000000"));
-    }
-
-    #[test]
-    fn a_storage_unavailable_is_the_same_wherever_it_is_said() {
-        assert_eq!(AppError::storage_unavailable().code, AppError::from(StorageError::Unavailable).code);
-        assert!(AppError::storage_unavailable().params.is_empty());
     }
 
     /// ⚠️ Never a name, a file, a URL or a script's words: a log is read by others.

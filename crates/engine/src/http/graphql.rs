@@ -251,15 +251,6 @@ fn scan(query: &str) -> Scanned {
     scanned
 }
 
-/// The names of the document's operations, read past strings, comments and selections.
-pub fn operations(query: &str) -> Vec<String> {
-    scan(query)
-        .operations
-        .into_iter()
-        .filter_map(|operation| operation.name)
-        .collect()
-}
-
 /// The operation a send runs: the one named, or the first as the server takes it.
 fn sent<'a>(operations: &'a [Operation], document: &GraphqlDocument) -> Option<&'a Operation> {
     document
@@ -467,7 +458,8 @@ mod tests {
             { shorthand }
         "#;
 
-        assert_eq!(operations(query), ["Orders", "Pay", "Ticks"]);
+        let named = scan(query).operations.into_iter().filter_map(|operation| operation.name);
+        assert_eq!(named.collect::<Vec<_>>(), ["Orders", "Pay", "Ticks"]);
     }
 
     /// Said where it is typed — the sign at fault, by line and column from 1 — and the first

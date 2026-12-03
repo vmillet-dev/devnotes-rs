@@ -22,12 +22,7 @@ pub struct Shielded {
     swaps: Vec<Swap>,
 }
 
-impl Shielded {
-    /// What each `{{…}}` became, in order.
-    pub fn stand_ins(&self) -> impl Iterator<Item = &str> {
-        self.swaps.iter().map(|swap| swap.stand_in.as_str())
-    }
-}
+impl Shielded {}
 
 /// Every `{{…}}` becomes an identifier of its own length, which every language a formatter
 /// reads accepts where a value goes. `None` when no marker is free, which only a text written
@@ -103,6 +98,11 @@ fn stand_in_for(marker: &str, index: usize, length: usize) -> String {
 mod tests {
     use super::*;
 
+    /// What each `{{…}}` became, in order.
+    fn stand_ins(shielded: &Shielded) -> Vec<&str> {
+        shielded.swaps.iter().map(|swap| swap.stand_in.as_str()).collect()
+    }
+
     #[test]
     fn every_field_becomes_an_identifier_of_its_own_length() {
         let text = "host = {{db_host}}; port = {{ port = 5432 }}";
@@ -113,8 +113,8 @@ mod tests {
         let originals: Vec<_> = shielded.swaps.iter().map(|swap| swap.original.as_str()).collect();
         assert_eq!(originals, ["{{db_host}}", "{{ port = 5432 }}"]);
         assert!(
-            shielded
-                .stand_ins()
+            stand_ins(&shielded)
+                .iter()
                 .all(|stand_in| stand_in.chars().all(|c| c.is_ascii_alphanumeric()))
         );
     }
@@ -152,7 +152,7 @@ mod tests {
     #[test]
     fn the_fields_come_back_with_the_cursor() {
         let shielded = shield_fields("a({{x}},{{y}})", 0).unwrap();
-        let ins: Vec<_> = shielded.stand_ins().collect();
+        let ins: Vec<_> = stand_ins(&shielded);
         let formatted = format!("a(\n  {},\n  {},\n);\n", ins[0], ins[1]);
         let expected = "a(\n  {{x}},\n  {{y}},\n);\n";
 
@@ -164,12 +164,12 @@ mod tests {
     #[test]
     fn a_field_lost_copied_or_moved_is_refused() {
         let shielded = shield_fields("{{x}} {{y}}", 0).unwrap();
-        let ins: Vec<_> = shielded.stand_ins().map(str::to_owned).collect();
-        assert!(unshield_fields(&ins[0], 0, &shielded).is_none());
+        let ins: Vec<_> = stand_ins(&shielded);
+        assert!(unshield_fields(ins[0], 0, &shielded).is_none());
         assert!(unshield_fields(&format!("{} {}", ins[1], ins[0]), 0, &shielded).is_none());
 
         let one = shield_fields("{{x}}", 0).unwrap();
-        let stand_in = one.stand_ins().next().unwrap().to_owned();
+        let stand_in = stand_ins(&one).remove(0);
         assert!(unshield_fields(&format!("{stand_in} {stand_in}"), 0, &one).is_none());
     }
 

@@ -411,19 +411,13 @@ fn under_everything(taken: &[BoardPoint], zones: &[BoardFrame], card: i32) -> Bo
     BoardPoint { x: BOARD_MARGIN, y: bottom + GAP }
 }
 
-/// Where a card that has never been placed goes: the first seat of the flow grid nothing
-/// is standing on, neither a card that already has a place nor a zone.
+/// Where a card that has never been placed goes, with its seat: the first of the flow grid, from
+/// `first` on, nothing is standing on, neither a card that already has a place nor a zone. A run
+/// of cards starts each from the seat of the one before: from zero, 5,000 take nine seconds.
 ///
 /// ⚠️ Not the seat of its index: a new note is the most recently updated, arrives at index 0,
 /// and would land on whichever card sits on seat 0. A rectangle test, because a card dragged
 /// by hand half covers the seats it straddles.
-#[must_use]
-pub fn free_slot(top: i32, taken: &[BoardPoint], zones: &[BoardFrame], card: i32) -> BoardPoint {
-    free_slot_from(0, top, (taken, zones), card).1
-}
-
-/// As [`free_slot`], with the seat it stopped on: a run of cards seated one after the other
-/// starts each from there, as a seat given stays taken. From zero, 5,000 cards take nine seconds.
 #[must_use]
 pub fn free_slot_from(
     first: usize,
@@ -905,6 +899,10 @@ mod tests {
         assert_eq!(seats[0], point(BOARD_MARGIN, top));
         assert_eq!(seats[3], point(BOARD_MARGIN + 3 * (CARD_WIDTH + GAP), top));
         assert_eq!(seats[4], point(BOARD_MARGIN, top + CARD + GAP));
+    }
+
+    fn free_slot(top: i32, taken: &[BoardPoint], zones: &[BoardFrame], card: i32) -> BoardPoint {
+        free_slot_from(0, top, (taken, zones), card).1
     }
 
     /// Not the seat of its index: a new note would land on whichever card sits on seat 0.

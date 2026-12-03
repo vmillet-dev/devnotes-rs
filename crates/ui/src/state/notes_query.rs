@@ -76,7 +76,7 @@ impl Arrangement {
         }
     }
 
-    pub fn write(&self, preferences: &mut Preferences) {
+    pub fn write(self, preferences: &mut Preferences) {
         let stored = json!({
             "order": {
                 "key": key_name(self.order.key),
@@ -334,6 +334,7 @@ impl NotesQueryState {
         self.cell.error()
     }
 
+    #[cfg(test)]
     pub fn is_loading(&self) -> bool {
         self.cell.is_loading()
     }

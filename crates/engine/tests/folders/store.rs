@@ -10,7 +10,7 @@ use engine::folders::store::{
     belongs_to, by_id, contents, delete, exists, file_many, lineage, move_into, recolour, rename,
     restore_filings, subtree,
 };
-use engine::notes::store::trash::{list_trashed, trash};
+use engine::notes::store::trash::list_trashed;
 
 fn sorted(mut filings: Vec<NoteFiling>) -> Vec<NoteFiling> {
     filings.sort_by(|left, right| left.note_id.cmp(&right.note_id));
@@ -262,7 +262,7 @@ fn a_folder_s_contents_are_the_live_notes_under_it_and_its_sub_folders() {
     filed(&mut connection, &work, &infra);
     filed(&mut connection, &work, &perf);
     let trashed = filed(&mut connection, &work, &perf);
-    trash(&mut connection, &trashed, t1()).unwrap();
+    trash(&mut connection, &trashed, t1());
     note_in(&mut connection, &work);
 
     assert_eq!(contents(&mut connection, &infra).unwrap(), FolderContents { notes: 2, folders: 1 });
@@ -350,7 +350,7 @@ fn a_note_already_in_the_trash_keeps_its_date_when_its_folder_goes() {
     let work = space(&mut connection, "Work");
     let perf = folder(&mut connection, &work, None, "Perf");
     let earlier = filed(&mut connection, &work, &perf);
-    trash(&mut connection, &earlier, t0()).unwrap();
+    trash(&mut connection, &earlier, t0());
 
     let counted = delete(&mut connection, &perf, CARD, Some(t1())).unwrap();
 
@@ -430,7 +430,7 @@ fn only_live_notes_of_the_folder_s_own_space_are_filed() {
     let infra = folder(&mut connection, &work, None, "Infra");
     let elsewhere = note_in(&mut connection, &home).id;
     let trashed = note_in(&mut connection, &work).id;
-    trash(&mut connection, &trashed, t1()).unwrap();
+    trash(&mut connection, &trashed, t1());
 
     let ids = [elsewhere.clone(), trashed];
     let filings = file_many(&mut connection, &ids, Some(&infra), CARD).unwrap();
@@ -498,7 +498,7 @@ fn notes_moved_into_a_folder_join_its_space_and_answer_where_they_were() {
     let in_infra = filed(&mut connection, &work, &infra);
     let there = filed(&mut connection, &home, &garden);
     let trashed = note_in(&mut connection, &work).id;
-    trash(&mut connection, &trashed, t1()).unwrap();
+    trash(&mut connection, &trashed, t1());
     let ids = [loose.clone(), in_infra.clone(), there, trashed];
 
     let mut moved = move_into(&mut connection, &ids, &garden, CARD).unwrap();
@@ -579,7 +579,7 @@ fn an_undo_leaves_a_note_trashed_since_where_it_is() {
     let work = space(&mut connection, "Work");
     let infra = folder(&mut connection, &work, None, "Infra");
     let trashed = note_in(&mut connection, &work).id;
-    trash(&mut connection, &trashed, t1()).unwrap();
+    trash(&mut connection, &trashed, t1());
 
     let filings = [filing(&trashed, Some(&infra))];
     let restored = restore_filings(&mut connection, &filings, CARD).unwrap();

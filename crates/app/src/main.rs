@@ -28,7 +28,7 @@ use engine::app_info::METADATA;
 use platform::instance::{self, Claim, Instance, Message};
 use platform::paths::{self, Locations};
 use platform::window::Geometry;
-use ui::services::preferences::Preferences;
+use ui::Preferences;
 
 fn main() -> ExitCode {
     // First, for the script host too: it logs nothing there, and exits the same.
@@ -123,11 +123,11 @@ fn hand_over(profile: &Path, action: Option<String>) -> ExitCode {
 fn run(locations: Locations, instance: Instance) -> eframe::Result {
     let restored = platform::window::read(&locations.window);
     let preferences = Preferences::read(&locations.profile.join(engine::layout::PREFERENCES));
-    let language = ui::services::settings::Settings::read(&preferences).locale.language();
+    let language = ui::Settings::read(&preferences).locale.language();
     logging::tell_when_stopped(language, &locations.logs);
-    let (inbox, waker, inputs) = ui::inputs::channel();
+    let (inbox, waker, inputs) = ui::channel();
     let heard = inbox.clone();
-    if let Err(error) = instance.serve(move |message| heard.post(ui::inputs::Input::Instance(message))) {
+    if let Err(error) = instance.serve(move |message| heard.post(ui::Input::Instance(message))) {
         log::warn!("Second launches will not be heard: {error}");
     }
     // ⚠️ Called with the event loop running: macOS makes no tray icon before.

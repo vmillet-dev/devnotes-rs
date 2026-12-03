@@ -12,7 +12,7 @@ fn corpus(connection: &mut Library, tags: &[&[&str]], trash_last: bool) -> Vec<S
         .map(|carried| create(connection, tagged(&space_id, carried), t0()).unwrap().id)
         .collect();
     if trash_last {
-        trash(connection, ids.last().unwrap(), t1()).unwrap();
+        trash(connection, ids.last().unwrap(), t1());
     }
     ids
 }

@@ -9,9 +9,7 @@ use platform::dialog::FileDialog;
 use platform::shortcuts::Shortcuts;
 use platform::tray::{NoTray, Picture, Tray};
 use platform::updater::Source;
-use ui::inputs::{Inbox, Input};
-use ui::services::preferences::Preferences;
-use ui::services::settings::Settings;
+use ui::{Inbox, Input, Preferences, Settings};
 
 /// Who sends a toast on Windows.
 const IDENTIFIER: &str = "com.devnotes.app";
@@ -48,8 +46,8 @@ fn start_tray(preferences: &Preferences, inbox: Inbox) -> Box<dyn Tray> {
     };
     let picture = Picture { rgba: icon.rgba, width: icon.width, height: icon.height };
     let language = Settings::read(preferences).locale.language();
-    platform::tray::system(picture, &ui::services::tray::labels(language), move |asked| {
-        inbox.post(ui::inputs::Input::Tray(asked));
+    platform::tray::system(picture, &ui::tray_labels(language), move |asked| {
+        inbox.post(Input::Tray(asked));
     })
 }
 
@@ -57,9 +55,7 @@ fn start_tray(preferences: &Preferences, inbox: Inbox) -> Box<dyn Tray> {
 #[cfg(not(feature = "e2e"))]
 fn take_shortcuts(preferences: &Preferences, inbox: Inbox) -> Box<dyn Shortcuts> {
     let language = Settings::read(preferences).locale.language();
-    platform::shortcuts::system(ui::services::global_keys::described(language), move |key| {
-        inbox.post(ui::inputs::Input::Shortcut(key))
-    })
+    platform::shortcuts::system(ui::global_keys(language), move |key| inbox.post(Input::Shortcut(key)))
 }
 
 /// A scenario presses no key of the machine (`--action` stands for it), and one held by a

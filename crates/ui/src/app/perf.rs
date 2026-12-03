@@ -340,8 +340,10 @@ fn large_snippet(window: &mut Window, title: &str, lines: usize) {
             .unwrap();
     assert_eq!(kept.content.len(), made.content.len() + 60, "every key landed");
     window.state_mut().state.notes_query.clear_search();
-    run_here(window.state().backend().engine(), |engine| engine::notes::delete_note(engine, &made.id))
-        .unwrap();
+    run_here(window.state().backend().engine(), |engine| {
+        engine::notes::delete_notes(engine, std::slice::from_ref(&made.id))
+    })
+    .unwrap();
     settle(window);
 }
 

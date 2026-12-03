@@ -110,7 +110,7 @@ fn a_trashed_note_is_not_moved() {
     let work = desk.work.clone();
     let home = desk.home.clone();
     let id = desk.note(draft(&work));
-    trash(&mut desk.connection, &id, t1()).unwrap();
+    trash(&mut desk.connection, &id, t1());
 
     assert!(move_many(&mut desk.connection, &[id], &home).unwrap().is_empty());
 }
@@ -161,7 +161,7 @@ fn a_move_undone_skips_a_space_gone_since_and_a_trashed_note() {
     let work = desk.work.clone();
     let kept = desk.note(draft(&home));
     let trashed = desk.note(draft(&home));
-    trash(&mut desk.connection, &trashed, t1()).unwrap();
+    trash(&mut desk.connection, &trashed, t1());
     let placements = [
         NotePlacement { note_id: kept.clone(), space_id: "gone".to_string(), folder_id: None },
         NotePlacement { note_id: trashed.clone(), space_id: work.clone(), folder_id: None },
@@ -180,7 +180,7 @@ fn tagging_adds_to_what_each_note_carries_and_answers_only_the_pairs_it_added() 
     let carrying = desk.note(tagged(&work, &["OPS"]));
     let bare = desk.note(tagged(&work, &[]));
     let trashed = desk.note(tagged(&work, &[]));
-    trash(&mut desk.connection, &trashed, t1()).unwrap();
+    trash(&mut desk.connection, &trashed, t1());
     let ids = [carrying.clone(), bare.clone(), trashed, "missing".to_string()];
 
     let added = tag_many(&mut desk.connection, &ids, &["ops".to_string(), "ci".to_string()]).unwrap();
@@ -232,7 +232,7 @@ fn a_tag_taken_off_answers_the_pairs_as_each_note_spelled_them() {
     let lower = desk.note(tagged(&work, &["ops"]));
     let bare = desk.note(tagged(&work, &[]));
     let trashed = desk.note(tagged(&work, &["ops"]));
-    trash(&mut desk.connection, &trashed, t1()).unwrap();
+    trash(&mut desk.connection, &trashed, t1());
     let ids = [upper.clone(), lower.clone(), bare, trashed.clone()];
 
     let removed = remove_tag(&mut desk.connection, &ids, "ops").unwrap();
@@ -251,7 +251,7 @@ fn a_tag_taken_off_and_undone_comes_back_on_the_live_notes_alone() {
     let work = desk.work.clone();
     let live = desk.note(tagged(&work, &["ops"]));
     let trashed = desk.note(tagged(&work, &[]));
-    trash(&mut desk.connection, &trashed, t1()).unwrap();
+    trash(&mut desk.connection, &trashed, t1());
     let removed = remove_tag(&mut desk.connection, std::slice::from_ref(&live), "ops").unwrap();
 
     let back = restore_tags(&mut desk.connection, &[removed[0].clone(), pair(&trashed, "ops")]).unwrap();
@@ -315,7 +315,7 @@ fn a_priority_skips_the_trash_and_nothing_given_does_nothing() {
     let mut desk = desk();
     let work = desk.work.clone();
     let trashed = desk.note(draft(&work));
-    trash(&mut desk.connection, &trashed, t1()).unwrap();
+    trash(&mut desk.connection, &trashed, t1());
     let previous = [NotePriority { note_id: trashed.clone(), priority: Priority::High }];
 
     assert!(

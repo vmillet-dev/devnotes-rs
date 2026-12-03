@@ -4,7 +4,7 @@ use engine::error::StorageError;
 use engine::folders::model::{FolderMove, MAX_DEPTH};
 use engine::folders::store::board::{frame_of, set_frame};
 use engine::folders::store::{delete, move_back, move_to};
-use engine::notes::store::trash::{list_trashed, trash};
+use engine::notes::store::trash::list_trashed;
 
 /// f1 ─ f2 ─ … under the top of `space_id`, `levels` deep; the deepest is answered.
 fn chain(connection: &mut Library, space_id: &str, levels: usize) -> String {
@@ -116,7 +116,7 @@ fn a_folder_moved_to_another_space_takes_its_sub_folders_and_every_note_filed_in
     let in_infra = filed(&mut connection, &work, &infra);
     let in_perf = filed(&mut connection, &work, &perf);
     let trashed = filed(&mut connection, &work, &perf);
-    trash(&mut connection, &trashed, t1()).unwrap();
+    trash(&mut connection, &trashed, t1());
     let loose = note_in(&mut connection, &work).id;
 
     let was = move_to(&mut connection, &infra, (&home, None)).unwrap();

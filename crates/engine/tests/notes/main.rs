@@ -11,7 +11,7 @@ use engine::notes::kind::NoteKind;
 use engine::notes::language::Language;
 use engine::notes::model::{Note, NoteDraft, NoteLifecycle, NotePatch, NotePriority};
 use engine::notes::priority::Priority;
-use engine::notes::store::trash::{expired_ids, list_trashed, purge, restore_many, trash};
+use engine::notes::store::trash::{expired_ids, list_trashed, purge, restore_many};
 use engine::notes::store::{
     all, by_ids, count_notes_tagged, create, drop_tags, fetch, get, global_placeholder_values,
     insert_imported, move_many, replace_global_placeholder_values, restore_placements, restore_priorities,
@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 
 #[path = "../common/mod.rs"]
 mod common;
-use common::{at, snippet, space, t0, t1};
+use common::{at, snippet, space, t0, t1, trash};
 
 mod batches;
 mod checklists;

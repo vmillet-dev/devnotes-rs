@@ -163,7 +163,7 @@ mod tests {
         drawing(&mut library, &space, "trashed", "Trashed");
         let (db, vault) = library.split();
         save(db, vault, "trashed", &taken(b"a", b"b")).unwrap();
-        store::trash::trash(&mut library, "trashed", at(NOW)).unwrap();
+        crate::notes::fixtures::trash(&mut library, "trashed", at(NOW));
         drawing(&mut library, &space, "removed", "Removed");
         let (db, vault) = library.split();
         save(db, vault, "removed", &taken(b"a", b"b")).unwrap();
@@ -195,7 +195,7 @@ mod tests {
         drawing(&mut library, &space, "d-1", "zèbre");
         drawing(&mut library, &space, "d-2", "Écran");
         drawing(&mut library, &space, "d-3", "gone");
-        store::trash::trash(&mut library, "d-3", at(NOW)).unwrap();
+        crate::notes::fixtures::trash(&mut library, "d-3", at(NOW));
         let snippet = Note { id: "s-1".into(), space_id: space.clone(), title: "a snippet".into(), ..note() };
         store::insert_imported(&mut library, &snippet).unwrap();
 
@@ -269,7 +269,7 @@ mod tests {
         let (mut library, space) = shelf();
         drawing(&mut library, &space, "d-1", "Plan");
         patched(&mut library, "d-1", Some(&taken(b"small", b"large")));
-        store::trash::trash(&mut library, "d-1", at(NOW)).unwrap();
+        crate::notes::fixtures::trash(&mut library, "d-1", at(NOW));
 
         store::trash::purge(&mut library, &["d-1".to_string()]).unwrap();
 

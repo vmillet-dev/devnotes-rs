@@ -38,7 +38,7 @@ fn a_shape_covers_the_drag_is_selected_and_the_tool_goes_back() {
     assert_eq!((shape.width(), shape.height()), (100.0, 60.0));
     assert_eq!(shape.corner_radius(), 6.0);
     assert_eq!(editor.tool(), Tool::Select);
-    assert_eq!(editor.selected(), [0]);
+    assert_eq!(editor.selected, [0]);
     assert!(shape.id().is_some());
 }
 
@@ -167,11 +167,11 @@ fn several_removed_at_once_are_one_step_of_the_history() {
     let mut editor = joined();
     editor.press(at(50.0, 10.0), true);
     editor.release(at(50.0, 10.0));
-    assert_eq!(editor.selected(), [2, 0]);
+    assert_eq!(editor.selected, [2, 0]);
 
     assert!(editor.remove_selection());
     assert_eq!(object(&editor, 0).centre(), at(350.0, 30.0));
-    assert_eq!((editor.shapes(), editor.selected().len()), (1, 0));
+    assert_eq!((editor.shapes(), editor.selected.len()), (1, 0));
     editor.undo();
     assert_eq!(editor.shapes(), 3);
 }
@@ -267,7 +267,7 @@ fn a_text_left_empty_goes_and_the_history_never_knew_it() {
         editor.set_text(typed);
 
         editor.leave_text();
-        assert_eq!((editor.shapes(), editor.selected().len()), (0, 0));
+        assert_eq!((editor.shapes(), editor.selected.len()), (0, 0));
         assert!(!editor.can_undo() && !editor.take_unsaved());
     }
 }
@@ -351,13 +351,13 @@ fn a_click_selects_the_topmost_and_on_the_paper_drops_the_selection() {
     drag(&mut editor, at(120.0, 120.0), at(220.0, 180.0));
 
     drag(&mut editor, at(150.0, 140.0), at(150.0, 140.0));
-    assert_eq!(editor.selected(), [1]);
+    assert_eq!(editor.selected, [1]);
 
     drag(&mut editor, at(105.0, 105.0), at(105.0, 105.0));
-    assert_eq!(editor.selected(), [0]);
+    assert_eq!(editor.selected, [0]);
 
     drag(&mut editor, at(600.0, 600.0), at(600.0, 600.0));
-    assert!(editor.selected().is_empty());
+    assert!(editor.selected.is_empty());
 }
 
 fn with_two_rectangles() -> Editor {
@@ -378,12 +378,12 @@ fn a_click_with_shift_adds_to_the_selection_and_takes_away() {
     let mut editor = with_two_rectangles();
     shift_click(&mut editor, at(150.0, 130.0));
     shift_click(&mut editor, at(350.0, 130.0));
-    assert_eq!(editor.selected(), [0, 1]);
+    assert_eq!(editor.selected, [0, 1]);
 
     shift_click(&mut editor, at(150.0, 130.0));
-    assert_eq!(editor.selected(), [1]);
+    assert_eq!(editor.selected, [1]);
     shift_click(&mut editor, at(600.0, 600.0));
-    assert_eq!(editor.selected(), [1], "the paper takes nothing away");
+    assert_eq!(editor.selected, [1], "the paper takes nothing away");
 }
 
 /// With Shift, a handle is what is under it.
@@ -392,7 +392,7 @@ fn a_click_with_shift_on_a_handle_is_on_the_object() {
     let mut editor = with_a_rectangle();
     shift_click(&mut editor, at(199.0, 130.0));
 
-    assert!(editor.selected().is_empty());
+    assert!(editor.selected.is_empty());
 }
 
 #[test]
@@ -411,7 +411,7 @@ fn a_marquee_selects_what_it_touches() {
         editor.press(from, false);
         editor.drag(to);
         editor.release(to);
-        assert_eq!(editor.selected(), selected, "{from:?} {to:?}");
+        assert_eq!(editor.selected, selected, "{from:?} {to:?}");
     }
 }
 
@@ -436,7 +436,7 @@ fn a_marquee_with_shift_adds_to_the_selection_once_each() {
     editor.drag(at(320.0, 120.0));
     editor.release(at(320.0, 120.0));
 
-    assert_eq!(editor.selected(), [1, 0]);
+    assert_eq!(editor.selected, [1, 0]);
 }
 
 #[test]
@@ -460,7 +460,7 @@ fn a_press_on_what_is_not_selected_moves_it_alone() {
 
     drag(&mut editor, at(350.0, 130.0), at(350.0, 140.0));
 
-    assert_eq!(editor.selected(), [1]);
+    assert_eq!(editor.selected, [1]);
     assert_eq!(object(&editor, 0).centre(), at(150.0, 130.0));
 }
 
@@ -673,7 +673,7 @@ fn what_is_undone_is_to_save_and_drops_the_selection() {
     let shown = editor.revision();
 
     editor.undo();
-    assert!(editor.selected().is_empty());
+    assert!(editor.selected.is_empty());
     assert!(editor.take_unsaved());
     assert!(editor.revision() > shown);
 }
@@ -752,12 +752,12 @@ fn a_click_leaves_an_arrow_where_it_stands_until_its_shape_moves() {
 fn escape_gives_back_the_selection_a_tool_took_over() {
     let mut editor = with_a_rectangle();
     editor.set_tool(Tool::Arrow);
-    assert!(editor.selected().is_empty());
+    assert!(editor.selected.is_empty());
     editor.set_tool(Tool::Pen);
 
     editor.back_to_selection();
     assert_eq!(editor.tool(), Tool::Select);
-    assert_eq!(editor.selected(), [0]);
+    assert_eq!(editor.selected, [0]);
 }
 
 #[test]
@@ -784,7 +784,7 @@ fn the_selection_kept_goes_with_what_is_drawn_erased_or_undone_since() {
         let mut editor = with_a_rectangle();
         since(&mut editor);
         editor.back_to_selection();
-        assert!(editor.selected().is_empty());
+        assert!(editor.selected.is_empty());
     }
 }
 
@@ -906,7 +906,7 @@ fn ends(editor: &Editor) -> Ends {
 #[test]
 fn an_arrow_selected_alone_shows_its_two_ends_and_no_frame() {
     let editor = joined();
-    assert_eq!(editor.selected(), [2]);
+    assert_eq!(editor.selected, [2]);
     assert!(editor.frame().is_none());
     let [(_, from), (_, to)] = editor.arrow_ends().unwrap();
     assert_eq!((from, to), (at(101.0, 30.0), at(299.0, 30.0)));

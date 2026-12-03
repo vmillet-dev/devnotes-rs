@@ -344,20 +344,12 @@ impl NoteIndex {
         })
     }
 
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.notes.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.notes.is_empty()
     }
 
     pub fn is_complete(&self) -> bool {
         self.complete
-    }
-
-    pub fn get(&self, id: &str) -> Option<&Arc<IndexedNote>> {
-        self.notes.get(id)
     }
 }
 
@@ -550,7 +542,7 @@ mod tests {
 
         index.start(&mut shelf.library).unwrap();
 
-        assert!(index.is_empty());
+        assert_eq!(index.len(), 0);
         assert!(!index.is_complete());
         assert_eq!(index.decorations().globals["host"], "db");
     }
@@ -607,7 +599,7 @@ mod tests {
         let mut shelf = shelf();
         let gone = shelf.note("gone", 0);
         shelf.note("kept", 1);
-        store::trash::trash(&mut shelf.library, &gone, minutes(2)).unwrap();
+        crate::notes::fixtures::trash(&mut shelf.library, &gone, minutes(2));
 
         assert_eq!(titles(&shelf.full_index()), ["kept"]);
     }
@@ -621,7 +613,7 @@ mod tests {
         index.start(&mut first.library).unwrap();
 
         assert!(!index.next_slice(&mut second.library).unwrap());
-        assert!(index.is_empty());
+        assert_eq!(index.len(), 0);
     }
 
     #[test]
@@ -635,7 +627,7 @@ mod tests {
         assert_eq!(index.len(), 1);
 
         index.start(&mut second.library).unwrap();
-        assert!(index.is_empty());
+        assert_eq!(index.len(), 0);
     }
 
     #[test]
@@ -681,7 +673,7 @@ mod tests {
         let mut index = shelf.full_index();
         let retitle = NotePatch { title: Some("after".into()), ..NotePatch::default() };
         store::update(&mut shelf.library, &edited, &retitle, minutes(1)).unwrap();
-        store::trash::trash(&mut shelf.library, &trashed, minutes(1)).unwrap();
+        crate::notes::fixtures::trash(&mut shelf.library, &trashed, minutes(1));
         let created = shelf.note("new", 2);
 
         let changed = Changed::notes([edited, trashed, created]);
@@ -732,7 +724,7 @@ mod tests {
 
         index.refresh(&mut shelf.library, &Changed::everything()).unwrap();
 
-        assert!(index.is_empty());
+        assert_eq!(index.len(), 0);
         assert!(!index.is_complete());
     }
 
@@ -908,8 +900,8 @@ mod tests {
         let id = shelf.note("a", 0);
         let index = shelf.full_index();
 
-        assert_eq!(index.get(&id).map(|entry| entry.note.title.as_str()), Some("a"));
-        assert!(index.get("missing").is_none());
+        assert_eq!(index.notes.get(&id).map(|entry| entry.note.title.as_str()), Some("a"));
+        assert!(!index.notes.contains_key("missing"));
     }
 
     // --- Kept from the tests before.
@@ -920,7 +912,7 @@ mod tests {
         let id = shelf.note("Écrite", 0);
         let index = shelf.full_index();
 
-        let entry = index.get(&id).unwrap();
+        let entry = &index.notes[&id];
 
         assert_eq!(entry.note, store::get(&mut shelf.library, &id).unwrap());
         assert_eq!(entry.folded.title, "ecrite");

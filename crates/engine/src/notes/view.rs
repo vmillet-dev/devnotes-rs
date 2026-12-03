@@ -404,14 +404,10 @@ impl NotesQuery {
     pub(crate) fn selected_tags(&self) -> Vec<String> {
         model::normalize_tags(&self.tags)
     }
-
-    /// Which chip a card keeps: none for the folder opened, whose breadcrumb already names it,
-    /// and the deepest folder's for a note from below it.
-    pub fn keeps_chip(&self, folder_id: Option<&str>) -> bool {
-        keeps_chip(self.folder_id.as_deref(), folder_id)
-    }
 }
 
+/// Which chip a card keeps: none for the folder opened, whose breadcrumb already names it,
+/// and the deepest folder's for a note from below it.
 fn keeps_chip(opened: Option<&str>, folder_id: Option<&str>) -> bool {
     folder_id.is_some() && folder_id != opened
 }
@@ -1642,12 +1638,10 @@ mod tests {
 
     #[test]
     fn a_card_keeps_its_folder_s_chip_unless_that_folder_is_the_one_opened() {
-        let opened = NotesQuery { folder_id: Some("f-1".into()), ..query() };
-
-        assert!(query().keeps_chip(Some("f-1")));
-        assert!(!opened.keeps_chip(Some("f-1")));
-        assert!(opened.keeps_chip(Some("f-child")));
-        assert!(!query().keeps_chip(None));
+        assert!(keeps_chip(None, Some("f-1")));
+        assert!(!keeps_chip(Some("f-1"), Some("f-1")));
+        assert!(keeps_chip(Some("f-1"), Some("f-child")));
+        assert!(!keeps_chip(None, None));
     }
 
     #[test]

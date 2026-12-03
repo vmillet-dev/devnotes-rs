@@ -27,18 +27,6 @@ const GAP: f32 = 0.7;
 const INDENT: f32 = 1.4;
 const CODE_SIZE: f32 = 12.5;
 
-/// What a frame of the reader was asked: a link clicked.
-#[derive(Debug, Default)]
-pub struct Read {
-    pub link: Option<String>,
-}
-
-/// The document read at `scale` (1 in a Note; Present's slides read larger).
-pub fn rich_reader(ui: &mut Ui, document: &Document, scale: f32) -> Read {
-    let painted = RichView::new(document).scale(scale).show(ui);
-    Read { link: painted.link }
-}
-
 /// A leaf as this frame laid it out.
 pub struct Laid {
     pub path: Vec<usize>,

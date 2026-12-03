@@ -880,14 +880,6 @@ pub fn replace_with_rule(document: &mut Document, selection: &Selection) -> Sele
     caret(next, 0)
 }
 
-/// A rule after the caret's top block, the caret in a paragraph after it.
-pub fn insert_rule(document: &mut Document, selection: &Selection) -> Selection {
-    let after = after_top(document, selection);
-    document.blocks.insert(after, Block::Rule);
-    document.blocks.insert(after + 1, Block::Paragraph(Vec::new()));
-    caret(vec![after + 1], 0)
-}
-
 /// Where a block goes after the caret's top one; at the end for a caret the document no
 /// longer reaches.
 pub(crate) fn after_top(document: &Document, selection: &Selection) -> usize {

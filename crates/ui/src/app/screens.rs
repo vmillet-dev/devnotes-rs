@@ -260,7 +260,7 @@ fn seed(window: &Window) {
                 ..NotePatch::default()
             },
         )?;
-        engine::notes::delete_note(engine, &trashed.id)?;
+        engine::notes::delete_notes(engine, std::slice::from_ref(&trashed.id))?;
 
         let api = engine::http::create_http_collection(engine, "API Facturation")?;
         let auth = engine::http::create_http_folder(engine, &api.id, None, "Authentification")?;

@@ -37,7 +37,6 @@ pub struct Engine {
     pub(crate) db: db::Db,
     /// Behind its own lock, always taken after the library's.
     pub(crate) index: Mutex<index::NoteIndex>,
-    pub(crate) restored: backup::Restored,
     /// Whether the unlock takes the day's copy: the person's setting, which the shell reads.
     pub(crate) launch_copies: std::sync::atomic::AtomicBool,
     pub(crate) sending: http::send::Sending,
@@ -56,7 +55,6 @@ impl Engine {
             queue: db::queue::DbQueue::start(),
             db: db::Db::new(None),
             index: Mutex::new(index::NoteIndex::default()),
-            restored: backup::Restored::default(),
             launch_copies: std::sync::atomic::AtomicBool::new(true),
             sending: http::send::Sending::default(),
             runs: http::runner::Runs::default(),

@@ -169,7 +169,7 @@ fn a_trashed_or_missing_note_cannot_be_read() {
     let mut connection = open_in_memory().unwrap();
     let space_id = space(&mut connection, "Work");
     let id = create(&mut connection, draft(&space_id), t0()).unwrap().id;
-    trash(&mut connection, &id, t1()).unwrap();
+    trash(&mut connection, &id, t1());
 
     for wanted in [id.as_str(), "missing"] {
         assert!(matches!(

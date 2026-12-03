@@ -282,19 +282,6 @@ impl CalcWord {
     }
 }
 
-/// Where the grammar needs one spelling twice; the position decides which concept it is.
-pub const SHARED: &[(&str, &[CalcWord])] = &[
-    ("de", &[CalcWord::Of, CalcWord::From]),
-    ("à", &[CalcWord::At, CalcWord::To]),
-    ("to", &[CalcWord::Convert, CalcWord::To]),
-    // A line ends `arrondi` and a function opens it.
-    ("arrondi", &[CalcWord::Rounded, CalcWord::Round]),
-    // `5 km as m`, but `6 is to 60 as 8 is to what`.
-    ("as", &[CalcWord::Convert, CalcWord::Like]),
-    // `to 2 decimal` places, `to decimal` a percentage.
-    ("decimal", &[CalcWord::Decimals, CalcWord::AsDecimal]),
-];
-
 /// `’` is the apostrophe a keyboard often types: `aujourd’hui` is `aujourd'hui`.
 fn fold(word: &str) -> String {
     word.to_lowercase().replace('’', "'")
@@ -376,6 +363,19 @@ mod tests {
     use super::super::lexer::tokens;
     use super::super::units;
     use super::*;
+
+    /// Where the grammar needs one spelling twice; the position decides which concept it is.
+    const SHARED: &[(&str, &[CalcWord])] = &[
+        ("de", &[CalcWord::Of, CalcWord::From]),
+        ("à", &[CalcWord::At, CalcWord::To]),
+        ("to", &[CalcWord::Convert, CalcWord::To]),
+        // A line ends `arrondi` and a function opens it.
+        ("arrondi", &[CalcWord::Rounded, CalcWord::Round]),
+        // `5 km as m`, but `6 is to 60 as 8 is to what`.
+        ("as", &[CalcWord::Convert, CalcWord::Like]),
+        // `to 2 decimal` places, `to decimal` a percentage.
+        ("decimal", &[CalcWord::Decimals, CalcWord::AsDecimal]),
+    ];
 
     #[test]
     fn every_spelling_of_every_concept_is_read_in_each_language() {

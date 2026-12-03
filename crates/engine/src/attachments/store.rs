@@ -228,7 +228,7 @@ mod tests {
     fn an_attachment_is_recorded_only_for_a_live_note() {
         let mut library = open_in_memory().unwrap();
         let trashed = note_in(&mut library);
-        crate::notes::store::trash::trash(&mut library, &trashed, Utc::now()).unwrap();
+        crate::notes::fixtures::trash(&mut library, &trashed, Utc::now());
         let (db, vault) = library.split();
 
         for note_id in ["missing", trashed.as_str()] {
@@ -337,7 +337,7 @@ mod tests {
         record(&mut library, &attachment("a-1", &note, "x.png", Utc::now()));
         let names = stored_names_of(&mut library, std::slice::from_ref(&note)).unwrap();
 
-        crate::notes::store::trash::trash(&mut library, &note, Utc::now()).unwrap();
+        crate::notes::fixtures::trash(&mut library, &note, Utc::now());
         crate::notes::store::trash::purge(&mut library, std::slice::from_ref(&note)).unwrap();
 
         assert_eq!(names, ["a-1.png"]);

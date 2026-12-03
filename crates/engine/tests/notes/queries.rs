@@ -30,7 +30,7 @@ fn a_query_reads_the_live_notes_edited_last_first() {
     written(&mut connection, titled(&space_id, "old"), "2026-07-01T00:00:00.000Z");
     written(&mut connection, titled(&space_id, "new"), "2026-07-20T00:00:00.000Z");
     let gone = written(&mut connection, titled(&space_id, "gone"), "2026-07-24T00:00:00.000Z");
-    trash(&mut connection, &gone, t1()).unwrap();
+    trash(&mut connection, &gone, t1());
 
     assert_eq!(fetched(&mut connection, &all_notes()), ["new", "old"]);
 }
@@ -195,7 +195,7 @@ fn facets_count_the_live_notes_of_the_space() {
     );
     written(&mut connection, tagged(&home, &["home"]), "2026-07-03T00:00:00.000Z");
     let gone = written(&mut connection, tagged(&work, &["gone"]), "2026-07-04T00:00:00.000Z");
-    trash(&mut connection, &gone, t1()).unwrap();
+    trash(&mut connection, &gone, t1());
 
     let facets = fetch(&mut connection, &in_space(&work)).unwrap().1;
 

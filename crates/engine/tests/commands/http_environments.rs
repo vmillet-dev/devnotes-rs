@@ -2,10 +2,10 @@ use diesel::prelude::*;
 use engine::db::schema::http_environments as table;
 use engine::error::ErrorCode;
 use engine::folders::model::FolderColour;
-use engine::http::environments::{EnvironmentPatch, Variable, VariableFault, VariableKind};
+use engine::http::environments::{EnvironmentPatch, Variable, VariableKind};
 use engine::http::{
-    check_http_variables, create_http_environment, delete_http_environment, duplicate_http_environment,
-    http_environments, save_http_environment, save_http_globals,
+    create_http_environment, delete_http_environment, duplicate_http_environment, http_environments,
+    save_http_environment, save_http_globals,
 };
 
 use super::{Session, code};
@@ -177,18 +177,6 @@ fn an_environment_is_sealed_whole() {
             assert!(!document.contains(clear), "{clear} in the clear");
         }
     }
-}
-
-/// The table marks each row by the model's rule.
-#[test]
-fn the_variables_are_checked_by_the_model_s_rule() {
-    let session = Session::open();
-
-    let faults = session
-        .call(|_| check_http_variables(&[variable("ok", "1"), variable("bad name", "x")]))
-        .unwrap();
-
-    assert_eq!(faults, [None, Some(VariableFault::Name)]);
 }
 
 /// A set whose sealed document does not read fails the list rather than vanishing from it.

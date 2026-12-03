@@ -4,12 +4,11 @@ use engine::http::model::{
     ContainerSettings, HttpItem, HttpItemKind, HttpMethod, HttpNode, HttpRequestDraft, HttpRequestPatch,
     KeyValue, NewPlace, RequestBody, RequestDocument, RequestKind, RunEntry,
 };
-use engine::http::query::QuerySide;
 use engine::http::{
-    check_http_headers, create_http_collection, create_http_folder, create_http_request,
-    create_http_request_in, describe_http_body, duplicate_http_item, http_settings, http_tree,
-    implied_http_headers, inherited_http_settings, read_http_headers, rename_http_item, save_http_request,
-    save_http_run_order, save_http_settings, search_http_requests, sync_http_query,
+    create_http_collection, create_http_folder, create_http_request, create_http_request_in,
+    describe_http_body, duplicate_http_item, http_settings, http_tree, implied_http_headers,
+    inherited_http_settings, rename_http_item, save_http_request, save_http_run_order, save_http_settings,
+    search_http_requests,
 };
 
 use super::{Session, code};
@@ -191,19 +190,6 @@ fn the_headers_a_request_sends_unasked_include_what_its_collection_hands_down() 
     assert!(!loose.iter().any(|header| header.name == "X-Tenant"));
     assert!(loose.iter().any(|header| header.name == "User-Agent"));
     assert_eq!(inherited.headers[0].header.key, "X-Tenant");
-}
-
-/// The rules are the model's: the table marks each row, a pasted line becomes rows, the edited
-/// side of a query wins.
-#[test]
-fn the_editor_s_helpers_answer_by_the_model_s_rules() {
-    let faults = check_http_headers(&[row("Ok", "1"), row("Bad name", "1")]).unwrap();
-    let rows = read_http_headers("Accept: application/json\nnot a header").unwrap();
-    let synced = sync_http_query("https://shop.test/?a=1", &[], QuerySide::Url).unwrap();
-
-    assert_eq!((faults[0], faults[1].is_some()), (None, true));
-    assert_eq!(rows, [row("Accept", "application/json")]);
-    assert_eq!(synced.params, [row("a", "1")]);
 }
 
 /// The palette finds a request by what was typed, ranked by the core.

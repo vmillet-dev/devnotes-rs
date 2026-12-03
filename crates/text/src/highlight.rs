@@ -159,7 +159,8 @@ impl Highlighter {
     }
 
     /// How far the kept states reach, in lines.
-    pub fn reach(&self) -> usize {
+    #[cfg(test)]
+    fn reach(&self) -> usize {
         (self.checkpoints.len() - 1) * EVERY
     }
 

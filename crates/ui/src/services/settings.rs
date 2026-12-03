@@ -372,10 +372,6 @@ impl SettingsDraft {
         Settings { theme: self.draft.theme, density: self.draft.density, ..self.applied.clone() }
     }
 
-    pub fn is_changed(&self) -> bool {
-        self.draft != self.applied
-    }
-
     /// The settings to adopt; closing without applying is dropping the draft.
     pub fn apply(&mut self) -> Settings {
         self.applied = self.draft.clone();
@@ -473,10 +469,10 @@ mod tests {
 
         assert_eq!(draft.previewed().theme, Appearance::Light);
         assert_eq!(draft.previewed().locale, LocaleChoice::System);
-        assert!(draft.is_changed());
+        assert!(draft.pending() > 0);
         assert_eq!(draft.pending(), 2);
         assert_eq!(draft.apply().locale, LocaleChoice::En);
-        assert!(!draft.is_changed());
+        assert_eq!(draft.pending(), 0);
     }
 
     /// A key put back leaves the file: what is no longer there counts too.
@@ -625,10 +621,10 @@ mod tests {
     fn a_draft_put_back_has_nothing_to_apply() {
         let mut draft = SettingsDraft::open(Settings::default());
         draft.edit(|settings| settings.code_wrap = true);
-        assert_eq!((draft.pending(), draft.is_changed()), (1, true));
+        assert_eq!(draft.pending(), 1);
 
         draft.edit(|settings| settings.code_wrap = false);
-        assert_eq!((draft.pending(), draft.is_changed()), (0, false));
+        assert_eq!(draft.pending(), 0);
         assert_eq!(draft.apply(), Settings::default());
     }
 }

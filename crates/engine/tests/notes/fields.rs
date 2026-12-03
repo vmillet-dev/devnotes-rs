@@ -115,7 +115,7 @@ fn global_values_emptied_hold_nothing_and_are_sealed_while_held() {
 fn a_trashed_note_s_values_cannot_be_written() {
     let mut connection = open_in_memory().unwrap();
     let id = snippet_with_fields(&mut connection);
-    trash(&mut connection, &id, t1()).unwrap();
+    trash(&mut connection, &id, t1());
 
     assert!(matches!(
         set_placeholder_values(&mut connection, &id, &values(&[("host", "db")])),
@@ -145,7 +145,7 @@ fn a_global_value_belongs_to_no_note_and_outlives_a_purge() {
     let id = snippet_with_fields(&mut connection);
     set_placeholder_values(&mut connection, &id, &values(&[("port", "1")])).unwrap();
     replace_global_placeholder_values(&mut connection, &values(&[("host", "db")])).unwrap();
-    trash(&mut connection, &id, t1()).unwrap();
+    trash(&mut connection, &id, t1());
 
     purge(&mut connection, std::slice::from_ref(&id)).unwrap();
 

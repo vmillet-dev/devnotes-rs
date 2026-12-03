@@ -52,7 +52,7 @@ fn an_import_whose_id_waits_in_the_trash_writes_nothing() {
     let space_id = space(&mut connection, "Work");
     let first = exported(&space_id, "n-1", "2020-01-01T00:00:00.000Z");
     insert_imported(&mut connection, &first).unwrap();
-    trash(&mut connection, "n-1", t1()).unwrap();
+    trash(&mut connection, "n-1", t1());
 
     assert!(!insert_imported(&mut connection, &first).unwrap());
 }
@@ -70,7 +70,7 @@ fn an_export_takes_the_live_notes_oldest_first_of_a_space_or_all() {
     ] {
         insert_imported(&mut connection, &exported(space_id, id, created)).unwrap();
     }
-    trash(&mut connection, "w-gone", t1()).unwrap();
+    trash(&mut connection, "w-gone", t1());
     let ids = |notes: Vec<Note>| notes.into_iter().map(|note| note.id).collect::<Vec<_>>();
 
     assert_eq!(ids(all(&mut connection, Some(&work)).unwrap()), ["w-old", "w-new"]);
@@ -89,7 +89,7 @@ fn notes_chosen_by_id_come_oldest_first_and_only_out_of_the_trash() {
     ] {
         insert_imported(&mut connection, &exported(&work, id, created)).unwrap();
     }
-    trash(&mut connection, "gone", t1()).unwrap();
+    trash(&mut connection, "gone", t1());
     let asked = ["b", "gone", "a", "missing"].map(String::from);
 
     let chosen: Vec<String> = by_ids(&mut connection, &asked)

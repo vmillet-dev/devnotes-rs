@@ -2105,7 +2105,7 @@ _and_ in what is being edited, the rest of the draft untouched. The other way, a
 tree again, since the rail shows the name and the method. Renaming a folder or a collection
 bumps `settingsRevision`: its name is in what its requests inherit « from ».
 
-- **The query and its table are kept in step by Rust** (`sync_http_query`, `http/query.rs`):
+- **The query and its table are kept in step by Rust** (`query::sync`, `http/query.rs`):
   the side that was edited wins, nothing is decoded — `{{page}}` and `%20` read back as typed —
   a disabled row stays in the table and out of the URL, and a description follows its key. The
   answer is applied only if nothing was typed meanwhile.
@@ -2132,9 +2132,9 @@ bumps `settingsRevision`: its name is in what its requests inherit « from ».
   The rule is the model's (`http::model::header_fault`): a name is an HTTP token, a value holds
   no line break nor control character, a `{{variable}}` stands for a letter until it is filled,
   and a row switched off is not judged. Three places apply it:
-  - `KeyValueTableComponent` as `headers` asks `check_http_headers` and marks the row, with the
+  - `KeyValueTableComponent` as `headers` asks `model::header_faults` and marks the row, with the
     reason under the table; a parameter or a form field takes any character and is asked
-    nothing. `Nom: valeur` typed in a name is split by `read_http_headers` — what follows the
+    nothing. `Nom: valeur` typed in a name is split by `model::headers_from_text` — what follows the
     first colon goes to the value when there is none, and the caret with it — and several lines
     pasted there fill a row each (the field alone would take them on one line). ⚠️ Every change
     starts from `latest`, what the table last emitted, not from its `rows` input: the input
@@ -2480,7 +2480,7 @@ their kind. Names are compared in Rust, case aside (`duplicateEnvironmentName`);
 named by the front and sits right after its original, secrets included.
 
 - **A variable is a name, a value and a type** — Text, Number, Secret. A table keeps its rows
-  as typed; `check_http_variables` answers each row's fault (a name a `{{…}}` cannot hold,
+  as typed; `environments::variable_faults` answers each row's fault (a name a `{{…}}` cannot hold,
   one set twice in the table, a number that does not read), the table marks it and says why,
   as the headers' table does. A secret's value is a password field, shown one row at a time.
 - **The page is the workspace's, as the history is** (`HttpWorkspaceStore.page`: requests,
@@ -2809,7 +2809,7 @@ its path from the top of the space on hover (`NoteFolder.path`).
 the global `{{field}}` defaults — one pass that `query_notes`, `board_view` and every
 single-note answer run, where there used to be three. `notes::store::decorations` reads the
 counters and the globals; which chips a card keeps is the view's: none for the folder opened,
-whose breadcrumb names it (`NotesQuery::keeps_chip`), none for the zone a card sits in on the
+whose breadcrumb names it (`view::keeps_chip`), none for the zone a card sits in on the
 board (`BoardView::keep_chips_from_below`) — a card from a sub-folder says which. The front end never joins a `folderId` against a list it
 happens to hold. ⚠️ The chip is a **square swatch on a neutral
 pill** — never a coloured pill, which is what a tag is. A note with no folder gets no chip at
@@ -2886,7 +2886,7 @@ visible ground, or every gesture stops at the content's edge on a large window w
 dotted ground beyond it looks exactly the same (#320). **Pan only, no zoom** — a zoom is a second thing to persist
 and to reset, and full-size cards are what makes panning worth having.
 
-⚠️ A card that has never been placed takes `free_slot` — the first seat of that flow nothing
+⚠️ A card that has never been placed takes `free_slot_from` — the first seat of that flow nothing
 is standing on — and never the seat its index in the list would give it. A note created now
 is the most recently updated, so it arrives first and used to be written on top of whichever
 card the board's very first read had put there. "Standing on" is a rectangle test against the
@@ -3307,8 +3307,8 @@ they do **not** travel inside `Note`, which would reload the whole note on every
 
 ### The trash, and undoing a deletion
 
-Deleting is **not** destroying. `delete_note` stamps `deleted_at` and the note leaves the
-canvas; `notes::trash::RETENTION` (30 days) then decides when it really goes. Three
+Deleting is **not** destroying. `delete_notes` stamps `deleted_at` and the notes leave the
+canvas; `notes::trash::RETENTION` (30 days) then decides when they really go. Three
 consequences:
 
 - **Every read filters on `deleted_at IS NULL`** — `fetch`, `find`, the facet queries and
@@ -4974,19 +4974,19 @@ Detection reads the content and returns one of the languages; without it every n
 
 The service functions, grouped by the feature that owns them (`crates/engine/src/<feature>.rs`):
 
-| Feature       | Functions                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `notes`       | `count_notes_tagged`, `create_note`, `delete_note`, `delete_notes`, `delete_tags`, `empty_trash`, `fill_placeholders`, `get_note`, `list_global_placeholders`, `list_revisions`, `list_tags`, `list_trash`, `move_notes`, `move_notes_back`, `purge_notes`, `query_notes`, `rename_tags`, `restore_notes`, `restore_revision`, `revision_diff`, `seed_samples`, `set_global_placeholders`, `set_placeholder_values`, `tag_notes`, `untag_notes`, `update_note` |
-| `spaces`      | `count_space_contents`, `create_space`, `delete_space`, `list_spaces`, `pin_space`, `rename_space`                                                                                                                                                                                                                                                                                                                                                             |
-| `folders`     | `arrange_board`, `board_view`, `count_folder_contents`, `create_folder`, `delete_folder`, `file_notes`, `file_notes_back`, `list_folders`, `recolour_folder`, `rename_folder`, `save_board_layout`                                                                                                                                                                                                                                                             |
-| `attachments` | `attach_clipboard_image`, `attach_file`, `delete_attachment`, `list_attachments`, `open_attachment`, `read_attachment`, `save_attachment`                                                                                                                                                                                                                                                                                                                      |
-| `transfer`    | `count_export`, `export_is_protected`, `export_notes` (over an `ExportScope`: the library, a space or a selection), `import_notes`, `share_notes`                                                                                                                                                                                                                                                                                                              |
-| `vault`       | `change_passphrase`, `create_vault`, `unlock_vault`, `vault_state`                                                                                                                                                                                                                                                                                                                                                                                             |
-| `libraries`   | `create_library`, `delete_library`, `list_libraries`, `open_library`, `rename_library`                                                                                                                                                                                                                                                                                                                                                                         |
-| `backup`      | `list_backups`, `restore_backup`                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `recovery`    | `archive_locked_library`, `set_aside_damaged_library`                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `changelog`   | `app_changelog`                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `desktop`     | `hold_quit`, `set_global_shortcuts`, `release_global_shortcuts`, `set_window_behavior`, `sync_tray`                                                                                                                                                                                                                                                                                                                                                            |
+| Feature       | Functions                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `notes`       | `count_notes_tagged`, `create_note`, `delete_notes`, `delete_tags`, `empty_trash`, `fill_placeholders`, `get_note`, `list_global_placeholders`, `list_revisions`, `list_tags`, `list_trash`, `move_notes`, `move_notes_back`, `purge_notes`, `query_notes`, `rename_tags`, `restore_notes`, `restore_revision`, `revision_diff`, `seed_samples`, `set_global_placeholders`, `set_placeholder_values`, `tag_notes`, `untag_notes`, `update_note` |
+| `spaces`      | `count_space_contents`, `create_space`, `delete_space`, `list_spaces`, `pin_space`, `rename_space`                                                                                                                                                                                                                                                                                                                                              |
+| `folders`     | `arrange_board`, `board_view`, `count_folder_contents`, `create_folder`, `delete_folder`, `file_notes`, `file_notes_back`, `list_folders`, `recolour_folder`, `rename_folder`, `save_board_layout`                                                                                                                                                                                                                                              |
+| `attachments` | `attach_clipboard_image`, `attach_file`, `delete_attachment`, `list_attachments`, `open_attachment`, `read_attachment`, `save_attachment`                                                                                                                                                                                                                                                                                                       |
+| `transfer`    | `count_export`, `export_is_protected`, `export_notes` (over an `ExportScope`: the library, a space or a selection), `import_notes`, `share_notes`                                                                                                                                                                                                                                                                                               |
+| `vault`       | `change_passphrase`, `create_vault`, `unlock_vault`, `vault_state`                                                                                                                                                                                                                                                                                                                                                                              |
+| `libraries`   | `create_library`, `delete_library`, `list_libraries`, `open_library`, `rename_library`                                                                                                                                                                                                                                                                                                                                                          |
+| `backup`      | `list_backups`, `restore_backup`                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `recovery`    | `archive_locked_library`, `set_aside_damaged_library`                                                                                                                                                                                                                                                                                                                                                                                           |
+| `changelog`   | `app_changelog`                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `desktop`     | `hold_quit`, `set_global_shortcuts`, `release_global_shortcuts`, `set_window_behavior`, `sync_tray`                                                                                                                                                                                                                                                                                                                                             |
 
 The guarantees the interface relies on (persisted value returned, `Err` on an unknown id,
 "absent field means unchanged" for patches) are implemented in each feature, and tested there.
@@ -5555,9 +5555,7 @@ Afterwards every command answers `Locked`, and the page reloads to the gate, as 
 another library does: a `VaultStore.load()` over the same stores, all `providedIn: 'root'`,
 carried the replaced library's notes, undo record and open Preferences past the unlock. The
 restored copy needs a passphrase, and asking for it is the only proof the right file is in
-place. Where the replaced files went is said across the reload: Rust keeps it
-(`backup::Restored`, handed once by `take_restored_aside`), since nothing in the page outlives
-the reload on WebKitGTK, and the startup says it once the vault's state is known.
+place. Where the replaced files went is what `restore_backup` answers: the gate says it.
 
 ⚠️ `BackupsState` follows the shape the tag manager and the trash already use: `ask()`
 only **proposes**, `pending()` names which copy, and the confirmation is what writes. A library
@@ -6201,13 +6199,10 @@ compiled in. The body is 14 px. Licences and sources: `crates/ui/assets/README.m
 **Icons** are Lucide's paths (`theme::icons::Icon`), rasterised by resvg into a white alpha mask
 at the size asked × `pixels_per_point`, cached per size in the context's memory, and tinted by
 the colour they are painted in — `currentColor`. The interface draws no emoji of its own any
-more: 📎 🖼 ⏳ are `Paperclip`, `Image`, `Hourglass`.
+more: 📎 ⏳ are `Paperclip`, `Hourglass`.
 
 **Motion** is `theme::motion`: `FAST` (120 ms, what follows the pointer, also egui's own
-`animation_time`), `ENTER` (160 ms, what enters), `TURN` (a spinner's 800 ms), `MARK` (2 s, a
-mark fading). The three entrances (`Rise`, `Lift`, `Fade`) are an opacity and a 4 px offset
-from the first frame an element is drawn after a frame it was not, as a CSS animation runs on an
-element that did not exist a frame ago. **One switch**, `motion::set_reduced`, cuts all of it —
+`animation_time`), `TURN` (a spinner's 800 ms), `MARK` (2 s, a mark fading). **One switch**, `motion::set_reduced`, cuts all of it —
 the system's wish read by `platform::motion` (the registry under Windows, `gsettings` under
 GNOME), as the reference's `prefers-reduced-motion` was: there is no setting of its own. A test sweeps `crates/ui/src` for a duration typed anywhere
 else, as `motion.test.mjs` did.

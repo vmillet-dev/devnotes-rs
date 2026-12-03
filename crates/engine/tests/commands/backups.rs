@@ -2,12 +2,12 @@ use std::path::Path;
 
 use chrono::{TimeDelta, Utc};
 use diesel::prelude::*;
-use engine::backup::{list_backups, restore_backup, take_restored_aside};
+use engine::backup::{list_backups, restore_backup};
 use engine::db::schema::notes as notes_table;
 use engine::error::ErrorCode;
 use engine::libraries::open_library_directory;
 use engine::notes::store::trash::trashed_ids;
-use engine::notes::{create_note, delete_note, get_note, list_trash};
+use engine::notes::{create_note, delete_notes, get_note, list_trash};
 use engine::spaces::list_spaces;
 use engine::vault::{VaultState, create_vault, secret, unlock_vault, vault_state};
 
@@ -47,7 +47,6 @@ fn copies_answer_locked_before_a_library_is_open() {
 
     assert_eq!(code(session.call(list_backups)), ErrorCode::Locked);
     assert_eq!(code(session.call(|e| restore_backup(e, "2026-07-25_09-00-00"))), ErrorCode::Locked);
-    assert_eq!(session.call(take_restored_aside), None);
 }
 
 /// The person's setting reaches the core as a flag: off, the unlock takes no copy.
@@ -67,7 +66,7 @@ fn the_launch_copy_is_taken_only_while_the_setting_wants_it() {
 fn the_launch_copy_holds_what_the_launch_purges_from_the_trash() {
     let session = created(false);
     let note = a_note(&session);
-    session.call(|e| delete_note(e, &note)).unwrap();
+    session.call(|e| delete_notes(e, std::slice::from_ref(&note))).unwrap();
     let long_ago = engine::db::iso8601::format(Utc::now() - TimeDelta::days(40));
     {
         let mut db = session.engine.db().lock().unwrap();
@@ -106,7 +105,7 @@ fn a_library_whose_copy_cannot_be_written_still_opens() {
 /// interface back to the gate for the copy's phrase. The index of the library replaced goes
 /// with it, and the page the restore reloads is told once where that library went.
 #[test]
-fn a_copy_put_back_closes_the_library_and_says_once_where_the_live_one_went() {
+fn a_copy_put_back_closes_the_library_and_says_where_the_live_one_went() {
     let session = created(true);
     let directory = session.call(open_library_directory).unwrap();
     let copy = newest_copy(&session);
@@ -119,13 +118,11 @@ fn a_copy_put_back_closes_the_library_and_says_once_where_the_live_one_went() {
     assert!(Path::new(&aside).starts_with(directory.join("replaced")));
     assert_eq!(code(session.call(list_spaces)), ErrorCode::Locked);
     assert_eq!(session.engine.indexed(), 0);
-    assert_eq!(session.call(take_restored_aside), Some(aside));
-    assert_eq!(session.call(take_restored_aside), None);
     session.call(|e| unlock_vault(e, secret(PHRASE.to_owned()))).unwrap();
     assert_eq!(code(session.call(|e| get_note(e, &since))), ErrorCode::NoteNotFound);
 }
 
-/// A copy gone since the list was drawn is answered by its code, and the page told nothing.
+/// A copy gone since the list was drawn is answered by its code.
 #[test]
 fn a_copy_not_there_is_not_put_back() {
     let session = created(true);
@@ -134,6 +131,5 @@ fn a_copy_not_there_is_not_put_back() {
     let answer = session.call(|e| restore_backup(e, "2026-07-25_09-00-00"));
 
     assert_eq!(code(answer), ErrorCode::BackupNotFound);
-    assert_eq!(session.call(take_restored_aside), None);
     assert!(!directory.join("replaced").exists());
 }

@@ -155,7 +155,7 @@ mod tests {
         cell.update(asker(&backend, &calls));
 
         cell.want(2);
-        cell.update(|_| backend.db(|_| Err(engine::error::AppError::storage_unavailable())));
+        cell.update(|_| backend.db(|_| Err(engine::error::StorageError::Unavailable.into())));
         assert_eq!(cell.value(), Some(&1));
         backend.settle();
         assert!(cell.update(asker(&backend, &calls)));

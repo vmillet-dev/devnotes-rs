@@ -26,18 +26,16 @@ pub use badge::{Chip, Kbd, hue_badge, priority_dot, spinner};
 pub use button::{Button, IconButton, Kind, SquareButton};
 pub use dialog::{Cross, DialogStack, Layer, Shown, dialog, dialog_title, framed_dialog, modal_panel};
 pub use empty::{EmptyAction, empty_state};
-pub use field::{Checkbox, SearchField, Searched, TextField, switch};
+pub use field::{Checkbox, SearchField, TextField, switch};
 pub use in_place::{InPlace, ask_in_place};
 pub use layout::{RailWidth, area_room, kept_together, split_handle, tooltip, wrap_before};
 pub use list::{code_viewer, virtual_list};
 pub use menu::{
-    ChoiceMenu, FILTER_FROM, MenuItem, Naming, arrows as menu_arrows, entry as menu_entry,
-    fitted as fitted_menu, frame as menu_frame, icon_entry, line as menu_line, menu, needs as menu_needs,
-    sub_menu,
+    ChoiceMenu, MenuItem, Naming, arrows as menu_arrows, entry as menu_entry, fitted as fitted_menu,
+    frame as menu_frame, icon_entry, line as menu_line, menu, needs as menu_needs, sub_menu,
 };
 pub use picker::{Lead, Place, place_picker};
 pub use release_notes::release_notes;
-pub use rich::{Read, rich_reader};
 pub(crate) use rich::{append_coloured, syntax_of};
 pub use segmented::Segmented;
 pub use split::{SplitButton, SplitKind};

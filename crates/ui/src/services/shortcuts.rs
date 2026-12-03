@@ -109,19 +109,6 @@ pub fn key_named(name: &str) -> Option<Key> {
     Key::from_name(name).filter(|key| name_of(*key).is_some())
 }
 
-/// The W3C `code` of the position `key` stands at.
-pub fn code_of(key: Key) -> Option<String> {
-    let name = name_of(key)?;
-    let first = name.chars().next()?;
-    Some(if name.len() == 1 && first.is_ascii_alphabetic() {
-        format!("Key{name}")
-    } else if name.len() == 1 && first.is_ascii_digit() {
-        format!("Digit{name}")
-    } else {
-        name
-    })
-}
-
 /// `Ctrl+Alt+P`, the modifiers first. `Ctrl` covers ⌘ too.
 fn written(modifiers: Modifiers, name: &str, scope: Scope) -> String {
     let mut parts = Vec::with_capacity(4);
@@ -295,11 +282,7 @@ mod tests {
         for name in letters.chain(digits).chain(functions).chain(named) {
             let key = key_named(&name).unwrap_or_else(|| panic!("{name} has no key"));
             assert_eq!(name_of(key).as_deref(), Some(name.as_str()));
-            assert!(code_of(key).is_some(), "{name}");
         }
-        assert_eq!(code_of(Key::A).as_deref(), Some("KeyA"));
-        assert_eq!(code_of(Key::Num1).as_deref(), Some("Digit1"));
-        assert_eq!(code_of(Key::Backtick).as_deref(), Some("Backquote"));
     }
 
     /// The key labelled Q on AZERTY is where A stands on QWERTY: the one pressed is the one
