@@ -295,7 +295,11 @@ pub fn error(error: &CalcError, language: Language) -> String {
             tr(kind.unwrap_or("unsupported"), &[])
         }
     };
-    capitalised(&text)
+    // A unit's case is its meaning: « m » is no « M ».
+    match error {
+        CalcError::Mismatch { unit: Some(_), .. } => text,
+        _ => capitalised(&text),
+    }
 }
 
 fn name_of(dimension: Dimension) -> String {
@@ -610,6 +614,22 @@ mod tests {
             text.chars().next().is_some_and(char::is_uppercase),
             "{text}"
         );
+    }
+
+    /// « m » is no « M ».
+    #[test]
+    fn an_error_that_starts_with_a_unit_keeps_its_case() {
+        let metre = CalcUnit {
+            unit: UnitId::Metre,
+            per: None,
+        };
+        let wrong = CalcError::Mismatch {
+            expected: Dimension::Time,
+            found: Dimension::Length,
+            unit: Some(metre),
+        };
+
+        assert_eq!(error(&wrong, Language::En), "m is not a duration");
     }
 
     #[test]
