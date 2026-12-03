@@ -115,4 +115,25 @@ mod tests {
         assert_eq!(count_words(""), 0);
         assert_eq!(count_words("  \n\n  "), 0);
     }
+
+    /// On a blank line there is nothing to take.
+    #[test]
+    fn a_double_click_past_a_line_takes_its_last_run_and_nothing_of_a_blank_one() {
+        for (text, at, taken) in [
+            ("ab\n\ncd", 2, "ab"),
+            ("ab\n\ncd", 3, ""),
+            ("ab\n\ncd", 4, "cd"),
+            ("\n", 0, ""),
+            ("\n", 1, ""),
+            ("a \nb", 2, " "),
+        ] {
+            assert_eq!(word(text, at), taken, "{text:?} {at}");
+        }
+    }
+
+    #[test]
+    fn a_number_and_a_word_of_any_script_are_words() {
+        assert_eq!(count_words("3 été Привет 日本 a-b l'a 'x'"), 7);
+        assert_eq!(count_words("-- * __ !"), 0);
+    }
 }

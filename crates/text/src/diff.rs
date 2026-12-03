@@ -83,4 +83,19 @@ mod tests {
             2100
         );
     }
+
+    #[test]
+    fn lines_added_at_either_end_are_marked() {
+        assert_eq!(changed_lines("a\nb", "x\na\nb"), [0]);
+        assert_eq!(changed_lines("a\nb", "a\nb\nx"), [2]);
+        assert_eq!(changed_lines("", "a\nb"), [0, 1]);
+        assert_eq!(changed_lines("a\na", "a\na\na"), [2]);
+    }
+
+    /// The longest run of lines kept: the fewest marked.
+    #[test]
+    fn a_line_moved_is_the_only_one_marked() {
+        assert_eq!(changed_lines("a\nb\nc\nd", "b\nc\nd\na"), [3]);
+        assert_eq!(changed_lines("a\nb\nc\nd\ne", "e\na\nb\nx\nd"), [0, 3]);
+    }
 }

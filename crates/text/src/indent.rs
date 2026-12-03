@@ -256,4 +256,18 @@ mod tests {
     fn offsets_are_characters_not_bytes() {
         assert_eq!(tab("é[]", "  "), some("é []"));
     }
+
+    /// The caret at the start of a line is of that line, not of the one above.
+    #[test]
+    fn a_caret_at_a_line_s_start_is_of_that_line() {
+        assert_eq!(shift_tab("  a\n[]  b", "  "), some("  a\n[]b"));
+        assert_eq!(tab("a\n[]b", "  "), some("a\n  []b"));
+    }
+
+    /// At a level already, Tab goes a whole one further.
+    #[test]
+    fn tab_at_a_level_goes_to_the_next() {
+        assert_eq!(tab("    []a", "    "), some("        []a"));
+        assert_eq!(tab("[]", "  "), some("  []"));
+    }
 }

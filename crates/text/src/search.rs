@@ -144,85 +144,123 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_text_is_found_ignoring_case_unless_asked() {
-        assert_eq!(find("Host host", &query("host"), COUNT_CAP), [0..4, 5..9]);
-        let exact = Query {
-            case_sensitive: true,
-            ..query("host")
-        };
-        assert_eq!(find("Host host", &exact, COUNT_CAP), vec![5..9]);
+    fn pattern(search: &str) -> Query {
+        Query {
+            regexp: true,
+            ..query(search)
+        }
     }
 
+    fn found(text: &str, query: &Query) -> Vec<Range<usize>> {
+        find(text, query, COUNT_CAP)
+    }
+
+    #[test]
+    fn a_text_is_found_ignoring_case_unless_asked() {
+        let exact = Query {
+            case_sensitive: true,
+            ..query("été")
+        };
+
+        assert_eq!(found("Été été", &query("été")), [0..3, 4..7]);
+        assert_eq!(found("Été été", &exact), vec![4..7]);
+    }
+
+    /// An underscore and an accented letter are of a word.
     #[test]
     fn whole_words_skip_a_match_inside_a_word() {
         let whole = Query {
             whole_word: true,
             ..query("id")
         };
-        assert_eq!(
-            find("id user_id idx (id)", &whole, COUNT_CAP),
-            [0..2, 16..18]
-        );
+
+        assert_eq!(found("id user_id idx éid (id)", &whole), [0..2, 20..22]);
     }
 
     #[test]
     fn a_regular_expression_reads_its_metacharacters_and_a_text_does_not() {
-        let pattern = Query {
-            regexp: true,
-            ..query(r"\d+")
-        };
-        assert_eq!(find("a 12 b 345", &pattern, COUNT_CAP), [2..4, 7..10]);
-        assert_eq!(find("a.b axb", &query("a.b"), COUNT_CAP), vec![0..3]);
-        assert!(
-            !Query {
-                regexp: true,
-                ..query("(")
-            }
-            .is_valid()
-        );
+        assert_eq!(found("a 12 b 345", &pattern(r"\d+")), [2..4, 7..10]);
+        assert_eq!(found("a.b axb", &query("a.b")), vec![0..3]);
+    }
+
+    /// A line each, as an editor reads them.
+    #[test]
+    fn a_regular_expression_s_anchors_are_the_line_s() {
+        assert_eq!(found("ab\nab", &pattern("^a")), [0..1, 3..4]);
+        assert_eq!(found("ab\nab", &pattern("b$")), [1..2, 4..5]);
     }
 
     #[test]
-    fn ranges_are_characters_and_the_cap_stops_the_count() {
-        assert_eq!(find("éé x", &query("x"), COUNT_CAP), vec![3..4]);
-        assert_eq!(find("aaaa", &query("a"), 2).len(), 2);
+    fn a_match_of_nothing_is_none() {
+        assert!(found("ab", &pattern("x*")).is_empty());
+        assert_eq!(found("xab", &pattern("x*")), vec![0..1]);
     }
 
     #[test]
-    fn a_replacement_names_the_groups_in_a_regular_expression_only() {
-        let swap = Query {
-            regexp: true,
-            replace: "$2=$1 ($&)".into(),
-            ..query(r"(\w+):(\w+)")
-        };
-        assert_eq!(swap.replacement("port:5432"), "5432=port (port:5432)");
-        for (template, replaced) in [
+    fn nothing_is_found_of_an_empty_search_or_a_pattern_that_does_not_read() {
+        assert!(found("ab", &query("")).is_empty());
+        assert!(found("a(b", &pattern("(")).is_empty());
+        assert!(query("").is_valid() && query("(").is_valid() && pattern("a").is_valid());
+        assert!(!pattern("(").is_valid());
+    }
+
+    #[test]
+    fn ranges_are_characters_not_bytes() {
+        assert_eq!(found("éé x🦀 x", &query("x")), [3..4, 6..7]);
+    }
+
+    #[test]
+    fn as_many_matches_as_asked_are_found() {
+        assert_eq!(find("aaaa", &query("a"), 2), [0..1, 1..2]);
+        assert_eq!(find("aa", &query("a"), 2).len(), 2);
+    }
+
+    fn replaced(search: &str, replace: &str, found: &str) -> String {
+        Query {
+            replace: replace.into(),
+            ..pattern(search)
+        }
+        .replacement(found)
+    }
+
+    /// `$1px` was read as a group named `1px`, and replaced by nothing (#1776).
+    #[test]
+    fn a_replacement_names_the_match_and_its_groups() {
+        for (template, expected) in [
+            ("$2=$1 ($&)", "5432=port (port:5432)"),
             ("$1px", "portpx"),
             ("$1_$2", "port_5432"),
             ("$12", "port2"),
             ("$01", "port"),
             ("$3 $0", "$3 $0"),
             ("$$1 $total $", "$1 $total $"),
-            ("{$&}", "{port:5432}"),
             ("é$2é", "é5432é"),
+            ("", ""),
         ] {
-            let query = Query {
-                replace: template.into(),
-                ..swap.clone()
-            };
-            assert_eq!(query.replacement("port:5432"), replaced, "{template}");
+            assert_eq!(
+                replaced(r"(\w+):(\w+)", template, "port:5432"),
+                expected,
+                "{template}"
+            );
         }
-        let optional = Query {
-            regexp: true,
-            replace: "[$1]".into(),
-            ..query(r"a(b)?")
-        };
-        assert_eq!(optional.replacement("a"), "[]");
-        let plain = Query {
-            replace: "$1".into(),
-            ..query("a")
-        };
-        assert_eq!(plain.replacement("a"), "$1");
+    }
+
+    #[test]
+    fn a_group_that_took_no_part_is_empty() {
+        assert_eq!(replaced("a(b)?", "[$1]", "a"), "[]");
+    }
+
+    #[test]
+    fn a_replacement_is_as_written_where_no_group_can_be_read() {
+        assert_eq!(query_replacing("a", "$1$&").replacement("a"), "$1$&");
+        assert_eq!(replaced("(", "$1", "a"), "$1");
+        assert_eq!(replaced("(b)", "$1", "a"), "$1");
+    }
+
+    fn query_replacing(search: &str, replace: &str) -> Query {
+        Query {
+            replace: replace.into(),
+            ..query(search)
+        }
     }
 }

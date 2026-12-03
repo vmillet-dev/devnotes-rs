@@ -436,4 +436,88 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn two_stretches_of_one_class_apart_are_two() {
+        warm();
+        let lines = highlight("[1, 2]\n", "JSON");
+
+        let literals: Vec<_> = lines[0]
+            .iter()
+            .filter(|(_, token)| *token == Token::Literal)
+            .collect();
+        assert_eq!(literals, [&(1..2, Token::Literal), &(4..5, Token::Literal)]);
+    }
+
+    #[test]
+    fn two_classes_side_by_side_are_two_stretches() {
+        warm();
+        let lines = highlight("x=\"a\"//b\n", "TypeScript");
+
+        let tokens: Vec<Token> = lines[0].iter().map(|(_, token)| *token).collect();
+        assert!(
+            tokens.ends_with(&[Token::String, Token::Comment]),
+            "{:?}",
+            lines[0]
+        );
+        assert!(
+            lines[0]
+                .windows(2)
+                .all(|pair| pair[0].0.end <= pair[1].0.start)
+        );
+    }
+
+    /// Read past the end of a block, its state is kept for the next.
+    #[test]
+    fn lines_read_past_a_block_keep_its_state_once() {
+        warm();
+        let lines: Vec<String> = (0..600).map(|n| format!("let a{n} = {n};\n")).collect();
+        let line_of = |at: usize| lines.get(at).cloned();
+        let mut highlighter = Highlighter::new("JavaScript").unwrap();
+
+        highlighter.lines(line_of, 0..EVERY - 1);
+        assert_eq!(highlighter.reach(), 0);
+        highlighter.lines(line_of, 0..EVERY * 2);
+        assert_eq!(highlighter.reach(), EVERY * 2);
+        highlighter.lines(line_of, 0..EVERY * 2);
+        assert_eq!(highlighter.reach(), EVERY * 2);
+    }
+
+    /// As many lines as the budget, block by block; a text's end is an end.
+    #[test]
+    fn states_are_kept_within_a_budget() {
+        warm();
+        let lines: Vec<String> = (0..EVERY * 3).map(|_| "let a;\n".to_owned()).collect();
+        let line_of = |at: usize| lines.get(at).cloned();
+        let mut highlighter = Highlighter::new("JavaScript").unwrap();
+
+        assert!(!highlighter.extend(line_of, EVERY * 2, EVERY));
+        assert_eq!(highlighter.reach(), EVERY);
+        assert!(highlighter.extend(line_of, EVERY * 2, EVERY));
+        assert_eq!(highlighter.reach(), EVERY * 2);
+        assert!(highlighter.extend(line_of, EVERY * 50, usize::MAX));
+    }
+
+    /// A scope is read whole: `stringy` is no `string`.
+    #[test]
+    fn a_scope_gives_the_class_of_the_first_rule_it_falls_under() {
+        for (scope, token) in [
+            ("comment.line", Some(Token::Comment)),
+            ("string", Some(Token::String)),
+            ("stringy.quoted", None),
+            ("constant.character.escape.js", Some(Token::String)),
+            ("constant.numeric", Some(Token::Literal)),
+            ("variable.function.js", Some(Token::Keyword)),
+            ("variable.other", Some(Token::Property)),
+            ("meta.block", None),
+        ] {
+            assert_eq!(class(Scope::new(scope).unwrap()), token, "{scope}");
+        }
+    }
+
+    #[test]
+    fn a_grammar_is_there_by_its_name() {
+        warm();
+        assert!(is_ready() && has_syntax("Rust") && !has_syntax("rust"));
+    }
 }
