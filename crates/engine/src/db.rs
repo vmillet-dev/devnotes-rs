@@ -189,6 +189,15 @@ pub(crate) fn quick_check(connection: &mut SqliteConnection) -> Result<(), Stora
     ))
 }
 
+/// A file whose first page SQLite cannot read: the check that names a damage never runs, and
+/// diesel hands SQLite's words without their code.
+fn is_unreadable(error: &StorageError) -> bool {
+    let said = error.to_string();
+    ["file is not a database", "database disk image is malformed"]
+        .iter()
+        .any(|words| said.contains(words))
+}
+
 /// Every failure names the file: this is the error a user meets before any window has
 /// anything in it, and the database sits in a directory they have never opened.
 pub fn open(path: &Path, vault: Vault) -> Result<Library, StorageError> {
@@ -198,16 +207,19 @@ pub fn open(path: &Path, vault: Vault) -> Result<Library, StorageError> {
 
     let mut connection =
         SqliteConnection::establish(&path.to_string_lossy()).map_err(|error| named(&error))?;
-    configure(&mut connection).map_err(|error| named(&error))?;
+    let damaged =
+        |error: &StorageError| StorageError::Damaged(format!("{}: {error}", path.display()));
+    configure(&mut connection).map_err(|error| {
+        if is_unreadable(&error) {
+            damaged(&error)
+        } else {
+            named(&error)
+        }
+    })?;
 
     // ⚠️ Before the migrations, which write: running them over a damaged file is how a
     // salvageable database becomes an unsalvageable one.
-    if let Err(error) = quick_check(&mut connection) {
-        return Err(StorageError::Damaged(format!(
-            "{}: {error}",
-            path.display()
-        )));
-    }
+    quick_check(&mut connection).map_err(|error| damaged(&error))?;
 
     migration::run(&mut connection).map_err(|error| named(&error))?;
 
@@ -450,7 +462,6 @@ mod tests {
                 crate::spaces::store::create(&mut library, &format!("Space {at}")).unwrap();
             }
         }
-        // Garbage past the header: a broken header fails to open rather than to check.
         let mut bytes = std::fs::read(&path).unwrap();
         assert!(bytes.len() > 4096, "the corpus did not reach a second page");
         bytes[4096..4096 + 512].fill(0x42);
@@ -461,6 +472,25 @@ mod tests {
         assert!(matches!(error, StorageError::Damaged(_)), "{error}");
         let named = path.display().to_string();
         assert!(error.to_string().contains(&named), "{error}");
+    }
+
+    /// The check never runs on a first page nothing reads: the first statement fails.
+    #[test]
+    fn a_file_whose_first_page_is_damaged_is_named_as_such_too() {
+        for from in [0, 100] {
+            let scratch = tempfile::tempdir().unwrap();
+            let path = scratch.path().join(crate::layout::DATABASE);
+            drop(opened(&scratch));
+            let mut bytes = std::fs::read(&path).unwrap();
+            bytes[from..].fill(0x42);
+            std::fs::write(&path, &bytes).unwrap();
+
+            let error = refusal(&path);
+
+            assert!(matches!(error, StorageError::Damaged(_)), "{from}: {error}");
+            let named = path.display().to_string();
+            assert!(error.to_string().contains(&named), "{error}");
+        }
     }
 
     /// A directory fails to open the way a permission would.
