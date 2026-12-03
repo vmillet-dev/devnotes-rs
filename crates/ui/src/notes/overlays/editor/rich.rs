@@ -590,9 +590,12 @@ fn pointer(ui: &Ui, view: &mut RichEditor, surface: &egui::Response) {
     {
         view.select_word(position, shift);
         surface.request_focus();
-    } else if (surface.drag_started() || surface.clicked())
-        && let Some(position) = view.position_at(at)
-    {
+    } else if surface.drag_started() || surface.clicked() {
+        // Where it was pressed: a drag is known as one once the pointer left there.
+        let pressed = ui.input(|input| input.pointer.press_origin()).unwrap_or(at);
+        let Some(position) = view.position_at(pressed) else {
+            return;
+        };
         view.move_head(position, shift);
         view.goal_x = None;
         surface.request_focus();

@@ -865,3 +865,31 @@ fn shift_tab_takes_a_nested_item_back_from_the_middle_of_its_line() {
     click_id(&mut harness, "editor-close");
     assert_eq!(stored(&harness, &id), "- one\n- tw-o");
 }
+
+/// A drag is known as one once the pointer left where it pressed: fast, some words further.
+#[test]
+fn a_drag_selects_from_where_it_was_pressed() {
+    let (mut harness, _) = note("hello world");
+    let from = point_in(&harness, "hello world", 0);
+    let to = point_in(&harness, "hello world", 5);
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    harness.event(egui::Event::PointerMoved(from));
+    harness.event(button(from, true));
+    harness.step();
+    for part in 1..=4_u8 {
+        harness.event(egui::Event::PointerMoved(
+            from.lerp(to, f32::from(part) / 4.0),
+        ));
+        harness.step();
+    }
+    harness.event(button(to, false));
+    settle(&mut harness);
+    type_in(&mut harness, "bye");
+
+    assert_eq!(surface_text(&harness), "bye world");
+}
