@@ -89,7 +89,6 @@ pub fn place_picker(
     );
     let picked = picked.or(walked.filter(|_| filter.entered));
     if picked.is_some() {
-        ui.data_mut(|data| data.remove::<String>(query_id));
         ui.close();
     }
     picked
