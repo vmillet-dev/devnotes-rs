@@ -2,8 +2,8 @@
 //! keys, the areas, the window, and a new version offered.
 
 use e2e::{
-    App, Area, CardKey, DefaultKind, Density, Indent, Key, Language, Page, Sample, Shortcut, Switch, Theme,
-    step,
+    App, Area, CardKey, DefaultKind, Density, Indent, Key, Kind, Language, Page, Sample, Shortcut, Switch,
+    Theme, step,
 };
 
 #[test]
@@ -119,9 +119,9 @@ fn where_they_act(app: &mut App) {
 
     step("a calculation has the decimals chosen", || {
         app.prefs().change(|prefs| prefs.choose_decimals(2));
-        app.notes().new_calculation();
+        app.notes().new_of_kind(Kind::Calculation);
         app.editor().type_code("10 / 3");
-        app.editor().expect_first_result("333", "the result has two decimals");
+        app.calc().expect_results(&["333"], "the result has two decimals");
         app.editor().close();
     });
 

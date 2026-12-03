@@ -49,6 +49,16 @@ impl Named for Sample {
     }
 }
 
+/// A kind of note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Note,
+    Snippet,
+    TodoList,
+    Calculation,
+    Drawing,
+}
+
 /// The quick filter of the header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuickFilter {
@@ -115,11 +125,18 @@ impl Notes<'_> {
         self.click_on_card(note, "note-card-menu", "the card's « ⋯ »");
     }
 
-    /// A calculation, from the menu beside *New note*.
-    pub fn new_calculation(&mut self) {
+    /// A note of a kind, from the menu beside *New note*.
+    pub fn new_of_kind(&mut self, kind: Kind) {
+        let (id, name) = match kind {
+            Kind::Note => ("new-note-note", "« Note »"),
+            Kind::Snippet => ("new-note-snippet", "« Snippet »"),
+            Kind::TodoList => ("new-note-checklist", "« Todo list »"),
+            Kind::Calculation => ("new-note-calc", "« Calculation »"),
+            Kind::Drawing => ("new-note-drawing", "« Drawing »"),
+        };
         self.0.click("new-note-kind", "the menu beside « New note »");
-        self.0.click("new-note-calc", "« Calculation »");
-        self.0.expect("a new calculation opens", |tree| tree.has("calc-counts"));
+        self.0.click(id, name);
+        self.0.expect("a new note opens", |tree| tree.has("editor-title"));
     }
 
     /// A snippet written and closed: its title and its code.
@@ -200,7 +217,7 @@ impl Notes<'_> {
     pub fn write_todo_list(&mut self, title: &str, task: &str) {
         self.0.press(Shortcut::NewTodoList);
         self.0.editor().type_title(title);
-        self.0.editor().add_task(task);
+        self.0.todo().add(task);
         self.0.editor().close();
         self.expect_card(title, "the list is a card");
     }
@@ -331,6 +348,26 @@ impl Notes<'_> {
             };
             let mut clips = tree.all("note-card-clip").into_iter();
             clips.any(|clip| within(clip, card) && said(clip).contains(count))
+        });
+    }
+
+    /// A calculation's card shows its lines and their results.
+    pub fn expect_calculation(&mut self, note: impl Named, says: &str) {
+        self.0.expect(says, |tree| {
+            let Some(card) = card_of(tree, note) else {
+                return false;
+            };
+            tree.all("note-card-calc").into_iter().any(|lines| within(lines, card))
+        });
+    }
+
+    /// A drawing's card shows its picture.
+    pub fn expect_picture(&mut self, note: impl Named, says: &str) {
+        self.0.expect(says, |tree| {
+            let Some(card) = card_of(tree, note) else {
+                return false;
+            };
+            tree.all("note-card-drawing").into_iter().any(|picture| within(picture, card))
         });
     }
 

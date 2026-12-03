@@ -81,7 +81,7 @@ impl App {
     pub(super) fn click_nth_where(&mut self, id: &str, n: usize, name: &str, which: impl Fn(&Node) -> bool) {
         let bounds = self.place(name, |tree| {
             let picked = tree.all(id).into_iter().filter(|node| which(node)).nth(n);
-            picked.and_then(Node::bounds)
+            picked.and_then(Node::bounds).filter(|bounds| tree.in_window(*bounds))
         });
         if id != DISMISS && self.uncover(bounds) {
             return self.click_nth_where(id, n, name, which);
@@ -115,6 +115,37 @@ impl App {
         self.driver.apply(vec![press(pos, button, true)]);
         self.driver.apply(vec![press(pos, button, false)]);
         self.clicked = Some(Instant::now());
+    }
+
+    /// The `n`th `id` clicked with a key held, Ctrl or Shift.
+    pub(super) fn click_holding(&mut self, held: Modifiers, id: &str, n: usize, name: &str) {
+        self.driver.apply(vec![Event::ModifiersChanged(held)]);
+        self.click_nth(id, n, name);
+        self.driver.apply(vec![Event::ModifiersChanged(Modifiers::NONE)]);
+    }
+
+    /// The right button, on a control.
+    pub(super) fn right_click(&mut self, id: &str, name: &str) {
+        let bounds = self.place(name, |tree| tree.find(id).and_then(Node::bounds));
+        self.click_at(middle(bounds), PointerButton::Secondary);
+    }
+
+    /// A press and a release elsewhere, the pointer moved half way between: what a gesture needs to
+    /// tell a drag from a click.
+    pub(super) fn drag(&mut self, from: Pos2, to: Pos2) {
+        let button = PointerButton::Primary;
+        self.driver.apply(vec![Event::PointerMoved(from)]);
+        self.driver.apply(vec![press(from, button, true)]);
+        self.driver.apply(vec![Event::PointerMoved(from + (to - from) / 2.0)]);
+        self.driver.apply(vec![Event::PointerMoved(to)]);
+        self.driver.apply(vec![press(to, button, false)]);
+        self.clicked = Some(Instant::now());
+    }
+
+    /// A control dragged by so much.
+    pub(super) fn drag_by(&mut self, id: &str, name: &str, by: egui::Vec2) {
+        let from = middle(self.place(name, |tree| tree.find(id).and_then(Node::bounds)));
+        self.drag(from, from + by);
     }
 
     /// Two clicks, sent together so that they are one double click however slowly the window draws.

@@ -74,16 +74,6 @@ impl Editor<'_> {
         self.0.expect("the calendar closes", |tree| !tree.has("date-day"));
     }
 
-    /// Adds a task to the todo list, typed.
-    pub fn add_task(&mut self, words: &str) {
-        let before = self.0.tree().count("checklist-text");
-        self.0.click("checklist-add", "« Add a task »");
-        self.0.expect("a new row takes the keyboard", |tree| {
-            tree.count("checklist-text") == before + 1 && tree.has_focus("checklist-text")
-        });
-        self.0.type_text(words);
-    }
-
     /// Types in a Note, where its caret is.
     pub fn type_note(&mut self, text: &str) {
         self.0.take_keyboard("editor-rich", "the Note's text");
@@ -135,6 +125,14 @@ impl Editor<'_> {
         self.0.expect("the code has the keyboard again", |tree| {
             !tree.has("go-to-line-input") && tree.has_focus("editor-body")
         });
+    }
+
+    /// Makes the note a Note, from its *Kind* menu.
+    pub fn convert_to_note(&mut self) {
+        // The menu offers the other kinds, the snippet first: a list's has it above « Note ».
+        let note = if self.0.tree().has("checklist-add") { "editor-kind-1" } else { "editor-kind-0" };
+        self.0.click("editor-kind", "the « Kind » menu");
+        self.0.click(note, "« Note » in the menu");
     }
 
     /// Shows the text filled with its fields, or gives the code back.
@@ -205,14 +203,6 @@ impl Editor<'_> {
             .expect(says, |tree| tree.text("search-count").as_deref() == Some(counted));
     }
 
-    /// The result of a calculation's first line, its figures alone: the marks are the language's.
-    pub fn expect_first_result(&mut self, figures: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let first = tree.all("calc-result").first().and_then(|result| result.value());
-            first.is_some_and(|result| digits(result) == figures)
-        });
-    }
-
     /// The first line of the code goes on past the edge: the next row is another line's.
     pub fn expect_line_unwrapped(&mut self, says: &str) {
         self.mark_the_next_row();
@@ -269,6 +259,13 @@ impl Editor<'_> {
         self.0.expect(says, |tree| held(tree).contains(code));
     }
 
+    /// The note's kind is said, and cannot be changed.
+    pub fn expect_no_kind_to_choose(&mut self, says: &str) {
+        self.0.click("editor-kind", "the note's kind");
+        self.0
+            .expect_at_rest(says, |tree| tree.has("editor-kind") && !tree.has("editor-kind-0"));
+    }
+
     /// The note's title.
     pub fn expect_title(&mut self, title: &str, says: &str) {
         self.0
@@ -296,7 +293,7 @@ impl Editor<'_> {
     }
 
     /// A button of the note's header, or its entry of the ⋯ menu where there is no room for it.
-    fn click_button_or_entry(&mut self, id: &str, name: &str) {
+    pub(super) fn click_button_or_entry(&mut self, id: &str, name: &str) {
         if !self.0.tree().has(id) {
             self.0.click("editor-more", "the note's « ⋯ »");
         }
@@ -331,8 +328,4 @@ fn held(tree: &Tree) -> String {
 /// What the format's notice is about.
 fn notice(tree: &Tree) -> Option<&str> {
     tree.find("editor-format-notice").and_then(Node::description)
-}
-
-fn digits(text: &str) -> String {
-    text.chars().filter(char::is_ascii_digit).collect()
 }
