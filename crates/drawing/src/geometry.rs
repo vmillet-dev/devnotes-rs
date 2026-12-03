@@ -355,16 +355,24 @@ mod tests {
     }
 
     #[test]
-    fn a_drag_reads_whichever_way_it_went_and_a_diamond_has_its_corners_mid_side() {
-        assert_eq!(
-            drag_box(at(50.0, 40.0), at(10.0, 60.0)),
-            Box {
-                left: 10.0,
-                top: 40.0,
-                width: 40.0,
-                height: 20.0
-            }
-        );
+    fn a_drag_reads_whichever_way_it_went() {
+        let covered = Box {
+            left: 10.0,
+            top: 40.0,
+            width: 40.0,
+            height: 20.0,
+        };
+        for (from, to) in [
+            (at(50.0, 40.0), at(10.0, 60.0)),
+            (at(10.0, 40.0), at(50.0, 60.0)),
+            (at(50.0, 60.0), at(10.0, 40.0)),
+        ] {
+            assert_eq!(drag_box(from, to), covered);
+        }
+    }
+
+    #[test]
+    fn a_diamond_has_its_corners_mid_side() {
         assert_eq!(
             diamond_points(40.0, 20.0),
             [at(20.0, 0.0), at(40.0, 10.0), at(20.0, 20.0), at(0.0, 10.0)]
@@ -372,14 +380,40 @@ mod tests {
     }
 
     #[test]
-    fn a_picture_is_scaled_and_framed() {
-        let wide = Box {
-            width: 800.0,
-            height: 200.0,
-            ..BOX
-        };
-        assert!((picture_scale(&wide, 400.0, 2.0) - 0.5).abs() < f64::EPSILON);
-        assert!((picture_scale(&BOX, 1600.0, 2.0) - 2.0).abs() < f64::EPSILON);
+    fn a_picture_s_longest_side_is_brought_to_its_size_never_enlarged_too_much() {
+        for (width, height, scale) in [
+            (800.0, 200.0, 0.5),
+            (200.0, 800.0, 0.5),
+            (100.0, 50.0, 2.0),
+            (0.0, 0.0, 2.0),
+        ] {
+            let bounds = Box {
+                width,
+                height,
+                ..BOX
+            };
+            assert_eq!(
+                picture_scale(&bounds, 400.0, 2.0),
+                scale,
+                "{width} {height}"
+            );
+        }
+        assert_eq!(
+            picture_scale(
+                &Box {
+                    width: 0.5,
+                    height: 0.0,
+                    ..BOX
+                },
+                400.0,
+                900.0
+            ),
+            400.0
+        );
+    }
+
+    #[test]
+    fn a_scene_is_framed_by_all_that_is_on_it_with_room_around() {
         let small = Box {
             left: 150.0,
             top: -20.0,
@@ -396,5 +430,92 @@ mod tests {
             })
         );
         assert_eq!(scene_box(&[], MARGIN), None);
+    }
+
+    #[test]
+    fn a_path_is_covered_to_where_its_curves_turn() {
+        use PathCommand::{Close, Line, Move, Quad};
+
+        let covered =
+            |path: &[PathCommand]| path_box(path).map(|b| [b.left, b.top, b.width, b.height]);
+
+        assert_eq!(
+            covered(&[Move(at(1.0, 2.0)), Line(at(5.0, 9.0)), Close]),
+            Some([1.0, 2.0, 4.0, 7.0])
+        );
+        // A curve up to its control and back: it goes half the way.
+        assert_eq!(
+            covered(&[Move(at(0.0, 0.0)), Quad(at(10.0, 20.0), at(20.0, 0.0))]),
+            Some([0.0, 0.0, 20.0, 10.0])
+        );
+        // The second curve starts where the first ended.
+        assert_eq!(
+            covered(&[
+                Move(at(0.0, 0.0)),
+                Quad(at(5.0, 0.0), at(10.0, 0.0)),
+                Quad(at(20.0, 0.0), at(10.0, 10.0))
+            ]),
+            Some([0.0, 0.0, 15.0, 10.0])
+        );
+        // A control between its ends turns nowhere.
+        assert_eq!(
+            covered(&[Move(at(0.0, 0.0)), Quad(at(1.0, 5.0), at(10.0, 10.0))]),
+            Some([0.0, 0.0, 10.0, 10.0])
+        );
+        assert_eq!(
+            covered(&[Quad(at(9.0, 9.0), at(1.0, 1.0))]),
+            Some([1.0, 1.0, 0.0, 0.0])
+        );
+        assert_eq!(covered(&[Close]), None);
+        assert_eq!(covered(&[]), None);
+    }
+
+    #[test]
+    fn a_line_by_hand_is_a_curve_through_the_middles_of_its_points() {
+        use PathCommand::{Line, Move, Quad};
+
+        assert_eq!(
+            smooth_path(&[at(0.0, 0.0), at(10.0, 0.0), at(20.0, 10.0)]),
+            Some(vec![
+                Move(at(0.0, 0.0)),
+                Quad(at(0.0, 0.0), at(5.0, 0.0)),
+                Quad(at(10.0, 0.0), at(15.0, 5.0)),
+                Line(at(20.0, 10.0)),
+            ])
+        );
+    }
+
+    /// The first and the last are kept, whatever is between.
+    #[test]
+    fn points_too_close_to_the_last_one_kept_are_dropped() {
+        let near = PEN_DECIMATE / 2.0;
+        let kept = decimated(&[
+            at(0.0, 0.0),
+            at(near, 0.0),
+            at(PEN_DECIMATE, 0.0),
+            at(PEN_DECIMATE + near, 0.0),
+            at(PEN_DECIMATE * 3.0, 0.0),
+            at(PEN_DECIMATE * 3.0 + near, 0.0),
+        ]);
+
+        assert_eq!(
+            kept,
+            [
+                at(0.0, 0.0),
+                at(PEN_DECIMATE, 0.0),
+                at(PEN_DECIMATE * 3.0, 0.0),
+                at(PEN_DECIMATE * 3.0 + near, 0.0)
+            ]
+        );
+        assert!(decimated(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_line_that_went_nowhere_is_none() {
+        let here = at(3.0, 4.0);
+        for points in [vec![], vec![here], vec![here; 2], vec![here; 5]] {
+            assert_eq!(smooth_path(&points), None, "{points:?}");
+        }
+        assert!(smooth_path(&[here, at(3.0, 5.0)]).is_some());
     }
 }

@@ -437,4 +437,56 @@ mod tests {
             marks_of(r#"{"type":"Polygon","skewX":45,"points":[{"x":0,"y":0},{"x":0,"y":10}]}"#);
         assert!(near(line(&skewed[0]).0[1], 5.0, 5.0));
     }
+
+    #[test]
+    fn a_path_of_a_lone_point_is_not_drawn_and_each_piece_is_its_own() {
+        let pieces = |path: &str| {
+            let marks = marks_of(&format!(r#"{{"type":"Path","path":[{path}]}}"#));
+            marks
+                .iter()
+                .map(|mark| line(mark).0.len())
+                .collect::<Vec<_>>()
+        };
+
+        assert!(pieces(r#"["M",0,0]"#).is_empty());
+        assert!(pieces(r#"["M",0,0],["Z"]"#).is_empty());
+        assert_eq!(
+            pieces(r#"["M",0,0],["L",1,0],["M",5,5],["M",6,6],["L",7,7],["L",8,8]"#),
+            [2, 3]
+        );
+        assert_eq!(
+            pieces(r#"["M",0,0],["L",1,0],["Z"],["L",9,9],["L",8,8]"#),
+            [2, 2]
+        );
+    }
+
+    /// Each curve starts where the one before ended, whatever it was.
+    #[test]
+    fn a_curve_starts_where_the_pen_was() {
+        for before in [
+            r#"["M",10,0]"#,
+            r#"["M",0,0],["L",10,0]"#,
+            r#"["M",0,0],["Q",5,0,10,0]"#,
+        ] {
+            let marks = marks_of(&format!(
+                r#"{{"type":"Path","path":[{before},["Q",10,100,10,200]]}}"#
+            ));
+            let (points, ..) = line(&marks[0]);
+            let x = points[points.len() - 1].x;
+            let curve = &points[points.len() - usize::try_from(CURVE_STEPS).unwrap()..];
+            assert!(
+                curve.iter().all(|at| (at.x - x).abs() < 1e-9),
+                "{before}: {curve:?}"
+            );
+        }
+    }
+
+    /// The head of an arrow closes; a pen's line that closes is no head.
+    #[test]
+    fn a_closed_piece_is_filled_on_an_arrow_alone() {
+        let closed = marks_of(r#"{"type":"Path","path":[["M",0,0],["L",10,0],["L",5,5],["Z"]]}"#);
+
+        assert!(line(&closed[0]).1);
+        assert_eq!(line(&closed[0]).2, Fill::None);
+    }
 }

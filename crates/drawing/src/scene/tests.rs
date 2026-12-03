@@ -230,3 +230,101 @@ fn the_first_object_put_on_an_empty_scene_is_stored() {
 
     assert_eq!(drawing.write(), r#"{"scene":{"objects":[{"id":"a"}]}}"#);
 }
+
+/// As Fabric stores one: two decimals, and no `.0`.
+#[test]
+fn a_number_is_stored_with_two_decimals_at_most() {
+    for (value, expected) in [
+        (1.0, "1"),
+        (-0.5, "-0.5"),
+        (1.005_1, "1.01"),
+        (0.001, "0"),
+        (1e14, "100000000000000"),
+        (1e15, "1000000000000000.0"),
+    ] {
+        assert_eq!(stored(value).to_string(), expected);
+    }
+}
+
+#[test]
+fn an_angle_is_stored_within_one_turn() {
+    let mut object = Object::make("Rect", "a".to_owned(), Hue::Ink);
+    for (degrees, angle) in [(90.0, 90.0), (360.0, 0.0), (-90.0, 270.0), (725.0, 5.0)] {
+        object.set_angle(degrees);
+        assert_eq!(object.angle().to_string(), angle.to_string());
+    }
+}
+
+/// Its whole box, its stroke counted, turned with it.
+#[test]
+fn a_point_is_on_an_object_by_its_box() {
+    let object = |angle: f64| {
+        let body = format!(
+            r#"{{"scene":{{"objects":[{{"type":"Ellipse","left":10,"top":20,"width":98,"height":18,"strokeWidth":2,"angle":{angle}}}]}}}}"#
+        );
+        Drawing::read(&body).unwrap().objects.remove(0)
+    };
+
+    let level = object(0.0);
+    for (x, y, on) in [
+        (60.0, 20.0, true),
+        (60.1, 20.0, false),
+        (10.0, 30.0, true),
+        (10.0, 30.1, false),
+        (-40.0, 10.0, true),
+    ] {
+        assert_eq!(level.contains(at(x, y)), on, "{x} {y}");
+    }
+    let turned = object(90.0);
+    assert!(turned.contains(at(10.0, 69.0)) && !turned.contains(at(59.0, 20.0)));
+}
+
+#[test]
+fn a_drawing_covers_all_that_is_drawn() {
+    let body = r#"{"scene":{"objects":[
+        {"type":"Rect","left":0,"top":0,"width":10,"height":10,"strokeWidth":0},
+        {"type":"Rect","left":50,"top":20,"width":20,"height":10,"strokeWidth":0}]}}"#;
+    let covered = Drawing::read(body).unwrap().bounds().unwrap();
+
+    assert_eq!(
+        [covered.left, covered.top, covered.width, covered.height].map(|side| side.to_string()),
+        ["-5", "-5", "65", "30"]
+    );
+    assert_eq!(Drawing::empty().bounds(), None);
+}
+
+#[test]
+fn a_new_drawing_is_empty_and_read_back() {
+    let empty = Drawing::empty();
+
+    assert_eq!(
+        empty.write(),
+        r#"{"version":1,"scene":{"version":"7.4.0"}}"#
+    );
+    let read = Drawing::read(&empty.write()).unwrap();
+    assert_eq!(read.write(), empty.write());
+}
+
+#[test]
+fn a_shape_let_go_is_null_and_its_point_goes_with_it() {
+    let mut arrow = Object::make("Path", "a".to_owned(), Hue::Ink);
+    arrow.set_bound("from", Some("b"));
+    arrow.set_anchor("from", Some(Side::Left));
+    assert_eq!(
+        (arrow.from(), arrow.anchor("from")),
+        (Some("b"), Some(Side::Left))
+    );
+
+    arrow.set_bound("from", None);
+    assert_eq!((arrow.from(), arrow.anchor("from")), (None, None));
+    assert_eq!(arrow.fields().get("from"), Some(&Value::Null));
+}
+
+#[test]
+fn each_side_is_read_back_by_its_word() {
+    let mut arrow = Object::make("Path", "a".to_owned(), Hue::Ink);
+    for side in Side::ALL {
+        arrow.set_anchor("to", Some(side));
+        assert_eq!(arrow.anchor("to"), Some(side));
+    }
+}
