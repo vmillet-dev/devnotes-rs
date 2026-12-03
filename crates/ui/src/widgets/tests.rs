@@ -226,3 +226,128 @@ fn an_icon_alone_says_its_name_and_its_keys_on_hover() {
     }
     assert!(says(&harness, "Masquer le rail"));
 }
+
+// One control at a time
+
+/// What `draw` paints, as circles and filled rectangles.
+fn colours(draw: impl Fn(&mut egui::Ui) + 'static) -> Vec<Color32> {
+    let mut harness = crate::testing::harness().build_ui(move |ui| draw(ui));
+    harness.run();
+    let shapes = &harness.output().shapes;
+    shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Circle(circle) => Some(circle.fill),
+            egui::Shape::Rect(rect) => Some(rect.fill),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn each_priority_has_its_dot_s_colour() {
+    use engine::notes::priority::Priority;
+    let p = crate::theme::palette(&egui::Context::default());
+    for (priority, colour) in [
+        (Priority::None, p.line_no),
+        (Priority::Low, p.text_2),
+        (Priority::Medium, p.blue),
+        (Priority::High, p.amber_text),
+        (Priority::Urgent, p.red),
+    ] {
+        let drawn = colours(move |ui| {
+            priority_dot(ui, priority);
+        });
+        assert!(drawn.contains(&colour), "{priority:?}");
+    }
+}
+
+#[test]
+fn a_segment_taken_elsewhere_cannot_be_chosen() {
+    let mut harness = crate::testing::harness().build_ui_state(
+        |ui, chosen: &mut u8| {
+            Segmented::new(&[(0, "A"), (1, "B"), (2, "C")], "side")
+                .taken(1)
+                .show(ui, chosen);
+        },
+        0,
+    );
+    harness.run();
+    harness.get_by_label("B").click();
+    harness.run();
+    assert_eq!(*harness.state(), 0);
+    harness.get_by_label("C").click();
+    harness.run();
+    assert_eq!(*harness.state(), 2);
+}
+
+#[test]
+fn a_question_asked_in_place_answers_what_was_pressed() {
+    let mut harness = crate::testing::harness().build_ui_state(
+        |ui, (asked, pressed): &mut (bool, Option<InPlace>)| {
+            let question = asked.then_some("Supprimer 3 notes ?");
+            let words = ("Supprimer", "Annuler");
+            if let Some(now) = ask_in_place(ui, words, question, true, "delete") {
+                *pressed = Some(now);
+                *asked = now == InPlace::Ask;
+            }
+        },
+        (false, None),
+    );
+    harness.run();
+    for (control, pressed) in [
+        ("delete", InPlace::Ask),
+        ("delete-cancel", InPlace::Cancel),
+        ("delete", InPlace::Ask),
+        ("delete-confirm", InPlace::Confirm),
+    ] {
+        harness
+            .get_by(|node| node.author_id() == Some(control))
+            .click();
+        harness.run();
+        assert_eq!(harness.state().1, Some(pressed), "{control}");
+    }
+}
+
+/// In the middle of its room, or near the top of one that has no end.
+#[test]
+fn an_empty_place_says_so_and_offers_its_actions() {
+    for (height, within) in [(400.0, 150.0..250.0), (f32::INFINITY, 20.0..120.0)] {
+        let mut harness = crate::testing::harness()
+            .with_size(egui::vec2(600.0, 500.0))
+            .build_ui_state(
+                move |ui, clicked: &mut Option<usize>| {
+                    let room =
+                        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, height));
+                    let actions = [
+                        EmptyAction {
+                            label: "Créer",
+                            author_id: "create",
+                            primary: true,
+                        },
+                        EmptyAction {
+                            label: "Importer",
+                            author_id: "import",
+                            primary: false,
+                        },
+                    ];
+                    if let Some(rank) = empty_state(ui, room, ("Rien ici", "empty"), &actions) {
+                        *clicked = Some(rank);
+                    }
+                },
+                None,
+            );
+        harness.run();
+        let top = harness
+            .get_by(|node| node.author_id() == Some("empty"))
+            .rect()
+            .top();
+        assert!(within.contains(&top), "{height}: {top}");
+
+        harness
+            .get_by(|node| node.author_id() == Some("import"))
+            .click();
+        harness.run();
+        assert_eq!(*harness.state(), Some(1));
+    }
+}
