@@ -432,6 +432,7 @@ impl eframe::App for DevNotesApp {
     fn on_exit(&mut self) {
         self.state.http.leaving(&self.backend);
         drop(api::attachments::sweep_copies(&self.backend));
+        drop(api::libraries::wipe_index(&self.backend));
         if !self.backend.drain(EXIT_LIMIT) {
             log::warn!("The exit did not wait any longer for the database to finish");
         }
@@ -621,6 +622,18 @@ mod tests {
 
         eframe::App::on_exit(harness.state_mut());
         assert!(!fake.exists());
+    }
+
+    /// The notes are in the clear in the index for as long as the library is open, and no longer.
+    #[test]
+    fn the_exit_wipes_the_index_once_everything_is_written() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut harness = open_library(directory.path());
+        assert!(harness.state().backend().engine().indexed() > 0, "the samples");
+
+        eframe::App::on_exit(harness.state_mut());
+
+        assert_eq!(harness.state().backend().engine().indexed(), 0);
     }
 
     fn visible_requests(harness: &Harness<'_, DevNotesApp>) -> usize {
