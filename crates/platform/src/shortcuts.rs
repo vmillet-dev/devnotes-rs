@@ -199,12 +199,33 @@ mod tests {
     }
 
     #[test]
-    fn a_path_with_a_space_or_a_quote_stays_one_word() {
-        assert_eq!(shell_quoted("/usr/bin/devnotes"), "/usr/bin/devnotes");
-        assert_eq!(
-            shell_quoted("/home/a b/Dev'Notes.AppImage"),
-            r"'/home/a b/Dev'\''Notes.AppImage'"
-        );
+    fn a_path_is_one_word_for_a_shell() {
+        for (path, word) in [
+            ("/usr/bin/devnotes", "/usr/bin/devnotes"),
+            ("/a-b_c.d+e:f=g@h%i,j", "/a-b_c.d+e:f=g@h%i,j"),
+            ("/home/a b/DevNotes", "'/home/a b/DevNotes'"),
+            ("/home/Dev'Notes", r"'/home/Dev'\''Notes'"),
+            ("/home/$a", "'/home/$a'"),
+            ("/home/é", "'/home/é'"),
+            ("", "''"),
+        ] {
+            assert_eq!(shell_quoted(path), word, "{path}");
+        }
+    }
+
+    #[test]
+    fn an_id_nobody_took_is_nothing() {
+        let (taken, _) = take_each(&wanted(), |_| Ok::<(), String>(()));
+        let active = Arc::new(Mutex::new(taken));
+
+        assert_eq!(action_of(&active, 0), None);
+        assert_eq!(action_of(&Active::default(), 1), None);
+    }
+
+    #[test]
+    fn where_no_key_is_taken_nothing_is_said_to_be_missing() {
+        assert!(NoShortcuts.set(&wanted()).is_empty());
+        assert_eq!(NoShortcuts.holder(), Holder::Application);
     }
 
     #[test]

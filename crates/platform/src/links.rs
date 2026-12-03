@@ -57,4 +57,26 @@ mod tests {
         }
         assert!(opened.0.borrow().is_empty());
     }
+
+    #[test]
+    fn a_desktop_that_opens_nothing_is_told_apart() {
+        assert!(!open(&crate::desktop::NoOpener, "https://exemple.fr"));
+    }
+
+    #[test]
+    fn an_address_is_of_the_web_by_its_scheme_alone() {
+        for url in ["https://a", "http://a", "HTTPS://A", "https://"] {
+            assert!(is_web(url), "{url}");
+        }
+        for url in [
+            "//a",
+            "://a",
+            "httpsx://a",
+            "file://http://a",
+            "http:/a",
+            " https://a",
+        ] {
+            assert!(!is_web(url), "{url}");
+        }
+    }
 }
