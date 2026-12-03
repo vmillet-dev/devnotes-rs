@@ -115,9 +115,8 @@ pub(super) fn show(
     if crate::widgets::takes_keys(ui, &open) {
         canvas_view.focused = Some(note.id.clone());
         // The arrows and Escape are the canvas's table's: egui would move the focus itself.
+        crate::widgets::keep_arrows(ui, &open);
         let kept = egui::EventFilter {
-            horizontal_arrows: true,
-            vertical_arrows: true,
             escape: true,
             ..egui::EventFilter::default()
         };

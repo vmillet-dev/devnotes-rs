@@ -338,35 +338,60 @@ fn paragraph(ui: &mut Ui, content: &[Inline], style: Style, path: &[usize], fram
     let widest = frame.slide.map_or(f32::INFINITY, |slide| slide.widest);
     let (job, links) = job(p, content, style, ui.available_width().min(widest));
     let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
-    let reading = frame.selection.is_none();
-    let sense = if reading && !links.is_empty() {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let (rect, response) = ui.allocate_exact_size(galley.size(), sense);
-    if reading {
+    let (rect, response) = ui.allocate_exact_size(galley.size(), sense_of(&links, frame));
+    if frame.selection.is_none() {
         let plain = richtext::inlines::plain(content);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &plain));
     }
-    if let Some(pointer) = ui.ctx().pointer_hover_pos().filter(|at| rect.contains(*at)) {
-        let at = galley.cursor_from_pos(pointer - rect.min).index.0;
-        if let Some((_, href)) = links.iter().find(|(range, _)| range.contains(&at)) {
-            let ctrl = ui.input(|input| input.modifiers.command);
-            if reading || ctrl {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-            let clicked = if reading {
-                response.clicked()
-            } else {
-                ctrl && ui.input(|input| input.pointer.primary_clicked())
-            };
-            if clicked && is_web(href) {
-                frame.painted.link = Some(href.clone());
-            }
-        }
-    }
+    follow(ui, &response, (&galley, rect.min), &links, frame);
     paint_leaf(ui, path, rect.min, galley, style.colour, frame);
+}
+
+/// Read, a leaf that holds a link takes the click; edited, the surface under it does.
+fn sense_of(links: &Links, frame: &Frame<'_>) -> Sense {
+    if frame.selection.is_none() && !links.is_empty() {
+        Sense::click()
+    } else {
+        Sense::hover()
+    }
+}
+
+/// The link under the pointer, followed by a click; edited, by Ctrl and a click.
+fn follow(
+    ui: &Ui,
+    response: &egui::Response,
+    (galley, origin): (&Galley, Pos2),
+    links: &Links,
+    frame: &mut Frame<'_>,
+) {
+    let within = Rect::from_min_size(origin, galley.size());
+    let Some(pointer) = ui
+        .ctx()
+        .pointer_hover_pos()
+        .filter(|at| within.contains(*at))
+    else {
+        return;
+    };
+    let local = pointer - origin;
+    let cursor = galley.cursor_from_pos(local);
+    let before = local.x < galley.pos_from_cursor(cursor).center().x;
+    let under = cursor.index.0.saturating_sub(usize::from(before));
+    let Some((_, href)) = links.iter().find(|(range, _)| range.contains(&under)) else {
+        return;
+    };
+    let reading = frame.selection.is_none();
+    let ctrl = ui.input(|input| input.modifiers.command);
+    if reading || ctrl {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let clicked = if reading {
+        response.clicked()
+    } else {
+        ctrl && ui.input(|input| input.pointer.primary_clicked())
+    };
+    if clicked && is_web(href) {
+        frame.painted.link = Some(href.clone());
+    }
 }
 
 /// The selection under the text, then the text; the leaf kept for the editor.
@@ -700,20 +725,21 @@ fn table(ui: &mut Ui, rows: &[Vec<richtext::Cell>], path: &[usize], frame: &mut 
             weight: if header { 600.0 } else { 400.0 },
             ..Style::body(p, size)
         };
-        let galleys: Vec<_> = (0..columns)
+        let cells: Vec<_> = (0..columns)
             .map(|index| {
-                let cell = row.get(index).map_or(&[][..], Vec::as_slice);
-                let (job, _) = job(p, cell, style, column - 2.0 * padding.x);
-                ui.fonts_mut(|fonts| fonts.layout_job(job))
+                let content = row.get(index).map_or(&[][..], Vec::as_slice);
+                let (job, links) = job(p, content, style, column - 2.0 * padding.x);
+                let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+                (content, galley, links)
             })
             .collect();
-        let height = galleys
+        let height = cells
             .iter()
-            .map(|galley| galley.size().y)
+            .map(|(_, galley, _)| galley.size().y)
             .fold(size * LINE_HEIGHT, f32::max)
             + 2.0 * padding.y;
         let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-        for (index, galley) in galleys.into_iter().enumerate() {
+        for (index, (content, galley, links)) in cells.into_iter().enumerate() {
             let left = rect.left() + column * f32::from(u16::try_from(index).unwrap_or(0));
             let cell = Rect::from_min_size(pos2(left, rect.top()), vec2(column, height));
             if header {
@@ -726,7 +752,15 @@ fn table(ui: &mut Ui, rows: &[Vec<richtext::Cell>], path: &[usize], frame: &mut 
                 StrokeKind::Middle,
             );
             let cell_path = [path, &[at, index]].concat();
-            paint_leaf(ui, &cell_path, cell.min + padding, galley, p.text_0, frame);
+            let sense = sense_of(&links, frame);
+            let response = crate::widgets::region(ui, cell, &cell_path, sense);
+            if frame.selection.is_none() {
+                let plain = richtext::inlines::plain(content);
+                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Cell, true, &plain));
+            }
+            let origin = cell.min + padding;
+            follow(ui, &response, (&galley, origin), &links, frame);
+            paint_leaf(ui, &cell_path, origin, galley, p.text_0, frame);
         }
     }
 }
@@ -920,5 +954,64 @@ mod tests {
         harness.get_by_label("un fichier").click();
         harness.run();
         assert!(harness.state().is_none(), "never a file");
+    }
+
+    #[test]
+    fn a_link_in_a_table_is_read_and_answered() {
+        let mut harness = shown("| a | b |\n| --- | --- |\n| un | [le site](https://exemple.fr) |");
+        assert!(says(&harness, "un"));
+        let at = harness.get_by_label("le site").rect().left_top() + vec2(16.0, 14.0);
+        harness.hover_at(at);
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        harness.run();
+        assert_eq!(harness.state().as_deref(), Some("https://exemple.fr"));
+    }
+
+    /// Edited, the click is the caret's: the link wants Ctrl, in a table as elsewhere.
+    #[test]
+    fn edited_a_link_is_followed_with_ctrl_alone() {
+        for markdown in [
+            "[site](https://exemple.fr)",
+            "| [site](https://exemple.fr) |\n| --- |\n| b |",
+        ] {
+            for (modifiers, link) in [
+                (egui::Modifiers::NONE, None),
+                (egui::Modifiers::COMMAND, Some("https://exemple.fr")),
+            ] {
+                let document = richtext::read(markdown);
+                let selection = Selection::default();
+                let mut harness = crate::testing::harness()
+                    .with_size(vec2(700.0, 300.0))
+                    .build_ui_state(
+                        move |ui, painted: &mut Painted| {
+                            let now = RichView::new(&document).editing(&selection).show(ui);
+                            painted.link = now.link.or(painted.link.take());
+                            painted.leaves = now.leaves;
+                        },
+                        Painted::default(),
+                    );
+                harness.run();
+                let at = harness.state().leaves[0].origin + vec2(12.0, 10.0);
+                harness.event(egui::Event::ModifiersChanged(modifiers));
+                harness.event(egui::Event::PointerMoved(at));
+                for pressed in [true, false] {
+                    harness.event(egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers,
+                    });
+                }
+                harness.run();
+                assert_eq!(harness.state().link.as_deref(), link, "{markdown}");
+            }
+        }
     }
 }

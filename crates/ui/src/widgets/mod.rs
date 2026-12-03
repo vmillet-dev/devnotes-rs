@@ -115,6 +115,14 @@ pub fn takes_keys(ui: &Ui, response: &Response) -> bool {
     ui.memory(|memory| memory.has_focus(response.id))
 }
 
+/// The arrows of the frame are the focused `response`'s: egui would move the focus itself. Not its
+/// event filter, which a focus just asked for does not have until the frame after.
+pub fn keep_arrows(ui: &Ui, response: &Response) {
+    if takes_keys(ui, response) {
+        ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+    }
+}
+
 /// Room at a place already decided — a node on a ground, a pane — under an id that `salt`
 /// keeps whatever is drawn before it.
 pub fn region(ui: &mut Ui, rect: egui::Rect, salt: impl egui::AsIdSalt, sense: Sense) -> Response {

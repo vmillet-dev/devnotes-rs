@@ -11,6 +11,7 @@ use richtext::edit::{self, ordered};
 use richtext::inlines::{self, Mark};
 use richtext::picture::{self, Beside};
 use richtext::{Document, History, ListKind, Marks, Position, Selection, tree};
+use text::{Direction, Unit};
 
 use crate::state::AppState;
 use crate::theme::palette;
@@ -206,26 +207,64 @@ impl RichEditor {
         };
     }
 
-    /// The caret one `char` along, across leaves; `extend` keeps the anchor.
-    fn step(&mut self, forward: bool, extend: bool) {
+    /// The text of the leaf at `path`, as its offsets count it.
+    fn leaf_text(&self, path: &[usize]) -> Option<String> {
+        match tree::leaf(&self.document, path)? {
+            tree::Leaf::Inlines(content) => Some(inlines::plain(content)),
+            tree::Leaf::Code(text) => Some(text.clone()),
+        }
+    }
+
+    /// The offset one `unit` along in the caret's leaf; `None` at its edge.
+    fn along(&self, forward: bool, unit: Unit) -> Option<usize> {
+        let head = &self.selection.head;
+        let direction = if forward {
+            Direction::Forward
+        } else {
+            Direction::Backward
+        };
+        let buffer = text::Buffer::new(&self.leaf_text(&head.path)?);
+        let offset = buffer.step(head.offset, direction, unit);
+        (offset != head.offset).then_some(offset)
+    }
+
+    /// The caret one `unit` along, across leaves; `extend` keeps the anchor.
+    fn step(&mut self, forward: bool, extend: bool, unit: Unit) {
         let head = self.selection.head.clone();
-        if !extend && !self.selection.is_empty() {
+        if !extend && unit == Unit::Grapheme && !self.selection.is_empty() {
             let (start, end) = ordered(&self.selection);
             self.selection = Selection::caret(if forward { end } else { start });
             return;
         }
-        let length = tree::leaf(&self.document, &head.path).map_or(0, |leaf| leaf.len());
-        let inside = if forward {
-            (head.offset < length).then_some(head.offset + 1)
-        } else {
-            head.offset.checked_sub(1)
-        };
-        if let Some(offset) = inside {
+        if let Some(offset) = self.along(forward, unit) {
             self.move_head(Position { offset, ..head }, extend);
         } else {
             self.step_past(head.path, forward, extend);
         }
         self.goal_x = None;
+    }
+
+    /// The selection, or one `unit` from the caret; at a leaf's edge, what the document makes of it.
+    fn delete(&mut self, forward: bool, unit: Unit) {
+        let within = self.selection.is_empty().then(|| self.along(forward, unit));
+        let Some(offset) = within.flatten() else {
+            let delete = if forward {
+                edit::delete_forward
+            } else {
+                edit::delete_backward
+            };
+            self.change(Step::Other, delete);
+            return;
+        };
+        let anchor = self.selection.head.clone();
+        let head = Position {
+            offset,
+            ..anchor.clone()
+        };
+        let taken = Selection { anchor, head };
+        self.change(Step::Other, |document, _| {
+            edit::delete_selection(document, &taken)
+        });
     }
 
     /// Off a leaf or an image: onto the image beside it, which a selection goes over.
@@ -243,10 +282,8 @@ impl RichEditor {
     /// The word holding the `char` at `at`, as the code editor reads a word; `extend`, the
     /// selection stretched to it.
     fn select_word(&mut self, at: Position, extend: bool) {
-        let text = match tree::leaf(&self.document, &at.path) {
-            Some(tree::Leaf::Inlines(content)) => inlines::plain(content),
-            Some(tree::Leaf::Code(text)) => text.clone(),
-            None => return,
+        let Some(text) = self.leaf_text(&at.path) else {
+            return;
         };
         let word = text::word_around(&text, at.offset);
         let start = Position {
@@ -557,11 +594,7 @@ fn describe(ui: &Ui, surface: &egui::Response, view: &RichEditor, language: Lang
     let label = i18n::translate(language, keys::editor::CONTENT_LABEL, &[]);
     let value: String = tree::leaves(&view.document)
         .iter()
-        .filter_map(|path| match tree::leaf(&view.document, path) {
-            Some(tree::Leaf::Inlines(content)) => Some(inlines::plain(content)),
-            Some(tree::Leaf::Code(text)) => Some(text.clone()),
-            None => None,
-        })
+        .filter_map(|path| view.leaf_text(path))
         .collect::<Vec<_>>()
         .join("\n");
     surface.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, &label));
@@ -745,12 +778,17 @@ fn key_pressed(
     if let Some(shortcut) = images::key_pressed(view, key, modifiers) {
         return shortcut;
     }
+    let unit = if modifiers.command {
+        Unit::Word
+    } else {
+        Unit::Grapheme
+    };
     match key {
         Key::Enter => view.change(Step::Other, edit::split),
-        Key::Backspace => view.change(Step::Other, edit::delete_backward),
-        Key::Delete => view.change(Step::Other, edit::delete_forward),
-        Key::ArrowLeft => view.step(false, modifiers.shift),
-        Key::ArrowRight => view.step(true, modifiers.shift),
+        Key::Backspace => view.delete(false, unit),
+        Key::Delete => view.delete(true, unit),
+        Key::ArrowLeft => view.step(false, modifiers.shift, unit),
+        Key::ArrowRight => view.step(true, modifiers.shift, unit),
         Key::ArrowUp => view.vertical(false, modifiers.shift),
         Key::ArrowDown => view.vertical(true, modifiers.shift),
         Key::Home | Key::End => line_edge(view, key == Key::End, modifiers),
@@ -791,6 +829,7 @@ fn run_command(ui: &Ui, view: &mut RichEditor, command: shortcuts::Command) {
 
 /// Home and End: the line's edges; with Ctrl, the document's.
 fn line_edge(view: &mut RichEditor, end: bool, modifiers: Modifiers) {
+    view.goal_x = None;
     if modifiers.command {
         let leaves = tree::leaves(&view.document);
         let target = if end { leaves.last() } else { leaves.first() };

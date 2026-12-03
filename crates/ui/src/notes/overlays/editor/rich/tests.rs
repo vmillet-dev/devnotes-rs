@@ -893,3 +893,113 @@ fn a_drag_selects_from_where_it_was_pressed() {
 
     assert_eq!(surface_text(&harness), "bye world");
 }
+
+/// The text with `|` where the keys leave the caret.
+fn after(content: &str, keys: &[(Modifiers, Key)]) -> String {
+    let (mut harness, _) = note(content);
+    at_end(&mut harness);
+    for (modifiers, key) in keys {
+        press(&mut harness, *modifiers, *key);
+    }
+    type_in(&mut harness, "|");
+    surface_text(&harness)
+}
+
+#[test]
+fn ctrl_moves_and_deletes_by_word() {
+    let word = Modifiers::COMMAND;
+    let select = Modifiers::COMMAND | Modifiers::SHIFT;
+    for (keys, text) in [
+        (
+            vec![(word, Key::ArrowLeft)],
+            "Un mot ici
+|fin"
+                .to_owned(),
+        ),
+        (
+            vec![(word, Key::ArrowLeft), (word, Key::ArrowLeft)],
+            "Un mot ici|
+fin"
+            .to_owned(),
+        ),
+        (
+            vec![(word, Key::Home), (word, Key::ArrowRight)],
+            "Un| mot ici
+fin"
+            .to_owned(),
+        ),
+        (
+            vec![(word, Key::Backspace)],
+            "Un mot ici
+|"
+            .to_owned(),
+        ),
+        (
+            vec![(word, Key::Home), (word, Key::Delete)],
+            "| mot ici
+fin"
+            .to_owned(),
+        ),
+        (
+            vec![(select, Key::ArrowLeft)],
+            "Un mot ici
+|"
+            .to_owned(),
+        ),
+    ] {
+        assert_eq!(
+            after(
+                "Un mot ici
+
+fin",
+                &keys
+            ),
+            text,
+            "{keys:?}"
+        );
+    }
+}
+
+/// A family is one character to whoever reads it, three and their joiners to the text.
+#[test]
+fn a_character_of_several_is_walked_and_deleted_whole() {
+    let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
+    let content = format!("a{family}b");
+    let left = (Modifiers::NONE, Key::ArrowLeft);
+
+    assert_eq!(after(&content, &[left, left]), format!("a|{family}b"));
+    assert_eq!(
+        after(&content, &[left, (Modifiers::NONE, Key::Backspace)]),
+        "a|b"
+    );
+    assert_eq!(
+        after(&content, &[left, left, (Modifiers::NONE, Key::Delete)]),
+        "a|b"
+    );
+}
+
+/// From where End put it, not from where the caret once was.
+#[test]
+fn the_column_is_the_one_home_or_end_left() {
+    let down = (Modifiers::NONE, Key::ArrowDown);
+    let keys = [
+        (Modifiers::COMMAND, Key::Home),
+        down,
+        (Modifiers::NONE, Key::End),
+        down,
+    ];
+
+    assert_eq!(
+        after(
+            "ab
+
+abcd
+
+abcdef",
+            &keys
+        ),
+        "ab
+abcd
+abcd|ef"
+    );
+}
