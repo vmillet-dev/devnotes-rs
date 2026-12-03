@@ -8,7 +8,6 @@ use super::*;
 struct Screen {
     editor: Editor,
     changed: Vec<usize>,
-    read_only: bool,
     wrap: bool,
     comment: Option<&'static str>,
     /// The keys the text left to the rest of the window.
@@ -19,7 +18,6 @@ fn screen(text: &str) -> Harness<'static, Screen> {
     let state = Screen {
         editor: Editor::new(text),
         changed: Vec::new(),
-        read_only: false,
         wrap: false,
         comment: Some("#"),
         left: Vec::new(),
@@ -29,7 +27,6 @@ fn screen(text: &str) -> Harness<'static, Screen> {
             let output = EditorView::new(&mut screen.editor, "Code", "code")
                 .indent_unit("    ")
                 .comment(screen.comment)
-                .read_only(screen.read_only)
                 .wrap(screen.wrap)
                 .show(ui);
             screen.changed.extend(output.changed);
@@ -291,52 +288,6 @@ fn what_is_not_focused_takes_no_key() {
     assert_eq!(text(&harness), "abc");
 }
 
-// Read only
-
-#[test]
-fn a_read_only_text_takes_no_change() {
-    for (modifiers, key) in [
-        (NONE, Key::Backspace),
-        (NONE, Key::Delete),
-        (CTRL | SHIFT, Key::K),
-        (NONE, Key::Enter),
-        (NONE, Key::Tab),
-        (SHIFT, Key::Tab),
-        (ALT, Key::ArrowUp),
-        (CTRL, Key::Slash),
-        (CTRL, Key::Z),
-        (CTRL, Key::Y),
-    ] {
-        let mut harness = opened_at("    a\n    b|\n    c");
-        harness.state_mut().read_only = true;
-        press(&mut harness, modifiers, key);
-        assert_eq!(text(&harness), "    a\n    b\n    c", "{key:?}");
-    }
-    let mut harness = opened_at("a[b]c");
-    harness.state_mut().read_only = true;
-    for event in [
-        Event::Text("x".into()),
-        Event::Paste("x".into()),
-        Event::Cut,
-        Event::Ime(ImeEvent::Commit("x".into())),
-        Event::Ime(ImeEvent::DeleteSurrounding { before_chars: 1, after_chars: 0 }),
-    ] {
-        harness.event(event.clone());
-        harness.run();
-        assert_eq!(text(&harness), "abc", "{event:?}");
-    }
-}
-
-#[test]
-fn a_read_only_text_is_walked_and_selected() {
-    let mut harness = opened_at("|abc");
-    harness.state_mut().read_only = true;
-    press(&mut harness, NONE, Key::ArrowRight);
-    assert_eq!(caret(&harness), 1);
-    press(&mut harness, CTRL, Key::A);
-    assert_eq!(harness.state().editor.buffer.selected_text(), "abc");
-}
-
 // The clipboard
 
 /// What the frames of `event` put on the clipboard.
@@ -511,15 +462,12 @@ fn offered(harness: &Harness<'_, Screen>) -> Vec<String> {
 
 #[test]
 fn the_menu_offers_what_the_text_takes() {
-    for (read_only, entries) in [
-        (false, vec!["editor-menu-cut", "editor-menu-copy", "editor-menu-paste", "editor-menu-select-all"]),
-        (true, vec!["editor-menu-copy", "editor-menu-select-all"]),
-    ] {
-        let mut harness = screen("abc");
-        harness.state_mut().read_only = read_only;
-        menu_of(&mut harness);
-        assert_eq!(offered(&harness), entries);
-    }
+    let mut harness = screen("abc");
+    menu_of(&mut harness);
+    assert_eq!(
+        offered(&harness),
+        ["editor-menu-cut", "editor-menu-copy", "editor-menu-paste", "editor-menu-select-all"]
+    );
 }
 
 #[test]

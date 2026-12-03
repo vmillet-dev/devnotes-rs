@@ -5,14 +5,13 @@ use std::collections::HashMap;
 use engine::error::StorageError;
 use engine::folders::board::{
     BoardPoint, BoardScope, CARD_WIDTH, CardPlacement, MAX_SIDE, MIN_ZONE_HEIGHT, MIN_ZONE_WIDTH, Occupancy,
-    ZoneContents, ZonePlacement, arrange_everything, arrange_loose, arrange_zones, columns_in, free_slot,
-    loose_top, zone_height,
+    ZoneContents, ZonePlacement, arrange_everything, arrange_loose, arrange_zones, columns_in,
+    free_slot_from, loose_top, zone_height,
 };
 use engine::folders::store::board::{
     arrange, forget_positions, frame_of, frames, geometry, grow_to_fit, positions, save_layout, set_frame,
     set_position,
 };
-use engine::notes::store::trash::trash;
 
 fn frame(x: i32, y: i32, width: i32, height: i32) -> BoardFrame {
     BoardFrame { x, y, width, height }
@@ -191,8 +190,8 @@ fn reading_a_board_lays_out_what_never_was_keeps_what_was_and_writes_once() {
     assert_eq!(laid, HashMap::from([(work.infra.clone(), infra), (work.docs.clone(), docs)]));
     let standing = [infra, docs];
     let top = loose_top(&standing);
-    let first = free_slot(top, &[point(16, 3_000)], &standing, CARD);
-    let second = free_slot(top, &[point(16, 3_000), first], &standing, CARD);
+    let first = free_slot_from(0, top, (&[point(16, 3_000)], &standing), CARD).1;
+    let second = free_slot_from(0, top, (&[point(16, 3_000), first], &standing), CARD).1;
     assert_ne!(first, second);
     assert_eq!((seats[&placed], seats[&first_new], seats[&second_new]), (point(16, 3_000), first, second));
     assert_eq!(frame_now(&mut connection, &work.docs), Some(docs));
@@ -227,7 +226,7 @@ fn tidying_everything_lays_the_zones_out_again_and_the_free_cards_under_them() {
     // In the trash, they take no room in the zone they were in.
     for _ in 0..3 {
         let trashed = filed(&mut connection, &work.id, &work.docs);
-        trash(&mut connection, &trashed, t1()).unwrap();
+        trash(&mut connection, &trashed, t1());
     }
     let loose = note_in(&mut connection, &work.id).id;
     let by_hand = frame(3_000, 3_000, 900, 900);

@@ -346,7 +346,7 @@ pub enum Naming {
 }
 
 /// From this many entries, a filter sits at the top and takes the focus.
-pub const FILTER_FROM: usize = 9;
+const FILTER_FROM: usize = 9;
 /// A filtered menu keeps its size whatever it holds: the entries scroll under the field.
 const FILTERED_WIDTH: f32 = 240.0;
 pub(super) const FILTERED_HEIGHT: f32 = 240.0;

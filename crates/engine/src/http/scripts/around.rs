@@ -76,11 +76,6 @@ impl Around {
         }
     }
 
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.before.is_empty() && self.after.is_empty() && self.tests.is_empty()
-    }
-
     /// What runs once the answer came: the scripts after it, then the tests.
     #[must_use]
     pub fn answered(&self) -> Vec<Script> {
@@ -284,13 +279,13 @@ mod tests {
 
         assert_eq!(ids(&around.before), ["folder:f1:before"]);
         assert_eq!(ids(&around.answered()), ["request:request:after"]);
-        assert!(Around::of(&scripts(" ", "", ""), "Pay", &settings::inherit(&[])).is_empty());
+        assert_eq!(Around::of(&scripts(" ", "", ""), "Pay", &settings::inherit(&[])), Around::default());
     }
 
     #[test]
     fn a_request_with_a_script_of_any_kind_is_not_without_one() {
         for own in [scripts("a()", "", ""), scripts("", "a()", ""), scripts("", "", "a()")] {
-            assert!(!Around::of(&own, "Pay", &settings::inherit(&[])).is_empty(), "{own:?}");
+            assert_ne!(Around::of(&own, "Pay", &settings::inherit(&[])), Around::default(), "{own:?}");
         }
     }
 

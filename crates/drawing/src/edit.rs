@@ -315,10 +315,6 @@ impl Editor {
         self.drawing.objects.len()
     }
 
-    pub fn selected(&self) -> &[usize] {
-        &self.selected
-    }
-
     pub fn can_undo(&self) -> bool {
         self.at > 0
     }

@@ -93,7 +93,7 @@ impl PaletteState {
         self.open
     }
 
-    pub fn from_elsewhere(&self) -> bool {
+    pub fn is_from_elsewhere(&self) -> bool {
         self.from_elsewhere
     }
 

@@ -361,7 +361,7 @@ mod tests {
         let mut library = open_in_memory().unwrap();
         let space = crate::spaces::store::create(&mut library, "Work").unwrap().id;
         let notes = written(&mut library, &space, 2);
-        store::trash::trash(&mut library, &notes[0].id, at(NOW)).unwrap();
+        crate::notes::fixtures::trash(&mut library, &notes[0].id, at(NOW));
 
         let tags = trashed_tags(library.db()).unwrap();
 

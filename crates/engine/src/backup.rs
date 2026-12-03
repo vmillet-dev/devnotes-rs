@@ -7,7 +7,6 @@
 pub mod copies;
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use chrono::{DateTime, Utc};
 
@@ -15,23 +14,6 @@ use crate::Engine;
 use crate::db::{Db, lock};
 use crate::error::{AppError, StorageError};
 use copies::{Backup, list, replace, rotate};
-
-/// Where the library the last restore replaced went, kept for the page the restore reloads:
-/// nothing in the page survives the reload on every platform.
-#[derive(Default)]
-pub struct Restored(Mutex<Option<String>>);
-
-impl Restored {
-    fn keep(&self, aside: String) {
-        if let Ok(mut kept) = self.0.lock() {
-            *kept = Some(aside);
-        }
-    }
-
-    fn take(&self) -> Option<String> {
-        self.0.lock().ok().and_then(|mut kept| kept.take())
-    }
-}
 
 /// The launch copy, when the person wants them. Never fatal: a library that cannot be copied
 /// still has to open.
@@ -72,15 +54,8 @@ pub fn list_backups(engine: &Engine) -> Result<Vec<Backup>, AppError> {
 pub fn restore_backup(engine: &Engine, id: &str) -> Result<String, AppError> {
     let db = &engine.db;
     engine.let_go_of_the_network();
-    let aside = restore(db, id, Utc::now())?.to_string_lossy().to_string();
-    engine.restored.keep(aside.clone());
 
-    Ok(aside)
-}
-
-/// Where the library the last restore replaced went, once: the page it reloaded says it.
-pub fn take_restored_aside(engine: &Engine) -> Option<String> {
-    engine.restored.take()
+    Ok(restore(db, id, Utc::now())?.to_string_lossy().to_string())
 }
 
 fn restore(db: &Db, id: &str, now: DateTime<Utc>) -> Result<PathBuf, StorageError> {

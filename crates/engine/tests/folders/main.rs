@@ -8,7 +8,7 @@ use engine::notes::store::{create as create_note, get};
 
 #[path = "../common/mod.rs"]
 mod common;
-use common::{snippet, space, t0, t1};
+use common::{snippet, space, t0, t1, trash};
 
 mod board;
 mod nesting;

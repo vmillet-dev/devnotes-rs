@@ -25,7 +25,6 @@ use crate::error::{AppError, StorageError};
 use crate::folders;
 use crate::index::Changed;
 use crate::spaces::model::SpaceDraft;
-use language::Language;
 use model::{DisplayNote, NoteDraft, NotePatch, SampleNote, TagUsage};
 use priority::Priority;
 use revision::{DiffLine, Revision};
@@ -118,22 +117,10 @@ pub fn create_note(engine: &Engine, draft: NoteDraft) -> Result<DisplayNote, App
     })
 }
 
-/// What a paste into an empty Note is. Asked by the front end before it writes: typing keeps
-/// a Note prose, and only a paste of code turns it into a snippet with a language.
-pub fn detect_language(content: &str) -> Language {
-    language::from_content(content)
-}
-
 /// A Note cut into slides, with the mind map of its headings: what « Présenter » shows. The
 /// draft is sent rather than the stored body, so what is presented is what is on screen.
 pub fn present_note(markdown: &str) -> Result<model::Presentation, AppError> {
     Ok(markdown::present(markdown))
-}
-
-/// A Calcul note's sheet, every line computed, as it is typed: no lock, and nothing stored.
-/// `today` is the local day of the window, as the notes' sections reckon it.
-pub fn evaluate_calc(sheet: &str, today: chrono::NaiveDate) -> Result<calc::CalcSheet, AppError> {
-    Ok(calc::evaluate(sheet, today))
 }
 
 /// A copy to start another note from, attachments included and history left behind. The
@@ -243,18 +230,7 @@ pub fn restore_revision(engine: &Engine, id: &str, revision_id: &str) -> Result<
     })
 }
 
-/// Moves to the trash: the note comes back through [`restore_notes`] for
-/// [`trash::RETENTION`].
-pub fn delete_note(engine: &Engine, id: &str) -> Result<(), AppError> {
-    engine.write(|db| {
-        let mut connection = lock(db)?;
-
-        store::trash::trash(&mut connection, id, Utc::now())?;
-        let changed = Changed::notes([id.to_owned()]);
-        Ok(((), changed))
-    })
-}
-
+/// Moves to the trash: the notes come back through [`restore_notes`] for [`trash::RETENTION`].
 pub fn delete_notes(engine: &Engine, ids: &[String]) -> Result<u32, AppError> {
     engine.write(|db| {
         let mut connection = lock(db)?;
@@ -575,12 +551,17 @@ pub(crate) mod fixtures {
     use super::language::Language;
     use super::model::{Note, NoteLifecycle};
     use super::priority::Priority;
-    use crate::db::iso8601;
+    use crate::db::{Library, iso8601};
 
     pub(crate) const NOW: &str = "2026-07-25T09:00:00.000Z";
 
     pub(crate) fn at(iso: &str) -> DateTime<Utc> {
         iso8601::parse(iso).expect("tests write valid instants")
+    }
+
+    pub(crate) fn trash(library: &mut Library, id: &str, now: DateTime<Utc>) {
+        let ids = [id.to_string()];
+        assert_eq!(super::store::trash::trash_many(library, &ids, now).unwrap(), 1);
     }
 
     pub(crate) fn note() -> Note {

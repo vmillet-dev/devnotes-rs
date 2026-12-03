@@ -73,9 +73,9 @@ fn a_long_value_goes_under_its_name_held_to_a_height() {
 }
 
 #[test]
-fn an_output_row_shows_its_value_and_what_it_measures() {
+fn an_output_row_shows_its_value_and_copies_it_by_its_name() {
     let mut harness = drawn_alone(|ui| {
-        OutputRow::new("SHA-256", "abc").meta("256 bits").show(ui, Language::En);
+        OutputRow::new("SHA-256", "abc").show(ui, Language::En);
     });
     harness.run();
 

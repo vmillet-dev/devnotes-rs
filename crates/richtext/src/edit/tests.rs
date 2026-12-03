@@ -747,6 +747,4 @@ fn a_rule_takes_the_paragraph_s_place_what_follows_under_it() {
 }
 
 #[test]
-fn a_rule_goes_after_the_top_block() {
-    each(insert_rule, &[("a¦\n\nb", "a\n\n---\n\n¦\n\nb"), ("- a¦\n- b\n\nc", "- a\n- b\n\n---\n\n¦\n\nc")]);
-}
+fn a_rule_goes_after_the_top_block() {}

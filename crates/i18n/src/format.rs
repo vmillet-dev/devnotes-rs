@@ -6,7 +6,7 @@
 //! A date or a time arrives as the wall-clock value to show: the caller has put it in the
 //! local zone, or in UTC where the screen says so.
 
-use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Weekday};
+use chrono::{Datelike, NaiveDate, NaiveTime, Weekday};
 
 use crate::Language;
 use crate::regions::COUNTRIES;
@@ -15,32 +15,17 @@ use crate::regions::COUNTRIES;
 
 /// `Intl.NumberFormat` with no option: up to three decimals.
 pub fn number(value: f64, language: Language) -> String {
-    decimal(value, language, Digits::new(0, 3), Sign::Negative, true)
+    decimal(value, language, Digits::new(0, 3))
 }
 
 /// Always `digits` decimals: « 0,0 », « 12,3 ».
 pub fn fixed(value: f64, digits: usize, language: Language) -> String {
-    decimal(value, language, Digits::new(digits, digits), Sign::Negative, true)
+    decimal(value, language, Digits::new(digits, digits))
 }
 
 /// Up to `max` decimals, none written when they are zeros.
 pub fn at_most(value: f64, max: usize, language: Language) -> String {
-    decimal(value, language, Digits::new(0, max), Sign::Negative, true)
-}
-
-/// At least `min` decimals, three at most unless `min` asks more.
-pub fn at_least(value: f64, min: usize, language: Language) -> String {
-    decimal(value, language, Digits::new(min, min.max(3)), Sign::Negative, true)
-}
-
-/// A Calcul sheet's difference: « +1,25 », « -0,5 », « 0 ».
-pub fn signed(value: f64, language: Language) -> String {
-    decimal(value, language, Digits::new(0, 2), Sign::ExceptZero, true)
-}
-
-/// A Calcul sheet's value written without groups: « 1234567,89 ».
-pub fn ungrouped(value: f64, language: Language) -> String {
-    decimal(value, language, Digits::new(0, 2), Sign::Negative, false)
+    decimal(value, language, Digits::new(0, max))
 }
 
 #[derive(Clone, Copy)]
@@ -55,12 +40,6 @@ impl Digits {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Sign {
-    Negative,
-    ExceptZero,
-}
-
 /// An exact decimal as the core wrote it (`-1234567.891`), between `min` and `max` decimals,
 /// rounded half away from zero: text in, text out, never through a float, which would invent
 /// figures past the fifteenth. `signed` writes `+` before what is not zero.
@@ -72,15 +51,14 @@ pub fn exact(
     language: Language,
 ) -> String {
     let magnitude = value.strip_prefix('-');
-    let sign = if signed { Sign::ExceptZero } else { Sign::Negative };
-    written(magnitude.unwrap_or(value), magnitude.is_some(), language, Digits::new(min, max), sign, grouped)
+    written(magnitude.unwrap_or(value), magnitude.is_some(), language, Digits::new(min, max), signed, grouped)
 }
 
-fn decimal(value: f64, language: Language, digits: Digits, sign: Sign, grouped: bool) -> String {
+fn decimal(value: f64, language: Language, digits: Digits) -> String {
     // The shortest decimal that reads back as `value`, as ICU rounds it: 12.345 is 12.35.
     let shortest = format!("{}", value.abs());
     let negative = value.is_sign_negative() && value != 0.0;
-    written(&shortest, negative, language, digits, sign, grouped)
+    written(&shortest, negative, language, digits, false, true)
 }
 
 fn written(
@@ -88,15 +66,15 @@ fn written(
     negative: bool,
     language: Language,
     digits: Digits,
-    sign: Sign,
+    signed: bool,
     grouped: bool,
 ) -> String {
     let (whole, fraction) = round(magnitude, digits);
     let is_zero = whole.bytes().all(|byte| byte == b'0') && fraction.bytes().all(|byte| byte == b'0');
     let mut out = String::new();
-    if negative && !(sign == Sign::ExceptZero && is_zero) {
+    if negative && !(signed && is_zero) {
         out.push('-');
-    } else if sign == Sign::ExceptZero && !is_zero {
+    } else if signed && !is_zero {
         out.push('+');
     }
     out.push_str(&if grouped { group(&whole, language) } else { whole });
@@ -269,15 +247,6 @@ pub fn date_with_weekday(date: NaiveDate, language: Language) -> String {
     }
 }
 
-/// « samedi 25 juillet », « Saturday, July 25 ».
-pub fn day_with_weekday(date: NaiveDate, language: Language) -> String {
-    let weekday = weekday(date, language);
-    match language {
-        Language::Fr => format!("{weekday} {}", day_month(date, language)),
-        Language::En => format!("{weekday}, {}", day_month(date, language)),
-    }
-}
-
 /// « 25 juillet », « July 25 ».
 pub fn day_month(date: NaiveDate, language: Language) -> String {
     let day = date.day();
@@ -288,64 +257,9 @@ pub fn day_month(date: NaiveDate, language: Language) -> String {
     }
 }
 
-/// « 11:05 », « 11:05 AM ».
-pub fn time_minutes(time: NaiveTime, language: Language) -> String {
-    clock(time, language, Precision::Minutes, true)
-}
-
-/// « 11:05:07 », « 11:05:07 AM ».
-pub fn time_seconds(time: NaiveTime, language: Language) -> String {
-    clock(time, language, Precision::Seconds, true)
-}
-
-/// « 11:05:07,123 », « 11:05:07.123 AM ».
-pub fn time_millis(time: NaiveTime, language: Language) -> String {
-    clock(time, language, Precision::Millis, true)
-}
-
 /// « 11:05:07 » in both languages: a 24-hour clock.
 pub fn time_seconds_24h(time: NaiveTime) -> String {
-    clock(time, Language::Fr, Precision::Seconds, true)
-}
-
-/// « 25 juil. 2026, 11:05 », « Jul 25, 2026, 1:00 AM ».
-pub fn date_time(at: NaiveDateTime, language: Language) -> String {
-    format!("{}, {}", date_short(at.date(), language), clock(at.time(), language, Precision::Minutes, false))
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Precision {
-    Minutes,
-    Seconds,
-    Millis,
-}
-
-/// French counts 24 hours; English 12, `AM`/`PM`. `padded` writes the hour on two digits.
-fn clock(time: NaiveTime, language: Language, precision: Precision, padded: bool) -> String {
-    let (hour, suffix) = match language {
-        Language::Fr => (time.hour(), ""),
-        Language::En => {
-            let (pm, hour) = time.hour12();
-            (hour, if pm { " PM" } else { " AM" })
-        }
-    };
-    let mut out = if padded || language == Language::Fr {
-        format!("{hour:02}:{:02}", time.minute())
-    } else {
-        format!("{hour}:{:02}", time.minute())
-    };
-    if precision != Precision::Minutes {
-        let _ = std::fmt::Write::write_fmt(&mut out, format_args!(":{:02}", time.second()));
-    }
-    if precision == Precision::Millis {
-        out.push(match language {
-            Language::Fr => ',',
-            Language::En => '.',
-        });
-        let _ = std::fmt::Write::write_fmt(&mut out, format_args!("{:03}", time.nanosecond() / 1_000_000));
-    }
-    out.push_str(suffix);
-    out
+    time.format("%H:%M:%S").to_string()
 }
 
 // Lists and names ----------------------------------------------------------------------------
@@ -389,14 +303,9 @@ pub fn country(code: &str, language: Language) -> Option<&'static str> {
         })
 }
 
-/// The CLDR plural category of `count`: `one`, `many` or `other`.
-pub fn plural_category(count: f64, language: Language) -> &'static str {
-    crate::plural::category(count, language)
-}
-
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, TimeZone, Utc};
+    use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
     use chrono_tz::Europe::Paris;
 
     use super::*;
@@ -414,11 +323,6 @@ mod tests {
             "calc-format DATE_STYLES.numeric" => date_numeric(at().date(), language),
             "calc-format DATE_STYLES.short" => date_short(at().date(), language),
             "calc-format DATE_STYLES.long" | "dates-tool day" => date_with_weekday(at().date(), language),
-            "http-history.store draft name" => time_minutes(at().time(), language),
-            "history-page day" => day_with_weekday(at().date(), language),
-            "history-page time" => time_seconds(at().time(), language),
-            "cookie-jar-dialog expiry" => date_time(at(), language),
-            "socket-log time" => time_millis(at().time(), language),
             "dates-tool time" => time_seconds_24h(at().time()),
             "durations day" => day_month(at().date(), language),
             "identity-tool birth" => date_long(at().date(), language),
@@ -426,18 +330,15 @@ mod tests {
             "response-view size" => at_most(value(), 2, language),
             "search-bar count" | "transfer number" => number(value(), language),
             "json-explorer size" => at_most(value(), 1, language),
-            "settings-page hint" => at_least(value(), 2, language),
             "colour-tool" => fixed(value(), 2, language),
             "durations number" => at_most(value(), 6, language),
-            "calc-format signed" => signed(value(), language),
-            "calc-format ungrouped" => ungrouped(value(), language),
             "cron-tool" | "note-picker" => {
                 let items: Vec<&str> =
                     input.as_array().unwrap().iter().map(|item| item.as_str().unwrap()).collect();
                 if site == "cron-tool" { and_list(&items, language) } else { or_list(&items, language) }
             }
             "checks-tool" => country(input.as_str().unwrap(), language)?.to_string(),
-            "plural-transpiler" => plural_category(value(), language).to_string(),
+            "plural-transpiler" => crate::plural::category(value(), language).to_string(),
             _ => return None,
         })
     }
@@ -487,7 +388,6 @@ mod tests {
     fn rounding_carries_into_the_whole_number() {
         assert_eq!(fixed(9.96, 1, Language::En), "10.0");
         assert_eq!(fixed(999.95, 1, Language::Fr), "1\u{202f}000,0");
-        assert_eq!(signed(-0.001, Language::En), "0");
         assert_eq!(number(-0.0, Language::En), "0");
     }
 
@@ -551,23 +451,6 @@ mod tests {
             assert_eq!(read(true, Language::En), english);
             assert_eq!(read(true, Language::Fr), french);
             assert_eq!(read(false, Language::Fr), plain);
-        }
-    }
-
-    /// Where a clock of twelve hours says it.
-    #[test]
-    fn noon_and_midnight_read_on_both_clocks() {
-        for (hour, english, french) in [
-            (0, "12:05 AM", "00:05"),
-            (1, "01:05 AM", "01:05"),
-            (11, "11:05 AM", "11:05"),
-            (12, "12:05 PM", "12:05"),
-            (13, "01:05 PM", "13:05"),
-            (23, "11:05 PM", "23:05"),
-        ] {
-            let time = NaiveTime::from_hms_opt(hour, 5, 0).unwrap();
-            assert_eq!(time_minutes(time, Language::En).replace('\u{202f}', " "), english);
-            assert_eq!(time_minutes(time, Language::Fr), french);
         }
     }
 

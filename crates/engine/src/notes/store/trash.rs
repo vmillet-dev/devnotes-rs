@@ -13,17 +13,9 @@ use crate::error::StorageError;
 use crate::notes::model::Note;
 use crate::notes::trash;
 
-/// Stamps `deleted_at`; the row survives for [`trash::RETENTION`] and [`purge`] erases. `delete`
-/// is the word `spaces::store` and `attachments::store` use for an irreversible one.
-pub fn trash(connection: &mut Library, id: &str, now: DateTime<Utc>) -> Result<(), StorageError> {
-    if trash_many(connection, std::slice::from_ref(&id.to_string()), now)? == 0 {
-        return Err(StorageError::NoteNotFound(id.to_string()));
-    }
-
-    Ok(())
-}
-
-/// Returns what actually moved: an id gone stale fails nothing but itself.
+/// Stamps `deleted_at`; the rows survive for [`trash::RETENTION`] and [`purge`] erases. `delete`
+/// is the word `spaces::store` and `attachments::store` use for an irreversible one. Returns what
+/// actually moved: an id gone stale fails nothing but itself.
 pub fn trash_many(
     connection: &mut Library,
     ids: &[String],

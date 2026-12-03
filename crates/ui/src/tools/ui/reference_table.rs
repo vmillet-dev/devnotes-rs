@@ -38,7 +38,6 @@ pub struct Column {
 pub struct Cell {
     pub text: String,
     pub mono: bool,
-    pub ink: Option<Color32>,
     pub below: Option<String>,
     /// « Supported », as a mark in the place of the text.
     pub checked: bool,
@@ -67,12 +66,6 @@ impl Cell {
 
     pub fn checked() -> Self {
         Self { checked: true, ..Self::default() }
-    }
-
-    #[must_use]
-    pub fn ink(mut self, ink: Color32) -> Self {
-        self.ink = Some(ink);
-        self
     }
 
     #[must_use]
@@ -422,7 +415,7 @@ impl LaidCell {
 
 fn laid_cell(ui: &Ui, cell: &Cell, width: f32) -> LaidCell {
     let p = palette(ui.ctx());
-    let ink = cell.hue.map_or(cell.ink.unwrap_or(p.text_0), |hue| hue(p));
+    let ink = cell.hue.map_or(p.text_0, |hue| hue(p));
     let family = if cell.mono { FontFamily::Monospace } else { FontFamily::Proportional };
     let text = RichText::new(&cell.text).font(FontId::new(font::BODY, family)).color(ink);
     let text = egui::WidgetText::from(text).into_galley(

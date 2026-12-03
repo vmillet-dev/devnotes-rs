@@ -203,7 +203,7 @@ fn a_trashed_note_has_nothing_to_compare() {
     let id = written(&mut connection, "before");
     edit(&mut connection, &id, &["after"]);
     let revision = kept(&mut connection, &id)[0].id.clone();
-    trash(&mut connection, &id, t1()).unwrap();
+    trash(&mut connection, &id, t1());
 
     let (db, vault) = connection.split();
 
@@ -270,7 +270,7 @@ fn a_purged_note_takes_its_history_with_it() {
     let id = written(&mut connection, "A");
     edit(&mut connection, &id, &["B"]);
 
-    trash(&mut connection, &id, t1()).unwrap();
+    trash(&mut connection, &id, t1());
     purge(&mut connection, std::slice::from_ref(&id)).unwrap();
 
     let left: i64 = note_revisions::table.count().get_result(connection.db()).unwrap();

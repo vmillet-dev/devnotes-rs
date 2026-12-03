@@ -10,7 +10,7 @@ use engine::spaces::store::{contents, create, delete, exists, list, rename, set_
 
 #[path = "common/mod.rs"]
 mod common;
-use common::{snippet, t0, t1};
+use common::{snippet, t0, t1, trash};
 
 fn names(connection: &mut Library) -> Vec<String> {
     list(connection).unwrap().into_iter().map(|space| space.name).collect()
@@ -134,7 +134,7 @@ fn a_space_s_contents_are_its_live_notes_and_its_folders() {
     folder_in(&mut connection, &work, "Infra");
     note_in(&mut connection, &work, None);
     let trashed = note_in(&mut connection, &work, None);
-    note_store::trash::trash(&mut connection, &trashed, t1()).unwrap();
+    trash(&mut connection, &trashed, t1());
     note_in(&mut connection, &home, None);
 
     assert_eq!(contents(&mut connection, &work).unwrap(), SpaceContents { notes: 1, folders: 1 });
@@ -150,7 +150,7 @@ fn deleting_a_space_gives_its_notes_to_the_refuge_and_takes_its_folders() {
     let folder = folder_in(&mut connection, &work, "Infra");
     let filed = note_in(&mut connection, &work, Some(folder));
     let trashed = note_in(&mut connection, &work, None);
-    note_store::trash::trash(&mut connection, &trashed, t1()).unwrap();
+    trash(&mut connection, &trashed, t1());
     let already_home = note_in(&mut connection, &home, None);
 
     let moved = delete(&mut connection, &work, &home, None).unwrap();

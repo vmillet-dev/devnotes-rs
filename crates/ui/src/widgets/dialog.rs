@@ -10,8 +10,6 @@ use crate::theme::{palette, spacing};
 /// The rungs, lowest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Layer {
-    Editor,
-    Titlebar,
     App,
     Settings,
     Update,
@@ -86,11 +84,6 @@ impl DialogStack {
     /// The modal Escape goes to first.
     pub fn top(&self) -> Option<Id> {
         self.open.last().map(|opened| opened.id)
-    }
-
-    /// The open ones, lowest first: the order to draw them in.
-    pub fn in_order(&self) -> impl Iterator<Item = Id> + '_ {
-        self.open.iter().map(|opened| opened.id)
     }
 }
 
@@ -254,7 +247,7 @@ mod tests {
         assert_eq!(stack.top(), Some(passphrase));
         stack.close(&ctx, passphrase);
         assert_eq!(stack.top(), Some(settings));
-        assert_eq!(stack.in_order().collect::<Vec<_>>(), [settings]);
+        assert_eq!(stack.top(), Some(settings));
     }
 
     #[derive(Default)]

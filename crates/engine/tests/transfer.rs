@@ -18,7 +18,7 @@ use engine::transfer::file::{self, Payload};
 use engine::transfer::model::{Bundle, ExportScope, FORMAT_VERSION, ImportReport, IncomingBundle};
 
 mod common;
-use common::{snippet, space, t0, t1};
+use common::{snippet, space, t0, t1, trash};
 
 fn note_in(connection: &mut Library, space_id: &str, folder_id: Option<&str>, title: &str) -> Note {
     let draft =
@@ -110,7 +110,7 @@ fn an_export_counts_the_live_notes_its_scope_covers() {
     let kept = note_in(&mut library, &work, None, "Kept").id;
     note_in(&mut library, &home, None, "Home");
     let trashed = note_in(&mut library, &work, None, "Trashed").id;
-    notes::trash::trash(&mut library, &trashed, t1()).unwrap();
+    trash(&mut library, &trashed, t1());
     let cases = [
         (ExportScope::Library, 2),
         (ExportScope::Space { space_id: work }, 1),
@@ -135,7 +135,7 @@ fn an_export_carries_its_notes_their_spaces_and_the_folders_they_sit_in_with_the
     note_in(&mut library, &work, Some(&perf), "Filed");
     note_in(&mut library, &work, None, "Loose");
     let trashed = note_in(&mut library, &work, None, "Trashed").id;
-    notes::trash::trash(&mut library, &trashed, t1()).unwrap();
+    trash(&mut library, &trashed, t1());
 
     let bundle = of(&mut library, &ExportScope::Space { space_id: work }).unwrap();
 

@@ -180,8 +180,7 @@ mod tests {
 
         let failed =
             engine::db::run_here(&closed, |engine| engine::notes::update_note(engine, "note-id", &patch));
-        ui::services::errors::ErrorNotifier::default()
-            .report(i18n::keys::errors::NOTE_GONE, &failed.unwrap_err());
+        ui::ErrorNotifier::default().report(i18n::keys::errors::NOTE_GONE, &failed.unwrap_err());
 
         let written = written();
         assert!(written.contains("errors.noteGone"), "{written}");
@@ -215,7 +214,7 @@ mod tests {
         };
         let script = engine::http::scripts::model::ScriptError::Stopped(stop);
 
-        let mut notifier = ui::services::errors::ErrorNotifier::default();
+        let mut notifier = ui::ErrorNotifier::default();
         notifier.report(i18n::keys::errors::NOTE_GONE, &duplicate);
         notifier.report(i18n::keys::errors::NOTE_GONE, &too_large.into());
         notifier.report(i18n::keys::errors::NOTE_GONE, &script.into());

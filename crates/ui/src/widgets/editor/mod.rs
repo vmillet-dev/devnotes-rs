@@ -148,7 +148,6 @@ pub struct EditorView<'a> {
     comment: Option<&'a str>,
     wrap: bool,
     gutter: bool,
-    read_only: bool,
     font: FontId,
     decorations: &'a [Decoration],
     marked_lines: &'a [usize],
@@ -171,7 +170,6 @@ impl<'a> EditorView<'a> {
             comment: None,
             wrap: false,
             gutter: true,
-            read_only: false,
             font: FontId::new(font::READING, FontFamily::Monospace),
             decorations: &[],
             marked_lines: &[],
@@ -233,12 +231,6 @@ impl<'a> EditorView<'a> {
     #[must_use]
     pub fn gutter(mut self, gutter: bool) -> Self {
         self.gutter = gutter;
-        self
-    }
-
-    #[must_use]
-    pub fn read_only(mut self, read_only: bool) -> Self {
-        self.read_only = read_only;
         self
     }
 
@@ -339,12 +331,7 @@ impl<'a> EditorView<'a> {
             lock_focus(ui, id, bubbles::open(editor, self.completion.as_ref()));
         }
         input::pointer(ui, &response, editor, &frame);
-        let keys = input::Keys {
-            unit: self.unit,
-            comment: self.comment,
-            read_only: self.read_only,
-            page: viewport.height(),
-        };
+        let keys = input::Keys { unit: self.unit, comment: self.comment, page: viewport.height() };
         // While the pointer is on the list, a click on it moves the focus there: it stays shown.
         let listing =
             bubbles::open(editor, self.completion.as_ref()) && (focused || bubbles::pointer_on_list(ui, id));
@@ -358,7 +345,7 @@ impl<'a> EditorView<'a> {
         if focused && let Some(first) = input::keyboard(ui, editor, &keys, &frame) {
             *changed = Some(changed.map_or(first, |earlier| earlier.min(first)));
         }
-        if let Some(first) = menu(&response, editor, &keys, self.language) {
+        if let Some(first) = menu(&response, editor, self.language) {
             *changed = Some(changed.map_or(first, |earlier| earlier.min(first)));
         }
         if let Some(first) = *changed {
@@ -575,27 +562,18 @@ pub(crate) fn selection_rects(
 
 /// Cut, copy, paste, select all. Paste asks the window for the clipboard: it arrives at the next
 /// frame as an event the keys take.
-fn menu(
-    response: &Response,
-    editor: &mut Editor,
-    keys: &input::Keys<'_>,
-    language: i18n::Language,
-) -> Option<usize> {
+fn menu(response: &Response, editor: &mut Editor, language: i18n::Language) -> Option<usize> {
     use i18n::keys::editor::menu as words;
     let mut edited = None;
     response.context_menu(|ui| {
         let tr = |key| i18n::translate(language, key, &[]);
-        let writable = !keys.read_only;
         let entries = [
-            (words::CUT, "editor-menu-cut", writable),
-            (words::COPY, "editor-menu-copy", true),
-            (words::PASTE, "editor-menu-paste", writable),
-            (words::SELECT_ALL, "editor-menu-select-all", true),
+            (words::CUT, "editor-menu-cut"),
+            (words::COPY, "editor-menu-copy"),
+            (words::PASTE, "editor-menu-paste"),
+            (words::SELECT_ALL, "editor-menu-select-all"),
         ];
-        for (key, author_id, shown) in entries {
-            if !shown {
-                continue;
-            }
+        for (key, author_id) in entries {
             let label = tr(key);
             if !crate::widgets::menu_entry(ui, &label, author_id, false, false, false).clicked() {
                 continue;

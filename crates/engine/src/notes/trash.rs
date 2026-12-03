@@ -24,10 +24,6 @@ pub fn purge_at(deleted_at: DateTime<Utc>) -> DateTime<Utc> {
     deleted_at + RETENTION
 }
 
-pub fn is_expired(deleted_at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
-    deleted_at <= expiry_cutoff(now)
-}
-
 /// A note deleted at or before this instant has outlived `RETENTION` by `now`.
 pub fn expiry_cutoff(now: DateTime<Utc>) -> DateTime<Utc> {
     now - RETENTION
@@ -92,17 +88,7 @@ mod tests {
 
     #[test]
     fn a_note_expires_once_thirty_days_have_passed_to_the_millisecond() {
-        let now = at(NOW);
-
-        for (deleted_at, expired) in [
-            (at("2026-06-25T09:00:00.000Z"), true),
-            (at("2026-06-25T08:59:59.999Z"), true),
-            (at("2026-06-25T09:00:00.001Z"), false),
-            (now, false),
-        ] {
-            assert_eq!(is_expired(deleted_at, now), expired, "{deleted_at}");
-        }
-        assert_eq!(expiry_cutoff(now), at("2026-06-25T09:00:00.000Z"));
+        assert_eq!(expiry_cutoff(at(NOW)), at("2026-06-25T09:00:00.000Z"));
     }
 
     #[test]
@@ -151,7 +137,7 @@ mod tests {
         std::fs::write(&file, b"png").unwrap();
         let (db, vault) = library.split();
         attachments::store::create(db, vault, &attachment).unwrap();
-        store::trash::trash(&mut library, &trashed.id, at("2020-01-01T00:00:00.000Z")).unwrap();
+        crate::notes::fixtures::trash(&mut library, &trashed.id, at("2020-01-01T00:00:00.000Z"));
 
         (scratch, std::sync::Mutex::new(Some(library)), trashed.id, file)
     }

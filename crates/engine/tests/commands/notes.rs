@@ -7,7 +7,7 @@ use engine::notes::model::{NoteDraft, NotePatch, SampleNote};
 use engine::notes::revision::DiffLine;
 use engine::notes::view::{Grouping, NoteFilter, NoteOrder, NotesQuery};
 use engine::notes::{
-    convert_note, count_notes_tagged, create_note, delete_note, delete_notes, delete_tags, drawing_picture,
+    convert_note, count_notes_tagged, create_note, delete_notes, delete_tags, drawing_picture,
     drawing_thumbnail, duplicate_note, empty_trash, fill_placeholders, get_note, list_drawings,
     list_global_placeholders, list_revisions, list_tags, list_trash, purge_notes, query_notes, remove_tag,
     rename_tags, restore_notes, restore_revision, restore_trash, revision_diff, seed_samples,
@@ -82,7 +82,7 @@ fn nothing_answers_before_a_library_is_open() {
         code(session.call(|e| get_note(e, "n"))),
         code(session.call(|e| create_note(e, snippet("s")))),
         code(session.call(|e| update_note(e, "n", &body("x")))),
-        code(session.call(|e| delete_note(e, "n"))),
+        code(session.call(|e| delete_notes(e, &["n".to_string()]))),
         code(session.call(|e| query_notes(e, &everything()))),
         code(session.call(|e| list_trash(e, ""))),
         code(session.call(list_tags)),
@@ -114,7 +114,6 @@ fn a_note_that_is_not_there_is_answered_by_its_code() {
 
     assert_eq!(code(session.call(|e| get_note(e, "missing"))), ErrorCode::NoteNotFound);
     assert_eq!(code(session.call(|e| update_note(e, "missing", &body("x")))), ErrorCode::NoteNotFound);
-    assert_eq!(code(session.call(|e| delete_note(e, "missing"))), ErrorCode::NoteNotFound);
 }
 
 /// Read before anything is locked: a picture that is no PNG is refused as input.
@@ -233,7 +232,7 @@ fn deleted_notes_wait_in_the_trash_and_come_back() {
     let first = written(&session, titled(&space, "First", "a"));
     let second = written(&session, titled(&space, "Second", "b"));
 
-    session.call(|e| delete_note(e, &first)).unwrap();
+    session.call(|e| delete_notes(e, std::slice::from_ref(&first))).unwrap();
     let deleted = session
         .call(|e| delete_notes(e, &[second.clone(), "missing".to_string()]))
         .unwrap();
@@ -303,7 +302,7 @@ fn the_tags_in_use_are_counted_and_renamed_by_the_count_they_announce() {
     written(&session, NoteDraft { tags: strings(&["auth", "api"]), ..titled(&space, "a", "x") });
     written(&session, NoteDraft { tags: strings(&["auth"]), ..titled(&space, "b", "x") });
     let gone = written(&session, NoteDraft { tags: strings(&["api"]), ..titled(&space, "c", "x") });
-    session.call(|e| delete_note(e, &gone)).unwrap();
+    session.call(|e| delete_notes(e, &[gone])).unwrap();
 
     let usage: Vec<_> = session
         .call(list_tags)

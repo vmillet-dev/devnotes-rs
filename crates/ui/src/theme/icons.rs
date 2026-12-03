@@ -81,7 +81,6 @@ pub enum Icon {
     Fold,
     Unfold,
     Paperclip,
-    Image,
     Hourglass,
     /// A snippet's `{{fields}}`, on its card.
     Zap,
@@ -276,11 +275,6 @@ impl Icon {
             Self::Paperclip => &[
                 "m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48",
             ],
-            Self::Image => &[
-                "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
-                "M9 7a2 2 0 1 0 0 4a2 2 0 1 0 0-4z",
-                "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21",
-            ],
             Self::TriangleAlert => &[
                 "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
                 "M12 9v4",
@@ -408,7 +402,7 @@ fn rasterise(icon: Icon, pixels: u32) -> Option<ColorImage> {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 82] = [
+    const ALL: [Icon; 81] = [
         Icon::ArrowLeftRight,
         Icon::MoveHorizontal,
         Icon::Sidebar,
@@ -468,7 +462,6 @@ mod tests {
         Icon::Fold,
         Icon::Unfold,
         Icon::Paperclip,
-        Icon::Image,
         Icon::Hourglass,
         Icon::Zap,
         Icon::TriangleAlert,

@@ -735,7 +735,7 @@ impl AppState {
     ) {
         ctx.copy_text(text);
         let from_palette = self.palette.copied();
-        let from_elsewhere = from_palette && self.palette.from_elsewhere();
+        let from_elsewhere = from_palette && self.palette.is_from_elsewhere();
         if from_palette {
             self.palette.close();
         }

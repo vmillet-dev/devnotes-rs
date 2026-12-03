@@ -253,17 +253,6 @@ pub struct BodyAnswer {
     pub unusual: bool,
 }
 
-/// Each header's fault by its rank, or none: the table marks the row and says why. The rule is
-/// the model's; the table holds none.
-pub fn check_http_headers(rows: &[model::KeyValue]) -> Result<Vec<Option<model::HeaderFault>>, AppError> {
-    Ok(model::header_faults(rows))
-}
-
-/// `Nom: valeur` typed in a name, or lines pasted from a browser's network tab, as rows.
-pub fn read_http_headers(text: &str) -> Result<Vec<model::KeyValue>, AppError> {
-    Ok(model::headers_from_text(text))
-}
-
 /// What a request sends without a row of its own — the body's type, what it inherits, the
 /// application's `User-Agent` — read as a send reads it: the editor lists the answer and
 /// decides none of it.
@@ -283,15 +272,6 @@ pub fn implied_http_headers(
         None => settings::inherit(&[]),
     };
     Ok(send::implied(kind, document, &inherited))
-}
-
-/// The edited side wins: the query string rewritten from the table, or the table from the URL.
-pub fn sync_http_query(
-    url: &str,
-    params: &[model::KeyValue],
-    edited: query::QuerySide,
-) -> Result<query::SyncedQuery, AppError> {
-    Ok(query::sync(url, params, edited))
 }
 
 pub fn reorder_http_collection(engine: &Engine, id: &str, index: u32) -> Result<(), AppError> {
@@ -783,11 +763,4 @@ pub fn delete_http_environment(engine: &Engine, id: &str) -> Result<(), AppError
     let mut connection = lock(db)?;
 
     Ok(environments::store::delete(&mut connection, id)?)
-}
-
-/// Each variable's fault by its rank, or none: the table marks the row, the rule is the model's.
-pub fn check_http_variables(
-    variables: &[environments::Variable],
-) -> Result<Vec<Option<environments::VariableFault>>, AppError> {
-    Ok(environments::variable_faults(variables))
 }

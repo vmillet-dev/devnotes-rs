@@ -9,9 +9,8 @@ fn beyond() -> Selection {
 
 #[test]
 fn every_command_answers_a_selection_past_the_end() {
-    let commands: [fn(&mut Document, &Selection); 12] = [
+    let commands: [fn(&mut Document, &Selection); 11] = [
         |d, s| drop(edit::toggle_quote(d, s)),
-        |d, s| drop(edit::insert_rule(d, s)),
         |d, s| drop(edit::replace_with_rule(d, s)),
         |d, s| drop(edit::toggle_list(d, s, ListKind::Bullet)),
         |d, s| drop(edit::toggle_code_block(d, s)),

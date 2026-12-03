@@ -6,7 +6,7 @@ fn shown(markdown: &'static str) -> egui_kittest::Harness<'static, Option<String
     let document = richtext::read(markdown);
     let mut harness = crate::testing::harness().with_size(vec2(700.0, 900.0)).build_ui_state(
         move |ui, link: &mut Option<String>| {
-            if let Some(href) = rich_reader(ui, &document, 1.0).link {
+            if let Some(href) = RichView::new(&document).show(ui).link {
                 *link = Some(href);
             }
         },
@@ -30,7 +30,7 @@ fn every_sample_note_reads_in_both_languages() {
     for content in [fr, en] {
         let document = richtext::read(&content);
         let mut harness = crate::testing::harness().with_size(vec2(700.0, 900.0)).build_ui(move |ui| {
-            rich_reader(ui, &document, 1.0);
+            RichView::new(&document).show(ui);
         });
         harness.run();
         let code = harness.get_by(|node| node.role() == egui::accesskit::Role::Code);
