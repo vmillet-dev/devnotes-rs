@@ -147,7 +147,9 @@ impl Explorer {
         if count == 0 {
             return None;
         }
-        let index = match (self.match_index, forward) {
+        // Past the matches once the document lost some: from the start again.
+        let current = self.match_index.filter(|at| *at < count);
+        let index = match (current, forward) {
             (None, true) => 0,
             (None, false) => count - 1,
             (Some(at), true) => (at + 1) % count,
@@ -513,7 +515,8 @@ impl<'a> ExplorerView<'a> {
         let name = self.tr(keys::json::SEARCH);
         let hint = self.tr(keys::json::SEARCH_PLACEHOLDER);
         let count = self.view.match_count;
-        let matched = match self.explorer.match_index {
+        let found = self.view.matches.len();
+        let matched = match self.explorer.match_index.filter(|at| *at < found) {
             None => count.to_string(),
             Some(at) => format!("{} / {count}", at + 1),
         };
@@ -537,12 +540,14 @@ impl<'a> ExplorerView<'a> {
                 .or(output.chosen.take());
             field.request_focus();
         }
-        if field.has_focus()
+        // egui lets go on Escape before it is read.
+        if field.lost_focus()
             && searching
             && row.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
         {
             self.explorer.search.clear();
             self.explorer.search_due = Some(row.input(|input| input.time));
+            field.request_focus();
         }
         if searching {
             if IconButton::new(

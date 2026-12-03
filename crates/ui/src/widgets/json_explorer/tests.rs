@@ -137,3 +137,64 @@ fn the_line_the_search_goes_to_is_scrolled_into_view() {
     let line = harness.get_by(|node| node.description().as_deref() == Some("$.k250"));
     assert!(line.rect().bottom() <= 801.0, "{:?}", line.rect());
 }
+
+/// Escape is the window's once there is nothing to empty.
+#[test]
+fn escape_empties_the_search_and_stays_in_it() {
+    let state = (Explorer::default(), 0);
+    let mut harness = crate::testing::harness()
+        .with_size(egui::vec2(1_100.0, 800.0))
+        .build_ui_state(
+            |ui, (explorer, escapes): &mut (Explorer, usize)| {
+                let view = view(EVENT, JsonOpening::All);
+                ExplorerView::new(explorer, &view, EVENT).show(ui);
+                *escapes += usize::from(ui.input(|input| input.key_pressed(egui::Key::Escape)));
+            },
+            state,
+        );
+    harness.run();
+    harness
+        .get_by(|node| node.author_id() == Some("json-search"))
+        .click();
+    harness.run();
+    harness
+        .get_by(|node| node.author_id() == Some("json-search"))
+        .type_text("pro");
+    harness.run();
+    assert_eq!(harness.state().0.search, "pro");
+
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(
+        (harness.state().0.search.as_str(), harness.state().1),
+        ("", 0)
+    );
+    assert!(
+        harness
+            .get_by(|node| node.author_id() == Some("json-search"))
+            .is_focused()
+    );
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(harness.state().1, 1);
+}
+
+#[test]
+fn the_count_starts_over_when_the_document_lost_the_match_it_was_on() {
+    let found = |text: &str| {
+        explore(&JsonQuery {
+            text: text.to_owned(),
+            format: StructureFormat::Json,
+            search: "x".to_owned(),
+            opening: JsonOpening::All,
+        })
+    };
+    let mut explorer = Explorer::default();
+    let before = found(r#"{"a":"x","b":"x","c":"x"}"#);
+    for path in ["$.a", "$.b", "$.c"] {
+        assert_eq!(explorer.step(&before, true).as_deref(), Some(path));
+    }
+    let after = found(r#"{"a":"x","b":"x"}"#);
+
+    assert_eq!(explorer.step(&after, true).as_deref(), Some("$.a"));
+}
