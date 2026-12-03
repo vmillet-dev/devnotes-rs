@@ -67,6 +67,17 @@ impl Tree {
         found
     }
 
+    /// The ids on the screen that begin so: a list's rows, each wearing its own.
+    pub(crate) fn all_starting(&self, start: &str) -> Vec<&str> {
+        let ids = self.nodes.iter().filter_map(|(_, node)| node.author_id());
+        ids.filter(|id| id.starts_with(start)).collect()
+    }
+
+    /// What each node wearing `id` says, in reading order.
+    pub(crate) fn texts(&self, id: &str) -> Vec<String> {
+        self.all(id).into_iter().map(said).collect()
+    }
+
     pub(crate) fn count(&self, id: &str) -> usize {
         self.all(id).len()
     }
@@ -99,6 +110,16 @@ impl Tree {
 
 pub(crate) fn said(node: &Node) -> String {
     node.label().or(node.value()).unwrap_or_default().to_owned()
+}
+
+/// Whether a node stands inside a place: a control of a card, a card of a zone.
+pub(crate) fn within(node: &Node, place: Rect) -> bool {
+    node.bounds().is_some_and(|bounds| {
+        bounds.x0 >= place.x0 - 1.0
+            && bounds.x1 <= place.x1 + 1.0
+            && bounds.y0 >= place.y0 - 1.0
+            && bounds.y1 <= place.y1 + 1.0
+    })
 }
 
 pub(crate) fn top(node: &Node) -> f64 {
@@ -171,8 +192,18 @@ impl Driver {
         }
     }
 
+    /// Until egui has nothing left to draw: not until the core has answered.
+    pub(crate) fn settle(&mut self) {
+        self.ask(&Request::Settle { max_steps: 10 });
+    }
+
     pub(crate) fn apply(&mut self, events: Vec<Event>) {
         self.ask(&Request::ApplyEvents { events });
+    }
+
+    /// The directory of the profile the application runs on.
+    pub(crate) fn profile(&self) -> &Path {
+        &self.profile
     }
 
     /// The window as it stands, as `<output>/<journey>/<name>.png`.

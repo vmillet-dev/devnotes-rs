@@ -2,11 +2,18 @@
 //! then installed once the application has finished leaving (D26). Nothing installs
 //! without an explicit gesture, and deb and rpm packages do not update themselves.
 
+#[cfg(feature = "e2e")]
+mod scenario;
 mod system;
 #[cfg(test)]
 mod tests;
 
+#[cfg(feature = "e2e")]
+pub use scenario::system as from_scenario;
 pub use system::{Source, system};
+
+/// Where a scenario serves the `latest.json` the `e2e` flavour asks for.
+pub const E2E_UPDATES: &str = "DEVNOTES_E2E_UPDATES";
 
 /// A version the updater found.
 #[derive(Debug, Clone, PartialEq, Eq)]

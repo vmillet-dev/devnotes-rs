@@ -1,37 +1,80 @@
 //! What a person does with the application, area by area. Each method waits until the window can
 //! take its act and until it has taken it: a journey never waits on its own.
 
+mod act;
+mod clipboard;
+mod editor;
+mod fields;
 mod gate;
+mod help;
+mod http;
 mod notes;
+mod prefs;
+mod shortcut;
+mod tools;
+mod window;
 
+pub use clipboard::Clipboard;
+pub use editor::{Editor, JsonView};
+pub use egui::Key;
+pub use fields::Fields;
 pub use gate::Gate;
-pub use notes::Notes;
+pub use help::Help;
+pub use http::Http;
+pub use notes::{Named, Notes, Sample};
+pub use prefs::{CardKey, DefaultKind, Density, Indent, Language, Page, Prefs, Switch, Theme};
+pub use shortcut::Shortcut;
+pub use tools::Tools;
+pub use window::{Area, Window};
 
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use egui::accesskit::{Node, Rect};
-use egui::{Event, Modifiers, PointerButton, Pos2};
+use egui::Event;
 use tempfile::TempDir;
 
-use crate::current_step;
-use crate::driver::{Driver, PATIENCE, Tree, middle};
+use crate::driver::Driver;
+use crate::{PASSPHRASE, current_step, server};
 
 /// DevNotes as a person has it in front of them, on a profile of the journey's own.
 pub struct App {
     driver: Driver,
     /// The profile and the terminal's lines: gone once the application is.
     room: TempDir,
+    /// When the last click was.
+    clicked: Option<Instant>,
 }
 
 impl App {
     /// DevNotes launched for the first time: nothing on the disk, the gate on the screen.
     pub fn first_launch(journey: &'static str) -> Self {
+        Self::launch(journey, Vec::new())
+    }
+
+    /// DevNotes with its library made and open on its sample notes: where a journey starts.
+    pub fn open(journey: &'static str) -> Self {
+        Self::launch(journey, Vec::new()).with_a_library()
+    }
+
+    /// As `open`, a new version published on a server of the journey's own.
+    pub fn open_before_an_update(journey: &'static str) -> Self {
+        let served = server::publish_update();
+        Self::launch(journey, vec![(platform::updater::E2E_UPDATES, served.into())]).with_a_library()
+    }
+
+    fn launch(journey: &'static str, set: Vec<(&'static str, OsString)>) -> Self {
         let room = TempDir::new().expect("a directory of the journey's own");
         let profile = room.path().join("profile");
         std::fs::create_dir(&profile).expect("the profile's directory is made");
-        let driver = Driver::launch(journey, profile, terminal(room.path()), Vec::new());
-        App { driver, room }
+        let driver = Driver::launch(journey, profile, terminal(room.path()), set);
+        App { driver, room, clicked: None }
+    }
+
+    fn with_a_library(mut self) -> Self {
+        self.gate().create_library(PASSPHRASE);
+        self.notes().expect_samples("the sample notes are on the screen");
+        self
     }
 
     /// The gate, where a library is made or opened.
@@ -44,11 +87,87 @@ impl App {
         Notes(self)
     }
 
+    /// The note open.
+    pub fn editor(&mut self) -> Editor<'_> {
+        Editor(self)
+    }
+
+    /// The form that asks for a snippet's fields.
+    pub fn fields(&mut self) -> Fields<'_> {
+        Fields(self)
+    }
+
+    /// The tools area.
+    pub fn tools(&mut self) -> Tools<'_> {
+        Tools(self)
+    }
+
+    /// The HTTP area.
+    pub fn http(&mut self) -> Http<'_> {
+        Http(self)
+    }
+
+    /// The preferences.
+    pub fn prefs(&mut self) -> Prefs<'_> {
+        Prefs(self)
+    }
+
+    /// The *About* menu and what it opens.
+    pub fn help(&mut self) -> Help<'_> {
+        Help(self)
+    }
+
+    /// The window itself.
+    pub fn window(&mut self) -> Window<'_> {
+        Window(self)
+    }
+
+    /// The system's clipboard.
+    pub fn clipboard(&mut self) -> Clipboard<'_> {
+        Clipboard(self)
+    }
+
+    /// Presses a shortcut.
+    pub fn press(&mut self, shortcut: Shortcut) {
+        let (key, modifiers) = shortcut.keys();
+        self.key(key, modifiers);
+    }
+
+    /// Presses a shortcut on a keyboard of another layout: its keys stand where they do on QWERTY,
+    /// another character printed on them.
+    pub fn press_on_another_layout(&mut self, shortcut: Shortcut) {
+        let (place, modifiers) = shortcut.keys();
+        self.key_printed(Key::Semicolon, place, modifiers);
+    }
+
+    /// Types a text where the keyboard is.
+    pub fn type_text(&mut self, text: &str) {
+        self.driver.apply(vec![Event::Text(text.to_owned())]);
+    }
+
     /// Quits and starts DevNotes again, as a person closing it and coming back: the gate asks.
     pub fn relaunch(&mut self) {
         self.driver.hand_over(Some("quit"));
         self.driver.ended();
         self.driver.start_again();
+    }
+
+    /// As `relaunch`, through the gate with the journey's phrase.
+    pub fn relaunch_and_unlock(&mut self) {
+        self.relaunch();
+        self.gate().unlock(PASSPHRASE);
+    }
+
+    /// *File → Quit*, clicked again as it asks, and DevNotes ends.
+    pub fn quit_from_the_menu(mut self) {
+        self.click("file-menu", "the « File » menu");
+        let quit = self.tree().text("file-quit").unwrap_or_default();
+        self.click("file-quit", "« Quit »");
+        self.expect("« Quit » asks for a second click", |tree| {
+            tree.text("file-quit").is_some_and(|said| said != quit)
+        });
+        self.click("file-quit", "« Quit » again");
+        self.ended();
     }
 
     /// Quits DevNotes, once the journey is over.
@@ -70,93 +189,29 @@ impl App {
         let fault = wrote
             .lines()
             .any(|line| !(line.starts_with("libEGL warning:") && line.contains("DRI3")));
-        assert!(!cfg!(target_os = "linux") || !fault, "{}: {says}\n{wrote}", current_step());
+        assert!(!cfg!(target_os = "linux") || !fault, "« {} »: {says}\n{wrote}", current_step());
     }
 
-    // What the areas are made of. Each failure says, in the step it stops, what the person would
-    // have seen.
-
-    pub(crate) fn tree(&mut self) -> Tree {
-        self.driver.tree()
+    /// DevNotes started a second time while it runs: the window comes back on the screen.
+    fn launch_again(&mut self) {
+        self.driver.hand_over(None);
+        self.driver.settle();
     }
 
-    /// Reads the screen until `holds` is true of it: answers arrive from the core frames later.
-    pub(crate) fn expect(&mut self, says: &str, holds: impl Fn(&Tree) -> bool) {
-        self.seen(says, |tree| holds(tree).then_some(()));
+    /// Waits for DevNotes to end by itself, everything written.
+    fn ended(&mut self) {
+        self.driver.ended();
     }
 
-    /// What `find` finds on the screen, once it does. No pause between reads: each one renders a
-    /// frame.
-    fn seen<T>(&mut self, says: &str, find: impl Fn(&Tree) -> Option<T>) -> T {
-        let until = Instant::now() + PATIENCE;
-        loop {
-            let tree = self.tree();
-            if let Some(found) = find(&tree) {
-                return found;
-            }
-            assert!(
-                Instant::now() < until,
-                "« {} »: {says} — still not so after {PATIENCE:?}; the keyboard is {}",
-                current_step(),
-                tree.keyboard()
-            );
-        }
+    fn start_again(&mut self) {
+        self.driver.start_again();
     }
 
-    /// Where a control stands, once it holds still: a node joins the tree a frame before it has a
-    /// place, and one still moving would be clicked where it no longer is.
-    fn place(&mut self, name: &str, find: impl Fn(&Tree) -> Option<Rect>) -> Rect {
-        let says = format!("{name} is on the screen");
-        loop {
-            let first = self.seen(&says, &find);
-            if find(&self.tree()) == Some(first) {
-                return first;
-            }
-        }
-    }
-
-    pub(crate) fn click(&mut self, id: &str, name: &str) {
-        self.click_where(id, name, |_| true);
-    }
-
-    /// The first `id` that `which` picks, in reading order.
-    pub(crate) fn click_where(&mut self, id: &str, name: &str, which: impl Fn(&Node) -> bool) {
-        let bounds = self
-            .place(name, |tree| tree.all(id).into_iter().filter(|node| which(node)).find_map(Node::bounds));
-        self.click_at(middle(bounds), PointerButton::Primary);
-    }
-
-    fn click_at(&mut self, pos: Pos2, button: PointerButton) {
-        let press = |pressed| Event::PointerButton { pos, button, pressed, modifiers: Modifiers::NONE };
-        self.driver.apply(vec![Event::PointerMoved(pos)]);
-        self.driver.apply(vec![press(true)]);
-        self.driver.apply(vec![press(false)]);
-    }
-
-    /// Clicks a field, then types into it once it holds the keyboard. ⚠️ A click can land in a
-    /// frame that drops it: clicked again until the focus moves, a few frames apart — two at once
-    /// would be a double click.
-    pub(crate) fn fill(&mut self, id: &str, name: &str, text: &str) {
-        self.take_keyboard(id, name);
-        self.type_text(text);
-    }
-
-    pub(crate) fn take_keyboard(&mut self, id: &str, name: &str) {
-        let until = Instant::now() + PATIENCE;
-        loop {
-            self.click(id, name);
-            if (0..5).any(|_| self.tree().has_focus(id)) {
-                return;
-            }
-            assert!(Instant::now() < until, "« {} »: {name} never took the keyboard", current_step());
-        }
-    }
-
-    pub(crate) fn type_text(&mut self, text: &str) {
-        self.driver.apply(vec![Event::Text(text.to_owned())]);
+    fn profile(&self) -> &Path {
+        self.driver.profile()
     }
 }
 
-fn terminal(room: &Path) -> std::path::PathBuf {
+fn terminal(room: &Path) -> PathBuf {
     room.join("terminal.txt")
 }
