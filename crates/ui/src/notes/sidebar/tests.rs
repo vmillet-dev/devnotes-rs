@@ -585,3 +585,146 @@ fn a_folder_deleted_with_its_notes_takes_its_sub_folder_and_trashes_them() {
         Some(i18n::keys::folders::DELETED_TRASHED)
     );
 }
+
+fn shows(harness: &Harness<'_, Bench>, author_id: &str) -> bool {
+    harness
+        .query_all_by(|node| node.author_id() == Some(author_id))
+        .next()
+        .is_some()
+}
+
+fn press(harness: &mut Harness<'_, Bench>, key: egui::Key) {
+    harness.key_press(key);
+    settle(harness);
+}
+
+/// A space « Work » beside « Home », which holds a folder « Runbooks ».
+fn rail() -> Harness<'static, Bench> {
+    let (backend, profile) = testing::unlocked();
+    let home = space(&backend, "Home");
+    space(&backend, "Work");
+    folder(&backend, &home, None, "Runbooks");
+    area(backend, profile)
+}
+
+const PANELS: [(&str, &str, &str, &str); 2] = [
+    (
+        "space-edit",
+        "Options for space Work",
+        "space-rename-input",
+        "space-rename-submit",
+    ),
+    (
+        "folder-edit",
+        "Options for folder Runbooks",
+        "folder-rename-input",
+        "folder-rename-submit",
+    ),
+];
+
+/// Its ⋯ again, or Escape in its field.
+#[test]
+fn a_panel_closes_as_it_opened_or_on_escape() {
+    for (edit, name, field, _) in PANELS {
+        let mut harness = rail();
+        click(&mut harness, edit, name);
+        assert!(shows(&harness, field));
+        click(&mut harness, edit, name);
+        assert!(!shows(&harness, field), "{edit}");
+
+        click(&mut harness, edit, name);
+        press(&mut harness, egui::Key::Escape);
+        assert!(!shows(&harness, field), "{edit}");
+    }
+}
+
+fn every_name(harness: &Harness<'_, Bench>) -> Vec<String> {
+    let mut names: Vec<String> = spaces_of(harness)
+        .into_iter()
+        .map(|space| space.name)
+        .collect();
+    let folders = harness.state().state.folders.list();
+    names.extend(folders.iter().map(|folder| folder.name.clone()));
+    names
+}
+
+#[test]
+fn a_name_is_written_on_enter_and_by_its_button() {
+    for (edit, name, field, submit) in PANELS {
+        for by_button in [false, true] {
+            let mut harness = rail();
+            click(&mut harness, edit, name);
+            harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+            harness
+                .get_by(|node| node.author_id() == Some(field))
+                .type_text("Renamed");
+            settle(&mut harness);
+            if by_button {
+                click_id(&mut harness, submit);
+            } else {
+                press(&mut harness, egui::Key::Enter);
+            }
+            assert!(
+                every_name(&harness).contains(&"Renamed".to_owned()),
+                "{edit}"
+            );
+            assert!(!shows(&harness, field), "{edit} closed");
+        }
+    }
+}
+
+#[test]
+fn escape_drops_the_name_of_what_was_being_made() {
+    for open in ["space-create-open", "folder-create-open"] {
+        let mut harness = rail();
+        if open == "folder-create-open" {
+            click(&mut harness, "space-option", "Home");
+        }
+        let before = every_name(&harness);
+        if !shows(&harness, open) {
+            continue;
+        }
+        click_id(&mut harness, open);
+        let input = open.replace("open", "input");
+        harness
+            .get_by(|node| node.author_id() == Some(input.as_str()))
+            .type_text("Dropped");
+        settle(&mut harness);
+        press(&mut harness, egui::Key::Escape);
+
+        assert_eq!(every_name(&harness), before, "{open}");
+        assert!(!shows(&harness, &input), "{open}");
+    }
+}
+
+/// Nothing to move, it is said rather than counted.
+#[test]
+fn a_space_with_no_note_says_so_before_it_goes() {
+    let mut harness = rail();
+    click(&mut harness, "space-edit", "Options for space Work");
+    crate::notes::bench::until(&mut harness, "it is counted", |harness| {
+        shows(harness, "space-delete-consequence")
+    });
+    let said = said_by(&harness, "space-delete-consequence");
+    let none = i18n::translate(
+        i18n::Language::En,
+        i18n::keys::notes::DELETE_SPACE_NO_NOTES,
+        &[],
+    );
+
+    assert!(said.starts_with(&none), "{said}");
+}
+
+#[test]
+fn the_rail_s_width_is_kept_once_its_edge_rests() {
+    let mut harness = rail();
+    harness
+        .get_by(|node| node.author_id() == Some("library-rail-edge"))
+        .focus();
+    settle(&mut harness);
+    let before = harness.state().state.settings.rail_width;
+    press(&mut harness, egui::Key::ArrowRight);
+    press(&mut harness, egui::Key::ArrowRight);
+
+    assert!(harness.state().state.settings.rail_width > before);
+}

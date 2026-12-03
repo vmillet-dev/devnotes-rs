@@ -526,4 +526,50 @@ mod tests {
         let (_, said) = harness.state().state.status.latest().unwrap();
         assert_eq!(said.key, i18n::keys::notes::COPIED_NOTE);
     }
+
+    #[test]
+    fn the_menu_opens_the_note_and_copies_it() {
+        let (backend, profile) = testing::unlocked();
+        testing::note(&backend, "psql");
+        let mut harness = area(backend, profile);
+        open_menu(&mut harness);
+        click_id(&mut harness, "note-card-copy-menu");
+        crate::notes::bench::until(&mut harness, "it is copied", |harness| {
+            harness.state().state.status.latest().is_some()
+        });
+
+        open_menu(&mut harness);
+        click_id(&mut harness, "note-card-open-menu");
+        assert!(harness.state().state.editor.is_open());
+    }
+
+    /// A copy of a note with no title has none either, and its options still say whose they are.
+    #[test]
+    fn a_note_with_no_title_is_duplicated_without_one() {
+        let (backend, profile) = testing::unlocked();
+        let id = testing::note(&backend, "psql").id.clone();
+        let patch = engine::notes::model::NotePatch {
+            title: Some(String::new()),
+            content: Some("select 1".to_owned()),
+            ..Default::default()
+        };
+        engine::db::run_here(backend.engine(), move |engine| {
+            engine::notes::update_note(engine, &id, &patch)
+        })
+        .unwrap();
+        let mut harness = area(backend, profile);
+        open_menu(&mut harness);
+        let menu = harness.get_by(|node| node.author_id() == Some("note-card-menu"));
+        assert!(
+            menu.accesskit_node()
+                .label()
+                .unwrap_or_default()
+                .contains("Untitled")
+        );
+        click_id(&mut harness, "note-card-duplicate");
+
+        let view = harness.state().state.notes_query.view().unwrap();
+        let titles: Vec<&str> = view.cards().map(|card| card.title.as_str()).collect();
+        assert_eq!(titles, ["", ""]);
+    }
 }

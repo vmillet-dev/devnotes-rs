@@ -1093,4 +1093,135 @@ mod tests {
         let badge = badge.expect("the count sits on a badge of its own");
         assert!(badge.left() > name.right(), "{name:?} {badge:?}");
     }
+
+    /// Two notes of one tag, language and level each, and one with none; the band open.
+    fn faceted() -> Harness<'static, Bench> {
+        use engine::notes::language::Language;
+        use engine::notes::priority::Priority;
+
+        let (backend, profile) = testing::unlocked();
+        for (title, tag, language, priority) in [
+            ("a", "ops", Language::Sh, Priority::High),
+            ("b", "ops", Language::Sh, Priority::High),
+            ("c", "db", Language::Sql, Priority::Low),
+        ] {
+            let id = testing::note(&backend, title).id.clone();
+            let patch = NotePatch {
+                tags: Some(vec![tag.to_owned()]),
+                language: Some(language),
+                ..NotePatch::default()
+            };
+            engine::db::run_here(backend.engine(), move |engine| {
+                engine::notes::update_note(engine, &id, &patch)?;
+                engine::notes::set_priority(engine, &[id], priority)
+            })
+            .unwrap();
+        }
+        testing::note(&backend, "bare");
+        let mut harness = area(backend, profile);
+        click_id(&mut harness, "facets-toggle");
+        harness
+    }
+
+    /// A value narrows, the two of a group widen, « All » gives every card back.
+    #[test]
+    fn each_group_narrows_by_its_values_and_all_undoes_it() {
+        for (menu, values, every) in [
+            (
+                "facet-menu-priority",
+                "priority-chip-high",
+                "priority-chip-all",
+            ),
+            ("facet-menu-tag", "tag-pill", "tag-all"),
+            ("facet-menu-language", "language-chip", "language-all"),
+        ] {
+            let mut harness = faceted();
+            assert_eq!(cards(&harness), 4);
+            click_id(&mut harness, menu);
+            let value = harness
+                .query_all_by(|node| node.author_id() == Some(values))
+                .last()
+                .unwrap();
+            value.click();
+            settle(&mut harness);
+            let narrowed = cards(&harness);
+            assert!(narrowed == 1 || narrowed == 2, "{menu}: {narrowed}");
+            assert!(has(&harness, every), "{menu} stays open");
+
+            click_id(&mut harness, every);
+            assert_eq!(cards(&harness), 4, "{menu}");
+        }
+    }
+
+    #[test]
+    fn two_levels_ticked_show_the_notes_of_either() {
+        let mut harness = faceted();
+        click_id(&mut harness, "facet-menu-priority");
+        click_id(&mut harness, "priority-chip-high");
+        assert_eq!(cards(&harness), 2);
+        click_id(&mut harness, "priority-chip-low");
+        assert_eq!(cards(&harness), 3);
+        click_id(&mut harness, "priority-chip-high");
+        assert_eq!(cards(&harness), 1);
+    }
+
+    /// From the most pressing, each with its count; « none » is no level.
+    #[test]
+    fn the_levels_go_from_the_most_pressing_down() {
+        let mut harness = faceted();
+        click_id(&mut harness, "facet-menu-priority");
+        let levels: Vec<String> = harness
+            .query_all_by(|node| {
+                node.author_id()
+                    .is_some_and(|id| id.starts_with("priority-chip-"))
+            })
+            .filter_map(|node| node.accesskit_node().author_id().map(str::to_owned))
+            .collect();
+
+        assert_eq!(
+            levels,
+            [
+                "priority-chip-all",
+                "priority-chip-urgent",
+                "priority-chip-high",
+                "priority-chip-medium",
+                "priority-chip-low",
+            ]
+        );
+    }
+
+    /// Nothing to narrow by, nothing offered.
+    #[test]
+    fn a_group_with_no_value_is_not_offered() {
+        let (backend, profile) = testing::unlocked();
+        testing::note(&backend, "bare");
+        let mut harness = area(backend, profile);
+        click_id(&mut harness, "facets-toggle");
+
+        assert!(has(&harness, "facet-menu-kind"));
+        assert!(!has(&harness, "facet-menu-priority") && !has(&harness, "facet-menu-tag"));
+    }
+
+    #[test]
+    fn the_arrows_walk_a_menu_up_as_well_as_down() {
+        let mut harness = faceted();
+        click_id(&mut harness, "facet-menu-kind");
+        let focused = |harness: &Harness<'_, Bench>| {
+            harness
+                .query_all_by(|node| {
+                    node.author_id()
+                        .is_some_and(|id| id.starts_with("kind-chip-"))
+                })
+                .position(|node| node.is_focused())
+        };
+        harness.key_press(egui::Key::ArrowDown);
+        settle(&mut harness);
+        harness.key_press(egui::Key::ArrowDown);
+        settle(&mut harness);
+        let down = focused(&harness).unwrap();
+        harness.key_press(egui::Key::ArrowUp);
+        settle(&mut harness);
+
+        assert_eq!(focused(&harness), Some(down - 1));
+    }
 }

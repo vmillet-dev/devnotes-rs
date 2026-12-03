@@ -271,3 +271,109 @@ fn a_yaml_snippet_is_explored_and_plain_text_is_not() {
     };
     assert!(!has(&harness, "editor-view-graph"));
 }
+
+#[test]
+fn another_language_is_another_reader_or_none() {
+    let mut harness = snippet(EVENT, Language::Json);
+    graph(&mut harness);
+    let pick = |harness: &mut Harness<'_>, language: Language| {
+        let edit = crate::state::editor::Edit {
+            language: Some(language),
+            ..Default::default()
+        };
+        let session = harness.state().state.editor.opened().unwrap().session;
+        let bench = harness.state_mut();
+        let save = crate::notes::Action::Editor(crate::notes::Editing::Save { session, edit });
+        bench.state.apply(
+            crate::action::Action::Notes(save),
+            &egui::Context::default(),
+            &bench.backend,
+        );
+        settle(harness);
+    };
+    pick(&mut harness, Language::Yml);
+    assert!(has(&harness, "editor-view-graph"));
+    assert!(!has(&harness, "json-node-head"), "back to the code");
+    pick(&mut harness, Language::Sh);
+    assert!(!has(&harness, "editor-view-graph"));
+}
+
+/// The code keeps its floor; what is left is said to be too little.
+#[test]
+fn too_narrow_for_both_it_says_so_and_shows_one_at_a_time() {
+    let mut harness = snippet(EVENT, Language::Json);
+    click_id(&mut harness, "editor-side-by-side");
+    until(&mut harness, "side by side", |harness| {
+        has(harness, "side-by-side")
+    });
+    harness.set_size(egui::vec2(760.0, 800.0));
+    settle(&mut harness);
+
+    assert!(has(&harness, "editor-side-by-side-narrow"));
+    assert!(!has(&harness, "side-by-side"));
+    let toggle = harness.get_by(|node| node.author_id() == Some("editor-side-by-side"));
+    assert!(toggle.accesskit_node().is_disabled());
+}
+
+#[test]
+fn the_line_between_the_code_and_the_explorer_moves() {
+    let mut harness = snippet(EVENT, Language::Json);
+    click_id(&mut harness, "editor-side-by-side");
+    until(&mut harness, "side by side", |harness| {
+        has(harness, "side-by-side")
+    });
+    let left = |harness: &Harness<'_>| {
+        harness
+            .get_by(|node| node.author_id() == Some("side-by-side-handle"))
+            .rect()
+            .left()
+    };
+    let before = left(&harness);
+    harness
+        .get_by(|node| node.author_id() == Some("side-by-side-handle"))
+        .focus();
+    settle(&mut harness);
+    press(&mut harness, Modifiers::NONE, Key::ArrowRight);
+    press(&mut harness, Modifiers::NONE, Key::ArrowRight);
+
+    assert!(
+        (left(&harness) - before - 32.0).abs() < 1.0,
+        "{before} {}",
+        left(&harness)
+    );
+}
+
+#[test]
+fn the_tree_it_proposes_is_the_one_it_shows() {
+    let objects = vec![r#"{"a":1}"#; 200].join(",");
+    let arrays: Vec<String> = (0..11).map(|n| format!(r#""k{n}":[{objects}]"#)).collect();
+    let mut harness = snippet(&format!("{{{}}}", arrays.join(",")), Language::Json);
+    graph(&mut harness);
+    click_id(&mut harness, "json-open-all");
+    until(&mut harness, "it is folded", |harness| {
+        has(harness, "json-show-tree")
+    });
+    click_id(&mut harness, "json-show-tree");
+
+    assert!(has(&harness, "json-tree"));
+}
+
+/// Explored a moment after the typing, not at each key.
+#[test]
+fn what_is_typed_is_explored_once_the_keys_rest() {
+    let mut harness = snippet(r#"{"a":1}"#, Language::Json);
+    click_id(&mut harness, "editor-body");
+    press(&mut harness, Modifiers::COMMAND, Key::A);
+    harness
+        .get_by(|node| node.author_id() == Some("editor-body"))
+        .type_text(r#"{"a":1,"#);
+    until(&mut harness, "the draft refused", |harness| {
+        said(harness, "editor-json-validity").contains("line")
+    });
+    harness
+        .get_by(|node| node.author_id() == Some("editor-body"))
+        .type_text(r#""b":2}"#);
+    until(&mut harness, "the draft read", |harness| {
+        !said(harness, "editor-json-validity").contains("line")
+    });
+}

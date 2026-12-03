@@ -401,6 +401,7 @@ fn level_key(level: Priority) -> i18n::Key {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use egui::Modifiers;
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
@@ -604,5 +605,109 @@ mod tests {
         settle(&mut harness);
 
         assert_eq!(stored(&harness, &one).space_id, archive.id);
+    }
+
+    fn more(harness: &mut Harness<'_, Bench>, entry: &str) {
+        click_id(harness, "selection-more");
+        click_id(harness, entry);
+    }
+
+    /// By its sub-menu: the entry opens it, the rank in it is chosen.
+    fn more_of(harness: &mut Harness<'_, Bench>, entry: &str, rank: usize) {
+        click_id(harness, "selection-more");
+        harness
+            .get_by(|node| node.author_id() == Some(entry))
+            .focus();
+        settle(harness);
+        harness.key_press(egui::Key::ArrowRight);
+        settle(harness);
+        click_id(harness, &format!("{entry}-{rank}"));
+    }
+
+    #[test]
+    fn every_ticked_note_takes_the_level_chosen() {
+        let (mut harness, [one, two, three]) = three();
+        ctrl_click(&mut harness, "one");
+        ctrl_click(&mut harness, "two");
+        for (rank, level) in LEVELS.into_iter().enumerate() {
+            more_of(&mut harness, "selection-more-priority", rank);
+            assert_eq!(stored(&harness, &one).priority, level);
+            assert_eq!(stored(&harness, &two).priority, level);
+        }
+        assert_eq!(stored(&harness, &three).priority, Priority::None);
+    }
+
+    /// The tags any of them carries, each once, in their order.
+    #[test]
+    fn a_tag_of_any_ticked_note_can_be_taken_off() {
+        let (mut harness, [one, two, _]) = three();
+        for (id, tags) in [(&one, ["ops", "db"]), (&two, ["ops", "api"])] {
+            let (id, tags) = (id.clone(), tags.map(str::to_owned).to_vec());
+            let patch = engine::notes::model::NotePatch {
+                tags: Some(tags),
+                ..Default::default()
+            };
+            engine::db::run_here(harness.state().backend.engine(), move |engine| {
+                engine::notes::update_note(engine, &id, &patch)
+            })
+            .unwrap();
+        }
+        let bench = harness.state_mut();
+        bench.state.apply(
+            Action::Notes(crate::notes::Action::Reload),
+            &egui::Context::default(),
+            &bench.backend,
+        );
+        settle(&mut harness);
+        ctrl_click(&mut harness, "one");
+        ctrl_click(&mut harness, "two");
+        more_of(&mut harness, "selection-more-untag", 2);
+
+        assert_eq!(stored(&harness, &one).tags, ["db"]);
+        assert_eq!(stored(&harness, &two).tags, ["api"]);
+    }
+
+    #[test]
+    fn with_no_tag_to_take_off_it_is_not_offered() {
+        let (mut harness, _) = three();
+        ctrl_click(&mut harness, "one");
+        click_id(&mut harness, "selection-more");
+
+        let offered = |id: &str| {
+            harness
+                .query_by(|node| node.author_id() == Some(id))
+                .is_some()
+        };
+        assert!(offered("selection-more-priority") && !offered("selection-more-untag"));
+    }
+
+    #[test]
+    fn the_ticked_notes_are_copied_as_markdown() {
+        let (mut harness, _) = three();
+        ctrl_click(&mut harness, "one");
+        more(&mut harness, "selection-more-copy");
+        crate::notes::bench::until(&mut harness, "it is copied", |harness| {
+            harness.state().state.status.latest().is_some()
+        });
+    }
+
+    /// Narrow, the row keeps the count: the rest is asked for under « … ».
+    #[test]
+    fn narrow_the_tag_and_the_pin_are_asked_for_under_more() {
+        let (mut harness, [one, ..]) = three();
+        harness.set_size(egui::vec2(640.0, 700.0));
+        settle(&mut harness);
+        ctrl_click(&mut harness, "one");
+        more(&mut harness, "selection-more-pin");
+        assert!(stored(&harness, &one).pinned);
+        more(&mut harness, "selection-more-pin");
+        assert!(!stored(&harness, &one).pinned);
+
+        // Narrower still: a rail drawn wide leaves the canvas little.
+        harness.set_size(egui::vec2(500.0, 700.0));
+        settle(&mut harness);
+        more(&mut harness, "selection-more-tag");
+        crate::notes::bench::type_and_enter(&mut harness, "selection-tag", "ops");
+        assert_eq!(stored(&harness, &one).tags, ["ops"]);
     }
 }

@@ -221,3 +221,105 @@ fn a_body_left_is_formatted_on_save_when_the_library_asks() {
         stored(harness, &id) == "const b = 1;"
     });
 }
+
+#[test]
+fn what_is_formatted_already_says_so() {
+    let (mut harness, _) = snippet(TIDY, Language::Ts);
+    click_id(&mut harness, "editor-format");
+    until(&mut harness, "it is said", |harness| {
+        notice(harness).as_deref() == Some("unchanged")
+    });
+    assert_eq!(code(&harness), TIDY);
+}
+
+#[test]
+fn the_notice_goes_once_typed_over() {
+    let (mut harness, _) = snippet(TIDY, Language::Ts);
+    click_id(&mut harness, "editor-format");
+    until(&mut harness, "it is said", |harness| {
+        notice(harness).is_some()
+    });
+    click_id(&mut harness, "editor-body");
+    harness
+        .get_by(|node| node.author_id() == Some("editor-body"))
+        .type_text("x");
+    settle(&mut harness);
+
+    assert_eq!(notice(&harness), None);
+}
+
+#[test]
+fn the_notice_goes_by_itself() {
+    let (mut harness, _) = snippet(TIDY, Language::Ts);
+    click_id(&mut harness, "editor-format");
+    until(&mut harness, "it is said", |harness| {
+        notice(harness).is_some()
+    });
+    for _ in 0..60 {
+        harness.step();
+    }
+
+    assert_eq!(notice(&harness), None);
+}
+
+/// Written so by the core; the field follows rather than writing the older text back.
+#[test]
+fn the_field_follows_what_was_formatted_on_save() {
+    let (mut harness, _) = snippet("a", Language::Ts);
+    click_id(&mut harness, "editor-format-settings");
+    click_id(&mut harness, "prettier-formatOnSave");
+    harness.key_press(Key::Escape);
+    settle(&mut harness);
+    click_id(&mut harness, "editor-body");
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness
+        .get_by(|node| node.author_id() == Some("editor-body"))
+        .type_text("const  b=1");
+    settle(&mut harness);
+    click_id(&mut harness, "editor-title");
+
+    formatted(&mut harness, "const b = 1;");
+}
+
+/// Within what Prettier takes, and what is not a number is not taken.
+#[test]
+fn a_width_is_taken_once_its_field_is_left() {
+    for (typed, width) in [("80", 80), ("9999", 200), ("3", 40), ("wide", 100)] {
+        let (mut harness, _) = snippet("a", Language::Ts);
+        click_id(&mut harness, "editor-format-settings");
+        let before = harness.state().state.prettier.print_width;
+        click_id(&mut harness, "prettier-width");
+        harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        harness
+            .get_by(|node| node.author_id() == Some("prettier-width"))
+            .type_text(typed);
+        settle(&mut harness);
+        assert_eq!(
+            harness.state().state.prettier.print_width,
+            before,
+            "not yet"
+        );
+        harness.key_press(Key::Enter);
+        settle(&mut harness);
+        assert_eq!(harness.state().state.prettier.print_width, width, "{typed}");
+    }
+}
+
+#[test]
+fn prettier_s_line_and_column_are_a_place_in_the_text() {
+    let buffer = text::Buffer::new("ab\ncdé\n");
+    for ((line, column), at) in [
+        ((1, 1), 0),
+        ((1, 3), 2),
+        ((2, 2), 4),
+        ((2, 99), 6),
+        ((0, 0), 0),
+        ((99, 1), 7),
+    ] {
+        assert_eq!(
+            super::offset_of(&buffer, line, column),
+            at,
+            "{line}:{column}"
+        );
+    }
+}

@@ -156,3 +156,156 @@ fn an_empty_folder_offers_the_card_a_note_is_created_from() {
         .expect("a draft opens");
     assert_eq!(draft.folder_id.as_deref(), Some(runbooks.id.as_str()));
 }
+
+fn headings(harness: &Harness<'_, Bench>) -> Vec<String> {
+    harness
+        .query_all_by(|node| node.author_id() == Some("note-section"))
+        .map(|node| node.accesskit_node().label().unwrap_or_default())
+        .collect()
+}
+
+/// A snippet in SQL, urgent; a todo list with no level.
+fn grouped(grouping: engine::notes::view::Grouping) -> Vec<String> {
+    use engine::notes::kind::NoteKind;
+    use engine::notes::language::Language;
+    use engine::notes::model::NotePatch;
+
+    let (backend, profile) = testing::unlocked();
+    for (title, patch) in [
+        (
+            "sql",
+            NotePatch {
+                language: Some(Language::Sql),
+                ..NotePatch::default()
+            },
+        ),
+        (
+            "list",
+            NotePatch {
+                kind: Some(NoteKind::Checklist),
+                ..NotePatch::default()
+            },
+        ),
+    ] {
+        let id = testing::note(&backend, title).id.clone();
+        engine::db::run_here(backend.engine(), move |engine| {
+            engine::notes::update_note(engine, &id, &patch)?;
+            if title == "sql" {
+                let urgent = engine::notes::priority::Priority::Urgent;
+                engine::notes::set_priority(engine, &[id], urgent)?;
+            }
+            Ok::<_, engine::error::AppError>(())
+        })
+        .unwrap();
+    }
+    let mut harness = canvas(backend, profile);
+    let bench = harness.state_mut();
+    let arrangement = crate::state::notes_query::Arrangement {
+        grouping,
+        ..bench.state.notes_query.arrangement()
+    };
+    bench.state.apply(
+        Action::Notes(crate::notes::Action::Arrange(arrangement)),
+        &egui::Context::default(),
+        &bench.backend,
+    );
+    testing::settle(&mut harness, |bench| &bench.backend);
+    headings(&harness)
+}
+
+#[test]
+fn a_section_is_named_by_what_it_gathers() {
+    use engine::notes::view::Grouping;
+
+    for (grouping, named) in [
+        (Grouping::Format, "SQL"),
+        (Grouping::Format, "TASKS"),
+        (Grouping::Priority, "URGENT"),
+    ] {
+        let headings = grouped(grouping);
+        assert!(
+            headings.iter().any(|heading| heading.contains(named)),
+            "{grouping:?}: {headings:?}"
+        );
+    }
+}
+
+#[test]
+fn a_priority_s_section_wears_its_dot() {
+    let urgent = palette(&egui::Context::default()).red;
+    let dotted = |grouping| {
+        let (backend, profile) = testing::unlocked();
+        let id = testing::note(&backend, "sql").id.clone();
+        engine::db::run_here(backend.engine(), move |engine| {
+            engine::notes::set_priority(engine, &[id], engine::notes::priority::Priority::Urgent)
+        })
+        .unwrap();
+        let mut harness = canvas(backend, profile);
+        let bench = harness.state_mut();
+        let arrangement = crate::state::notes_query::Arrangement {
+            grouping,
+            ..bench.state.notes_query.arrangement()
+        };
+        bench.state.apply(
+            Action::Notes(crate::notes::Action::Arrange(arrangement)),
+            &egui::Context::default(),
+            &bench.backend,
+        );
+        testing::settle(&mut harness, |bench| &bench.backend);
+        let top = harness
+            .query_all_by(|node| node.author_id() == Some("note-section"))
+            .next()
+            .unwrap()
+            .rect();
+        harness.output().shapes.iter().any(|clipped| {
+            matches!(&clipped.shape, egui::Shape::Circle(circle)
+                if circle.fill == urgent && circle.center.y < top.bottom() && circle.center.y > top.top())
+        })
+    };
+
+    assert!(dotted(engine::notes::view::Grouping::Priority));
+    assert!(!dotted(engine::notes::view::Grouping::None));
+}
+
+/// What is offered is what gives the cards back.
+#[test]
+fn nothing_found_offers_the_way_back_from_what_filters() {
+    use crate::notes::Action as Notes;
+
+    for (facet, label) in [
+        (false, keys::notes::CLEAR_SEARCH),
+        (true, keys::notes::CLEAR_FILTERS),
+    ] {
+        let (backend, profile) = testing::unlocked();
+        testing::note(&backend, "psql");
+        let mut harness = canvas(backend, profile);
+        let bench = harness.state_mut();
+        let (ctx, backend) = (egui::Context::default(), &bench.backend);
+        if facet {
+            let kind =
+                crate::state::notes_query::Facet::Kind(engine::notes::kind::NoteKind::Drawing);
+            bench
+                .state
+                .apply(Action::Notes(Notes::Facet(kind)), &ctx, backend);
+        } else {
+            bench.state.apply(
+                Action::Notes(Notes::Search("nowhere".to_owned())),
+                &ctx,
+                backend,
+            );
+        }
+        for _ in 0..40 {
+            harness.step();
+        }
+        testing::settle(&mut harness, |bench| &bench.backend);
+        let button = harness.get_by(|node| node.author_id() == Some("canvas-clear-filters"));
+        let said = button.accesskit_node().label().unwrap_or_default();
+        assert_eq!(said, i18n::translate(i18n::Language::En, label, &[]));
+        button.click();
+        for _ in 0..40 {
+            harness.step();
+        }
+        testing::settle(&mut harness, |bench| &bench.backend);
+        assert_eq!(cards(&harness), 1);
+    }
+}

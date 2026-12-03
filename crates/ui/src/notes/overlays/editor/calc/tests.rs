@@ -240,3 +240,93 @@ fn where_a_name_is_read_is_said() {
     assert_eq!(used_on(&[2], Language::En), "used on line 3");
     assert_eq!(used_on(&[2, 4], Language::En), "used on lines 3, 5");
 }
+
+fn computed(text: &str) -> engine::notes::calc::CalcSheet {
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 11, 4).unwrap();
+    engine::notes::calc::evaluate(text, today)
+}
+
+fn proposed(text: &str) -> (usize, Vec<String>) {
+    let sheet = computed(text);
+    super::completions(text, text.chars().count(), Some(&sheet), i18n::Language::En)
+}
+
+/// The units of the line's kind after a conversion word, the words of the table elsewhere.
+#[test]
+fn what_is_proposed_follows_what_is_before_the_caret() {
+    let (from, units) = proposed("a = 1\n3 km in m");
+    assert_eq!(from, "a = 1\n3 km in ".len());
+    assert!(
+        units.contains(&"mi".to_owned()) && !units.contains(&"kg".to_owned()),
+        "{units:?}"
+    );
+
+    let (from, words) = proposed("2\ntod");
+    assert_eq!((from, words), (2, vec!["today".to_owned()]));
+    for text in ["# tod", "2 // tod", "2\n"] {
+        assert!(proposed(text).1.is_empty(), "{text}");
+    }
+    let (_, units) = super::completions("3 km in m", 9, None, i18n::Language::En);
+    assert!(units.is_empty(), "not computed yet");
+}
+
+#[test]
+fn a_name_hovered_says_its_value_where_it_was_given_and_where_it_is_read() {
+    let text = "é = 1\nprix = 1234.5 €\nprix × 2\nautre = 3";
+    let sheet = computed(text);
+    let said = |at| super::hovered(text, Some(&sheet), at, i18n::Language::En);
+    let name = text.find("prix = ").unwrap() - 1;
+
+    for at in [
+        name,
+        name + 4,
+        text.chars().count() - "prix × 2\nautre = 3".chars().count() + 1,
+    ] {
+        let words = said(at).unwrap_or_default().replace('\u{a0}', " ");
+        assert!(
+            words.starts_with("prix = 1234.5 €\n") && words.contains('2') && words.contains('3'),
+            "{at}: {words}"
+        );
+    }
+    assert_eq!(said(name + 8), None, "a number");
+    let unused = said(text.chars().count() - "autre = 3".len()).unwrap();
+    assert!(
+        unused.contains(&used_on(&[], i18n::Language::En)),
+        "{unused}"
+    );
+    assert_eq!(super::hovered(text, None, name, i18n::Language::En), None);
+}
+
+/// Given twice, the one above.
+#[test]
+fn a_name_given_again_is_the_last_one_above() {
+    let text = "a = 1\na\na = 2\na";
+    let sheet = computed(text);
+    let said = |line: usize| {
+        let at = text.split('\n').take(line).map(|it| it.len() + 1).sum();
+        super::hovered(text, Some(&sheet), at, i18n::Language::En).unwrap()
+    };
+
+    assert!(said(1).starts_with("a = 1\n"));
+    assert!(said(3).starts_with("a = 2\n"));
+}
+
+#[test]
+fn each_kind_of_word_has_its_colour() {
+    use engine::notes::calc::TokenKind;
+
+    let p = crate::theme::palette(&egui::Context::default());
+    for (kind, colour) in [
+        (TokenKind::Number, p.amber_text),
+        (TokenKind::Unit, p.teal),
+        (TokenKind::Operator, p.text_1),
+        (TokenKind::Keyword, p.purple),
+        (TokenKind::Name, p.blue),
+        (TokenKind::Date, p.green),
+        (TokenKind::Comment, p.text_2),
+        (TokenKind::Heading, p.text_0),
+        (TokenKind::Error, p.red),
+    ] {
+        assert_eq!(super::colour(p, kind), colour);
+    }
+}

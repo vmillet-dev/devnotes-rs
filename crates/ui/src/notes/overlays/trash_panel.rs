@@ -560,4 +560,36 @@ mod tests {
         assert_eq!(days_left(now + TimeDelta::hours(5), now), 0);
         assert_eq!(days_left(now - TimeDelta::hours(5), now), 0);
     }
+
+    /// A list has no body to preview, a note with no title still has a row of its own.
+    #[test]
+    fn what_has_no_title_or_no_body_says_what_it_is() {
+        let (backend, profile) = testing::unlocked();
+        let id = testing::note(&backend, "gone").id.clone();
+        let patch = engine::notes::model::NotePatch {
+            title: Some(String::new()),
+            kind: Some(engine::notes::kind::NoteKind::Checklist),
+            content: Some(String::new()),
+            items: Some(vec![engine::notes::checklist::ChecklistItem {
+                text: "milk".to_owned(),
+                done: false,
+            }]),
+            ..Default::default()
+        };
+        engine::db::run_here(backend.engine(), move |engine| {
+            engine::notes::update_note(engine, &id, &patch)?;
+            engine::notes::delete_notes(engine, &[id])
+        })
+        .unwrap();
+        let mut harness = area(backend, profile);
+        click_id(&mut harness, "trash-open");
+        let tr = |key| i18n::translate(i18n::Language::En, key, &[]);
+
+        assert_eq!(rows(&harness), [tr(i18n::keys::trash::UNTITLED)]);
+        let painted = testing::painted(&harness);
+        assert!(
+            painted.contains(&tr(i18n::keys::trash::CHECKLIST_NOTE)),
+            "{painted:?}"
+        );
+    }
 }
