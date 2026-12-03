@@ -346,6 +346,7 @@ fn split(
         actions.push(Asked::Http(Action::SetShare(0)));
     }
     if widgets::takes_keys(ui, &handle) {
+        widgets::keep_arrows(ui, &handle);
         for (key, step) in [(egui::Key::ArrowUp, -16.0), (egui::Key::ArrowDown, 16.0)] {
             if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key)) {
                 actions.push(Asked::Http(Action::SetShare(share_at(upper + step, total))));
