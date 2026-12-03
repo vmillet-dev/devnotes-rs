@@ -112,7 +112,9 @@ impl App {
     /// As `launch`, every file dialog answering `dialog`: no driver reaches the system's.
     pub fn launch_answering(scenario: &'static str, profile: &Path, dialog: &Path) -> Self {
         let mut command = Command::new(binary());
-        command.env(platform::dialog::E2E_DIALOG, dialog);
+        let answer = profile.join("dialog-answer.txt");
+        std::fs::write(&answer, dialog.display().to_string()).expect("the dialog's answer is written");
+        command.env(platform::dialog::E2E_DIALOG, answer);
         Self::start(scenario, profile, command)
     }
 

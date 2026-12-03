@@ -10,6 +10,8 @@ use super::{App, Shortcut};
 use crate::current_step;
 use crate::driver::{PATIENCE, Tree, middle};
 
+/// A toast's cross.
+const DISMISS: &str = "status-dismiss";
 /// How far down a card the middle of its title's band is, in points.
 const CARD_BAND: f32 = 14.0;
 /// Clicks closer than this are one gesture to egui.
@@ -81,7 +83,24 @@ impl App {
             let picked = tree.all(id).into_iter().filter(|node| which(node)).nth(n);
             picked.and_then(Node::bounds)
         });
+        if id != DISMISS && self.uncover(bounds) {
+            return self.click_nth_where(id, n, name, which);
+        }
         self.click_at(middle(bounds), PointerButton::Primary);
+    }
+
+    /// Takes a toast standing over a place off the screen: whether one was.
+    fn uncover(&mut self, place: Rect) -> bool {
+        let tree = self.tree();
+        let bounds = |id| tree.all(id).into_iter().filter_map(Node::bounds);
+        let mut toasts = bounds("status-toast").zip(bounds(DISMISS));
+        let Some(at) = toasts.position(|(words, cross)| covers(words, cross, middle(place))) else {
+            return false;
+        };
+        let shown = tree.count(DISMISS);
+        self.click_nth(DISMISS, at, "the toast's cross");
+        self.expect("the toast goes", |tree| tree.count(DISMISS) < shown);
+        true
     }
 
     /// A card by its title's band: a todo list's is mostly the boxes of its items.
@@ -108,6 +127,12 @@ impl App {
         self.driver.apply(vec![Event::PointerMoved(pos)]);
         self.driver.apply([click(), click()].concat());
         self.clicked = Some(Instant::now());
+    }
+
+    /// The pointer over a control, once it is shown.
+    pub(super) fn hover(&mut self, id: &str, name: &str) {
+        let bounds = self.place(name, |tree| tree.find(id).and_then(Node::bounds));
+        self.move_over(bounds);
     }
 
     /// The pointer over a place: what a card shows on hover.
@@ -214,6 +239,14 @@ impl App {
         ]);
         self.driver.settle();
     }
+}
+
+/// Whether a toast, from its words to its cross and the margin around them, stands over a point.
+fn covers(words: Rect, cross: Rect, at: Pos2) -> bool {
+    const MARGIN: f64 = 40.0;
+    let (x, y) = (f64::from(at.x), f64::from(at.y));
+    let high = words.y0.min(cross.y0) - MARGIN / 2.0..words.y1.max(cross.y1) + MARGIN / 2.0;
+    (words.x0 - MARGIN..cross.x1 + MARGIN).contains(&x) && high.contains(&y)
 }
 
 fn press(pos: Pos2, button: PointerButton, pressed: bool) -> Event {

@@ -169,7 +169,8 @@ fn the_keys(app: &mut App) {
         app.prefs().take_key(CardKey::Check, Key::J);
         app.prefs().expect_key(CardKey::Check, "J", "the panel shows the new key");
         app.prefs().close();
-        app.notes().press_on_first_card(Key::J);
+        app.notes().go_to_first_card();
+        app.press(Shortcut::CardKey(Key::J));
         app.notes().expect_selected(1, "the first card is selected");
         app.press(Shortcut::Escape);
     });

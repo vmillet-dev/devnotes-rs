@@ -12,14 +12,29 @@ pub enum Shortcut {
     /// The arrows.
     Up,
     Down,
+    Left,
     Right,
-    /// The start of the line, of the text.
-    Home,
+    /// The end of the line.
+    LineEnd,
+    /// The start of the text, its end.
     TextStart,
+    TextEnd,
+    /// Ctrl+N: a code snippet.
+    NewSnippet,
+    /// Ctrl+Shift+N: a Note.
+    NewNote,
+    /// Ctrl+Shift+L: a todo list.
+    NewTodoList,
+    /// Del.
+    Delete,
+    /// Ctrl+Z.
+    Undo,
     /// Ctrl+A.
     SelectAll,
     /// Ctrl+F.
     Find,
+    /// Ctrl+Alt+G.
+    GoToLine,
     /// Shift+Alt+F.
     Format,
     /// Ctrl+1, Ctrl+2 and Ctrl+3.
@@ -28,6 +43,8 @@ pub enum Shortcut {
     HttpArea,
     /// Ctrl+B: the side rail.
     SideRail,
+    /// A letter or a digit on the card that has the keyboard.
+    CardKey(Key),
 }
 
 impl Shortcut {
@@ -38,15 +55,24 @@ impl Shortcut {
             Self::Tab => (Key::Tab, Modifiers::NONE),
             Self::Up => (Key::ArrowUp, Modifiers::NONE),
             Self::Down => (Key::ArrowDown, Modifiers::NONE),
+            Self::Left => (Key::ArrowLeft, Modifiers::NONE),
+            Self::LineEnd => (Key::End, Modifiers::NONE),
             Self::Right => (Key::ArrowRight, Modifiers::NONE),
-            Self::Home => (Key::Home, Modifiers::NONE),
             Self::TextStart => (Key::Home, Modifiers::COMMAND),
+            Self::TextEnd => (Key::End, Modifiers::COMMAND),
+            Self::NewSnippet => (Key::N, Modifiers::COMMAND),
+            Self::NewNote => (Key::N, Modifiers::COMMAND | Modifiers::SHIFT),
+            Self::NewTodoList => (Key::L, Modifiers::COMMAND | Modifiers::SHIFT),
+            Self::Delete => (Key::Delete, Modifiers::NONE),
+            Self::Undo => (Key::Z, Modifiers::COMMAND),
             Self::SelectAll => (Key::A, Modifiers::COMMAND),
             Self::Find => (Key::F, Modifiers::COMMAND),
+            Self::GoToLine => (Key::G, Modifiers::COMMAND | Modifiers::ALT),
             Self::Format => (Key::F, Modifiers::SHIFT | Modifiers::ALT),
             Self::NotesArea => (Key::Num1, Modifiers::COMMAND),
             Self::ToolsArea => (Key::Num2, Modifiers::COMMAND),
             Self::HttpArea => (Key::Num3, Modifiers::COMMAND),
+            Self::CardKey(key) => (key, Modifiers::NONE),
             Self::SideRail => (Key::B, Modifiers::COMMAND),
         }
     }

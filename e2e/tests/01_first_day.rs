@@ -78,8 +78,8 @@ fn first_tour(app: &mut App) {
 
     step("the API response opens as a graph", || {
         app.notes().open(Sample::ApiResponse);
-        app.editor().show_json_as(JsonView::Graph);
-        app.editor().expect_graph("the response is drawn as a graph");
+        app.json().show_as(JsonView::Graph);
+        app.json().expect_nodes(3, "the response is drawn as a graph");
         app.editor().close();
     });
 
