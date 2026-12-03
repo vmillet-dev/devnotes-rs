@@ -1,11 +1,12 @@
 //! The explorer's reads over views the core answered, as the reference's model specs had them.
 
+use egui_kittest::kittest::Queryable;
 use engine::json::model::{JsonOpening, JsonQuery, JsonView, explore};
 use engine::json::parse::Span;
 use engine::json::read::StructureFormat;
 
 use super::reads::{find, preview, trail_of};
-use super::{Explorer, entry_at, span_of, utf16_slice};
+use super::{Explorer, ExplorerView, entry_at, span_of, utf16_slice};
 
 const EVENT: &str =
     r#"{"id":"evt_1","data":{"object":{"amount":4900,"lines":[{"description":"Pro · mensuel"}]}}}"#;
@@ -111,4 +112,65 @@ fn stepping_to_a_match_reveals_it_and_wraps_around() {
         asked.opening,
         JsonOpening::Paths { reveal: Some(path), .. } if path == "$.a"
     ));
+}
+
+/// Escape is the window's once there is nothing to empty.
+#[test]
+fn escape_empties_the_search_and_stays_in_it() {
+    let state = (Explorer::default(), 0);
+    let mut harness = crate::testing::harness()
+        .with_size(egui::vec2(1_100.0, 800.0))
+        .build_ui_state(
+            |ui, (explorer, escapes): &mut (Explorer, usize)| {
+                let view = view(EVENT, JsonOpening::All);
+                ExplorerView::new(explorer, &view, EVENT).show(ui);
+                *escapes += usize::from(ui.input(|input| input.key_pressed(egui::Key::Escape)));
+            },
+            state,
+        );
+    harness.run();
+    harness
+        .get_by(|node| node.author_id() == Some("json-search"))
+        .click();
+    harness.run();
+    harness
+        .get_by(|node| node.author_id() == Some("json-search"))
+        .type_text("pro");
+    harness.run();
+    assert_eq!(harness.state().0.search, "pro");
+
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(
+        (harness.state().0.search.as_str(), harness.state().1),
+        ("", 0)
+    );
+    assert!(
+        harness
+            .get_by(|node| node.author_id() == Some("json-search"))
+            .is_focused()
+    );
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(harness.state().1, 1);
+}
+
+#[test]
+fn the_count_starts_over_when_the_document_lost_the_match_it_was_on() {
+    let found = |text: &str| {
+        explore(&JsonQuery {
+            text: text.to_owned(),
+            format: StructureFormat::Json,
+            search: "x".to_owned(),
+            opening: JsonOpening::All,
+        })
+    };
+    let mut explorer = Explorer::default();
+    let before = found(r#"{"a":"x","b":"x","c":"x"}"#);
+    for path in ["$.a", "$.b", "$.c"] {
+        assert_eq!(explorer.step(&before, true).as_deref(), Some(path));
+    }
+    let after = found(r#"{"a":"x","b":"x"}"#);
+
+    assert_eq!(explorer.step(&after, true).as_deref(), Some("$.a"));
 }
