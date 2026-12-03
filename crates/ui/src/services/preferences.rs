@@ -2,7 +2,7 @@
 //! string. Two of them: the application's, in the profile, and the open library's, in its directory,
 //! for `devnotes.notes.*`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 
@@ -40,12 +40,12 @@ impl Preferences {
         self.0.get(key).and_then(Value::as_str)
     }
 
-    /// How many keys of `other` say something else here.
+    /// How many keys the two do not say alike, one of them alone having it included.
     pub fn differences(&self, other: &Self) -> u32 {
-        let differing = other
-            .0
-            .iter()
-            .filter(|(key, value)| self.0.get(*key) != Some(*value));
+        let keys: BTreeSet<&String> = self.0.keys().chain(other.0.keys()).collect();
+        let differing = keys
+            .into_iter()
+            .filter(|key| self.0.get(*key) != other.0.get(*key));
         u32::try_from(differing.count()).unwrap_or(u32::MAX)
     }
 
