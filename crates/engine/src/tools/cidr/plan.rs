@@ -269,4 +269,42 @@ mod tests {
         );
         assert!(plan.free.is_empty());
     }
+
+    /// The whole block taken, nothing is left; what comes after has no room.
+    #[test]
+    fn a_plan_that_fills_its_block_leaves_nothing_free() {
+        let plan = plan_of("10.0.0.0/28", "a 2\nb 2\nc 2\nd 2\ne 2");
+
+        let no_room = plan
+            .lines
+            .iter()
+            .filter(|line| matches!(line, PlanLine::NoRoom { .. }))
+            .count();
+        assert_eq!((plan.lines.len(), no_room), (5, 1));
+        assert!(plan.free.is_empty(), "{:?}", plan.free);
+
+        let almost = plan_of("10.0.0.0/28", "a 2\nb 2\nc 2");
+        assert_eq!(almost.free, ["10.0.0.12/30"]);
+    }
+
+    #[test]
+    fn a_need_of_no_host_is_not_read() {
+        let plan = plan_of("10.0.0.0/24", "Vide 0\nUn 1");
+
+        assert_eq!(plan.lines.len(), 2);
+        assert_eq!(placed(&plan.lines[0]).0, "Un");
+        assert!(matches!(&plan.lines[1], PlanLine::Unreadable { text } if text == "Vide 0"));
+    }
+
+    /// Lines none of which is read are said; no line at all is no plan.
+    #[test]
+    fn a_plan_of_unreadable_lines_is_still_a_plan() {
+        assert_eq!(plan_of("10.0.0.0/24", "rien").lines.len(), 1);
+        let empty = describe(&CidrRequest {
+            network: "10.0.0.0/24".to_owned(),
+            plan: " \n".to_owned(),
+            ..CidrRequest::default()
+        });
+        assert_eq!(empty.plan, None);
+    }
 }

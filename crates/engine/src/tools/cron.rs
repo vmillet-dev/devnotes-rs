@@ -1377,4 +1377,142 @@ mod tests {
         );
         assert_eq!(refusal("   "), (None, String::new(), 1, Empty));
     }
+
+    #[test]
+    fn a_value_that_is_no_value_is_refused_by_what_it_is() {
+        for (expression, problem) in [
+            ("5- * * * *", CronProblem::NotANumber),
+            ("-5 * * * *", CronProblem::NotANumber),
+            ("1x * * * *", CronProblem::NotANumber),
+            ("foo * * * *", CronProblem::UnknownName),
+            ("99999999999 * * * *", CronProblem::OutOfRange),
+            ("? * * * *", CronProblem::NotHere),
+            ("* * * ? *", CronProblem::NotHere),
+            ("*/0 * * * *", CronProblem::ZeroStep),
+            ("*/x * * * *", CronProblem::NotANumber),
+            ("5-1 * * * *", CronProblem::ReversedRange),
+            ("5/15 * * * *", CronProblem::NotHere),
+            ("0 0 * * MON#6", CronProblem::OutOfRange),
+            ("0 0 * * MON#x", CronProblem::OutOfRange),
+        ] {
+            assert_eq!(refusal(expression).3, problem, "{expression}");
+        }
+    }
+
+    #[test]
+    fn a_range_of_one_value_and_either_day_field_left_open_are_read() {
+        assert_eq!(
+            pieces("5-5 * * * *", CronField::Minute),
+            [Piece::Range { from: 5, to: 5 }]
+        );
+        assert_eq!(pieces("0 0 * * ?", CronField::DayOfWeek), [Piece::Every]);
+        assert_eq!(pieces("0 0 * * *", CronField::DayOfMonth), [Piece::Every]);
+    }
+
+    #[test]
+    fn only_both_day_fields_set_are_either_one() {
+        for (expression, both) in [
+            ("0 0 1 * *", false),
+            ("0 0 * * 5", false),
+            ("0 0 1 * 5", true),
+            ("0 0 ? * 5", false),
+        ] {
+            let CronAnswer::Read { both_days, .. } = ask(expression) else {
+                panic!("{expression}");
+            };
+            assert_eq!(both_days, both, "{expression}");
+        }
+    }
+
+    /// Fifty are listed; one more, and the two ends alone.
+    #[test]
+    fn as_many_runs_as_are_listed_are_listed_whole() {
+        let (total, first, last) = counted(between(
+            "* * * * *",
+            "UTC",
+            "2026-03-01 00:00",
+            "2026-03-01 00:50",
+        ));
+        assert_eq!(
+            (total as usize, first.len(), last.len()),
+            (LISTED, LISTED, 0)
+        );
+
+        let (total, first, last) = counted(between(
+            "* * * * *",
+            "UTC",
+            "2026-03-01 00:00",
+            "2026-03-01 00:51",
+        ));
+        assert_eq!(
+            (total as usize, first.len(), last.len()),
+            (LISTED + 1, EDGE, EDGE)
+        );
+        assert!(
+            first[0].contains("00:00:00") && last[EDGE - 1].contains("00:50:00"),
+            "{first:?} {last:?}"
+        );
+    }
+
+    /// The run at the end is past it; the one at the start is in.
+    #[test]
+    fn a_window_holds_its_start_and_not_its_end() {
+        let (total, first, _) = counted(between(
+            "0 * * * *",
+            "UTC",
+            "2026-03-01 01:00",
+            "2026-03-01 03:00",
+        ));
+
+        assert_eq!(total, 2);
+        assert!(
+            first[0].contains("01:00:00") && first[1].contains("02:00:00"),
+            "{first:?}"
+        );
+    }
+
+    /// A day the clocks change on is walked run by run, and so is one the window cuts.
+    #[test]
+    fn a_day_the_clocks_change_on_is_counted_as_it_runs() {
+        for (until, hours) in [("2026-03-30 00:00", 24 + 23), ("2026-03-29 12:00", 24 + 11)] {
+            let (total, ..) = counted(between(
+                "0 * * * *",
+                "Europe/Paris",
+                "2026-03-28 00:00",
+                until,
+            ));
+            assert_eq!(total, hours, "{until}");
+        }
+        let (total, ..) = counted(between(
+            "0 * * * *",
+            "Europe/Paris",
+            "2026-10-25 00:00",
+            "2026-10-26 00:00",
+        ));
+        assert_eq!(total, 25);
+    }
+
+    #[test]
+    fn a_window_of_as_many_years_as_are_counted_is_counted() {
+        let window = |until: &str| match between("0 0 1 1 *", "UTC", "2026-01-01 00:00", until) {
+            CronAnswer::Read { window, .. } => window.unwrap(),
+            other => panic!("{other:?}"),
+        };
+
+        assert!(matches!(
+            window("2036-01-01 00:00"),
+            CronWindow::Counted { total: 10, .. }
+        ));
+        // Ten years of 366 days exactly, then a day more.
+        assert!(matches!(
+            window("2036-01-09 00:00"),
+            CronWindow::Counted { .. }
+        ));
+        assert!(matches!(
+            window("2036-01-10 00:00"),
+            CronWindow::TooLong {
+                years: WINDOW_YEARS
+            }
+        ));
+    }
 }

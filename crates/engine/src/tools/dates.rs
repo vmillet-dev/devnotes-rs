@@ -725,4 +725,84 @@ mod tests {
         assert!(text.ends_with('Z'));
         assert_eq!(read(&text).0, ReadAs::Iso8601);
     }
+
+    /// Each unit from 1973 on: a timestamp in seconds reaches `1e11` only in the year 5138.
+    #[test]
+    fn a_magnitude_changes_at_its_own_size() {
+        for (text, magnitude) in [
+            ("99999999999", Magnitude::Seconds),
+            ("100000000000", Magnitude::Milliseconds),
+            ("99999999999999", Magnitude::Milliseconds),
+            ("100000000000000", Magnitude::Microseconds),
+            ("99999999999999999", Magnitude::Microseconds),
+            ("100000000000000000", Magnitude::Nanoseconds),
+        ] {
+            assert_eq!(read(text).1, Some(magnitude), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_reading_says_what_it_had_to_assume() {
+        let assumed = |text: &str| match ask(text) {
+            InstantAnswer::Read {
+                guessed,
+                local_assumed,
+                ambiguous,
+                ..
+            } => (guessed, local_assumed, ambiguous),
+            other => panic!("{text}: {other:?}"),
+        };
+
+        assert_eq!(assumed("1790000000"), (true, false, false));
+        assert_eq!(assumed("2026-03-01T00:00:00Z"), (false, false, false));
+        assert_eq!(assumed("2026-03-01T00:00:00"), (false, true, false));
+    }
+
+    #[test]
+    fn a_text_that_only_looks_like_a_number_or_a_year_is_no_date() {
+        for text in [".", "-", ".5", "1.x", "1.2.3", "2026", "20", "x2026-01-01"] {
+            let answer = ask(text);
+            let number = matches!(
+                answer,
+                InstantAnswer::Read {
+                    read_as: ReadAs::Unix,
+                    ..
+                }
+            );
+            assert_eq!(number, matches!(text, "2026" | "20"), "{text}: {answer:?}");
+        }
+    }
+
+    #[test]
+    fn a_time_is_within_a_day_and_its_offset_within_one_too() {
+        let reads = |time: &str| {
+            matches!(
+                ask(&format!("2026-03-01{time}")),
+                InstantAnswer::Read { .. }
+            )
+        };
+        for time in [
+            "T23:59:59Z",
+            "t23:59:59z",
+            " 23:59:59",
+            "T00:00",
+            "T00:00:00+23:59",
+            "T00:00:00-0530",
+            "T00:00+05",
+        ] {
+            assert!(reads(time), "{time}");
+        }
+        for time in [
+            "T24:00:00Z",
+            "T23:60:00Z",
+            "T23:59:60Z",
+            "T00:00:00+24:00",
+            "T00:00:00+01:60",
+            "X00:00",
+            "T00:00:00.Z",
+            "T0:00",
+        ] {
+            assert!(!reads(time), "{time}");
+        }
+    }
 }

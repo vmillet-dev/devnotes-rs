@@ -857,4 +857,49 @@ mod tests {
         assert_eq!(split_into("10.24.8.0/21", 20).prefix, 22);
         assert_eq!(split_into("10.24.8.0/21", 33).prefix, 22);
     }
+
+    /// IPv4 from `/30` up has a network and a broadcast that are no hosts; `/31` and `/32` have
+    /// neither, nor IPv6.
+    #[test]
+    fn the_narrowest_blocks_have_no_broadcast() {
+        for (block, broadcast, first, usable) in [
+            ("10.0.0.0/30", Some("10.0.0.3"), "10.0.0.1", "2"),
+            ("10.0.0.0/31", None, "10.0.0.0", "2"),
+            ("10.0.0.0/32", None, "10.0.0.0", "1"),
+            ("2001:db8::/126", None, "2001:db8::", "4"),
+        ] {
+            let read = block_of(block);
+            assert_eq!(
+                (
+                    read.broadcast.as_deref(),
+                    read.first.as_str(),
+                    read.usable.as_str()
+                ),
+                (broadcast, first, usable),
+                "{block}"
+            );
+        }
+    }
+
+    /// The whole table of a family is the last split of one.
+    #[test]
+    fn a_split_is_offered_down_to_one_address() {
+        for (block, choices) in [
+            ("10.0.0.0/29", vec![30, 31, 32]),
+            ("10.0.0.0/31", vec![32]),
+            ("10.0.0.0/32", vec![]),
+        ] {
+            assert_eq!(ask(block).split_choices, choices, "{block}");
+        }
+        assert_eq!(split_into("10.0.0.0/24", 25).prefix, 25);
+        // A prefix that splits nothing is the first offered.
+        assert_eq!(split_into("10.0.0.0/24", 24).prefix, 25);
+    }
+
+    /// The same bits in the other family are another address.
+    #[test]
+    fn an_address_of_the_other_family_is_outside() {
+        assert_eq!(member("0.0.0.0/0", "::1"), CidrMembership::Outside);
+        assert_eq!(member("::/0", "0.0.0.1"), CidrMembership::Outside);
+    }
 }

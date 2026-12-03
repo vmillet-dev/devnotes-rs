@@ -367,4 +367,34 @@ mod tests {
             TransferAnswer::TooLarge
         );
     }
+
+    /// Nothing takes no time at all, which is not less than a second of it.
+    #[test]
+    fn a_transfer_of_nothing_takes_no_time() {
+        let nothing = spans(&ask("0", "1", RateUnit::GigabitPerSecond, 100)).0;
+        assert_eq!(nothing, of(0, 0, 0, 0));
+
+        let little = spans(&ask("0,000001", "1", RateUnit::GigabitPerSecond, 100)).0;
+        assert!(little.under_a_second);
+    }
+
+    /// Where it goes wrong, from one; minus nothing is nothing.
+    #[test]
+    fn a_rate_that_does_not_read_is_located() {
+        let field = TransferField::Rate;
+        for (rate, expected) in [
+            ("x", TransferAnswer::Unreadable { field, at: 1 }),
+            ("  x", TransferAnswer::Unreadable { field, at: 3 }),
+            ("10  x", TransferAnswer::Unreadable { field, at: 5 }),
+            (" -1", TransferAnswer::Negative { field, at: 2 }),
+            ("0", TransferAnswer::ZeroRate),
+            ("-0", TransferAnswer::ZeroRate),
+        ] {
+            assert_eq!(
+                ask("1", rate, RateUnit::MegabitPerSecond, 100),
+                expected,
+                "{rate:?}"
+            );
+        }
+    }
 }

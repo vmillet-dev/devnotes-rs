@@ -914,4 +914,93 @@ mod tests {
         assert_eq!(refused("1.5h 30"), (6, DurationProblem::FractionNotLast));
         assert_eq!(refused("abc"), (1, DurationProblem::Unexpected));
     }
+
+    /// Blanks are no date.
+    #[test]
+    fn a_gap_waits_for_both_dates() {
+        let asked = |from: &str, to: &str| {
+            let request = DurationsRequest {
+                from: from.to_owned(),
+                to: to.to_owned(),
+                duration: " ".to_owned(),
+            };
+            let answer = measure(&request, PARIS);
+            (answer.gap.is_some(), answer.duration.is_some())
+        };
+
+        assert_eq!(asked("2026-01-01", "2026-01-02"), (true, false));
+        assert_eq!(asked(" ", "2026-01-02"), (false, false));
+        assert_eq!(asked("2026-01-01", " "), (false, false));
+    }
+
+    #[test]
+    fn a_date_past_the_year_9999_is_out_of_range() {
+        assert!(matches!(
+            gap_of("9999-06-01", "9999-12-01"),
+            GapAnswer::Measured { .. }
+        ));
+        assert_eq!(
+            gap_of("2026-01-01", "9999-12-31T23:30:00-01:00"),
+            GapAnswer::OutOfRange {
+                field: GapField::To
+            }
+        );
+    }
+
+    #[test]
+    fn two_dates_of_one_instant_are_no_time_apart() {
+        let (negative, calendar, elapsed, iso, _) =
+            measured("2026-01-31 10:00", "2026-01-31 10:00");
+
+        assert!(!negative);
+        assert_eq!(calendar, calendar_of(0, 0, 0, 0, 0));
+        assert_eq!((elapsed.total_minutes, iso.as_str()), (0, "PT0S"));
+    }
+
+    /// To the second: the clocks changed at 01:00 UTC.
+    #[test]
+    fn a_change_of_clocks_is_found_wherever_it_stands_between_the_dates() {
+        for (from, to) in [
+            ("2026-03-29T00:59:59Z", "2026-03-29T01:00:00Z"),
+            ("2026-03-28T23:30:00Z", "2026-03-30T12:00:00Z"),
+            ("2025-12-01", "2026-06-01"),
+        ] {
+            let transition = measured(from, to).4.unwrap();
+            assert_eq!(transition.date.as_deref(), Some("2026-03-29"), "{from}");
+            assert!(transition.forward);
+        }
+        assert_eq!(
+            measured("2026-03-29T00:59:58Z", "2026-03-29T00:59:59Z").4,
+            None
+        );
+    }
+
+    #[test]
+    fn a_number_of_a_duration_is_read_whole() {
+        for (text, iso) in [
+            ("1,5h", "PT1.5H"),
+            ("1.5h", "PT1.5H"),
+            ("2h", "PT2H"),
+            ("1:30", "PT1H30M"),
+            ("1 h 30", "PT1H30M"),
+        ] {
+            let (_, _, written, ..) = read(text);
+            assert_eq!(written, iso, "{text}");
+        }
+    }
+
+    /// Where it goes wrong, from one.
+    #[test]
+    fn a_part_of_a_duration_out_of_its_place_is_located() {
+        for (text, at, problem) in [
+            ("1.h", 2, DurationProblem::Unexpected),
+            ("P1M1Y", 5, DurationProblem::OutOfOrder),
+            ("P1D1D", 5, DurationProblem::Repeated),
+            ("P1DT1H1H", 8, DurationProblem::Repeated),
+            ("PT1.5H1M", 7, DurationProblem::FractionNotLast),
+            ("1:2:3:4", 6, DurationProblem::Unexpected),
+        ] {
+            assert_eq!(refused(text), (at, problem), "{text}");
+        }
+    }
 }
