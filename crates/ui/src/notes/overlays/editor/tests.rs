@@ -911,3 +911,26 @@ fn expanded_without_room_for_the_details_the_header_holds_them() {
 
     assert!(rect_of(&harness, "editor-space").bottom() < rect_of(&harness, "editor-body").top());
 }
+
+/// Enter keeps the field for the next one.
+#[test]
+fn tags_are_added_one_after_the_other() {
+    for expanded in [false, true] {
+        let (backend, profile) = testing::unlocked();
+        let id = testing::note(&backend, "psql").id.clone();
+        let mut harness = if expanded {
+            crate::notes::bench::expanded_area(backend, profile)
+        } else {
+            area(backend, profile)
+        };
+        click_id(&mut harness, "note-card-open");
+        click_id(&mut harness, "editor-tag-add");
+        for tag in ["db", "ops", "api"] {
+            crate::notes::bench::type_and_enter(&mut harness, "editor-tag-add", tag);
+        }
+
+        let mut tags = stored(&harness, &id).tags.clone();
+        tags.sort();
+        assert_eq!(tags, ["api", "db", "ops"], "expanded: {expanded}");
+    }
+}

@@ -149,6 +149,8 @@ fn tags(
     let hint = i18n::translate(language, keys::editor::ADD_TAG_PLACEHOLDER, &[]);
     let response = ui.add(
         egui::TextEdit::singleline(&mut editing.tag)
+            // Not its place, which the tag just added moves.
+            .id_salt("editor-tag-add")
             .hint_text(hint)
             .text_color(p.text_1)
             .font(egui::FontId::new(font::CONTROL, FontFamily::Proportional))
