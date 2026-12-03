@@ -7,7 +7,7 @@
 //!
 //! A space of its own, made here: the samples are in the system's language.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::accesskit::Node;
 use egui::{Key, Modifiers, PointerButton, Pos2};
 

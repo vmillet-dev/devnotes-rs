@@ -3,11 +3,11 @@
 //! folds and shows the body filled. The sample used is found by its code, which no translation
 //! touches.
 
-use e2e::{App, step};
+use e2e::old::{App, step};
 use egui::{Key, Modifiers};
 
 /// What the first field holds: its value, not its name.
-fn first_value(tree: &e2e::Tree) -> String {
+fn first_value(tree: &e2e::old::Tree) -> String {
     tree.all("placeholder-input")
         .first()
         .and_then(|field| field.value())
@@ -33,7 +33,7 @@ fn close_editor(app: &mut App) {
 }
 
 /// `1/4`: what the panel's head counts.
-fn counted(tree: &e2e::Tree) -> String {
+fn counted(tree: &e2e::old::Tree) -> String {
     tree.all("placeholder-panel-toggle")
         .first()
         .and_then(|toggle| toggle.value())

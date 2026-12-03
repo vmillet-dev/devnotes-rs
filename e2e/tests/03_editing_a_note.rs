@@ -7,7 +7,7 @@
 //! markers. The editor sits beside the cards: J steps to the next one, and Escape leaves full
 //! screen before it closes.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::{Key, Modifiers};
 
 const TITLE: &str = "Rollout under edit";

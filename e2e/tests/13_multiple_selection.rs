@@ -1,7 +1,7 @@
 //! Several notes at once: ticked from the keyboard, tagged and deleted together, and only them.
 //! What is searched is a tag the scenario gives, which no translation touches.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::{Key, Modifiers};
 
 const CARDS: usize = 6;

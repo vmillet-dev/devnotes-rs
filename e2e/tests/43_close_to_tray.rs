@@ -4,7 +4,7 @@
 //! the tray itself is driven too: a watcher served on a bus of the scenario's own, started after
 //! the application as a session's panel may be, gets the item, and its menu answers.
 
-use e2e::{App, step};
+use e2e::old::{App, step};
 use egui::{Key, Modifiers};
 
 const CARDS: usize = 6;
@@ -26,7 +26,7 @@ fn put_away(app: &mut App) -> u32 {
 
 /// Back in sight, having gone once more: the close hid it, and what brought it back found the
 /// same process, its library still open.
-fn back(app: &mut App, before: u32, also: impl Fn(&e2e::Tree) -> bool) {
+fn back(app: &mut App, before: u32, also: impl Fn(&e2e::old::Tree) -> bool) {
     let once_more = (before + 1).to_string();
     app.eventually("the window went out of sight once, and is back", |tree| {
         tree.has("window-shown")
@@ -35,7 +35,7 @@ fn back(app: &mut App, before: u32, also: impl Fn(&e2e::Tree) -> bool) {
     });
 }
 
-fn with_the_palette(tree: &e2e::Tree) -> bool {
+fn with_the_palette(tree: &e2e::old::Tree) -> bool {
     tree.focused().starts_with("palette-input")
 }
 

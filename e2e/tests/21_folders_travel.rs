@@ -3,7 +3,7 @@
 //!
 //! « The other machine » is a second profile: a genuinely fresh library.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::accesskit::Node;
 use egui::{Key, Modifiers};
 

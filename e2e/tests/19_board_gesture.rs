@@ -5,7 +5,7 @@
 //!
 //! A space of its own, made here: the samples are in the system's language.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::accesskit::{Node, Rect};
 use egui::{Key, Modifiers, PointerButton, Pos2};
 
@@ -86,7 +86,7 @@ fn file_into(app: &mut App, name: &str) {
 
 fn reopen(app: App) -> App {
     let mut app = app.relaunch();
-    app.fill("vault-passphrase", e2e::PASSPHRASE);
+    app.fill("vault-passphrase", e2e::old::PASSPHRASE);
     app.click("vault-submit");
     app.eventually("the board is back", |tree| tree.has("board-zone"));
     app

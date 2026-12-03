@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use e2e::{App, PASSPHRASE, step};
+use e2e::old::{App, PASSPHRASE, step};
 
 const NEXT: &str = "a second end-to-end passphrase";
 

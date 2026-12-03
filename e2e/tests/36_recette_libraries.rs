@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use e2e::{App, PASSPHRASE, step};
+use e2e::old::{App, PASSPHRASE, step};
 use egui::{Key, Modifiers};
 
 const OTHER: &str = "Recette 2";

@@ -1,7 +1,7 @@
 //! Creating a note writes nothing until it is worth saving, and the editor writes on the way
 //! out: two rules about a row in the database, proved on the assembled window.
 
-use e2e::{App, step};
+use e2e::old::{App, step};
 use egui::{Key, Modifiers};
 
 const CARDS: usize = 6;
@@ -95,7 +95,7 @@ fn note_lifecycle() {
     let mut app = app.relaunch();
 
     step("the note is read back from the library on a relaunch", || {
-        app.fill("vault-passphrase", e2e::PASSPHRASE);
+        app.fill("vault-passphrase", e2e::old::PASSPHRASE);
         app.click("vault-submit");
         app.wait_for("area-notes");
         app.eventually("its card is there", |tree| tree.texts("note-card").contains(&TITLE.to_owned()));

@@ -2,7 +2,7 @@
 //! its line, a result picked and summed in the footer, and the last lines on its card. Results
 //! are read by their figures: the language on screen writes the decimal mark and the units.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 
 const TITLE: &str = "Budget sheet";
 const SHEET: &str = "# Budget

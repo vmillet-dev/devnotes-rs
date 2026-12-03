@@ -44,6 +44,51 @@ cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features
 `--all-features` is not optional: it is what compiles the `e2e` flavour, which nothing else
 type-checks.
 
+## The end-to-end journeys
+
+A journey (`e2e/tests/`) is a person with a goal, walking the assembled application from one end to
+the other: named steps, each opening on what they want and ending on what they see. The branches,
+the edge cases and the error codes are the unit tests'. A journey is written on the SDK
+(`e2e/src/sdk/`), the person's acts on the window, area by area:
+
+```rust
+step("a wrong phrase is refused and says so", || {
+    app.gate().try_phrase("not the phrase");
+    app.gate().expect_wrong_phrase("the gate says the phrase is wrong");
+});
+```
+
+**Running them.** Build the flavour they drive first, every time `crates/` changed:
+
+```bash
+cargo build -p app --features e2e --target-dir target/e2e
+```
+
+then the suite with `cargo test -p e2e`, or one journey with
+`cargo test -p e2e --test 01_first_day`. Each runs on a profile of its own, gone at its end. The
+window takes the keyboard: leave the machine alone meanwhile.
+
+**Watching one.** The window stays blank while a journey runs: a painted frame costs up to 300 ms on
+the software renderer CI has, and what the SDK reads, the accessibility tree, is built without
+painting. `DEVNOTES_E2E_PAINT_ALL=1` paints every frame, and `DEVNOTES_E2E_GPU=1` does it on the
+machine's graphics card, which is smoother.
+
+**What it leaves.** Captures go to `target/e2e/scenarios/<journey>/` (elsewhere with
+`DEVNOTES_E2E_OUTPUT`), and a failed journey leaves there its last screen (`failure.png`), the
+application's log and what it wrote in its terminal. CI keeps the same folder for each system.
+
+**When a change breaks a journey**, read the step that failed, then open its last screen and its log.
+Run that journey alone and watch it. Then mend the application; or the step, if what the person does
+or sees changed on purpose; or the SDK, if only a control's name or place did. A journey never waits
+on a duration and is never run again until it passes.
+
+**Adding to the SDK.** A journey defines no act of its own: one it lacks is a method of the area it
+belongs to, with a line of doc. An act is a verb (`create_library`), a read gives what the screen
+shows, and `expect_…` waits until the screen shows it, its sentence being what a failure says. A
+method acts through the window alone, waits for it before and after, and lets no `author_id`,
+coordinate or duration out. A control without an `author_id` gets one through `widgets::interact`.
+The catalogue is `cargo doc -p e2e --no-deps --open`.
+
 ## The scripts
 
 | Command                            | What it does                                                |
@@ -71,7 +116,7 @@ crates/text/, richtext/, drawing/
                   The editing cores: code, Notes, drawings
 crates/platform/  What is asked of the operating system
 crates/i18n/      The interface's translations
-e2e/              The end-to-end driver and its scenarios, on the assembled window
+e2e/              The end-to-end suite: journeys on the assembled window, and their SDK
 golden/           Test data: exact outputs the tests compare with (its README says which)
 docs/             Architecture notes, the release procedure, the manual checklist, the README's GIFs
 docs/content/     The user documentation, in French and English: the site and the application

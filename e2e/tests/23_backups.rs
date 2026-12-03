@@ -1,7 +1,7 @@
 //! The copies, and the one gesture that puts one back. A copy is taken at unlock, so a real
 //! relaunch comes first; the last step really replaces the library, and unlocks the copy.
 
-use e2e::{App, PASSPHRASE, step};
+use e2e::old::{App, PASSPHRASE, step};
 use egui::accesskit::Node;
 
 const LATER: &str = "Written after the copy";

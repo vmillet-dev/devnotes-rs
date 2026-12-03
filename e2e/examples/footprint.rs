@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use e2e::{App, PASSPHRASE};
+use e2e::old::{App, PASSPHRASE};
 
 /// Long enough for the window's last repaints and the backup of the day to end.
 const REST: Duration = Duration::from_secs(10);

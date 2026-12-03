@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use e2e::{App, step};
+use e2e::old::{App, step};
 
 fn maximized_on_disk(profile: &Path) -> bool {
     platform::window::read(&profile.join("window.json"))

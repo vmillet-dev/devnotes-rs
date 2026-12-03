@@ -3,7 +3,7 @@
 //! list narrowed to the tasks done, and a title typed before J: the draft is written when the
 //! next note opens. The scenario writes its own notes: the samples' names are translated.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::{Key, Modifiers};
 
 const SHIFT_COMMAND: Modifiers = Modifiers::COMMAND.plus(Modifiers::SHIFT);

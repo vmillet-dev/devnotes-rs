@@ -2,7 +2,7 @@
 //! environment yet, an auth and a setting saved and read back after a relaunch, then an
 //! environment made, its secret kept, and the question it asks once protected.
 
-use e2e::{App, step};
+use e2e::old::{App, step};
 use egui::accesskit::Node;
 use egui::{Key, Modifiers};
 
@@ -97,7 +97,7 @@ fn protected(app: &mut App) {
         app.wait_for("http-url");
         app.click("http-method");
         app.click("http-method-1");
-        let port = e2e::serve();
+        let port = e2e::old::serve();
         app.click("http-url");
         app.press(Key::A, Modifiers::COMMAND);
         app.type_text(&format!("http://127.0.0.1:{port}/json"));
@@ -134,7 +134,7 @@ fn pointed_at(app: &mut App) {
 fn read_back(app: App) -> App {
     let mut app = app.relaunch();
     step("unlocked again, the secret is masked, then shown", || {
-        app.fill("vault-passphrase", e2e::PASSPHRASE);
+        app.fill("vault-passphrase", e2e::old::PASSPHRASE);
         app.click("vault-submit");
         app.wait_for("area-http");
         app.wait_for("http-url");

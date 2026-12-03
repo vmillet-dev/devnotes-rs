@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use e2e::{App, step};
+use e2e::old::{App, step};
 use serde_json::Value;
 
 const THEME_DARK: &str = "setting-theme-1";

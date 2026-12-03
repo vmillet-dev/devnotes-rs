@@ -6792,7 +6792,9 @@ build of the flavour does not compile (`compile_error!`), and `lint-rust` checks
 default build does not link `egui_inspection`. Its own target directory keeps every other build
 from overwriting it.
 
-`e2e/`, at the root beside the product's crates, is the driver. `App::launch` starts the flavour with `--profile <dir>` and
+`e2e/`, at the root beside the product's crates, is the driver, and on it the **SDK of the
+person's acts** (`e2e/src/sdk/`, one file per area) the journeys are written on: `CONTRIBUTING.md` →
+"The end-to-end journeys". `App::launch` starts the flavour with `--profile <dir>` and
 `EGUI_INSPECTION=127.0.0.1:<free port>`, and speaks egui's inspection protocol: it reads the
 AccessKit tree, finds a control by its `author_id`, clicks the middle of its box, types, presses
 a key at its place (the area keys read the position), captures the window. `eventually` reads

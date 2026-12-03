@@ -1,7 +1,7 @@
 //! The three areas: reached from the bar and by `Ctrl+1/2/3` read by position, each keeping its
 //! state, the window reopening on the last one, and a key moved in the preferences.
 
-use e2e::{App, PASSPHRASE, step};
+use e2e::old::{App, PASSPHRASE, step};
 use egui::{Key, Modifiers};
 
 fn tools(app: &mut App) {

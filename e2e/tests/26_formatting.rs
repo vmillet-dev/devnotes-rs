@@ -3,7 +3,7 @@
 //! is said, the library's settings change the style, and a language Prettier does not read
 //! leaves the button disabled. The samples are found by their code, which no translation touches.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::{Key, Modifiers};
 
 fn code(tree: &Tree) -> String {

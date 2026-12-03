@@ -1,7 +1,7 @@
 //! A request written for another tool: a draft saved into the collection its first save makes,
 //! an environment's secret left as a variable until a yes, and the targets of the list.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::accesskit::Node;
 use egui::{Key, Modifiers};
 

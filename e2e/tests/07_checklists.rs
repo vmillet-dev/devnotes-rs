@@ -2,7 +2,7 @@
 //! line, ticked from the editor and from the card, reordered by Alt+arrows — the twin of the
 //! grip's drag — and a row removed. A list's position is all the identity an item has.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::{Key, Modifiers};
 
 const TITLE: &str = "Release checklist";
