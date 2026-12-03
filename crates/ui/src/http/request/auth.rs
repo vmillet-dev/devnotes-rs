@@ -238,7 +238,7 @@ fn secret(
 }
 
 /// « Bearer {{accessToken}} », the secret masked unless it is a variable.
-fn summary(auth: &RequestAuth) -> String {
+fn summary(auth: &RequestAuth, language: i18n::Language) -> String {
     let secret = |value: &str| {
         let whole = api::http::spans(value)
             .first()
@@ -253,7 +253,9 @@ fn summary(auth: &RequestAuth) -> String {
         RequestAuth::Basic { username, .. } => format!("Basic {username}"),
         RequestAuth::Bearer { token } => format!("Bearer {}", secret(token)),
         RequestAuth::ApiKey { name, value, .. } => format!("{name}: {}", secret(value)),
-        RequestAuth::Inherit | RequestAuth::None => String::new(),
+        RequestAuth::Inherit | RequestAuth::None => {
+            i18n::translate(language, keys::http::auth::kinds::NONE, &[])
+        }
     }
 }
 
@@ -278,7 +280,7 @@ fn inherited_words(above: &Inherited, language: i18n::Language) -> String {
         _ => keys::http::auth::from::COLLECTION,
     };
     let origin = i18n::translate(language, key, &[("name", from.name.as_str().into())]);
-    format!("{} {origin}", summary(&above.auth))
+    format!("{} {origin}", summary(&above.auth, language))
 }
 
 fn hint(ui: &mut Ui, words: &str) {
@@ -286,3 +288,6 @@ fn hint(ui: &mut Ui, words: &str) {
     let words = egui::RichText::new(words).size(font::LABEL).color(p.text_2);
     ui.add(egui::Label::new(words).wrap());
 }
+
+#[cfg(test)]
+mod tests;
