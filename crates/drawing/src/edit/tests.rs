@@ -182,6 +182,26 @@ fn a_text_is_typed_where_clicked_and_left_empty_it_goes() {
 }
 
 #[test]
+fn a_text_emptied_is_saved_and_undone_like_a_deletion() {
+    let mut editor = editor();
+    editor.set_tool(Tool::Text);
+    editor.press(at(10.0, 20.0), false);
+    editor.set_text("words");
+    editor.leave_text();
+    editor.take_unsaved();
+    let inside = object(&editor, 0).centre();
+    drag(&mut editor, inside, inside);
+    editor.set_text(" ");
+
+    editor.leave_text();
+    assert_eq!(editor.shapes(), 0);
+    assert!(editor.take_unsaved());
+
+    editor.undo();
+    assert_eq!(object(&editor, 0).text(), Some("words"));
+}
+
+#[test]
 fn a_text_grows_with_its_lines_and_a_second_click_types_in_it_again() {
     let mut editor = editor();
     editor.set_tool(Tool::Text);

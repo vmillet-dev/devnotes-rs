@@ -828,7 +828,8 @@ impl Editor {
         self.revision += 1;
     }
 
-    /// A text left empty was a click: it goes, and the history never knew it.
+    /// A text left empty goes. Just clicked, the history never knew it; typed before, it is a
+    /// deletion like another.
     pub fn leave_text(&mut self) {
         let Some(index) = self.editing.take() else {
             return;
@@ -841,8 +842,6 @@ impl Editor {
         {
             self.drawing.objects.remove(index);
             self.selected.clear();
-            self.revision += 1;
-            return;
         }
         self.keep();
     }
