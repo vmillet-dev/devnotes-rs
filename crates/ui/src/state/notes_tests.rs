@@ -3,13 +3,18 @@
 use engine::folders::board::BoardFrame;
 use engine::folders::model::Folder;
 use engine::notes::kind::NoteKind;
+use engine::notes::language::Language;
+use engine::notes::model::{HeldNotes, NoteLifecycle};
 use engine::notes::priority::Priority;
 
 use super::held::{Held, held};
+use crate::action::Action;
 use crate::notes::canvas::grid::Direction;
 use crate::notes::canvas::shortcuts::CanvasKey;
-use crate::notes::{Action as Notes, Batch, BoardGesture, Tags, Trash, bench};
+use crate::notes::{Action as Notes, Batch, BoardGesture, Editing, Tags, Trash, bench};
 use crate::state::board::Mode;
+use crate::state::editor::{Body, Edit};
+use crate::state::folders::ACTIVE_FOLDER_KEY;
 use crate::state::notes_query::Facet;
 use crate::testing;
 
@@ -241,7 +246,122 @@ fn without_a_space_a_new_note_is_refused_and_said() {
     assert_eq!(said, i18n::keys::errors::SPACE_REQUIRED);
 }
 
+// The note being written
+
+/// A draft has no row until its first write is answered: what is left meanwhile waits for it.
+#[test]
+fn every_field_left_while_a_note_is_first_written_goes_with_it() {
+    let (backend, profile) = testing::unlocked();
+    bench::space(&backend, "Home");
+    let mut held = held((backend, profile));
+    held.notes(Notes::NewNote(Some(NoteKind::Snippet)));
+    let session = held.state.editor.opened().unwrap().session;
+    let at = chrono::DateTime::from_timestamp(4_000_000_000, 0).unwrap();
+    for edit in [
+        Edit { title: Some("psql".to_owned()), ..Edit::default() },
+        Edit {
+            source: Some("the wiki".to_owned()),
+            body: Some(Body::Content("select 1".to_owned())),
+            tags: Some(vec!["db".to_owned()]),
+            lifecycle: Some(NoteLifecycle::Expires { at }),
+            language: Some(Language::Sql),
+            ..Edit::default()
+        },
+        Edit { title: Some("psql, at last".to_owned()), ..Edit::default() },
+    ] {
+        let save = Action::Notes(Notes::Editor(Editing::Save { session, edit }));
+        held.state.apply(save, &held.ctx, &held.backend);
+    }
+    held.settle();
+
+    let note = held.note(held.state.editor.open_id().unwrap());
+    assert_eq!((note.title.as_str(), note.source.as_str()), ("psql, at last", "the wiki"));
+    assert_eq!((note.content.as_str(), &note.tags), ("select 1", &vec!["db".to_owned()]));
+    assert_eq!(note.lifecycle, NoteLifecycle::Expires { at });
+    assert_eq!(note.language, Language::Sql);
+}
+
+#[test]
+fn a_body_formatted_is_awaited_until_its_answer_and_no_longer() {
+    let (mut held, ids) = with_notes(&["psql"]);
+    held.notes(Notes::OpenNote(ids[0].clone()));
+    let session = held.state.editor.opened().unwrap().session;
+    let request = text::format::Request {
+        text: "{\"a\":1}".to_owned(),
+        cursor: 0,
+        parser: text::format::Parser::Json,
+        options: text::format::Options {
+            print_width: 80,
+            tab_width: 2,
+            use_tabs: false,
+            single_quote: false,
+            semi: true,
+            trailing_comma: true,
+        },
+    };
+    let format = Action::Notes(Notes::Editor(Editing::Format { session, request }));
+    held.state.apply(format, &held.ctx, &held.backend);
+    assert!(held.state.formatting.busy(session));
+    assert!(!held.state.formatting.busy(session + 1), "another opening waits for nothing");
+
+    held.settle();
+    assert!(!held.state.formatting.busy(session));
+    assert!(held.state.formatting.answered(session).is_some());
+}
+
 // Folders
+
+/// The rail sorts them by name, whatever was made first.
+#[test]
+fn a_folder_goes_into_the_one_above_it_on_the_rail() {
+    let (backend, profile) = testing::unlocked();
+    let space = bench::space(&backend, "Home");
+    let zebra = bench::folder(&backend, &space, None, "Zebra");
+    let apple = bench::folder(&backend, &space, None, "apple");
+    let mut held = held((backend, profile));
+
+    held.notes(Notes::NudgeFolder { id: apple.id.clone(), outwards: false });
+    let refused = i18n::keys::sidebar::moved::refused::NO_FOLDER_ABOVE;
+    assert_eq!(held.state.status.latest().unwrap().1.key, refused);
+    held.notes(Notes::NudgeFolder { id: zebra.id.clone(), outwards: false });
+    assert_eq!(held.state.folders.find(&zebra.id).unwrap().parent_id, Some(apple.id));
+}
+
+#[test]
+fn the_open_folder_deleted_leaves_its_parent_open_and_the_next_launch_too() {
+    let (mut held, [_, b, c]) = nested();
+    held.notes(Notes::ChooseFolder(c.id.clone()));
+    held.notes(Notes::DeleteFolder { id: c.id, held: HeldNotes::Keep });
+
+    assert_eq!(held.state.active_folder(), Some(b.id.as_str()));
+    assert_eq!(held.state.library_preferences.get(ACTIVE_FOLDER_KEY), Some(b.id.as_str()));
+}
+
+#[test]
+fn a_folder_takes_a_name_used_elsewhere_and_its_own_writes_nothing() {
+    let (mut held, [a, _, c]) = nested();
+    held.notes(Notes::RenameFolder { id: c.id.clone(), name: a.name.clone() });
+    assert_eq!(held.state.folders.find(&c.id).unwrap().name, a.name);
+
+    for name in [a.name.clone(), format!("  {} ", a.name), "   ".to_owned()] {
+        let before = held.backend.launched();
+        held.notes(Notes::RenameFolder { id: c.id.clone(), name });
+        assert_eq!(held.backend.launched(), before);
+    }
+}
+
+#[test]
+fn what_one_folder_holds_is_never_shown_for_another() {
+    let (mut held, [a, b, _]) = nested();
+    held.notes(Notes::CountFolder(a.id.clone()));
+    assert!(held.state.folders.contents(&a.id).is_some());
+
+    let count = Action::Notes(Notes::CountFolder(b.id.clone()));
+    held.state.apply(count, &held.ctx, &held.backend);
+    assert!(held.state.folders.contents(&b.id).is_none(), "not read yet");
+    held.settle();
+    assert!(held.state.folders.contents(&b.id).is_some());
+}
 
 #[test]
 fn a_folder_is_nudged_out_a_level_and_into_the_one_above_it() {
@@ -458,7 +578,6 @@ fn the_trash_opened_again_searches_nothing() {
 
 #[test]
 fn each_facet_is_pressed_then_let_go_and_all_of_a_kind_at_once() {
-    use engine::notes::language::Language;
     let (mut held, _) = with_notes(&["one"]);
     let pressed = |held: &Held| held.state.notes_query.facets().count();
     for (each, all) in [

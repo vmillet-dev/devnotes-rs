@@ -269,6 +269,19 @@ fn the_report_sums_the_run_up_and_a_failure_opens_on_its_assertion() {
 }
 
 #[test]
+fn a_run_started_again_forgets_the_report_before_it() {
+    let mut harness = runner("/json");
+    run(&mut harness);
+    ended(&mut harness, result(1, "Login", vec![passed("is there")]));
+    let reported = |harness: &Harness<'_, Bench>| harness.state().state.http.runner().results().len();
+    assert_eq!(reported(&harness), 1);
+
+    click_id(&mut harness, "http-runner-start");
+    until(&mut harness, "the next run is over", |harness| phase(harness) == Phase::Done);
+    assert_eq!(reported(&harness), 0);
+}
+
+#[test]
 fn what_kept_a_request_from_its_answer_is_said_under_it() {
     let mut harness = runner("/json");
     run(&mut harness);

@@ -13,8 +13,8 @@ use super::history::Asked as Hist;
 use super::moves::KeyMove;
 use super::runner::{Asked as Run, Phase, Target as RunTarget};
 use super::sockets::{Phase as SocketPhase, Sockets};
-use super::tabs::DraftEdit;
-use super::{cookies, tree};
+use super::tabs::{DraftEdit, SaveTarget, ToCreate};
+use super::{Page, cookies, leave, tree};
 use crate::action::Action;
 use crate::http::Action as Http;
 use crate::http::tests as http;
@@ -169,7 +169,85 @@ fn a_name_nothing_sets_gets_a_row_where_the_send_looks() {
     assert_eq!(names(&area), ["token"]);
 }
 
+/// Without waiting for the keys to rest: a send right after reads what was typed.
+#[test]
+fn the_rows_typed_are_written_as_the_page_is_left() {
+    let mut area = area();
+    area.ask(Http::ShowPage(Page::Environments));
+    area.env(Env::Rows(vec![row("token", "abc")]));
+    assert!(area.held.state.http.environments().globals().is_empty());
+
+    area.ask(Http::ShowPage(Page::Requests));
+    assert_eq!(area.held.state.http.environments().globals()[0].value, "abc");
+}
+
 // Tabs
+
+/// The row it just got would be out of sight.
+#[test]
+fn a_request_saved_in_a_folded_collection_unfolds_it() {
+    let mut area = area();
+    area.ask(Http::Toggle(area.api.clone()));
+    area.ask(Http::NewRequest(RequestKind::Http));
+    let key = area.held.state.http.tabs().active_key().unwrap().to_owned();
+    let target = SaveTarget {
+        collection_id: area.api.clone(),
+        folder_id: None,
+        name: "Health".to_owned(),
+        create: ToCreate::Nothing,
+    };
+    area.ask(Http::SaveTo { key, target });
+
+    let shown: Vec<&str> = area.held.state.http.rows().iter().map(|row| row.name.as_str()).collect();
+    assert!(shown.contains(&"Health"), "{shown:?}");
+}
+
+/// Both requests open, with changes.
+fn modified() -> Area {
+    let mut area = area();
+    for id in [area.users.id.clone(), area.login.id.clone()] {
+        let key = area.open(&id);
+        area.edit(&key, DraftEdit::Method(HttpMethod::Put));
+    }
+    assert!(!area.held.state.http.ask_leave(leave::Reason::Quit));
+    area
+}
+
+#[test]
+fn every_request_is_saved_before_the_window_goes() {
+    let mut area = modified();
+    // The core's queue held: frames go by while the first request is written.
+    let (go, held) = std::sync::mpsc::channel::<()>();
+    let _busy = area.held.backend.db(move |_| {
+        let _ = held.recv();
+        Ok(())
+    });
+    let save = Action::Http(Http::Leave(leave::Asked::SaveAll));
+    area.held.state.apply(save, &area.held.ctx, &area.held.backend);
+    for _ in 0..3 {
+        area.held.state.update_library(&area.held.ctx, &area.held.backend);
+    }
+    assert_eq!(area.held.state.http.modified().count(), 2);
+    go.send(()).unwrap();
+    area.held.settle();
+
+    assert_eq!(area.held.state.http.modified().count(), 0);
+    assert!(area.held.state.http.leave().is_released());
+}
+
+#[test]
+fn a_question_cancelled_saves_nothing_more() {
+    let mut area = modified();
+    for asked in [leave::Asked::SaveAll, leave::Asked::Cancel] {
+        area.held
+            .state
+            .apply(Action::Http(Http::Leave(asked)), &area.held.ctx, &area.held.backend);
+    }
+    area.held.settle();
+
+    assert_eq!(area.held.state.http.modified().count(), 2);
+    assert!(!area.held.state.http.leave().is_released());
+}
 
 #[test]
 fn what_is_typed_in_a_request_is_written_once_saved() {
@@ -378,6 +456,61 @@ fn an_answer_is_saved_to_a_file_and_a_dialog_cancelled_saves_none() {
 }
 
 #[test]
+fn an_answer_that_cannot_be_written_there_says_so() {
+    let mut area = area();
+    let key = area.sent("/json");
+    let send_id = area.held.state.http.sends().of(&key).unwrap().id.clone();
+    let directory = tempfile::tempdir().unwrap();
+    area.held.state.dialog = Arc::new(Fixed(directory.path().join("gone").join("answer.json")));
+    area.ask(Http::SaveResponseFile { send_id, name: "answer.json".to_owned() });
+
+    assert!(area.held.failed().is_some());
+    assert_eq!(area.held.done(), None);
+}
+
+#[test]
+fn a_text_kept_as_a_note_is_among_the_notes_at_once() {
+    let mut area = area();
+    let space = crate::notes::bench::space(&area.held.backend, "Home");
+    let asked = super::kept::NoteAsked {
+        title: "curl".to_owned(),
+        language: engine::notes::language::Language::Sh,
+        content: "curl https://example.com".to_owned(),
+        what: i18n::keys::http::code::COPIED,
+        tags: String::new(),
+        source: String::new(),
+        warning: None,
+    };
+    area.ask(Http::AskNote(Box::new(asked)));
+    let placement = super::kept::Placement {
+        title: "curl".to_owned(),
+        space_id: space.id,
+        folder_id: None,
+        tags: vec!["http".to_owned()],
+        place: "Home".to_owned(),
+    };
+    area.ask(Http::SaveNote(placement));
+
+    assert_eq!(area.held.shown(), ["curl"]);
+    assert!(area.held.done().unwrap().contains("Home"));
+}
+
+/// Each file is a yes of its own, and a send asked anew has none.
+#[test]
+fn the_files_agreed_to_go_with_the_send_they_were_agreed_to_for() {
+    let mut area = area();
+    let key = area.sent("/json");
+    let files = |area: &Area| area.held.state.http.sends().of(&key).unwrap().consent.files.clone();
+    for path in ["a.txt", "b.txt"] {
+        area.ask(Http::SendFile(key.clone(), path.to_owned()));
+    }
+    assert_eq!(files(&area), ["a.txt", "b.txt"]);
+
+    area.ask(Http::Send(Some(key.clone())));
+    assert!(files(&area).is_empty());
+}
+
+#[test]
 fn an_answer_let_go_cannot_be_saved_and_says_so() {
     let mut area = area();
     let directory = tempfile::tempdir().unwrap();
@@ -490,6 +623,37 @@ fn a_run_is_set_up_and_keeps_its_options() {
     assert!(runner.stop_on_failure() && runner.keep_variables() && runner.keep_responses());
 }
 
+/// Kept with the collection, whatever was opened in between.
+#[test]
+fn a_collection_opened_again_has_the_requests_left_out_of_its_run() {
+    let mut area = area();
+    collection_run(&mut area);
+    area.ask(Http::Runner(Run::Toggle(0)));
+    let folder = RunTarget { item: item(HttpItemKind::Folder, &area.auth), name: "Auth".to_owned() };
+    area.ask(Http::Runner(Run::Open(folder)));
+    assert_eq!(area.held.state.http.runner().enabled_count(), 1);
+
+    collection_run(&mut area);
+    let enabled: Vec<bool> = area.held.state.http.runner().rows().iter().map(|row| row.enabled).collect();
+    assert_eq!(enabled, [false, true]);
+}
+
+#[test]
+fn a_run_that_only_reads_asks_nothing_under_a_protected_environment() {
+    let mut area = area();
+    area.sent("/json");
+    area.ask(Http::SaveActive);
+    let id = area.environment("Prod");
+    area.env(Env::Protect { id: id.clone(), protect: true });
+    area.ask(Http::ChooseEnvironment(Some(id)));
+    collection_run(&mut area);
+    let login = area.held.state.http.runner().rows().iter().position(|row| row.name == "Login");
+    area.ask(Http::Runner(Run::Toggle(login.unwrap())));
+
+    area.ask(Http::Runner(Run::Start));
+    assert_eq!(area.held.state.http.runner().phase(), Phase::Done);
+}
+
 #[test]
 fn a_run_of_nothing_never_starts() {
     let mut area = area();
@@ -600,6 +764,31 @@ fn event(
         id: sockets.of(key).unwrap().socket_id().to_owned(),
         at: chrono::Utc::now(),
         event,
+    }
+}
+
+/// The shortcut connects and never cuts.
+#[test]
+fn a_live_socket_is_closed_by_its_button_alone() {
+    let (backend, profile) = testing::unlocked();
+    let api = http::collection(&backend, "API");
+    let socket = http::request(&backend, (&api, None), "Socket", (RequestKind::Websocket, HttpMethod::Get));
+    let mut held = held((backend, profile));
+    held.state.settings.area = crate::state::Area::Http;
+    held.apply(Action::Http(Http::OpenRequest(socket.id)));
+    let key = held.state.http.tabs().active_key().unwrap().to_owned();
+    // Accepted by the system and never answered: the socket stays on its way.
+    let silent = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let url = format!("ws://{}/", silent.local_addr().unwrap());
+    held.apply(Action::Http(Http::Edit { key: key.clone(), edit: DraftEdit::Url(url) }));
+
+    for (asked, phase) in [
+        (Some(key.clone()), SocketPhase::Connecting),
+        (None, SocketPhase::Connecting),
+        (Some(key.clone()), SocketPhase::Closing),
+    ] {
+        held.state.apply(Action::Http(Http::Send(asked)), &held.ctx, &held.backend);
+        assert_eq!(held.state.http.sockets().of(&key).unwrap().phase, phase);
     }
 }
 
