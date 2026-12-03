@@ -199,3 +199,181 @@ pub fn clamp(document: &Document, position: &Position) -> Position {
         offset: leaf(document, path).map_or(0, |found| found.len()),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::read;
+
+    /// A paragraph, a list with a nested one, a quote, a table and code, an image and a rule among
+    /// them.
+    const NOTE: &str = "ab\n\n- c\n  - d\n\n  e\n\n---\n\n> f\n>\n> - g\n\n![h](i)\n\n| j | k |\n| --- | --- |\n| l | m |\n\n```\nnop\n```";
+
+    fn text(document: &Document, path: &[usize]) -> Option<String> {
+        leaf(document, path).map(|found| match found {
+            Leaf::Inlines(content) => crate::inlines::plain(content),
+            Leaf::Code(text) => text.clone(),
+        })
+    }
+
+    #[test]
+    fn the_leaves_are_met_in_reading_order() {
+        let document = read(NOTE);
+        let met: Vec<String> = leaves(&document)
+            .iter()
+            .map(|path| text(&document, path).unwrap())
+            .collect();
+
+        assert_eq!(
+            met,
+            ["ab", "c", "d", "e", "f", "g", "j", "k", "l", "m", "nop"]
+        );
+    }
+
+    #[test]
+    fn a_path_that_ends_on_no_text_is_no_leaf() {
+        let mut document = read(NOTE);
+        for path in [
+            &[][..],
+            &[9],
+            &[0, 0],
+            &[1],
+            &[1, 0],
+            &[1, 0, 9],
+            &[1, 9, 0],
+            &[2],
+            &[3],
+            &[3, 9],
+            &[4],
+            &[5],
+            &[5, 0],
+            &[5, 9, 0],
+            &[5, 0, 9],
+            &[5, 0, 0, 0],
+            &[6, 0],
+        ] {
+            assert!(leaf(&document, path).is_none(), "{path:?}");
+            assert!(leaf_mut(&mut document, path).is_none(), "{path:?}");
+        }
+    }
+
+    #[test]
+    fn each_leaf_is_changed_by_its_path() {
+        let mut document = read(NOTE);
+        for path in leaves(&document) {
+            match leaf_mut(&mut document, &path) {
+                Some(LeafMut::Inlines(content)) => *content = vec![Inline::text("x")],
+                Some(LeafMut::Code(code)) => "x".clone_into(code),
+                None => panic!("{path:?}"),
+            }
+            assert_eq!(text(&document, &path).as_deref(), Some("x"), "{path:?}");
+        }
+    }
+
+    #[test]
+    fn a_leaf_s_length_counts_chars_and_breaks() {
+        let document = read("é  \nb\n\n```\né\nb\n```");
+
+        assert_eq!(
+            [0, 1].map(|block| leaf(&document, &[block]).unwrap().len()),
+            [3, 3]
+        );
+        assert!(!leaf(&document, &[0]).unwrap().is_empty());
+        assert!(leaf(&read("-"), &[0, 0, 0]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_block_is_found_with_the_blocks_it_sits_among() {
+        let mut document = read(NOTE);
+        for (path, among) in [
+            (&[2][..], 7),
+            (&[1, 0, 2], 3),
+            (&[1, 0, 1, 0, 0], 1),
+            (&[3, 1], 2),
+            (&[3, 1, 0, 0], 1),
+        ] {
+            let found = block(&document, path).cloned();
+            let (blocks, index) = siblings_mut(&mut document, path).unwrap();
+            assert_eq!(blocks.len(), among, "{path:?}");
+            assert_eq!(blocks.get(index), found.as_ref(), "{path:?}");
+        }
+    }
+
+    #[test]
+    fn a_cell_and_what_is_past_the_end_are_no_block() {
+        let mut document = read(NOTE);
+        for path in [
+            &[][..],
+            &[7],
+            &[0, 0],
+            &[1, 0],
+            &[1, 9, 0],
+            &[1, 0, 3],
+            &[3, 2],
+            &[5, 0, 0],
+            &[9, 0],
+        ] {
+            assert!(block(&document, path).is_none(), "{path:?}");
+            assert!(siblings_mut(&mut document, path).is_none(), "{path:?}");
+        }
+    }
+
+    #[test]
+    fn a_leaf_s_item_is_that_of_the_innermost_list() {
+        let document = read(NOTE);
+        for (path, found) in [
+            (&[1, 0, 0][..], Some((vec![1], 0, vec![0]))),
+            (&[1, 0, 2], Some((vec![1], 0, vec![2]))),
+            (&[1, 0, 1, 0, 0], Some((vec![1, 0, 1], 0, vec![0]))),
+            (&[3, 1, 0, 0], Some((vec![3, 1], 0, vec![0]))),
+            (&[3, 0], None),
+            (&[0], None),
+            (&[1], None),
+            (&[1, 9, 0], None),
+            (&[9], None),
+            (&[], None),
+        ] {
+            assert_eq!(innermost_item(&document, path), found, "{path:?}");
+        }
+    }
+
+    #[test]
+    fn a_position_is_brought_back_on_a_text() {
+        let document = read(NOTE);
+        let clamped = |path: &[usize], offset| {
+            let found = clamp(
+                &document,
+                &Position {
+                    path: path.to_vec(),
+                    offset,
+                },
+            );
+            (found.path, found.offset)
+        };
+
+        assert_eq!(clamped(&[0], 1), (vec![0], 1));
+        assert_eq!(clamped(&[0], 9), (vec![0], 2));
+        assert_eq!(clamped(&[1], 9), (vec![1, 0, 0], 0));
+        assert_eq!(clamped(&[2], 0), (vec![3, 0], 0));
+        assert_eq!(clamped(&[3, 1, 0, 9], 0), (vec![5, 0, 0], 0));
+        assert_eq!(clamped(&[], 4), (vec![0], 0));
+        assert_eq!(clamped(&[9], 0), (vec![6], 3));
+    }
+
+    #[test]
+    fn a_document_without_text_holds_no_position() {
+        let alone = read("![a](b)");
+
+        assert!(leaves(&alone).is_empty());
+        assert_eq!(
+            clamp(
+                &alone,
+                &Position {
+                    path: vec![3],
+                    offset: 1
+                }
+            ),
+            Position::default()
+        );
+    }
+}

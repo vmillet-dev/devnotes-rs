@@ -424,6 +424,7 @@ mod tests {
         for (content, expected) in [
             (vec![run("b", "a "), run("bi", "b")], "**a *b***"),
             (vec![run("bi", "a"), run("b", " b")], "***a* b**"),
+            (vec![run("bi", "a"), run("i", " b")], "***a** b*"),
             (
                 vec![run("i", "a "), run("bi", "b"), run("i", " c")],
                 "*a **b** c*",
@@ -450,6 +451,11 @@ mod tests {
             &paragraph(vec![run("b", "a"), Inline::HardBreak, run("b", "b")]),
             "**a**  \n**b**",
         );
+        let spaced = paragraph(vec![run("b", "a"), Inline::HardBreak, run("b", " b")]);
+        assert_eq!(write(&spaced), "**a**  \n **b**");
+        let tabbed = paragraph(vec![run("", "a"), Inline::HardBreak, run("", "\tb")]);
+        assert_eq!(write(&tabbed), "a  \n&#9;b");
+        written(&paragraph(vec![run("bc", " "), run("b", "a")]), "**` `a**");
     }
 
     /// `**a **b` is stars and letters, for Markdown.
@@ -587,6 +593,8 @@ mod tests {
             ("- a\n\n  0. b", false),
             ("- a\n\n  1. ", false),
             ("- a\n\n  - ", false),
+            ("- a\n\n  - \n    ---", false),
+            ("- \n  ---\n  - b", true),
             ("- > a\n\n  b", false),
             ("- > a\n\n  > b", false),
             ("- - a\n\n  b", false),

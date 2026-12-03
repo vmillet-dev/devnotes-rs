@@ -577,4 +577,137 @@ mod tests {
         let html = "Version:0.9\r\nStartHTML:0000000105\r\n<html><body><!--StartFragment--><b>gras</b><!--EndFragment--></body></html>";
         assert_eq!(crate::write(&from_html(html)), "**gras**");
     }
+
+    fn markdown(html: &str) -> String {
+        crate::write(&from_html(html))
+    }
+
+    #[test]
+    fn each_tag_that_is_formatting_is_kept_and_no_other() {
+        for tag in [
+            "b",
+            "strong",
+            "i",
+            "em",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "ul",
+            "ol",
+            "blockquote",
+            "table",
+        ] {
+            assert!(formatted(&format!("<{tag}>a</{tag}>")), "{tag}");
+        }
+        for tag in ["p", "span", "div", "s", "code", "pre", "li", "a"] {
+            assert!(!formatted(&format!("<{tag}>a</{tag}>")), "{tag}");
+        }
+        assert!(!formatted("<code>a</code><b>c</b>"), "code pastes as text");
+        assert!(!formatted("</b>"));
+    }
+
+    #[test]
+    fn each_inline_tag_is_its_mark_until_it_closes() {
+        for (html, expected) in [
+            ("<b>a</b>b", "**a**b"),
+            ("<strong>a</strong>b", "**a**b"),
+            ("<i>a</i>b", "*a*b"),
+            ("<em>a</em>b", "*a*b"),
+            ("<s>a</s>b", "~~a~~b"),
+            ("<del>a</del>b", "~~a~~b"),
+            ("<strike>a</strike>b", "~~a~~b"),
+            ("<code>a</code>b", "`a`b"),
+            ("<a href=\"u\">a</a>b", "[a](u)b"),
+            ("<a>a</a>b", "ab"),
+            ("<u>a</u>b", "ab"),
+            ("<b>a<i>b</i>c</b>d", "**a*b*c**d"),
+            ("<b>a</i>b</b>c", "**ab**c"),
+            ("<b>a<i>b</b>c", "**a*b***c"),
+            ("a</b>b", "ab"),
+            ("<b><b>a</b>b</b>c", "**ab**c"),
+        ] {
+            assert_eq!(markdown(html), expected, "{html}");
+        }
+    }
+
+    #[test]
+    fn a_span_is_bold_by_its_weight_and_italic_by_its_slant() {
+        for (style, expected) in [
+            ("font-weight:bold", "**a**"),
+            ("font-weight: 600", "**a**"),
+            ("font-weight:599", "a"),
+            ("font-weight:normal", "a"),
+            ("color:red; FONT-WEIGHT: 700;", "**a**"),
+            ("font-style: italic", "*a*"),
+            ("font-style:normal", "a"),
+            ("font-weight:bold;font-style:italic", "***a***"),
+            ("", "a"),
+        ] {
+            assert_eq!(
+                markdown(&format!("<span style=\"{style}\">a</span>")),
+                expected,
+                "{style}"
+            );
+        }
+        assert_eq!(markdown("<b style=\"font-style:italic\">a</b>"), "**a**");
+    }
+
+    #[test]
+    fn each_block_tag_is_its_block() {
+        for (html, expected) in [
+            ("<h3>a</h3>", "### a"),
+            ("<h6>a</h6>b", "###### a\n\nb"),
+            ("<div>a</div><div>b</div>", "a\n\nb"),
+            ("a<p>b</p>c", "a\n\nb\n\nc"),
+            ("<ul><li>a</li></ul><p>b</p>", "- a\n\nb"),
+            ("<ol><li>a</li><li>b</li></ol>c", "1. a\n2. b\n\nc"),
+            ("<blockquote>a</blockquote>b", "> a\n\nb"),
+            ("<pre>a\nb\n</pre>c", "```\na\nb\n```\n\nc"),
+            ("<pre>a<br>b</pre>", "```\na\nb\n```"),
+            ("<p></p><p> </p>a", "a"),
+        ] {
+            assert_eq!(markdown(html), expected, "{html}");
+        }
+    }
+
+    #[test]
+    fn spaces_collapse_as_a_page_shows_them_but_for_those_meant_to_stay() {
+        for (html, expected) in [
+            ("<p>a \n\t b</p>", "a b"),
+            ("<p> a </p>", "a"),
+            ("<p>a&nbsp;&nbsp;b</p>", "a\u{a0}\u{a0}b"),
+            ("<p>a<br> b</p>", "a  \nb"),
+            ("<p>a <br><br></p>b", "a\n\nb"),
+            ("<pre>a  b</pre>", "```\na  b\n```"),
+            ("<p>a <b> b</b></p>", "a  **b**"),
+        ] {
+            assert_eq!(markdown(html), expected, "{html}");
+        }
+    }
+
+    #[test]
+    fn what_follows_a_block_is_out_of_it() {
+        for (html, expected) in [
+            (
+                "<table><tr><td>a</td></tr></table>b",
+                "| a   |\n| --- |\n\n\nb",
+            ),
+            ("<ul><li>a</li></ul>b", "- a\n\nb"),
+            ("<blockquote>a</blockquote>b", "> a\n\nb"),
+            ("<p>a</p></ul></table></li>b", "a\n\nb"),
+        ] {
+            assert_eq!(markdown(html), expected, "{html}");
+        }
+    }
+
+    #[test]
+    fn what_is_never_shown_is_not_pasted() {
+        assert_eq!(
+            markdown("<head><title>t</title><style>s</style></head><script>x</script></script>a"),
+            "a"
+        );
+    }
 }

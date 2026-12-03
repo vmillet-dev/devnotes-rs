@@ -139,40 +139,202 @@ mod tests {
     use super::*;
     use crate::{read, write};
 
+    const TABLE: &str = "x\n\n| a | b |\n| --- | --- |\n| c | d |\n\ny";
+
     fn at(path: &[usize]) -> Selection {
         caret(path.to_vec())
     }
 
-    #[test]
-    fn rows_and_columns_come_and_go_and_the_table_with_them() {
-        let mut document = read("| a | b |\n| --- | --- |\n| 1 | 2 |");
-        let after = add_row_after(&mut document, &at(&[0, 1, 1]));
-        assert_eq!(after, at(&[0, 2, 1]));
-        let after = add_column_after(&mut document, &at(&[0, 0, 0]));
-        assert_eq!(after, at(&[0, 0, 1]));
-        assert_eq!(
-            write(&document),
-            "| a   |     | b   |\n| --- | --- | --- |\n| 1   |     | 2   |\n|     |     |     |"
-        );
-        delete_column(&mut document, &at(&[0, 0, 1]));
-        delete_row(&mut document, &at(&[0, 2, 0]));
-        assert_eq!(
-            write(&document),
-            "| a   | b   |\n| --- | --- |\n| 1   | 2   |"
-        );
-        delete(&mut document, &at(&[0, 1, 0]));
-        assert_eq!(write(&document), "");
+    /// Each row as its cells' text.
+    fn cells(document: &Document) -> Vec<Vec<String>> {
+        document
+            .blocks
+            .iter()
+            .find_map(|block| match block {
+                Block::Table(rows) => Some(rows),
+                _ => None,
+            })
+            .map(|rows| {
+                let row =
+                    |row: &Vec<Cell>| row.iter().map(|cell| crate::inlines::plain(cell)).collect();
+                rows.iter().map(row).collect()
+            })
+            .unwrap_or_default()
+    }
+
+    type Edit = fn(&mut Document, &Selection) -> Selection;
+
+    fn after(edit: Edit, row: usize, column: usize) -> (Vec<Vec<String>>, Vec<usize>) {
+        let mut document = read(TABLE);
+        let selection = edit(&mut document, &at(&[1, row, column]));
+        (cells(&document), selection.head.path)
     }
 
     #[test]
-    fn tab_walks_the_cells_and_adds_a_row_past_the_last() {
-        let mut document = read("| a | b |\n| --- | --- |\n| 1 | 2 |");
-        assert_eq!(step(&mut document, &at(&[0, 0, 1]), false), at(&[0, 1, 0]));
-        assert_eq!(step(&mut document, &at(&[0, 1, 0]), true), at(&[0, 0, 1]));
-        assert_eq!(step(&mut document, &at(&[0, 1, 1]), false), at(&[0, 2, 0]));
+    fn a_new_table_goes_after_the_top_block_three_rows_of_three_columns() {
+        for (markdown, path, landed) in [
+            ("a\n\nb", vec![0], 1),
+            ("- a\n- b", vec![0, 1, 0], 1),
+            ("a", vec![7], 1),
+        ] {
+            let mut document = read(markdown);
+            let selection = insert(&mut document, &at(&path));
+            assert_eq!(selection, at(&[landed, 0, 0]));
+            assert_eq!(cells(&document), vec![vec![String::new(); 3]; 3]);
+            assert!(matches!(document.blocks[landed], Block::Table(_)));
+        }
+    }
+
+    #[test]
+    fn a_cell_is_its_table_its_row_and_its_column() {
+        let document = read("- | a | b |\n  | --- | --- |\n  | c | d |\n- e");
+
         assert_eq!(
-            write(&document),
-            "| a   | b   |\n| --- | --- |\n| 1   | 2   |\n|     |     |"
+            cell_of(&document, &[0, 0, 0, 1, 0]),
+            Some((vec![0, 0, 0], 1, 0))
         );
+        for path in [&[0, 1, 0][..], &[0], &[]] {
+            assert_eq!(cell_of(&document, path), None, "{path:?}");
+        }
+    }
+
+    #[test]
+    fn a_row_is_added_under_the_caret_s() {
+        assert_eq!(
+            after(add_row_after, 0, 1),
+            (
+                vec![
+                    vec!["a".into(), "b".into()],
+                    vec![String::new(); 2],
+                    vec!["c".into(), "d".into()]
+                ],
+                vec![1, 1, 1]
+            )
+        );
+        assert_eq!(after(add_row_after, 1, 0).1, [1, 2, 0]);
+    }
+
+    #[test]
+    fn a_column_is_added_right_of_the_caret_s() {
+        assert_eq!(
+            after(add_column_after, 1, 0),
+            (
+                vec![
+                    vec!["a".into(), String::new(), "b".into()],
+                    vec!["c".into(), String::new(), "d".into()]
+                ],
+                vec![1, 1, 1]
+            )
+        );
+        assert_eq!(after(add_column_after, 0, 1).0[0], ["a", "b", ""]);
+    }
+
+    /// Imported, a row can hold fewer cells than the others.
+    #[test]
+    fn a_column_is_added_at_the_end_of_a_row_too_short() {
+        let cell = |text: &str| vec![crate::Inline::text(text)];
+        let mut document = Document {
+            blocks: vec![Block::Table(vec![
+                vec![cell("a"), cell("b")],
+                vec![cell("c")],
+            ])],
+        };
+
+        add_column_after(&mut document, &at(&[0, 0, 1]));
+        assert_eq!(cells(&document), [vec!["a", "b", ""], vec!["c", ""]]);
+        delete_column(&mut document, &at(&[0, 0, 2]));
+        assert_eq!(cells(&document), [vec!["a", "b"], vec!["c", ""]]);
+    }
+
+    #[test]
+    fn the_caret_s_row_goes_and_the_caret_is_in_the_one_that_takes_its_place() {
+        assert_eq!(
+            after(delete_row, 0, 1),
+            (vec![vec!["c".into(), "d".into()]], vec![1, 0, 1])
+        );
+        assert_eq!(
+            after(delete_row, 1, 1),
+            (vec![vec!["a".into(), "b".into()]], vec![1, 0, 1])
+        );
+    }
+
+    #[test]
+    fn the_caret_s_column_goes_and_the_caret_is_in_the_one_that_takes_its_place() {
+        assert_eq!(
+            after(delete_column, 1, 0),
+            (vec![vec!["b".into()], vec!["d".into()]], vec![1, 1, 0])
+        );
+        assert_eq!(after(delete_column, 1, 1).1, [1, 1, 0]);
+    }
+
+    #[test]
+    fn the_last_row_or_the_last_column_takes_the_table_with_it() {
+        for edit in [delete_row as Edit, delete_column] {
+            let mut document = read("x\n\n| a |\n| --- |\n\ny");
+            let selection = edit(&mut document, &at(&[1, 0, 0]));
+            assert_eq!(write(&document), "x\n\ny");
+            assert_eq!(selection, at(&[1]));
+        }
+    }
+
+    #[test]
+    fn a_table_deleted_leaves_the_caret_in_the_next_text() {
+        let mut document = read(TABLE);
+        assert_eq!(delete(&mut document, &at(&[1, 0, 1])), at(&[1]));
+        assert_eq!(write(&document), "x\n\ny");
+    }
+
+    #[test]
+    fn a_table_deleted_alone_leaves_a_paragraph_to_type_in() {
+        for markdown in ["| a |\n| --- |", "> | a |\n> | --- |"] {
+            let mut document = read(markdown);
+            let path = tree::leaves(&document).remove(0);
+            let selection = delete(&mut document, &at(&path));
+            let left = tree::leaves(&document);
+            assert_eq!(left.len(), 1, "{markdown}");
+            assert_eq!(selection, at(&left[0]));
+        }
+    }
+
+    #[test]
+    fn tab_goes_to_the_next_cell_and_shift_tab_to_the_one_before() {
+        let mut document = read(TABLE);
+        for (from, back, to) in [
+            ([0, 0], false, [0, 1]),
+            ([0, 1], false, [1, 0]),
+            ([1, 1], true, [1, 0]),
+            ([1, 0], true, [0, 1]),
+            ([0, 0], true, [0, 0]),
+        ] {
+            let from = at(&[1, from[0], from[1]]);
+            assert_eq!(step(&mut document, &from, back), at(&[1, to[0], to[1]]));
+        }
+        assert_eq!(cells(&document).len(), 2);
+    }
+
+    #[test]
+    fn tab_past_the_last_cell_adds_a_row() {
+        let mut document = read(TABLE);
+
+        assert_eq!(step(&mut document, &at(&[1, 1, 1]), false), at(&[1, 2, 0]));
+        assert_eq!(cells(&document)[2], ["", ""]);
+    }
+
+    #[test]
+    fn out_of_a_table_nothing_is_done() {
+        let tab: Edit = |document, selection| step(document, selection, false);
+        for edit in [
+            add_row_after as Edit,
+            add_column_after,
+            delete_row,
+            delete_column,
+            delete,
+            tab,
+        ] {
+            let mut document = read(TABLE);
+            let outside = at(&[0]);
+            assert_eq!(edit(&mut document, &outside), outside);
+            assert_eq!(document, read(TABLE));
+        }
     }
 }

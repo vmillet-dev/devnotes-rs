@@ -444,4 +444,177 @@ mod tests {
             [Block::Paragraph(vec![Inline::text("ab")])]
         );
     }
+
+    fn only(markdown: &str) -> Block {
+        let mut blocks = read(markdown).blocks;
+        assert_eq!(blocks.len(), 1, "{markdown}");
+        blocks.remove(0)
+    }
+
+    fn run(text: &str, marks: Marks) -> Inline {
+        let text = text.to_owned();
+        Inline::Text { text, marks }
+    }
+
+    #[test]
+    fn marks_nest_and_end_where_they_end() {
+        let italic = Marks {
+            italic: true,
+            ..Marks::default()
+        };
+        let both = Marks {
+            bold: true,
+            ..italic.clone()
+        };
+        assert_eq!(
+            only("*a **b** c* d"),
+            Block::Paragraph(vec![
+                run("a ", italic.clone()),
+                run("b", both),
+                run(" c", italic.clone()),
+                Inline::text(" d")
+            ])
+        );
+        assert_eq!(
+            only("*a *b* c* d"),
+            Block::Paragraph(vec![run("a b c", italic), Inline::text(" d")])
+        );
+    }
+
+    #[test]
+    fn a_bare_address_is_a_link_to_itself_without_the_mark_that_ends_its_sentence() {
+        let links = |text: &str| -> Vec<String> {
+            autolinks(text)
+                .into_iter()
+                .filter_map(|(_, link)| link)
+                .collect()
+        };
+
+        assert_eq!(links("voir https://a.fr."), ["https://a.fr"]);
+        assert_eq!(
+            links("(http://a.fr/b?c=d), puis https://e.fr!"),
+            ["http://a.fr/b?c=d", "https://e.fr"]
+        );
+        assert_eq!(links("https://a.fr\nb"), ["https://a.fr"]);
+        assert!(links("a.fr, ftp://b.fr").is_empty());
+        assert_eq!(
+            autolinks("a https://b c"),
+            [
+                ("a ", None),
+                ("https://b", Some("https://b".to_owned())),
+                (" c", None)
+            ]
+        );
+    }
+
+    #[test]
+    fn an_address_inside_a_link_is_that_link_s() {
+        let link = Marks {
+            link: Some("https://b".to_owned()),
+            ..Marks::default()
+        };
+        assert_eq!(
+            only("[https://a](https://b)"),
+            Block::Paragraph(vec![run("https://a", link)])
+        );
+    }
+
+    #[test]
+    fn html_is_the_text_it_shows() {
+        for (html, text) in [
+            ("a <u>b</u> > c", "a b > c"),
+            ("<div>\na\n</div>", "a"),
+            ("a <!-- b --> c", "a  c"),
+        ] {
+            let shown = match only(html) {
+                Block::Paragraph(content) => crate::inlines::plain(&content),
+                other => panic!("{other:?}"),
+            };
+            assert_eq!(shown, text, "{html}");
+        }
+    }
+
+    #[test]
+    fn an_image_among_words_stands_between_two_paragraphs() {
+        let blocks = read("a ![b *c*](d) e").blocks;
+
+        assert_eq!(blocks.len(), 3);
+        assert!(matches!(&blocks[1], Block::Image { alt, src, .. } if alt == "b c" && src == "d"));
+        assert_eq!(read("![b](d)").blocks.len(), 1);
+    }
+
+    #[test]
+    fn an_image_in_a_heading_or_a_cell_is_left_out() {
+        for markdown in ["# a ![b](c)", "| a ![b](c) |\n| --- |"] {
+            assert_eq!(read(markdown).blocks.len(), 1, "{markdown}");
+        }
+    }
+
+    #[test]
+    fn a_tight_item_s_text_comes_before_the_blocks_under_it() {
+        let Block::List { items, .. } = only("- a\n  > b\n- c\n  - d\n\n    e") else {
+            panic!("a list");
+        };
+
+        let kinds = |item: &Item| {
+            item.blocks
+                .iter()
+                .map(std::mem::discriminant)
+                .collect::<Vec<_>>()
+        };
+        let paragraph = std::mem::discriminant(&Block::Paragraph(Vec::new()));
+        assert_eq!(items.len(), 2);
+        assert!(
+            items
+                .iter()
+                .all(|item| item.blocks.len() == 2 && kinds(item)[0] == paragraph)
+        );
+    }
+
+    #[test]
+    fn a_box_makes_its_list_a_task_list() {
+        let Block::List { kind, items } = only("1. [x] a\n2. [ ] b") else {
+            panic!("a list");
+        };
+
+        assert_eq!(kind, ListKind::Task);
+        assert_eq!(
+            items.iter().map(|item| item.checked).collect::<Vec<_>>(),
+            [true, false]
+        );
+    }
+
+    #[test]
+    fn a_fence_gives_its_language_and_an_indented_block_none() {
+        let code = |markdown: &str| match only(markdown) {
+            Block::CodeBlock { language, text } => (language, text),
+            other => panic!("{other:?}"),
+        };
+
+        assert_eq!(code("```rust\na\n\n```"), ("rust".into(), "a\n".into()));
+        assert_eq!(code("    a\n    b"), (String::new(), "a\nb".into()));
+        assert_eq!(code("```\n```"), (String::new(), String::new()));
+    }
+
+    /// The quotes past the depth kept are read as the one around them.
+    #[test]
+    fn quotes_nested_too_deep_are_flattened_and_their_text_kept_in_order() {
+        let deep = "> ".repeat(MAX_QUOTES + 5);
+        let mut block = only(&format!("{deep}a\n>\n> b"));
+
+        let mut depth = 0;
+        let mut texts = Vec::new();
+        while let Block::Quote(inner) = block {
+            depth += 1;
+            for other in &inner[1..] {
+                if let Block::Paragraph(content) = other {
+                    texts.push(crate::inlines::plain(content));
+                }
+            }
+            block = inner.into_iter().next().unwrap();
+        }
+        assert_eq!(depth, MAX_QUOTES);
+        assert_eq!(block, Block::Paragraph(vec![Inline::text("a")]));
+        assert_eq!(texts, ["b"]);
+    }
 }

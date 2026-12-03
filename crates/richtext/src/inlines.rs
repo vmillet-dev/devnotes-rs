@@ -179,51 +179,205 @@ mod tests {
     use super::*;
 
     fn bold(text: &str) -> Inline {
-        Inline::Text {
-            text: text.to_owned(),
-            marks: Marks {
-                bold: true,
-                ..Marks::default()
-            },
+        let marks = Marks {
+            bold: true,
+            ..Marks::default()
+        };
+        let text = text.to_owned();
+        Inline::Text { text, marks }
+    }
+
+    fn linked(text: &str, href: &str) -> Inline {
+        let marks = Marks {
+            link: Some(href.to_owned()),
+            ..Marks::default()
+        };
+        let text = text.to_owned();
+        Inline::Text { text, marks }
+    }
+
+    #[test]
+    fn a_break_counts_one_and_reads_as_a_line_end() {
+        let content = [Inline::text("é"), Inline::HardBreak, bold("cd")];
+
+        assert_eq!(len(&content), 4);
+        assert_eq!(plain(&content), "é\ncd");
+        assert!(Inline::text("").is_empty() && !Inline::HardBreak.is_empty());
+    }
+
+    #[test]
+    fn runs_are_split_at_a_char_each_half_with_its_marks() {
+        let content = [Inline::text("ab"), bold("cdé"), Inline::HardBreak];
+        let whole = content.to_vec();
+
+        for (at, left) in [
+            (0, vec![]),
+            (1, vec![Inline::text("a")]),
+            (2, vec![Inline::text("ab")]),
+            (4, vec![Inline::text("ab"), bold("cd")]),
+            (5, vec![Inline::text("ab"), bold("cdé")]),
+            (6, whole.clone()),
+            (9, whole.clone()),
+        ] {
+            let (before, after) = split(&content, at);
+            assert_eq!(before, left, "at {at}");
+            let mut joined = [before, after].concat();
+            normalize(&mut joined);
+            assert_eq!(joined, whole, "at {at}");
         }
     }
 
     #[test]
-    fn a_run_splits_inside_and_joins_back() {
-        let mut content = vec![Inline::text("ab"), bold("cdé"), Inline::HardBreak];
-        let (left, right) = split(&content, 3);
-        assert_eq!(left, vec![Inline::text("ab"), bold("c")]);
-        assert_eq!(right, vec![bold("dé"), Inline::HardBreak]);
-        insert(&mut content, 5, bold("!"));
+    fn a_run_goes_in_at_a_char_and_joins_one_of_its_marks() {
+        let mut content = vec![Inline::text("ab"), bold("c")];
+
+        insert(&mut content, 1, Inline::text("é"));
+        assert_eq!(content, [Inline::text("aéb"), bold("c")]);
+        insert(&mut content, 3, bold("x"));
+        assert_eq!(content, [Inline::text("aéb"), bold("xc")]);
+        insert(&mut content, 1, Inline::HardBreak);
         assert_eq!(
             content,
-            vec![Inline::text("ab"), bold("cdé!"), Inline::HardBreak]
-        );
-        delete(&mut content, 1..4);
-        assert_eq!(
-            content,
-            vec![Inline::text("a"), bold("é!"), Inline::HardBreak]
+            [
+                Inline::text("a"),
+                Inline::HardBreak,
+                Inline::text("éb"),
+                bold("xc")
+            ]
         );
     }
 
     #[test]
-    fn a_mark_toggles_over_a_range_and_typing_takes_the_one_before() {
-        let mut content = vec![Inline::text("hello")];
-        set(&mut content, 1..3, &Mark::Bold, true);
-        assert!(has(&content, 1..3, &Mark::Bold));
-        assert!(!has(&content, 0..3, &Mark::Bold));
-        assert!(marks_at(&content, 3).bold);
-        assert!(!marks_at(&content, 1).bold);
-        set(
-            &mut content,
-            0..5,
-            &Mark::Link(Some("https://a.fr".into())),
-            true,
+    fn what_is_deleted_goes_and_the_runs_around_it_join() {
+        for (range, left) in [
+            (1..4, vec![Inline::text("a"), bold("é"), Inline::HardBreak]),
+            (
+                0..0,
+                vec![Inline::text("ab"), bold("cdé"), Inline::HardBreak],
+            ),
+            (2..5, vec![Inline::text("ab"), Inline::HardBreak]),
+            (5..6, vec![Inline::text("ab"), bold("cdé")]),
+            (0..6, vec![]),
+        ] {
+            let mut content = vec![Inline::text("ab"), bold("cdé"), Inline::HardBreak];
+            delete(&mut content, range.clone());
+            assert_eq!(content, left, "{range:?}");
+        }
+        let mut content = vec![Inline::text("a"), bold("b"), Inline::text("c")];
+        delete(&mut content, 1..2);
+        assert_eq!(content, [Inline::text("ac")]);
+    }
+
+    #[test]
+    fn runs_of_equal_marks_are_one_and_empty_ones_none() {
+        let mut content = vec![
+            Inline::text(""),
+            bold("a"),
+            bold("b"),
+            Inline::text("c"),
+            bold(""),
+            Inline::text("d"),
+            Inline::HardBreak,
+            Inline::HardBreak,
+        ];
+        normalize(&mut content);
+
+        assert_eq!(
+            content,
+            [
+                bold("ab"),
+                Inline::text("cd"),
+                Inline::HardBreak,
+                Inline::HardBreak
+            ]
         );
-        assert!(marks_at(&content, 2).link.is_some());
+    }
+
+    #[test]
+    fn typing_writes_with_the_marks_before_the_caret() {
+        let content = [Inline::text("ab"), bold("cd"), Inline::text("e")];
+        let typed_bold = |at| marks_at(&content, at).bold;
+
+        assert_eq!(
+            [0, 1, 2, 3, 4, 5].map(typed_bold),
+            [false, false, false, true, true, false]
+        );
         assert!(
-            marks_at(&content, 5).link.is_none(),
-            "a link does not grow at its end"
+            marks_at(&[bold("a")], 0).bold,
+            "with nothing before, those after"
         );
+        assert!(!marks_at(&[Inline::text("a"), Inline::HardBreak, bold("b")], 2).bold);
+        assert_eq!(marks_at(&[], 0), Marks::default());
+        assert_eq!(marks_at(&[bold("a")], 4), Marks::default());
+    }
+
+    /// Text typed at a link's end is after it.
+    #[test]
+    fn a_link_grows_from_inside_alone() {
+        let content = [Inline::text("a"), linked("bc", "u"), linked("d", "v")];
+        let link_at = |at| marks_at(&content, at).link;
+
+        assert_eq!(
+            [0, 1, 2, 3, 4].map(link_at),
+            [None, None, Some("u".to_owned()), None, None]
+        );
+        assert_eq!(marks_at(&content[1..], 0).link, Some("u".to_owned()));
+    }
+
+    #[test]
+    fn a_range_wears_a_mark_where_every_char_of_it_does() {
+        let content = [Inline::text("a"), bold("b"), Inline::HardBreak, bold("c")];
+        let has_bold = |range| has(&content, range, &Mark::Bold);
+
+        assert!(has_bold(1..4), "a break wears any");
+        assert!(has_bold(1..2) && has_bold(3..4) && has_bold(2..2));
+        assert!(!has_bold(0..2) && !has_bold(0..4));
+        assert!(!has(&content, 1..2, &Mark::Italic));
+    }
+
+    #[test]
+    fn each_mark_is_put_over_a_range_and_taken_off_it() {
+        let link = Mark::Link(Some("u".to_owned()));
+        for mark in [Mark::Bold, Mark::Italic, Mark::Strike, Mark::Code, link] {
+            let mut content = vec![Inline::text("abcd")];
+
+            set(&mut content, 1..3, &mark, true);
+            assert!(has(&content, 1..3, &mark), "{mark:?}");
+            assert!(!has(&content, 0..2, &mark) && !has(&content, 2..4, &mark));
+            assert_eq!(content.len(), 3);
+
+            set(&mut content, 0..4, &mark, false);
+            assert_eq!(content, [Inline::text("abcd")], "{mark:?}");
+        }
+    }
+
+    #[test]
+    fn a_link_is_worn_by_its_own_address_and_none_by_no_link() {
+        let content = [linked("a", "u")];
+        let to = |href: Option<&str>| Mark::Link(href.map(str::to_owned));
+
+        assert!(has(&content, 0..1, &to(Some("u"))));
+        assert!(!has(&content, 0..1, &to(Some("v"))) && !has(&content, 0..1, &to(None)));
+        assert!(has(&[Inline::text("a")], 0..1, &to(None)));
+    }
+
+    #[test]
+    fn a_mark_is_put_on_text_alone() {
+        let mut content = vec![Inline::text("a"), Inline::HardBreak, Inline::text("b")];
+        set(&mut content, 0..3, &Mark::Bold, true);
+
+        assert_eq!(content, [bold("a"), Inline::HardBreak, bold("b")]);
+    }
+
+    /// The first run after the caret says whether it is inside the link.
+    #[test]
+    fn a_caret_between_two_runs_of_one_link_is_inside_it() {
+        let mut second = linked("b", "u");
+        if let Inline::Text { marks, .. } = &mut second {
+            marks.bold = true;
+        }
+
+        let marks = marks_at(&[linked("a", "u"), second, Inline::text("c")], 1);
+        assert_eq!((marks.link.as_deref(), marks.bold), (Some("u"), false));
     }
 }
