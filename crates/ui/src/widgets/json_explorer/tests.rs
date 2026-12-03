@@ -6,7 +6,7 @@ use engine::json::parse::Span;
 use engine::json::read::StructureFormat;
 
 use super::reads::{find, preview, trail_of};
-use super::{Explorer, ExplorerView, entry_at, span_of, utf16_slice};
+use super::{Explorer, ExplorerView, Mode, entry_at, span_of, utf16_slice};
 
 const EVENT: &str =
     r#"{"id":"evt_1","data":{"object":{"amount":4900,"lines":[{"description":"Pro · mensuel"}]}}}"#;
@@ -112,6 +112,30 @@ fn stepping_to_a_match_reveals_it_and_wraps_around() {
         asked.opening,
         JsonOpening::Paths { reveal: Some(path), .. } if path == "$.a"
     ));
+}
+
+#[test]
+fn the_line_the_search_goes_to_is_scrolled_into_view() {
+    let rows: Vec<String> = (0..300).map(|n| format!(r#""k{n}":{n}"#)).collect();
+    let text = format!("{{{}}}", rows.join(","));
+    let mut harness = crate::testing::harness()
+        .with_size(egui::vec2(1_100.0, 800.0))
+        .build_ui_state(
+            |ui, (explorer, view, text): &mut (Explorer, JsonView, String)| {
+                ExplorerView::new(explorer, view, text)
+                    .mode(Mode::Tree)
+                    .show(ui);
+            },
+            (Explorer::default(), view(&text, JsonOpening::All), text),
+        );
+    harness.run();
+    let explorer = &mut harness.state_mut().0;
+    explorer.select("$.k250");
+    explorer.tree.reveal = true;
+    harness.run();
+
+    let line = harness.get_by(|node| node.description().as_deref() == Some("$.k250"));
+    assert!(line.rect().bottom() <= 801.0, "{:?}", line.rect());
 }
 
 /// Escape is the window's once there is nothing to empty.
