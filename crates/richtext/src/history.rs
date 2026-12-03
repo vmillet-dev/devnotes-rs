@@ -47,20 +47,61 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_transaction_undone_comes_back_with_its_selection_and_is_redone() {
-        let mut history = History::default();
-        let at = Selection::caret(Position {
+    fn at(offset: usize) -> Selection {
+        Selection::caret(Position {
             path: vec![0],
-            offset: 2,
-        });
-        history.record(&note("ab"), &at);
-        let now = note("abc");
-        let (before, selection) = history.undo((&now, &Selection::default())).unwrap();
-        assert_eq!(before, note("ab"));
-        assert_eq!(selection, at);
-        let (after, _) = history.redo((&before, &selection)).unwrap();
-        assert_eq!(after, now);
-        assert!(history.redo((&after, &selection)).is_none());
+            offset,
+        })
+    }
+
+    #[test]
+    fn a_transaction_is_undone_to_the_text_and_the_selection_before_it() {
+        let mut history = History::default();
+        history.record(&note("ab"), &at(2));
+
+        let before = history.undo((&note("abc"), &at(3)));
+        assert_eq!(before, Some((note("ab"), at(2))));
+        assert_eq!(history.undo((&note("ab"), &at(2))), None);
+    }
+
+    #[test]
+    fn what_was_undone_is_redone_then_undone_again() {
+        let mut history = History::default();
+        history.record(&note("a"), &at(1));
+        history.undo((&note("ab"), &at(2)));
+
+        assert_eq!(
+            history.redo((&note("a"), &at(1))),
+            Some((note("ab"), at(2)))
+        );
+        assert_eq!(history.redo((&note("ab"), &at(2))), None);
+        assert_eq!(
+            history.undo((&note("ab"), &at(2))),
+            Some((note("a"), at(1)))
+        );
+    }
+
+    #[test]
+    fn a_transaction_after_an_undo_lets_go_of_what_was_undone() {
+        let mut history = History::default();
+        history.record(&note("a"), &at(1));
+        history.undo((&note("ab"), &at(2)));
+        history.record(&note("a"), &at(1));
+
+        assert_eq!(history.redo((&note("ax"), &at(2))), None);
+    }
+
+    #[test]
+    fn the_oldest_steps_are_let_go() {
+        let mut history = History::default();
+        for step in 0..=STEPS {
+            history.record(&note(&step.to_string()), &at(0));
+        }
+
+        let undone: Vec<Document> = std::iter::from_fn(|| history.undo((&note("now"), &at(0))))
+            .map(|(document, _)| document)
+            .collect();
+        assert_eq!(undone.len(), STEPS);
+        assert_eq!(undone[STEPS - 1], note("1"));
     }
 }

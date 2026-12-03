@@ -92,3 +92,121 @@ fn is_entity(rest: &[char]) -> bool {
     lower.starts_with(|glyph: char| glyph.is_ascii_alphabetic())
         && lower.chars().all(|glyph| glyph.is_ascii_alphanumeric())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn escaped(text: &str) -> String {
+        escape(text, false)
+    }
+
+    #[test]
+    fn a_star_is_escaped_where_it_could_open_or_close() {
+        for (text, expected) in [
+            ("2 * 3", "2 * 3"),
+            ("a*b", r"a\*b"),
+            ("*a", r"\*a"),
+            ("a* b", r"a\* b"),
+            ("a *b", r"a \*b"),
+            ("* a", "* a"),
+        ] {
+            assert_eq!(escaped(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn an_underscore_inside_a_word_is_left() {
+        for (text, expected) in [
+            ("a_b", "a_b"),
+            ("é_1", "é_1"),
+            ("a _ b", "a _ b"),
+            ("_a", r"\_a"),
+            ("a_", r"a\_"),
+            ("a_-", r"a\_-"),
+            ("-_a", r"-\_a"),
+        ] {
+            assert_eq!(escaped(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_tilde_is_escaped_where_it_could_strike() {
+        for (text, expected) in [
+            ("~/.ssh", "~/.ssh"),
+            ("~ a", "~ a"),
+            ("a~", "a~"),
+            ("~a", r"\~a"),
+            ("~~", r"\~~"),
+        ] {
+            assert_eq!(escaped(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_tag_and_a_backslash_are_escaped_where_they_would_be_read() {
+        for (text, expected) in [
+            ("a < b", "a < b"),
+            ("a<b", r"a\<b"),
+            ("</a", r"\</a"),
+            ("<!a", r"\<!a"),
+            ("<?a", r"\<?a"),
+            ("<1", "<1"),
+            ("a -> b", "a -> b"),
+            (r"\*", r"\\\*"),
+            (r"\a", r"\a"),
+            (r"a\", r"a\"),
+            ("`", r"\`"),
+            ("[a]", r"\[a]"),
+        ] {
+            assert_eq!(escaped(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn an_ampersand_is_escaped_where_it_starts_an_entity() {
+        for text in ["&amp;", "&copy;", "&#9;", "&#x1F;", "&#X1f;", "&frac12;"] {
+            assert_eq!(escaped(text), format!(r"\{text}"));
+        }
+        for text in [
+            "a & b", "&amp", "&;", "&#;", "&#x;", "&#xg;", "&#1a;", "&12;", "&a b;", "&a-b;",
+        ] {
+            assert_eq!(escaped(text), text);
+        }
+    }
+
+    /// Braces that enclose no name on one line are text like another.
+    #[test]
+    fn a_field_is_left_as_typed_and_the_text_around_it_escaped() {
+        for (text, expected) in [
+            ("{{a_}}", "{{a_}}"),
+            ("*{{*a*}}*", r"\*{{*a*}}\*"),
+            ("{{a}}{{_b}}", "{{a}}{{_b}}"),
+            ("{{*a*", r"{{\*a\*"),
+            ("{{*a*}", r"{{\*a\*}"),
+            ("{{*a*{b}}", r"{{\*a\*{b}}"),
+            ("{{*a\n*}}", "{{\\*a\n\\*}}"),
+            ("{{{*a*}}", "{{{*a*}}"),
+            ("{{*a{{*b*}}", r"{{\*a{{*b*}}"),
+        ] {
+            assert_eq!(escaped(text), expected, "{text}");
+        }
+    }
+
+    /// Of the line it starts alone.
+    #[test]
+    fn the_spaces_that_start_a_line_are_kept() {
+        for (text, starting, inside) in [
+            ("\ta", "&#9;a", "\ta"),
+            ("\t\ta", "&#9;&#9;a", "\t\ta"),
+            ("a\tb", "a\tb", "a\tb"),
+            ("   a", "   a", "   a"),
+            ("    a", "&#32;   a", "    a"),
+            ("  \ta", "  &#9;a", "  \ta"),
+            ("\t", "&#9;", "\t"),
+        ] {
+            assert_eq!(escape(text, true), starting, "{text:?}");
+            assert_eq!(escape(text, false), inside, "{text:?}");
+        }
+    }
+}
