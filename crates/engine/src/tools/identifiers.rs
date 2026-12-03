@@ -726,4 +726,72 @@ mod tests {
             MAX_IDENTIFIERS as usize
         );
     }
+
+    #[test]
+    fn no_identifier_drawn_comes_twice() {
+        for kind in [
+            IdKind::UuidV4,
+            IdKind::UuidV7,
+            IdKind::Ulid,
+            IdKind::NanoId,
+            IdKind::Cuid2,
+            IdKind::ObjectId,
+            IdKind::Ksuid,
+        ] {
+            let ids = drawn(kind, 50);
+            let distinct: std::collections::BTreeSet<&String> = ids.iter().collect();
+            assert_eq!(distinct.len(), 50, "{kind:?}");
+        }
+    }
+
+    /// Each shape with one thing wrong about it is no longer it.
+    #[test]
+    fn an_identifier_is_known_by_its_length_and_its_alphabet() {
+        let kind = |text: &str| match inspect(text) {
+            IdInspection::Uuid { .. } => "uuid",
+            IdInspection::Ulid { .. } => "ulid",
+            IdInspection::ObjectId { .. } => "objectId",
+            IdInspection::Ksuid { .. } => "ksuid",
+            IdInspection::CuidV1 { .. } => "cuid",
+            IdInspection::OutOfRange { .. } => "outOfRange",
+            IdInspection::Possible { .. } => "possible",
+            IdInspection::Unrecognised => "unrecognised",
+        };
+        for (text, expected) in [
+            ("01ARZ3NDEKTSV4RRFFQ69G5FAV", "ulid"),
+            ("7ZZZZZZZZZTSV4RRFFQ69G5FAV", "ulid"),
+            ("8ZZZZZZZZZTSV4RRFFQ69G5FAV", "outOfRange"),
+            ("01ARZ3NDEKTSV4RRFFQ69G5FA!", "unrecognised"),
+            ("507f1f77bcf86cd799439011", "objectId"),
+            ("507f1f77bcf86cd79943901!", "unrecognised"),
+            ("0ujtsYcgvSTl8PAuAdqWYSMnLOv", "ksuid"),
+            ("0ujtsYcgvSTl8PAuAdqWYSMnLO!", "unrecognised"),
+            ("cjld2cjxh0000qzrmn831i7rn", "cuid"),
+            ("djld2cjxh0000qzrmn831i7rn", "possible"),
+            ("cjld2cjxh0000qzrmn831i7r!", "unrecognised"),
+        ] {
+            assert_eq!(kind(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn what_could_be_several_kinds_says_each() {
+        let possible = |text: &str| match inspect(text) {
+            IdInspection::Possible { kinds } => kinds,
+            _ => Vec::new(),
+        };
+
+        let cuid2 = "t".repeat(CUID2_LENGTH);
+        assert_eq!(possible(&cuid2), [IdKind::Cuid2, IdKind::NanoId]);
+        assert_eq!(possible(&format!("1{}", &cuid2[1..])), [IdKind::NanoId]);
+        assert_eq!(
+            possible(&format!("t{}", "T".repeat(CUID2_LENGTH - 1))),
+            [IdKind::NanoId]
+        );
+        assert_eq!(possible(&"a".repeat(8)), [IdKind::NanoId]);
+        assert!(possible(&"a".repeat(7)).is_empty());
+        let longest = NANOID_LENGTHS.1 as usize;
+        assert_eq!(possible(&"a".repeat(longest)), [IdKind::NanoId]);
+        assert!(possible(&"a".repeat(longest + 1)).is_empty());
+    }
 }

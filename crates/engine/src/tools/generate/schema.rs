@@ -533,4 +533,215 @@ mod tests {
                 .is_object()
         );
     }
+
+    /// A key that is a keyword **and** holds what that keyword holds.
+    #[test]
+    fn a_keyword_says_schema_by_what_it_holds() {
+        use serde_json::json;
+        for (key, value, says) in [
+            ("$ref", json!("#/a"), true),
+            ("$ref", json!(1), false),
+            ("type", json!("string"), true),
+            ("type", json!("user"), false),
+            ("type", json!(["string", "null"]), true),
+            ("type", json!(["string", "user"]), false),
+            ("type", json!([]), false),
+            ("type", json!([1]), false),
+            ("type", json!(1), false),
+            ("properties", json!({ "a": {} }), true),
+            ("properties", json!({ "a": true }), true),
+            ("properties", json!({ "a": 1 }), false),
+            ("properties", json!([]), false),
+            ("items", json!({}), true),
+            ("items", json!(false), true),
+            ("items", json!([{}]), false),
+            ("enum", json!([1]), true),
+            ("enum", json!(1), false),
+            ("oneOf", json!([{}, true]), true),
+            ("oneOf", json!([{}, 1]), false),
+            ("oneOf", json!([]), false),
+            ("required", json!(["a"]), true),
+            ("required", json!([1]), false),
+            ("required", json!(true), false),
+            ("name", json!("string"), false),
+        ] {
+            assert_eq!(says_schema(key, &value), says, "{key}: {value}");
+        }
+    }
+
+    fn drawn(schema: &serde_json::Value) -> Vec<Value> {
+        let answer = generate(&GenerateRequest {
+            source: JsonSource::Schema,
+            text: schema.to_string(),
+            count: 40,
+            seed: Some("1".to_owned()),
+        });
+        match answer {
+            GenerateAnswer::Generated { text, .. } => serde_json::from_str(&text).unwrap(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The type asked for, one of several when a list is; otherwise what the keywords imply.
+    #[test]
+    fn a_value_is_of_the_type_its_schema_says_or_implies() {
+        use serde_json::json;
+        let kinds = |schema: serde_json::Value| -> std::collections::BTreeSet<&'static str> {
+            let of = |value: &Value| match value {
+                Value::Null => "null",
+                Value::Bool(_) => "boolean",
+                Value::Number(_) => "number",
+                Value::String(_) => "string",
+                Value::Array(_) => "array",
+                Value::Object(_) => "object",
+            };
+            drawn(&schema).iter().map(of).collect()
+        };
+        for (schema, expected) in [
+            (json!({ "type": "boolean" }), vec!["boolean"]),
+            (
+                json!({ "type": ["null", "integer"] }),
+                vec!["null", "number"],
+            ),
+            (json!({ "type": [], "minLength": 1 }), vec!["string"]),
+            (json!({ "properties": { "a": true } }), vec!["object"]),
+            (json!({ "items": { "type": "null" } }), vec!["array"]),
+            (json!({ "minimum": 1 }), vec!["number"]),
+            (json!({ "maximum": 1 }), vec!["number"]),
+            (json!({ "minLength": 1 }), vec!["string"]),
+            (json!({ "enum": [1, "a"] }), vec!["number", "string"]),
+            (json!({ "const": null }), vec!["null"]),
+            (
+                json!({ "anyOf": [{ "type": "null" }, { "type": "boolean" }] }),
+                vec!["boolean", "null"],
+            ),
+        ] {
+            assert_eq!(
+                kinds(schema.clone()),
+                expected.into_iter().collect(),
+                "{schema}"
+            );
+        }
+    }
+
+    /// `true` takes anything, `false` nothing.
+    #[test]
+    fn a_schema_that_is_a_boolean_draws_a_text_or_nothing() {
+        let schema = serde_json::json!({
+            "type": "object",
+            "required": ["any", "none"],
+            "properties": { "any": true, "none": false },
+        });
+
+        assert!(
+            drawn(&schema)
+                .iter()
+                .all(|document| document["any"].is_string() && document["none"].is_null())
+        );
+    }
+
+    #[test]
+    fn a_list_is_as_long_as_its_bounds_say() {
+        let lengths = |bounds: serde_json::Value| -> std::collections::BTreeSet<usize> {
+            let mut schema = serde_json::json!({ "type": "array", "items": { "type": "null" } });
+            schema
+                .as_object_mut()
+                .unwrap()
+                .extend(bounds.as_object().unwrap().clone());
+            drawn(&schema)
+                .iter()
+                .map(|list| list.as_array().unwrap().len())
+                .collect()
+        };
+
+        assert_eq!(lengths(serde_json::json!({})), [1, 2, 3].into());
+        assert_eq!(
+            lengths(serde_json::json!({ "minItems": 2, "maxItems": 3 })),
+            [2, 3].into()
+        );
+        assert_eq!(
+            lengths(serde_json::json!({ "minItems": 4 })),
+            [4, 5, 6].into()
+        );
+        assert_eq!(
+            lengths(serde_json::json!({ "minItems": 0, "maxItems": 0 })),
+            [0].into()
+        );
+        assert!(
+            lengths(serde_json::json!({ "minItems": 1, "maxItems": 90 }))
+                .iter()
+                .all(|length| *length <= 11)
+        );
+    }
+
+    /// No space left at its end where it was cut.
+    #[test]
+    fn a_text_is_as_long_as_its_bounds_say() {
+        for (low, high) in [(0, 5), (30, 31), (12, 12)] {
+            let schema =
+                serde_json::json!({ "type": "string", "minLength": low, "maxLength": high });
+            for document in drawn(&schema) {
+                let text = document.as_str().unwrap();
+                assert!(text.chars().count() <= high, "{text:?}");
+                assert_eq!(text, text.trim_end());
+            }
+        }
+        let long = serde_json::json!({ "type": "string", "minLength": 30 });
+        assert!(
+            drawn(&long)
+                .iter()
+                .all(|document| document.as_str().unwrap().chars().count() >= 30)
+        );
+    }
+
+    #[test]
+    fn a_bound_at_its_cap_is_honoured_and_not_said() {
+        let unsupported = |schema: serde_json::Value| {
+            let answer = generate(&GenerateRequest {
+                source: JsonSource::Schema,
+                text: schema.to_string(),
+                count: 1,
+                seed: Some("1".to_owned()),
+            });
+            match answer {
+                GenerateAnswer::Generated { unsupported, .. } => unsupported.len(),
+                other => panic!("{other:?}"),
+            }
+        };
+        let list = |items: usize| serde_json::json!({ "type": "array", "items": { "type": "null" }, "minItems": items });
+        let word = |length: usize| serde_json::json!({ "type": "string", "minLength": length });
+
+        assert_eq!(
+            (
+                unsupported(list(MAX_ITEMS)),
+                unsupported(list(MAX_ITEMS + 1))
+            ),
+            (0, 1)
+        );
+        assert_eq!(
+            (
+                unsupported(word(MAX_LENGTH)),
+                unsupported(word(MAX_LENGTH + 1))
+            ),
+            (0, 1)
+        );
+    }
+
+    /// A value past the depth is drawn as nothing rather than refused.
+    #[test]
+    fn a_schema_is_drawn_down_to_its_depth() {
+        let nested = |levels: usize| {
+            (0..levels).fold(serde_json::json!({ "const": 1 }), |inner, _| serde_json::json!({ "type": "array", "minItems": 1, "maxItems": 1, "items": inner }))
+        };
+        let deepest = |levels: usize| {
+            let mut value = drawn(&nested(levels)).remove(0);
+            while let Value::Array(mut items) = value {
+                value = items.remove(0);
+            }
+            value
+        };
+
+        assert_eq!(deepest(MAX_DEPTH), serde_json::json!(1));
+        assert_eq!(deepest(MAX_DEPTH + 1), Value::Null);
+    }
 }

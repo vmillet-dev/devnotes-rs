@@ -266,4 +266,39 @@ mod tests {
         });
         assert_eq!((words.count, words.at_most), (1, MAX_WORDS));
     }
+
+    /// Past eight words, one after the third, the fourth or the fifth; the opening has its own.
+    #[test]
+    fn a_long_sentence_takes_a_comma_and_a_short_one_none() {
+        let sentences: Vec<String> = (0..300)
+            .map(|seed| sentence(&mut Draw::new(seed), false))
+            .collect();
+        let (mut short, mut long) = (0, 0);
+        for sentence in &sentences {
+            let words: Vec<&str> = sentence.split(' ').collect();
+            let comma = words.iter().position(|word| word.ends_with(','));
+            assert!((6..=14).contains(&words.len()), "{sentence}");
+            if words.len() > 8 {
+                assert!(comma.is_some_and(|at| (3..=5).contains(&at)), "{sentence}");
+                long += 1;
+            } else {
+                assert_eq!(comma, None, "{sentence}");
+                short += 1;
+            }
+            assert!(!sentence.contains(",,"));
+        }
+        assert!(short > 0 && long > 0);
+    }
+
+    /// Asked for, it opens the first sentence of the first paragraph, and no other.
+    #[test]
+    fn the_classic_opens_the_first_block_alone_and_only_when_asked() {
+        let opens = |text: &str| text.matches("Lorem ipsum dolor sit amet").count();
+        for unit in [LoremUnit::Sentences, LoremUnit::Paragraphs] {
+            let asked = text(unit, 4, true);
+            assert_eq!(opens(&asked), 1, "{asked}");
+            assert!(asked.starts_with("Lorem ipsum"));
+            assert_eq!(opens(&text(unit, 4, false)), 0);
+        }
+    }
 }

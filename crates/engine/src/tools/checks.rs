@@ -712,4 +712,115 @@ mod tests {
         assert_eq!(ask("FR76 30*0"), CheckAnswer::Unreadable { at: 8 });
         assert_eq!(ask("FR76"), CheckAnswer::TooShort);
     }
+
+    /// By the prefix its issuers are given and a length it issues.
+    #[test]
+    fn a_network_is_known_by_its_prefix_and_its_length() {
+        use CardNetwork as Network;
+        for (prefix, length, network) in [
+            ("34", 15, Some(Network::AmericanExpress)),
+            ("37", 15, Some(Network::AmericanExpress)),
+            ("35", 15, None),
+            ("34", 16, None),
+            ("51", 16, Some(Network::Mastercard)),
+            ("55", 16, Some(Network::Mastercard)),
+            ("2221", 16, Some(Network::Mastercard)),
+            ("2720", 16, Some(Network::Mastercard)),
+            ("2721", 16, None),
+            ("4", 13, Some(Network::Visa)),
+            ("4", 14, None),
+            ("6011", 16, Some(Network::Discover)),
+            ("644", 16, Some(Network::Discover)),
+            ("649", 16, Some(Network::Discover)),
+            ("65", 16, Some(Network::Discover)),
+            ("3528", 16, Some(Network::Jcb)),
+            ("300", 14, Some(Network::DinersClub)),
+            ("305", 14, Some(Network::DinersClub)),
+            ("306", 14, None),
+            ("36", 14, Some(Network::DinersClub)),
+            ("38", 14, Some(Network::DinersClub)),
+            ("39", 14, Some(Network::DinersClub)),
+            ("62", 16, Some(Network::UnionPay)),
+            ("50", 12, Some(Network::Maestro)),
+            ("56", 12, Some(Network::Maestro)),
+            ("69", 19, Some(Network::Maestro)),
+            ("9", 16, None),
+            ("", 0, None),
+        ] {
+            let number = format!("{prefix:0<length$}");
+            assert_eq!(CardNetwork::of(&number), network, "{number}");
+        }
+    }
+
+    /// A nine doubled is eighteen, whose digits add up to nine; five doubled, one.
+    #[test]
+    fn the_luhn_sum_takes_nine_off_a_doubled_digit_past_nine() {
+        for (digits, check) in [
+            (&[4u32][..], 2),
+            (&[5], 9),
+            (&[9], 1),
+            (&[0], 0),
+            (&[7, 9, 9, 2, 7, 3, 9, 8, 7, 1], 3),
+        ] {
+            assert_eq!(luhn_check_digit(digits), check, "{digits:?}");
+            let whole = [digits, &[check]].concat();
+            assert!(passes_luhn(&whole), "{whole:?}");
+        }
+    }
+
+    #[test]
+    fn a_number_of_one_digit_and_an_iban_of_four_are_too_short() {
+        let forced = |text: &str, kind: CheckKind| {
+            check(&CheckRequest {
+                text: text.to_owned(),
+                kind: Some(kind),
+            })
+        };
+        assert_eq!(forced("1", CheckKind::Luhn), CheckAnswer::TooShort);
+        assert!(matches!(
+            forced("18", CheckKind::Luhn),
+            CheckAnswer::Luhn { valid: true, .. }
+        ));
+        assert_eq!(forced("FR14", CheckKind::Iban), CheckAnswer::TooShort);
+        assert!(matches!(
+            forced("FR142", CheckKind::Iban),
+            CheckAnswer::Iban { .. }
+        ));
+    }
+
+    /// Two letters, then two digits: what is typed so far is enough to tell.
+    #[test]
+    fn a_kind_is_guessed_from_the_first_four_characters() {
+        for (text, iban) in [
+            ("FR14 2004", true),
+            ("FR1x", false),
+            ("F114", false),
+            ("1234", false),
+            ("FR1", false),
+            ("F R 1 4 2", true),
+        ] {
+            assert_eq!(
+                matches!(ask(text), CheckAnswer::Iban { guessed: true, .. }),
+                iban,
+                "{text}"
+            );
+        }
+        let forced = check(&CheckRequest {
+            text: "4111111111111111".to_owned(),
+            kind: Some(CheckKind::Luhn),
+        });
+        assert!(matches!(forced, CheckAnswer::Luhn { guessed: false, .. }));
+    }
+
+    /// Of another length, or of other characters, it holds no account to read.
+    #[test]
+    fn a_french_account_is_read_from_a_bban_of_its_own_length() {
+        let bban = "20041010050500013M02606";
+
+        assert_eq!(french_account(bban).unwrap().0, "0500013M026");
+        assert_eq!(french_account(&bban[1..]), None);
+        assert_eq!(french_account(&format!("{bban}0")), None);
+        assert_eq!(french_account("2004101005050001-M02606"), None);
+        assert_eq!(french_account("20041010050500013é0260"), None);
+    }
 }

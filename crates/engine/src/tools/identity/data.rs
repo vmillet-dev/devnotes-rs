@@ -344,4 +344,25 @@ High Street
             assert!(land.is_whole(), "{country}");
         }
     }
+
+    /// A place of two languages has streets in each.
+    #[test]
+    fn a_place_s_streets_are_those_of_its_own_tag_or_the_country_s_first() {
+        let land = Land {
+            places: Vec::new(),
+            streets: vec![("fr", vec!["rue"]), ("nl", vec!["straat"])],
+        };
+
+        assert_eq!(land.streets("nl"), ["straat"]);
+        assert_eq!(land.streets("fr"), ["rue"]);
+        assert_eq!(land.streets("de"), ["rue"]);
+        assert!(
+            Land {
+                streets: Vec::new(),
+                ..land
+            }
+            .streets("fr")
+            .is_empty()
+        );
+    }
 }

@@ -1633,4 +1633,36 @@ s:Ba
             generate(&request, today())
         );
     }
+
+    #[test]
+    fn a_month_has_its_own_days() {
+        for (year, month, days) in [
+            (2023, 2, 28),
+            (2024, 2, 29),
+            (2100, 2, 28),
+            (2026, 1, 31),
+            (2026, 4, 30),
+            (2026, 11, 30),
+            (2026, 12, 31),
+        ] {
+            assert_eq!(days_in(year, month), days, "{year}-{month}");
+        }
+    }
+
+    #[test]
+    fn an_account_is_an_iban_where_the_country_writes_one() {
+        let mut draw = Draw::new(1);
+        for country in Country::ALL {
+            assert_eq!(
+                has_iban(country),
+                iban(country, &mut draw).is_some(),
+                "{country}"
+            );
+            assert_eq!(
+                has_iban(country),
+                !matches!(country, Country::Us | Country::Ca),
+                "{country}"
+            );
+        }
+    }
 }

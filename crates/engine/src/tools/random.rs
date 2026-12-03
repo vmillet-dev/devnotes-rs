@@ -241,4 +241,45 @@ mod tests {
         assert_eq!(passwords[0].len(), MIN_LENGTH as usize);
         assert_eq!(strength, Strength::VeryWeak);
     }
+
+    /// The usual bands, each reached at its own number of bits.
+    #[test]
+    fn a_strength_is_the_band_its_bits_reach() {
+        for (bits, strength) in [
+            (0.0, Strength::VeryWeak),
+            (27.9, Strength::VeryWeak),
+            (28.0, Strength::Weak),
+            (36.0, Strength::Fair),
+            (60.0, Strength::Strong),
+            (127.9, Strength::Strong),
+            (128.0, Strength::VeryStrong),
+        ] {
+            assert_eq!(Strength::of(bits), strength, "{bits}");
+        }
+    }
+
+    /// A set chosen twice is one set: the alphabet, and the bits, are counted once.
+    #[test]
+    fn a_set_chosen_twice_counts_once() {
+        let bits = |sets: &[CharacterSet]| {
+            let request = PasswordRequest {
+                sets: sets.to_vec(),
+                ..request(20)
+            };
+            generated(passwords(&request).unwrap()).1
+        };
+        let (one, other) = (CharacterSet::Lowercase, CharacterSet::Digits);
+
+        assert!((bits(&[one, other, one]) - bits(&[one, other])).abs() < f64::EPSILON);
+        assert!((bits(&[other, one]) - bits(&[one, other])).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn a_draw_is_below_its_bound() {
+        assert!((0..200).all(|_| uniform(3).unwrap() < 3));
+        assert_eq!(uniform(1), Ok(0));
+        let drawn: std::collections::BTreeSet<u32> =
+            (0..200).map(|_| uniform(3).unwrap()).collect();
+        assert_eq!(drawn.len(), 3);
+    }
 }

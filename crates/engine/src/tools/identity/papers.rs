@@ -624,4 +624,70 @@ mod tests {
     }
 
     use super::*;
+
+    fn drawn<T>(make: impl Fn(&mut Draw) -> T) -> Vec<T> {
+        (0..500).map(|seed| make(&mut Draw::new(seed))).collect()
+    }
+
+    /// Odd for a man, even for a woman, of as many digits as asked, every one of them drawn.
+    #[test]
+    fn a_serial_says_the_sex_by_its_parity() {
+        let serials = |sex: Sex| -> std::collections::BTreeSet<String> {
+            drawn(|draw| serial_of(sex, draw, 1)).into_iter().collect()
+        };
+
+        assert_eq!(
+            serials(Sex::Male),
+            ["1", "3", "5", "7"].map(str::to_owned).into()
+        );
+        assert_eq!(
+            serials(Sex::Female),
+            ["2", "4", "6", "8"].map(str::to_owned).into()
+        );
+        assert!(
+            drawn(|draw| serial_of(Sex::Male, draw, 3))
+                .iter()
+                .all(|serial| serial.len() == 3)
+        );
+    }
+
+    /// The doubled digit and the one that is not there move, and the others are shuffled.
+    #[test]
+    fn a_german_number_is_drawn_whole() {
+        let bodies: Vec<Vec<char>> = drawn(|draw| german(draw).remove(0).value)
+            .iter()
+            .map(|number| {
+                number
+                    .chars()
+                    .filter(char::is_ascii_digit)
+                    .take(10)
+                    .collect()
+            })
+            .collect();
+        let twice_at: std::collections::BTreeSet<usize> = bodies
+            .iter()
+            .filter_map(|body| (0..10).rev().find(|at| body[..*at].contains(&body[*at])))
+            .collect();
+
+        assert!(twice_at.len() > 5, "{twice_at:?}");
+        let opening: std::collections::BTreeSet<&[char]> =
+            bodies.iter().map(|body| &body[..4]).collect();
+        assert!(opening.len() > 300, "{}", opening.len());
+    }
+
+    /// Two letters the administration uses, and none of the seven pairs it keeps aside.
+    #[test]
+    fn a_british_number_never_starts_with_a_pair_kept_aside() {
+        for number in drawn(|draw| british(draw).remove(0).value) {
+            assert!(
+                !["BG", "GB", "KN", "NK", "NT", "TN", "ZZ"].contains(&&number[..2]),
+                "{number}"
+            );
+            assert!(
+                !number[..2].contains(['D', 'F', 'I', 'Q', 'U', 'V'])
+                    && !number[1..2].contains('O'),
+                "{number}"
+            );
+        }
+    }
 }
