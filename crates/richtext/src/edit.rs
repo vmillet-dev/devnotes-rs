@@ -533,7 +533,7 @@ pub fn split(document: &mut Document, selection: &Selection) -> Selection {
     caret(next_path, 0)
 }
 
-fn in_quote(document: &Document, path: &[usize]) -> bool {
+pub(crate) fn in_quote(document: &Document, path: &[usize]) -> bool {
     path.len() >= 2 && matches!(document.blocks.get(path[0]), Some(Block::Quote(_)))
 }
 
