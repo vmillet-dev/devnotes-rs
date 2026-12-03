@@ -338,4 +338,80 @@ mod tests {
         drop(pendings);
         assert_eq!(*order.lock().unwrap(), (0..20).collect::<Vec<_>>());
     }
+
+    #[test]
+    fn a_job_that_fails_is_its_error_whatever_the_queue() {
+        let (backend, _profile) = testing::backend();
+        let failed = || AppError::from(StorageError::WrongPassphrase);
+
+        let mut answers = [
+            backend.db(move |_| Err::<(), _>(failed())),
+            backend.compute(move |_| Err(failed())),
+            backend.spawn(move |_| async move { Err(failed()) }),
+        ];
+        backend.settle();
+        for answer in &mut answers {
+            assert_eq!(
+                answer.poll().unwrap().unwrap_err().code,
+                ErrorCode::WrongPassphrase
+            );
+        }
+    }
+
+    #[test]
+    fn work_begun_behind_an_answer_is_waited_for_until_it_ends() {
+        let (backend, _profile) = testing::backend();
+        let launched = backend.launched();
+        let background = backend.background();
+        assert_eq!(backend.launched(), launched + 1);
+        let ended = Arc::new(Mutex::new(false));
+        let flag = Arc::clone(&ended);
+        let _begun = backend.spawn(move |_| async move {
+            background.run(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+                *flag.lock().unwrap() = true;
+            });
+            Ok(())
+        });
+
+        backend.settle();
+        assert!(*ended.lock().unwrap());
+    }
+
+    /// Never begun, it still lets go: nothing would be waited for for good.
+    #[test]
+    fn work_never_begun_lets_go_and_wakes_the_window() {
+        let (backend, _profile) = testing::backend();
+        let ctx = egui::Context::default();
+        backend.waker.fill(&ctx);
+
+        drop(backend.background());
+        backend.settle();
+        assert!(ctx.has_requested_repaint());
+    }
+
+    #[test]
+    fn an_answer_not_there_yet_is_nothing() {
+        let (backend, _profile) = testing::backend();
+
+        let (mut pending, answer) = backend.pending::<u8>();
+        assert!(pending.poll().is_none());
+        answer.send(Ok(7));
+        assert_eq!(pending.poll().unwrap().unwrap(), 7);
+        assert!(pending.poll().is_none());
+    }
+
+    #[test]
+    fn the_exit_does_not_wait_past_its_limit() {
+        let (backend, _profile) = testing::backend();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let _busy = backend.db(move |_| {
+            let _ = held.recv();
+            Ok(())
+        });
+
+        assert!(!backend.drain(std::time::Duration::from_millis(20)));
+        drop(release);
+        backend.settle();
+    }
 }

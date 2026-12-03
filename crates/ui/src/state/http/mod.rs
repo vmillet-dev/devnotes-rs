@@ -2,6 +2,8 @@
 //! the tree read again: the core renumbers what a move or a copy touched, and the interface never
 //! guesses the result.
 
+#[cfg(test)]
+mod area_tests;
 pub mod bodies;
 pub mod code;
 pub mod console;

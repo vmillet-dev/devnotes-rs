@@ -122,6 +122,31 @@ mod tests {
         // 3 h rounds to 4 h from 3 h 29 min 30 s on.
         assert_eq!(wait, Duration::from_secs(29 * 60 + 30));
     }
+
+    #[test]
+    fn a_label_of_days_is_drawn_again_within_a_day() {
+        let clock = FakeClock::at("2026-07-25T09:00:00Z");
+        let at: DateTime<Utc> = "2026-07-15T09:00:00Z".parse().unwrap();
+
+        let (label, wait) = relative(at, &clock);
+        assert_eq!(
+            label,
+            Message::new(i18n::keys::time::DAYS_AGO).with("count", 10.0)
+        );
+        assert!(
+            wait <= Duration::from_hours(24) && wait > Duration::from_hours(11),
+            "{wait:?}"
+        );
+    }
+
+    /// The clock of another machine, a little ahead.
+    #[test]
+    fn what_is_dated_in_the_future_is_now() {
+        let clock = FakeClock::at(AT);
+        let at: DateTime<Utc> = "2026-07-25T09:00:10Z".parse().unwrap();
+
+        assert_eq!(relative(at, &clock).0.key, i18n::keys::time::JUST_NOW);
+    }
 }
 
 #[cfg(test)]

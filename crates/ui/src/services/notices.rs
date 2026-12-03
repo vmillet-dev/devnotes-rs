@@ -48,16 +48,26 @@ mod tests {
     }
 
     #[test]
-    fn the_latest_is_first_the_oldest_makes_room_and_one_is_dismissed_alone() {
+    fn the_latest_is_first_and_the_oldest_makes_room() {
         let mut notices = Notices::default();
         for _ in 0..KEPT + 2 {
             notices.push(Message::new(keys::errors::RETRY));
         }
+
         assert_eq!(numbers(&notices), [6, 5, 4, 3]);
-        notices.dismiss(5);
-        assert_eq!(numbers(&notices), [6, 4, 3]);
-        notices.dismiss(5);
-        assert_eq!(numbers(&notices), [6, 4, 3]);
+    }
+
+    #[test]
+    fn one_is_dismissed_by_its_number_alone() {
+        let mut notices = Notices::default();
+        for _ in 0..3 {
+            notices.push(Message::new(keys::errors::RETRY));
+        }
+        notices.dismiss(2);
+        assert_eq!(numbers(&notices), [3, 1]);
+
+        notices.dismiss(2);
+        assert_eq!(numbers(&notices), [3, 1]);
     }
 
     #[test]

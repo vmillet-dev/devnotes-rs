@@ -93,4 +93,51 @@ mod tests {
         std::fs::write(&file, "{ half").unwrap();
         assert_eq!(Preferences::read(&file), Preferences::default());
     }
+
+    #[test]
+    fn only_a_text_is_the_value_of_a_key() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("preferences.json");
+        std::fs::write(&file, r#"{ "a": "x", "b": 3, "c": null, "d": true }"#).unwrap();
+        let preferences = Preferences::read(&file);
+
+        assert_eq!(
+            ["a", "b", "c", "d", "e"].map(|key| preferences.get(key)),
+            [Some("x"), None, None, None, None]
+        );
+    }
+
+    #[test]
+    fn what_two_files_say_otherwise_is_counted() {
+        let of = |pairs: &[(&str, &str)]| {
+            let mut preferences = Preferences::default();
+            for (key, value) in pairs {
+                preferences.set(key, value);
+            }
+            preferences
+        };
+        let here = of(&[("a", "1"), ("b", "2")]);
+
+        assert_eq!(here.differences(&here), 0);
+        assert_eq!(here.differences(&of(&[("a", "1"), ("b", "x")])), 1);
+        assert_eq!(
+            here.differences(&of(&[("a", "1"), ("b", "2"), ("c", "3")])),
+            1
+        );
+    }
+
+    #[test]
+    fn a_key_removed_is_written_no_more() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("nested").join("preferences.json");
+        let mut preferences = Preferences::default();
+        preferences.set("a", "1");
+        preferences.set("b", "2");
+        preferences.remove("a");
+        preferences.write(&file).unwrap();
+
+        let mut expected = Preferences::default();
+        expected.set("b", "2");
+        assert_eq!(Preferences::read(&file), expected);
+    }
 }

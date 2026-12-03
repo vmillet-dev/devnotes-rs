@@ -170,4 +170,96 @@ mod tests {
             "errors.httpTimeout.request"
         );
     }
+
+    /// Every sub-key of a group is chosen by its value; a value the interface does not know leaves
+    /// the action's own message.
+    #[test]
+    fn each_sentence_of_a_group_is_chosen_by_its_value() {
+        let translations: serde_json::Value =
+            serde_json::from_str(include_str!("../../../i18n/translations/en.json")).unwrap();
+        for (code, group, parameter) in [
+            (ErrorCode::HttpTimeout, "httpTimeout", "source"),
+            (
+                ErrorCode::HttpTooManyRedirects,
+                "httpTooManyRedirects",
+                "source",
+            ),
+            (ErrorCode::HttpHeaderName, "httpHeaderName", "source"),
+            (ErrorCode::HttpHeaderValue, "httpHeaderValue", "source"),
+            (ErrorCode::HttpScript, "httpScript", "failure"),
+            (ErrorCode::HttpRunData, "httpRunData", "fault"),
+        ] {
+            let values = translations["errors"][group].as_object().unwrap();
+            assert!(!values.is_empty(), "{group}");
+            for value in values.keys() {
+                let error = of(code, &[(parameter, value)]);
+                let key = message_of(&error).unwrap().key;
+                assert_eq!(key.path(), format!("errors.{group}.{value}"));
+            }
+            assert_eq!(
+                message_of(&of(code, &[(parameter, "unknown")])),
+                None,
+                "{group}"
+            );
+        }
+    }
+
+    fn of(code: ErrorCode, params: &[(&str, &str)]) -> AppError {
+        let mut error = AppError::from(engine::error::StorageError::WrongPassphrase);
+        error.code = code;
+        error.params = params
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect();
+        error
+    }
+
+    #[test]
+    fn a_sentence_carries_the_values_of_its_error() {
+        let error = of(
+            ErrorCode::FileTooLarge,
+            &[("name", "plan.pdf"), ("limitMb", "10")],
+        );
+        let message = message_of(&error).unwrap();
+
+        assert_eq!(message.key, keys::errors::FILE_TOO_LARGE);
+        assert_eq!(message.params.len(), 2);
+        assert!(message.text(i18n::Language::En).contains("plan.pdf"));
+    }
+
+    #[test]
+    fn a_fallback_that_carries_what_was_typed_gives_way_to_a_sentence_of_the_core() {
+        let mut errors = ErrorNotifier::default();
+        let typed = || Message::new(keys::errors::FOLDER_CREATE_FAILED).with("name", "Runbooks");
+
+        errors.report_message(
+            typed(),
+            &AppError::from(engine::error::ValidationError::new("name", "too long")),
+        );
+        assert!(
+            errors
+                .notice()
+                .unwrap()
+                .text(i18n::Language::En)
+                .contains("Runbooks")
+        );
+        errors.report_message(typed(), &of(ErrorCode::DuplicateFolderName, &[]));
+        assert_eq!(
+            errors.notice().unwrap().key,
+            keys::errors::FOLDER_NAME_TAKEN
+        );
+    }
+
+    #[test]
+    fn the_same_failure_stands_once() {
+        let mut errors = ErrorNotifier::default();
+        for _ in 0..3 {
+            errors.report(
+                keys::errors::UNLOCK_FAILED,
+                &of(ErrorCode::WrongPassphrase, &[]),
+            );
+        }
+
+        assert_eq!(errors.shown().count(), 1);
+    }
 }

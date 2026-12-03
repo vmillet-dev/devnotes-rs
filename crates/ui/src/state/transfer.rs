@@ -635,4 +635,157 @@ mod tests {
             "2 notes exported to notes.devnotes. ⚠️ 1 attachment could not be read and was left out."
         );
     }
+
+    fn import_report() -> ImportReport {
+        ImportReport {
+            notes_imported: 3,
+            ..ImportReport::default()
+        }
+    }
+
+    /// The first that applies: a preview that will never load before everything else.
+    #[test]
+    fn an_import_says_what_most_deserves_saying() {
+        type Set = fn(&mut ImportReport);
+        let rungs: [(Set, Key); 6] = [
+            (|r| r.notes_imported = 0, keys::file::IMPORTED_NOTHING),
+            (
+                |r| r.attachments_missing = 1,
+                keys::file::IMPORTED_WITHOUT_SOME_ATTACHMENTS,
+            ),
+            (
+                |r| r.notes_degraded = 1,
+                keys::file::IMPORTED_FROM_NEWER_VERSION,
+            ),
+            (|r| r.folders_created = 1, keys::file::IMPORTED_INTO_FOLDERS),
+            (
+                |r| r.attachments_imported = 1,
+                keys::file::IMPORTED_WITH_ATTACHMENTS,
+            ),
+            (|_| {}, keys::file::IMPORTED),
+        ];
+        for at in 0..rungs.len() {
+            let mut report = import_report();
+            for (set, _) in &rungs[at..] {
+                set(&mut report);
+            }
+            let said = imported(&report, "/tmp/notes.devnotes");
+            assert_eq!(said.key, rungs[at].1);
+            for language in i18n::Language::ALL {
+                assert!(!said.text(language).contains("{{"), "{at}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_export_says_whether_it_is_protected_and_carries_files() {
+        for (protected, attachments, key) in [
+            (true, 2, keys::file::EXPORTED_PROTECTED_WITH_ATTACHMENTS),
+            (true, 0, keys::file::EXPORTED_PROTECTED),
+            (false, 2, keys::file::EXPORTED_WITH_ATTACHMENTS),
+            (false, 0, keys::file::EXPORTED),
+        ] {
+            let report = ExportReport {
+                notes: 2,
+                attachments,
+                ..ExportReport::nothing(protected)
+            };
+            let said = exported(&report, &ExportScope::Library, "a/b/notes.devnotes");
+            assert_eq!(said.key, key);
+            assert!(said.text(i18n::Language::En).contains("notes.devnotes"));
+            assert!(!said.text(i18n::Language::En).contains("a/b"));
+        }
+    }
+
+    #[test]
+    fn an_export_emptied_meanwhile_says_there_was_nothing() {
+        let nothing = ExportReport::nothing(true);
+        let space = ExportScope::Space {
+            space_id: "a".to_owned(),
+        };
+
+        assert_eq!(exported(&nothing, &space, "a").key, keys::file::EMPTY_SPACE);
+        assert_eq!(
+            exported(&nothing, &ExportScope::Library, "a").key,
+            keys::file::EMPTY_LIBRARY
+        );
+    }
+
+    #[test]
+    fn an_empty_space_is_said_before_a_place_is_asked() {
+        let mut bench = Bench::new();
+        let space = crate::notes::bench::space(&bench.backend, "Empty");
+
+        bench
+            .transfer
+            .export(&bench.backend, ExportScope::Space { space_id: space.id });
+        bench.run();
+        assert_eq!(bench.said(), Some(keys::file::EMPTY_SPACE));
+    }
+
+    #[test]
+    fn a_dialog_cancelled_ends_the_operation_without_a_word() {
+        let mut bench = Bench::new();
+        testing::note(&bench.backend, "Worth exporting");
+        bench.dialog = Arc::new(platform::dialog::NoDialog);
+
+        bench.export();
+        assert!(!bench.transfer.is_busy());
+        bench.import();
+        assert!(!bench.transfer.is_busy());
+        assert!(bench.status.latest().is_none() && bench.errors.notice().is_none());
+    }
+
+    #[test]
+    fn an_export_that_cannot_be_written_is_said() {
+        let mut bench = Bench::new();
+        testing::note(&bench.backend, "Worth exporting");
+        bench.dialog = Arc::new(Fixed(bench.file.join("no-such-folder").join("a.devnotes")));
+        std::fs::write(&bench.file, "a file, not a folder").unwrap();
+
+        bench.export();
+        bench.answer(Answer::Plain);
+        assert!(bench.errors.notice().is_some());
+        assert!(!bench.transfer.is_busy());
+    }
+
+    /// The same file into another library: its notes are new there.
+    #[test]
+    fn an_import_that_brought_notes_is_said_and_shows_them() {
+        let mut from = Bench::new();
+        testing::note(&from.backend, "Worth exporting");
+        from.export();
+        from.answer(Answer::Plain);
+        let mut into = Bench::new();
+        into.dialog = Arc::new(Fixed(from.file.clone()));
+        let before = into.revision;
+
+        into.import();
+        assert_eq!(into.said(), Some(keys::file::IMPORTED));
+        assert_ne!(into.revision, before);
+    }
+
+    #[test]
+    fn an_answer_with_nothing_asked_changes_nothing() {
+        let mut bench = Bench::new();
+
+        for answer in [Answer::Plain, Answer::Cancel, phrase(PHRASE)] {
+            bench.answer(answer);
+            assert!(!bench.transfer.is_busy());
+        }
+        assert!(!bench.file.exists());
+    }
+
+    #[test]
+    fn a_share_of_what_is_gone_is_said() {
+        let mut bench = Bench::new();
+        testing::close_library(&bench.backend);
+
+        bench
+            .transfer
+            .share(&bench.backend, vec!["gone".to_owned()]);
+        bench.run();
+        assert!(bench.errors.notice().is_some());
+        assert!(!bench.transfer.is_busy());
+    }
 }

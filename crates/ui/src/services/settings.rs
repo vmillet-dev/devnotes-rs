@@ -536,4 +536,174 @@ mod tests {
         assert_eq!(read, Settings::default());
         assert!(read.close_to_tray && read.automatic_backups && read.copy_confirmation);
     }
+
+    fn stored(key: &str, value: &str) -> Settings {
+        let mut preferences = Preferences::default();
+        preferences.set(key, value);
+        Settings::read(&preferences)
+    }
+
+    #[test]
+    fn a_rail_is_brought_back_within_its_bounds() {
+        for (written, width) in [
+            ("159", 160),
+            ("160", 160),
+            ("520", 520),
+            ("521", 520),
+            ("wide", RAIL_DEFAULT),
+            ("-3", RAIL_DEFAULT),
+            ("", RAIL_DEFAULT),
+        ] {
+            assert_eq!(
+                stored("devnotes.libraryRailWidth", written).rail_width,
+                width,
+                "{written}"
+            );
+        }
+    }
+
+    /// Out of bounds, the request takes the height its content asks.
+    #[test]
+    fn a_share_is_read_in_tenths_of_a_percent_within_its_bounds() {
+        for (written, share) in [
+            ("42.3", 423),
+            ("42.36", 424),
+            ("5", 50),
+            ("4.9", 0),
+            ("95", 950),
+            ("95.1", 0),
+            ("0", 0),
+            ("-10", 0),
+            ("NaN", 0),
+            ("half", 0),
+        ] {
+            assert_eq!(
+                stored("devnotes.httpRequestShare", written).http_request_share,
+                share,
+                "{written}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_number_that_does_not_read_is_the_default() {
+        assert_eq!(
+            stored("devnotes.editorPanelWidth", "wide").editor_panel_width,
+            0
+        );
+        assert_eq!(
+            stored("devnotes.httpHistoryListWidth", "wide").history_list_width,
+            380
+        );
+        for (written, places) in [("auto", None), ("", None), ("2", Some(2)), ("-1", None)] {
+            assert_eq!(
+                stored("devnotes.calcDecimals", written).calc_decimals,
+                places,
+                "{written}"
+            );
+        }
+    }
+
+    /// Every switch, by what turns it: those that are on need a plain `false`, the others a plain
+    /// `true`.
+    #[test]
+    fn a_switch_moves_on_its_plain_word_alone() {
+        type Read = fn(&Settings) -> bool;
+        let switches: [(&str, bool, Read); 13] = [
+            ("showLibraryRail", true, |s| s.rail_shown),
+            ("editorFullscreen", false, |s| s.editor_fullscreen),
+            ("editorHeaderFolded", false, |s| s.editor_header_folded),
+            ("editorFieldsPanel", true, |s| s.editor_fields_open),
+            ("editorDetails", true, |s| s.editor_details_open),
+            ("codeWrap", false, |s| s.code_wrap),
+            ("startWithSystem", false, |s| s.start_with_system),
+            ("minimizeToTray", false, |s| s.minimize_to_tray),
+            ("closeToTray", true, |s| s.close_to_tray),
+            ("showPinnedFirst", true, |s| s.show_pinned_first),
+            ("automaticBackups", true, |s| s.automatic_backups),
+            ("copyConfirmation", true, |s| s.copy_confirmation),
+            ("updateNotifications", true, |s| s.update_notifications),
+        ];
+        for (name, shipped, read) in switches {
+            let key = format!("devnotes.{name}");
+            let moves = if shipped { "false" } else { "true" };
+            assert_eq!(read(&stored(&key, moves)), !shipped, "{name}");
+            for other in [
+                "",
+                "1",
+                "0",
+                "TRUE",
+                "False",
+                if shipped { "true" } else { "false" },
+            ] {
+                assert_eq!(read(&stored(&key, other)), shipped, "{name} {other}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_choice_reads_back_from_its_word() {
+        fn round<T: Copy + PartialEq + std::fmt::Debug>(choices: &[(&'static str, T)]) {
+            for (word, value) in choices {
+                let mut preferences = Preferences::default();
+                preferences.set("k", name_of(choices, *value));
+                assert_eq!(chosen(&preferences, "k", choices), Some(*value));
+                assert_eq!(name_of(choices, *value), *word);
+            }
+        }
+        round(&LOCALES);
+        round(&THEMES);
+        round(&DENSITIES);
+        round(&AREAS);
+        round(&INDENTS);
+        round(&NOTE_KINDS);
+        round(&CALC_DATES);
+    }
+
+    #[test]
+    fn a_key_put_back_leaves_the_file() {
+        let mut preferences = Preferences::default();
+        Settings {
+            bindings: moved_key(),
+            ..Settings::default()
+        }
+        .write(&mut preferences);
+        assert!(preferences.get("devnotes.shortcut.canvas.pin").is_some());
+
+        Settings::default().write(&mut preferences);
+        assert_eq!(preferences.get("devnotes.shortcut.canvas.pin"), None);
+    }
+
+    #[test]
+    fn tab_inserts_the_unit_chosen_or_the_language_s_own() {
+        use IndentChoice::{FourSpaces, Language, Tab, TwoSpaces};
+
+        let rust = engine::notes::language::Language::Rs;
+        assert_eq!(
+            [TwoSpaces, FourSpaces, Tab].map(|choice| choice.unit(rust)),
+            ["  ", "    ", "\t"]
+        );
+        assert_eq!(
+            Language.unit(rust),
+            crate::notes::language::indent_unit(rust)
+        );
+    }
+
+    #[test]
+    fn a_language_chosen_is_that_one() {
+        assert_eq!(LocaleChoice::Fr.language(), i18n::Language::Fr);
+        assert_eq!(LocaleChoice::En.language(), i18n::Language::En);
+        assert_eq!(LocaleChoice::System.language(), i18n::Language::of_system());
+    }
+
+    #[test]
+    fn a_draft_put_back_has_nothing_to_apply() {
+        let mut draft = SettingsDraft::open(Settings::default());
+        draft.edit(|settings| settings.code_wrap = true);
+        assert_eq!((draft.pending(), draft.is_changed()), (1, true));
+
+        draft.edit(|settings| settings.code_wrap = false);
+        assert_eq!((draft.pending(), draft.is_changed()), (0, false));
+        assert_eq!(draft.apply(), Settings::default());
+    }
 }
