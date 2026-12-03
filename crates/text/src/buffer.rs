@@ -195,7 +195,8 @@ impl Buffer {
         Some(self.apply(&edit))
     }
 
-    /// Alt+↑ / Alt+↓: the selected lines swap with the one above or below.
+    /// Alt+↑ / Alt+↓: the selected lines swap with the one above or below. The line ending
+    /// between them stays between them, whichever it is.
     pub fn move_lines(&mut self, direction: Direction) -> Option<Edited> {
         let range = self.selection.range();
         let first = self.line_of(range.start);
@@ -203,44 +204,31 @@ impl Buffer {
         if range.end > range.start && range.end == self.line_start(last) && last > first {
             last -= 1;
         }
-        let lines: Vec<String> = (first..=last).map(|line| self.line(line)).collect();
-        let block = lines.join("\n");
-        let shift = |at: usize, by: isize| at.saturating_add_signed(by);
-        match direction {
-            Direction::Backward if first > 0 => {
-                let above = self.line(first - 1);
-                let from = self.line_start(first - 1);
-                let to = self.line_end(last);
-                let moved = isize::try_from(above.chars().count() + 1).unwrap_or(0);
-                let selection = Selection {
-                    anchor: shift(self.selection.anchor, -moved),
-                    head: shift(self.selection.head, -moved),
-                };
-                Some(self.replace(
-                    from..to,
-                    &format!("{block}\n{above}"),
-                    selection,
-                    Kind::Other,
-                ))
-            }
+        let (upper, lower) = match direction {
+            Direction::Backward if first > 0 => ((first - 1, first - 1), (first, last)),
             Direction::Forward if last + 1 < self.line_count() => {
-                let below = self.line(last + 1);
-                let from = self.line_start(first);
-                let to = self.line_end(last + 1);
-                let moved = isize::try_from(below.chars().count() + 1).unwrap_or(0);
-                let selection = Selection {
-                    anchor: shift(self.selection.anchor, moved),
-                    head: shift(self.selection.head, moved),
-                };
-                Some(self.replace(
-                    from..to,
-                    &format!("{below}\n{block}"),
-                    selection,
-                    Kind::Other,
-                ))
+                ((first, last), (last + 1, last + 1))
             }
-            _ => None,
-        }
+            _ => return None,
+        };
+        let (from, upper_end) = (self.line_start(upper.0), self.line_end(upper.1));
+        let (lower_start, to) = (self.line_start(lower.0), self.line_end(lower.1));
+        let part = |range: Range<usize>| self.rope.slice(range).to_string();
+        let swapped = [
+            part(lower_start..to),
+            part(upper_end..lower_start),
+            part(from..upper_end),
+        ]
+        .concat();
+        let shifted = |at: usize| match direction {
+            Direction::Backward => at.saturating_sub(lower_start - from),
+            Direction::Forward => at + (to - upper_end),
+        };
+        let selection = Selection {
+            anchor: shifted(self.selection.anchor),
+            head: shifted(self.selection.head),
+        };
+        Some(self.replace(from..to, &swapped, selection, Kind::Other))
     }
 
     /// Ctrl+/: `token ` before every line of the selection, or off them all when each has it.
@@ -510,18 +498,21 @@ impl Buffer {
         let class = crate::words::class;
         let char_at = |i: usize| self.rope.char(i);
         let len = self.len();
+        let ends_line = |i: usize| {
+            char_at(i) == '\n' || (char_at(i) == '\r' && i + 1 < len && char_at(i + 1) == '\n')
+        };
         let mut i = at;
         match direction {
             Direction::Forward => {
-                if i < len && char_at(i) == '\n' {
-                    return i + 1;
+                if i < len && ends_line(i) {
+                    return self.grapheme(i, Direction::Forward);
                 }
-                while i < len && char_at(i) != '\n' && class(char_at(i)) == 0 {
+                while i < len && !ends_line(i) && class(char_at(i)) == 0 {
                     i += 1;
                 }
-                if i < len && char_at(i) != '\n' {
+                if i < len && !ends_line(i) {
                     let run = class(char_at(i));
-                    while i < len && char_at(i) != '\n' && class(char_at(i)) == run {
+                    while i < len && !ends_line(i) && class(char_at(i)) == run {
                         i += 1;
                     }
                 }

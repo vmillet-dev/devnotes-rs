@@ -108,6 +108,34 @@ fn lines_move_up_and_down_with_the_caret() {
     assert!(buffer.move_lines(Direction::Forward).is_none());
 }
 
+/// Joined with `\n` alone, they left the text with both endings and the caret one character off.
+#[test]
+fn lines_moved_in_a_crlf_text_keep_their_endings() {
+    let mut buffer = at("a\r\nbc\r\nd", 4);
+
+    buffer.move_lines(Direction::Backward);
+    assert_eq!(buffer.text(), "bc\r\na\r\nd");
+    assert_eq!(buffer.selection(), Selection::caret(1));
+
+    buffer.move_lines(Direction::Forward);
+    buffer.move_lines(Direction::Forward);
+    assert_eq!(buffer.text(), "a\r\nd\r\nbc");
+    assert_eq!(buffer.selection(), Selection::caret(7));
+}
+
+#[test]
+fn a_step_by_word_goes_past_a_line_ending_whole() {
+    for ending in ["\n", "\r\n"] {
+        let text = format!("ab  {ending}cd");
+        let buffer = Buffer::new(&text);
+        let after = 4 + ending.len();
+
+        assert_eq!(buffer.step(2, Direction::Forward, Unit::Word), 4);
+        assert_eq!(buffer.step(4, Direction::Forward, Unit::Word), after);
+        assert_eq!(buffer.step(after, Direction::Backward, Unit::Word), 4);
+    }
+}
+
 #[test]
 fn a_comment_goes_on_every_line_then_comes_off() {
     let mut buffer = Buffer::new("a\n  b\n\nc");
