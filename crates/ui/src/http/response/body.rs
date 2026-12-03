@@ -390,7 +390,8 @@ mod row_tests {
     /// Drawn closer than they are counted, the rows in view left the end of the pane empty.
     #[test]
     fn the_rows_in_view_fill_the_pane() {
-        let text: String = (0..300).map(|n| format!("row {n}\n")).collect();
+        let rows: Vec<String> = (0..300).map(|n| format!("row {n}")).collect();
+        let text = rows.join("\n");
         let harness = testing::harness()
             .with_size(egui::vec2(600.0, 400.0))
             .build_ui(move |ui| {
