@@ -456,16 +456,49 @@ fn a_comment_comes_off_only_when_every_line_has_it() {
 }
 
 #[test]
-fn a_comment_at_a_caret_takes_its_line_and_keeps_its_column() {
-    assert_eq!(
-        commented("a\nbc\nd", 3, 3),
-        ("a\n// bc\nd".to_string(), (3, 3))
-    );
-    assert_eq!(
-        commented("a\n// bc\nd", 7, 7),
-        ("a\nbc\nd".to_string(), (4, 4))
-    );
-    assert_eq!(commented("// a", 4, 4), ("a".to_string(), (1, 1)));
+fn a_comment_at_a_caret_takes_its_line_and_the_caret_follows_its_text() {
+    for (before, at, after, then) in [
+        (
+            "a
+bc
+d",
+            3,
+            "a
+// bc
+d",
+            6,
+        ),
+        (
+            "a
+// bc
+d",
+            6,
+            "a
+bc
+d",
+            3,
+        ),
+        (
+            "a
+// bc
+d",
+            7,
+            "a
+bc
+d",
+            4,
+        ),
+        ("// a", 4, "a", 1),
+        ("//a", 3, "a", 1),
+        ("  ab", 2, "  // ab", 2),
+        ("  ab", 1, "  // ab", 1),
+        ("  ab", 4, "  // ab", 7),
+        ("  // ab", 4, "  ab", 2),
+        ("  ", 2, "  ", 2),
+    ] {
+        let expected = (after.to_string(), (then, then));
+        assert_eq!(commented(before, at, at), expected, "{before:?} at {at}");
+    }
 }
 
 #[test]

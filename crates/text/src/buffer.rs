@@ -271,8 +271,7 @@ impl Buffer {
         let end = span.start + grown - usize::from(body.len() < text.len());
         let selection = if range.is_empty() {
             let column = self.selection.head - self.line_start(first);
-            let line_now = changed.first().map_or(0, |line| line.chars().count());
-            Selection::caret(span.start + column.min(line_now))
+            Selection::caret(span.start + followed(column, lines[0], &changed[0]))
         } else {
             Selection {
                 anchor: span.start,
@@ -535,6 +534,17 @@ impl Buffer {
             }
         }
     }
+}
+
+/// Where `column` of `before` is in `after`, the same line with its indentation followed by
+/// more or by less.
+fn followed(column: usize, before: &str, after: &str) -> usize {
+    let indent = before.chars().take_while(|c| c.is_whitespace()).count();
+    if column <= indent {
+        return column;
+    }
+    let (was, now) = (before.chars().count(), after.chars().count());
+    (column + now).saturating_sub(was).max(indent)
 }
 
 #[cfg(test)]
