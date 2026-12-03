@@ -191,4 +191,36 @@ mod tests {
         let stand_in = one.stand_ins().next().unwrap().to_owned();
         assert!(unshield_fields(&format!("{stand_in} {stand_in}"), 0, &one).is_none());
     }
+
+    /// At its edges a caret stays outside the field; inside, it goes to its start.
+    #[test]
+    fn a_caret_at_the_edge_of_a_field_stays_at_that_edge() {
+        let shielded = |cursor: usize| shield_fields("ab {{field}} cd", cursor).unwrap().cursor;
+
+        assert_eq!([2, 3, 4, 11, 12, 13].map(shielded), [2, 3, 3, 3, 12, 13]);
+    }
+
+    /// Two letters, one of each: one letter twice would be found inside itself.
+    #[test]
+    fn the_marker_is_two_letters_that_differ() {
+        for text in ["{{a}}", "qz {{a}}", "qz qj qk qv qw {{a}}"] {
+            let marker = shield_fields(text, 0).unwrap().marker;
+            let letters: Vec<char> = marker.chars().collect();
+            assert!(
+                letters.len() == 2 && letters[0] != letters[1] && !text.contains(&marker),
+                "{marker}"
+            );
+        }
+    }
+
+    /// Each field's own length, before and after the caret.
+    #[test]
+    fn the_caret_comes_back_past_fields_that_were_lengthened() {
+        let text = "{{}}-{{}} end";
+        for cursor in [4, 5, 9, 13] {
+            let shielded = shield_fields(text, cursor).unwrap();
+            let back = unshield_fields(&shielded.text, shielded.cursor, &shielded);
+            assert_eq!(back, Some((text.to_owned(), cursor)), "{cursor}");
+        }
+    }
 }
