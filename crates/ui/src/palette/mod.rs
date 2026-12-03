@@ -148,17 +148,24 @@ fn keyboard(
             ask(actions, Asked::Unchip(palette.chips().len() - 1));
         }
     });
-    // `Ctrl+C` and not a bare `c`, which the field types; a selection in the field keeps its own.
+    // ⚠️ The window delivers Ctrl+C as a copy, never as a key. A selection in the field keeps its own.
     let selecting = egui::TextEdit::load_state(ctx, field_id())
         .and_then(|field| field.cursor.char_range())
         .is_some_and(|range| !range.is_empty());
     if let Some(Item::Note(note)) = current
         && note.kind != NoteKind::Drawing
         && !selecting
-        && ctx.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::C))
+        && ctx.input_mut(take_copy)
     {
         ask(actions, Asked::Copy(note.id.clone()));
     }
+}
+
+/// Whether a copy was asked this frame; the field does not hear it.
+fn take_copy(input: &mut egui::InputState) -> bool {
+    let before = input.events.len();
+    input.events.retain(|event| *event != egui::Event::Copy);
+    input.events.len() < before
 }
 
 fn panel(
