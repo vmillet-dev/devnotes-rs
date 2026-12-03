@@ -309,3 +309,6 @@ fn row(ui: &mut Ui, entry: &SocketEntry, language: i18n::Language) {
     ui.painter_at(clip).galley(at, galley, ink);
     widgets::tooltip(response, &words);
 }
+
+#[cfg(test)]
+mod tests;

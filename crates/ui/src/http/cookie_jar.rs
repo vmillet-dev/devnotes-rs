@@ -233,3 +233,6 @@ fn flags(cookie: &JarCookie, language: i18n::Language) -> String {
     }
     flags.join(" · ")
 }
+
+#[cfg(test)]
+mod tests;

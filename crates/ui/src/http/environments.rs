@@ -153,7 +153,7 @@ fn create(ui: &mut Ui, language: i18n::Language, view: &mut PageView, actions: &
     }
 }
 
-fn count_words(rows: &[Variable], language: i18n::Language) -> String {
+pub(super) fn count_words(rows: &[Variable], language: i18n::Language) -> String {
     let counts = variable_counts(rows);
     let count = i18n::translate(
         language,

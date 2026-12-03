@@ -100,3 +100,6 @@ fn lit(text: &str, scopes: &HashMap<String, Option<VariableScope>>, p: &Palette)
     job.append(&text[last..], 0.0, plain);
     job
 }
+
+#[cfg(test)]
+mod tests;

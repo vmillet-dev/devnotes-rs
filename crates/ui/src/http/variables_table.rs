@@ -310,3 +310,6 @@ fn said(ui: &mut Ui, faults: &[Option<VariableFault>], language: i18n::Language)
         widgets::address(ui, &shown, "http-variable-fault");
     }
 }
+
+#[cfg(test)]
+mod tests;

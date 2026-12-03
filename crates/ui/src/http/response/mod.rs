@@ -3,6 +3,8 @@
 //! a failure or a cancelled send stays on screen as an answer does, and goes the same way.
 
 pub(crate) mod body;
+#[cfg(test)]
+mod pane_tests;
 mod stop;
 mod tests_view;
 

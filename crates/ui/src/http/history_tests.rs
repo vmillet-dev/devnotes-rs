@@ -158,3 +158,58 @@ fn active_request(harness: &Harness<'_, Bench>) -> String {
     let tabs = harness.state().state.http.tabs();
     tabs.active().unwrap().request_id.clone().unwrap()
 }
+
+#[test]
+fn a_send_that_had_no_answer_says_why() {
+    let mut harness = sending_to("/json");
+    let tabs = harness.state_mut().state.http.tabs_mut();
+    let key = tabs.active().unwrap().key.clone();
+    tabs.edit(&key, |draft| {
+        draft.apply(DraftEdit::Url("http://127.0.0.1:1/".to_owned()));
+    });
+    settle(&mut harness);
+    click_id(&mut harness, "http-send");
+    until(&mut harness, "it failed", |harness| {
+        has(harness, "http-response-failure")
+    });
+    click_id(&mut harness, "http-history-open");
+    until(&mut harness, "the send is listed", |harness| {
+        has(harness, "http-history-item")
+    });
+    let status = said_by(&harness, "http-history-status").unwrap_or_default();
+    assert_eq!(
+        status,
+        i18n::translate(
+            i18n::Language::En,
+            i18n::keys::http::history::NO_ANSWER,
+            &[]
+        )
+    );
+
+    read_it(&mut harness);
+    assert!(said_by(&harness, "http-history-failure").is_some_and(|words| !words.is_empty()));
+}
+
+#[test]
+fn delete_takes_the_send_that_has_the_keys_and_its_bar_can_be_dismissed() {
+    let mut harness = sent();
+    harness
+        .get_by(|node| node.author_id() == Some("http-history-item"))
+        .focus();
+    settle(&mut harness);
+    harness.key_press(egui::Key::Delete);
+    until(&mut harness, "it went", |harness| {
+        has(harness, "http-history-undo")
+    });
+    click_id(&mut harness, "http-history-undo-dismiss");
+
+    assert!(!has(&harness, "http-history-undo") && !has(&harness, "http-history-item"));
+}
+
+#[test]
+fn the_rail_is_put_away_from_the_page() {
+    let mut harness = sent();
+    click_id(&mut harness, "http-rail-toggle");
+
+    assert!(!harness.state().state.settings.rail_shown);
+}

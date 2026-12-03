@@ -174,7 +174,7 @@ pub(crate) fn slow_arrived(port: u16) -> bool {
 }
 
 /// A server on this machine for the sends of a test: `/json` answers a small JSON, `/slow` the
-/// same after five seconds, anything else a 404. Each connection is answered once, then closed.
+/// same after five seconds, `/empty` no body, anything else a 404. Each connection is answered once, then closed.
 pub(crate) fn serve() -> u16 {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a local port is free");
@@ -224,6 +224,12 @@ pub(crate) fn serve() -> u16 {
                 } else {
                     ("404 Not Found", "missing".to_owned())
                 };
+                if path.starts_with("/empty") {
+                    let answer = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\
+                                  Content-Length: 0\r\nConnection: close\r\n\r\n";
+                    let _ = stream.write_all(answer.as_bytes());
+                    return;
+                }
                 if path.starts_with("/redirect") {
                     let answer = "HTTP/1.1 302 Found\r\nLocation: /json\r\n\
                                   Content-Length: 0\r\nConnection: close\r\n\r\n";

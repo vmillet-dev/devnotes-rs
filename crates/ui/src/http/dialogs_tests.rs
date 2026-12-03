@@ -135,3 +135,77 @@ fn a_folder_may_inherit_and_a_collection_may_not() {
     assert!(!has(&harness, "http-auth-kind-4"), "four kinds, no inherit");
     assert!(!has(&harness, "http-auth-inherited"), "nothing is above it");
 }
+
+#[test]
+fn a_domain_s_cookies_go_together() {
+    let mut harness = jar();
+    click_id(&mut harness, "http-cookies-domain-remove");
+    until(&mut harness, "the jar is empty", |harness| {
+        has(harness, "http-cookies-empty")
+    });
+}
+
+fn type_first(harness: &mut Harness<'_, Bench>, author_id: &str, words: &str) {
+    let first = |harness: &mut Harness<'_, Bench>| {
+        harness
+            .query_all_by(|node| node.author_id() == Some(author_id))
+            .next()
+            .unwrap()
+            .focus();
+    };
+    first(harness);
+    settle(harness);
+    harness
+        .query_all_by(|node| node.author_id() == Some(author_id))
+        .next()
+        .unwrap()
+        .type_text(words);
+    settle(harness);
+}
+
+fn whole_settings(harness: &Harness<'_, Bench>) -> engine::http::model::ContainerSettings {
+    let item = HttpItem {
+        kind: HttpItemKind::Collection,
+        id: collection_id(harness),
+    };
+    engine::db::run_here(harness.state().backend.engine(), move |engine| {
+        engine::http::http_settings(engine, &item)
+    })
+    .unwrap()
+}
+
+/// Every part of a container is one form, written by one button.
+#[test]
+fn each_part_of_a_collection_s_settings_is_written() {
+    let mut harness = paiements();
+    harness.set_size(egui::vec2(1_200.0, 2_600.0));
+    open_settings(&mut harness, "Paiements");
+    type_first(&mut harness, "http-variable-name", "host");
+    type_first(&mut harness, "http-kv-key", "X-Trace");
+    type_first(&mut harness, "http-transport-timeoutMs", "900");
+    harness.key_press(egui::Key::Tab);
+    settle(&mut harness);
+    click_id(&mut harness, "http-settings-save");
+    until(&mut harness, "the dialog closes", |harness| {
+        !has(harness, "http-settings-dialog")
+    });
+
+    let written = whole_settings(&harness);
+    assert_eq!(written.variables[0].name, "host");
+    assert_eq!(written.headers[0].key, "X-Trace");
+    assert_eq!(written.transport.timeout_ms, Some(900));
+}
+
+#[test]
+fn escape_leaves_a_container_as_it_was() {
+    let mut harness = paiements();
+    open_settings(&mut harness, "Paiements");
+    click_id(&mut harness, "http-auth-kind");
+    click_id(&mut harness, "http-auth-kind-2");
+    let before = whole_settings(&harness);
+    harness.key_press(egui::Key::Escape);
+    settle(&mut harness);
+
+    assert!(!has(&harness, "http-settings-dialog"));
+    assert_eq!(whole_settings(&harness), before);
+}

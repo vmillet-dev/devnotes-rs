@@ -449,3 +449,6 @@ fn row(ui: &mut Ui, (event, headers): (&ConsoleEvent, bool), of: Of<'_>, languag
     ui.painter_at(clip).galley(at, galley, ink);
     widgets::tooltip(response, &words);
 }
+
+#[cfg(test)]
+mod tests;

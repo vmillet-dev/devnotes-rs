@@ -237,3 +237,92 @@ fn a_request_opened_from_the_rail_leaves_the_page() {
     });
     assert_eq!(harness.state().state.http.page(), Page::Requests);
 }
+
+#[test]
+fn a_name_typed_is_taken_on_enter_and_dropped_on_escape() {
+    let mut harness = page();
+    let before = listed(&harness).len();
+    click_id(&mut harness, "http-environment-create-open");
+    type_in(&mut harness, "http-environment-create-input", "Staging");
+    harness.key_press(egui::Key::Escape);
+    settle(&mut harness);
+    assert_eq!(listed(&harness).len(), before);
+    assert!(!has(&harness, "http-environment-create-input"));
+
+    click_id(&mut harness, "http-environment-create-open");
+    type_in(&mut harness, "http-environment-create-input", "Staging");
+    harness.key_press(egui::Key::Enter);
+    until(&mut harness, "it is made", |harness| {
+        listed(harness).len() > before
+    });
+}
+
+#[test]
+fn an_environment_wears_the_colour_chosen() {
+    let mut harness = page();
+    create(&mut harness, "Staging");
+    let colour = |harness: &Harness<'_, Bench>| environments(harness).all()[0].colour;
+    let before = colour(&harness);
+    let swatches = harness
+        .query_all_by(|node| node.author_id() == Some("http-environment-colour"))
+        .count();
+    assert!(swatches > 1);
+    for rank in 0..swatches {
+        harness
+            .query_all_by(|node| node.author_id() == Some("http-environment-colour"))
+            .nth(rank)
+            .unwrap()
+            .click();
+        settle(&mut harness);
+        if colour(&harness) != before {
+            return;
+        }
+    }
+    panic!("no colour changed");
+}
+
+#[test]
+fn the_one_chosen_in_the_list_is_the_one_shown() {
+    let mut harness = page();
+    create(&mut harness, "Staging");
+    create(&mut harness, "Production");
+    let shown = |harness: &Harness<'_, Bench>| values(harness, "http-environment-name").join("");
+    assert_eq!(shown(&harness), "Production");
+    harness
+        .get_by(|node| {
+            node.author_id() == Some("http-environment-entry")
+                && node.label().is_some_and(|label| label.contains("Staging"))
+        })
+        .click();
+    settle(&mut harness);
+
+    assert_eq!(shown(&harness), "Staging");
+}
+
+#[test]
+fn the_rail_is_put_away_from_the_page() {
+    let mut harness = page();
+    click_id(&mut harness, "http-rail-toggle");
+
+    assert!(!harness.state().state.settings.rail_shown);
+}
+
+#[test]
+fn a_set_counts_its_variables_and_its_secrets() {
+    let variable = |kind| engine::http::environments::Variable {
+        name: "a".to_owned(),
+        kind,
+        ..engine::http::environments::Variable::default()
+    };
+    let words = |rows: &[engine::http::environments::Variable]| {
+        super::environments::count_words(rows, i18n::Language::En)
+    };
+    let plain = words(&[variable(VariableKind::Text)]);
+    let both = words(&[variable(VariableKind::Text), variable(VariableKind::Secret)]);
+
+    assert!(plain.contains('1') && !plain.contains('·'), "{plain}");
+    assert!(
+        both.contains('2') && both.contains(" · ") && both.contains('1'),
+        "{both}"
+    );
+}
