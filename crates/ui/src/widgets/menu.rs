@@ -402,6 +402,7 @@ pub(super) fn filter_field(
     query_id: Id,
     (label, author_id, placeholder): (&str, &str, &str),
 ) -> Filter {
+    start_over_once_opened(ui, query_id);
     let mut query: String = ui.data(|data| data.get_temp(query_id)).unwrap_or_default();
     let emptied =
         !query.is_empty() && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
@@ -429,6 +430,19 @@ pub(super) fn filter_field(
         entered,
         height: field.rect.height(),
     }
+}
+
+/// What was typed and walked to is of one opening: not drawn at the pass before, it starts over.
+fn start_over_once_opened(ui: &Ui, query_id: Id) {
+    let now = ui.ctx().cumulative_pass_nr();
+    ui.data_mut(|data| {
+        let drawn: Option<u64> = data.get_temp(query_id.with("drawn"));
+        if drawn.is_none_or(|last| last + 1 < now) {
+            data.remove::<String>(query_id);
+            data.remove::<usize>(query_id.with("walked"));
+        }
+        data.insert_temp(query_id.with("drawn"), now);
+    });
 }
 
 /// The entry the arrows stand on: the one they left, or the current one, or the first.
@@ -582,12 +596,11 @@ impl<'a, T: PartialEq + Copy> ChoiceMenu<'a, T> {
                 }
             })
             .and_then(|shown| shown.inner);
-        if let Some(value) = picked {
-            ui.data_mut(|data| data.remove::<String>(query_id));
-            if value != *selected {
-                *selected = value;
-                response.mark_changed();
-            }
+        if let Some(value) = picked
+            && value != *selected
+        {
+            *selected = value;
+            response.mark_changed();
         }
         response
     }
@@ -713,7 +726,7 @@ pub(super) fn walked_ring(ui: &Ui, row: egui::Rect) {
 
 #[cfg(test)]
 mod tests {
-    use egui_kittest::kittest::Queryable;
+    use egui_kittest::kittest::{NodeT, Queryable};
 
     use super::*;
     use crate::widgets::Button;
@@ -1177,5 +1190,43 @@ mod tests {
                 .query_by(|node| node.author_id() == Some("format-filter"))
                 .is_none()
         );
+    }
+
+    /// Opened again, it is the whole list, at what is selected.
+    #[test]
+    fn what_was_typed_and_walked_to_does_not_outlive_the_menu() {
+        let mut harness = opened();
+        harness
+            .get_by(|node| node.author_id() == Some("format-filter"))
+            .type_text("rus");
+        harness.run();
+        harness.key_press(Key::Escape);
+        harness.run();
+        harness.key_press(Key::ArrowDown);
+        harness.run();
+        harness
+            .get_by(|node| node.author_id() == Some("format-filter"))
+            .type_text("s");
+        harness.run();
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: egui::pos2(700.0, 700.0),
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+        }
+        harness.run();
+        harness
+            .get_by(|node| node.author_id() == Some("format"))
+            .click();
+        harness.run();
+        harness.run();
+
+        let filter = harness.get_by(|node| node.author_id() == Some("format-filter"));
+        assert_eq!(filter.accesskit_node().value().unwrap_or_default(), "");
+        harness.key_press(Key::Enter);
+        harness.run();
+        assert_eq!(*harness.state(), 0);
     }
 }
