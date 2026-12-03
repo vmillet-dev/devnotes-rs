@@ -556,4 +556,114 @@ mod tests {
         assert_eq!(signed(-0.001, Language::En), "0");
         assert_eq!(number(-0.0, Language::En), "0");
     }
+
+    #[test]
+    fn an_exact_decimal_is_rounded_half_away_from_zero_without_a_float() {
+        let read = |value, digits| exact(value, digits, false, true, Language::En);
+
+        assert_eq!(read("-1234567.891", (0, 2)), "-1,234,567.89");
+        assert_eq!(read("0.005", (0, 2)), "0.01");
+        assert_eq!(read("0.0049", (0, 2)), "0");
+        assert_eq!(read("-0.005", (0, 2)), "-0.01");
+        assert_eq!(read("9007199254740993", (0, 0)), "9,007,199,254,740,993");
+        assert_eq!(read("999.995", (0, 2)), "1,000");
+    }
+
+    #[test]
+    fn decimals_are_kept_between_the_fewest_and_the_most() {
+        let read = |value, digits| exact(value, digits, false, false, Language::Fr);
+        for (value, digits, text) in [
+            ("1", (0, 2), "1"),
+            ("1", (2, 4), "1,00"),
+            ("1.5", (2, 4), "1,50"),
+            ("1.50", (0, 4), "1,5"),
+            ("1.500", (2, 4), "1,50"),
+            ("1.12345", (2, 4), "1,1235"),
+            ("1.10", (1, 2), "1,1"),
+            ("1.00", (0, 2), "1"),
+        ] {
+            assert_eq!(read(value, digits), text, "{value} {digits:?}");
+        }
+    }
+
+    #[test]
+    fn a_sign_is_written_before_what_is_not_zero() {
+        let read = |value, signed| exact(value, (0, 2), signed, false, Language::En);
+        for (value, plain, with_sign) in [
+            ("5", "5", "+5"),
+            ("-5", "-5", "-5"),
+            ("0", "0", "0"),
+            ("10", "10", "+10"),
+            ("0.5", "0.5", "+0.5"),
+            ("0.001", "0", "0"),
+            ("-0.001", "-0", "0"),
+        ] {
+            assert_eq!(
+                (read(value, false), read(value, true)),
+                (plain.to_owned(), with_sign.to_owned()),
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn thousands_are_grouped_by_three_where_asked() {
+        for (value, english, french, plain) in [
+            ("999", "999", "999", "999"),
+            ("1000", "1,000", "1\u{202f}000", "1000"),
+            ("1234567", "1,234,567", "1\u{202f}234\u{202f}567", "1234567"),
+        ] {
+            let read = |grouped, language| exact(value, (0, 0), false, grouped, language);
+            assert_eq!(read(true, Language::En), english);
+            assert_eq!(read(true, Language::Fr), french);
+            assert_eq!(read(false, Language::Fr), plain);
+        }
+    }
+
+    /// Where a clock of twelve hours says it.
+    #[test]
+    fn noon_and_midnight_read_on_both_clocks() {
+        for (hour, english, french) in [
+            (0, "12:05 AM", "00:05"),
+            (1, "01:05 AM", "01:05"),
+            (11, "11:05 AM", "11:05"),
+            (12, "12:05 PM", "12:05"),
+            (13, "01:05 PM", "13:05"),
+            (23, "11:05 PM", "23:05"),
+        ] {
+            let time = NaiveTime::from_hms_opt(hour, 5, 0).unwrap();
+            assert_eq!(
+                time_minutes(time, Language::En).replace('\u{202f}', " "),
+                english
+            );
+            assert_eq!(time_minutes(time, Language::Fr), french);
+        }
+    }
+
+    #[test]
+    fn each_month_and_each_day_has_its_name_in_both_languages() {
+        let day =
+            |offset: u64| NaiveDate::from_ymd_opt(2026, 1, 5).unwrap() + chrono::Days::new(offset);
+        let days: Vec<String> = (0..7)
+            .map(|offset| weekday(day(offset), Language::Fr).to_owned())
+            .collect();
+        assert_eq!(
+            days,
+            [
+                "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"
+            ]
+        );
+        assert_eq!(weekday(day(6), Language::En), "Sunday");
+
+        for (number, short_fr, short_en, long_en) in [
+            (1, "janv.", "Jan", "January"),
+            (5, "mai", "May", "May"),
+            (12, "déc.", "Dec", "December"),
+        ] {
+            let date = NaiveDate::from_ymd_opt(2026, number, 1).unwrap();
+            assert_eq!(month_short(date, Language::Fr), short_fr);
+            assert_eq!(month_short(date, Language::En), short_en);
+            assert_eq!(month(date, Language::En), long_en);
+        }
+    }
 }
