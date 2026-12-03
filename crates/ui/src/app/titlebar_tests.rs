@@ -14,7 +14,9 @@ const SIZE: egui::Vec2 = egui::vec2(1100.0, 720.0);
 const EMPTY: Pos2 = pos2(700.0, 19.0);
 
 fn window(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
-    let startup = startup(directory);
+    let mut startup = startup(directory);
+    // Its controls are named in the language on screen, the machine's otherwise.
+    startup.preferences.set("devnotes.locale", "en");
     // A frame a sixtieth of a second, as on screen: two clicks a step apart are one double click.
     let mut harness = Harness::builder()
         .with_size(SIZE)

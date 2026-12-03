@@ -133,26 +133,37 @@ fn the_pointer_over_the_phrase_is_the_i_beam() {
     );
 }
 
-#[test]
-fn an_unlock_takes_any_length_and_says_when_the_phrase_is_wrong() {
+/// A library locked on the profile, and the gate over it.
+fn locked() -> Harness<'static, Screen> {
     let profile = testing::locked();
     let backend = testing::backend_on(profile.path());
     let mut harness = screen(backend, profile);
     harness.run();
+    harness
+}
 
-    assert!(!present(&harness, "vault-confirmation"));
-    assert!(present(&harness, "vault-forgotten"));
-    type_into(&mut harness, "vault-passphrase", "short");
-    assert!(
-        !node(&harness, "vault-submit")
-            .accesskit_node()
-            .is_disabled(),
-        "no floor to unlock"
-    );
-
+fn unlock(harness: &mut Harness<'_, Screen>, phrase: &str) {
+    type_into(harness, "vault-passphrase", phrase);
     harness.key_press(Key::Enter);
     harness.run();
-    settle(&mut harness);
+    settle(harness);
+}
+
+/// The floor is for a phrase being chosen.
+#[test]
+fn an_unlock_takes_a_phrase_of_any_length() {
+    let mut harness = locked();
+    assert!(!present(&harness, "vault-confirmation"));
+    type_into(&mut harness, "vault-passphrase", "short");
+
+    let submit = node(&harness, "vault-submit");
+    assert!(!submit.accesskit_node().is_disabled());
+}
+
+#[test]
+fn a_wrong_phrase_is_said_and_the_right_one_opens() {
+    let mut harness = locked();
+    unlock(&mut harness, "short");
     assert!(harness.state().gate.refused);
     let problem = node(&harness, "vault-problem").accesskit_node();
     let said = problem
@@ -161,11 +172,112 @@ fn an_unlock_takes_any_length_and_says_when_the_phrase_is_wrong() {
         .unwrap_or_default();
     assert!(said.contains("passphrase"), "{said:?}");
 
-    type_into(&mut harness, "vault-passphrase", testing::PASSPHRASE);
-    harness.key_press(Key::Enter);
-    harness.run();
-    settle(&mut harness);
+    unlock(&mut harness, testing::PASSPHRASE);
     assert!(harness.state().gate.is_open());
+}
+
+#[test]
+fn the_phrase_is_shown_while_it_is_asked_and_hidden_again() {
+    let mut harness = locked();
+    type_into(&mut harness, "vault-passphrase", "short");
+    let shown = |harness: &Harness<'_, Screen>| {
+        testing::painted(harness)
+            .iter()
+            .any(|text| text.contains("short"))
+    };
+    assert!(!shown(&harness));
+
+    node(&harness, "vault-reveal").click();
+    harness.run();
+    assert!(shown(&harness));
+    node(&harness, "vault-reveal").click();
+    harness.run();
+    assert!(!shown(&harness));
+}
+
+/// The library's folder, as the core made it.
+fn library_files(profile: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut folders = vec![profile.to_owned()];
+    let mut files = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                files.push(path);
+            }
+        }
+    }
+    files
+}
+
+fn file_named(profile: &std::path::Path, ending: &str) -> std::path::PathBuf {
+    let files = library_files(profile);
+    let found = files
+        .iter()
+        .find(|file| file.to_string_lossy().ends_with(ending));
+    found
+        .unwrap_or_else(|| panic!("no {ending} in {files:?}"))
+        .clone()
+}
+
+/// Nothing can be typed that would open it: it is set aside, and a new one begun.
+#[test]
+fn a_library_whose_key_is_missing_is_set_aside() {
+    let profile = testing::locked();
+    std::fs::remove_file(file_named(profile.path(), "vault.json")).unwrap();
+    let backend = testing::backend_on(profile.path());
+    let mut harness = screen(backend, profile);
+    settle(&mut harness);
+    assert!(present(&harness, "vault-key-missing"));
+    assert!(!present(&harness, "vault-passphrase"));
+
+    node(&harness, "vault-set-aside").click();
+    settle(&mut harness);
+    assert!(
+        present(&harness, "vault-confirmation"),
+        "a new library begins"
+    );
+    assert!(
+        harness.state().status.latest().is_some(),
+        "where the old one is"
+    );
+    assert!(harness.state().errors.notice().is_none());
+}
+
+#[test]
+fn a_damaged_library_is_set_aside_and_its_phrase_opens_a_new_one() {
+    let profile = testing::locked();
+    let file = file_named(profile.path(), "devnotes.sqlite3");
+    let mut bytes = std::fs::read(&file).unwrap();
+    for byte in bytes.iter_mut().skip(100) {
+        *byte = 0x5a;
+    }
+    std::fs::write(&file, bytes).unwrap();
+    let backend = testing::backend_on(profile.path());
+    let mut harness = screen(backend, profile);
+    settle(&mut harness);
+    unlock(&mut harness, testing::PASSPHRASE);
+    assert!(present(&harness, "vault-damaged"));
+    assert!(!present(&harness, "vault-passphrase"));
+    harness.run();
+
+    node(&harness, "vault-set-aside").click();
+    settle(&mut harness);
+    assert!(harness.state().status.latest().is_some(), "where it is");
+    unlock(&mut harness, testing::PASSPHRASE);
+    assert!(
+        harness.state().gate.is_open(),
+        "its phrase opens the new one"
+    );
+}
+
+#[test]
+fn one_library_offers_no_other_to_open() {
+    let harness = locked();
+
+    assert!(!present(&harness, "vault-library-switch"));
 }
 
 #[test]

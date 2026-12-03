@@ -503,6 +503,8 @@ mod global_key_tests;
 
 #[cfg(test)]
 mod palette_copy_tests;
+#[cfg(test)]
+mod preferences_tests;
 
 #[cfg(test)]
 mod tests {

@@ -3,6 +3,8 @@
 //! one current row, and Enter or a click opens it, as everywhere else in the application.
 
 pub mod commands;
+#[cfg(test)]
+mod list_tests;
 pub mod options;
 
 use crate::theme::tokens::{font, gap, radius};
