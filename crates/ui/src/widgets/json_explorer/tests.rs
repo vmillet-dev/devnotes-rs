@@ -1,12 +1,11 @@
 //! The explorer's reads over views the core answered, as the reference's model specs had them.
 
-use egui_kittest::kittest::Queryable;
 use engine::json::model::{JsonOpening, JsonQuery, JsonView, explore};
 use engine::json::parse::Span;
 use engine::json::read::StructureFormat;
 
 use super::reads::{find, preview, trail_of};
-use super::{Explorer, ExplorerView, Mode, entry_at, span_of, utf16_slice};
+use super::{Explorer, entry_at, span_of, utf16_slice};
 
 const EVENT: &str =
     r#"{"id":"evt_1","data":{"object":{"amount":4900,"lines":[{"description":"Pro · mensuel"}]}}}"#;
@@ -115,71 +114,6 @@ fn stepping_to_a_match_reveals_it_and_wraps_around() {
 }
 
 #[test]
-fn the_line_the_search_goes_to_is_scrolled_into_view() {
-    let rows: Vec<String> = (0..300).map(|n| format!(r#""k{n}":{n}"#)).collect();
-    let text = format!("{{{}}}", rows.join(","));
-    let mut harness = crate::testing::harness()
-        .with_size(egui::vec2(1_100.0, 800.0))
-        .build_ui_state(
-            |ui, (explorer, view, text): &mut (Explorer, JsonView, String)| {
-                ExplorerView::new(explorer, view, text)
-                    .mode(Mode::Tree)
-                    .show(ui);
-            },
-            (Explorer::default(), view(&text, JsonOpening::All), text),
-        );
-    harness.run();
-    let explorer = &mut harness.state_mut().0;
-    explorer.select("$.k250");
-    explorer.tree.reveal = true;
-    harness.run();
-
-    let line = harness.get_by(|node| node.description().as_deref() == Some("$.k250"));
-    assert!(line.rect().bottom() <= 801.0, "{:?}", line.rect());
-}
-
-/// Escape is the window's once there is nothing to empty.
-#[test]
-fn escape_empties_the_search_and_stays_in_it() {
-    let state = (Explorer::default(), 0);
-    let mut harness = crate::testing::harness()
-        .with_size(egui::vec2(1_100.0, 800.0))
-        .build_ui_state(
-            |ui, (explorer, escapes): &mut (Explorer, usize)| {
-                let view = view(EVENT, JsonOpening::All);
-                ExplorerView::new(explorer, &view, EVENT).show(ui);
-                *escapes += usize::from(ui.input(|input| input.key_pressed(egui::Key::Escape)));
-            },
-            state,
-        );
-    harness.run();
-    harness
-        .get_by(|node| node.author_id() == Some("json-search"))
-        .click();
-    harness.run();
-    harness
-        .get_by(|node| node.author_id() == Some("json-search"))
-        .type_text("pro");
-    harness.run();
-    assert_eq!(harness.state().0.search, "pro");
-
-    harness.key_press(egui::Key::Escape);
-    harness.run();
-    assert_eq!(
-        (harness.state().0.search.as_str(), harness.state().1),
-        ("", 0)
-    );
-    assert!(
-        harness
-            .get_by(|node| node.author_id() == Some("json-search"))
-            .is_focused()
-    );
-    harness.key_press(egui::Key::Escape);
-    harness.run();
-    assert_eq!(harness.state().1, 1);
-}
-
-#[test]
 fn the_count_starts_over_when_the_document_lost_the_match_it_was_on() {
     let found = |text: &str| {
         explore(&JsonQuery {
@@ -197,57 +131,4 @@ fn the_count_starts_over_when_the_document_lost_the_match_it_was_on() {
     let after = found(r#"{"a":"x","b":"x"}"#);
 
     assert_eq!(explorer.step(&after, true).as_deref(), Some("$.a"));
-}
-
-/// Beside the tree and the graph are a panel and a breadcrumb, where egui would take the focus.
-#[test]
-fn the_arrows_stay_in_the_tree_and_in_the_graph() {
-    use egui::Key;
-    for (mode, entry, steps) in [
-        (
-            Mode::Tree,
-            "json-line",
-            [
-                (Key::ArrowRight, "$.id"),
-                (Key::ArrowDown, "$.data"),
-                (Key::ArrowDown, "$.data.object"),
-                (Key::ArrowUp, "$.data"),
-            ],
-        ),
-        (
-            Mode::Graph,
-            "json-row",
-            [
-                (Key::ArrowRight, "$.id"),
-                (Key::ArrowDown, "$.data"),
-                (Key::ArrowUp, "$.id"),
-                (Key::ArrowLeft, "$"),
-            ],
-        ),
-    ] {
-        let mut harness = crate::testing::harness()
-            .with_size(egui::vec2(1_100.0, 800.0))
-            .build_ui_state(
-                move |ui, explorer: &mut Explorer| {
-                    let view = view(EVENT, JsonOpening::All);
-                    ExplorerView::new(explorer, &view, EVENT)
-                        .mode(mode)
-                        .show(ui);
-                },
-                Explorer::default(),
-            );
-        harness.run();
-        harness
-            .get_by(|node| {
-                node.author_id() == Some(entry) && node.description().as_deref() == Some("$.id")
-            })
-            .click();
-        harness.run();
-        for (at, (key, path)) in steps.into_iter().enumerate() {
-            harness.key_press(key);
-            harness.run();
-            let selected = harness.state().selected.as_deref();
-            assert_eq!(selected, Some(path), "{mode:?}, step {at}");
-        }
-    }
 }

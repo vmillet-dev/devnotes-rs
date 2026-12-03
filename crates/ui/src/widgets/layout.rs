@@ -262,4 +262,24 @@ mod tests {
         harness.run();
         assert_eq!(harness.state().1, Some(RAIL_WIDTH.0 + 16));
     }
+
+    #[test]
+    fn a_rail_put_away_leaves_the_whole_region() {
+        let mut harness = crate::testing::harness()
+            .with_size(egui::vec2(800.0, 400.0))
+            .build_ui_state(
+                |ui, (shown, left): &mut (bool, Rect)| {
+                    let region = ui.max_rect();
+                    *left =
+                        RailWidth::default().beside(ui, region, (*shown, 200), "rail-edge", |_| ());
+                },
+                (false, Rect::NOTHING),
+            );
+        harness.run();
+        let whole = harness.state().1.width();
+        harness.state_mut().0 = true;
+        harness.run();
+
+        assert!((whole - harness.state().1.width() - 208.0).abs() < 0.5);
+    }
 }
