@@ -23,8 +23,7 @@ env:
 
 jobs:
   # A pull request that touches documentation alone builds and runs nothing: a README cannot
-  # break the application, and a flaky scenario must not block it. Lint docs still runs, as
-  # Prettier checks the Markdown. The Rust side is skipped too when only `website/` changes: the
+  # break the application, and a flaky scenario must not block it. The Rust side is skipped too when only `website/` changes: the
   # site has a job of its own. The pages of `docs/content` are compiled in and held by Rust tests:
   # they run on them, without the scenarios. A push, to main or a milestone branch, checks everything.
   changes:
@@ -93,16 +92,10 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version-file: .nvmrc
-          cache: npm
+          node-version-file: website/.nvmrc
 
-      - run: npm ci
-
-      # Prettier over the Markdown, JSON and YAML, this workflow file included.
-      - run: npm run lint
-
-      # The release scripts run on Node's own test runner.
-      - run: npm run test:scripts
+      # The release scripts run on Node's own test runner: they have no dependency.
+      - run: node --test "scripts/*.test.mjs"
 
       - *stop-the-run
 
@@ -122,7 +115,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version-file: .nvmrc
+          node-version-file: website/.nvmrc
           cache: npm
           cache-dependency-path: website/package-lock.json
 

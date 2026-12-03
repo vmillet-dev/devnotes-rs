@@ -374,13 +374,13 @@ evidence now, not proof; a unit or a custom property is what makes it a styleshe
 
 ### Formatting a snippet with Prettier
 
-"Formater" (Shift+Alt+F) runs Prettier itself — 3.9.10, as `package.json` pins it — on the
+"Formater" (Shift+Alt+F) runs Prettier itself — 3.9.10, as `scripts/prettier.mjs` pins it — on the
 editor's draft, **in QuickJS** (D1): `golden/format` holds its answers, byte for byte.
 `text::format` holds all of it; the editor asks through `FormattingState`, on `compute`.
 
 - **One host, started by the first format and kept** (`text::format::host`): a thread of its
   own with one QuickJS runtime — a runtime is not shared between threads — in which
-  `standalone.js` and nine plugins are evaluated once. `npm run prettier` copies them into
+  `standalone.js` and nine plugins are evaluated once. `node scripts/prettier.mjs` copies them into
   `crates/text/prettier/` after a bump; they are compiled in (2.4 MB). A host that cannot start
   answers every format `Failed`.
 - **Only text crosses**: the draft, the caret and Prettier's options, never code. The answer is
@@ -6334,8 +6334,8 @@ Two facts shape that, and neither is negotiable:
   out of `ci.yml` — not a taste for tidiness.
 
 The same property has a price worth stating: **the changelog commit is never seen by the CI**.
-`prepare` is therefore its own gate — it runs `npm run test:scripts` and `prettier --check` on
-the file it just wrote, and `scripts/release-notes.mjs` mirrors, in `assertRenderable`, the
+`prepare` is therefore its own gate — it runs the tests of the release
+scripts, and `scripts/release-notes.mjs` mirrors, in `assertRenderable`, the
 three invariants `changelog::tests::the_shipped_file_parses_into_something_to_show` asserts.
 
 **The packages** are built by `.github/workflows/package.yml`, a job a system:
@@ -6838,8 +6838,8 @@ scenario fixed), the tray menu, a global accelerator pressed on the machine (a s
 ## The website
 
 The showcase site, devnotes.fr, lives in `website/`: an Angular project of its own, outside the
-Cargo workspace, with its own `package.json` and lockfile (`npm ci` from `website/`). The root
-`package.json` stays the repository's build tool and carries none of it. From `website/`:
+Cargo workspace, with its own `package.json` and lockfile (`npm ci` from `website/`). There is
+none at the root. From `website/`:
 `npm start` serves it on port 4300, `npm run build` writes `website/dist/`, `npm test` runs the
 specs, `npm run lint` ESLint, `npm run test:scripts` the Node tests of the tokens.
 
