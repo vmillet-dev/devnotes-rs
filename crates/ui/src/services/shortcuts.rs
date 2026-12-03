@@ -515,4 +515,102 @@ mod tests {
         assert_eq!(preference_key(GLOBAL), "devnotes.paletteShortcut");
         assert_eq!(preference_key(PIN), "devnotes.shortcut.canvas.pin");
     }
+
+    #[test]
+    fn a_keystroke_reads_back_as_it_was_written() {
+        for (written_key, key, modifiers) in [
+            ("P", Key::P, Modifiers::NONE),
+            ("Ctrl+Alt+P", Key::P, modified()),
+            ("Ctrl+Alt+Shift+F5", Key::F5, modified() | Modifiers::SHIFT),
+            (" Ctrl + K ", Key::K, Modifiers::COMMAND),
+            ("Super+Space", Key::Space, Modifiers::MAC_CMD),
+        ] {
+            assert_eq!(parse(written_key), Some((key, modifiers)), "{written_key}");
+        }
+        for unreadable in [
+            "",
+            "Ctrl",
+            "Ctrl+",
+            "Hyper+P",
+            "Ctrl+Nothing",
+            "P+Ctrl",
+            "Ctrl++",
+        ] {
+            assert_eq!(parse(unreadable), None, "{unreadable}");
+        }
+    }
+
+    #[test]
+    fn modifiers_are_written_in_one_order_and_super_on_a_global_key_alone() {
+        let all = Modifiers::ALT | Modifiers::SHIFT | Modifiers::CTRL | Modifiers::MAC_CMD;
+
+        assert_eq!(written(all, "P", Scope::Global), "Ctrl+Alt+Shift+Super+P");
+        assert_eq!(written(all, "P", Scope::Canvas), "Ctrl+Alt+Shift+P");
+        assert_eq!(written(Modifiers::COMMAND, "P", Scope::Areas), "Ctrl+P");
+        assert_eq!(written(Modifiers::NONE, "P", Scope::Canvas), "P");
+    }
+
+    /// Its own key pressed again is not taken by another.
+    #[test]
+    fn an_action_keeps_the_key_it_has() {
+        let bindings = Bindings::default();
+
+        assert_eq!(
+            capture(PIN, (Key::P, None), Modifiers::NONE, &bindings).as_deref(),
+            Ok("P")
+        );
+    }
+
+    #[test]
+    fn a_key_moved_away_is_free_for_another() {
+        let mut bindings = Bindings::default();
+        bindings.set(PIN, "J".to_owned());
+
+        assert_eq!(
+            capture(CHECK, (Key::P, None), Modifiers::NONE, &bindings).as_deref(),
+            Ok("P")
+        );
+        assert!(matches!(
+            capture(CHECK, (Key::J, None), Modifiers::NONE, &bindings),
+            Err(Refused::Taken { by, .. }) if by == PIN
+        ));
+    }
+
+    /// The navigation's keys are a global key's like any other.
+    #[test]
+    fn a_global_key_may_be_one_the_navigation_keeps() {
+        let bindings = Bindings::default();
+
+        assert_eq!(
+            capture(
+                GLOBAL,
+                (Key::ArrowUp, Some(Key::ArrowUp)),
+                modified(),
+                &bindings
+            )
+            .as_deref(),
+            Ok("Ctrl+Alt+ArrowUp")
+        );
+    }
+
+    #[test]
+    fn a_stored_key_that_does_not_read_answers_on_its_default() {
+        let mut bindings = Bindings::default();
+        bindings.set(PIN, "Hyper+P".to_owned());
+
+        assert_eq!(bindings.of(PIN), "Hyper+P");
+        assert_eq!(bindings.keystroke(PIN), Some((Key::P, Modifiers::NONE)));
+        bindings.reset(PIN);
+        assert!(bindings.is_default(PIN));
+    }
+
+    #[test]
+    fn a_key_with_no_name_is_told_from_one_that_starts_like_a_function_key() {
+        assert_eq!(name_of(Key::F), Some("F".to_owned()));
+        assert_eq!(name_of(Key::F12), Some("F12".to_owned()));
+        for key in [Key::Escape, Key::Plus, Key::Colon] {
+            assert_eq!(name_of(key), None, "{key:?}");
+        }
+        assert_eq!(key_named("Escape"), None, "it could not be written back");
+    }
 }

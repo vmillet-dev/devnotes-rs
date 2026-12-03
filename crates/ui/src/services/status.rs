@@ -47,4 +47,17 @@ mod tests {
         assert_ne!(status.latest().unwrap().0, first);
         assert_eq!(status.shown().count(), 2);
     }
+
+    #[test]
+    fn the_last_report_is_the_one_not_dismissed() {
+        let mut status = StatusNotifier::default();
+        status.report(Message::new(keys::errors::RETRY));
+        status.report(Message::new(keys::errors::DISMISS));
+        let (last, _) = status.latest().unwrap();
+
+        status.dismiss(last);
+        assert_eq!(status.latest().unwrap().1.key, keys::errors::RETRY);
+        status.dismiss(status.latest().unwrap().0);
+        assert!(status.latest().is_none());
+    }
 }

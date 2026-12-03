@@ -33,6 +33,14 @@ mod apply_http;
 mod apply_notes;
 mod apply_tools;
 mod apply_window;
+#[cfg(test)]
+pub(crate) mod held;
+#[cfg(test)]
+mod notes_tests;
+#[cfg(test)]
+mod refused_tests;
+#[cfg(test)]
+mod window_tests;
 pub use query::QueryCell;
 
 use engine::folders::board::PreviewLines;

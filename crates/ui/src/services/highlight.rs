@@ -260,4 +260,72 @@ mod tests {
         assert!(lines[0].iter().any(|(_, token)| *token == Token::Keyword));
         assert!(Colouring::new(&ctx, "Not a language").is_none());
     }
+
+    /// Comments and emphasis lean; nothing else does.
+    #[test]
+    fn each_class_has_its_colour_and_two_lean() {
+        let p = &crate::theme::tokens::DARK;
+        for (token, expected, leans) in [
+            (Token::Keyword, p.blue, false),
+            (Token::String, p.green, false),
+            (Token::Literal, p.amber_text, false),
+            (Token::Name, p.purple, false),
+            (Token::Property, p.text_0, false),
+            (Token::Strong, p.text_0, false),
+            (Token::Meta, p.text_1, false),
+            (Token::Comment, p.text_2, true),
+            (Token::Deleted, p.red, false),
+            (Token::Emphasis, p.text_1, true),
+        ] {
+            assert_eq!(colour(p, token), (expected, leans), "{token:?}");
+        }
+    }
+
+    #[test]
+    fn a_newer_window_keeps_the_earliest_edit_it_has_not_seen() {
+        let request = |generation, invalid_from| Request {
+            generation,
+            invalid_from,
+            rope: text::Rope::new(),
+            visible: 0..10,
+        };
+        for (older, newer, from) in [
+            (Some(3), Some(9), Some(3)),
+            (Some(9), Some(3), Some(3)),
+            (Some(3), None, Some(3)),
+            (None, Some(9), Some(9)),
+            (None, None, None),
+        ] {
+            let merged = merged(&request(1, older), request(2, newer));
+            assert_eq!((merged.generation, merged.invalid_from), (2, from));
+        }
+    }
+
+    #[test]
+    fn an_edit_leaves_the_lines_above_it_as_they_are() {
+        text::highlight::warm();
+        let rope = rope(100);
+        let mut colouring = Colouring::new(&egui::Context::default(), "JavaScript").unwrap();
+        assert!(coloured(&mut colouring, &rope, 0..50));
+
+        colouring.edited(30);
+        colouring.edited(40);
+        let fresh = |line: usize| colouring.fresh.contains(&line);
+        assert!((0..30).all(fresh) && !(30..50).any(fresh));
+        assert_eq!(colouring.invalid_from, Some(30), "from the first one");
+    }
+
+    #[test]
+    fn a_window_known_is_not_asked_again() {
+        text::highlight::warm();
+        let rope = rope(100);
+        let mut colouring = Colouring::new(&egui::Context::default(), "JavaScript").unwrap();
+        assert!(coloured(&mut colouring, &rope, 0..50));
+        colouring.asked = None;
+
+        colouring.window(&rope, 10..20);
+        assert!(colouring.asked.is_none());
+        colouring.window(&rope, 60..70);
+        assert_eq!(colouring.asked, Some((0, 60..70)));
+    }
 }

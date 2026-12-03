@@ -139,8 +139,6 @@ const fn area(key: Key, area: Area) -> Binding {
     }
 }
 
-/// The first binding of `levels`, top level first, that a key pressed this frame and left by
-/// the widgets matches. The key is consumed.
 /// Who reads what the widgets left of the keys, on what is on screen: the one answer the window
 /// and the tests' bench both ask. A modal takes the keys, and what is under it hears none; the
 /// palette lets the application's through. A modal the stack does not know of (one held in a
@@ -170,6 +168,8 @@ pub fn read(state: &crate::state::AppState, ctx: &Context) -> Option<Action> {
     dispatch(ctx, levels)
 }
 
+/// The first binding of `levels`, top level first, that a key pressed this frame and left by
+/// the widgets matches. The key is consumed.
 pub fn dispatch(ctx: &Context, levels: &[&[Binding]]) -> Option<Action> {
     if composing(ctx) {
         return None;
@@ -359,5 +359,185 @@ mod tests {
             assert!(dispatch(ui.ctx(), &[&area]).is_none(), "taken once");
         });
         output.textures_delta.clear();
+    }
+
+    /// What `read` answers to a keystroke, on the state given.
+    fn heard(state: &crate::state::AppState, pressed: Event) -> Option<Action> {
+        let ctx = Context::default();
+        let mut input = egui::RawInput::default();
+        input.events.push(pressed);
+        let mut answer = None;
+        let mut output = ctx.run_ui(input, |ui| answer = read(state, ui.ctx()));
+        output.textures_delta.clear();
+        answer
+    }
+
+    fn unlocked() -> crate::state::held::Held {
+        crate::state::held::held(crate::testing::unlocked())
+    }
+
+    fn ctrl(letter: Key) -> Event {
+        key(letter, letter, Modifiers::COMMAND)
+    }
+
+    fn bare(letter: Key) -> Event {
+        key(letter, letter, Modifiers::NONE)
+    }
+
+    const ELSEWHERE: Action = Action::App(AppAction::ShowArea(Area::Tools));
+
+    #[test]
+    fn each_area_hears_its_own_keys_and_the_application_s() {
+        let mut held = unlocked();
+        for (area, pressed, answer) in [
+            (Area::Notes, ctrl(Key::K), Some(NOTES[0].action.clone())),
+            (Area::Tools, ctrl(Key::K), Some(TOOLS[0].action.clone())),
+            (Area::Http, ctrl(Key::K), None),
+            (Area::Http, ctrl(Key::S), Some(HTTP[0].action.clone())),
+            (Area::Http, ctrl(Key::Enter), Some(HTTP[1].action.clone())),
+            (Area::Notes, ctrl(Key::S), None),
+            (Area::Tools, ctrl(Key::Enter), None),
+        ] {
+            held.state.settings.area = area;
+            assert_eq!(heard(&held.state, pressed), answer, "{area:?}");
+            assert_eq!(
+                heard(&held.state, ctrl(Key::Num2)),
+                Some(ELSEWHERE),
+                "{area:?}"
+            );
+            assert_eq!(
+                heard(&held.state, ctrl(Key::B)),
+                Some(Action::App(AppAction::ToggleRail)),
+                "{area:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn before_the_library_is_open_only_the_application_hears() {
+        let state =
+            crate::state::AppState::new(crate::services::preferences::Preferences::default(), true);
+
+        assert_eq!(heard(&state, ctrl(Key::K)), None);
+        assert_eq!(heard(&state, ctrl(Key::B)), None);
+        assert_eq!(heard(&state, ctrl(Key::Num2)), Some(ELSEWHERE));
+    }
+
+    #[test]
+    fn a_modal_keeps_the_keys_from_all_that_is_under_it() {
+        let mut held = unlocked();
+        held.state.dialogs.open(
+            crate::widgets::Layer::App,
+            egui::Id::unique("a-modal"),
+            None,
+        );
+
+        for pressed in [ctrl(Key::K), ctrl(Key::Num2), bare(Key::J)] {
+            assert_eq!(heard(&held.state, pressed), None);
+        }
+    }
+
+    /// A modal held in a view: the stack does not know of it, egui does.
+    #[test]
+    fn a_modal_only_egui_knows_of_keeps_the_keys_too() {
+        let held = unlocked();
+        let ctx = Context::default();
+        let mut answers = Vec::new();
+        for pass in 0..2 {
+            let mut input = egui::RawInput::default();
+            input.events.push(ctrl(Key::Num2));
+            let mut output = ctx.run_ui(input, |ui| {
+                if pass == 1 {
+                    answers.push(read(&held.state, ui.ctx()));
+                }
+                egui::Modal::new(egui::Id::unique("in-a-view"))
+                    .show(ui.ctx(), |ui| ui.label("kept"));
+            });
+            output.textures_delta.clear();
+        }
+        assert_eq!(answers, [None]);
+    }
+
+    #[test]
+    fn the_palette_lets_the_application_s_keys_through() {
+        let mut held = unlocked();
+        held.state.palette.open(&held.backend, false);
+        held.settle();
+
+        assert_eq!(heard(&held.state, ctrl(Key::Num2)), Some(ELSEWHERE));
+        assert_eq!(heard(&held.state, ctrl(Key::K)), None);
+    }
+
+    /// The canvas's keys are the cards'; with a note open, J and K are the note's.
+    #[test]
+    fn the_canvas_hears_its_keys_until_a_note_is_open() {
+        let (backend, profile) = crate::testing::unlocked();
+        let id = crate::testing::note(&backend, "psql").id.clone();
+        let mut held = crate::state::held::held((backend, profile));
+        let pin = Action::Notes(crate::notes::Action::Canvas(
+            crate::notes::canvas::shortcuts::CanvasKey::Pin,
+        ));
+        assert_eq!(heard(&held.state, bare(Key::P)), Some(pin));
+        assert_eq!(heard(&held.state, bare(Key::J)), None);
+
+        held.notes(crate::notes::Action::OpenNote(id));
+        assert!(held.state.editor.is_open());
+        assert_eq!(heard(&held.state, bare(Key::P)), None);
+        assert_eq!(
+            heard(&held.state, bare(Key::J)),
+            Some(EDITOR[0].action.clone())
+        );
+
+        held.notes(crate::notes::Action::Trash(crate::notes::Trash::Open));
+        assert_eq!(
+            heard(&held.state, bare(Key::J)),
+            None,
+            "the trash is over the note"
+        );
+        assert_eq!(heard(&held.state, ctrl(Key::K)), None);
+    }
+
+    #[test]
+    fn the_rail_answers_on_the_key_it_was_moved_to() {
+        let mut held = unlocked();
+        held.state
+            .settings
+            .bindings
+            .set(crate::services::shortcuts::RAIL_ACTION, "Ctrl+L".to_owned());
+
+        assert_eq!(
+            heard(&held.state, ctrl(Key::L)),
+            Some(Action::App(AppAction::ToggleRail))
+        );
+        assert_eq!(heard(&held.state, ctrl(Key::B)), None);
+    }
+
+    #[test]
+    fn a_composition_ended_gives_the_keys_back() {
+        let ime = |text: &str| {
+            Event::Ime(ImeEvent::Preedit {
+                text: text.to_owned(),
+                active_range_chars: None,
+            })
+        };
+        let area = [escape(GlobalAction::NewNote)];
+        let ctx = Context::default();
+        let mut answers = Vec::new();
+        for events in [
+            vec![ime("か")],
+            vec![bare(Key::Escape)],
+            vec![ime("")],
+            vec![bare(Key::Escape)],
+        ] {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                answers.push(dispatch(ui.ctx(), &[&area]).is_some());
+            });
+            output.textures_delta.clear();
+        }
+        assert_eq!(answers, [false, false, false, true]);
     }
 }

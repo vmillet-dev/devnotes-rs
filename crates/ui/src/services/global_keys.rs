@@ -196,4 +196,65 @@ mod tests {
         assert_eq!(fake.sets.lock().unwrap().len(), 2);
         assert!(errors.notice().is_none(), "it was said when they were set");
     }
+
+    #[test]
+    fn a_key_that_is_free_again_is_held_no_more() {
+        let fake = Fake::default();
+        *fake.held_elsewhere.lock().unwrap() = vec!["Ctrl+Alt+P".to_owned()];
+        let mut keys = keys_on(&fake);
+        let mut errors = ErrorNotifier::default();
+        let mut bindings = Bindings::default();
+        keys.update(&bindings, false, &mut errors);
+
+        fake.held_elsewhere.lock().unwrap().clear();
+        bindings.set(shortcuts::ACTIONS[0], "Ctrl+Alt+K".to_owned());
+        keys.update(&bindings, false, &mut errors);
+
+        assert!(keys.held().is_empty());
+        assert_eq!(errors.shown().count(), 1, "nothing more to say");
+    }
+
+    #[test]
+    fn a_key_moved_while_a_field_listened_is_taken_when_it_is_done() {
+        let fake = Fake::default();
+        let mut keys = keys_on(&fake);
+        let mut errors = ErrorNotifier::default();
+        let mut bindings = Bindings::default();
+        keys.update(&bindings, false, &mut errors);
+        keys.update(&bindings, true, &mut errors);
+
+        bindings.set(shortcuts::ACTIONS[0], "Ctrl+Alt+K".to_owned());
+        keys.update(&bindings, true, &mut errors);
+        assert_eq!(fake.sets.lock().unwrap().len(), 1);
+        keys.update(&bindings, false, &mut errors);
+        assert_eq!(fake.sets.lock().unwrap()[1][0].1, "Ctrl+Alt+K");
+    }
+
+    #[test]
+    fn only_the_keys_of_the_whole_machine_are_taken_and_each_is_described() {
+        let each: Vec<Global> = wanted(&Bindings::default())
+            .into_iter()
+            .map(|(key, _)| key)
+            .collect();
+
+        assert_eq!(each, [Global::Palette, Global::Capture, Global::NewNote]);
+        for language in Language::ALL {
+            let described = described(language);
+            assert!(
+                described
+                    .iter()
+                    .map(|(key, _)| *key)
+                    .eq(each.iter().copied())
+            );
+            assert!(described.iter().all(|(_, words)| !words.is_empty()));
+        }
+    }
+
+    #[test]
+    fn the_exit_lets_go_of_the_keys() {
+        let fake = Fake::default();
+        keys_on(&fake).release();
+
+        assert_eq!(*fake.releases.lock().unwrap(), 1);
+    }
 }
