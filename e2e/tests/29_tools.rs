@@ -1,7 +1,7 @@
 //! The tools' home: reached from the notes on its shortcut, its search finding a tool by a keyword,
 //! the tool opened from the keyboard, its star and its place among the recent ones over a relaunch.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::accesskit::Node;
 use egui::{Key, Modifiers};
 
@@ -145,7 +145,7 @@ fn remembered(mut app: App) -> App {
     });
     let mut app = app.relaunch();
     step("over a relaunch", || {
-        app.fill("vault-passphrase", e2e::PASSPHRASE);
+        app.fill("vault-passphrase", e2e::old::PASSPHRASE);
         app.click("vault-submit");
         app.wait_for("tools-favourite-cron");
         app.wait_for("tools-recent-case");

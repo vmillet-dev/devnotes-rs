@@ -3,7 +3,7 @@
 //! between them from the gate itself, a deletion named before it runs, and a registry cut short
 //! that loses no library.
 
-use e2e::{App, PASSPHRASE, Tree, step};
+use e2e::old::{App, PASSPHRASE, Tree, step};
 use egui::{Key, Modifiers};
 
 const OTHER: &str = "Boulot";

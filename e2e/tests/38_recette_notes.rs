@@ -1,7 +1,7 @@
 //! The acceptance sheet's main paths through the notes that no other scenario walks whole. A step
 //! opens on the case it runs, so that a run can be read back into the sheet.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::accesskit::Node;
 use egui::{Key, Modifiers};
 

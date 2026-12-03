@@ -2,7 +2,7 @@
 //! merged onto an existing tag, corrected in case alone, deleted — each said before it runs. The tags are the scenario's own, given
 //! from the selection bar: the samples' are in the system's language.
 
-use e2e::{App, step};
+use e2e::old::{App, step};
 use egui::{Key, Modifiers};
 
 const CARDS: usize = 6;
@@ -23,7 +23,7 @@ fn tag(app: &mut App, positions: &[usize], tag: &str) {
     app.eventually("the selection is let go", |tree| !tree.has("selection-count"));
 }
 
-fn listed(tree: &e2e::Tree, tag: &str) -> bool {
+fn listed(tree: &e2e::old::Tree, tag: &str) -> bool {
     let name = format!("#{tag}");
     tree.texts("tag-item").contains(&name)
 }
@@ -33,7 +33,7 @@ fn tick(app: &mut App, tag: &str) {
     app.click_where("tag-item", |node| node.label() == Some(name.as_str()));
 }
 
-fn target(tree: &e2e::Tree) -> String {
+fn target(tree: &e2e::old::Tree) -> String {
     let field = tree.find("tag-target");
     field.and_then(|node| node.value()).unwrap_or_default().to_owned()
 }

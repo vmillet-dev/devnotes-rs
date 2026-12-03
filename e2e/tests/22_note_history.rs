@@ -2,7 +2,7 @@
 //! a preview of what going back would change, and going back, which takes that version and every
 //! newer one out of the list. Nothing on a todo list.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::{Key, Modifiers};
 
 const TITLE: &str = "History under test";

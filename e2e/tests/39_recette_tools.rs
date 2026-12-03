@@ -2,7 +2,7 @@
 //! its answer read from the window, in French, the sheet's language. A step opens on the case it
 //! runs, so that a run can be read back into the sheet.
 
-use e2e::{App, PASSPHRASE, step};
+use e2e::old::{App, PASSPHRASE, step};
 use egui::{Key, Modifiers};
 
 const FRENCH: &str = "setting-locale-1";

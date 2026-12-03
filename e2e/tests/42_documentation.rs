@@ -2,7 +2,7 @@
 //! a link from one page to another, and the way out. Addressed by the pages' names, the same in
 //! both languages; what is searched is a word of both.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::{Key, Modifiers};
 
 fn title(tree: &Tree) -> String {

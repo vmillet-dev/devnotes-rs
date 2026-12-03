@@ -3,7 +3,7 @@
 //! on the second click, a file over the limit refused, and the plain copies swept. The system's
 //! dialog is the one step no driver reaches: the scenario answers it.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::{Key, Modifiers};
 
 const TITLE: &str = "Note with a file";

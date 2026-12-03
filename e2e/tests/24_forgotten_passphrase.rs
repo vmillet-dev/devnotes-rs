@@ -1,7 +1,7 @@
 //! The way out of a library whose phrase is forgotten: it archives the library and leaves the
 //! profile with none, which is what turns the gate into the one that asks for a new phrase.
 
-use e2e::{App, PASSPHRASE, step};
+use e2e::old::{App, PASSPHRASE, step};
 
 #[test]
 fn forgotten_passphrase() {

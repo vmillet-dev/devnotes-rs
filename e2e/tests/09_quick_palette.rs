@@ -3,7 +3,7 @@
 //! after a query that finds nothing, and lists the commands after `>`. What is searched is in the
 //! samples' code, which no translation touches.
 
-use e2e::{App, step};
+use e2e::old::{App, step};
 use egui::{Key, Modifiers};
 
 const CARDS: usize = 6;
@@ -21,7 +21,7 @@ fn search(app: &mut App, words: &str) {
     app.type_text(words);
 }
 
-fn editor_title(tree: &e2e::Tree) -> Option<String> {
+fn editor_title(tree: &e2e::old::Tree) -> Option<String> {
     tree.find("editor-title").and_then(|field| field.value()).map(str::to_owned)
 }
 

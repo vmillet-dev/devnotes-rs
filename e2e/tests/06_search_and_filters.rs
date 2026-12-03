@@ -4,7 +4,7 @@
 //! Nothing compares a seeded word: the samples are in the system's language. What is searched
 //! is in their code, which no translation touches.
 
-use e2e::{App, step};
+use e2e::old::{App, step};
 use egui::{Key, Modifiers};
 
 const CARDS: usize = 6;
@@ -40,7 +40,7 @@ struct Layout {
     overflowing: bool,
 }
 
-fn layout(tree: &e2e::Tree) -> Layout {
+fn layout(tree: &e2e::old::Tree) -> Layout {
     let area = tree.find("area-notes").and_then(egui::accesskit::Node::bounds);
     let boxes: Vec<(&'static str, egui::accesskit::Rect)> = HEADER[..HEADER.len() - 1]
         .iter()
@@ -144,7 +144,7 @@ fn search_and_filters() {
     let mut app = app.relaunch();
 
     step("the arrangement is the library's, found again", || {
-        app.fill("vault-passphrase", e2e::PASSPHRASE);
+        app.fill("vault-passphrase", e2e::old::PASSPHRASE);
         app.click("vault-submit");
         app.wait_for("area-notes");
         app.eventually("still one list", |tree| {
@@ -178,7 +178,7 @@ fn read_text(app: &mut App) {
 }
 
 /// The filters' menus and their way out, side by side.
-fn band_on_one_line(tree: &e2e::Tree) -> bool {
+fn band_on_one_line(tree: &e2e::old::Tree) -> bool {
     let middles: Vec<f64> = ["facet-menu-kind", "facet-menu-tag", "clear-filters"]
         .iter()
         .filter_map(|id| tree.find(id)?.bounds())

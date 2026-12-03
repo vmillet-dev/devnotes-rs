@@ -4,7 +4,7 @@
 //!
 //! A space of its own, made here: the samples are in the system's language.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::accesskit::{Node, Rect, Toggled};
 use egui::{Key, Modifiers};
 
@@ -241,7 +241,7 @@ fn board() {
     let mut app = app.relaunch();
 
     step("a relaunch comes back on the board, its layout unchanged", || {
-        app.fill("vault-passphrase", e2e::PASSPHRASE);
+        app.fill("vault-passphrase", e2e::old::PASSPHRASE);
         app.click("vault-submit");
         app.eventually("the board is back", |tree| tree.count("board-zone") == 2);
         assert_eq!(frames(&app.tree()), before);

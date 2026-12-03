@@ -2,7 +2,7 @@
 //! open on its assertion, nothing in the history; the rows of a data file; the order arranged kept
 //! over a relaunch; and the quit that asks about a request left with changes.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::accesskit::Node;
 use egui::{Key, Modifiers};
 
@@ -43,7 +43,7 @@ fn a_request(app: &mut App, name: &str, url: &str) {
 
 fn collection(app: &mut App) {
     step("a collection of two requests with their tests", || {
-        let port = e2e::serve();
+        let port = e2e::old::serve();
         app.press(Key::Num3, Modifiers::COMMAND);
         app.wait_for("http-rail-empty");
         app.click("http-rail-empty-create");
@@ -139,7 +139,7 @@ fn http_runner() {
 
     let mut app = app.relaunch();
     step("the order is still the one arranged", || {
-        app.fill("vault-passphrase", e2e::PASSPHRASE);
+        app.fill("vault-passphrase", e2e::old::PASSPHRASE);
         app.click("vault-submit");
         app.wait_for("area-http");
         app.wait_for("http-node-menu");

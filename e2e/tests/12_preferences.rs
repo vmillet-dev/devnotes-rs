@@ -1,7 +1,7 @@
 //! A preference applies on a button; only the theme and the density show while chosen. The
 //! language is established here, never assumed: `system` is the machine's.
 
-use e2e::{App, step};
+use e2e::old::{App, step};
 use egui::accesskit::{Node, Rect};
 use egui::{Key, Modifiers};
 
@@ -159,7 +159,7 @@ fn preferences() {
 
     let theme = theme_word(&mut app);
     let mut app = app.relaunch();
-    app.fill("vault-passphrase", e2e::PASSPHRASE);
+    app.fill("vault-passphrase", e2e::old::PASSPHRASE);
     app.click("vault-submit");
     app.wait_for("area-notes");
 

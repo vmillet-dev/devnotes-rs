@@ -3,7 +3,7 @@
 //! note, a file a script asks to send waits for a yes, and a throw before the send stops it and
 //! leads back to its line.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::accesskit::Node;
 use egui::{Key, Modifiers};
 
@@ -18,7 +18,7 @@ fn create(app: &mut App, name: &str) {
 
 fn request(app: &mut App) {
     step("a request to the local server", || {
-        let port = e2e::serve();
+        let port = e2e::old::serve();
         app.press(Key::Num3, Modifiers::COMMAND);
         app.wait_for("http-rail-empty");
         app.click("http-rail-empty-create");

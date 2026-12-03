@@ -2,7 +2,7 @@
 //! offers, and `Ctrl+Z` after it has gone take it back; the trash panel restores, purges and
 //! empties. The samples' titles are translated: rows are counted, never read.
 
-use e2e::{App, step};
+use e2e::old::{App, step};
 use egui::{Key, Modifiers};
 
 const CARDS: usize = 6;

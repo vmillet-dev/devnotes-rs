@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use e2e::{App, PASSPHRASE, Tree, step};
+use e2e::old::{App, PASSPHRASE, Tree, step};
 use egui::accesskit::{Node, Toggled};
 use egui::{Key, Modifiers};
 

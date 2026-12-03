@@ -1,0 +1,269 @@
+//! The driver under the SDK: launches the `e2e` flavour of `devnotes` and speaks egui's inspection
+//! protocol to it. It knows of the application only what its `AccessKit` tree shows, and finds a
+//! control by its `author_id`.
+
+use std::ffi::OsString;
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use egui::accesskit::{Node, NodeId, Rect, TreeUpdate};
+use egui::{Event, Pos2};
+use egui_inspection::protocol::{self, Request, Response};
+
+/// How long a condition may take to come true.
+pub(crate) const PATIENCE: Duration = Duration::from_secs(30);
+
+/// Where the flavour is, unless `DEVNOTES_E2E_BIN` says otherwise.
+pub(crate) fn binary() -> PathBuf {
+    if let Some(path) = std::env::var_os("DEVNOTES_E2E_BIN") {
+        return PathBuf::from(path);
+    }
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let binary = workspace.join(format!("target/e2e/debug/devnotes{}", std::env::consts::EXE_SUFFIX));
+    assert!(
+        binary.exists(),
+        "no e2e flavour at {}: cargo build -p app --features e2e --target-dir target/e2e",
+        binary.display()
+    );
+    binary
+}
+
+/// Captures and what a failed journey leaves behind, unless `DEVNOTES_E2E_OUTPUT` says otherwise.
+pub(crate) fn output() -> PathBuf {
+    std::env::var_os("DEVNOTES_E2E_OUTPUT")
+        .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/e2e/scenarios"), PathBuf::from)
+}
+
+/// What the window shows at one frame.
+pub(crate) struct Tree {
+    nodes: Vec<(NodeId, Node)>,
+    focus: Option<NodeId>,
+}
+
+impl Tree {
+    pub(crate) fn find(&self, id: &str) -> Option<&Node> {
+        self.nodes
+            .iter()
+            .map(|(_, node)| node)
+            .find(|node| node.author_id() == Some(id))
+    }
+
+    pub(crate) fn has(&self, id: &str) -> bool {
+        self.find(id).is_some()
+    }
+
+    /// Every node wearing `id`, in reading order: top to bottom, then left to right. The tree is in
+    /// no order of its own.
+    pub(crate) fn all(&self, id: &str) -> Vec<&Node> {
+        let mut found: Vec<&Node> = self
+            .nodes
+            .iter()
+            .map(|(_, node)| node)
+            .filter(|node| node.author_id() == Some(id))
+            .collect();
+        found.sort_by(|a, b| top(a).total_cmp(&top(b)).then(left(a).total_cmp(&left(b))));
+        found
+    }
+
+    pub(crate) fn count(&self, id: &str) -> usize {
+        self.all(id).len()
+    }
+
+    /// What a node says: its name, or its value when it has no name.
+    pub(crate) fn text(&self, id: &str) -> Option<String> {
+        self.find(id).map(said)
+    }
+
+    pub(crate) fn is_disabled(&self, id: &str) -> bool {
+        self.find(id).is_some_and(Node::is_disabled)
+    }
+
+    pub(crate) fn has_focus(&self, id: &str) -> bool {
+        self.focused().is_some_and(|node| node.author_id() == Some(id))
+    }
+
+    /// Where the keyboard is, as a failure says it.
+    pub(crate) fn keyboard(&self) -> String {
+        match self.focused() {
+            Some(node) => format!("on « {} » ({:?})", said(node), node.role()),
+            None => "nowhere".to_owned(),
+        }
+    }
+
+    fn focused(&self) -> Option<&Node> {
+        self.nodes.iter().find(|(id, _)| Some(*id) == self.focus).map(|(_, node)| node)
+    }
+}
+
+pub(crate) fn said(node: &Node) -> String {
+    node.label().or(node.value()).unwrap_or_default().to_owned()
+}
+
+pub(crate) fn top(node: &Node) -> f64 {
+    node.bounds().map_or(f64::INFINITY, |bounds| bounds.y0)
+}
+
+pub(crate) fn left(node: &Node) -> f64 {
+    node.bounds().map_or(f64::INFINITY, |bounds| bounds.x0)
+}
+
+/// The middle of a control, in points on the window.
+pub(crate) fn middle(bounds: Rect) -> Pos2 {
+    #[expect(clippy::cast_possible_truncation, reason = "points on a screen")]
+    Pos2::new(f64::midpoint(bounds.x0, bounds.x1) as f32, f64::midpoint(bounds.y0, bounds.y1) as f32)
+}
+
+/// The application, running: a real process, a real window.
+pub(crate) struct Driver {
+    journey: &'static str,
+    profile: PathBuf,
+    terminal: PathBuf,
+    set: Vec<(&'static str, OsString)>,
+    child: Child,
+    stream: TcpStream,
+}
+
+impl Driver {
+    /// Launches the flavour on `profile` and waits until it answers. What it writes on stderr — a
+    /// terminal's — goes to `terminal`: a file and not a pipe, where what was written before a
+    /// frame is once the frame is.
+    pub(crate) fn launch(
+        journey: &'static str,
+        profile: PathBuf,
+        terminal: PathBuf,
+        set: Vec<(&'static str, OsString)>,
+    ) -> Self {
+        let (child, stream) = start(&profile, &terminal, &set);
+        Driver { journey, profile, terminal, set, child, stream }
+    }
+
+    /// Launches it again, on the same profile, once it has ended.
+    pub(crate) fn start_again(&mut self) {
+        (self.child, self.stream) = start(&self.profile, &self.terminal, &self.set);
+    }
+
+    /// Waits for the process to end by itself, its queue drained.
+    pub(crate) fn ended(&mut self) {
+        let ended = self.child.wait().expect("the application ends");
+        assert!(ended.success(), "the application ended with {ended}");
+    }
+
+    /// A second launch on the same profile, asking for `action`: it hands it over and exits.
+    pub(crate) fn hand_over(&self, action: Option<&str>) {
+        let mut command = Command::new(binary());
+        command.arg("--profile").arg(&self.profile);
+        if let Some(action) = action {
+            command.arg("--action").arg(action);
+        }
+        let status = command.stdout(Stdio::null()).status().expect("the second launch runs");
+        assert!(status.success(), "the second launch could not hand over {action:?}");
+    }
+
+    pub(crate) fn tree(&mut self) -> Tree {
+        match self.ask(&Request::GetTree) {
+            Response::Tree { accesskit: Some(TreeUpdate { nodes, focus, .. }), .. } => {
+                Tree { nodes, focus: Some(focus) }
+            }
+            Response::Tree { .. } => Tree { nodes: Vec::new(), focus: None },
+            other => panic!("a tree was asked, {other:?} came back"),
+        }
+    }
+
+    pub(crate) fn apply(&mut self, events: Vec<Event>) {
+        self.ask(&Request::ApplyEvents { events });
+    }
+
+    /// The window as it stands, as `<output>/<journey>/<name>.png`.
+    pub(crate) fn capture(&mut self, name: &str) {
+        match self.ask(&Request::GetScreenshot { pixels_per_point: Some(1.0) }) {
+            Response::Screenshot(png) => self.leave(&format!("{name}.png"), &png.bytes),
+            other => panic!("a capture was asked, {other:?} came back"),
+        }
+    }
+
+    fn leave(&self, name: &str, bytes: &[u8]) {
+        let directory = output().join(self.journey);
+        std::fs::create_dir_all(&directory).expect("the output directory is made");
+        std::fs::write(directory.join(name), bytes).expect("the file is written");
+    }
+
+    fn ask(&mut self, request: &Request) -> Response {
+        match exchange(&mut self.stream, request) {
+            Ok(Response::Error { message }) => {
+                panic!("the application refused {request:?}: {message}")
+            }
+            Ok(response) => response,
+            Err(error) => panic!("the application stopped answering {request:?}: {error}"),
+        }
+    }
+}
+
+/// A failed journey leaves its last screen, the application's log and its terminal's lines.
+impl Drop for Driver {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            let screen = Request::GetScreenshot { pixels_per_point: Some(1.0) };
+            if let Ok(Response::Screenshot(png)) = exchange(&mut self.stream, &screen) {
+                self.leave("failure.png", &png.bytes);
+            }
+            let logs = std::fs::read_dir(self.profile.join("logs"));
+            let kept = logs.into_iter().flatten().flatten().map(|entry| entry.path());
+            for file in kept.chain([self.terminal.clone()]) {
+                let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                if let Ok(bytes) = std::fs::read(&file) {
+                    self.leave(&name, &bytes);
+                }
+            }
+        }
+        if let Ok(None) = self.child.try_wait() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+fn start(profile: &Path, terminal: &Path, set: &[(&'static str, OsString)]) -> (Child, TcpStream) {
+    let port = free_port();
+    let said = std::fs::File::create(terminal).expect("the terminal's file is created");
+    let mut child = Command::new(binary())
+        .arg("--profile")
+        .arg(profile)
+        .env(egui_inspection::INSPECTION_ENV_VAR, format!("127.0.0.1:{port}"))
+        .envs(set.iter().map(|(name, value)| (name, value)))
+        .stdout(Stdio::null())
+        .stderr(said)
+        .spawn()
+        .expect("the e2e flavour starts");
+    let stream = connect(port, &mut child);
+    (child, stream)
+}
+
+/// The port opens once the window and its adapter exist, half a second on Windows.
+pub(crate) fn connect(port: u16, child: &mut Child) -> TcpStream {
+    let until = Instant::now() + PATIENCE;
+    loop {
+        if let Some(status) = child.try_wait().expect("the application is there") {
+            panic!("the application ended before it answered: {status}");
+        }
+        if let Ok(mut stream) = TcpStream::connect((Ipv4Addr::LOCALHOST, port)) {
+            let version = protocol::read_handshake(&mut stream).expect("an inspection handshake");
+            assert_eq!(version, protocol::PROTOCOL_VERSION, "another protocol");
+            return stream;
+        }
+        assert!(Instant::now() < until, "the application never opened its port");
+        std::thread::yield_now();
+    }
+}
+
+/// A port nobody listens on now: the system's choice, given back for the application to take.
+pub(crate) fn free_port() -> u16 {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a local port is free");
+    listener.local_addr().expect("the port is known").port()
+}
+
+pub(crate) fn exchange(stream: &mut TcpStream, request: &Request) -> std::io::Result<Response> {
+    protocol::write_message(&mut *stream, request)?;
+    protocol::read_message(&mut *stream)
+}

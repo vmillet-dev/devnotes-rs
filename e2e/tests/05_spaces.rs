@@ -5,7 +5,7 @@
 //! Nothing compares a seeded word: the samples are in the system's language. The space made
 //! here is named by the scenario, and found by that name.
 
-use e2e::{App, step};
+use e2e::old::{App, step};
 use egui::accesskit::{Node, Toggled};
 use egui::{Key, Modifiers};
 
@@ -21,7 +21,7 @@ fn options_of(name: &str) -> impl Fn(&Node) -> bool + '_ {
     move |node| node.label().is_some_and(|label| label.contains(name))
 }
 
-fn is_shown(tree: &e2e::Tree, name: &str) -> bool {
+fn is_shown(tree: &e2e::old::Tree, name: &str) -> bool {
     tree.all("space-option")
         .into_iter()
         .any(|node| node.label() == Some(name) && node.toggled() == Some(Toggled::True))
@@ -119,7 +119,7 @@ fn spaces() {
     let mut app = app.relaunch();
 
     step("a relaunch opens on the space it was left on", || {
-        app.fill("vault-passphrase", e2e::PASSPHRASE);
+        app.fill("vault-passphrase", e2e::old::PASSPHRASE);
         app.click("vault-submit");
         app.wait_for("area-notes");
         app.eventually("the space chosen before is shown", |tree| {

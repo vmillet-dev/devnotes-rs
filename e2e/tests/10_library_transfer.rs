@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use e2e::{App, step};
+use e2e::old::{App, step};
 use egui::{Key, Modifiers};
 
 const CARDS: usize = 6;

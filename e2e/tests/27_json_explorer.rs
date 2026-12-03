@@ -4,7 +4,7 @@
 //! graph side by side select in each other. The sample used is found by its code, and every
 //! entry by its path, which no translation touches.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::{Key, Modifiers};
 
 fn selected(tree: &Tree) -> String {

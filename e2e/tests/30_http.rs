@@ -8,7 +8,7 @@
 //! Rows are read by their names, which the scenario types: the window speaks the system's
 //! language.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::accesskit::Node;
 use egui::{Key, Modifiers, PointerButton, Pos2};
 
@@ -195,7 +195,7 @@ fn compose(app: &mut App) {
 
 fn send(app: &mut App) {
     step("sent from Rust on Ctrl+Enter: its status, time, size and body, then cleared", || {
-        let port = e2e::serve();
+        let port = e2e::old::serve();
         app.click("http-url");
         app.press(Key::A, Modifiers::COMMAND);
         app.type_text(&format!("http://127.0.0.1:{port}/json"));
@@ -277,7 +277,7 @@ fn bodies(app: &mut App) {
 
 fn socket(app: &mut App) {
     step("a socket connected, a message echoed, then disconnected", || {
-        let port = e2e::serve_socket();
+        let port = e2e::old::serve_socket();
         app.click_where("http-tab-open", named("WS Flux live"));
         app.wait_for("http-socket-message");
         app.click("http-url");
@@ -306,7 +306,7 @@ fn fold_kept(app: App, order: &[String]) -> App {
     });
     let mut app = app.relaunch_discarding();
     step("unlocked again, the HTTP area shows the fold", || {
-        app.fill("vault-passphrase", e2e::PASSPHRASE);
+        app.fill("vault-passphrase", e2e::old::PASSPHRASE);
         app.click("vault-submit");
         app.wait_for("area-http");
         app.eventually("the fold and the tab are kept", |tree| {

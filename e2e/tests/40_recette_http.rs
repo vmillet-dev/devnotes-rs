@@ -2,7 +2,7 @@
 //! the local server. A step opens on the case it runs, so that a run can be read back into the
 //! sheet.
 
-use e2e::{App, Tree, step};
+use e2e::old::{App, Tree, step};
 use egui::accesskit::Node;
 use egui::{Key, Modifiers};
 
@@ -188,7 +188,7 @@ fn append_to_url(app: &mut App, words: &str) {
 fn recette_sending() {
     let profile = tempfile::tempdir().unwrap();
     let mut app = http("40_recette_sending", profile.path());
-    let port = e2e::serve();
+    let port = e2e::old::serve();
     let at = |path: &str| format!("http://127.0.0.1:{port}{path}");
     a_draft(&mut app);
 
