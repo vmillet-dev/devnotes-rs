@@ -494,3 +494,58 @@ fn a_summary_counts_what_ran() {
         }
     );
 }
+
+/// Let go a row further, or back: the keys' twin.
+#[test]
+fn a_row_dragged_by_its_grip_lands_where_it_is_let_go() {
+    let mut harness = runner("/json");
+    let grip = |harness: &Harness<'_, Bench>, rank: usize| {
+        harness
+            .query_all_by(|node| node.author_id() == Some("http-runner-row-grip"))
+            .nth(rank)
+            .unwrap()
+            .rect()
+            .center()
+    };
+    let drag = |harness: &mut Harness<'_, Bench>, from: egui::Pos2, to: egui::Pos2| {
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        harness.event(egui::Event::PointerMoved(from));
+        harness.event(button(from, true));
+        harness.step();
+        for part in 1..=4_u8 {
+            harness.event(egui::Event::PointerMoved(
+                from.lerp(to, f32::from(part) / 4.0),
+            ));
+            harness.step();
+        }
+        harness.event(button(to, false));
+        settle(harness);
+    };
+    let (first, second) = (grip(&harness, 0), grip(&harness, 1));
+    drag(&mut harness, first, second);
+    assert_eq!(labels(&harness, "http-runner-row"), ["Orders", "Login"]);
+    drag(&mut harness, second, first);
+    assert_eq!(labels(&harness, "http-runner-row"), ["Login", "Orders"]);
+    drag(&mut harness, first, first + egui::vec2(3.0, 2.0));
+    assert_eq!(labels(&harness, "http-runner-row"), ["Login", "Orders"]);
+}
+
+#[test]
+fn alt_and_up_moves_a_row_back() {
+    let mut harness = runner("/json");
+    harness
+        .get_by(|node| {
+            node.author_id() == Some("http-runner-row") && node.label().as_deref() == Some("Orders")
+        })
+        .focus();
+    settle(&mut harness);
+    harness.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
+    settle(&mut harness);
+
+    assert_eq!(labels(&harness, "http-runner-row"), ["Orders", "Login"]);
+}

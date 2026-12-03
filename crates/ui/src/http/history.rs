@@ -498,3 +498,6 @@ fn entry_head(ui: &mut Ui, state: &AppState, entry: &HistoryEntry, actions: &mut
         });
     });
 }
+
+#[cfg(test)]
+mod tests;

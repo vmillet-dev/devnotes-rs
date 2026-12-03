@@ -238,3 +238,6 @@ fn noun(contents: HttpContents, language: i18n::Language) -> String {
         ],
     )
 }
+
+#[cfg(test)]
+mod tests;

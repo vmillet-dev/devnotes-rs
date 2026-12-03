@@ -212,3 +212,6 @@ fn place(ui: &mut Ui, form: &mut SaveForm, places: &[SavePlace], language: i18n:
         form.folder = None;
     }
 }
+
+#[cfg(test)]
+mod tests;

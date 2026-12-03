@@ -228,3 +228,59 @@ fn active_key(harness: &Harness<'_, Bench>) -> String {
         .key
         .clone()
 }
+
+#[test]
+fn each_switch_turns_its_own_option() {
+    for (switch, of) in [
+        ("http-code-resolve", 0),
+        ("http-code-multiline", 1),
+        ("http-code-follow", 2),
+    ] {
+        let mut harness = dialog();
+        let options = |harness: &Harness<'_, Bench>| {
+            let options = harness.state().state.http.code().options();
+            [
+                options.resolve_variables,
+                options.multiline,
+                options.follow_redirects,
+            ]
+        };
+        let before = options(&harness);
+        click_id(&mut harness, switch);
+        let after = options(&harness);
+        for (at, (was, is)) in before.into_iter().zip(after).enumerate() {
+            assert_eq!(was != is, at == of, "{switch}, option {at}");
+        }
+    }
+}
+
+#[test]
+fn what_no_target_is_called_is_said() {
+    let mut harness = dialog();
+    harness
+        .get_by(|node| node.author_id() == Some("http-code-filter"))
+        .focus();
+    settle(&mut harness);
+    harness
+        .get_by(|node| node.author_id() == Some("http-code-filter"))
+        .type_text("zzz");
+    settle(&mut harness);
+    let none = i18n::translate(i18n::Language::En, i18n::keys::http::code::NO_TARGET, &[]);
+
+    assert!(testing::painted(&harness).contains(&none));
+    assert!(!has(&harness, "http-code-target"));
+}
+
+/// Named after the request and the target, in the code's language.
+#[test]
+fn the_code_is_kept_as_a_note() {
+    let mut harness = dialog();
+    click_id(&mut harness, "http-code-save");
+    until(&mut harness, "its form is there", |harness| {
+        has(harness, "save-as-note-title")
+    });
+    let title = harness.get_by(|node| node.author_id() == Some("save-as-note-title"));
+    let title = title.accesskit_node().value().unwrap_or_default();
+
+    assert!(title.contains("Login") && title.contains("cURL"), "{title}");
+}

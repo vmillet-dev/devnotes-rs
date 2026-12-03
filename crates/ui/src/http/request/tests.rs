@@ -434,3 +434,148 @@ fn a_name_set_nowhere_says_so() {
     let harness = pointed_at("user");
     assert_eq!(card(&harness), ["not found"]);
 }
+
+/// Where it breaks, and what it lacks.
+#[test]
+fn each_fault_of_a_query_has_its_own_words() {
+    let mut said: Vec<String> = ["{ a", "query Q(", "{ a(b: \"c) }", "{ a } }", "{ a) }"]
+        .into_iter()
+        .map(|query| {
+            let mut harness = graphql();
+            edit(
+                &mut harness,
+                DraftEdit::Graphql(GraphqlDocument {
+                    query: query.to_owned(),
+                    ..GraphqlDocument::default()
+                }),
+            );
+            until(&mut harness, query, |harness| {
+                has(harness, "http-graphql-query-problem")
+            });
+            let words = said_by(&harness, "http-graphql-query-problem").unwrap_or_default();
+            words
+                .split_once(' ')
+                .map_or(words.clone(), |(_, rest)| rest.to_owned())
+        })
+        .collect();
+    let count = said.len();
+    said.sort();
+    said.dedup();
+
+    assert_eq!(said.len(), count, "{said:?}");
+}
+
+#[test]
+fn the_variables_are_json_and_those_the_query_lacks_are_named() {
+    let mut harness = graphql();
+    let query = "query One($code: ID!) { product(code: $code) { id } }".to_owned();
+    let of = |variables: &str| {
+        DraftEdit::Graphql(GraphqlDocument {
+            query: query.clone(),
+            variables: variables.to_owned(),
+            ..GraphqlDocument::default()
+        })
+    };
+    edit(&mut harness, of("{"));
+    until(&mut harness, "the fault is said", |harness| {
+        has(harness, "http-graphql-problem")
+    });
+    edit(&mut harness, of(r#"{"code":1,"other":2}"#));
+    until(&mut harness, "the other is named", |harness| {
+        has(harness, "http-graphql-unknown")
+    });
+    assert!(!has(&harness, "http-graphql-problem"));
+}
+
+#[test]
+fn the_query_and_its_variables_are_formatted_by_their_buttons() {
+    let mut harness = graphql();
+    edit(
+        &mut harness,
+        DraftEdit::Graphql(GraphqlDocument {
+            query: "query One($code:ID!){a(code:$code)}".to_owned(),
+            variables: r#"{"code":1}"#.to_owned(),
+            ..GraphqlDocument::default()
+        }),
+    );
+    until(&mut harness, "the query is formatted", |harness| {
+        let button = harness.get_by(|node| node.author_id() == Some("http-graphql-format-query"));
+        !button.accesskit_node().is_disabled()
+    });
+    click_id(&mut harness, "http-graphql-format-query");
+    until(&mut harness, "the query is laid out", |harness| {
+        graphql_of(harness).query.contains('\n')
+    });
+    click_id(&mut harness, "http-graphql-format-variables");
+    until(&mut harness, "the variables are laid out", |harness| {
+        graphql_of(harness).variables.contains(": 1")
+    });
+}
+
+#[test]
+fn the_operation_chosen_is_the_one_sent() {
+    let mut harness = graphql();
+    edit(
+        &mut harness,
+        DraftEdit::Graphql(GraphqlDocument {
+            query: "query One { a } query Two { b }".to_owned(),
+            ..GraphqlDocument::default()
+        }),
+    );
+    until(&mut harness, "the operations are offered", |harness| {
+        has(harness, "http-graphql-operation")
+    });
+    click_id(&mut harness, "http-graphql-operation");
+    click_id(&mut harness, "http-graphql-operation-1");
+
+    assert_eq!(graphql_of(&harness).operation_name.as_deref(), Some("Two"));
+}
+
+#[test]
+fn a_form_s_row_is_typed_and_taken_out() {
+    let mut harness = body(FORM);
+    type_in(&mut harness, "http-kv-key", "name");
+    let fields = |harness: &Harness<'_, Bench>| match body_of(harness) {
+        RequestBody::Form { fields } => fields,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(fields(&harness)[0].key, "name");
+    click_id(&mut harness, "http-kv-remove");
+
+    assert!(fields(&harness).is_empty());
+}
+
+#[test]
+fn a_name_set_nowhere_is_given_a_row_where_the_card_says() {
+    let mut harness = pointed_at("user");
+    harness
+        .get_by(|node| node.author_id() == Some("http-used-variable-define"))
+        .click();
+    until(&mut harness, "the page is shown", |harness| {
+        harness.state().state.http.page() == crate::state::http::Page::Environments
+    });
+}
+
+/// A secret shown is masked again once its card is left.
+#[test]
+fn a_card_left_forgets_what_it_showed() {
+    let mut harness = pointed_at("token");
+    harness
+        .get_by(|node| node.author_id() == Some("http-used-variable-reveal"))
+        .click();
+    harness.run();
+    harness.hover_at(egui::pos2(900.0, 1_100.0));
+    for _ in 0..10 {
+        harness.step();
+    }
+    assert!(card(&harness).is_empty(), "{:?}", card(&harness));
+    harness
+        .get_by(|node| {
+            node.author_id() == Some("http-used-variable")
+                && node.label().or_else(|| node.value()).as_deref() == Some("{{token}}")
+        })
+        .hover();
+    harness.run();
+
+    assert_eq!(card(&harness), ["globals · secret", "••••••••"]);
+}

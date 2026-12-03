@@ -230,3 +230,48 @@ fn a_log_keeps_the_last_entries_and_an_old_socket_s_events_are_dropped() {
     assert_eq!(state.log.len(), LOG_KEPT);
     assert_eq!(state.phase, Phase::Open);
 }
+
+#[test]
+fn a_kept_message_is_put_back_in_the_box() {
+    let mut harness = socket();
+    type_message(&mut harness, "ping");
+    click_id(&mut harness, "http-socket-keep");
+    click_id(&mut harness, "http-socket-message");
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness
+        .get_by(|node| node.author_id() == Some("http-socket-message"))
+        .type_text("other");
+    settle(&mut harness);
+    click_id(&mut harness, "http-socket-saved");
+
+    let text = harness
+        .get_by(|node| node.author_id() == Some("http-socket-message"))
+        .value();
+    assert_eq!(text.as_deref(), Some("ping"));
+}
+
+/// Written once the field is left, the blanks between two names left out.
+#[test]
+fn the_subprotocols_asked_for_are_written_once_left() {
+    let mut harness = socket();
+    click_id(&mut harness, "http-section-protocols");
+    let field = |harness: &Harness<'_, Bench>| {
+        harness
+            .query_by(|node| node.author_id() == Some("http-socket-protocols"))
+            .is_some()
+    };
+    assert!(field(&harness));
+    click_id(&mut harness, "http-socket-protocols");
+    harness
+        .get_by(|node| node.author_id() == Some("http-socket-protocols"))
+        .type_text("chat, , json ");
+    settle(&mut harness);
+    assert!(active(&harness).document.websocket.protocols.is_empty());
+    harness.key_press(egui::Key::Enter);
+    settle(&mut harness);
+
+    assert_eq!(
+        active(&harness).document.websocket.protocols,
+        ["chat", "json"]
+    );
+}

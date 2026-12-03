@@ -280,3 +280,55 @@ fn a_request_offers_its_parts() {
         assert!(has(&harness, &format!("http-section-{part}")), "{part}");
     }
 }
+
+#[test]
+fn a_switch_is_above_on_or_off() {
+    for (words, value) in [("Yes", Some(true)), ("No", Some(false))] {
+        let mut harness = section("settings");
+        pick(&mut harness, "http-transport-followRedirects", words);
+        assert_eq!(active(&harness).document.transport.follow_redirects, value);
+        let first = harness
+            .query_all_by(|node| node.author_id() == Some("http-transport-followRedirects"))
+            .next()
+            .unwrap();
+        first.click();
+        settle(&mut harness);
+        click_id(&mut harness, "http-transport-followRedirects-0");
+        assert_eq!(
+            active(&harness).document.transport.follow_redirects,
+            None,
+            "{words}"
+        );
+    }
+}
+
+#[test]
+fn an_extraction_given_up_adds_no_rule() {
+    for by_escape in [false, true] {
+        let mut harness = sending_to("/json");
+        click_id(&mut harness, "http-send");
+        answered(&mut harness);
+        click_id(&mut harness, "http-response-view-3");
+        until(&mut harness, "the tree is shown", |harness| {
+            has(harness, "json-line")
+        });
+        harness
+            .query_all_by(|node| node.author_id() == Some("json-line"))
+            .nth(1)
+            .unwrap()
+            .click();
+        settle(&mut harness);
+        click_id(&mut harness, "json-extract");
+        if by_escape {
+            harness.key_press(egui::Key::Escape);
+            settle(&mut harness);
+        } else {
+            click_id(&mut harness, "http-extract-cancel");
+        }
+        assert!(active(&harness).document.extractions.is_empty());
+        assert!(
+            !has(&harness, "http-extract-dialog"),
+            "by Escape: {by_escape}"
+        );
+    }
+}
