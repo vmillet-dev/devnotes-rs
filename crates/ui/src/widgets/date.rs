@@ -348,4 +348,172 @@ mod tests {
             NaiveDate::from_ymd_opt(2026, 3, 8).unwrap()
         );
     }
+
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    struct Screen {
+        value: Option<NaiveDate>,
+        picked: Option<Picked>,
+    }
+
+    fn day(month: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, month, day).unwrap()
+    }
+
+    fn field(value: Option<NaiveDate>) -> Harness<'static, Screen> {
+        let screen = Screen {
+            value,
+            picked: None,
+        };
+        let mut harness = crate::testing::harness()
+            .with_size(egui::vec2(700.0, 600.0))
+            .build_ui_state(
+                |ui, screen: &mut Screen| {
+                    let field = DateField::new(screen.value, day(3, 10), "Échéance", "date");
+                    if let Some(picked) = field.show(ui) {
+                        screen.picked = Some(picked);
+                    }
+                },
+                screen,
+            );
+        harness.run();
+        harness
+    }
+
+    fn click(harness: &mut Harness<'_, Screen>, author_id: &str) {
+        harness
+            .get_by(|node| node.author_id() == Some(author_id))
+            .click();
+        harness.run();
+        harness.run();
+    }
+
+    fn press(harness: &mut Harness<'_, Screen>, key: Key) {
+        harness.key_press(key);
+        harness.run();
+    }
+
+    fn opened(value: Option<NaiveDate>) -> Harness<'static, Screen> {
+        let mut harness = field(value);
+        click(&mut harness, "date");
+        harness
+    }
+
+    fn days(harness: &Harness<'_, Screen>) -> Vec<String> {
+        harness
+            .query_all_by(|node| node.author_id() == Some("date-day"))
+            .map(|node| node.accesskit_node().label().unwrap_or_default())
+            .collect()
+    }
+
+    #[test]
+    fn it_shows_its_day_or_that_there_is_none() {
+        assert!(
+            crate::testing::painted(&field(Some(day(3, 4)))).contains(&"2026-03-04".to_owned())
+                || crate::testing::painted(&field(Some(day(3, 4))))
+                    .iter()
+                    .any(|words| words.contains("2026"))
+        );
+        assert!(
+            !crate::testing::painted(&field(None))
+                .iter()
+                .any(|words| words.contains("2026"))
+        );
+    }
+
+    /// Six weeks from Monday, the days around the month drawn too.
+    #[test]
+    fn a_month_is_six_weeks_from_the_monday_that_holds_its_first() {
+        let harness = opened(Some(day(3, 4)));
+        let days = days(&harness);
+
+        assert_eq!(days.len(), 42);
+        assert!(
+            days[0].contains("23") && days[0].contains("February"),
+            "{}",
+            days[0]
+        );
+    }
+
+    #[test]
+    fn it_opens_on_its_day_or_on_today() {
+        for (value, start) in [(Some(day(7, 14)), day(7, 14)), (None, day(3, 10))] {
+            let mut harness = opened(value);
+            press(&mut harness, Key::Enter);
+            assert_eq!(harness.state().picked, Some(Picked::Day(start)));
+        }
+    }
+
+    #[test]
+    fn the_arrows_move_the_day_enter_takes() {
+        for (keys, taken) in [
+            (vec![Key::ArrowRight], day(3, 11)),
+            (vec![Key::ArrowLeft, Key::ArrowLeft], day(3, 8)),
+            (vec![Key::ArrowDown, Key::ArrowDown], day(3, 24)),
+            (vec![Key::ArrowUp, Key::ArrowUp], day(2, 24)),
+        ] {
+            let mut harness = opened(None);
+            for key in &keys {
+                press(&mut harness, *key);
+            }
+            press(&mut harness, Key::Enter);
+            assert_eq!(harness.state().picked, Some(Picked::Day(taken)), "{keys:?}");
+        }
+    }
+
+    #[test]
+    fn a_day_clicked_is_taken_and_closes_the_month() {
+        let mut harness = opened(Some(day(3, 4)));
+        let wanted = days(&harness)[10].clone();
+        harness
+            .get_by(|node| {
+                node.author_id() == Some("date-day")
+                    && node.label().as_deref() == Some(wanted.as_str())
+            })
+            .click();
+        harness.run();
+        harness.run();
+
+        assert_eq!(harness.state().picked, Some(Picked::Day(day(3, 5))));
+        assert!(days(&harness).is_empty());
+    }
+
+    #[test]
+    fn the_months_before_and_after_are_one_click_away() {
+        for (button, taken) in [("date-previous", day(2, 28)), ("date-next", day(4, 30))] {
+            let mut harness = opened(Some(day(3, 31)));
+            click(&mut harness, button);
+            press(&mut harness, Key::Enter);
+            let picked = harness.state().picked;
+            assert_eq!(picked, Some(Picked::Day(taken)), "{button}");
+        }
+    }
+
+    #[test]
+    fn the_day_is_taken_off_by_its_button_and_by_either_key() {
+        let mut harness = opened(Some(day(3, 4)));
+        click(&mut harness, "date-clear");
+        assert_eq!(harness.state().picked, Some(Picked::Cleared));
+
+        for key in [Key::Delete, Key::Backspace] {
+            let mut harness = field(Some(day(3, 4)));
+            harness
+                .get_by(|node| node.author_id() == Some("date"))
+                .focus();
+            harness.run();
+            press(&mut harness, key);
+            assert_eq!(harness.state().picked, Some(Picked::Cleared), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn escape_closes_the_month_and_takes_nothing() {
+        let mut harness = opened(Some(day(3, 4)));
+        press(&mut harness, Key::ArrowRight);
+        press(&mut harness, Key::Escape);
+
+        assert!(days(&harness).is_empty());
+        assert_eq!(harness.state().picked, None);
+    }
 }

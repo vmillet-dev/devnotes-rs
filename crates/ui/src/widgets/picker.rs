@@ -321,4 +321,31 @@ mod tests {
         harness.run();
         assert_eq!(*harness.state(), Some(2));
     }
+
+    #[test]
+    fn what_is_found_nowhere_is_said() {
+        let mut harness = harness();
+        harness
+            .get_by(|node| node.author_id() == Some("move-filter"))
+            .type_text("nowhere");
+        harness.run();
+
+        assert!(rows(&harness).is_empty());
+        let none = i18n::translate(Language::En, keys::choice_menu::NO_RESULTS, &[]);
+        assert!(crate::testing::painted(&harness).contains(&none));
+        harness.key_press(Key::Enter);
+        harness.run();
+        assert_eq!(*harness.state(), None);
+    }
+
+    #[test]
+    fn a_place_is_found_by_what_it_is_in() {
+        let mut harness = harness();
+        harness
+            .get_by(|node| node.author_id() == Some("move-filter"))
+            .type_text("work › folder 299");
+        harness.run();
+
+        assert_eq!(rows(&harness).len(), 1);
+    }
 }

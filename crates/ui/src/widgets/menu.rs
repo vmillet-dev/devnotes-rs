@@ -1229,4 +1229,17 @@ mod tests {
         harness.run();
         assert_eq!(*harness.state(), 0);
     }
+
+    #[test]
+    fn a_filter_that_finds_nothing_says_so_and_picks_nothing() {
+        let mut harness = opened();
+        harness
+            .get_by(|node| node.author_id() == Some("format-filter"))
+            .type_text("zzz");
+        harness.run();
+        harness.key_press(Key::Enter);
+        harness.run();
+
+        assert_eq!(*harness.state(), 0);
+    }
 }

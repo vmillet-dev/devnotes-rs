@@ -59,11 +59,11 @@ pub(super) struct Ground {
 }
 
 impl Ground {
-    fn zoom(&self) -> f32 {
+    pub(super) fn zoom(&self) -> f32 {
         self.zoom.unwrap_or(1.0)
     }
 
-    fn pan(&self) -> Vec2 {
+    pub(super) fn pan(&self) -> Vec2 {
         self.pan.unwrap_or(START)
     }
 
@@ -108,7 +108,7 @@ impl Ground {
     }
 
     /// Around the middle of the ground, which is what stays put under the eye.
-    fn zoom_to(&mut self, ground: Rect, scale: f32) {
+    pub(super) fn zoom_to(&mut self, ground: Rect, scale: f32) {
         let middle = ground.size() / 2.0;
         let ratio = scale / self.zoom();
         self.pan = Some(middle - (middle - self.pan()) * ratio);
