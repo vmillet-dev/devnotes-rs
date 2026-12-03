@@ -373,7 +373,8 @@ mod tests {
             .first(library.db())
             .unwrap();
 
-        for clear in ["DELETE", "Delete", "401", "api.shop.test", "orders"] {
+        // Never as short as a status: three characters fall in a ciphertext by chance.
+        for clear in ["DELETE", "Delete", "status", "api.shop.test", "orders"] {
             assert!(!summary.contains(clear) && !sealed.contains(clear), "{clear} in the clear");
         }
     }
