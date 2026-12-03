@@ -422,4 +422,82 @@ mod tests {
         assert_eq!(of(&["ja-JP"]), Language::En);
         assert_eq!(of(&[]), Language::En);
     }
+
+    #[test]
+    fn a_number_is_read_from_a_text_that_writes_one() {
+        for (value, number) in [
+            (Value::from(3_u32), Some(3.0)),
+            (Value::from(1.5), Some(1.5)),
+            (Value::from(" 12 "), Some(12.0)),
+            (Value::from("-0.5".to_owned()), Some(-0.5)),
+            (Value::from("douze"), None),
+            (Value::from(""), None),
+            (Value::from("NaN"), None),
+            (Value::from("inf"), None),
+            (Value::from(f64::INFINITY), None),
+        ] {
+            assert_eq!(value.as_number(), number, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn a_message_counts_and_fills_with_what_it_carries() {
+        let message = Message::new(keys::time::MINUTES_AGO).with("count", 5_u32);
+
+        assert_eq!(message.text(Language::En), "5 min ago");
+        assert_eq!(
+            message.text(Language::Fr),
+            translate(
+                Language::Fr,
+                keys::time::MINUTES_AGO,
+                &[("count", Value::Number(5.0))]
+            )
+        );
+    }
+
+    #[test]
+    fn a_sentence_is_read_as_written_with_its_braces() {
+        let (key, template) = FRENCH
+            .iter()
+            .find(|(_, text)| text.contains("{{app}}"))
+            .map(|(path, text)| (Key::find(path).unwrap(), text))
+            .unwrap();
+
+        assert_eq!(&as_written(Language::Fr, key), template);
+        assert!(translate(Language::Fr, key, &[]).contains(APP));
+    }
+
+    #[test]
+    fn the_name_of_the_application_is_the_caller_s_where_it_gives_one() {
+        let params = [("app", Value::from("autre"))];
+
+        assert_eq!(interpolate("{{app}} {{ app }}", &params), "autre autre");
+    }
+
+    /// A reference's words are keys like the others, under its own name, in both languages.
+    #[test]
+    fn each_reference_gives_its_words() {
+        for (id, french, english) in REFERENCES {
+            for (json, language) in [(french, Language::Fr), (english, Language::En)] {
+                let words = flatten(json);
+                assert!(!words.is_empty(), "{id}");
+                for (path, text) in words {
+                    let key = format!("tools.{id}.words.{path}");
+                    assert_eq!(language.catalogue().get(&key), Some(&text), "{key}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_catalogue_s_paths_are_its_nested_names() {
+        let flat = flatten(r#"{"a": {"b": "x", "c": {"d": "y"}}, "e": "z", "f": 3}"#);
+        let mut paths: Vec<(&str, &str)> = flat
+            .iter()
+            .map(|(path, text)| (path.as_str(), text.as_str()))
+            .collect();
+        paths.sort_unstable();
+
+        assert_eq!(paths, [("a.b", "x"), ("a.c.d", "y"), ("e", "z")]);
+    }
 }
