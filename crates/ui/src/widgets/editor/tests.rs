@@ -331,3 +331,80 @@ fn a_wrapped_line_selected_whole_is_lit_on_each_of_its_rows() {
         assert!((rect.center().y - row.rect().center().y).abs() < 0.5);
     }
 }
+
+/// Where the character at `at` of a line is drawn, `part` of its width along.
+fn point(harness: &Harness<'_, Screen>, line: &str, at: usize, part: f32) -> egui::Pos2 {
+    let found = harness
+        .output()
+        .shapes
+        .iter()
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if text.galley.text() == line => {
+                let side = |at| text.galley.pos_from_cursor(CCursor::new(at)).center();
+                let across = side(at).lerp(side(at + 1), part);
+                Some(text.pos + across.to_vec2())
+            }
+            _ => None,
+        });
+    found.unwrap_or_else(|| panic!("{line:?} is painted"))
+}
+
+/// The bench gives each release a frame of its own, a quarter of a second: egui's delay between
+/// two clicks is stretched to count them as one gesture.
+fn clicks(harness: &mut Harness<'_, Screen>, at: egui::Pos2, count: usize) {
+    harness
+        .ctx
+        .options_mut(|options| options.input_options.max_double_click_delay = 0.7);
+    // A second of frames first: no click before this gesture counts in it.
+    for _ in 0..4 {
+        harness.step();
+    }
+    harness.event(Event::PointerMoved(at));
+    harness.step();
+    for _ in 0..count {
+        for pressed in [true, false] {
+            harness.event(Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+        }
+    }
+    harness.run();
+}
+
+#[test]
+fn a_double_click_takes_the_word_under_the_pointer() {
+    for (at, part, word) in [
+        (5, 0.5, "beta"),
+        (4, 0.2, "beta"),
+        (4, 0.8, "beta"),
+        (7, 0.8, "beta"),
+        (0, 0.2, "foo"),
+        (3, 0.5, " "),
+        (8, 0.5, "+="),
+        (10, 0.8, "1"),
+    ] {
+        let mut harness = screen("line\nfoo beta+=1");
+        harness.run();
+        let pointed = point(&harness, "foo beta+=1", at, part);
+        clicks(&mut harness, pointed, 2);
+        assert_eq!(
+            harness.state().editor.buffer.selected_text(),
+            word,
+            "{at} {part}"
+        );
+    }
+}
+
+#[test]
+fn a_triple_click_takes_the_line() {
+    for (line, taken) in [("one", "one\n"), ("two", "two")] {
+        let mut harness = screen("one\ntwo");
+        harness.run();
+        let pointed = point(&harness, line, 1, 0.5);
+        clicks(&mut harness, pointed, 3);
+        assert_eq!(harness.state().editor.buffer.selected_text(), taken);
+    }
+}

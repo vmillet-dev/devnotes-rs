@@ -271,6 +271,16 @@ pub(crate) fn caret_rect(
     local.translate(origin(lines, line, frame).to_vec2())
 }
 
+/// The character under `pos`: the caret goes to the nearer side of it.
+pub(crate) fn char_at(ui: &Ui, buffer: &Buffer, lines: &Lines, pos: Pos2, frame: &Frame) -> usize {
+    let line = lines.line_at(pos.y - frame.top);
+    let galley = galley(ui, buffer, line, frame, None);
+    let local = pos - origin(lines, line, frame);
+    let cursor = galley.cursor_from_pos(local);
+    let before = local.x < galley.pos_from_cursor(cursor).center().x;
+    buffer.line_start(line) + cursor.index.0.saturating_sub(usize::from(before))
+}
+
 /// The position under `pos`, on screen.
 pub(crate) fn hit(ui: &Ui, buffer: &Buffer, lines: &Lines, pos: Pos2, frame: &Frame) -> usize {
     if pos.y < frame.top {
