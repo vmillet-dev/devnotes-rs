@@ -60,17 +60,9 @@ impl Around {
                 scripts: &above.scripts,
             })
             .collect();
-        levels.push(Holder {
-            level: ScriptLevel::Request,
-            owner: None,
-            name: request,
-            scripts: own,
-        });
+        levels.push(Holder { level: ScriptLevel::Request, owner: None, name: request, scripts: own });
         Self {
-            before: levels
-                .iter()
-                .filter_map(|level| level.script(ScriptKind::Before))
-                .collect(),
+            before: levels.iter().filter_map(|level| level.script(ScriptKind::Before)).collect(),
             after: levels
                 .iter()
                 .rev()
@@ -112,23 +104,13 @@ pub fn layers_of(layers: &[VariableLayer]) -> Vec<ScriptLayer> {
                 VariableScope::Dynamic => return None,
             };
             let mut values = std::collections::BTreeMap::new();
-            for (variable, fault) in layer
-                .variables
-                .iter()
-                .zip(variable_faults(&layer.variables))
-            {
+            for (variable, fault) in layer.variables.iter().zip(variable_faults(&layer.variables)) {
                 let name = variable.name.trim();
                 if variable.enabled && !name.is_empty() && fault.is_none() {
-                    values
-                        .entry(name.to_string())
-                        .or_insert_with(|| variable.value.clone());
+                    values.entry(name.to_string()).or_insert_with(|| variable.value.clone());
                 }
             }
-            Some(ScriptLayer {
-                scope,
-                from: layer.from.clone(),
-                values,
-            })
+            Some(ScriptLayer { scope, from: layer.from.clone(), values })
         })
         .collect()
 }
@@ -149,10 +131,7 @@ pub fn written<'a>(
             table.retain(|variable| variable.name.trim() != name);
             continue;
         };
-        match table
-            .iter_mut()
-            .find(|variable| variable.name.trim() == name)
-        {
+        match table.iter_mut().find(|variable| variable.name.trim() == name) {
             Some(variable) => {
                 variable.value.clone_from(value);
                 if write.secret {
@@ -166,11 +145,7 @@ pub fn written<'a>(
                 enabled: true,
                 name: name.to_string(),
                 value: value.clone(),
-                kind: if write.secret {
-                    VariableKind::Secret
-                } else {
-                    VariableKind::Text
-                },
+                kind: if write.secret { VariableKind::Secret } else { VariableKind::Text },
                 filled_by: by.cloned(),
             }),
         }
@@ -179,10 +154,7 @@ pub fn written<'a>(
 }
 
 /// The writes a phase made to one table.
-pub fn writes_to(
-    writes: &[VariableWrite],
-    scope: WriteScope,
-) -> impl Iterator<Item = &VariableWrite> {
+pub fn writes_to(writes: &[VariableWrite], scope: WriteScope) -> impl Iterator<Item = &VariableWrite> {
     writes.iter().filter(move |write| write.scope == scope)
 }
 
@@ -249,11 +221,7 @@ mod tests {
     use crate::http::settings::{self, HttpOrigin};
 
     fn scripts(before: &str, after: &str, tests: &str) -> RequestScripts {
-        RequestScripts {
-            before: before.to_string(),
-            after: after.to_string(),
-            tests: tests.to_string(),
-        }
+        RequestScripts { before: before.to_string(), after: after.to_string(), tests: tests.to_string() }
     }
 
     fn above(
@@ -262,18 +230,8 @@ mod tests {
         name: &str,
         held: RequestScripts,
     ) -> (HttpOrigin, ContainerSettings) {
-        let origin = HttpOrigin {
-            kind,
-            id: id.to_string(),
-            name: name.to_string(),
-        };
-        (
-            origin,
-            ContainerSettings {
-                scripts: held,
-                ..ContainerSettings::default()
-            },
-        )
+        let origin = HttpOrigin { kind, id: id.to_string(), name: name.to_string() };
+        (origin, ContainerSettings { scripts: held, ..ContainerSettings::default() })
     }
 
     /// The collection `API` over the folder `Invoices`, each with its scripts, and the request's.
@@ -297,11 +255,7 @@ mod tests {
 
         assert_eq!(
             ids(&around.before),
-            [
-                "collection:c1:before",
-                "folder:f1:before",
-                "request:request:before"
-            ]
+            ["collection:c1:before", "folder:f1:before", "request:request:before"]
         );
     }
 
@@ -326,11 +280,7 @@ mod tests {
 
     #[test]
     fn a_blank_script_is_not_run() {
-        let around = around(
-            scripts(" \n", "", ""),
-            scripts("a()", "\t", ""),
-            &scripts("", "b()", "  "),
-        );
+        let around = around(scripts(" \n", "", ""), scripts("a()", "\t", ""), &scripts("", "b()", "  "));
 
         assert_eq!(ids(&around.before), ["folder:f1:before"]);
         assert_eq!(ids(&around.answered()), ["request:request:after"]);
@@ -339,36 +289,20 @@ mod tests {
 
     #[test]
     fn a_request_with_a_script_of_any_kind_is_not_without_one() {
-        for own in [
-            scripts("a()", "", ""),
-            scripts("", "a()", ""),
-            scripts("", "", "a()"),
-        ] {
-            assert!(
-                !Around::of(&own, "Pay", &settings::inherit(&[])).is_empty(),
-                "{own:?}"
-            );
+        for own in [scripts("a()", "", ""), scripts("", "a()", ""), scripts("", "", "a()")] {
+            assert!(!Around::of(&own, "Pay", &settings::inherit(&[])).is_empty(), "{own:?}");
         }
     }
 
     #[test]
     fn a_script_says_who_holds_it() {
-        let around = around(
-            scripts("c()", "", ""),
-            scripts("f()", "", ""),
-            &scripts("r()", "", ""),
-        );
+        let around = around(scripts("c()", "", ""), scripts("f()", "", ""), &scripts("r()", "", ""));
 
         let held: Vec<_> = around
             .before
             .iter()
             .map(|script| {
-                (
-                    script.level,
-                    script.name.as_str(),
-                    script.owner.as_deref(),
-                    script.source.as_str(),
-                )
+                (script.level, script.name.as_str(), script.owner.as_deref(), script.source.as_str())
             })
             .collect();
         assert_eq!(
@@ -379,35 +313,19 @@ mod tests {
                 (ScriptLevel::Request, "Pay", None, "r()"),
             ]
         );
-        assert!(
-            around
-                .before
-                .iter()
-                .all(|script| script.kind == ScriptKind::Before)
-        );
+        assert!(around.before.iter().all(|script| script.kind == ScriptKind::Before));
     }
 
     fn variable(name: &str, value: &str) -> Variable {
-        Variable {
-            name: name.to_string(),
-            value: value.to_string(),
-            ..Variable::default()
-        }
+        Variable { name: name.to_string(), value: value.to_string(), ..Variable::default() }
     }
 
     fn secret(name: &str, value: &str) -> Variable {
-        Variable {
-            kind: VariableKind::Secret,
-            ..variable(name, value)
-        }
+        Variable { kind: VariableKind::Secret, ..variable(name, value) }
     }
 
     fn level(scope: VariableScope, variables: Vec<Variable>) -> VariableLayer {
-        VariableLayer {
-            scope,
-            from: "Staging".to_string(),
-            variables,
-        }
+        VariableLayer { scope, from: "Staging".to_string(), variables }
     }
 
     #[test]
@@ -434,23 +352,14 @@ mod tests {
                 LayerScope::Globals
             ]
         );
-        assert!(
-            read.iter()
-                .all(|layer| layer.from == "Staging" && layer.values["a"] == "1")
-        );
+        assert!(read.iter().all(|layer| layer.from == "Staging" && layer.values["a"] == "1"));
     }
 
     /// As the send resolves them.
     #[test]
     fn a_row_switched_off_unnamed_or_at_fault_is_no_value_a_script_reads() {
-        let off = Variable {
-            enabled: false,
-            ..variable("off", "x")
-        };
-        let number = Variable {
-            kind: VariableKind::Number,
-            ..variable("count", "many")
-        };
+        let off = Variable { enabled: false, ..variable("off", "x") };
+        let number = Variable { kind: VariableKind::Number, ..variable("count", "many") };
         let rows = vec![
             variable(" token ", "first"),
             variable("token", "second"),
@@ -462,34 +371,19 @@ mod tests {
 
         let read = layers_of(&[level(VariableScope::Environment, rows)]);
 
-        assert_eq!(
-            read[0].values,
-            [("token".to_string(), "first".to_string())].into()
-        );
+        assert_eq!(read[0].values, [("token".to_string(), "first".to_string())].into());
     }
 
     fn set(scope: WriteScope, name: &str, value: &str) -> VariableWrite {
-        VariableWrite {
-            scope,
-            name: name.to_string(),
-            value: Some(value.to_string()),
-            secret: false,
-        }
+        VariableWrite { scope, name: name.to_string(), value: Some(value.to_string()), secret: false }
     }
 
     fn unset(name: &str) -> VariableWrite {
-        VariableWrite {
-            scope: WriteScope::Environment,
-            name: name.to_string(),
-            ..VariableWrite::default()
-        }
+        VariableWrite { scope: WriteScope::Environment, name: name.to_string(), ..VariableWrite::default() }
     }
 
     fn set_secret(name: &str, value: &str) -> VariableWrite {
-        VariableWrite {
-            secret: true,
-            ..set(WriteScope::Environment, name, value)
-        }
+        VariableWrite { secret: true, ..set(WriteScope::Environment, name, value) }
     }
 
     fn rows(table: &[Variable]) -> Vec<(&str, &str, VariableKind)> {
@@ -502,28 +396,19 @@ mod tests {
     #[test]
     fn a_value_set_changes_its_row_and_a_secret_stays_one() {
         let table = [secret(" token ", "old"), variable("page", "1")];
-        let writes = [
-            set(WriteScope::Environment, "token", "new"),
-            set_secret("page", "2"),
-        ];
+        let writes = [set(WriteScope::Environment, "token", "new"), set_secret("page", "2")];
 
         let after = written(&table, &writes, None);
 
         assert_eq!(
             rows(&after),
-            [
-                (" token ", "new", VariableKind::Secret),
-                ("page", "2", VariableKind::Secret)
-            ]
+            [(" token ", "new", VariableKind::Secret), ("page", "2", VariableKind::Secret)]
         );
     }
 
     #[test]
     fn a_value_set_under_a_new_name_is_a_row_at_the_end() {
-        let writes = [
-            set(WriteScope::Environment, " page ", "2"),
-            set_secret("key", "k"),
-        ];
+        let writes = [set(WriteScope::Environment, " page ", "2"), set_secret("key", "k")];
 
         let after = written(&[variable("first", "1")], &writes, None);
 
@@ -540,53 +425,24 @@ mod tests {
 
     #[test]
     fn a_value_unset_takes_every_row_of_its_name_and_the_writes_go_in_order() {
-        let table = [
-            variable("gone", "1"),
-            variable("kept", "2"),
-            variable(" gone ", "3"),
-        ];
+        let table = [variable("gone", "1"), variable("kept", "2"), variable(" gone ", "3")];
 
-        let after = written(
-            &table,
-            &[unset("gone"), set(WriteScope::Environment, "gone", "4")],
-            None,
-        );
+        let after = written(&table, &[unset("gone"), set(WriteScope::Environment, "gone", "4")], None);
 
-        assert_eq!(
-            rows(&after),
-            [
-                ("kept", "2", VariableKind::Text),
-                ("gone", "4", VariableKind::Text)
-            ]
-        );
+        assert_eq!(rows(&after), [("kept", "2", VariableKind::Text), ("gone", "4", VariableKind::Text)]);
     }
 
     #[test]
     fn a_row_set_says_which_request_filled_it_and_another_keeps_who_did() {
-        let login = FilledBy {
-            request_id: Some("r1".to_string()),
-            name: "Login".to_string(),
-        };
-        let earlier = FilledBy {
-            request_id: None,
-            name: "Earlier".to_string(),
-        };
-        let held = |name: &str| Variable {
-            filled_by: Some(earlier.clone()),
-            ..variable(name, "1")
-        };
-        let writes = [
-            set(WriteScope::Environment, "set", "2"),
-            set(WriteScope::Environment, "new", "3"),
-        ];
+        let login = FilledBy { request_id: Some("r1".to_string()), name: "Login".to_string() };
+        let earlier = FilledBy { request_id: None, name: "Earlier".to_string() };
+        let held = |name: &str| Variable { filled_by: Some(earlier.clone()), ..variable(name, "1") };
+        let writes = [set(WriteScope::Environment, "set", "2"), set(WriteScope::Environment, "new", "3")];
 
         let named = written(&[held("set"), held("left")], &writes, Some(&login));
         let unnamed = written(&[held("set")], &writes[..1], None);
 
-        let by: Vec<_> = named
-            .iter()
-            .map(|row| row.filled_by.as_ref().unwrap().name.as_str())
-            .collect();
+        let by: Vec<_> = named.iter().map(|row| row.filled_by.as_ref().unwrap().name.as_str()).collect();
         assert_eq!(by, ["Login", "Earlier", "Login"]);
         assert_eq!(unnamed[0].filled_by, Some(earlier));
     }
@@ -609,14 +465,8 @@ mod tests {
         );
 
         let resolver = variables::Resolver::new(&layers);
-        assert_eq!(
-            resolver.fill("{{token}}/{{tenant}}/{{page}}"),
-            "t0k3n/acme/2"
-        );
-        assert_eq!(
-            resolver.secrets(),
-            [("token".to_string(), "t0k3n".to_string())]
-        );
+        assert_eq!(resolver.fill("{{token}}/{{tenant}}/{{page}}"), "t0k3n/acme/2");
+        assert_eq!(resolver.secrets(), [("token".to_string(), "t0k3n".to_string())]);
     }
 
     /// With « Aucun », there is no environment to write to: the rest is still applied.
@@ -624,28 +474,17 @@ mod tests {
     fn a_write_to_a_level_the_send_has_not_changes_nothing_else() {
         let mut layers = [level(VariableScope::Globals, vec![variable("kept", "1")])];
 
-        apply(
-            &mut layers,
-            &[
-                set(WriteScope::Collection, "nowhere", "1"),
-                set(WriteScope::Data, "row", "1"),
-            ],
-        );
+        apply(&mut layers, &[set(WriteScope::Collection, "nowhere", "1"), set(WriteScope::Data, "row", "1")]);
 
-        assert_eq!(
-            rows(&layers[0].variables),
-            [("kept", "1", VariableKind::Text)]
-        );
+        assert_eq!(rows(&layers[0].variables), [("kept", "1", VariableKind::Text)]);
     }
 
     #[test]
     fn local_variables_are_nearer_than_the_request_s_own() {
         let locals = locals_layer(&[("path".to_string(), "orders".to_string())].into());
 
-        let resolver = variables::Resolver::new(&[
-            locals,
-            level(VariableScope::Request, vec![variable("path", "own")]),
-        ]);
+        let resolver =
+            variables::Resolver::new(&[locals, level(VariableScope::Request, vec![variable("path", "own")])]);
 
         assert_eq!(resolver.fill("/{{path}}"), "/orders");
     }
@@ -670,11 +509,7 @@ mod tests {
             ..TestResult::default()
         };
 
-        let shown = shown_tests(
-            vec![test],
-            &[script],
-            &[("token".to_string(), "t0k3n".to_string())],
-        );
+        let shown = shown_tests(vec![test], &[script], &[("token".to_string(), "t0k3n".to_string())]);
 
         let test = &shown[0];
         assert_eq!(test.name, "holds {{token}}");
@@ -682,9 +517,6 @@ mod tests {
         assert_eq!(test.expected.as_deref(), Some("expected {{token}}"));
         assert_eq!(test.actual.as_deref(), Some("actual {{token}}"));
         assert_eq!(test.code.as_deref(), Some("expect('{{token}}').toBe(a);"));
-        assert_eq!(
-            (test.kind, test.holder.as_deref()),
-            (Some(ScriptKind::Tests), Some("Pay"))
-        );
+        assert_eq!((test.kind, test.holder.as_deref()), (Some(ScriptKind::Tests), Some("Pay")));
     }
 }

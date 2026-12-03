@@ -23,13 +23,7 @@ pub struct OutputRow<'a> {
 
 impl<'a> OutputRow<'a> {
     pub fn new(name: &'a str, value: &'a str) -> Self {
-        Self {
-            name,
-            value,
-            copied: None,
-            meta: "",
-            matched: false,
-        }
+        Self { name, value, copied: None, meta: "", matched: false }
     }
 
     /// What Copy gives when it is not what is shown: the exact value behind a rounded one.
@@ -55,11 +49,7 @@ impl<'a> OutputRow<'a> {
 
     pub fn show(self, ui: &mut Ui, language: Language) -> Response {
         let p = palette(ui.ctx());
-        let edge = if self.matched {
-            p.green.gamma_multiply(0.5)
-        } else {
-            p.line_soft
-        };
+        let edge = if self.matched { p.green.gamma_multiply(0.5) } else { p.line_soft };
         let ink = if self.matched { p.green } else { p.text_0 };
         let shown = egui::Frame::new()
             .fill(p.bg_1)
@@ -74,16 +64,8 @@ impl<'a> OutputRow<'a> {
                     if !self.meta.is_empty() {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let family = egui::FontFamily::Monospace;
-                            let meta = widgets::text(
-                                ui,
-                                self.meta,
-                                font::CAPTION,
-                                400.0,
-                                family,
-                                p.text_2,
-                            );
-                            let (rect, _) =
-                                ui.allocate_exact_size(meta.size(), egui::Sense::hover());
+                            let meta = widgets::text(ui, self.meta, font::CAPTION, 400.0, family, p.text_2);
+                            let (rect, _) = ui.allocate_exact_size(meta.size(), egui::Sense::hover());
                             ui.painter().galley(rect.min, meta, p.text_2);
                         });
                     }

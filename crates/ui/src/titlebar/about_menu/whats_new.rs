@@ -22,21 +22,11 @@ pub(super) fn show(ctx: &egui::Context, state: &AppState, actions: &mut Actions)
     let language = state.language;
     let tr = |key: Key| i18n::translate(language, key, &[]);
     let cross = tr(keys::whats_new::CLOSE);
-    let shown = widgets::framed_dialog(
-        ctx,
-        &state.dialogs,
-        (super::id(), (&cross, "news-close")),
-        SIZE,
-        |ui| {
+    let shown =
+        widgets::framed_dialog(ctx, &state.dialogs, (super::id(), (&cross, "news-close")), SIZE, |ui| {
             let (title, subtitle) = (tr(keys::whats_new::TITLE), tr(keys::whats_new::SUBTITLE));
-            framed(
-                ui,
-                (&title, &subtitle),
-                |ui| body(ui, state),
-                |ui| footer(ui, actions),
-            );
-        },
-    );
+            framed(ui, (&title, &subtitle), |ui| body(ui, state), |ui| footer(ui, actions));
+        });
     shown.is_some_and(|shown| shown.should_close())
 }
 
@@ -73,12 +63,7 @@ fn release(ui: &mut Ui, release: &ChangelogRelease, language: Language) {
         );
         widgets::address(ui, &version, "news-version");
         if let Some(date) = &release.date {
-            ui.label(
-                RichText::new(date)
-                    .size(font::CONTROL)
-                    .monospace()
-                    .color(p.text_2),
-            );
+            ui.label(RichText::new(date).size(font::CONTROL).monospace().color(p.text_2));
         }
         if release.version == VERSION {
             let installed = i18n::translate(language, keys::whats_new::INSTALLED, &[]);
@@ -92,11 +77,7 @@ fn release(ui: &mut Ui, release: &ChangelogRelease, language: Language) {
 fn footer(ui: &mut Ui, actions: &mut Actions) {
     let url = format!("{}/releases", METADATA.repository);
     let label = url.trim_start_matches("https://");
-    if Button::new(label, "news-releases")
-        .icon(Icon::Link)
-        .show(ui)
-        .clicked()
-    {
+    if Button::new(label, "news-releases").icon(Icon::Link).show(ui).clicked() {
         actions.push(Asked::Menu(Action::OpenLink(url.clone())));
     }
 }

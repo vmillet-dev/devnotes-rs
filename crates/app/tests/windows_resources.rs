@@ -42,7 +42,5 @@ fn resource_types(file: &[u8]) -> Vec<u32> {
 
     let named = u16_at(root + 12);
     let numbered = u16_at(root + 14);
-    (named..named + numbered)
-        .map(|entry| u32_at(root + 16 + 8 * entry))
-        .collect()
+    (named..named + numbered).map(|entry| u32_at(root + 16 + 8 * entry)).collect()
 }

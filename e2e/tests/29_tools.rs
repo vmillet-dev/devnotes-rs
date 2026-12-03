@@ -18,9 +18,7 @@ fn home(app: &mut App) {
     step("a keyword narrows the catalogue", || {
         app.fill("tools-search", "crlf");
         app.wait_for("tools-entry-line-breaks");
-        app.eventually("the others are gone", |tree| {
-            tree.find("tools-entry-hash").is_none()
-        });
+        app.eventually("the others are gone", |tree| tree.find("tools-entry-hash").is_none());
         app.press(Key::Escape, Modifiers::NONE);
         app.wait_for("tools-entry-hash");
     });
@@ -52,9 +50,7 @@ fn text_tools(app: &mut App) {
         app.wait_for("tool-title");
         app.fill("case-input", "parse URL");
         app.eventually("the cases are shown", |tree| {
-            tree.texts("output-value")
-                .iter()
-                .any(|it| it == "parse_url")
+            tree.texts("output-value").iter().any(|it| it == "parse_url")
         });
     });
     step("the diff compares two texts", || {
@@ -70,9 +66,7 @@ fn text_tools(app: &mut App) {
 /// By the search: the catalogue is longer than the window.
 fn open_tool(app: &mut App, tool: &str) {
     app.fill("tools-search", tool);
-    app.eventually("the catalogue is narrowed", |tree| {
-        !tree.has("tools-entry-hash")
-    });
+    app.eventually("the catalogue is narrowed", |tree| !tree.has("tools-entry-hash"));
     app.click(&format!("tools-entry-{tool}"));
     app.wait_for("tool-title");
 }
@@ -86,41 +80,30 @@ fn back_to_the_home(app: &mut App) {
 }
 
 fn data_tools(app: &mut App) {
-    step(
-        "a document is converted, and the swap brings it back",
-        || {
-            open_tool(app, "convert");
-            app.fill("convert-input", r#"{"service":"billing"}"#);
-            app.eventually("the YAML is shown", |tree| {
-                tree.text("convert-output")
-                    .is_some_and(|it| it.contains("service: billing"))
-            });
-            app.click("convert-swap");
-            app.eventually("the JSON is back", |tree| {
-                tree.text("convert-output")
-                    .is_some_and(|it| it.contains('{'))
-            });
-            back_to_the_home(app);
-        },
-    );
+    step("a document is converted, and the swap brings it back", || {
+        open_tool(app, "convert");
+        app.fill("convert-input", r#"{"service":"billing"}"#);
+        app.eventually("the YAML is shown", |tree| {
+            tree.text("convert-output").is_some_and(|it| it.contains("service: billing"))
+        });
+        app.click("convert-swap");
+        app.eventually("the JSON is back", |tree| {
+            tree.text("convert-output").is_some_and(|it| it.contains('{'))
+        });
+        back_to_the_home(app);
+    });
     step("a seed brings the same person back", || {
         open_tool(app, "identity");
         app.wait_for("identity-card");
         let drawn = app.tree().text("identity-surname");
         app.fill("identity-seed", "devnotes");
         app.wait_for("identity-seed-pinned");
-        app.eventually("the seed's person is on the card", |tree| {
-            tree.text("identity-surname") != drawn
-        });
+        app.eventually("the seed's person is on the card", |tree| tree.text("identity-surname") != drawn);
         let surname = app.tree().text("identity-surname");
         retype(app, "identity-seed", "another");
-        app.eventually("another person is drawn", |tree| {
-            tree.text("identity-surname") != surname
-        });
+        app.eventually("another person is drawn", |tree| tree.text("identity-surname") != surname);
         retype(app, "identity-seed", "devnotes");
-        app.eventually("the first person is back", |tree| {
-            tree.text("identity-surname") == surname
-        });
+        app.eventually("the first person is back", |tree| tree.text("identity-surname") == surname);
         back_to_the_home(app);
     });
     step("a code is drawn from a URL", || {
@@ -167,10 +150,7 @@ fn remembered(mut app: App) -> App {
         app.wait_for("tools-favourite-cron");
         app.wait_for("tools-recent-case");
         let tree = app.tree();
-        assert!(
-            tree.text("tools-count")
-                .is_some_and(|words| words.contains("32"))
-        );
+        assert!(tree.text("tools-count").is_some_and(|words| words.contains("32")));
     });
     app
 }

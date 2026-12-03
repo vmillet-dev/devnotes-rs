@@ -73,10 +73,7 @@ pub fn enter(ctx: &Context, id: Id, entrance: Entrance) -> Entering {
         seen.0
     });
     if reduced(ctx) {
-        return Entering {
-            opacity: 1.0,
-            offset: 0.0,
-        };
+        return Entering { opacity: 1.0, offset: 0.0 };
     }
     #[allow(clippy::cast_possible_truncation)]
     let progress = (((now - started) as f32) / ENTER).clamp(0.0, 1.0);
@@ -89,10 +86,7 @@ pub fn enter(ctx: &Context, id: Id, entrance: Entrance) -> Entering {
         Entrance::Lift => DISTANCE,
         Entrance::Fade => 0.0,
     };
-    Entering {
-        opacity: eased,
-        offset: from * (1.0 - eased),
-    }
+    Entering { opacity: eased, offset: from * (1.0 - eased) }
 }
 
 /// What is left of a mark set at `since` (in `input.time`): 1 when set, 0 once faded.
@@ -147,13 +141,7 @@ mod tests {
         let id = Id::unique("menu");
         let mut seen = Vec::new();
 
-        for (time, drawn) in [
-            (0.0, true),
-            (0.08, true),
-            (1.0, true),
-            (1.1, false),
-            (1.2, true),
-        ] {
+        for (time, drawn) in [(0.0, true), (0.08, true), (1.0, true), (1.1, false), (1.2, true)] {
             frame(&ctx, time, |ctx| {
                 if drawn {
                     seen.push(enter(ctx, id, Entrance::Rise));
@@ -163,9 +151,7 @@ mod tests {
 
         assert!(seen[0].opacity < f32::EPSILON && (seen[0].offset + DISTANCE).abs() < 0.01);
         assert!(seen[1].opacity > 0.0 && seen[1].opacity < 1.0);
-        assert!(
-            (seen[2].opacity - 1.0).abs() < f32::EPSILON && seen[2].offset.abs() < f32::EPSILON
-        );
+        assert!((seen[2].opacity - 1.0).abs() < f32::EPSILON && seen[2].offset.abs() < f32::EPSILON);
         assert!(seen[3].opacity < f32::EPSILON, "it entered again");
     }
 
@@ -175,10 +161,7 @@ mod tests {
         set_reduced(&ctx, true);
 
         frame(&ctx, 0.0, |ctx| {
-            assert!(
-                (enter(ctx, Id::unique("dialog"), Entrance::Lift).opacity - 1.0).abs()
-                    < f32::EPSILON
-            );
+            assert!((enter(ctx, Id::unique("dialog"), Entrance::Lift).opacity - 1.0).abs() < f32::EPSILON);
             assert!(fading(ctx, 0.0) < f32::EPSILON);
         });
         assert!(ctx.global_style().animation_time < f32::EPSILON);
@@ -212,10 +195,7 @@ mod tests {
             }
         }
 
-        assert!(
-            offenders.is_empty(),
-            "durations outside theme::motion: {offenders:?}"
-        );
+        assert!(offenders.is_empty(), "durations outside theme::motion: {offenders:?}");
     }
 
     fn writes_a_duration(line: &str) -> bool {
@@ -239,14 +219,9 @@ mod tests {
 
     /// A constant named for a wait and set to a number: the escape the calls' check left open.
     fn names_a_duration(line: &str) -> bool {
-        const WAITS: [&str; 6] = [
-            "DEBOUNCE", "DELAY", "FEEDBACK", "TIMEOUT", "DURATION", "LINGER",
-        ];
+        const WAITS: [&str; 6] = ["DEBOUNCE", "DELAY", "FEEDBACK", "TIMEOUT", "DURATION", "LINGER"];
         let line = line.trim();
-        let Some((name, value)) = line
-            .split_once("const ")
-            .and_then(|(_, rest)| rest.split_once('='))
-        else {
+        let Some((name, value)) = line.split_once("const ").and_then(|(_, rest)| rest.split_once('=')) else {
             return false;
         };
         let seconds = name.contains(": f32") || name.contains(": f64");
@@ -276,12 +251,8 @@ mod tests {
     #[test]
     fn the_sweep_sees_a_typed_duration() {
         assert!(writes_a_duration("ctx.animate_bool_with_time(id, on, 0.2)"));
-        assert!(writes_a_duration(
-            "ctx.request_repaint_after(Duration::from_millis(300))"
-        ));
-        assert!(!writes_a_duration(
-            "ctx.animate_bool_with_time(id, on, motion::FAST)"
-        ));
+        assert!(writes_a_duration("ctx.request_repaint_after(Duration::from_millis(300))"));
+        assert!(!writes_a_duration("ctx.animate_bool_with_time(id, on, motion::FAST)"));
         assert!(names_a_duration("const DEBOUNCE: f64 = 0.250;"));
         assert!(!names_a_duration("const DEBOUNCE: f32 = motion::TYPING;"));
         assert!(!names_a_duration("const SHORTEST_TIMEOUT: u32 = 100;"));

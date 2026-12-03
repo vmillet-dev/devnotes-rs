@@ -35,14 +35,8 @@ pub(super) fn show(ui: &mut Ui, state: &AppState, note: &DisplayNote, body: &mut
     let p = palette(ui.ctx());
     let language = state.language;
     let (font, hint) = match note.kind {
-        NoteKind::Note => (
-            FontId::new(font::SUBTITLE, FontFamily::Proportional),
-            keys::editor::EMPTY_RICH,
-        ),
-        _ => (
-            FontId::new(font::READING, FontFamily::Monospace),
-            keys::editor::EMPTY_BODY,
-        ),
+        NoteKind::Note => (FontId::new(font::SUBTITLE, FontFamily::Proportional), keys::editor::EMPTY_RICH),
+        _ => (FontId::new(font::READING, FontFamily::Monospace), keys::editor::EMPTY_BODY),
     };
     let label = i18n::translate(language, keys::editor::CONTENT_LABEL, &[]);
     let size = ui.available_size();
@@ -82,10 +76,7 @@ pub(super) fn stats(
             i18n::translate(
                 language,
                 keys::editor::CHECKLIST_STATS,
-                &[
-                    ("done", count(done).into()),
-                    ("total", count(items.len()).into()),
-                ],
+                &[("done", count(done).into()), ("total", count(items.len()).into())],
             )
         }
         NoteKind::Note => i18n::translate(
@@ -93,11 +84,9 @@ pub(super) fn stats(
             keys::editor::NOTE_STATS,
             &[("count", count(text::count_words(typed)).into())],
         ),
-        NoteKind::Drawing => i18n::translate(
-            language,
-            keys::editor::DRAWING_STATS,
-            &[("count", count(shapes).into())],
-        ),
+        NoteKind::Drawing => {
+            i18n::translate(language, keys::editor::DRAWING_STATS, &[("count", count(shapes).into())])
+        }
         NoteKind::Snippet | NoteKind::Calc => {
             let head = if note.kind == NoteKind::Calc {
                 i18n::translate(language, keys::notes::kind_tag::CALC, &[])

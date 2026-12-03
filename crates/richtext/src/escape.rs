@@ -132,13 +132,9 @@ mod tests {
 
     #[test]
     fn a_tilde_is_escaped_where_it_could_strike() {
-        for (text, expected) in [
-            ("~/.ssh", "~/.ssh"),
-            ("~ a", "~ a"),
-            ("a~", "a~"),
-            ("~a", r"\~a"),
-            ("~~", r"\~~"),
-        ] {
+        for (text, expected) in
+            [("~/.ssh", "~/.ssh"), ("~ a", "~ a"), ("a~", "a~"), ("~a", r"\~a"), ("~~", r"\~~")]
+        {
             assert_eq!(escaped(text), expected, "{text}");
         }
     }
@@ -168,9 +164,7 @@ mod tests {
         for text in ["&amp;", "&copy;", "&#9;", "&#x1F;", "&#X1f;", "&frac12;"] {
             assert_eq!(escaped(text), format!(r"\{text}"));
         }
-        for text in [
-            "a & b", "&amp", "&;", "&#;", "&#x;", "&#xg;", "&#1a;", "&12;", "&a b;", "&a-b;",
-        ] {
+        for text in ["a & b", "&amp", "&;", "&#;", "&#x;", "&#xg;", "&#1a;", "&12;", "&a b;", "&a-b;"] {
             assert_eq!(escaped(text), text);
         }
     }

@@ -36,10 +36,7 @@ impl BackupsState {
 
     /// Proposes only. A copy with no key file opens for nobody and is never offered.
     pub fn ask(&mut self, id: String) {
-        let openable = self
-            .copies
-            .iter()
-            .any(|copy| copy.id == id && copy.openable);
+        let openable = self.copies.iter().any(|copy| copy.id == id && copy.openable);
         if openable {
             self.pending = Some(id);
         }
@@ -69,12 +66,7 @@ mod tests {
     use crate::testing;
 
     fn copy(id: &str, openable: bool) -> Backup {
-        Backup {
-            id: id.to_owned(),
-            taken_at: Utc::now(),
-            bytes: 1024,
-            openable,
-        }
+        Backup { id: id.to_owned(), taken_at: Utc::now(), bytes: 1024, openable }
     }
 
     #[test]

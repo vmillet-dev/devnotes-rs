@@ -29,14 +29,8 @@ fn a_hand_over_what_clicks_an_i_beam_over_text() {
     let mut harness = area(backend, profile);
 
     assert_eq!(over(&mut harness, "new-note"), CursorIcon::PointingHand);
-    assert_eq!(
-        over(&mut harness, "note-card-open"),
-        CursorIcon::PointingHand
-    );
-    assert_eq!(
-        over(&mut harness, "folder-option"),
-        CursorIcon::PointingHand
-    );
+    assert_eq!(over(&mut harness, "note-card-open"), CursorIcon::PointingHand);
+    assert_eq!(over(&mut harness, "folder-option"), CursorIcon::PointingHand);
     assert_eq!(over(&mut harness, "search-input"), CursorIcon::Text);
 
     click_id(&mut harness, "note-card-open");
@@ -61,17 +55,11 @@ fn a_row_dragged_closes_the_hand() {
     crate::notes::bench::folder(&backend, &home, None, "Runbooks");
     let mut harness = area(backend, profile);
 
-    let row = harness
-        .get_by(|node| node.author_id() == Some("folder-option"))
-        .rect()
-        .center();
+    let row = harness.get_by(|node| node.author_id() == Some("folder-option")).rect().center();
     harness.drag_at(row);
     harness.run();
     harness.event(egui::Event::PointerMoved(row + egui::vec2(0.0, 30.0)));
     harness.run();
 
-    assert_eq!(
-        harness.output().platform_output.cursor_icon,
-        CursorIcon::Grabbing
-    );
+    assert_eq!(harness.output().platform_output.cursor_icon, CursorIcon::Grabbing);
 }

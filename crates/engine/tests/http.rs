@@ -18,15 +18,8 @@ fn collection(connection: &mut Library, name: &str) -> String {
     store::create_collection(connection, name, t0()).unwrap().id
 }
 
-fn folder(
-    connection: &mut Library,
-    collection_id: &str,
-    parent: Option<&str>,
-    name: &str,
-) -> String {
-    store::create_folder(connection, collection_id, parent, name, t0())
-        .unwrap()
-        .id
+fn folder(connection: &mut Library, collection_id: &str, parent: Option<&str>, name: &str) -> String {
+    store::create_folder(connection, collection_id, parent, name, t0()).unwrap().id
 }
 
 fn draft(collection_id: &str, folder_id: Option<&str>, name: &str) -> HttpRequestDraft {
@@ -43,35 +36,18 @@ fn draft(collection_id: &str, folder_id: Option<&str>, name: &str) -> HttpReques
     }
 }
 
-fn request(
-    connection: &mut Library,
-    collection_id: &str,
-    folder_id: Option<&str>,
-    name: &str,
-) -> String {
-    store::create_request(
-        connection,
-        &draft(collection_id, folder_id, name),
-        name,
-        t0(),
-    )
-    .unwrap()
-    .id
+fn request(connection: &mut Library, collection_id: &str, folder_id: Option<&str>, name: &str) -> String {
+    store::create_request(connection, &draft(collection_id, folder_id, name), name, t0())
+        .unwrap()
+        .id
 }
 
 fn item(kind: HttpItemKind, id: &str) -> HttpItem {
-    HttpItem {
-        kind,
-        id: id.to_string(),
-    }
+    HttpItem { kind, id: id.to_string() }
 }
 
 fn place(collection_id: &str, folder_id: Option<&str>, index: u32) -> HttpPlace {
-    HttpPlace {
-        collection_id: collection_id.to_string(),
-        folder_id: folder_id.map(str::to_string),
-        index,
-    }
+    HttpPlace { collection_id: collection_id.to_string(), folder_id: folder_id.map(str::to_string), index }
 }
 
 /// The tree as names, a folder's children in brackets: `API[Auth[Login] Factures]`.
@@ -118,10 +94,7 @@ fn a_collection_reads_back_as_a_tree_in_the_order_things_were_made() {
     request(&mut library, &api, None, "Health");
     folder(&mut library, &api, Some(&auth), "Tokens");
 
-    assert_eq!(
-        read(&mut library),
-        ["API[Auth[Login Tokens[]] Health]", "Admin[]"]
-    );
+    assert_eq!(read(&mut library), ["API[Auth[Login Tokens[]] Health]", "Admin[]"]);
 }
 
 /// A request is created where its draft says, read back whole, its kind and method as chosen.
@@ -131,13 +104,8 @@ fn a_request_is_created_where_its_draft_says_and_reads_back_whole() {
     let api = collection(&mut library, "API");
     let auth = folder(&mut library, &api, None, "Auth");
 
-    let created = store::create_request(
-        &mut library,
-        &draft(&api, Some(&auth), "Login"),
-        "Login",
-        t0(),
-    )
-    .unwrap();
+    let created =
+        store::create_request(&mut library, &draft(&api, Some(&auth), "Login"), "Login", t0()).unwrap();
 
     let read = store::get_request(&mut library, &created.id).unwrap();
     assert_eq!(read, created);
@@ -163,20 +131,8 @@ fn a_request_or_folder_is_refused_a_parent_of_another_collection() {
         "Lost",
         t0()
     )));
-    assert!(invalid(&store::create_folder(
-        &mut library,
-        &api,
-        Some(&elsewhere),
-        "Lost",
-        t0()
-    )));
-    assert!(not_found(&store::create_folder(
-        &mut library,
-        "missing",
-        None,
-        "Lost",
-        t0()
-    )));
+    assert!(invalid(&store::create_folder(&mut library, &api, Some(&elsewhere), "Lost", t0())));
+    assert!(not_found(&store::create_folder(&mut library, "missing", None, "Lost", t0())));
     assert!(not_found(&store::create_request(
         &mut library,
         &draft(&api, Some("missing"), "Lost"),
@@ -235,12 +191,7 @@ fn a_request_s_first_save_makes_its_collection_or_folder_with_it() {
     assert!(invalid(&refused));
     assert_eq!(
         read(&mut library),
-        [
-            "API[Auth[Tokens[Deep]]]",
-            "Other[Elsewhere[]]",
-            "New[Root]",
-            "Fresh[Inside[Both]]"
-        ]
+        ["API[Auth[Tokens[Deep]]]", "Other[Elsewhere[]]", "New[Root]", "Fresh[Inside[Both]]"]
     );
 }
 
@@ -250,19 +201,11 @@ fn a_saved_request_keeps_what_the_patch_left_out_and_moves_its_instant() {
     let mut library = open_in_memory().unwrap();
     let api = collection(&mut library, "API");
     let id = request(&mut library, &api, None, "Login");
-    let document = RequestDocument {
-        url: "https://api.exemple.fr/v2/login".to_string(),
-        ..RequestDocument::default()
-    };
+    let document =
+        RequestDocument { url: "https://api.exemple.fr/v2/login".to_string(), ..RequestDocument::default() };
 
-    let renamed = store::save_request(
-        &mut library,
-        &id,
-        &HttpRequestPatch::default(),
-        Some("Sign in"),
-        t1(),
-    )
-    .unwrap();
+    let renamed =
+        store::save_request(&mut library, &id, &HttpRequestPatch::default(), Some("Sign in"), t1()).unwrap();
     let saved = store::save_request(
         &mut library,
         &id,
@@ -281,10 +224,7 @@ fn a_saved_request_keeps_what_the_patch_left_out_and_moves_its_instant() {
         ("Sign in", HttpMethod::Patch, t1())
     );
     assert_eq!(renamed.document.url, "https://api.exemple.fr/Login");
-    assert_eq!(
-        (saved.name.as_str(), saved.method, saved.document),
-        ("Sign in", HttpMethod::Post, document)
-    );
+    assert_eq!((saved.name.as_str(), saved.method, saved.document), ("Sign in", HttpMethod::Post, document));
     assert_eq!(saved.created_at, t0());
     assert!(not_found(&store::save_request(
         &mut library,
@@ -304,30 +244,13 @@ fn a_collection_a_folder_or_a_request_is_renamed() {
     let auth = folder(&mut library, &api, None, "Auth");
     let login = request(&mut library, &api, Some(&auth), "Login");
 
-    store::rename(
-        &mut library,
-        &item(HttpItemKind::Collection, &api),
-        "Payments",
-    )
-    .unwrap();
+    store::rename(&mut library, &item(HttpItemKind::Collection, &api), "Payments").unwrap();
     store::rename(&mut library, &item(HttpItemKind::Folder, &auth), "Security").unwrap();
-    store::rename(
-        &mut library,
-        &item(HttpItemKind::Request, &login),
-        "Sign in",
-    )
-    .unwrap();
+    store::rename(&mut library, &item(HttpItemKind::Request, &login), "Sign in").unwrap();
 
     assert_eq!(read(&mut library), ["Payments[Security[Sign in]]"]);
-    for kind in [
-        HttpItemKind::Collection,
-        HttpItemKind::Folder,
-        HttpItemKind::Request,
-    ] {
-        assert!(
-            not_found(&store::rename(&mut library, &item(kind, "missing"), "x")),
-            "{kind:?}"
-        );
+    for kind in [HttpItemKind::Collection, HttpItemKind::Folder, HttpItemKind::Request] {
+        assert!(not_found(&store::rename(&mut library, &item(kind, "missing"), "x")), "{kind:?}");
     }
 }
 
@@ -344,8 +267,7 @@ fn a_deletion_says_first_what_goes_with_it_then_takes_it() {
     request(&mut library, &api, None, "Health");
     let other = collection(&mut library, "Other");
 
-    let of_collection =
-        store::contents(&mut library, &item(HttpItemKind::Collection, &api)).unwrap();
+    let of_collection = store::contents(&mut library, &item(HttpItemKind::Collection, &api)).unwrap();
     let of_folder = store::contents(&mut library, &item(HttpItemKind::Folder, &auth)).unwrap();
     let of_request = store::contents(&mut library, &item(HttpItemKind::Request, &refresh)).unwrap();
     assert_eq!((of_collection.folders, of_collection.requests), (2, 3));
@@ -356,19 +278,9 @@ fn a_deletion_says_first_what_goes_with_it_then_takes_it() {
     assert_eq!(read(&mut library), ["API[Health]", "Other[]"]);
     assert!(not_found(&store::get_request(&mut library, &refresh)));
     store::delete(&mut library, &item(HttpItemKind::Collection, &other)).unwrap();
-    for kind in [
-        HttpItemKind::Collection,
-        HttpItemKind::Folder,
-        HttpItemKind::Request,
-    ] {
-        assert!(
-            not_found(&store::delete(&mut library, &item(kind, "missing"))),
-            "{kind:?}"
-        );
-        assert!(
-            not_found(&store::contents(&mut library, &item(kind, "missing"))),
-            "{kind:?}"
-        );
+    for kind in [HttpItemKind::Collection, HttpItemKind::Folder, HttpItemKind::Request] {
+        assert!(not_found(&store::delete(&mut library, &item(kind, "missing"))), "{kind:?}");
+        assert!(not_found(&store::contents(&mut library, &item(kind, "missing"))), "{kind:?}");
     }
 }
 
@@ -383,33 +295,13 @@ fn a_request_moves_to_its_rank_and_the_rest_close_up() {
     request(&mut library, &api, None, "B");
     request(&mut library, &api, Some(&auth), "In");
 
-    store::move_item(
-        &mut library,
-        &item(HttpItemKind::Request, &a),
-        &place(&api, Some(&auth), 0),
-    )
-    .unwrap();
+    store::move_item(&mut library, &item(HttpItemKind::Request, &a), &place(&api, Some(&auth), 0)).unwrap();
     assert_eq!(read(&mut library), ["API[Auth[A In] B]"]);
-    store::move_item(
-        &mut library,
-        &item(HttpItemKind::Request, &a),
-        &place(&api, Some(&auth), 99),
-    )
-    .unwrap();
+    store::move_item(&mut library, &item(HttpItemKind::Request, &a), &place(&api, Some(&auth), 99)).unwrap();
     assert_eq!(read(&mut library), ["API[Auth[In A] B]"]);
-    store::move_item(
-        &mut library,
-        &item(HttpItemKind::Request, &a),
-        &place(&api, None, 0),
-    )
-    .unwrap();
+    store::move_item(&mut library, &item(HttpItemKind::Request, &a), &place(&api, None, 0)).unwrap();
     assert_eq!(read(&mut library), ["API[A Auth[In] B]"]);
-    store::move_item(
-        &mut library,
-        &item(HttpItemKind::Request, &a),
-        &place(&api, Some(&auth), 0),
-    )
-    .unwrap();
+    store::move_item(&mut library, &item(HttpItemKind::Request, &a), &place(&api, Some(&auth), 0)).unwrap();
     let tree = store::tree(&mut library).unwrap();
     let ranks: Vec<u32> = tree.collections[0]
         .children
@@ -452,23 +344,11 @@ fn a_folder_moves_with_what_it_holds_but_never_into_itself() {
         &item(HttpItemKind::Folder, &auth),
         &place(&api, Some(&foreign), 0)
     )));
-    store::move_item(
-        &mut library,
-        &item(HttpItemKind::Folder, &auth),
-        &place(&other, Some(&foreign), 0),
-    )
-    .unwrap();
+    store::move_item(&mut library, &item(HttpItemKind::Folder, &auth), &place(&other, Some(&foreign), 0))
+        .unwrap();
 
-    assert_eq!(
-        read(&mut library),
-        ["API[]", "Other[Foreign[Auth[Tokens[Refresh]]]]"]
-    );
-    assert_eq!(
-        store::get_request(&mut library, &refresh)
-            .unwrap()
-            .collection_id,
-        other
-    );
+    assert_eq!(read(&mut library), ["API[]", "Other[Foreign[Auth[Tokens[Refresh]]]]"]);
+    assert_eq!(store::get_request(&mut library, &refresh).unwrap().collection_id, other);
     assert_eq!(
         store::contents(&mut library, &item(HttpItemKind::Collection, &other))
             .unwrap()
@@ -489,11 +369,7 @@ fn collections_are_reordered_and_a_rank_past_the_end_is_the_end() {
     store::reorder_collection(&mut library, &a, 99).unwrap();
 
     assert_eq!(read(&mut library), ["C[]", "B[]", "A[]"]);
-    assert!(not_found(&store::reorder_collection(
-        &mut library,
-        "missing",
-        0
-    )));
+    assert!(not_found(&store::reorder_collection(&mut library, "missing", 0)));
 }
 
 /// Right after its original, under the name given, with everything it held: a request its
@@ -507,40 +383,18 @@ fn a_copy_sits_after_its_original_with_everything_it_held() {
     request(&mut library, &api, None, "Health");
     collection(&mut library, "Last");
     let settings = ContainerSettings {
-        auth: RequestAuth::Bearer {
-            token: "{{token}}".to_string(),
-        },
+        auth: RequestAuth::Bearer { token: "{{token}}".to_string() },
         ..ContainerSettings::default()
     };
     store::save_settings(&mut library, &item(HttpItemKind::Folder, &auth), &settings).unwrap();
-    store::save_settings(
-        &mut library,
-        &item(HttpItemKind::Collection, &api),
-        &settings,
-    )
-    .unwrap();
+    store::save_settings(&mut library, &item(HttpItemKind::Collection, &api), &settings).unwrap();
 
-    let request_copy = store::duplicate(
-        &mut library,
-        &item(HttpItemKind::Request, &login),
-        "Login 2",
-        t1(),
-    )
-    .unwrap();
-    let folder_copy = store::duplicate(
-        &mut library,
-        &item(HttpItemKind::Folder, &auth),
-        "Auth 2",
-        t1(),
-    )
-    .unwrap();
-    let collection_copy = store::duplicate(
-        &mut library,
-        &item(HttpItemKind::Collection, &api),
-        "API 2",
-        t1(),
-    )
-    .unwrap();
+    let request_copy =
+        store::duplicate(&mut library, &item(HttpItemKind::Request, &login), "Login 2", t1()).unwrap();
+    let folder_copy =
+        store::duplicate(&mut library, &item(HttpItemKind::Folder, &auth), "Auth 2", t1()).unwrap();
+    let collection_copy =
+        store::duplicate(&mut library, &item(HttpItemKind::Collection, &api), "API 2", t1()).unwrap();
 
     assert_eq!(
         read(&mut library),
@@ -557,20 +411,9 @@ fn a_copy_sits_after_its_original_with_everything_it_held() {
         (original.document, original.kind, original.method)
     );
     assert_eq!((copied.created_at, copied.updated_at), (t1(), t1()));
-    assert_eq!(
-        store::settings(&mut library, &folder_copy).unwrap(),
-        settings
-    );
-    assert_eq!(
-        store::settings(&mut library, &collection_copy).unwrap(),
-        settings
-    );
-    assert!(not_found(&store::duplicate(
-        &mut library,
-        &item(HttpItemKind::Request, "missing"),
-        "x",
-        t1()
-    )));
+    assert_eq!(store::settings(&mut library, &folder_copy).unwrap(), settings);
+    assert_eq!(store::settings(&mut library, &collection_copy).unwrap(), settings);
+    assert!(not_found(&store::duplicate(&mut library, &item(HttpItemKind::Request, "missing"), "x", t1())));
 }
 
 /// A collection's or a folder's own, read back as saved; a request has none of its own.
@@ -592,35 +435,17 @@ fn a_collection_or_a_folder_keeps_settings_and_a_request_has_none() {
         store::settings(&mut library, &item(HttpItemKind::Collection, &api)).unwrap(),
         ContainerSettings::default()
     );
-    store::save_settings(
-        &mut library,
-        &item(HttpItemKind::Collection, &api),
-        &settings,
-    )
-    .unwrap();
+    store::save_settings(&mut library, &item(HttpItemKind::Collection, &api), &settings).unwrap();
 
-    assert_eq!(
-        store::settings(&mut library, &item(HttpItemKind::Collection, &api)).unwrap(),
-        settings
-    );
-    assert!(invalid(&store::settings(
-        &mut library,
-        &item(HttpItemKind::Request, &login)
-    )));
-    assert!(invalid(&store::save_settings(
-        &mut library,
-        &item(HttpItemKind::Request, &login),
-        &settings
-    )));
+    assert_eq!(store::settings(&mut library, &item(HttpItemKind::Collection, &api)).unwrap(), settings);
+    assert!(invalid(&store::settings(&mut library, &item(HttpItemKind::Request, &login))));
+    assert!(invalid(&store::save_settings(&mut library, &item(HttpItemKind::Request, &login), &settings)));
     assert!(not_found(&store::save_settings(
         &mut library,
         &item(HttpItemKind::Folder, "missing"),
         &settings
     )));
-    assert!(not_found(&store::settings(
-        &mut library,
-        &item(HttpItemKind::Folder, "missing")
-    )));
+    assert!(not_found(&store::settings(&mut library, &item(HttpItemKind::Folder, "missing"))));
 }
 
 /// The collection, then each folder down to the request's own: the nearest auth wins and every
@@ -632,28 +457,12 @@ fn a_request_inherits_from_its_collection_down_to_its_folder() {
     let auth = folder(&mut library, &api, None, "Auth");
     let tokens = folder(&mut library, &api, Some(&auth), "Tokens");
     let header = |key: &str| ContainerSettings {
-        headers: vec![KeyValue {
-            key: key.to_string(),
-            value: "1".to_string(),
-            ..KeyValue::default()
-        }],
-        auth: RequestAuth::Bearer {
-            token: key.to_string(),
-        },
+        headers: vec![KeyValue { key: key.to_string(), value: "1".to_string(), ..KeyValue::default() }],
+        auth: RequestAuth::Bearer { token: key.to_string() },
         ..ContainerSettings::default()
     };
-    store::save_settings(
-        &mut library,
-        &item(HttpItemKind::Collection, &api),
-        &header("X-Api"),
-    )
-    .unwrap();
-    store::save_settings(
-        &mut library,
-        &item(HttpItemKind::Folder, &tokens),
-        &header("X-Tokens"),
-    )
-    .unwrap();
+    store::save_settings(&mut library, &item(HttpItemKind::Collection, &api), &header("X-Api")).unwrap();
+    store::save_settings(&mut library, &item(HttpItemKind::Folder, &tokens), &header("X-Tokens")).unwrap();
 
     let inherited = store::inherited(&mut library, &api, Some(&tokens)).unwrap();
 
@@ -663,17 +472,8 @@ fn a_request_inherits_from_its_collection_down_to_its_folder() {
         .map(|known| (known.header.key.as_str(), known.from.name.as_str()))
         .collect();
     assert_eq!(headers, [("X-Api", "API"), ("X-Tokens", "Tokens")]);
-    assert_eq!(
-        inherited.auth,
-        RequestAuth::Bearer {
-            token: "X-Tokens".to_string()
-        }
-    );
-    let layers: Vec<&str> = inherited
-        .variables
-        .iter()
-        .map(|layer| layer.from.as_str())
-        .collect();
+    assert_eq!(inherited.auth, RequestAuth::Bearer { token: "X-Tokens".to_string() });
+    let layers: Vec<&str> = inherited.variables.iter().map(|layer| layer.from.as_str()).collect();
     assert_eq!(layers, ["Tokens", "Auth", "API"]);
     assert!(not_found(&store::inherited(&mut library, "missing", None)));
 }
@@ -710,10 +510,7 @@ fn what_a_newer_version_wrote_degrades_rather_than_hides() {
     request(&mut library, &api, None, "Later");
     request(&mut library, &api, None, "Odd");
     diesel::update(http_requests::table)
-        .set((
-            http_requests::kind.eq("grpc"),
-            http_requests::method.eq("PURGE"),
-        ))
+        .set((http_requests::kind.eq("grpc"), http_requests::method.eq("PURGE")))
         .execute(library.db())
         .unwrap();
     diesel::update(http_requests::table.filter(http_requests::position.eq(1)))
@@ -731,10 +528,7 @@ fn what_a_newer_version_wrote_degrades_rather_than_hides() {
             _ => None,
         })
         .unwrap();
-    assert_eq!(
-        (odd.kind, odd.method, odd.position),
-        (RequestKind::Http, HttpMethod::Get, 0)
-    );
+    assert_eq!((odd.kind, odd.method, odd.position), (RequestKind::Http, HttpMethod::Get, 0));
 }
 
 /// Of one rank, a folder comes before a request.
@@ -774,10 +568,7 @@ fn the_palette_finds_a_request_by_its_sealed_url_and_says_where_it_is_filed() {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].url, "https://api.exemple.fr/Ancienne facture");
     assert_eq!(hits[0].place, ["API Paiements", "Factures", "Archives"]);
-    let health = candidates
-        .iter()
-        .find(|candidate| candidate.hit.name == "Santé")
-        .unwrap();
+    let health = candidates.iter().find(|candidate| candidate.hit.name == "Santé").unwrap();
     assert_eq!(
         (health.hit.url.as_str(), health.hit.place.as_slice()),
         ("", ["API Paiements".to_string()].as_slice())
@@ -793,12 +584,7 @@ fn names_and_documents_are_sealed_and_the_method_is_not() {
     request(&mut library, &api, Some(&folder_id), "zq-request");
 
     let rows: Vec<(String, String, String, String)> = http_requests::table
-        .select((
-            http_requests::name,
-            http_requests::document,
-            http_requests::kind,
-            http_requests::method,
-        ))
+        .select((http_requests::name, http_requests::document, http_requests::kind, http_requests::method))
         .load(library.db())
         .unwrap();
 
@@ -829,9 +615,7 @@ fn marked_tree(library: &mut Library) -> String {
     let settings = [
         (
             item(HttpItemKind::Collection, &api),
-            RequestAuth::Bearer {
-                token: "zq-collection-token".to_string(),
-            },
+            RequestAuth::Bearer { token: "zq-collection-token".to_string() },
         ),
         (
             item(HttpItemKind::Folder, &payments),
@@ -860,9 +644,7 @@ fn marked_tree(library: &mut Library) -> String {
             username: "zq-basic-user".to_string(),
             password: "zq-basic-password".to_string(),
         },
-        RequestAuth::Bearer {
-            token: "zq-bearer-token".to_string(),
-        },
+        RequestAuth::Bearer { token: "zq-bearer-token".to_string() },
         RequestAuth::ApiKey {
             name: "X-Zq-Key".to_string(),
             value: "zq-header-key".to_string(),
@@ -887,9 +669,7 @@ fn marked_tree(library: &mut Library) -> String {
                 url: "https://zq-host.exemple.fr/v1?zq-param=zq-param-value".to_string(),
                 params: vec![marked("zq-param", "zq-param-value")],
                 headers: vec![marked("X-Zq-Header", "zq-header-value")],
-                body: RequestBody::Json {
-                    text: r#"{"password":"zq-body"}"#.to_string(),
-                },
+                body: RequestBody::Json { text: r#"{"password":"zq-body"}"#.to_string() },
                 auth,
                 description: "zq-description".to_string(),
                 scripts: RequestScripts {
@@ -905,9 +685,7 @@ fn marked_tree(library: &mut Library) -> String {
                 ..RequestDocument::default()
             },
         };
-        last = store::create_request(library, &draft, "zq-request", t0())
-            .unwrap()
-            .id;
+        last = store::create_request(library, &draft, "zq-request", t0()).unwrap().id;
     }
     last
 }
@@ -924,9 +702,7 @@ fn marked_send(library: &mut Library, request_id: &str) {
         method: HttpMethod::Options,
         url: "https://zq-sent-host.exemple.fr/login?zq-sent-param=zq-sent-value".to_string(),
         headers: vec![marked("X-Zq-Sent", "zq-sent-header")],
-        body: SentBody::Text {
-            text: "zq-sent-body".to_string(),
-        },
+        body: SentBody::Text { text: "zq-sent-body".to_string() },
     };
     let sent = Sent {
         kind: RequestKind::Http,
@@ -1006,18 +782,13 @@ fn marked_cookie(library: &mut Library) {
 }
 
 fn marked_environments(library: &mut Library) {
-    use engine::http::environments::{
-        EnvironmentPatch, FilledBy, Variable, VariableKind, store as sets,
-    };
+    use engine::http::environments::{EnvironmentPatch, FilledBy, Variable, VariableKind, store as sets};
 
     let variable = |kind: VariableKind| Variable {
         name: "zq-variable-name".to_string(),
         value: "zq-variable-value".to_string(),
         kind,
-        filled_by: Some(FilledBy {
-            request_id: None,
-            name: "zq-filled-by".to_string(),
-        }),
+        filled_by: Some(FilledBy { request_id: None, name: "zq-filled-by".to_string() }),
         ..Variable::default()
     };
     let staging = sets::create(library, "zq-environment", t0()).unwrap();
@@ -1063,10 +834,7 @@ fn nothing_typed_or_answered_is_readable_in_the_file_it_was_written_to() {
         .collect();
     assert!(leaked.is_empty(), "in the clear: {leaked:?}");
     // The method of a send is in its sealed summary: no request here is an `OPTIONS`.
-    assert!(
-        !haystack.contains("OPTIONS"),
-        "the method of a send is in the clear"
-    );
+    assert!(!haystack.contains("OPTIONS"), "the method of a send is in the clear");
     // A request's own kind and method are columns, deliberately: a reader learns that four
     // GraphQL `PATCH`es are filed in a folder of a collection, and when. This asserts the
     // decision rather than an accident.

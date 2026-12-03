@@ -67,15 +67,11 @@ pub fn write_file(path: &str, bytes: &[u8]) -> Result<(), FileProblem> {
 }
 
 /// No randomness from the system is the unexpected: nothing weaker is drawn in its place.
-pub fn generate_passwords(
-    request: &random::PasswordRequest,
-) -> Result<random::PasswordAnswer, AppError> {
+pub fn generate_passwords(request: &random::PasswordRequest) -> Result<random::PasswordAnswer, AppError> {
     random::passwords(request).map_err(|_| StorageError::Unavailable.into())
 }
 
-pub fn generate_identifiers(
-    request: &identifiers::IdentifiersRequest,
-) -> Result<Vec<String>, AppError> {
+pub fn generate_identifiers(request: &identifiers::IdentifiersRequest) -> Result<Vec<String>, AppError> {
     identifiers::generate(request).map_err(|_| StorageError::Unavailable.into())
 }
 

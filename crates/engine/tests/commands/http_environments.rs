@@ -4,40 +4,27 @@ use engine::error::ErrorCode;
 use engine::folders::model::FolderColour;
 use engine::http::environments::{EnvironmentPatch, Variable, VariableFault, VariableKind};
 use engine::http::{
-    check_http_variables, create_http_environment, delete_http_environment,
-    duplicate_http_environment, http_environments, save_http_environment, save_http_globals,
+    check_http_variables, create_http_environment, delete_http_environment, duplicate_http_environment,
+    http_environments, save_http_environment, save_http_globals,
 };
 
 use super::{Session, code};
 
 fn variable(name: &str, value: &str) -> Variable {
-    Variable {
-        name: name.to_string(),
-        value: value.to_string(),
-        ..Variable::default()
-    }
+    Variable { name: name.to_string(), value: value.to_string(), ..Variable::default() }
 }
 
 fn secret(name: &str, value: &str) -> Variable {
-    Variable {
-        kind: VariableKind::Secret,
-        ..variable(name, value)
-    }
+    Variable { kind: VariableKind::Secret, ..variable(name, value) }
 }
 
 fn names(session: &Session) -> Vec<String> {
     let sets = session.call(http_environments).unwrap();
-    sets.environments
-        .into_iter()
-        .map(|environment| environment.name)
-        .collect()
+    sets.environments.into_iter().map(|environment| environment.name).collect()
 }
 
 fn create(session: &Session, name: &str) -> String {
-    session
-        .call(|e| create_http_environment(e, name))
-        .unwrap()
-        .id
+    session.call(|e| create_http_environment(e, name)).unwrap().id
 }
 
 #[test]
@@ -45,10 +32,7 @@ fn environments_answer_locked_before_a_library_is_open() {
     let session = Session::locked();
 
     assert_eq!(code(session.call(http_environments)), ErrorCode::Locked);
-    assert_eq!(
-        code(session.call(|e| create_http_environment(e, "Prod"))),
-        ErrorCode::Locked
-    );
+    assert_eq!(code(session.call(|e| create_http_environment(e, "Prod"))), ErrorCode::Locked);
 }
 
 /// Trimmed, last, unprotected and empty, in the next of the five colours: two made one after the other
@@ -62,10 +46,7 @@ fn an_environment_is_made_last_in_the_next_colour() {
         .map(|name| session.call(|e| create_http_environment(e, name)).unwrap())
         .collect();
 
-    assert_eq!(
-        names(&session),
-        ["Dev", "Staging", "Prod", "Demo", "Local", "Sixth"]
-    );
+    assert_eq!(names(&session), ["Dev", "Staging", "Prod", "Demo", "Local", "Sixth"]);
     let colours: Vec<FolderColour> = made.iter().map(|environment| environment.colour).collect();
     assert_eq!(colours, [0, 1, 2, 3, 4, 0].map(FolderColour::nth));
     assert!(!made[0].protected && made[0].variables.is_empty());
@@ -78,10 +59,8 @@ fn an_environment_s_name_is_its_own() {
     let session = Session::open();
     let prod = create(&session, "Prod");
     create(&session, "Staging");
-    let rename = |name: &str| EnvironmentPatch {
-        name: Some(name.to_string()),
-        ..EnvironmentPatch::default()
-    };
+    let rename =
+        |name: &str| EnvironmentPatch { name: Some(name.to_string()), ..EnvironmentPatch::default() };
 
     assert_eq!(
         code(session.call(|e| create_http_environment(e, "prod"))),
@@ -91,14 +70,9 @@ fn an_environment_s_name_is_its_own() {
         code(session.call(|e| save_http_environment(e, &prod, &rename("STAGING")))),
         ErrorCode::DuplicateEnvironmentName
     );
-    session
-        .call(|e| save_http_environment(e, &prod, &rename(" PROD ")))
-        .unwrap();
+    session.call(|e| save_http_environment(e, &prod, &rename(" PROD "))).unwrap();
     assert_eq!(names(&session), ["PROD", "Staging"]);
-    assert_eq!(
-        code(session.call(|e| create_http_environment(e, "  "))),
-        ErrorCode::InvalidInput
-    );
+    assert_eq!(code(session.call(|e| create_http_environment(e, "  "))), ErrorCode::InvalidInput);
 }
 
 /// A field left out is untouched; what is saved reads back.
@@ -107,10 +81,7 @@ fn an_environment_saved_keeps_the_fields_left_out() {
     let session = Session::open();
     let prod = create(&session, "Prod");
     let variables = EnvironmentPatch {
-        variables: Some(vec![
-            variable("host", "shop.test"),
-            secret("token", "t0k3n"),
-        ]),
+        variables: Some(vec![variable("host", "shop.test"), secret("token", "t0k3n")]),
         ..EnvironmentPatch::default()
     };
     let protect = EnvironmentPatch {
@@ -119,27 +90,13 @@ fn an_environment_saved_keeps_the_fields_left_out() {
         ..EnvironmentPatch::default()
     };
 
-    session
-        .call(|e| save_http_environment(e, &prod, &variables))
-        .unwrap();
-    let saved = session
-        .call(|e| save_http_environment(e, &prod, &protect))
-        .unwrap();
+    session.call(|e| save_http_environment(e, &prod, &variables)).unwrap();
+    let saved = session.call(|e| save_http_environment(e, &prod, &protect)).unwrap();
 
-    let listed = session
-        .call(http_environments)
-        .unwrap()
-        .environments
-        .remove(0);
+    let listed = session.call(http_environments).unwrap().environments.remove(0);
     assert_eq!(saved, listed);
-    assert_eq!(
-        (listed.name.as_str(), listed.protected, listed.colour),
-        ("Prod", true, FolderColour::Red)
-    );
-    assert_eq!(
-        listed.variables,
-        [variable("host", "shop.test"), secret("token", "t0k3n")]
-    );
+    assert_eq!((listed.name.as_str(), listed.protected, listed.colour), ("Prod", true, FolderColour::Red));
+    assert_eq!(listed.variables, [variable("host", "shop.test"), secret("token", "t0k3n")]);
 }
 
 /// Written whole, the row made the first time; never listed as an environment.
@@ -151,9 +108,7 @@ fn the_globals_are_written_whole_apart_from_the_environments() {
     session
         .call(|e| save_http_globals(e, &[variable("a", "1"), variable("b", "2")]))
         .unwrap();
-    session
-        .call(|e| save_http_globals(e, &[variable("c", "3")]))
-        .unwrap();
+    session.call(|e| save_http_globals(e, &[variable("c", "3")])).unwrap();
 
     let sets = session.call(http_environments).unwrap();
     assert_eq!(sets.globals, [variable("c", "3")]);
@@ -166,17 +121,11 @@ fn an_environment_is_copied_right_after_its_original_with_its_secrets() {
     let session = Session::open();
     let prod = create(&session, "Prod");
     create(&session, "Staging");
-    let with_secret = EnvironmentPatch {
-        variables: Some(vec![secret("token", "t0k3n")]),
-        ..EnvironmentPatch::default()
-    };
-    session
-        .call(|e| save_http_environment(e, &prod, &with_secret))
-        .unwrap();
+    let with_secret =
+        EnvironmentPatch { variables: Some(vec![secret("token", "t0k3n")]), ..EnvironmentPatch::default() };
+    session.call(|e| save_http_environment(e, &prod, &with_secret)).unwrap();
 
-    let copy = session
-        .call(|e| duplicate_http_environment(e, &prod, "Prod (copy)"))
-        .unwrap();
+    let copy = session.call(|e| duplicate_http_environment(e, &prod, "Prod (copy)")).unwrap();
 
     assert_eq!(names(&session), ["Prod", "Prod (copy)", "Staging"]);
     assert_eq!(copy.variables, [secret("token", "t0k3n")]);
@@ -200,9 +149,7 @@ fn an_environment_is_deleted_and_one_not_there_is_named() {
         session
             .call(|e| save_http_environment(e, &prod, &EnvironmentPatch::default()))
             .map(|_| ()),
-        session
-            .call(|e| duplicate_http_environment(e, &prod, "Again"))
-            .map(|_| ()),
+        session.call(|e| duplicate_http_environment(e, &prod, "Again")).map(|_| ()),
     ] {
         assert_eq!(code(answer), ErrorCode::HttpEnvironmentNotFound);
     }
@@ -217,18 +164,13 @@ fn an_environment_is_sealed_whole() {
         variables: Some(vec![secret("token", "t0k3n-in-clear")]),
         ..EnvironmentPatch::default()
     };
-    session
-        .call(|e| save_http_environment(e, &prod, &with_secret))
-        .unwrap();
+    session.call(|e| save_http_environment(e, &prod, &with_secret)).unwrap();
     session
         .call(|e| save_http_globals(e, &[secret("global", "g10bal-in-clear")]))
         .unwrap();
 
     let mut db = session.engine.db().lock().unwrap();
-    let stored: Vec<String> = table::table
-        .select(table::document)
-        .load(db.as_mut().unwrap().db())
-        .unwrap();
+    let stored: Vec<String> = table::table.select(table::document).load(db.as_mut().unwrap().db()).unwrap();
     assert_eq!(stored.len(), 2);
     for document in stored {
         for clear in ["Production", "t0k3n-in-clear", "g10bal-in-clear", "token"] {

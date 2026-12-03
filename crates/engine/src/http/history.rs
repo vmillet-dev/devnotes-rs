@@ -91,9 +91,7 @@ pub fn url_parts(url: &str) -> (String, String) {
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (authority, tail) = rest.split_at(end);
     // Its credentials are nothing a list has to show.
-    let host = authority
-        .rsplit_once('@')
-        .map_or(authority, |(_, host)| host);
+    let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
     (host.to_string(), tail.to_string())
 }
 
@@ -129,10 +127,7 @@ pub struct Sent {
 
 fn is_secret(name: &str, secrets: &[String]) -> bool {
     let name = name.trim().to_ascii_lowercase();
-    matches!(
-        name.as_str(),
-        "authorization" | "proxy-authorization" | "cookie"
-    ) || secrets.contains(&name)
+    matches!(name.as_str(), "authorization" | "proxy-authorization" | "cookie") || secrets.contains(&name)
 }
 
 /// `Bearer abc` keeps its scheme: what kind of auth left is worth knowing, the token is not.
@@ -210,9 +205,7 @@ pub fn mask(exchange: &Exchange, secrets: &[String]) -> Exchange {
 
 /// `session=abc; Path=/; HttpOnly` keeps its name and what it is set for.
 fn masked_set_cookie(value: &str) -> String {
-    let (pair, attributes) = value
-        .split_once(';')
-        .map_or((value, None), |(pair, rest)| (pair, Some(rest)));
+    let (pair, attributes) = value.split_once(';').map_or((value, None), |(pair, rest)| (pair, Some(rest)));
     let name = pair.split_once('=').map_or(pair, |(name, _)| name);
     match attributes {
         Some(rest) => format!("{name}={MASK};{rest}"),
@@ -249,22 +242,14 @@ fn masked_answer(response: &SentResponse, secrets: &[String]) -> SentResponse {
                 ..header.clone()
             })
             .collect(),
-        cookies: response
-            .cookies
-            .iter()
-            .map(|cookie| masked_cookie(cookie, secrets))
-            .collect(),
+        cookies: response.cookies.iter().map(|cookie| masked_cookie(cookie, secrets)).collect(),
         redirects: response
             .redirects
             .iter()
             .map(|hop| Redirect {
                 url: masked_url(&hop.url, secrets),
                 from: masked_url(&hop.from, secrets),
-                cookies: hop
-                    .cookies
-                    .iter()
-                    .map(|cookie| masked_cookie(cookie, secrets))
-                    .collect(),
+                cookies: hop.cookies.iter().map(|cookie| masked_cookie(cookie, secrets)).collect(),
                 ..hop.clone()
             })
             .collect(),
@@ -294,10 +279,12 @@ pub fn sent_secrets(exchange: &Exchange, secrets: &[String]) -> Vec<String> {
         }
         let name = header.key.trim().to_ascii_lowercase();
         if name == "cookie" {
-            found.extend(header.value.split(';').filter_map(|pair| {
-                pair.split_once('=')
-                    .map(|(_, value)| value.trim().to_string())
-            }));
+            found.extend(
+                header
+                    .value
+                    .split(';')
+                    .filter_map(|pair| pair.split_once('=').map(|(_, value)| value.trim().to_string())),
+            );
         } else {
             if let Some((_, token)) = header.value.split_once(' ') {
                 found.push(token.trim().to_string());
@@ -309,9 +296,7 @@ pub fn sent_secrets(exchange: &Exchange, secrets: &[String]) -> Vec<String> {
         let query = query.split_once('#').map_or(query, |(query, _)| query);
         found.extend(query.split('&').filter_map(|pair| {
             let (key, value) = pair.split_once('=')?;
-            secrets
-                .contains(&key.to_ascii_lowercase())
-                .then(|| value.to_string())
+            secrets.contains(&key.to_ascii_lowercase()).then(|| value.to_string())
         }));
     }
     // A secret variable is already written as its `{{name}}`, which stays readable.
@@ -324,9 +309,8 @@ pub fn sent_secrets(exchange: &Exchange, secrets: &[String]) -> Vec<String> {
 /// Each value the request sent as a secret, masked wherever the text says it back.
 #[must_use]
 pub fn masked_echo(text: &str, sent: &[String]) -> String {
-    sent.iter().fold(text.to_string(), |text, value| {
-        text.replace(value.as_str(), MASK)
-    })
+    sent.iter()
+        .fold(text.to_string(), |text, value| text.replace(value.as_str(), MASK))
 }
 
 /// A secret variable's value, wherever the answer repeats it — a server echoing a token in its
@@ -353,31 +337,21 @@ fn rewritten(response: &SentResponse, hide: impl Fn(&str) -> String) -> SentResp
         headers: response
             .headers
             .iter()
-            .map(|header| KeyValue {
-                value: hide(&header.value),
-                ..header.clone()
-            })
+            .map(|header| KeyValue { value: hide(&header.value), ..header.clone() })
             .collect(),
         body: hide(&response.body),
         pretty: response.pretty.as_deref().map(&hide),
         redirects: response
             .redirects
             .iter()
-            .map(|hop| Redirect {
-                url: hide(&hop.url),
-                from: hide(&hop.from),
-                ..hop.clone()
-            })
+            .map(|hop| Redirect { url: hide(&hop.url), from: hide(&hop.from), ..hop.clone() })
             .collect(),
         graphql: response.graphql.as_ref().map(|graphql| GraphqlResult {
             data: graphql.data.as_deref().map(&hide),
             errors: graphql
                 .errors
                 .iter()
-                .map(|error| GraphqlError {
-                    message: hide(&error.message),
-                    ..error.clone()
-                })
+                .map(|error| GraphqlError { message: hide(&error.message), ..error.clone() })
                 .collect(),
         }),
         ..response.clone()
@@ -393,10 +367,7 @@ fn hidden_exchange(exchange: &Exchange, secrets: &[(String, String)]) -> Exchang
         headers: exchange
             .headers
             .iter()
-            .map(|header| KeyValue {
-                value: hide(&header.value),
-                ..header.clone()
-            })
+            .map(|header| KeyValue { value: hide(&header.value), ..header.clone() })
             .collect(),
         body: match &exchange.body {
             SentBody::Text { text } => SentBody::Text { text: hide(text) },
@@ -415,10 +386,7 @@ pub fn shown(exchange: &Exchange, secrets: &[(String, String)]) -> Exchange {
 
 /// What is sealed: the request masked, its body and the answer's cut to `BODY_KEPT`.
 pub fn record_of(sent: &Sent) -> (HistorySummary, HistoryRecord) {
-    let mut exchange = mask(
-        &hidden_exchange(&sent.exchange, &sent.secret_values),
-        &sent.secrets,
-    );
+    let mut exchange = mask(&hidden_exchange(&sent.exchange, &sent.secret_values), &sent.secrets);
     if let SentBody::Text { text } = &exchange.body {
         exchange.body = SentBody::Text { text: cut(text).0 };
     }
@@ -427,11 +395,7 @@ pub fn record_of(sent: &Sent) -> (HistorySummary, HistoryRecord) {
         let response = &echo_masked(&hidden_answer(response, &sent.secret_values), &echoed);
         let (body, shortened) = cut(&response.body);
         SentResponse {
-            pretty: if shortened {
-                None
-            } else {
-                response.pretty.clone()
-            },
+            pretty: if shortened { None } else { response.pretty.clone() },
             cut: response.cut || shortened,
             body,
             exchange: exchange.clone(),
@@ -476,17 +440,9 @@ fn draft_url(url: &str) -> String {
         Some((head, query)) => {
             let kept: Vec<&str> = query
                 .split('&')
-                .filter(|pair| {
-                    !pair
-                        .split_once('=')
-                        .is_some_and(|(_, value)| value.starts_with(MASK))
-                })
+                .filter(|pair| !pair.split_once('=').is_some_and(|(_, value)| value.starts_with(MASK)))
                 .collect();
-            if kept.is_empty() {
-                head.to_string()
-            } else {
-                format!("{head}?{}", kept.join("&"))
-            }
+            if kept.is_empty() { head.to_string() } else { format!("{head}?{}", kept.join("&")) }
         }
         None => url,
     }
@@ -511,10 +467,7 @@ pub fn draft_of(entry: &HistoryEntry) -> HistoryDraft {
                 && !header.key.eq_ignore_ascii_case("content-type")
                 && !send::is_default(&header.key, &header.value)
         })
-        .map(|header| KeyValue {
-            enabled: true,
-            ..header.clone()
-        })
+        .map(|header| KeyValue { enabled: true, ..header.clone() })
         .collect();
     let body = match &exchange.body {
         SentBody::Text { text } if typed.as_deref().is_some_and(|kind| kind.contains("json")) => {
@@ -528,13 +481,7 @@ pub fn draft_of(entry: &HistoryEntry) -> HistoryDraft {
         name: entry.item.summary.name.clone(),
         kind: RequestKind::Http,
         method: exchange.method,
-        document: RequestDocument {
-            url,
-            params,
-            headers,
-            body,
-            ..RequestDocument::default()
-        },
+        document: RequestDocument { url, params, headers, body, ..RequestDocument::default() },
     };
     // A GraphQL send back in its two boxes, when it still reads as one.
     if entry.item.summary.kind == RequestKind::Graphql
@@ -579,10 +526,7 @@ fn graphql_of(exchange: &Exchange) -> Option<(GraphqlDocument, String)> {
         ));
     }
     let mut url = Url::parse(&exchange.url).ok()?;
-    let mut document = GraphqlDocument {
-        as_get: true,
-        ..GraphqlDocument::default()
-    };
+    let mut document = GraphqlDocument { as_get: true, ..GraphqlDocument::default() };
     let mut kept: Vec<(String, String)> = Vec::new();
     for (key, value) in url.query_pairs() {
         match key.as_ref() {
@@ -611,11 +555,7 @@ fn graphql_of(exchange: &Exchange) -> Option<(GraphqlDocument, String)> {
 /// it has one: never the dots as a value. Set by the auth or handed down, it has no row here,
 /// and what set it is still there. A header its folder or collection hands down today, with
 /// the value that was sent, is no change of the request's either.
-pub fn onto(
-    entry: &HistoryEntry,
-    current: &HttpRequest,
-    above: &[InheritedHeader],
-) -> HistoryDraft {
+pub fn onto(entry: &HistoryEntry, current: &HttpRequest, above: &[InheritedHeader]) -> HistoryDraft {
     let sent = draft_of(entry);
     let exchange = &entry.record.exchange;
     let mut document = current.document.clone();
@@ -628,8 +568,7 @@ pub fn onto(
     };
     let handed_down = |header: &KeyValue| {
         above.iter().any(|known| {
-            known.header.key.trim().eq_ignore_ascii_case(&header.key)
-                && known.header.value == header.value
+            known.header.key.trim().eq_ignore_ascii_case(&header.key) && known.header.value == header.value
         })
     };
     document.headers = exchange
@@ -645,9 +584,7 @@ pub fn onto(
                 .find(|kept| kept.key == header.key && !handed_down(kept))
                 // Its description is the request's, which the record never held.
                 .map(|kept| KeyValue {
-                    description: own(&kept.key)
-                        .map(|row| row.description.clone())
-                        .unwrap_or_default(),
+                    description: own(&kept.key).map(|row| row.description.clone()).unwrap_or_default(),
                     ..kept.clone()
                 })
         })
@@ -672,18 +609,13 @@ pub fn onto(
             }
         }
     }
-    HistoryDraft {
-        name: current.name.clone(),
-        kind: current.kind,
-        method,
-        document,
-    }
+    HistoryDraft { name: current.name.clone(), kind: current.kind, method, document }
 }
 
 /// Retention holds even when the history is never opened. Never fatal.
 pub fn sweep_at_startup(db: &crate::db::Db) {
-    let purged = crate::db::lock(db)
-        .and_then(|mut connection| store::purge_expired(&mut connection, Utc::now()));
+    let purged =
+        crate::db::lock(db).and_then(|mut connection| store::purge_expired(&mut connection, Utc::now()));
     if let Err(error) = purged {
         log::warn!("Expired HTTP history not purged: {error}");
     }
@@ -694,17 +626,10 @@ pub fn by_day(items: Vec<HistoryItem>, tz_offset_minutes: i32) -> Vec<HistoryDay
     let offset = offset_from_minutes(tz_offset_minutes);
     let mut days: Vec<HistoryDay> = Vec::new();
     for item in items {
-        let day = item
-            .sent_at
-            .with_timezone(&offset)
-            .format("%Y-%m-%d")
-            .to_string();
+        let day = item.sent_at.with_timezone(&offset).format("%Y-%m-%d").to_string();
         match days.last_mut() {
             Some(last) if last.day == day => last.items.push(item),
-            _ => days.push(HistoryDay {
-                day,
-                items: vec![item],
-            }),
+            _ => days.push(HistoryDay { day, items: vec![item] }),
         }
     }
     days
@@ -718,26 +643,15 @@ mod tests {
     use crate::notes::language::Language;
 
     fn header(key: &str, value: &str) -> KeyValue {
-        KeyValue {
-            key: key.to_string(),
-            value: value.to_string(),
-            ..KeyValue::default()
-        }
+        KeyValue { key: key.to_string(), value: value.to_string(), ..KeyValue::default() }
     }
 
     fn text(body: &str) -> SentBody {
-        SentBody::Text {
-            text: body.to_string(),
-        }
+        SentBody::Text { text: body.to_string() }
     }
 
     fn exchange(url: &str, headers: Vec<KeyValue>, body: SentBody) -> Exchange {
-        Exchange {
-            method: HttpMethod::Post,
-            url: url.to_string(),
-            headers,
-            body,
-        }
+        Exchange { method: HttpMethod::Post, url: url.to_string(), headers, body }
     }
 
     fn response(body: &str) -> SentResponse {
@@ -802,19 +716,12 @@ mod tests {
                 url_head: String::new(),
                 url_tail: String::new(),
             },
-            record: HistoryRecord {
-                exchange,
-                response: None,
-            },
+            record: HistoryRecord { exchange, response: None },
         }
     }
 
     fn value_of<'a>(headers: &'a [KeyValue], key: &str) -> &'a str {
-        &headers
-            .iter()
-            .find(|header| header.key == key)
-            .unwrap()
-            .value
+        &headers.iter().find(|header| header.key == key).unwrap().value
     }
 
     /// What repeats is the host, what tells sends apart follows it; its credentials are not
@@ -822,14 +729,8 @@ mod tests {
     #[test]
     fn a_url_is_listed_as_its_host_and_what_follows() {
         for (url, parts) in [
-            (
-                "https://shop.test/orders?page=2",
-                ("shop.test", "/orders?page=2"),
-            ),
-            (
-                "https://ada:pw@shop.test:8443#top",
-                ("shop.test:8443", "#top"),
-            ),
+            ("https://shop.test/orders?page=2", ("shop.test", "/orders?page=2")),
+            ("https://ada:pw@shop.test:8443#top", ("shop.test:8443", "#top")),
             ("https://shop.test", ("shop.test", "")),
             ("{{base}}/orders", ("", "{{base}}/orders")),
         ] {
@@ -858,33 +759,12 @@ mod tests {
 
         let kept = mask(&leaving, &["x-api-key".to_string(), "api_key".to_string()]);
 
-        assert_eq!(
-            kept.url,
-            format!("https://ada:{MASK}@shop.test/a?api_key={MASK}&page=2#top")
-        );
-        let values: Vec<&str> = kept
-            .headers
-            .iter()
-            .map(|header| header.value.as_str())
-            .collect();
-        assert_eq!(
-            values,
-            [
-                format!("Bearer {MASK}").as_str(),
-                MASK,
-                MASK,
-                MASK,
-                MASK,
-                "application/json"
-            ]
-        );
+        assert_eq!(kept.url, format!("https://ada:{MASK}@shop.test/a?api_key={MASK}&page=2#top"));
+        let values: Vec<&str> = kept.headers.iter().map(|header| header.value.as_str()).collect();
+        assert_eq!(values, [format!("Bearer {MASK}").as_str(), MASK, MASK, MASK, MASK, "application/json"]);
         assert_eq!(kept.body, text("{}"));
         assert_eq!(
-            mask(
-                &exchange("https://shop.test/a", Vec::new(), SentBody::None),
-                &[]
-            )
-            .url,
+            mask(&exchange("https://shop.test/a", Vec::new(), SentBody::None), &[]).url,
             "https://shop.test/a"
         );
     }
@@ -895,10 +775,7 @@ mod tests {
     fn a_request_is_shown_with_its_secrets_as_their_names() {
         let leaving = exchange(
             "https://shop.test/?t=t0k3n",
-            vec![
-                header("X-Token", "t0k3n"),
-                header("Authorization", "Bearer t0k3n"),
-            ],
+            vec![header("X-Token", "t0k3n"), header("Authorization", "Bearer t0k3n")],
             text("{\"token\":\"t0k3n\"}"),
         );
 
@@ -906,10 +783,7 @@ mod tests {
 
         assert_eq!(shown.url, "https://shop.test/?t={{token}}");
         assert_eq!(value_of(&shown.headers, "X-Token"), "{{token}}");
-        assert_eq!(
-            value_of(&shown.headers, "Authorization"),
-            format!("Bearer {MASK}")
-        );
+        assert_eq!(value_of(&shown.headers, "Authorization"), format!("Bearer {MASK}"));
         assert_eq!(shown.body, text("{\"token\":\"{{token}}\"}"));
     }
 
@@ -932,20 +806,8 @@ mod tests {
 
         let found = sent_secrets(&leaving, &["x-api-key".to_string(), "api_key".to_string()]);
 
-        assert_eq!(
-            found,
-            [
-                "k3y-in-header",
-                "Bearer t0k3n",
-                "k3y-in-url",
-                "s1d-value",
-                "t0k3n"
-            ]
-        );
-        assert_eq!(
-            masked_echo("echo t0k3n and s1d-value", &found),
-            format!("echo {MASK} and {MASK}")
-        );
+        assert_eq!(found, ["k3y-in-header", "Bearer t0k3n", "k3y-in-url", "s1d-value", "t0k3n"]);
+        assert_eq!(masked_echo("echo t0k3n and s1d-value", &found), format!("echo {MASK} and {MASK}"));
     }
 
     /// ⚠️ What an answer sets is what the next request sends: a `Set-Cookie` keeps its name and
@@ -974,10 +836,7 @@ mod tests {
             from: "https://shop.test/login?api_key=k3y".to_string(),
             cookies: vec![set],
         }];
-        let mut leaving = sent(
-            exchange("https://shop.test/login", Vec::new(), SentBody::None),
-            Ok(answer),
-        );
+        let mut leaving = sent(exchange("https://shop.test/login", Vec::new(), SentBody::None), Ok(answer));
         leaving.secrets = vec!["api_key".to_string()];
 
         let (_, record) = record_of(&leaving);
@@ -985,23 +844,11 @@ mod tests {
         let kept = record.response.unwrap();
         let masked = format!("api_key={MASK}");
         assert!(kept.url.ends_with(&masked));
-        assert_eq!(
-            value_of(&kept.headers, "Set-Cookie"),
-            format!("sid={MASK}; Path=/; HttpOnly")
-        );
-        assert_eq!(
-            value_of(&kept.headers, "set-cookie"),
-            format!("bare={MASK}")
-        );
+        assert_eq!(value_of(&kept.headers, "Set-Cookie"), format!("sid={MASK}; Path=/; HttpOnly"));
+        assert_eq!(value_of(&kept.headers, "set-cookie"), format!("bare={MASK}"));
         assert!(value_of(&kept.headers, "Location").ends_with(&masked));
         assert_eq!(value_of(&kept.headers, "Server"), "test");
-        assert_eq!(
-            (
-                kept.cookies[0].name.as_str(),
-                kept.cookies[0].value.as_str()
-            ),
-            ("sid", MASK)
-        );
+        assert_eq!((kept.cookies[0].name.as_str(), kept.cookies[0].value.as_str()), ("sid", MASK));
         assert!(kept.cookies[0].from.as_deref().unwrap().ends_with(&masked));
         let hop = &kept.redirects[0];
         assert!(hop.url.ends_with(&masked) && hop.from.ends_with(&masked));
@@ -1024,18 +871,10 @@ mod tests {
         }];
         answer.graphql = Some(GraphqlResult {
             data: Some("{\"me\":\"abc-123\"}".to_string()),
-            errors: vec![GraphqlError {
-                message: "bad token t0k3n".to_string(),
-                path: None,
-                location: None,
-            }],
+            errors: vec![GraphqlError { message: "bad token t0k3n".to_string(), path: None, location: None }],
         });
         let mut leaving = sent(
-            exchange(
-                "https://shop.test/",
-                vec![header("Authorization", "Bearer abc-123")],
-                SentBody::None,
-            ),
+            exchange("https://shop.test/", vec![header("Authorization", "Bearer abc-123")], SentBody::None),
             Ok(answer),
         );
         leaving.secret_values = vec![("token".to_string(), "t0k3n".to_string())];
@@ -1043,31 +882,16 @@ mod tests {
         let (_, record) = record_of(&leaving);
 
         let kept = record.response.unwrap();
-        assert_eq!(
-            kept.body,
-            format!("{{\"token\":\"{{{{token}}}}\",\"auth\":\"{MASK}\"}}")
-        );
-        assert_eq!(
-            kept.pretty.as_deref(),
-            Some(format!("{{{{token}}}} {MASK}").as_str())
-        );
+        assert_eq!(kept.body, format!("{{\"token\":\"{{{{token}}}}\",\"auth\":\"{MASK}\"}}"));
+        assert_eq!(kept.pretty.as_deref(), Some(format!("{{{{token}}}} {MASK}").as_str()));
         assert_eq!(value_of(&kept.headers, "X-Echo"), MASK);
         assert_eq!(kept.url, "https://shop.test/?t={{token}}");
         assert_eq!(
-            (
-                kept.redirects[0].url.as_str(),
-                kept.redirects[0].from.as_str()
-            ),
-            (
-                format!("https://shop.test/{MASK}").as_str(),
-                "https://shop.test/{{token}}"
-            )
+            (kept.redirects[0].url.as_str(), kept.redirects[0].from.as_str()),
+            (format!("https://shop.test/{MASK}").as_str(), "https://shop.test/{{token}}")
         );
         let graphql = kept.graphql.unwrap();
-        assert_eq!(
-            graphql.data.as_deref(),
-            Some(format!("{{\"me\":\"{MASK}\"}}").as_str())
-        );
+        assert_eq!(graphql.data.as_deref(), Some(format!("{{\"me\":\"{MASK}\"}}").as_str()));
         assert_eq!(graphql.errors[0].message, "bad token {{token}}");
     }
 
@@ -1092,10 +916,7 @@ mod tests {
         let (summary, record) = record_of(&leaving);
 
         assert_eq!(record.exchange.url, "https://shop.test/?q={{token}}");
-        assert_eq!(
-            value_of(&record.exchange.headers, "Authorization"),
-            format!("Bearer {MASK}")
-        );
+        assert_eq!(value_of(&record.exchange.headers, "Authorization"), format!("Bearer {MASK}"));
         assert_eq!(record.exchange.body, text(&"a".repeat(BODY_KEPT - 1)));
         let kept = record.response.unwrap();
         assert_eq!(kept.body.len(), BODY_KEPT - 1);
@@ -1109,14 +930,10 @@ mod tests {
     /// code and what its sentence states, and no answer.
     #[test]
     fn a_send_s_summary_says_how_it_went() {
-        let environment = SentEnvironment {
-            name: "Prod".to_string(),
-            colour: crate::folders::model::FolderColour::Red,
-        };
-        let mut answered = sent(
-            exchange("https://shop.test/", Vec::new(), SentBody::None),
-            Ok(response("ok")),
-        );
+        let environment =
+            SentEnvironment { name: "Prod".to_string(), colour: crate::folders::model::FolderColour::Red };
+        let mut answered =
+            sent(exchange("https://shop.test/", Vec::new(), SentBody::None), Ok(response("ok")));
         answered.kind = RequestKind::Graphql;
         answered.environment = Some(environment.clone());
         let params = BTreeMap::from([("delay".to_string(), "30 s".to_string())]);
@@ -1213,12 +1030,7 @@ mod tests {
             .collect();
         assert_eq!(params, [("page", "2")]);
         assert_eq!(draft.document.headers, [header("X-Trace", "1")]);
-        assert_eq!(
-            draft.document.body,
-            RequestBody::Json {
-                text: "{\"a\":1}".to_string()
-            }
-        );
+        assert_eq!(draft.document.body, RequestBody::Json { text: "{\"a\":1}".to_string() });
     }
 
     /// A text without a JSON type is text; a file or a multipart was not kept; a query of
@@ -1235,31 +1047,12 @@ mod tests {
 
         let plain = body(text("hello"), vec![header("Content-Type", "text/plain")]);
 
-        assert_eq!(
-            plain.body,
-            RequestBody::Text {
-                text: "hello".to_string()
-            }
-        );
+        assert_eq!(plain.body, RequestBody::Text { text: "hello".to_string() });
         assert_eq!(plain.url, "https://shop.test/");
+        assert_eq!(body(text("{}"), Vec::new()).body, RequestBody::Text { text: "{}".to_string() });
+        assert_eq!(body(SentBody::Bytes { size: 3 }, Vec::new()).body, RequestBody::None);
         assert_eq!(
-            body(text("{}"), Vec::new()).body,
-            RequestBody::Text {
-                text: "{}".to_string()
-            }
-        );
-        assert_eq!(
-            body(SentBody::Bytes { size: 3 }, Vec::new()).body,
-            RequestBody::None
-        );
-        assert_eq!(
-            body(
-                SentBody::Multipart {
-                    fields: vec!["a".to_string()]
-                },
-                Vec::new()
-            )
-            .body,
+            body(SentBody::Multipart { fields: vec!["a".to_string()] }, Vec::new()).body,
             RequestBody::None
         );
     }
@@ -1290,16 +1083,10 @@ mod tests {
         assert_eq!(from_post.kind, RequestKind::Graphql);
         assert_eq!(from_post.document.graphql.query, "{ me { id } }");
         assert_eq!(from_post.document.graphql.variables, "{\n  \"id\": 7\n}");
-        assert_eq!(
-            from_post.document.graphql.operation_name.as_deref(),
-            Some("Me")
-        );
+        assert_eq!(from_post.document.graphql.operation_name.as_deref(), Some("Me"));
         assert!(!from_post.document.graphql.as_get && from_post.document.body == RequestBody::None);
         assert_eq!(
-            (
-                from_get.document.graphql.query.as_str(),
-                from_get.document.graphql.as_get
-            ),
+            (from_get.document.graphql.query.as_str(), from_get.document.graphql.as_get),
             ("{ me }", true)
         );
         assert_eq!(from_get.document.graphql.variables, "{\n  \"a\": 1\n}");
@@ -1344,21 +1131,11 @@ mod tests {
         let mine = RequestDocument {
             url: "https://shop.test/a".to_string(),
             headers: vec![
-                KeyValue {
-                    description: "the key".to_string(),
-                    ..header("x-api-key", "{{key}}")
-                },
-                KeyValue {
-                    description: "which trace".to_string(),
-                    ..header("X-Trace", "1")
-                },
+                KeyValue { description: "the key".to_string(), ..header("x-api-key", "{{key}}") },
+                KeyValue { description: "which trace".to_string(), ..header("X-Trace", "1") },
             ],
-            body: RequestBody::Binary {
-                path: "/dump.bin".to_string(),
-            },
-            auth: RequestAuth::Bearer {
-                token: "{{token}}".to_string(),
-            },
+            body: RequestBody::Binary { path: "/dump.bin".to_string() },
+            auth: RequestAuth::Bearer { token: "{{token}}".to_string() },
             ..RequestDocument::default()
         };
         let above = [InheritedHeader {
@@ -1370,11 +1147,8 @@ mod tests {
             },
         }];
 
-        let put_back = onto(
-            &entry(RequestKind::Http, recorded),
-            &current(RequestKind::Http, mine.clone()),
-            &above,
-        );
+        let put_back =
+            onto(&entry(RequestKind::Http, recorded), &current(RequestKind::Http, mine.clone()), &above);
 
         assert_eq!(
             (put_back.name.as_str(), put_back.kind, put_back.method),
@@ -1386,16 +1160,10 @@ mod tests {
             put_back.document.headers,
             [
                 mine.headers[0].clone(),
-                KeyValue {
-                    description: "which trace".to_string(),
-                    ..header("X-Trace", "2")
-                },
+                KeyValue { description: "which trace".to_string(), ..header("X-Trace", "2") },
             ]
         );
-        assert_eq!(
-            (&put_back.document.body, &put_back.document.auth),
-            (&mine.body, &mine.auth)
-        );
+        assert_eq!((&put_back.document.body, &put_back.document.auth), (&mine.body, &mine.auth));
     }
 
     /// A text body or none goes over the request's; a GraphQL request takes its query back and
@@ -1403,39 +1171,18 @@ mod tests {
     #[test]
     fn a_send_put_back_takes_its_body_or_its_graphql() {
         let mine = RequestDocument {
-            body: RequestBody::Json {
-                text: "{\"old\":1}".to_string(),
-            },
+            body: RequestBody::Json { text: "{\"old\":1}".to_string() },
             ..RequestDocument::default()
         };
         let texted = exchange("https://shop.test/", Vec::new(), text("new"));
-        let posted = exchange(
-            "https://shop.test/graphql?x=1",
-            Vec::new(),
-            text(r#"{"query":"{ me }"}"#),
-        );
+        let posted = exchange("https://shop.test/graphql?x=1", Vec::new(), text(r#"{"query":"{ me }"}"#));
 
-        let http = onto(
-            &entry(RequestKind::Http, texted),
-            &current(RequestKind::Http, mine.clone()),
-            &[],
-        );
-        let graphql = onto(
-            &entry(RequestKind::Graphql, posted),
-            &current(RequestKind::Graphql, mine.clone()),
-            &[],
-        );
+        let http = onto(&entry(RequestKind::Http, texted), &current(RequestKind::Http, mine.clone()), &[]);
+        let graphql =
+            onto(&entry(RequestKind::Graphql, posted), &current(RequestKind::Graphql, mine.clone()), &[]);
 
-        assert_eq!(
-            http.document.body,
-            RequestBody::Text {
-                text: "new".to_string()
-            }
-        );
-        assert_eq!(
-            (graphql.method, graphql.document.graphql.query.as_str()),
-            (HttpMethod::Get, "{ me }")
-        );
+        assert_eq!(http.document.body, RequestBody::Text { text: "new".to_string() });
+        assert_eq!((graphql.method, graphql.document.graphql.query.as_str()), (HttpMethod::Get, "{ me }"));
         assert_eq!(graphql.document.url, "https://shop.test/graphql?x=1");
         assert_eq!(graphql.document.body, mine.body);
     }
@@ -1447,11 +1194,7 @@ mod tests {
         let item = |id: &str, at: &str| HistoryItem {
             id: id.to_string(),
             sent_at: crate::db::iso8601::parse(at).unwrap(),
-            ..entry(
-                RequestKind::Http,
-                exchange("https://shop.test/", Vec::new(), SentBody::None),
-            )
-            .item
+            ..entry(RequestKind::Http, exchange("https://shop.test/", Vec::new(), SentBody::None)).item
         };
         let items = vec![
             item("late", "2026-07-25T23:30:00.000Z"),
@@ -1464,27 +1207,16 @@ mod tests {
 
         let grouped = |days: &[HistoryDay]| -> Vec<(String, Vec<String>)> {
             days.iter()
-                .map(|day| {
-                    (
-                        day.day.clone(),
-                        day.items.iter().map(|item| item.id.clone()).collect(),
-                    )
-                })
+                .map(|day| (day.day.clone(), day.items.iter().map(|item| item.id.clone()).collect()))
                 .collect()
         };
         assert_eq!(
             grouped(&utc),
             [
-                (
-                    "2026-07-25".to_string(),
-                    vec!["late".to_string(), "evening".to_string()]
-                ),
+                ("2026-07-25".to_string(), vec!["late".to_string(), "evening".to_string()]),
                 ("2026-07-24".to_string(), vec!["before".to_string()])
             ]
         );
-        assert_eq!(
-            grouped(&east)[0],
-            ("2026-07-26".to_string(), vec!["late".to_string()])
-        );
+        assert_eq!(grouped(&east)[0], ("2026-07-26".to_string(), vec!["late".to_string()]));
     }
 }

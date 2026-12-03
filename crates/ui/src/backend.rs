@@ -54,12 +54,7 @@ impl Backend {
             .enable_all()
             .build()?;
         let engine = Arc::new(Engine::new(paths, events, runtime.handle().clone()));
-        Ok(Self {
-            engine,
-            runtime,
-            waker,
-            in_flight: Arc::default(),
-        })
+        Ok(Self { engine, runtime, waker, in_flight: Arc::default() })
     }
 
     pub fn engine(&self) -> &Arc<Engine> {
@@ -74,8 +69,7 @@ impl Backend {
         let (pending, answer) = self.pending();
         // Queued here, on the caller's thread: a task would reach the queue in its own time.
         let answered = engine::db::submit(&self.engine, timed(job));
-        self.runtime
-            .spawn(async move { answer.send(answered.await) });
+        self.runtime.spawn(async move { answer.send(answered.await) });
         pending
     }
 
@@ -114,13 +108,7 @@ impl Backend {
             waker: self.waker.clone(),
             in_flight: Arc::clone(&self.in_flight),
         };
-        (
-            Pending {
-                receiver,
-                answered: false,
-            },
-            answer,
-        )
+        (Pending { receiver, answered: false }, answer)
     }
 
     /// The one wait the UI thread is allowed (D19): at the exit, the window already gone, until
@@ -128,19 +116,14 @@ impl Backend {
     /// `false` when it had not finished.
     pub fn drain(&self, limit: std::time::Duration) -> bool {
         let done = engine::db::submit(&self.engine, |_| Ok(()));
-        self.runtime
-            .block_on(async { tokio::time::timeout(limit, done).await })
-            .is_ok()
+        self.runtime.block_on(async { tokio::time::timeout(limit, done).await }).is_ok()
     }
 
     /// Work the core goes on with after answering — the index filling behind an unlock —
     /// counted until it ends like an answer, so that waiting for the core waits for it too.
     pub fn background(&self) -> Background {
         self.in_flight.add();
-        Background {
-            waker: self.waker.clone(),
-            in_flight: Arc::clone(&self.in_flight),
-        }
+        Background { waker: self.waker.clone(), in_flight: Arc::clone(&self.in_flight) }
     }
 
     /// Tests only: waits until everything launched has answered or ended. A condition, never a
@@ -153,9 +136,7 @@ impl Backend {
     /// Tests only: how many jobs were ever launched, answered or not.
     #[cfg(test)]
     pub fn launched(&self) -> usize {
-        self.in_flight
-            .launched
-            .load(std::sync::atomic::Ordering::SeqCst)
+        self.in_flight.launched.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
 
@@ -245,8 +226,7 @@ struct InFlight {
 
 impl InFlight {
     fn add(&self) {
-        self.launched
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.launched.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if let Ok(mut count) = self.count.lock() {
             *count += 1;
         }
@@ -351,10 +331,7 @@ mod tests {
         ];
         backend.settle();
         for answer in &mut answers {
-            assert_eq!(
-                answer.poll().unwrap().unwrap_err().code,
-                ErrorCode::WrongPassphrase
-            );
+            assert_eq!(answer.poll().unwrap().unwrap_err().code, ErrorCode::WrongPassphrase);
         }
     }
 

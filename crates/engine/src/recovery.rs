@@ -63,9 +63,7 @@ pub(crate) fn set_aside(
 ) -> Result<PathBuf, StorageError> {
     let database = directory.join(DATABASE);
     if !database.exists() {
-        return Err(StorageError::NothingToSetAside(
-            database.display().to_string(),
-        ));
+        return Err(StorageError::NothingToSetAside(database.display().to_string()));
     }
 
     let target = directory.join(reason.directory()).join(layout::stamp(now));
@@ -173,10 +171,9 @@ mod tests {
     /// one to read: its sidecars travel, or the rescue has already read them in.
     #[test]
     fn a_library_is_set_aside_under_its_reason_with_the_key_file_its_reason_decides() {
-        for (reason, folder, key_travels) in [
-            (Reason::Damaged, DAMAGED, false),
-            (Reason::Forgotten, ARCHIVED, true),
-        ] {
+        for (reason, folder, key_travels) in
+            [(Reason::Damaged, DAMAGED, false), (Reason::Forgotten, ARCHIVED, true)]
+        {
             let scratch = tempfile::tempdir().unwrap();
             let directory = scratch.path();
             library(directory);
@@ -191,17 +188,10 @@ mod tests {
                 assert!(target.join(name).exists(), "{reason:?}: {name} stayed");
             }
             for name in DATABASE_SIDECARS.iter().chain(&[DATABASE, ATTACHMENTS]) {
-                assert!(
-                    !directory.join(name).exists(),
-                    "{reason:?}: {name} left behind"
-                );
+                assert!(!directory.join(name).exists(), "{reason:?}: {name} left behind");
             }
             assert_eq!(target.join(KEY_FILE).exists(), key_travels, "{reason:?}");
-            assert_eq!(
-                directory.join(KEY_FILE).exists(),
-                !key_travels,
-                "{reason:?}"
-            );
+            assert_eq!(directory.join(KEY_FILE).exists(), !key_travels, "{reason:?}");
         }
     }
 
@@ -244,10 +234,7 @@ mod tests {
 
         let target = set_aside(scratch.path(), Reason::Damaged, now()).unwrap();
 
-        assert_eq!(
-            std::fs::read(target.join(DATABASE)).unwrap(),
-            b"not a database"
-        );
+        assert_eq!(std::fs::read(target.join(DATABASE)).unwrap(), b"not a database");
         assert!(!target.join(RESCUED).exists());
         assert!(!scratch.path().join(DATABASE).exists());
     }

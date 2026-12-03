@@ -77,10 +77,7 @@ pub(crate) fn leading_number(text: &str) -> Result<(Decimal, usize), NumberProbl
             }
             _ => 1,
         };
-        let digits: String = characters[cursor..]
-            .iter()
-            .take_while(|c| c.is_ascii_digit())
-            .collect();
+        let digits: String = characters[cursor..].iter().take_while(|c| c.is_ascii_digit()).collect();
         if !digits.is_empty() {
             exponent = sign * digits.parse::<i64>().map_err(|_| NumberProblem::TooLarge)?;
             at = cursor + digits.len();
@@ -93,12 +90,8 @@ pub(crate) fn leading_number(text: &str) -> Result<(Decimal, usize), NumberProbl
         if value.is_zero() {
             break;
         }
-        value = if exponent > 0 {
-            value.checked_mul(ten)
-        } else {
-            value.checked_div(ten)
-        }
-        .ok_or(NumberProblem::TooLarge)?;
+        value = if exponent > 0 { value.checked_mul(ten) } else { value.checked_div(ten) }
+            .ok_or(NumberProblem::TooLarge)?;
     }
     Ok((value.normalize(), at))
 }
@@ -172,24 +165,14 @@ mod tests {
 
     #[test]
     fn the_leading_number_says_where_it_ends() {
-        assert_eq!(
-            leading_number("1,5 Go"),
-            Ok((Decimal::from_str("1.5").unwrap(), 3))
-        );
+        assert_eq!(leading_number("1,5 Go"), Ok((Decimal::from_str("1.5").unwrap(), 3)));
         assert_eq!(leading_number("750KiB"), Ok((Decimal::from(750), 3)));
     }
 
     /// A space or a mark groups digits only between two of them.
     #[test]
     fn what_stands_apart_from_the_digits_ends_the_number() {
-        for (text, end) in [
-            ("1 000", 5),
-            ("1  000", 1),
-            ("1 x", 1),
-            ("1,x", 1),
-            ("1 000 ", 5),
-            ("1._2", 1),
-        ] {
+        for (text, end) in [("1 000", 5), ("1  000", 1), ("1 x", 1), ("1,x", 1), ("1 000 ", 5), ("1._2", 1)] {
             assert_eq!(leading_number(text).map(|(_, end)| end), Ok(end), "{text}");
         }
     }
@@ -198,11 +181,7 @@ mod tests {
     fn an_exponent_without_digits_is_no_exponent() {
         for (text, end) in [("1e", 1), ("1e+", 1), ("2ex", 1), ("1e0", 3)] {
             let (value, stopped) = leading_number(text).unwrap();
-            assert_eq!(
-                (value.to_string().as_str(), stopped),
-                (&text[..1], end),
-                "{text}"
-            );
+            assert_eq!((value.to_string().as_str(), stopped), (&text[..1], end), "{text}");
         }
     }
 }

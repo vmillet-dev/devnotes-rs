@@ -3,9 +3,7 @@
 //! Escape stops the listening without closing the panel, which the next one does.
 
 use crate::theme::tokens::{font, gap, radius};
-use egui::{
-    CornerRadius, Event, EventFilter, FontFamily, Key, RichText, Role, Sense, Stroke, Ui, Vec2,
-};
+use egui::{CornerRadius, Event, EventFilter, FontFamily, Key, RichText, Role, Sense, Stroke, Ui, Vec2};
 use i18n::{Key as Text, Language, Message, keys};
 
 use super::general::{group, note, row};
@@ -46,16 +44,8 @@ pub(super) fn page(ui: &mut Ui, state: &AppState, settings: &mut Settings, view:
     };
     let sections = [
         (Scope::Global, keys::shortcuts::groups::GLOBAL, global_note),
-        (
-            Scope::Canvas,
-            keys::shortcuts::groups::CANVAS,
-            words::CANVAS_NOTE,
-        ),
-        (
-            Scope::Areas,
-            keys::shortcuts::groups::AREAS,
-            words::AREAS_NOTE,
-        ),
+        (Scope::Canvas, keys::shortcuts::groups::CANVAS, words::CANVAS_NOTE),
+        (Scope::Areas, keys::shortcuts::groups::AREAS, words::AREAS_NOTE),
     ];
     for (scope, title, said) in sections {
         group(ui, language, title);
@@ -95,9 +85,7 @@ fn held_elsewhere(ui: &mut Ui, state: &AppState, action: Rebindable, settings: &
     let said = Message::new(keys::settings::shortcuts::HELD_ELSEWHERE)
         .with("accelerator", accelerator)
         .text(state.language);
-    let words = RichText::new(said)
-        .size(font::CONTROL)
-        .color(palette(ui.ctx()).red);
+    let words = RichText::new(said).size(font::CONTROL).color(palette(ui.ctx()).red);
     let shown = ui.add(egui::Label::new(words).wrap());
     widgets::address(ui, &shown, &format!("shortcut-held-{}", action.id));
 }
@@ -111,20 +99,12 @@ fn conflict(ui: &mut Ui, language: Language, accelerator: &str, actions: &[Rebin
         .with("accelerator", accelerator)
         .with("actions", names.join(", "))
         .text(language);
-    let words = RichText::new(said)
-        .size(font::LABEL)
-        .color(palette(ui.ctx()).red);
+    let words = RichText::new(said).size(font::LABEL).color(palette(ui.ctx()).red);
     let shown = ui.add(egui::Label::new(words).wrap());
     widgets::address(ui, &shown, "shortcut-conflict");
 }
 
-fn line(
-    ui: &mut Ui,
-    language: Language,
-    action: Rebindable,
-    settings: &mut Settings,
-    view: &mut View,
-) {
+fn line(ui: &mut Ui, language: Language, action: Rebindable, settings: &mut Settings, view: &mut View) {
     let label = i18n::translate(language, action.label, &[]);
     let reset = i18n::translate(language, keys::settings::shortcuts::RESET, &[]);
     row(ui, &label, |ui| {
@@ -140,9 +120,7 @@ fn line(
     let refused = view.refusal.as_ref().filter(|(id, _)| *id == action.id);
     if let Some((_, refused)) = refused {
         let said = explain(refused, language);
-        let words = RichText::new(said)
-            .size(font::CONTROL)
-            .color(palette(ui.ctx()).red);
+        let words = RichText::new(said).size(font::CONTROL).color(palette(ui.ctx()).red);
         let shown = ui.add(egui::Label::new(words).wrap());
         widgets::address(ui, &shown, &format!("shortcut-error-{}", action.id));
     }
@@ -173,33 +151,16 @@ fn field(ui: &mut Ui, label: &str, action: Rebindable, bindings: &mut Bindings, 
     if listening {
         // ⚠️ egui drops the focus on Escape before anything is drawn: the field would never see
         // it, and the panel would close on the first one.
-        let keeps = EventFilter {
-            tab: false,
-            horizontal_arrows: true,
-            vertical_arrows: true,
-            escape: true,
-        };
+        let keeps = EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: true };
         ui.memory_mut(|memory| memory.set_focus_lock_filter(response.id, keeps));
         view.listens_for_a_global_key |= action.scope == Scope::Global;
         listen(ui, action, bindings, view);
     }
     let edge = if listening { p.amber_edge } else { p.line };
-    ui.painter().rect(
-        response.rect,
-        corner,
-        p.bg_1,
-        Stroke::new(1.0, edge),
-        egui::StrokeKind::Inside,
-    );
+    ui.painter()
+        .rect(response.rect, corner, p.bg_1, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
     let text = bindings.of(action);
-    let words = widgets::text(
-        ui,
-        text,
-        font::CONTROL,
-        600.0,
-        FontFamily::Monospace,
-        p.amber_text,
-    );
+    let words = widgets::text(ui, text, font::CONTROL, 600.0, FontFamily::Monospace, p.amber_text);
     let at = response.rect.center() - words.size() / 2.0;
     ui.painter().galley(at, words, p.amber_text);
 }
@@ -208,28 +169,19 @@ fn field(ui: &mut Ui, label: &str, action: Rebindable, bindings: &mut Bindings, 
 fn listen(ui: &Ui, action: Rebindable, bindings: &mut Bindings, view: &mut View) {
     ui.input_mut(|input| {
         input.events.retain(|event| {
-            let Event::Key {
-                key,
-                physical_key,
-                pressed: true,
-                modifiers,
-                ..
-            } = event
-            else {
+            let Event::Key { key, physical_key, pressed: true, modifiers, .. } = event else {
                 return true;
             };
             match key {
                 Key::Tab => return true,
                 Key::Escape => view.stopped = Some(action.id),
-                _ => {
-                    match shortcuts::capture(action, (*key, *physical_key), *modifiers, bindings) {
-                        Ok(accelerator) => {
-                            bindings.set(action, accelerator);
-                            view.refusal = None;
-                        }
-                        Err(refused) => view.refusal = Some((action.id, refused)),
+                _ => match shortcuts::capture(action, (*key, *physical_key), *modifiers, bindings) {
+                    Ok(accelerator) => {
+                        bindings.set(action, accelerator);
+                        view.refusal = None;
                     }
-                }
+                    Err(refused) => view.refusal = Some((action.id, refused)),
+                },
             }
             false
         });
@@ -278,8 +230,7 @@ mod tests {
         state.global_keys = GlobalKeys::with(system);
         let mut settings = state.settings.clone();
         let mut view = View::default();
-        let mut harness =
-            crate::testing::harness().build_ui(|ui| page(ui, &state, &mut settings, &mut view));
+        let mut harness = crate::testing::harness().build_ui(|ui| page(ui, &state, &mut settings, &mut view));
         harness.run();
         crate::testing::painted(&harness)
     }
@@ -290,10 +241,7 @@ mod tests {
 
         for name in ["palette", "capture", "new-note"] {
             let command = format!(" --action {name}");
-            assert!(
-                painted.iter().any(|text| text.ends_with(&command)),
-                "{command} in {painted:?}"
-            );
+            assert!(painted.iter().any(|text| text.ends_with(&command)), "{command} in {painted:?}");
         }
     }
 

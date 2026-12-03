@@ -27,10 +27,7 @@ pub fn summary(sheet: &CalcSheet, lines: &[u32]) -> CalcSummary {
         .iter()
         .filter_map(|line| sheet.rows.get(usize::try_from(*line).ok()?))
         .filter_map(|row| match &row.line {
-            CalcLine::Value {
-                value: CalcValue::Number { value, unit },
-                ..
-            } => Some((value.as_str(), *unit)),
+            CalcLine::Value { value: CalcValue::Number { value, unit }, .. } => Some((value.as_str(), *unit)),
             _ => None,
         })
         .collect();
@@ -76,37 +73,22 @@ mod tests {
     fn figures(sum: &str, mean: &str, unit: Option<UnitId>) -> CalcSummary {
         let unit = unit.map(|unit| CalcUnit { unit, per: None });
         CalcSummary::Figures {
-            sum: CalcValue::Number {
-                value: sum.into(),
-                unit,
-            },
-            mean: CalcValue::Number {
-                value: mean.into(),
-                unit,
-            },
+            sum: CalcValue::Number { value: sum.into(), unit },
+            mean: CalcValue::Number { value: mean.into(), unit },
         }
     }
 
     #[test]
     fn the_lines_chosen_add_up_and_average_exactly_in_their_unit() {
-        assert_eq!(
-            summed("0,1 €\n0,2 €\n5 €", &[0, 1]),
-            figures("0.3", "0.15", Some(UnitId::Euro))
-        );
-        assert_eq!(
-            summed("1\n2\n4", &[0, 1, 2]),
-            figures("7", "2.333333333333333333333333", None)
-        );
+        assert_eq!(summed("0,1 €\n0,2 €\n5 €", &[0, 1]), figures("0.3", "0.15", Some(UnitId::Euro)));
+        assert_eq!(summed("1\n2\n4", &[0, 1, 2]), figures("7", "2.333333333333333333333333", None));
     }
 
     #[test]
     fn a_line_that_gave_no_number_is_left_out() {
         let sheet = "3\ndes mots\n1 / 0\n20 %\naujourd'hui\n\n5";
 
-        assert_eq!(
-            summed(sheet, &[0, 1, 2, 3, 4, 5, 6, 99]),
-            figures("8", "4", None)
-        );
+        assert_eq!(summed(sheet, &[0, 1, 2, 3, 4, 5, 6, 99]), figures("8", "4", None));
     }
 
     #[test]
@@ -126,10 +108,7 @@ mod tests {
     fn a_sum_past_what_a_decimal_holds_overflows() {
         let huge = "79228162514264337593543950335";
 
-        assert_eq!(
-            summed(&format!("{huge}\n{huge}"), &[0, 1]),
-            CalcSummary::Overflow
-        );
+        assert_eq!(summed(&format!("{huge}\n{huge}"), &[0, 1]), CalcSummary::Overflow);
     }
 
     /// The sums and means the front's footer was checked against (`golden/calc-format`).
@@ -157,10 +136,7 @@ mod tests {
 
             assert_eq!(
                 got,
-                CalcValue::Number {
-                    value: case["output"].as_str().expect("an output").into(),
-                    unit: None
-                },
+                CalcValue::Number { value: case["output"].as_str().expect("an output").into(), unit: None },
                 "{footer} of {input:?}"
             );
             checked += 1;

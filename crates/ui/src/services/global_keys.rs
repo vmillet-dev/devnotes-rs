@@ -23,12 +23,7 @@ impl Default for GlobalKeys {
 
 impl GlobalKeys {
     pub fn with(system: Box<dyn Shortcuts>) -> Self {
-        Self {
-            system,
-            taken: Vec::new(),
-            released: false,
-            held: Vec::new(),
-        }
+        Self { system, taken: Vec::new(), released: false, held: Vec::new() }
     }
 
     /// What the last taking could not have: another application holds it.
@@ -232,20 +227,12 @@ mod tests {
 
     #[test]
     fn only_the_keys_of_the_whole_machine_are_taken_and_each_is_described() {
-        let each: Vec<Global> = wanted(&Bindings::default())
-            .into_iter()
-            .map(|(key, _)| key)
-            .collect();
+        let each: Vec<Global> = wanted(&Bindings::default()).into_iter().map(|(key, _)| key).collect();
 
         assert_eq!(each, [Global::Palette, Global::Capture, Global::NewNote]);
         for language in Language::ALL {
             let described = described(language);
-            assert!(
-                described
-                    .iter()
-                    .map(|(key, _)| *key)
-                    .eq(each.iter().copied())
-            );
+            assert!(described.iter().map(|(key, _)| *key).eq(each.iter().copied()));
             assert!(described.iter().all(|(_, words)| !words.is_empty()));
         }
     }

@@ -4,17 +4,11 @@
 use crate::tools::checks::luhn_check_digit;
 
 pub(super) fn as_digits(text: &str) -> Vec<u32> {
-    text.chars()
-        .filter_map(|digit| digit.to_digit(10))
-        .collect()
+    text.chars().filter_map(|digit| digit.to_digit(10)).collect()
 }
 
 fn weighted(digits: &[u32], weights: &[u32]) -> u32 {
-    digits
-        .iter()
-        .zip(weights)
-        .map(|(digit, weight)| digit * weight)
-        .sum()
+    digits.iter().zip(weights).map(|(digit, weight)| digit * weight).sum()
 }
 
 /// What a string of digits leaves of 97, however long it is.
@@ -56,11 +50,7 @@ pub(super) fn nir_key(thirteen: &str) -> String {
 /// The two digits of a national number: 97 less what the nine before leave of 97 — a `2` set
 /// before them for a birth from 2000 on, which is how one century is told from the other.
 pub(super) fn belgian_national_key(nine: &str, born_from_2000: bool) -> String {
-    let number = if born_from_2000 {
-        format!("2{nine}")
-    } else {
-        nine.to_owned()
-    };
+    let number = if born_from_2000 { format!("2{nine}") } else { nine.to_owned() };
     format!("{:02}", 97 - of_97(&number))
 }
 
@@ -131,10 +121,8 @@ pub(super) fn spanish_account_key(bank: &str, branch: &str, account: &str) -> St
 
 /// What a character of odd rank is worth in a codice fiscale and in an account's CIN.
 fn italian_odd(character: char) -> u32 {
-    const ODD: [u32; 26] = [
-        1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24,
-        23,
-    ];
+    const ODD: [u32; 26] =
+        [1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23];
     let rank = character
         .to_digit(10)
         .unwrap_or_else(|| u32::from(character).saturating_sub(u32::from('A')));
@@ -153,13 +141,7 @@ pub(super) fn italian_control(text: &str) -> char {
     let sum: u32 = text
         .chars()
         .enumerate()
-        .map(|(at, character)| {
-            if at % 2 == 0 {
-                italian_odd(character)
-            } else {
-                italian_even(character)
-            }
-        })
+        .map(|(at, character)| if at % 2 == 0 { italian_odd(character) } else { italian_even(character) })
         .sum();
     char::from(b'A' + u8::try_from(sum % 26).unwrap_or(0))
 }
@@ -179,12 +161,7 @@ fn italian_name(name: &str, given: bool) -> String {
     if given && consonants.len() >= 4 {
         consonants.remove(1);
     }
-    consonants
-        .into_iter()
-        .chain(vowels)
-        .chain(['X', 'X', 'X'])
-        .take(3)
-        .collect()
+    consonants.into_iter().chain(vowels).chain(['X', 'X', 'X']).take(3).collect()
 }
 
 pub(super) struct Born<'a> {
@@ -257,18 +234,14 @@ pub(super) fn ean_13_key(twelve: &str) -> u32 {
 
 /// The ninth digit of a UID, modulo 11 — none when the sum leaves 1.
 pub(super) fn swiss_company_key(eight: &str) -> Option<u32> {
-    Some((11 - weighted(&as_digits(eight), &[5, 4, 3, 2, 7, 6, 5, 4]) % 11) % 11)
-        .filter(|key| *key < 10)
+    Some((11 - weighted(&as_digits(eight), &[5, 4, 3, 2, 7, 6, 5, 4]) % 11) % 11).filter(|key| *key < 10)
 }
 
 // --- The United Kingdom
 
 /// The two digits of a VAT number: 97 less what its seven digits, weighted 8 to 2, leave.
 pub(super) fn british_vat_key(seven: &str) -> String {
-    format!(
-        "{:02}",
-        97 - weighted(&as_digits(seven), &[8, 7, 6, 5, 4, 3, 2]) % 97
-    )
+    format!("{:02}", 97 - weighted(&as_digits(seven), &[8, 7, 6, 5, 4, 3, 2]) % 97)
 }
 
 // --- Poland
@@ -319,10 +292,7 @@ mod tests {
         // 2 69 05 49 588 157 80: the example the administration prints.
         assert_eq!(nir_key("2690549588157"), "80");
         // Born in Ajaccio: `2A` is read as 19 for the key, and stays written `2A`.
-        assert_eq!(
-            nir_key("185052A004123"),
-            format!("{:02}", 97 - 1_850_519_004_123u64 % 97)
-        );
+        assert_eq!(nir_key("185052A004123"), format!("{:02}", 97 - 1_850_519_004_123u64 % 97));
     }
 
     #[test]
@@ -330,10 +300,7 @@ mod tests {
         // 85.07.30-033.28, the number every explanation takes.
         assert_eq!(belgian_national_key("850730033", false), "28");
         // Born in 2000 or after, the same nine digits are read behind a 2.
-        assert_eq!(
-            belgian_national_key("170730033", true),
-            format!("{:02}", 97 - 2_170_730_033u64 % 97)
-        );
+        assert_eq!(belgian_national_key("170730033", true), format!("{:02}", 97 - 2_170_730_033u64 % 97));
         assert_eq!(belgian_enterprise("04287594"), "0428759497");
         // BE68 5390 0754 7034, the registry's example.
         assert_eq!(belgian_account("5390075470"), "539007547034");
@@ -364,22 +331,10 @@ mod tests {
     #[test]
     fn italy_a_codice_fiscale_a_partita_iva_and_an_account() {
         // Mario Rossi, born in San Giuliano Terme on 10 December 1985.
-        let born = Born {
-            year: 1985,
-            month: 12,
-            day: 10,
-            female: false,
-            place: "A562",
-        };
+        let born = Born { year: 1985, month: 12, day: 10, female: false, place: "A562" };
         assert_eq!(codice_fiscale("Rossi", "Mario", &born), "RSSMRA85T10A562S");
         // A woman's day is forty higher, and four consonants give the first, third and fourth.
-        let born = Born {
-            year: 2001,
-            month: 1,
-            day: 5,
-            female: true,
-            place: "H501",
-        };
+        let born = Born { year: 2001, month: 1, day: 5, female: true, place: "H501" };
         let code = codice_fiscale("D'Angelo", "Francesca", &born);
         assert_eq!(&code[..15], "DNGFNC01A45H501");
         // Too short a name is filled with X.

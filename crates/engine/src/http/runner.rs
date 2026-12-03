@@ -45,11 +45,7 @@ pub fn read_file(path: &str) -> Result<RunData, AppError> {
 /// A CSV with its header, or a JSON array of objects: what the file's text reads as.
 pub fn read_data(text: &str) -> Result<RunData, DataFault> {
     let text = text.trim_start_matches('\u{feff}');
-    let data = if text.trim_start().starts_with('[') {
-        from_json(text)?
-    } else {
-        from_csv(text)?
-    };
+    let data = if text.trim_start().starts_with('[') { from_json(text)? } else { from_csv(text)? };
     if data.rows.is_empty() {
         return Err(DataFault::Empty);
     }
@@ -225,12 +221,7 @@ impl RunSummary {
     #[must_use]
     pub fn of(results: &[RunResult]) -> Self {
         let count = |held: usize| u32::try_from(held).unwrap_or(u32::MAX);
-        let ran = || {
-            results
-                .iter()
-                .flat_map(|result| &result.tests)
-                .filter(|test| !test.skipped)
-        };
+        let ran = || results.iter().flat_map(|result| &result.tests).filter(|test| !test.skipped);
         Self {
             failures: count(results.iter().filter(|result| result.failed()).count()),
             requests: count(results.len()),
@@ -344,10 +335,7 @@ pub fn run_order(saved: &[RunEntry], placed: &[Placed]) -> Vec<RunEntry> {
     }
     for request in placed {
         if !order.iter().any(|kept| kept.id == request.id) {
-            order.push(RunEntry {
-                id: request.id.clone(),
-                enabled: true,
-            });
+            order.push(RunEntry { id: request.id.clone(), enabled: true });
         }
     }
     order
@@ -389,10 +377,7 @@ pub fn result_of(
         }
         Err(error) if error.code == ErrorCode::HttpScriptSkipped => result.skipped = true,
         Err(error) => {
-            result.error = Some(RunError {
-                code: error.code,
-                params: error.params,
-            });
+            result.error = Some(RunError { code: error.code, params: error.params });
         }
     }
     result
@@ -412,10 +397,7 @@ pub fn gone(iteration: u32, placed: &Placed, error: AppError) -> RunResult {
         reason: String::new(),
         millis: 0,
         tests: Vec::new(),
-        error: Some(RunError {
-            code: error.code,
-            params: error.params,
-        }),
+        error: Some(RunError { code: error.code, params: error.params }),
         stop: None,
         skipped: false,
         response: None,
@@ -463,9 +445,7 @@ impl Runs {
 
     pub fn cancel_all(&self) {
         if let Ok(mut running) = self.running.lock() {
-            running
-                .values_mut()
-                .for_each(|(cancelled, _)| *cancelled = true);
+            running.values_mut().for_each(|(cancelled, _)| *cancelled = true);
         }
     }
 
@@ -517,18 +497,13 @@ mod tests {
     /// as JSON; a byte-order mark before it is no reason to refuse it.
     #[test]
     fn a_json_array_of_objects_is_read_a_row_an_object() {
-        let data = read_data(
-            "\u{feff}  [{\"user\":\"ada\",\"age\":36},{\"admin\":true,\"user\":\"bob\"}]",
-        )
-        .unwrap();
+        let data =
+            read_data("\u{feff}  [{\"user\":\"ada\",\"age\":36},{\"admin\":true,\"user\":\"bob\"}]").unwrap();
 
         assert_eq!(columns(&data), ["user", "age", "admin"]);
         assert_eq!(
             data.rows,
-            [
-                row(&[("user", "ada"), ("age", "36")]),
-                row(&[("admin", "true"), ("user", "bob")])
-            ]
+            [row(&[("user", "ada"), ("age", "36")]), row(&[("admin", "true"), ("user", "bob")])]
         );
     }
 
@@ -537,18 +512,13 @@ mod tests {
     #[test]
     fn a_csv_with_its_header_is_read_a_row_a_line() {
         let data =
-            read_data("user , note,,age\r\nada,\"a, \"\"quoted\"\"\nnote\",x,36\r\n\r\nbob\n")
-                .unwrap();
+            read_data("user , note,,age\r\nada,\"a, \"\"quoted\"\"\nnote\",x,36\r\n\r\nbob\n").unwrap();
 
         assert_eq!(columns(&data), ["user", "note", "", "age"]);
         assert_eq!(
             data.rows,
             [
-                row(&[
-                    ("user", "ada"),
-                    ("note", "a, \"quoted\"\nnote"),
-                    ("age", "36")
-                ]),
+                row(&[("user", "ada"), ("note", "a, \"quoted\"\nnote"), ("age", "36")]),
                 row(&[("user", "bob"), ("note", ""), ("age", "")]),
             ]
         );
@@ -585,10 +555,7 @@ mod tests {
         let data = read_file(path.to_str().unwrap()).unwrap();
 
         assert_eq!(data.rows, [row(&[("user", "ada")])]);
-        assert_eq!(
-            read_file(missing.to_str().unwrap()).unwrap_err().code,
-            ErrorCode::FileAccess
-        );
+        assert_eq!(read_file(missing.to_str().unwrap()).unwrap_err().code, ErrorCode::FileAccess);
     }
 
     /// A data file past the cap is refused before it is read whole (a defect once met).
@@ -648,11 +615,7 @@ mod tests {
                     "c-1",
                     vec![
                         request("a"),
-                        folder(
-                            "f-1",
-                            "Auth",
-                            vec![request("b"), folder("f-2", "Deep", vec![request("c")])],
-                        ),
+                        folder("f-1", "Auth", vec![request("b"), folder("f-2", "Deep", vec![request("c")])]),
                         request("d"),
                     ],
                 ),
@@ -662,16 +625,10 @@ mod tests {
     }
 
     fn placed(item: HttpItemKind, id: &str) -> Vec<(String, Vec<String>)> {
-        placed_under(
-            &tree(),
-            &HttpItem {
-                kind: item,
-                id: id.to_string(),
-            },
-        )
-        .into_iter()
-        .map(|placed| (placed.id, placed.path))
-        .collect()
+        placed_under(&tree(), &HttpItem { kind: item, id: id.to_string() })
+            .into_iter()
+            .map(|placed| (placed.id, placed.path))
+            .collect()
     }
 
     /// Each request under a collection or a folder, in the tree's order, with the folders
@@ -689,50 +646,26 @@ mod tests {
                 ("d".to_string(), path(&[])),
             ]
         );
-        assert_eq!(
-            placed(HttpItemKind::Folder, "f-2"),
-            [("c".to_string(), path(&[]))]
-        );
+        assert_eq!(placed(HttpItemKind::Folder, "f-2"), [("c".to_string(), path(&[]))]);
         assert!(placed(HttpItemKind::Folder, "missing").is_empty());
         assert!(placed(HttpItemKind::Request, "a").is_empty());
     }
 
     fn entry(id: &str, enabled: bool) -> RunEntry {
-        RunEntry {
-            id: id.to_string(),
-            enabled,
-        }
+        RunEntry { id: id.to_string(), enabled }
     }
 
     /// The order last arranged, less what went since and once each, then what was added since
     /// in the tree's order, switched on.
     #[test]
     fn a_run_takes_the_order_last_arranged_and_what_came_since() {
-        let here: Vec<Placed> = placed_under(
-            &tree(),
-            &HttpItem {
-                kind: HttpItemKind::Collection,
-                id: "c-1".to_string(),
-            },
-        );
-        let saved = [
-            entry("d", false),
-            entry("gone", true),
-            entry("b", true),
-            entry("d", true),
-        ];
+        let here: Vec<Placed> =
+            placed_under(&tree(), &HttpItem { kind: HttpItemKind::Collection, id: "c-1".to_string() });
+        let saved = [entry("d", false), entry("gone", true), entry("b", true), entry("d", true)];
 
         let order = run_order(&saved, &here);
 
-        assert_eq!(
-            order,
-            [
-                entry("d", false),
-                entry("b", true),
-                entry("a", true),
-                entry("c", true)
-            ]
-        );
+        assert_eq!(order, [entry("d", false), entry("b", true), entry("a", true), entry("c", true)]);
     }
 
     /// `run:<id>#<iteration>.<step>` belongs to its run; any other send to none.
@@ -781,31 +714,19 @@ mod tests {
                 body: crate::http::send::SentBody::None,
             },
             graphql: None,
-            scripts: ScriptsAnswer {
-                failure,
-                tests,
-                ..ScriptsAnswer::default()
-            },
+            scripts: ScriptsAnswer { failure, tests, ..ScriptsAnswer::default() },
         }
     }
 
     fn test(name: &str, passed: bool, skipped: bool) -> TestResult {
-        TestResult {
-            name: name.to_string(),
-            passed,
-            skipped,
-            ..TestResult::default()
-        }
+        TestResult { name: name.to_string(), passed, skipped, ..TestResult::default() }
     }
 
     /// An answer's status, time, tests and stop, its body kept only when asked; a skip is not a
     /// failure; another error is kept as its code and what it states.
     #[test]
     fn a_request_of_a_run_ends_as_its_answer_says() {
-        let stop = ScriptStop {
-            message: "boom".to_string(),
-            ..ScriptStop::default()
-        };
+        let stop = ScriptStop { message: "boom".to_string(), ..ScriptStop::default() };
         let answered = result_of(
             2,
             &held("Login"),
@@ -813,13 +734,7 @@ mod tests {
             Ok(answer(vec![test("ok", true, false)], Some(stop.clone()))),
             false,
         );
-        let kept = result_of(
-            1,
-            &held("Login"),
-            Vec::new(),
-            Ok(answer(Vec::new(), None)),
-            true,
-        );
+        let kept = result_of(1, &held("Login"), Vec::new(), Ok(answer(Vec::new(), None)), true);
         let skipped = result_of(
             1,
             &held("Login"),
@@ -831,39 +746,20 @@ mod tests {
             1,
             &held("Login"),
             Vec::new(),
-            Err(AppError::with(
-                ErrorCode::HttpTimeout,
-                String::new(),
-                "delay",
-                "30 s",
-            )),
+            Err(AppError::with(ErrorCode::HttpTimeout, String::new(), "delay", "30 s")),
             true,
         );
 
         assert_eq!(
-            (
-                answered.iteration,
-                answered.request_id.as_str(),
-                answered.name.as_str()
-            ),
+            (answered.iteration, answered.request_id.as_str(), answered.name.as_str()),
             (2, "login", "Login")
         );
         assert_eq!(
             (answered.kind, answered.method, answered.path.as_slice()),
-            (
-                RequestKind::Graphql,
-                HttpMethod::Post,
-                ["Auth".to_string()].as_slice()
-            )
+            (RequestKind::Graphql, HttpMethod::Post, ["Auth".to_string()].as_slice())
         );
-        assert_eq!(
-            (answered.status, answered.reason.as_str(), answered.millis),
-            (Some(201), "Created", 42)
-        );
-        assert_eq!(
-            (answered.tests.len(), answered.stop, answered.response),
-            (1, Some(stop), None)
-        );
+        assert_eq!((answered.status, answered.reason.as_str(), answered.millis), (Some(201), "Created", 42));
+        assert_eq!((answered.tests.len(), answered.stop, answered.response), (1, Some(stop), None));
         assert!(kept.response.is_some());
         assert!(skipped.skipped && skipped.error.is_none() && !skipped.failed());
         assert_eq!(
@@ -883,31 +779,16 @@ mod tests {
             1,
             &held("A"),
             Vec::new(),
-            Ok(answer(
-                vec![test("ok", true, false), test("later", false, true)],
-                None,
-            )),
+            Ok(answer(vec![test("ok", true, false), test("later", false, true)], None)),
             false,
         );
-        let failing_test = RunResult {
-            tests: vec![test("bad", false, false)],
-            ..base.clone()
-        };
-        let stopped = RunResult {
-            stop: Some(ScriptStop::default()),
-            ..base.clone()
-        };
+        let failing_test = RunResult { tests: vec![test("bad", false, false)], ..base.clone() };
+        let stopped = RunResult { stop: Some(ScriptStop::default()), ..base.clone() };
         let errored = RunResult {
-            error: Some(RunError {
-                code: ErrorCode::HttpTimeout,
-                params: BTreeMap::new(),
-            }),
+            error: Some(RunError { code: ErrorCode::HttpTimeout, params: BTreeMap::new() }),
             ..base.clone()
         };
-        let skipped = RunResult {
-            skipped: true,
-            ..failing_test.clone()
-        };
+        let skipped = RunResult { skipped: true, ..failing_test.clone() };
 
         assert!(!base.failed());
         assert!(failing_test.failed() && stopped.failed() && errored.failed());
@@ -921,58 +802,27 @@ mod tests {
             1,
             &held("A"),
             Vec::new(),
-            Ok(answer(
-                vec![
-                    test("a", true, false),
-                    test("b", false, false),
-                    test("c", false, true),
-                ],
-                None,
-            )),
+            Ok(answer(vec![test("a", true, false), test("b", false, false), test("c", false, true)], None)),
             false,
         );
-        let clean = RunResult {
-            tests: vec![test("d", true, false)],
-            ..base.clone()
-        };
+        let clean = RunResult { tests: vec![test("d", true, false)], ..base.clone() };
 
         let summary = RunSummary::of(&[base, clean]);
 
-        assert_eq!(
-            summary,
-            RunSummary {
-                failures: 1,
-                requests: 2,
-                passed: 2,
-                tests: 3
-            }
-        );
+        assert_eq!(summary, RunSummary { failures: 1, requests: 2, passed: 2, tests: 3 });
         assert_eq!(RunSummary::of(&[]), RunSummary::default());
     }
 
     /// A request gone when its turn comes ends as the error that says so, under its place.
     #[test]
     fn a_request_gone_since_ends_as_its_error() {
-        let placed = Placed {
-            id: "r-9".to_string(),
-            name: "Gone".to_string(),
-            path: vec!["Auth".to_string()],
-        };
+        let placed =
+            Placed { id: "r-9".to_string(), name: "Gone".to_string(), path: vec!["Auth".to_string()] };
 
-        let result = gone(
-            3,
-            &placed,
-            AppError::with(ErrorCode::HttpItemNotFound, String::new(), "id", "r-9"),
-        );
+        let result =
+            gone(3, &placed, AppError::with(ErrorCode::HttpItemNotFound, String::new(), "id", "r-9"));
 
-        assert_eq!(
-            (
-                result.iteration,
-                result.request_id.as_str(),
-                result.name.as_str()
-            ),
-            (3, "r-9", "Gone")
-        );
+        assert_eq!((result.iteration, result.request_id.as_str(), result.name.as_str()), (3, "r-9", "Gone"));
         assert_eq!(result.path, ["Auth"]);
         assert_eq!(result.error.unwrap().code, ErrorCode::HttpItemNotFound);
         assert_eq!(result.status, None);
@@ -984,23 +834,13 @@ mod tests {
     fn a_run_goes_on_to_the_next_request_or_where_a_script_points() {
         let order: Vec<Placed> = ["a", "b", "c"]
             .iter()
-            .map(|name| Placed {
-                id: (*name).to_string(),
-                name: name.to_uppercase(),
-                path: Vec::new(),
-            })
+            .map(|name| Placed { id: (*name).to_string(), name: name.to_uppercase(), path: Vec::new() })
             .collect();
 
         assert_eq!(next_index(&order, 0, None), Some(1));
         assert_eq!(next_index(&order, 2, None), None);
-        assert_eq!(
-            next_index(&order, 2, Some(&Next::To("A".to_string()))),
-            Some(0)
-        );
-        assert_eq!(
-            next_index(&order, 0, Some(&Next::To("missing".to_string()))),
-            None
-        );
+        assert_eq!(next_index(&order, 2, Some(&Next::To("A".to_string()))), Some(0));
+        assert_eq!(next_index(&order, 0, Some(&Next::To("missing".to_string()))), None);
         assert_eq!(next_index(&order, 0, Some(&Next::End)), None);
     }
 

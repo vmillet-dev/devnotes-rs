@@ -4,8 +4,8 @@
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::{
-    Align2, CornerRadius, FontFamily, Id, LayerId, Order, Role, Sense, Stroke, StrokeKind, Ui,
-    WidgetInfo, vec2,
+    Align2, CornerRadius, FontFamily, Id, LayerId, Order, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo,
+    vec2,
 };
 use engine::notes::kind::NoteKind;
 use i18n::{Key, keys};
@@ -28,8 +28,7 @@ pub(in crate::notes) fn show(ui: &Ui, state: &AppState, actions: &mut Actions) {
         return;
     };
     if let Some(left) = state.undo.banner_left(now) {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_secs_f64(left));
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
     }
     let p = palette(ui.ctx());
     let frame = egui::Frame::new()
@@ -48,10 +47,7 @@ pub(in crate::notes) fn show(ui: &Ui, state: &AppState, actions: &mut Actions) {
                     message(ui, action, state.language);
                     restore(ui, state.language, actions);
                     let dismiss = i18n::translate(state.language, keys::undo::DISMISS, &[]);
-                    if IconButton::new(Icon::X, &dismiss, "undo-dismiss")
-                        .show(ui)
-                        .clicked()
-                    {
+                    if IconButton::new(Icon::X, &dismiss, "undo-dismiss").show(ui).clicked() {
                         actions.push(Action::Notes(crate::notes::Action::DismissUndo));
                     }
                 });
@@ -75,14 +71,7 @@ fn message(ui: &mut Ui, action: &Reversible, language: i18n::Language) {
         }
         _ => i18n::translate(language, said(action), &[("count", count.into())]),
     };
-    let galley = widgets::text(
-        ui,
-        &words,
-        font::BODY,
-        400.0,
-        FontFamily::Proportional,
-        p.text_1,
-    );
+    let galley = widgets::text(ui, &words, font::BODY, 400.0, FontFamily::Proportional, p.text_1);
     let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
     widgets::address(ui, &response, "undo-text");
@@ -101,9 +90,9 @@ fn said(action: &Reversible) -> Key {
         Reversible::Priority(_) => keys::undo::PRIORITISED,
         Reversible::File(_) => keys::undo::FILED,
         Reversible::Arrangement { .. } => keys::undo::ARRANGED,
-        Reversible::FolderMove {
-            was, into: Some(_), ..
-        } if !was.notes.is_empty() => keys::undo::FOLDER_MOVED_WITH_NOTES,
+        Reversible::FolderMove { was, into: Some(_), .. } if !was.notes.is_empty() => {
+            keys::undo::FOLDER_MOVED_WITH_NOTES
+        }
         Reversible::FolderMove { into: Some(_), .. } => keys::undo::FOLDER_MOVED,
         Reversible::FolderMove { into: None, .. } => keys::undo::FOLDER_MOVED_TOP,
         Reversible::Convert { into, .. } => match into {
@@ -122,22 +111,8 @@ fn restore(ui: &mut Ui, language: i18n::Language, actions: &mut Actions) {
     let p = palette(ui.ctx());
     let label = i18n::translate(language, keys::undo::RESTORE, &[]);
     let cap = i18n::translate(language, keys::undo::RESTORE_KEY, &[]);
-    let words = widgets::text(
-        ui,
-        &label,
-        font::LABEL,
-        400.0,
-        FontFamily::Proportional,
-        p.amber_text,
-    );
-    let key = widgets::text(
-        ui,
-        &cap,
-        font::CAPTION,
-        400.0,
-        FontFamily::Monospace,
-        p.text_2,
-    );
+    let words = widgets::text(ui, &label, font::LABEL, 400.0, FontFamily::Proportional, p.amber_text);
+    let key = widgets::text(ui, &cap, font::CAPTION, 400.0, FontFamily::Monospace, p.text_2);
     let cap_size = key.size() + vec2(10.0, 2.0);
     let wanted = vec2(words.size().x + 6.0 + cap_size.x, words.size().y) + vec2(20.0, 8.0);
     let corner = CornerRadius::same(radius::CONTROL);
@@ -150,25 +125,12 @@ fn restore(ui: &mut Ui, language: i18n::Language, actions: &mut Actions) {
         corner,
     );
     let rect = response.rect;
-    let (fill, edge) = if response.hovered() {
-        (p.bg_3, p.amber_edge)
-    } else {
-        (p.bg_2, p.line_soft)
-    };
+    let (fill, edge) = if response.hovered() { (p.bg_3, p.amber_edge) } else { (p.bg_2, p.line_soft) };
     let painter = ui.painter();
-    painter.rect(
-        rect,
-        corner,
-        fill,
-        Stroke::new(1.0, edge),
-        StrokeKind::Inside,
-    );
+    painter.rect(rect, corner, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
     let words_at = egui::pos2(rect.left() + 10.0, rect.center().y - words.size().y / 2.0);
     let cap_rect = egui::Rect::from_min_size(
-        egui::pos2(
-            words_at.x + words.size().x + 6.0,
-            rect.center().y - cap_size.y / 2.0,
-        ),
+        egui::pos2(words_at.x + words.size().x + 6.0, rect.center().y - cap_size.y / 2.0),
         cap_size,
     );
     painter.galley(words_at, words, p.amber_text);
@@ -212,9 +174,7 @@ mod tests {
     }
 
     fn offered(harness: &Harness<'_, Bench>) -> bool {
-        harness
-            .query_by(|node| node.author_id() == Some("undo-bar"))
-            .is_some()
+        harness.query_by(|node| node.author_id() == Some("undo-bar")).is_some()
     }
 
     #[test]
@@ -300,10 +260,7 @@ mod tests {
     fn each_kind_of_thing_undone_has_its_own_words() {
         use engine::notes::convert::NoteBody;
 
-        let pin = |pinned| Reversible::Pin {
-            ids: Vec::new(),
-            pinned,
-        };
+        let pin = |pinned| Reversible::Pin { ids: Vec::new(), pinned };
         let converted = |into| Reversible::Convert {
             id: String::new(),
             into,
@@ -315,10 +272,7 @@ mod tests {
             },
         };
         let mut words: Vec<String> = [
-            Reversible::Deletion {
-                ids: Vec::new(),
-                count: 2,
-            },
+            Reversible::Deletion { ids: Vec::new(), count: 2 },
             Reversible::Move(Vec::new()),
             Reversible::Tag(Vec::new()),
             Reversible::Untag(Vec::new()),
@@ -333,13 +287,7 @@ mod tests {
             converted(NoteKind::Drawing),
         ]
         .iter()
-        .map(|action| {
-            i18n::translate(
-                i18n::Language::En,
-                super::said(action),
-                &[("count", 2_u32.into())],
-            )
-        })
+        .map(|action| i18n::translate(i18n::Language::En, super::said(action), &[("count", 2_u32.into())]))
         .collect();
         let count = words.len();
         words.sort();

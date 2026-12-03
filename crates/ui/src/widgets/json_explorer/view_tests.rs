@@ -86,9 +86,7 @@ fn present(harness: &Harness<'_, Screen>, author_id: &str) -> bool {
 }
 
 fn click(harness: &mut Harness<'_, Screen>, author_id: &str) {
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .click();
+    harness.get_by(|node| node.author_id() == Some(author_id)).click();
     harness.run();
 }
 
@@ -101,24 +99,13 @@ fn said(harness: &Harness<'_, Screen>, author_id: &str) -> String {
 /// The entries on screen: nodes, rows or lines, by their path.
 fn shown(harness: &Harness<'_, Screen>) -> Vec<String> {
     harness
-        .query_all_by(|node| {
-            matches!(
-                node.author_id(),
-                Some("json-node-head" | "json-row" | "json-line")
-            )
-        })
+        .query_all_by(|node| matches!(node.author_id(), Some("json-node-head" | "json-row" | "json-line")))
         .filter_map(|node| node.accesskit_node().description())
         .collect()
 }
 
-fn entry<'a>(
-    harness: &'a Harness<'_, Screen>,
-    author_id: &'a str,
-    path: &'a str,
-) -> egui_kittest::Node<'a> {
-    harness.get_by(|node| {
-        node.author_id() == Some(author_id) && node.description().as_deref() == Some(path)
-    })
+fn entry<'a>(harness: &'a Harness<'_, Screen>, author_id: &'a str, path: &'a str) -> egui_kittest::Node<'a> {
+    harness.get_by(|node| node.author_id() == Some(author_id) && node.description().as_deref() == Some(path))
 }
 
 fn pick(harness: &mut Harness<'_, Screen>, author_id: &str, path: &str) {
@@ -140,9 +127,7 @@ fn walk(harness: &mut Harness<'_, Screen>, steps: &[(Key, &str)]) {
 }
 
 fn copied(harness: &mut Harness<'_, Screen>, author_id: &str) -> Option<String> {
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .click();
+    harness.get_by(|node| node.author_id() == Some(author_id)).click();
     let mut copied = None;
     for _ in 0..4 {
         harness.step();
@@ -158,13 +143,9 @@ fn copied(harness: &mut Harness<'_, Screen>, author_id: &str) -> Option<String> 
 }
 
 fn searches(harness: &mut Harness<'_, Screen>, words: &str) {
-    harness
-        .get_by(|node| node.author_id() == Some("json-search"))
-        .click();
+    harness.get_by(|node| node.author_id() == Some("json-search")).click();
     harness.run();
-    harness
-        .get_by(|node| node.author_id() == Some("json-search"))
-        .type_text(words);
+    harness.get_by(|node| node.author_id() == Some("json-search")).type_text(words);
     for _ in 0..6 {
         harness.step();
     }
@@ -224,16 +205,9 @@ fn the_arrows_walk_the_graph() {
 
 #[test]
 fn the_first_arrow_puts_the_cursor_on_the_root() {
-    for key in [
-        Key::ArrowDown,
-        Key::ArrowUp,
-        Key::ArrowLeft,
-        Key::ArrowRight,
-    ] {
+    for key in [Key::ArrowDown, Key::ArrowUp, Key::ArrowLeft, Key::ArrowRight] {
         let mut harness = graph_of(ORDER);
-        harness
-            .get_by(|node| node.author_id() == Some("json-graph"))
-            .focus();
+        harness.get_by(|node| node.author_id() == Some("json-graph")).focus();
         harness.run();
         walk(&mut harness, &[(key, "$")]);
     }
@@ -241,32 +215,18 @@ fn the_first_arrow_puts_the_cursor_on_the_root() {
 
 #[test]
 fn a_row_is_opened_by_the_right_arrow_and_either_by_enter_or_space() {
-    for (key, then) in [
-        (Key::Enter, false),
-        (Key::Space, false),
-        (Key::ArrowRight, true),
-    ] {
+    for (key, then) in [(Key::Enter, false), (Key::Space, false), (Key::ArrowRight, true)] {
         let mut harness = graph_of(ORDER);
         pick(&mut harness, "json-node-head", "$");
         for _ in 0..3 {
             press(&mut harness, Modifiers::NONE, Key::ArrowDown);
         }
         press(&mut harness, Modifiers::NONE, Key::Enter);
-        assert!(
-            !shown(&harness).contains(&"$.lines[0]".to_owned()),
-            "folded"
-        );
+        assert!(!shown(&harness).contains(&"$.lines[0]".to_owned()), "folded");
         press(&mut harness, Modifiers::NONE, key);
-        assert!(
-            shown(&harness).contains(&"$.lines[0]".to_owned()),
-            "{key:?}"
-        );
+        assert!(shown(&harness).contains(&"$.lines[0]".to_owned()), "{key:?}");
         press(&mut harness, Modifiers::NONE, key);
-        assert_eq!(
-            shown(&harness).contains(&"$.lines[0]".to_owned()),
-            then,
-            "{key:?}"
-        );
+        assert_eq!(shown(&harness).contains(&"$.lines[0]".to_owned()), then, "{key:?}");
     }
 }
 
@@ -289,26 +249,12 @@ fn escape_goes_back_up_the_graph() {
 fn shift_and_an_arrow_fold_everything_or_open_it() {
     for mode in [Mode::Graph, Mode::Tree] {
         let mut harness = screen(ORDER, mode);
-        let first = if mode == Mode::Graph {
-            "json-node-head"
-        } else {
-            "json-line"
-        };
-        pick(
-            &mut harness,
-            first,
-            if mode == Mode::Graph { "$" } else { "$.id" },
-        );
+        let first = if mode == Mode::Graph { "json-node-head" } else { "json-line" };
+        pick(&mut harness, first, if mode == Mode::Graph { "$" } else { "$.id" });
         press(&mut harness, Modifiers::SHIFT, Key::ArrowLeft);
-        assert!(
-            !shown(&harness).contains(&"$.lines[0]".to_owned()),
-            "{mode:?}"
-        );
+        assert!(!shown(&harness).contains(&"$.lines[0]".to_owned()), "{mode:?}");
         press(&mut harness, Modifiers::SHIFT, Key::ArrowRight);
-        assert!(
-            shown(&harness).contains(&"$.lines[0]".to_owned()),
-            "{mode:?}"
-        );
+        assert!(shown(&harness).contains(&"$.lines[0]".to_owned()), "{mode:?}");
     }
 }
 
@@ -317,15 +263,9 @@ fn the_buttons_fold_everything_and_open_it() {
     for mode in [Mode::Graph, Mode::Tree] {
         let mut harness = screen(ORDER, mode);
         click(&mut harness, "json-collapse-all");
-        assert!(
-            !shown(&harness).contains(&"$.lines[0]".to_owned()),
-            "{mode:?}"
-        );
+        assert!(!shown(&harness).contains(&"$.lines[0]".to_owned()), "{mode:?}");
         click(&mut harness, "json-open-all");
-        assert!(
-            shown(&harness).contains(&"$.lines[0]".to_owned()),
-            "{mode:?}"
-        );
+        assert!(shown(&harness).contains(&"$.lines[0]".to_owned()), "{mode:?}");
     }
 }
 
@@ -391,10 +331,7 @@ fn a_node_dragged_is_moved_and_not_clicked() {
     assert!((moved.y - 2.0).abs() < 0.3 && moved.x > 1.0, "{moved:?}");
     assert_eq!(harness.state().said.chosen, None);
     let after = centre(&entry(&harness, "json-node-head", "$.lines"));
-    assert!(
-        (after - from - vec2(40.0, 48.0)).length() < 8.0,
-        "{after:?}"
-    );
+    assert!((after - from - vec2(40.0, 48.0)).length() < 8.0, "{after:?}");
 }
 
 #[test]
@@ -403,18 +340,12 @@ fn the_ground_dragged_or_scrolled_pans_the_graph() {
     let before = centre(&entry(&harness, "json-node-head", "$"));
     drag(&mut harness, egui::pos2(500.0, 700.0), vec2(30.0, -20.0));
     let panned = centre(&entry(&harness, "json-node-head", "$"));
-    assert!(
-        (panned - before - vec2(30.0, -20.0)).length() < 8.0,
-        "{before:?} {panned:?}"
-    );
+    assert!((panned - before - vec2(30.0, -20.0)).length() < 8.0, "{before:?} {panned:?}");
     assert!(harness.state().explorer.offsets.is_empty());
 
     scroll(&mut harness, 25.0);
     let scrolled = centre(&entry(&harness, "json-node-head", "$"));
-    assert!(
-        (scrolled - panned - vec2(0.0, 25.0)).length() < 2.0,
-        "{panned:?} {scrolled:?}"
-    );
+    assert!((scrolled - panned - vec2(0.0, 25.0)).length() < 2.0, "{panned:?} {scrolled:?}");
 }
 
 fn scroll(harness: &mut Harness<'_, Screen>, by: f32) {
@@ -469,19 +400,11 @@ fn the_zoom_keeps_the_middle_where_it_is() {
 
 #[test]
 fn fit_brings_the_whole_graph_in() {
-    let many: Vec<String> = (0..6)
-        .map(|n| format!(r#""k{n}":{{"a":{{"b":[1]}}}}"#))
-        .collect();
-    let mut harness = sized(
-        &format!("{{{}}}", many.join(",")),
-        Mode::Graph,
-        vec2(700.0, 400.0),
-    );
+    let many: Vec<String> = (0..6).map(|n| format!(r#""k{n}":{{"a":{{"b":[1]}}}}"#)).collect();
+    let mut harness = sized(&format!("{{{}}}", many.join(",")), Mode::Graph, vec2(700.0, 400.0));
     let nodes = harness.state().view().graph.nodes.len();
     let heads = |harness: &Harness<'_, Screen>| {
-        harness
-            .query_all_by(|node| node.author_id() == Some("json-node-head"))
-            .count()
+        harness.query_all_by(|node| node.author_id() == Some("json-node-head")).count()
     };
     assert!(heads(&harness) < nodes);
 
@@ -501,9 +424,7 @@ fn fit_never_goes_past_the_size_of_the_text() {
 /// However large, it stays readable: the rest is panned to.
 #[test]
 fn fit_never_goes_under_the_smallest_zoom() {
-    let many: Vec<String> = (0..60)
-        .map(|n| format!(r#""k{n}":{{"a":{{"b":[1]}}}}"#))
-        .collect();
+    let many: Vec<String> = (0..60).map(|n| format!(r#""k{n}":{{"a":{{"b":[1]}}}}"#)).collect();
     let mut harness = graph_of(&format!("{{{}}}", many.join(",")));
     click(&mut harness, "json-open-all");
     click(&mut harness, "json-fit");
@@ -514,18 +435,11 @@ fn fit_never_goes_under_the_smallest_zoom() {
 #[test]
 fn rows_past_what_a_node_shows_are_counted() {
     let many: Vec<String> = (0..260).map(|n| n.to_string()).collect();
-    let mut harness = sized(
-        &format!("[{}]", many.join(",")),
-        Mode::Graph,
-        vec2(1_100.0, 5_300.0),
-    );
+    let mut harness = sized(&format!("[{}]", many.join(",")), Mode::Graph, vec2(1_100.0, 5_300.0));
     harness.run();
 
     let painted = testing::painted(&harness);
-    assert!(
-        painted.iter().any(|words| words.contains("60")),
-        "{painted:?}"
-    );
+    assert!(painted.iter().any(|words| words.contains("60")), "{painted:?}");
     assert!(shown(&harness).contains(&"$[199]".to_owned()));
     assert!(!shown(&harness).contains(&"$[200]".to_owned()));
 }
@@ -571,8 +485,7 @@ fn the_breadcrumb_names_what_holds_the_selection_and_goes_there() {
     let label = named.split(" › ").next().unwrap().to_owned();
     harness
         .get_by(|node| {
-            node.role() == egui::accesskit::Role::Link
-                && node.label().as_deref() == Some(label.as_str())
+            node.role() == egui::accesskit::Role::Link && node.label().as_deref() == Some(label.as_str())
         })
         .click();
     harness.run();
@@ -612,11 +525,7 @@ fn a_line_is_opened_and_folded_by_a_click_and_by_the_keys() {
     assert!(open(&harness));
     pick(&mut harness, "json-line", "$.lines");
     assert!(!open(&harness));
-    for (key, then) in [
-        (Key::ArrowRight, true),
-        (Key::Enter, false),
-        (Key::Space, true),
-    ] {
+    for (key, then) in [(Key::ArrowRight, true), (Key::Enter, false), (Key::Space, true)] {
         press(&mut harness, Modifiers::NONE, key);
         assert_eq!(open(&harness), then, "{key:?}");
     }
@@ -680,13 +589,7 @@ fn the_matches_are_walked_by_the_buttons_and_by_enter() {
     let goes = |harness: &Harness<'_, Screen>| harness.state().selected().unwrap_or_default();
 
     click(&mut harness, "json-match-next");
-    assert_eq!(
-        (
-            goes(&harness).as_str(),
-            said(&harness, "json-match-count").as_str()
-        ),
-        (first, "1 / 2")
-    );
+    assert_eq!((goes(&harness).as_str(), said(&harness, "json-match-count").as_str()), (first, "1 / 2"));
     click(&mut harness, "json-match-next");
     assert_eq!(goes(&harness), second);
     click(&mut harness, "json-match-next");
@@ -696,19 +599,13 @@ fn the_matches_are_walked_by_the_buttons_and_by_enter() {
     click(&mut harness, "json-match-previous");
     assert_eq!(goes(&harness), first);
 
-    harness
-        .get_by(|node| node.author_id() == Some("json-search"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("json-search")).focus();
     harness.run();
     press(&mut harness, Modifiers::NONE, Key::Enter);
     assert_eq!(goes(&harness), second);
     press(&mut harness, Modifiers::SHIFT, Key::Enter);
     assert_eq!(goes(&harness), first);
-    assert!(
-        harness
-            .get_by(|node| node.author_id() == Some("json-search"))
-            .is_focused()
-    );
+    assert!(harness.get_by(|node| node.author_id() == Some("json-search")).is_focused());
 }
 
 #[test]
@@ -767,11 +664,7 @@ fn each_kind_is_said() {
     harness.state_mut().format = StructureFormat::Toml;
     harness.state_mut().explorer.select("$.at");
     harness.run();
-    assert!(
-        said(&harness, "json-selected-kind")
-            .to_lowercase()
-            .contains("date")
-    );
+    assert!(said(&harness, "json-selected-kind").to_lowercase().contains("date"));
 }
 
 /// A string without its quotes, anything else as it is written.
@@ -783,16 +676,8 @@ fn the_path_and_the_value_are_copied() {
             let mut harness = sized(text, Mode::Tree, vec2(width, 800.0));
             harness.state_mut().explorer.select(path);
             harness.run();
-            assert_eq!(
-                copied(&mut harness, "json-copy-path").as_deref(),
-                Some(path),
-                "{width}"
-            );
-            assert_eq!(
-                copied(&mut harness, "json-copy-value").as_deref(),
-                Some(value),
-                "{width}"
-            );
+            assert_eq!(copied(&mut harness, "json-copy-path").as_deref(), Some(path), "{width}");
+            assert_eq!(copied(&mut harness, "json-copy-value").as_deref(), Some(value), "{width}");
         }
     }
 }
@@ -839,13 +724,9 @@ fn the_document_is_measured() {
 
 #[test]
 fn a_size_is_written_in_the_unit_it_reaches() {
-    for (bytes, words) in [
-        (0, "0 B"),
-        (1_023, "1,023 B"),
-        (1_024, "1 KB"),
-        (1_536, "1.5 KB"),
-        (1_048_576, "1 MB"),
-    ] {
+    for (bytes, words) in
+        [(0, "0 B"), (1_023, "1,023 B"), (1_024, "1 KB"), (1_536, "1.5 KB"), (1_048_576, "1 MB")]
+    {
         assert_eq!(size_words(bytes, Language::En), words);
     }
 }
@@ -867,10 +748,7 @@ fn what_the_format_drops_is_said() {
     let mut harness = graph_of("a: 1\n---\nb: 2\n");
     harness.state_mut().format = StructureFormat::Yaml;
     harness.run();
-    assert!(
-        present(&harness, "json-notice"),
-        "the second document is not read"
-    );
+    assert!(present(&harness, "json-notice"), "the second document is not read");
 }
 
 #[test]

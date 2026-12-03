@@ -205,18 +205,14 @@ pub(crate) fn passes_luhn(digits: &[u32]) -> bool {
 
 /// ISO 13616: the country and `00` moved behind the BBAN, letters as 10 to 35, mod 97.
 pub(crate) fn iban_check_digits(country: &str, bban: &str) -> String {
-    let remainder = bban
-        .chars()
-        .chain(country.chars())
-        .chain("00".chars())
-        .fold(0u32, |remainder, character| {
-            let value = character.to_digit(36).unwrap_or(0);
-            if value > 9 {
-                (remainder * 100 + value) % 97
-            } else {
-                (remainder * 10 + value) % 97
-            }
-        });
+    let remainder =
+        bban.chars()
+            .chain(country.chars())
+            .chain("00".chars())
+            .fold(0u32, |remainder, character| {
+                let value = character.to_digit(36).unwrap_or(0);
+                if value > 9 { (remainder * 100 + value) % 97 } else { (remainder * 10 + value) % 97 }
+            });
     format!("{:02}", 98 - remainder)
 }
 
@@ -246,9 +242,8 @@ fn rib_digit(character: char) -> Option<u64> {
 }
 
 fn rib_number(text: &str) -> Option<u64> {
-    text.chars().try_fold(0u64, |number, character| {
-        Some(number * 10 + rib_digit(character)?)
-    })
+    text.chars()
+        .try_fold(0u64, |number, character| Some(number * 10 + rib_digit(character)?))
 }
 
 /// The account and the RIB key of a French (or Monégasque) BBAN: 5 + 5 + 11 + 2 characters.
@@ -259,13 +254,7 @@ fn french_account(bban: &str) -> Option<(String, RibKey)> {
     let (bank, branch, account, given) = (&bban[..5], &bban[5..10], &bban[10..21], &bban[21..]);
     let sum = 89 * rib_number(bank)? + 15 * rib_number(branch)? + 3 * rib_number(account)?;
     let expected = format!("{:02}", 97 - sum % 97);
-    Some((
-        account.to_owned(),
-        RibKey {
-            given: given.to_owned(),
-            expected,
-        },
-    ))
+    Some((account.to_owned(), RibKey { given: given.to_owned(), expected }))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -344,11 +333,7 @@ fn cleaned(text: &str, letters: bool) -> Result<String, u32> {
 }
 
 fn looks_like_iban(text: &str) -> bool {
-    let kept: Vec<char> = text
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .take(4)
-        .collect();
+    let kept: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).take(4).collect();
     kept.len() == 4
         && kept[..2].iter().all(char::is_ascii_alphabetic)
         && kept[2..].iter().all(char::is_ascii_digit)
@@ -453,21 +438,14 @@ mod tests {
     use super::*;
 
     fn ask(text: &str) -> CheckAnswer {
-        check(&CheckRequest {
-            text: text.to_owned(),
-            kind: None,
-        })
+        check(&CheckRequest { text: text.to_owned(), kind: None })
     }
 
     fn luhn_of(text: &str) -> (bool, u32, String, Option<CardNetwork>) {
         match ask(text) {
-            CheckAnswer::Luhn {
-                valid,
-                expected_last,
-                completed,
-                network,
-                ..
-            } => (valid, expected_last, completed, network),
+            CheckAnswer::Luhn { valid, expected_last, completed, network, .. } => {
+                (valid, expected_last, completed, network)
+            }
             other => panic!("{text} was not read as Luhn: {other:?}"),
         }
     }
@@ -524,10 +502,7 @@ mod tests {
             panic!("luhn");
         };
         assert_eq!(grouped, "3782 822463 10005");
-        assert!(matches!(
-            ask("1234-5678"),
-            CheckAnswer::Luhn { network: None, .. }
-        ));
+        assert!(matches!(ask("1234-5678"), CheckAnswer::Luhn { network: None, .. }));
     }
 
     #[test]
@@ -549,25 +524,12 @@ mod tests {
             "NO93 8601 1117 947",
             "MC58 1122 2000 0101 2345 6789 030",
         ] {
-            assert!(
-                matches!(verdict(iban), IbanVerdict::Valid { .. }),
-                "{iban}: {:?}",
-                verdict(iban)
-            );
+            assert!(matches!(verdict(iban), IbanVerdict::Valid { .. }), "{iban}: {:?}", verdict(iban));
         }
-        let CheckAnswer::Iban {
-            country,
-            printed,
-            verdict,
-            ..
-        } = ask("de89370400440532013000")
-        else {
+        let CheckAnswer::Iban { country, printed, verdict, .. } = ask("de89370400440532013000") else {
             panic!("iban");
         };
-        assert_eq!(
-            (country.as_str(), printed.as_str()),
-            ("DE", "DE89 3704 0044 0532 0130 00")
-        );
+        assert_eq!((country.as_str(), printed.as_str()), ("DE", "DE89 3704 0044 0532 0130 00"));
         assert_eq!(
             verdict,
             IbanVerdict::Valid {
@@ -582,12 +544,8 @@ mod tests {
 
     #[test]
     fn a_french_iban_gives_its_bank_branch_account_and_rib_key() {
-        let CheckAnswer::Iban {
-            check_digits,
-            length,
-            verdict: french,
-            ..
-        } = ask("FR14 2004 1010 0505 0001 3M02 606")
+        let CheckAnswer::Iban { check_digits, length, verdict: french, .. } =
+            ask("FR14 2004 1010 0505 0001 3M02 606")
         else {
             panic!("iban");
         };
@@ -600,14 +558,10 @@ mod tests {
                 bank: Some("20041".into()),
                 branch: Some("01005".into()),
                 account: Some("0500013M026".into()),
-                rib_key: Some(RibKey {
-                    given: "06".into(),
-                    expected: "06".into()
-                }),
+                rib_key: Some(RibKey { given: "06".into(), expected: "06".into() }),
             }
         );
-        let IbanVerdict::Valid { rib_key, .. } = verdict("FR76 3000 6000 0112 3456 7890 189")
-        else {
+        let IbanVerdict::Valid { rib_key, .. } = verdict("FR76 3000 6000 0112 3456 7890 189") else {
             panic!("valid");
         };
         assert_eq!(rib_key.map(|key| key.expected), Some("89".into()));
@@ -621,13 +575,7 @@ mod tests {
         let IbanVerdict::Valid { rib_key, .. } = verdict(&iban) else {
             panic!("the IBAN's own key is right");
         };
-        assert_eq!(
-            rib_key,
-            Some(RibKey {
-                given: "07".into(),
-                expected: "06".into()
-            })
-        );
+        assert_eq!(rib_key, Some(RibKey { given: "07".into(), expected: "06".into() }));
     }
 
     #[test]
@@ -653,17 +601,11 @@ mod tests {
     fn a_wrong_length_says_the_right_one_and_an_unknown_country_is_named() {
         assert_eq!(
             verdict("FR14 2004 1010 0505 0001 3M02 60"),
-            IbanVerdict::WrongLength {
-                expected: 27,
-                found: 26
-            }
+            IbanVerdict::WrongLength { expected: 27, found: 26 }
         );
         assert_eq!(verdict("ZZ12 3456 7890"), IbanVerdict::UnknownCountry);
         let digits_for_letters = "123456987654321012";
-        let gb = format!(
-            "GB{}{digits_for_letters}",
-            iban_check_digits("GB", digits_for_letters)
-        );
+        let gb = format!("GB{}{digits_for_letters}", iban_check_digits("GB", digits_for_letters));
         assert_eq!(verdict(&gb), IbanVerdict::WrongFormat);
     }
 
@@ -681,26 +623,14 @@ mod tests {
 
     #[test]
     fn the_kind_is_read_from_the_shape_or_forced() {
+        assert!(matches!(ask("FR76 3000"), CheckAnswer::Iban { guessed: true, .. }));
+        assert!(matches!(ask("4111"), CheckAnswer::Luhn { guessed: true, .. }));
         assert!(matches!(
-            ask("FR76 3000"),
-            CheckAnswer::Iban { guessed: true, .. }
-        ));
-        assert!(matches!(
-            ask("4111"),
-            CheckAnswer::Luhn { guessed: true, .. }
-        ));
-        assert!(matches!(
-            check(&CheckRequest {
-                text: "12345678".into(),
-                kind: Some(CheckKind::Iban),
-            }),
+            check(&CheckRequest { text: "12345678".into(), kind: Some(CheckKind::Iban) }),
             CheckAnswer::Unreadable { at: 1 }
         ));
         assert!(matches!(
-            check(&CheckRequest {
-                text: "FR76".into(),
-                kind: Some(CheckKind::Luhn),
-            }),
+            check(&CheckRequest { text: "FR76".into(), kind: Some(CheckKind::Luhn) }),
             CheckAnswer::Unreadable { at: 1 }
         ));
     }
@@ -755,13 +685,9 @@ mod tests {
     /// A nine doubled is eighteen, whose digits add up to nine; five doubled, one.
     #[test]
     fn the_luhn_sum_takes_nine_off_a_doubled_digit_past_nine() {
-        for (digits, check) in [
-            (&[4u32][..], 2),
-            (&[5], 9),
-            (&[9], 1),
-            (&[0], 0),
-            (&[7, 9, 9, 2, 7, 3, 9, 8, 7, 1], 3),
-        ] {
+        for (digits, check) in
+            [(&[4u32][..], 2), (&[5], 9), (&[9], 1), (&[0], 0), (&[7, 9, 9, 2, 7, 3, 9, 8, 7, 1], 3)]
+        {
             assert_eq!(luhn_check_digit(digits), check, "{digits:?}");
             let whole = [digits, &[check]].concat();
             assert!(passes_luhn(&whole), "{whole:?}");
@@ -770,22 +696,12 @@ mod tests {
 
     #[test]
     fn a_number_of_one_digit_and_an_iban_of_four_are_too_short() {
-        let forced = |text: &str, kind: CheckKind| {
-            check(&CheckRequest {
-                text: text.to_owned(),
-                kind: Some(kind),
-            })
-        };
+        let forced =
+            |text: &str, kind: CheckKind| check(&CheckRequest { text: text.to_owned(), kind: Some(kind) });
         assert_eq!(forced("1", CheckKind::Luhn), CheckAnswer::TooShort);
-        assert!(matches!(
-            forced("18", CheckKind::Luhn),
-            CheckAnswer::Luhn { valid: true, .. }
-        ));
+        assert!(matches!(forced("18", CheckKind::Luhn), CheckAnswer::Luhn { valid: true, .. }));
         assert_eq!(forced("FR14", CheckKind::Iban), CheckAnswer::TooShort);
-        assert!(matches!(
-            forced("FR142", CheckKind::Iban),
-            CheckAnswer::Iban { .. }
-        ));
+        assert!(matches!(forced("FR142", CheckKind::Iban), CheckAnswer::Iban { .. }));
     }
 
     /// Two letters, then two digits: what is typed so far is enough to tell.
@@ -799,16 +715,10 @@ mod tests {
             ("FR1", false),
             ("F R 1 4 2", true),
         ] {
-            assert_eq!(
-                matches!(ask(text), CheckAnswer::Iban { guessed: true, .. }),
-                iban,
-                "{text}"
-            );
+            assert_eq!(matches!(ask(text), CheckAnswer::Iban { guessed: true, .. }), iban, "{text}");
         }
-        let forced = check(&CheckRequest {
-            text: "4111111111111111".to_owned(),
-            kind: Some(CheckKind::Luhn),
-        });
+        let forced =
+            check(&CheckRequest { text: "4111111111111111".to_owned(), kind: Some(CheckKind::Luhn) });
         assert!(matches!(forced, CheckAnswer::Luhn { guessed: false, .. }));
     }
 

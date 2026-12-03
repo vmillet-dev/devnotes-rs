@@ -7,46 +7,23 @@ use i18n::Language;
 use super::*;
 
 fn by(kind: ScriptKind) -> ConsoleOrigin {
-    ConsoleOrigin {
-        level: ScriptLevel::Collection,
-        kind,
-        name: "API".to_owned(),
-    }
+    ConsoleOrigin { level: ScriptLevel::Collection, kind, name: "API".to_owned() }
 }
 
 fn out(by: Option<ConsoleOrigin>) -> ConsoleLine {
-    ConsoleLine::Out {
-        method: "GET".to_owned(),
-        url: "https://a.fr".to_owned(),
-        headers: Vec::new(),
-        by,
-    }
+    ConsoleLine::Out { method: "GET".to_owned(), url: "https://a.fr".to_owned(), headers: Vec::new(), by }
 }
 
 fn got(status: u16, by: Option<ConsoleOrigin>) -> ConsoleLine {
-    ConsoleLine::In {
-        status,
-        reason: "Why".to_owned(),
-        millis: 12,
-        size: 34,
-        by,
-    }
+    ConsoleLine::In { status, reason: "Why".to_owned(), millis: 12, size: 34, by }
 }
 
 fn failed(code: ErrorCode) -> ConsoleLine {
-    ConsoleLine::Failed {
-        code,
-        params: std::collections::BTreeMap::default(),
-        by: None,
-    }
+    ConsoleLine::Failed { code, params: std::collections::BTreeMap::default(), by: None }
 }
 
 fn log(text: &str, by: Option<ConsoleOrigin>) -> ConsoleLine {
-    ConsoleLine::Log {
-        level: LogLevel::Log,
-        text: text.to_owned(),
-        by,
-    }
+    ConsoleLine::Log { level: LogLevel::Log, text: text.to_owned(), by }
 }
 
 fn test(expected: Option<&str>, actual: Option<&str>) -> ConsoleLine {
@@ -74,10 +51,7 @@ fn stopped() -> ConsoleLine {
 }
 
 fn missed() -> ConsoleLine {
-    ConsoleLine::Missed {
-        path: "$.token".to_owned(),
-        variable: "token".to_owned(),
-    }
+    ConsoleLine::Missed { path: "$.token".to_owned(), variable: "token".to_owned() }
 }
 
 #[test]
@@ -93,10 +67,7 @@ fn a_line_says_what_it_has_to_say() {
         (missed(), vec!["$.token", "token"]),
     ] {
         let words = sentence(&line, Language::En);
-        assert!(
-            holds.iter().all(|each| words.contains(each)),
-            "{line:?}: {words}"
-        );
+        assert!(holds.iter().all(|each| words.contains(each)), "{line:?}: {words}");
     }
 }
 
@@ -121,41 +92,24 @@ fn a_line_is_signed_by_its_script_or_by_the_request() {
             iteration: None,
             line,
         };
-        let of = Of {
-            key: "key",
-            name: "Login",
-        };
+        let of = Of { key: "key", name: "Login" };
         origin(&event, of, Language::En)
     };
     let scripts: Vec<String> = [ScriptKind::Before, ScriptKind::After, ScriptKind::Tests]
         .into_iter()
         .map(|kind| signed(log("x", Some(by(kind))), ""))
         .collect();
-    let sent: Vec<String> = [
-        out(Some(by(ScriptKind::Before))),
-        got(200, Some(by(ScriptKind::Tests))),
-    ]
-    .into_iter()
-    .map(|line| signed(line, ""))
-    .collect();
+    let sent: Vec<String> = [out(Some(by(ScriptKind::Before))), got(200, Some(by(ScriptKind::Tests)))]
+        .into_iter()
+        .map(|line| signed(line, ""))
+        .collect();
 
-    assert!(
-        scripts.iter().all(|words| words.contains("API")),
-        "{scripts:?}"
-    );
-    assert!(
-        scripts[0] != scripts[1] && scripts[1] != scripts[2],
-        "{scripts:?}"
-    );
-    assert!(
-        sent[0] == sent[1] && !scripts.contains(&sent[0]),
-        "{sent:?}"
-    );
-    for (line, request, name) in [
-        (out(None), "", "Login"),
-        (stopped(), "", "Login"),
-        (missed(), "Ping", "Ping"),
-    ] {
+    assert!(scripts.iter().all(|words| words.contains("API")), "{scripts:?}");
+    assert!(scripts[0] != scripts[1] && scripts[1] != scripts[2], "{scripts:?}");
+    assert!(sent[0] == sent[1] && !scripts.contains(&sent[0]), "{sent:?}");
+    for (line, request, name) in
+        [(out(None), "", "Login"), (stopped(), "", "Login"), (missed(), "Ping", "Ping")]
+    {
         assert!(signed(line, request).contains(name), "{name}");
     }
 }

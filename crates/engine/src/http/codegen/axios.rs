@@ -28,10 +28,7 @@ pub fn write(request: &CodeRequest) -> String {
         options.push((
             "auth".to_string(),
             object(
-                &[
-                    ("username".to_string(), string(user)),
-                    ("password".to_string(), string(password)),
-                ],
+                &[("username".to_string(), string(user)), ("password".to_string(), string(password))],
                 "  ",
             ),
         ));
@@ -44,10 +41,7 @@ pub fn write(request: &CodeRequest) -> String {
     }
     // An answer of 4xx or 5xx is an answer to print, not an exception to catch.
     options.push(("validateStatus".to_string(), "() => true".to_string()));
-    lines.push(format!(
-        "const response = await axios.request({});",
-        object(&options, "")
-    ));
+    lines.push(format!("const response = await axios.request({});", object(&options, "")));
     lines.push("console.log(response.status, response.data);".to_string());
     lines.join("\n")
 }

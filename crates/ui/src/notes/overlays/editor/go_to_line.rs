@@ -59,17 +59,11 @@ pub(super) fn show(ui: &mut Ui, bar: &mut GoToLine, editor: &mut Editor, languag
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing = Vec2::new(gap::SNUG, gap::SNUG);
             ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(&label)
-                        .size(font::LABEL)
-                        .color(p.text_1),
-                );
+                ui.label(egui::RichText::new(&label).size(font::LABEL).color(p.text_1));
                 let field = ui
                     .scope(|ui| {
                         ui.set_width(FIELD_WIDTH);
-                        TextField::new(&mut bar.typed, &label, "go-to-line-input")
-                            .compact()
-                            .show(ui)
+                        TextField::new(&mut bar.typed, &label, "go-to-line-input").compact().show(ui)
                     })
                     .inner;
                 if std::mem::take(&mut bar.focus) {
@@ -78,20 +72,15 @@ pub(super) fn show(ui: &mut Ui, bar: &mut GoToLine, editor: &mut Editor, languag
                 // Taken, or the code that gets the keys back would type it.
                 let entered = field.lost_focus()
                     && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter));
-                let pressed = Button::new(&tr(keys::editor::code::GO), "go-to-line-submit")
-                    .show(ui)
-                    .clicked();
+                let pressed =
+                    Button::new(&tr(keys::editor::code::GO), "go-to-line-submit").show(ui).clicked();
                 if entered || pressed {
                     bar.go(editor);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if IconButton::new(
-                        Icon::X,
-                        &tr(keys::editor::search::CLOSE),
-                        "go-to-line-close",
-                    )
-                    .show(ui)
-                    .clicked()
+                    if IconButton::new(Icon::X, &tr(keys::editor::search::CLOSE), "go-to-line-close")
+                        .show(ui)
+                        .clicked()
                     {
                         bar.close(editor);
                     }
@@ -99,8 +88,7 @@ pub(super) fn show(ui: &mut Ui, bar: &mut GoToLine, editor: &mut Editor, languag
             });
         });
     let rect = ui.min_rect();
-    ui.painter()
-        .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line_soft));
+    ui.painter().hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line_soft));
     if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
         bar.close(editor);
     }

@@ -5,8 +5,8 @@
 use crate::theme::tokens::{font, gap, radius};
 use chrono::{Datelike, Days, Months, NaiveDate};
 use egui::{
-    Color32, CornerRadius, FontFamily, Key, Modifiers, Popup, PopupCloseBehavior, Response, Role,
-    Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
+    Color32, CornerRadius, FontFamily, Key, Modifiers, Popup, PopupCloseBehavior, Response, Role, Sense,
+    Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
 };
 use i18n::{Language, keys};
 
@@ -31,19 +31,8 @@ pub struct DateField<'a> {
 }
 
 impl<'a> DateField<'a> {
-    pub fn new(
-        value: Option<NaiveDate>,
-        today: NaiveDate,
-        name: &'a str,
-        author_id: &'a str,
-    ) -> Self {
-        Self {
-            value,
-            today,
-            name,
-            author_id,
-            language: Language::En,
-        }
+    pub fn new(value: Option<NaiveDate>, today: NaiveDate, name: &'a str, author_id: &'a str) -> Self {
+        Self { value, today, name, author_id, language: Language::En }
     }
 
     #[must_use]
@@ -58,11 +47,7 @@ impl<'a> DateField<'a> {
             || i18n::translate(self.language, keys::editor::date::EMPTY, &[]),
             |day| i18n::format::date_numeric(day, self.language),
         );
-        let ink = if self.value.is_some() {
-            p.text_1
-        } else {
-            p.text_2
-        };
+        let ink = if self.value.is_some() { p.text_1 } else { p.text_2 };
         let probe = text(ui, &shown, font::CONTROL, 400.0, FontFamily::Monospace, ink);
         let corner = CornerRadius::same(radius::CONTROL);
         let name = self.name;
@@ -80,17 +65,9 @@ impl<'a> DateField<'a> {
             corner,
         );
         let edge = towards(p.line, p.amber_dim, hovered(ui, &response));
-        ui.painter().rect(
-            response.rect,
-            corner,
-            p.bg_1,
-            Stroke::new(1.0, edge),
-            StrokeKind::Inside,
-        );
-        let at = egui::pos2(
-            response.rect.left() + 8.0,
-            response.rect.center().y - probe.size().y / 2.0,
-        );
+        ui.painter()
+            .rect(response.rect, corner, p.bg_1, Stroke::new(1.0, edge), StrokeKind::Inside);
+        let at = egui::pos2(response.rect.left() + 8.0, response.rect.center().y - probe.size().y / 2.0);
         ui.painter().galley(at, probe, ink);
         let glyph = egui::Rect::from_center_size(
             egui::pos2(response.rect.right() - 13.0, response.rect.center().y),
@@ -135,12 +112,7 @@ struct Keys {
 
 fn take_keys(ui: &Ui) -> Keys {
     ui.input_mut(|input| {
-        let moves = [
-            (Key::ArrowLeft, -1),
-            (Key::ArrowRight, 1),
-            (Key::ArrowUp, -7),
-            (Key::ArrowDown, 7),
-        ];
+        let moves = [(Key::ArrowLeft, -1), (Key::ArrowRight, 1), (Key::ArrowUp, -7), (Key::ArrowDown, 7)];
         let mut keys = Keys::default();
         for (key, by) in moves {
             while input.consume_key(Modifiers::NONE, key) {
@@ -162,12 +134,7 @@ fn takes_delete(ui: &Ui, response: &Response) -> bool {
 }
 
 /// The month around `cursor`, from Monday; the day the arrows moved to, and the one picked.
-fn month(
-    ui: &mut Ui,
-    cursor: NaiveDate,
-    field: &DateField<'_>,
-    keys: Keys,
-) -> (NaiveDate, Option<Picked>) {
+fn month(ui: &mut Ui, cursor: NaiveDate, field: &DateField<'_>, keys: Keys) -> (NaiveDate, Option<Picked>) {
     let p = palette(ui.ctx());
     let language = field.language;
     let tr = |key| i18n::translate(language, key, &[]);
@@ -190,56 +157,35 @@ fn month(
                 ("year", cursor.year().to_string().into()),
             ],
         );
-        let galley = text(
-            ui,
-            &title,
-            font::BODY,
-            600.0,
-            FontFamily::Proportional,
-            p.text_0,
-        );
+        let galley = text(ui, &title, font::BODY, 600.0, FontFamily::Proportional, p.text_0);
         let (rect, _) = ui.allocate_exact_size(Vec2::new(150.0, 24.0), Sense::hover());
-        ui.painter()
-            .galley(rect.center() - galley.size() / 2.0, galley, p.text_0);
+        ui.painter().galley(rect.center() - galley.size() / 2.0, galley, p.text_0);
         let next = tr(keys::editor::date::NEXT);
-        if super::IconButton::new(Icon::ArrowRight, &next, "date-next")
-            .show(ui)
-            .clicked()
-        {
+        if super::IconButton::new(Icon::ArrowRight, &next, "date-next").show(ui).clicked() {
             cursor = cursor + Months::new(1);
         }
     });
     let first = cursor.with_day(1).unwrap_or(cursor);
     let lead = u64::from(first.weekday().num_days_from_monday());
     let start = first - Days::new(lead);
-    egui::Grid::new("date-grid")
-        .spacing(Vec2::splat(2.0))
-        .show(ui, |ui| {
-            for weekday in 1..=7 {
-                let initial = weekday_initial(weekday, language);
-                let galley = text(
-                    ui,
-                    &initial,
-                    font::CAPTION,
-                    500.0,
-                    FontFamily::Proportional,
-                    p.text_2,
-                );
-                let (rect, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
-                ui.painter()
-                    .galley(rect.center() - galley.size() / 2.0, galley, p.text_2);
+    egui::Grid::new("date-grid").spacing(Vec2::splat(2.0)).show(ui, |ui| {
+        for weekday in 1..=7 {
+            let initial = weekday_initial(weekday, language);
+            let galley = text(ui, &initial, font::CAPTION, 500.0, FontFamily::Proportional, p.text_2);
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
+            ui.painter().galley(rect.center() - galley.size() / 2.0, galley, p.text_2);
+        }
+        ui.end_row();
+        for week in 0..6 {
+            for weekday in 0..7 {
+                let day = start + Days::new(week * 7 + weekday);
+                if day_cell(ui, day, cursor, field).clicked() {
+                    picked = Some(Picked::Day(day));
+                }
             }
             ui.end_row();
-            for week in 0..6 {
-                for weekday in 0..7 {
-                    let day = start + Days::new(week * 7 + weekday);
-                    if day_cell(ui, day, cursor, field).clicked() {
-                        picked = Some(Picked::Day(day));
-                    }
-                }
-                ui.end_row();
-            }
-        });
+        }
+    });
     let clear = tr(keys::editor::date::CLEAR);
     if super::Button::new(&clear, "date-clear").show(ui).clicked() {
         picked = Some(Picked::Cleared);
@@ -270,12 +216,8 @@ fn day_cell(ui: &mut Ui, day: NaiveDate, cursor: NaiveDate, field: &DateField<'_
     };
     ui.painter().rect_filled(response.rect, corner, fill);
     if day == field.today {
-        ui.painter().rect_stroke(
-            response.rect,
-            corner,
-            Stroke::new(1.0, p.amber_dim),
-            StrokeKind::Inside,
-        );
+        ui.painter()
+            .rect_stroke(response.rect, corner, Stroke::new(1.0, p.amber_dim), StrokeKind::Inside);
     }
     let ink = if selected {
         p.amber_text
@@ -284,19 +226,9 @@ fn day_cell(ui: &mut Ui, day: NaiveDate, cursor: NaiveDate, field: &DateField<'_
     } else {
         p.text_1
     };
-    let galley = text(
-        ui,
-        &day.day().to_string(),
-        font::CONTROL,
-        400.0,
-        FontFamily::Proportional,
-        ink,
-    );
-    ui.painter().galley(
-        response.rect.center() - galley.size() / 2.0,
-        galley,
-        Color32::TRANSPARENT,
-    );
+    let galley = text(ui, &day.day().to_string(), font::CONTROL, 400.0, FontFamily::Proportional, ink);
+    ui.painter()
+        .galley(response.rect.center() - galley.size() / 2.0, galley, Color32::TRANSPARENT);
     response
 }
 
@@ -339,14 +271,8 @@ mod tests {
     #[test]
     fn the_arrows_move_by_a_day_and_by_a_week() {
         let day = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
-        assert_eq!(
-            shifted(day, -1),
-            NaiveDate::from_ymd_opt(2026, 2, 28).unwrap()
-        );
-        assert_eq!(
-            shifted(day, 7),
-            NaiveDate::from_ymd_opt(2026, 3, 8).unwrap()
-        );
+        assert_eq!(shifted(day, -1), NaiveDate::from_ymd_opt(2026, 2, 28).unwrap());
+        assert_eq!(shifted(day, 7), NaiveDate::from_ymd_opt(2026, 3, 8).unwrap());
     }
 
     use egui_kittest::Harness;
@@ -362,29 +288,22 @@ mod tests {
     }
 
     fn field(value: Option<NaiveDate>) -> Harness<'static, Screen> {
-        let screen = Screen {
-            value,
-            picked: None,
-        };
-        let mut harness = crate::testing::harness()
-            .with_size(egui::vec2(700.0, 600.0))
-            .build_ui_state(
-                |ui, screen: &mut Screen| {
-                    let field = DateField::new(screen.value, day(3, 10), "Échéance", "date");
-                    if let Some(picked) = field.show(ui) {
-                        screen.picked = Some(picked);
-                    }
-                },
-                screen,
-            );
+        let screen = Screen { value, picked: None };
+        let mut harness = crate::testing::harness().with_size(egui::vec2(700.0, 600.0)).build_ui_state(
+            |ui, screen: &mut Screen| {
+                let field = DateField::new(screen.value, day(3, 10), "Échéance", "date");
+                if let Some(picked) = field.show(ui) {
+                    screen.picked = Some(picked);
+                }
+            },
+            screen,
+        );
         harness.run();
         harness
     }
 
     fn click(harness: &mut Harness<'_, Screen>, author_id: &str) {
-        harness
-            .get_by(|node| node.author_id() == Some(author_id))
-            .click();
+        harness.get_by(|node| node.author_id() == Some(author_id)).click();
         harness.run();
         harness.run();
     }
@@ -415,11 +334,7 @@ mod tests {
                     .iter()
                     .any(|words| words.contains("2026"))
         );
-        assert!(
-            !crate::testing::painted(&field(None))
-                .iter()
-                .any(|words| words.contains("2026"))
-        );
+        assert!(!crate::testing::painted(&field(None)).iter().any(|words| words.contains("2026")));
     }
 
     /// Six weeks from Monday, the days around the month drawn too.
@@ -429,11 +344,7 @@ mod tests {
         let days = days(&harness);
 
         assert_eq!(days.len(), 42);
-        assert!(
-            days[0].contains("23") && days[0].contains("February"),
-            "{}",
-            days[0]
-        );
+        assert!(days[0].contains("23") && days[0].contains("February"), "{}", days[0]);
     }
 
     #[test]
@@ -468,8 +379,7 @@ mod tests {
         let wanted = days(&harness)[10].clone();
         harness
             .get_by(|node| {
-                node.author_id() == Some("date-day")
-                    && node.label().as_deref() == Some(wanted.as_str())
+                node.author_id() == Some("date-day") && node.label().as_deref() == Some(wanted.as_str())
             })
             .click();
         harness.run();
@@ -498,9 +408,7 @@ mod tests {
 
         for key in [Key::Delete, Key::Backspace] {
             let mut harness = field(Some(day(3, 4)));
-            harness
-                .get_by(|node| node.author_id() == Some("date"))
-                .focus();
+            harness.get_by(|node| node.author_id() == Some("date")).focus();
             harness.run();
             press(&mut harness, key);
             assert_eq!(harness.state().picked, Some(Picked::Cleared), "{key:?}");

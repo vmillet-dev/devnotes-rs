@@ -46,9 +46,8 @@ pub fn write(request: &CodeRequest) -> String {
                 }
             }
             body_lines.push("writer.Close()".to_string());
-            after_request.push(
-                "request.Header.Set(\"Content-Type\", writer.FormDataContentType())".to_string(),
-            );
+            after_request
+                .push("request.Header.Set(\"Content-Type\", writer.FormDataContentType())".to_string());
             "&form".to_string()
         }
         CodeBody::File(path) => {
@@ -68,19 +67,11 @@ pub fn write(request: &CodeRequest) -> String {
     ));
     lines.push("if err != nil {\n\t\tpanic(err)\n\t}".to_string());
     for (name, value) in &request.headers {
-        lines.push(format!(
-            "request.Header.Set({}, {})",
-            quoted(name),
-            quoted(value)
-        ));
+        lines.push(format!("request.Header.Set({}, {})", quoted(name), quoted(value)));
     }
     lines.extend(after_request);
     if let Some((user, password)) = &request.basic {
-        lines.push(format!(
-            "request.SetBasicAuth({}, {})",
-            quoted(user),
-            quoted(password)
-        ));
+        lines.push(format!("request.SetBasicAuth({}, {})", quoted(user), quoted(password)));
     }
     if request.follow_redirects {
         lines.push("client := &http.Client{}".to_string());
@@ -96,16 +87,9 @@ pub fn write(request: &CodeRequest) -> String {
     lines.push("answer, _ := io.ReadAll(response.Body)".to_string());
     lines.push("fmt.Println(response.StatusCode, string(answer))".to_string());
 
-    let imports: Vec<String> = imports
-        .into_iter()
-        .map(|import| format!("\t{}", quoted(import)))
-        .collect();
+    let imports: Vec<String> = imports.into_iter().map(|import| format!("\t{}", quoted(import))).collect();
     let body: Vec<String> = lines.into_iter().map(|line| format!("\t{line}")).collect();
-    format!(
-        "package main\n\nimport (\n{}\n)\n\nfunc main() {{\n{}\n}}",
-        imports.join("\n"),
-        body.join("\n")
-    )
+    format!("package main\n\nimport (\n{}\n)\n\nfunc main() {{\n{}\n}}", imports.join("\n"), body.join("\n"))
 }
 
 #[cfg(test)]

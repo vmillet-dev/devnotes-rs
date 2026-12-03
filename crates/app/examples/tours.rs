@@ -54,14 +54,7 @@ const TOURS: [(&str, &[&str]); 3] = [
     ),
     (
         "http",
-        &[
-            "http-home",
-            "http-request",
-            "http-graphql",
-            "http-websocket",
-            "http-environments",
-            "http-code",
-        ],
+        &["http-home", "http-request", "http-graphql", "http-websocket", "http-environments", "http-code"],
     ),
 ];
 
@@ -99,14 +92,10 @@ fn write(path: &Path, frames: &[RgbaImage]) {
     for frame in frames {
         let mut reduced = frame.clone();
         for pixel in reduced.pixels_mut() {
-            *pixel = *nearest
-                .entry(*pixel)
-                .or_insert_with(|| closest(&palette, *pixel));
+            *pixel = *nearest.entry(*pixel).or_insert_with(|| closest(&palette, *pixel));
         }
         let delay = Delay::from_saturating_duration(SHOWN);
-        encoder
-            .encode_frame(Frame::from_parts(reduced, 0, 0, delay))
-            .expect("a frame");
+        encoder.encode_frame(Frame::from_parts(reduced, 0, 0, delay)).expect("a frame");
     }
 }
 

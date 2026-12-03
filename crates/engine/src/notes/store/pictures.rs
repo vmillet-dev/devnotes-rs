@@ -64,16 +64,11 @@ pub fn read(
     }
     .optional()?;
 
-    sealed
-        .map(|bytes| Ok(uri_of(&vault.open_bytes(&bytes)?)))
-        .transpose()
+    sealed.map(|bytes| Ok(uri_of(&vault.open_bytes(&bytes)?))).transpose()
 }
 
 /// Every drawing out of the trash, by title: only their titles are opened.
-pub fn drawings(
-    connection: &mut SqliteConnection,
-    vault: &Vault,
-) -> Result<Vec<DrawingRef>, StorageError> {
+pub fn drawings(connection: &mut SqliteConnection, vault: &Vault) -> Result<Vec<DrawingRef>, StorageError> {
     let rows: Vec<(String, String)> = notes::table
         .filter(notes::kind.eq(NoteKind::Drawing.as_str()))
         .filter(notes::deleted_at.is_null())
@@ -81,12 +76,7 @@ pub fn drawings(
         .load(connection)?;
     let mut drawings = rows
         .into_iter()
-        .map(|(id, title)| {
-            Ok(DrawingRef {
-                id,
-                title: vault.open(&title)?,
-            })
-        })
+        .map(|(id, title)| Ok(DrawingRef { id, title: vault.open(&title)? }))
         .collect::<Result<Vec<_>, StorageError>>()?;
     sort_drawings(&mut drawings);
     Ok(drawings)
@@ -104,11 +94,7 @@ pub fn copy(connection: &mut SqliteConnection, from: &str, to: &str) -> Result<(
     };
 
     diesel::insert_into(drawing_pictures::table)
-        .values(PicturesRow {
-            note_id: to,
-            thumbnail,
-            picture,
-        })
+        .values(PicturesRow { note_id: to, thumbnail, picture })
         .execute(connection)?;
     Ok(())
 }
@@ -123,9 +109,7 @@ mod tests {
 
     fn shelf() -> (Library, String) {
         let mut library = open_in_memory().unwrap();
-        let space = crate::spaces::store::create(&mut library, "Work")
-            .unwrap()
-            .id;
+        let space = crate::spaces::store::create(&mut library, "Work").unwrap().id;
         (library, space)
     }
 
@@ -141,18 +125,12 @@ mod tests {
     }
 
     fn taken(thumbnail: &[u8], picture: &[u8]) -> Pictures {
-        Pictures {
-            thumbnail: thumbnail.to_vec(),
-            picture: picture.to_vec(),
-        }
+        Pictures { thumbnail: thumbnail.to_vec(), picture: picture.to_vec() }
     }
 
     fn shown(library: &mut Library, id: &str) -> (Option<String>, Option<String>) {
         let (db, vault) = library.split();
-        (
-            read(db, vault, id, Which::Thumbnail).unwrap(),
-            read(db, vault, id, Which::Picture).unwrap(),
-        )
+        (read(db, vault, id, Which::Thumbnail).unwrap(), read(db, vault, id, Which::Picture).unwrap())
     }
 
     #[test]
@@ -163,10 +141,7 @@ mod tests {
 
         save(db, vault, "d-1", &taken(b"small", b"large")).unwrap();
 
-        assert_eq!(
-            shown(&mut library, "d-1"),
-            (Some(uri_of(b"small")), Some(uri_of(b"large")))
-        );
+        assert_eq!(shown(&mut library, "d-1"), (Some(uri_of(b"small")), Some(uri_of(b"large"))));
     }
 
     #[test]
@@ -221,20 +196,12 @@ mod tests {
         drawing(&mut library, &space, "d-2", "Écran");
         drawing(&mut library, &space, "d-3", "gone");
         store::trash::trash(&mut library, "d-3", at(NOW)).unwrap();
-        let snippet = Note {
-            id: "s-1".into(),
-            space_id: space.clone(),
-            title: "a snippet".into(),
-            ..note()
-        };
+        let snippet = Note { id: "s-1".into(), space_id: space.clone(), title: "a snippet".into(), ..note() };
         store::insert_imported(&mut library, &snippet).unwrap();
 
         let (db, vault) = library.split();
-        let titles: Vec<String> = drawings(db, vault)
-            .unwrap()
-            .into_iter()
-            .map(|drawing| drawing.title)
-            .collect();
+        let titles: Vec<String> =
+            drawings(db, vault).unwrap().into_iter().map(|drawing| drawing.title).collect();
 
         assert_eq!(titles, ["Écran", "zèbre"]);
     }
@@ -259,14 +226,7 @@ mod tests {
     /// The drawing patched with `pictures` taken, or with none: emptied.
     fn patched(library: &mut Library, id: &str, pictures: Option<&Pictures>) -> Note {
         let patch = crate::notes::model::NotePatch::default();
-        store::update_drawn(
-            library,
-            id,
-            &patch,
-            Some(pictures),
-            at("2026-07-26T09:00:00.000Z"),
-        )
-        .unwrap()
+        store::update_drawn(library, id, &patch, Some(pictures), at("2026-07-26T09:00:00.000Z")).unwrap()
     }
 
     /// An imported drawing is pictured at its first opening, and that is no edit (DES-15).
@@ -295,19 +255,12 @@ mod tests {
     #[test]
     fn a_note_that_is_no_drawing_keeps_no_picture() {
         let (mut library, space) = shelf();
-        let snippet = Note {
-            id: "s-1".into(),
-            space_id: space,
-            ..note()
-        };
+        let snippet = Note { id: "s-1".into(), space_id: space, ..note() };
         store::insert_imported(&mut library, &snippet).unwrap();
 
         patched(&mut library, "s-1", Some(&taken(b"small", b"large")));
 
-        let left: i64 = drawing_pictures::table
-            .count()
-            .get_result(library.db())
-            .unwrap();
+        let left: i64 = drawing_pictures::table.count().get_result(library.db()).unwrap();
         assert_eq!(left, 0);
     }
 
@@ -320,10 +273,7 @@ mod tests {
 
         store::trash::purge(&mut library, &["d-1".to_string()]).unwrap();
 
-        let left: i64 = drawing_pictures::table
-            .count()
-            .get_result(library.db())
-            .unwrap();
+        let left: i64 = drawing_pictures::table.count().get_result(library.db()).unwrap();
         assert_eq!(left, 0);
     }
 }

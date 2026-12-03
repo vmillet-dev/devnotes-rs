@@ -69,10 +69,7 @@ fn an_example_is_written_at_the_end_of_the_script() {
     click_id(&mut harness, "http-script-examples");
     click_id(&mut harness, "http-script-example-variable");
 
-    assert_eq!(
-        scripts_of(&harness).before,
-        "const a = 1;\n\nenv.set('name', 'value');\n"
-    );
+    assert_eq!(scripts_of(&harness).before, "const a = 1;\n\nenv.set('name', 'value');\n");
 }
 
 #[test]
@@ -82,11 +79,7 @@ fn the_tests_are_counted_by_what_they_declare() {
     click_id(&mut harness, "http-script-examples");
     click_id(&mut harness, "http-script-example-test");
 
-    assert!(
-        scripts_of(&harness)
-            .tests
-            .starts_with("test(\"The status is 200\"")
-    );
+    assert!(scripts_of(&harness).tests.starts_with("test(\"The status is 200\""));
     assert_eq!(said_count(&harness), ["1"]);
 }
 
@@ -100,14 +93,8 @@ fn the_order_names_the_levels_and_one_opens_on_the_script_in_view() {
             == 3
     });
 
-    click_named(
-        &mut harness,
-        "http-script-level",
-        "collection Paiements · none",
-    );
-    until(&mut harness, "its settings are open", |harness| {
-        has(harness, "http-settings-dialog")
-    });
+    click_named(&mut harness, "http-script-level", "collection Paiements · none");
+    until(&mut harness, "its settings are open", |harness| has(harness, "http-settings-dialog"));
     let form = harness.state().state.http.container().unwrap();
     assert_eq!(form.focus, Some((ScriptKind::Before, None)));
 }
@@ -118,13 +105,11 @@ fn a_rule_stands_among_the_scripts_after_the_answer() {
     let tabs = harness.state_mut().state.http.tabs_mut();
     let key = tabs.active().unwrap().key.clone();
     tabs.edit(&key, |draft| {
-        draft.apply(DraftEdit::Extractions(vec![
-            engine::http::model::Extraction {
-                path: "body.id".to_owned(),
-                variable: "id".to_owned(),
-                secret: false,
-            },
-        ]));
+        draft.apply(DraftEdit::Extractions(vec![engine::http::model::Extraction {
+            path: "body.id".to_owned(),
+            variable: "id".to_owned(),
+            secret: false,
+        }]));
     });
     settle(&mut harness);
     assert!(!has(&harness, "http-extraction"));
@@ -150,15 +135,7 @@ fn stop(level: ScriptLevel, script: ScriptKind, owner: Option<String>) -> Script
 #[test]
 fn open_the_script_leads_to_the_request_s_own_on_the_line_that_stopped() {
     let mut harness = editing();
-    let key = harness
-        .state()
-        .state
-        .http
-        .tabs()
-        .active()
-        .unwrap()
-        .key
-        .clone();
+    let key = harness.state().state.http.tabs().active().unwrap().key.clone();
     let stopped = stop(ScriptLevel::Request, ScriptKind::Tests, None);
     let bench = harness.state_mut();
     bench.state.http.open_script(&bench.backend, key, &stopped);
@@ -186,17 +163,9 @@ fn open_the_script_of_a_collection_opens_its_settings_on_the_phase() {
     let bench = harness.state_mut();
     let key = "any".to_owned();
     bench.state.http.open_script(&bench.backend, key, &stopped);
-    until(&mut harness, "the settings are open", |harness| {
-        harness.state().state.http.container().is_some()
-    });
+    until(&mut harness, "the settings are open", |harness| harness.state().state.http.container().is_some());
 
     let form = harness.state().state.http.container().unwrap();
     assert_eq!(form.focus, Some((ScriptKind::After, Some(2))));
-    assert_eq!(
-        form.container.item,
-        HttpItem {
-            kind: HttpItemKind::Collection,
-            id
-        }
-    );
+    assert_eq!(form.container.item, HttpItem { kind: HttpItemKind::Collection, id });
 }

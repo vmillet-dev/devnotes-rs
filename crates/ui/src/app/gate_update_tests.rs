@@ -44,10 +44,7 @@ fn an_update_found_at_the_gate_is_said_on_the_card_and_the_field_keeps_the_keys(
     let mut harness = at_the_gate(directory.path(), FakeUpdater::offering("0.26.0"));
 
     assert!(!harness.state().state().gate.is_open());
-    assert!(
-        !present(&harness, "update-prompt"),
-        "no dialog over the field"
-    );
+    assert!(!present(&harness, "update-prompt"), "no dialog over the field");
     assert!(present(&harness, "gate-update"));
     assert_eq!(focused(&harness).as_deref(), Some("vault-passphrase"));
 
@@ -57,10 +54,7 @@ fn an_update_found_at_the_gate_is_said_on_the_card_and_the_field_keeps_the_keys(
     harness.key_press(egui::Key::Enter);
     settle(&mut harness);
 
-    assert!(
-        harness.state().state().gate.is_open(),
-        "Enter still unlocks"
-    );
+    assert!(harness.state().state().gate.is_open(), "Enter still unlocks");
     assert!(!present(&harness, "update-prompt"), "nor once unlocked");
     click(&mut harness, "about-open");
     let entry = harness.get_by(|node| node.author_id() == Some("about-check-updates"));
@@ -77,10 +71,7 @@ fn install_now_from_the_gate_downloads_the_update() {
     click(&mut harness, "gate-update-install");
     settle(&mut harness);
 
-    assert!(
-        harness.state().state().quitting,
-        "downloaded, it leaves for the installer"
-    );
+    assert!(harness.state().state().quitting, "downloaded, it leaves for the installer");
     eframe::App::on_exit(harness.state_mut());
     assert!(*fake.relaunched.lock().unwrap());
 }

@@ -43,9 +43,7 @@ impl Preferences {
     /// How many keys the two do not say alike, one of them alone having it included.
     pub fn differences(&self, other: &Self) -> u32 {
         let keys: BTreeSet<&String> = self.0.keys().chain(other.0.keys()).collect();
-        let differing = keys
-            .into_iter()
-            .filter(|key| self.0.get(*key) != other.0.get(*key));
+        let differing = keys.into_iter().filter(|key| self.0.get(*key) != other.0.get(*key));
         u32::try_from(differing.count()).unwrap_or(u32::MAX)
     }
 
@@ -54,8 +52,7 @@ impl Preferences {
     }
 
     pub fn set(&mut self, key: &str, value: &str) {
-        self.0
-            .insert(key.to_string(), Value::String(value.to_string()));
+        self.0.insert(key.to_string(), Value::String(value.to_string()));
     }
 }
 
@@ -67,11 +64,8 @@ mod tests {
     fn a_key_this_version_does_not_know_survives_a_write() {
         let directory = tempfile::tempdir().unwrap();
         let file = directory.path().join("preferences.json");
-        std::fs::write(
-            &file,
-            r#"{ "devnotes.theme": "dark", "devnotes.later": { "kept": [1, 2] } }"#,
-        )
-        .unwrap();
+        std::fs::write(&file, r#"{ "devnotes.theme": "dark", "devnotes.later": { "kept": [1, 2] } }"#)
+            .unwrap();
 
         let mut preferences = Preferences::read(&file);
         preferences.set("devnotes.theme", "light");
@@ -120,10 +114,7 @@ mod tests {
 
         assert_eq!(here.differences(&here), 0);
         assert_eq!(here.differences(&of(&[("a", "1"), ("b", "x")])), 1);
-        assert_eq!(
-            here.differences(&of(&[("a", "1"), ("b", "2"), ("c", "3")])),
-            1
-        );
+        assert_eq!(here.differences(&of(&[("a", "1"), ("b", "2"), ("c", "3")])), 1);
     }
 
     #[test]

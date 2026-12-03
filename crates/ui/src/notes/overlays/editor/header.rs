@@ -62,14 +62,7 @@ fn context(
 ) {
     let p = palette(ui.ctx());
     context_field(ui, state, (session, note), editing, 160.0, actions);
-    ui.label(widgets::text(
-        ui,
-        "·",
-        font::CONTROL,
-        400.0,
-        FontFamily::Proportional,
-        p.text_2,
-    ));
+    ui.label(widgets::text(ui, "·", font::CONTROL, 400.0, FontFamily::Proportional, p.text_2));
 }
 
 fn context_field(
@@ -117,30 +110,13 @@ fn tags(
         let width = widgets::Chip::width(ui, &label).min(widest) + cross;
         widgets::kept_together(ui, width, |ui| {
             ui.spacing_mut().item_spacing.x = gap::LINE;
-            widgets::Chip::new(&label, "editor-tag", true)
-                .widest(widest)
-                .show(ui);
-            let remove = i18n::translate(
-                language,
-                keys::editor::REMOVE_TAG,
-                &[("tag", tag.clone().into())],
-            );
-            if IconButton::new(Icon::X, &remove, "editor-tag-remove")
-                .show(ui)
-                .clicked()
-            {
-                let kept = note
-                    .tags
-                    .iter()
-                    .filter(|kept| *kept != tag)
-                    .cloned()
-                    .collect();
+            widgets::Chip::new(&label, "editor-tag", true).widest(widest).show(ui);
+            let remove = i18n::translate(language, keys::editor::REMOVE_TAG, &[("tag", tag.clone().into())]);
+            if IconButton::new(Icon::X, &remove, "editor-tag-remove").show(ui).clicked() {
+                let kept = note.tags.iter().filter(|kept| *kept != tag).cloned().collect();
                 actions.push(editor(Editing::Save {
                     session,
-                    edit: Edit {
-                        tags: Some(kept),
-                        ..Edit::default()
-                    },
+                    edit: Edit { tags: Some(kept), ..Edit::default() },
                 }));
             }
         });
@@ -171,9 +147,7 @@ fn tags(
 
 fn lifecycle_words(state: &AppState, note: &DisplayNote) -> String {
     match note.lifecycle {
-        NoteLifecycle::Permanent => {
-            i18n::translate(state.language, keys::lifecycle::NEVER_EXPIRES, &[])
-        }
+        NoteLifecycle::Permanent => i18n::translate(state.language, keys::lifecycle::NEVER_EXPIRES, &[]),
         NoteLifecycle::Expires { at } => {
             i18n::time::expiry(at, state.clock.now(), &Local).text(state.language)
         }
@@ -224,21 +198,13 @@ fn lifecycle_badge(ui: &mut Ui, state: &AppState, note: &DisplayNote) {
         Vec2::splat(11.0),
     );
     crate::theme::icons::paint(ui, glyph, icon, hue);
-    let at = egui::pos2(
-        rect.left() + 10.0 + 16.0,
-        rect.center().y - galley.size().y / 2.0,
-    );
+    let at = egui::pos2(rect.left() + 10.0 + 16.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, hue);
     widgets::address(ui, &response, "editor-lifecycle");
 }
 
 /// Emptied, the note is permanent again; a day, and it is due at the end of it, local time.
-fn deadline(
-    ui: &mut Ui,
-    state: &AppState,
-    (session, note): (u64, &DisplayNote),
-    actions: &mut Actions,
-) {
+fn deadline(ui: &mut Ui, state: &AppState, (session, note): (u64, &DisplayNote), actions: &mut Actions) {
     let day = match note.lifecycle {
         NoteLifecycle::Expires { at } => Some(at.with_timezone(&Local).date_naive()),
         NoteLifecycle::Permanent => None,
@@ -249,19 +215,14 @@ fn deadline(
         .language(state.language)
         .show(ui);
     let lifecycle = match picked {
-        Some(date::Picked::Day(day)) => {
-            end_of_local_day(day).map(|at| NoteLifecycle::Expires { at })
-        }
+        Some(date::Picked::Day(day)) => end_of_local_day(day).map(|at| NoteLifecycle::Expires { at }),
         Some(date::Picked::Cleared) => Some(NoteLifecycle::Permanent),
         None => None,
     };
     if let Some(lifecycle) = lifecycle {
         actions.push(editor(Editing::Save {
             session,
-            edit: Edit {
-                lifecycle: Some(lifecycle),
-                ..Edit::default()
-            },
+            edit: Edit { lifecycle: Some(lifecycle), ..Edit::default() },
         }));
     }
 }
@@ -290,14 +251,7 @@ fn placement(
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(gap::SNUG, gap::SNUG);
         let label = |ui: &mut Ui, words: &str| {
-            ui.label(widgets::text(
-                ui,
-                words,
-                font::META,
-                400.0,
-                FontFamily::Proportional,
-                p.text_2,
-            ));
+            ui.label(widgets::text(ui, words, font::META, 400.0, FontFamily::Proportional, p.text_2));
         };
         label(ui, &tr(keys::editor::kind::LABEL));
         kind_menu(ui, state, (session, note), editing, actions);
@@ -321,14 +275,8 @@ fn kind_menu(
     let tr = |key| i18n::translate(state.language, key, &[]);
     let current = tr(kind_name(note.kind));
     if note.kind == NoteKind::Drawing {
-        let response = ui.label(widgets::text(
-            ui,
-            &current,
-            font::LABEL,
-            400.0,
-            FontFamily::Proportional,
-            p.text_1,
-        ));
+        let response =
+            ui.label(widgets::text(ui, &current, font::LABEL, 400.0, FontFamily::Proportional, p.text_1));
         widgets::address(ui, &response, "editor-kind");
         return;
     }
@@ -337,10 +285,7 @@ fn kind_menu(
         .filter(|kind| *kind != note.kind)
         .map(|kind| (kind, tr(convert_name(kind))))
         .collect();
-    let options: Vec<(NoteKind, &str)> = names
-        .iter()
-        .map(|(kind, name)| (*kind, name.as_str()))
-        .collect();
+    let options: Vec<(NoteKind, &str)> = names.iter().map(|(kind, name)| (*kind, name.as_str())).collect();
     let mut chosen = note.kind;
     if ChoiceMenu::new(&current, "editor-kind", &options)
         .naming(Naming::Label)
@@ -348,11 +293,7 @@ fn kind_menu(
         .changed()
         && chosen != note.kind
     {
-        actions.push(editor(Editing::Convert {
-            session,
-            into: chosen,
-            edit: editing.edit(note),
-        }));
+        actions.push(editor(Editing::Convert { session, into: chosen, edit: editing.edit(note) }));
     }
 }
 
@@ -367,10 +308,7 @@ pub(super) fn details(
 ) {
     let whole = ui.max_rect();
     let history = super::revisions::height(state, whole.height() / 2.0);
-    let sections = Rect::from_min_max(
-        whole.min,
-        egui::pos2(whole.right(), whole.bottom() - history),
-    );
+    let sections = Rect::from_min_max(whole.min, egui::pos2(whole.right(), whole.bottom() - history));
     let mut sections_ui = ui.new_child(egui::UiBuilder::new().max_rect(sections));
     egui::ScrollArea::vertical()
         .id_salt("editor-details")
@@ -438,25 +376,15 @@ fn detail_sections(
 fn section(ui: &mut Ui, state: &AppState, name: i18n::Key, content: impl FnOnce(&mut Ui)) {
     let p = palette(ui.ctx());
     let words = i18n::translate(state.language, name, &[]).to_uppercase();
-    ui.label(widgets::text(
-        ui,
-        &words,
-        font::CAPTION,
-        600.0,
-        FontFamily::Proportional,
-        p.text_2,
-    ));
+    ui.label(widgets::text(ui, &words, font::CAPTION, 600.0, FontFamily::Proportional, p.text_2));
     ui.horizontal_wrapped(content);
     ui.add_space(gap::GROUPS);
 }
 
 fn space_menu(ui: &mut Ui, state: &AppState, note: &DisplayNote, actions: &mut Actions) {
     let spaces = state.spaces.spaces();
-    let options: Vec<(usize, &str)> = spaces
-        .iter()
-        .enumerate()
-        .map(|(at, space)| (at, space.name.as_str()))
-        .collect();
+    let options: Vec<(usize, &str)> =
+        spaces.iter().enumerate().map(|(at, space)| (at, space.name.as_str())).collect();
     let Some(mut chosen) = spaces.iter().position(|space| space.id == note.space_id) else {
         return;
     };
@@ -531,26 +459,17 @@ pub(super) fn summary(ui: &mut Ui, state: &AppState, note: &DisplayNote, actions
         let attached = usize::try_from(note.attachment_count).unwrap_or(usize::MAX);
         parts.push(count(language, keys::editor::header::ATTACHMENTS, attached));
     }
-    let words = format!(
-        "{}   {}",
-        tr(keys::editor::header::TITLE),
-        parts.join(" · ")
-    );
+    let words = format!("{}   {}", tr(keys::editor::header::TITLE), parts.join(" · "));
     ui.horizontal(|ui| {
         let (caret, _) = ui.allocate_exact_size(Vec2::splat(12.0), egui::Sense::hover());
         crate::theme::icons::paint(ui, caret, Icon::ChevronRight, p.text_2);
         let unfold = tr(keys::editor::header::UNFOLD);
         let expires = matches!(note.lifecycle, NoteLifecycle::Expires { .. });
-        let badge = if expires {
-            lifecycle_width(ui, state, note) + ui.spacing().item_spacing.x
-        } else {
-            0.0
-        };
+        let badge =
+            if expires { lifecycle_width(ui, state, note) + ui.spacing().item_spacing.x } else { 0.0 };
         let room = ui.available_width() - badge - 2.0 * ui.spacing().button_padding.x;
         let line = widgets::one_line(ui, &words, (font::CONTROL, 400.0), p.text_2, room);
-        let response = ui
-            .add(egui::Button::new(line).frame(false))
-            .on_hover_text(&unfold);
+        let response = ui.add(egui::Button::new(line).frame(false)).on_hover_text(&unfold);
         widgets::address(ui, &response, "editor-header-summary");
         if response.clicked() {
             actions.push(editor(Editing::FoldHeader(false)));

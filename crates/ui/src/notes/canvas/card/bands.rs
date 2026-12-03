@@ -4,9 +4,7 @@
 //! right its fields to fill, its attachments, and when it changed. Neither is ever empty.
 
 use crate::theme::tokens::{gap, radius};
-use egui::{
-    Color32, CornerRadius, Rect, Role, Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2,
-};
+use egui::{Color32, CornerRadius, Rect, Role, Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 use engine::notes::model::{DisplayNote, NoteFooter};
 use i18n::{Message, keys};
 
@@ -29,23 +27,9 @@ pub(super) fn frame(ui: &Ui, (top, bottom): (Rect, Rect), hovered: bool, armed: 
     let p = palette(ui.ctx());
     let painter = ui.painter();
     if hovered {
-        painter.rect_filled(
-            top,
-            CornerRadius {
-                nw: 9,
-                ne: 9,
-                sw: 0,
-                se: 0,
-            },
-            p.bg_3,
-        );
+        painter.rect_filled(top, CornerRadius { nw: 9, ne: 9, sw: 0, se: 0 }, p.bg_3);
     }
-    let corner = CornerRadius {
-        nw: 0,
-        ne: 0,
-        sw: 9,
-        se: 9,
-    };
+    let corner = CornerRadius { nw: 0, ne: 0, sw: 9, se: 9 };
     if armed {
         painter.rect_filled(bottom, corner, p.red.gamma_multiply(0.12));
     } else if hovered {
@@ -103,14 +87,7 @@ pub(super) fn top(
 
 /// An icon and its count, named by what they count.
 fn counted(ui: &mut Ui, (icon, ink): (Icon, Color32), count: u32, words: &str, author_id: &str) {
-    let figure = galley(
-        ui,
-        &count.to_string(),
-        &Font::mono(10.0, 1.2),
-        ink,
-        f32::INFINITY,
-        1,
-    );
+    let figure = galley(ui, &count.to_string(), &Font::mono(10.0, 1.2), ink, f32::INFINITY, 1);
     let size = vec2(12.0 + 3.0 + figure.size().x, 12.0);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     label(ui, rect, words, author_id);
@@ -138,11 +115,7 @@ fn tick(
     language: i18n::Language,
 ) -> (f32, bool) {
     let p = palette(ui.ctx());
-    let label = i18n::translate(
-        language,
-        keys::notes::SELECT_NOTE,
-        &[("title", title.into())],
-    );
+    let label = i18n::translate(language, keys::notes::SELECT_NOTE, &[("title", title.into())]);
     let target = Rect::from_min_size(
         pos2(band.left() + gap::LINE, band.center().y - MIN_TARGET / 2.0),
         egui::Vec2::splat(MIN_TARGET),
@@ -164,11 +137,7 @@ fn tick(
         );
         icons::paint(ui, square.shrink(2.0), Icon::Check, p.amber_ink);
     } else {
-        let edge = if lit || response.hovered() {
-            p.text_2
-        } else {
-            p.text_2.gamma_multiply(0.55)
-        };
+        let edge = if lit || response.hovered() { p.text_2 } else { p.text_2.gamma_multiply(0.55) };
         tick_box(ui, square, false, edge);
     }
     (target.right(), response.clicked())
@@ -188,35 +157,15 @@ pub(super) fn bottom(ui: &mut Ui, band: Rect, note: &DisplayNote, context: &Cont
     date(&mut right, note, context);
     if note.attachment_count > 0 {
         let count = note.attachment_count;
-        let words = i18n::translate(
-            language,
-            keys::notes::ATTACHMENTS_COUNT,
-            &[("count", count.into())],
-        );
+        let words = i18n::translate(language, keys::notes::ATTACHMENTS_COUNT, &[("count", count.into())]);
         let ink = p.text_2;
-        counted(
-            &mut right,
-            (Icon::Paperclip, ink),
-            count,
-            &words,
-            "note-card-clip",
-        );
+        counted(&mut right, (Icon::Paperclip, ink), count, &words, "note-card-clip");
     }
     if !note.placeholders.is_empty() {
         let count = u32::try_from(note.placeholders.len()).unwrap_or(u32::MAX);
-        let words = i18n::translate(
-            language,
-            keys::notes::PLACEHOLDERS_COUNT,
-            &[("count", count.into())],
-        );
+        let words = i18n::translate(language, keys::notes::PLACEHOLDERS_COUNT, &[("count", count.into())]);
         let ink = p.amber_text;
-        counted(
-            &mut right,
-            (Icon::Zap, ink),
-            count,
-            &words,
-            "note-card-fields",
-        );
+        counted(&mut right, (Icon::Zap, ink), count, &words, "note-card-fields");
     }
     let room = (right.min_rect().left() - GAP - inner.left()).max(0.0);
     if let Some(place) = place_of(ui, note, context) {
@@ -230,10 +179,7 @@ fn date(ui: &mut Ui, note: &DisplayNote, context: &Context<'_>) {
     let (short, long) = when(ui, note, context);
     let ink = if note.expiring_soon { p.red } else { p.text_2 };
     let weight = if note.expiring_soon { 600.0 } else { 400.0 };
-    let font = Font {
-        weight,
-        ..Font::mono(10.0, 1.2)
-    };
+    let font = Font { weight, ..Font::mono(10.0, 1.2) };
     let shown = galley(ui, &short, &font, ink, f32::INFINITY, 1);
     let (rect, _) = ui.allocate_exact_size(shown.size(), Sense::hover());
     text_at(ui, rect.min, shown, &long, "note-card-when");
@@ -245,14 +191,7 @@ pub(super) fn arming(ui: &mut Ui, band: Rect, language: i18n::Language) {
     let p = palette(ui.ctx());
     let words = i18n::translate(language, keys::notes::DELETE_ARMED, &[]);
     let inner = band.shrink2(vec2(INSET, 0.0));
-    let shown = galley(
-        ui,
-        &words,
-        &Font::proportional(10.0, 600.0, 1.2),
-        p.red,
-        inner.width(),
-        1,
-    );
+    let shown = galley(ui, &words, &Font::proportional(10.0, 600.0, 1.2), p.red, inner.width(), 1);
     let at = pos2(inner.left(), band.center().y - shown.size().y / 2.0);
     text_at(ui, at, shown, &words, "note-card-arming");
 }
@@ -264,16 +203,13 @@ fn when(ui: &Ui, note: &DisplayNote, context: &Context<'_>) -> (String, String) 
     let now = context.clock.now();
     match &note.footer {
         NoteFooter::Expiry { at } => {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_mins(1));
+            ui.ctx().request_repaint_after(std::time::Duration::from_mins(1));
             let short = i18n::time::short_expiry(*at, now, &chrono::Local);
             let long = i18n::time::expiry(*at, now, &chrono::Local);
             (tr(&short), tr(&long))
         }
         // The source is the editor's to show: a card's corner says when.
-        NoteFooter::Source { .. } => {
-            aged(ui, note.updated_at, keys::notes::footer::MODIFIED, context)
-        }
+        NoteFooter::Source { .. } => aged(ui, note.updated_at, keys::notes::footer::MODIFIED, context),
         NoteFooter::Age { at } => aged(ui, *at, keys::notes::footer::MODIFIED, context),
         NoteFooter::Created { at } => aged(ui, *at, keys::notes::footer::CREATED, context),
     }
@@ -288,11 +224,7 @@ fn aged(
     let (label, wait) = time::relative(at, context.clock);
     ui.ctx().request_repaint_after(wait);
     let short = i18n::time::short(at, context.clock.now()).text(context.language);
-    let long = format!(
-        "{} {}",
-        i18n::translate(context.language, prefix, &[]),
-        label.text(context.language)
-    );
+    let long = format!("{} {}", i18n::translate(context.language, prefix, &[]), label.text(context.language));
     (short, long)
 }
 
@@ -333,12 +265,7 @@ fn place_of(ui: &Ui, note: &DisplayNote, context: &Context<'_>) -> Option<Place>
     if note.folder_id.is_some() {
         return None;
     }
-    space.map(|name| Place {
-        words: name.clone(),
-        hue: None,
-        path: name,
-        author_id: "note-card-space",
-    })
+    space.map(|name| Place { words: name.clone(), hue: None, path: name, author_id: "note-card-space" })
 }
 
 fn place_font() -> Font {
@@ -352,8 +279,7 @@ fn draw_place(ui: &mut Ui, place: &Place, left_middle: egui::Pos2, room: f32) ->
     let middle = left_middle.y;
     if let Some(hue) = place.hue {
         let swatch = Rect::from_center_size(pos2(left + 3.5, middle), vec2(7.0, 7.0));
-        ui.painter()
-            .rect_filled(swatch, CornerRadius::same(radius::MARK), hue);
+        ui.painter().rect_filled(swatch, CornerRadius::same(radius::MARK), hue);
         left = swatch.right() + 5.0;
     }
     let width = (room - (left - left_middle.x)).max(1.0);

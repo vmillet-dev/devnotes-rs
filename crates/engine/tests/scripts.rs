@@ -25,12 +25,7 @@ fn host() -> ScriptProcess {
 /// A runtime, and what a script reaches through it: an empty jar, and everything allowed.
 fn network() -> (tokio::runtime::Runtime, Network) {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let network = Network::new(
-        runtime.handle().clone(),
-        Transport::default(),
-        Some(Vec::new()),
-        true,
-    );
+    let network = Network::new(runtime.handle().clone(), Transport::default(), Some(Vec::new()), true);
     (runtime, network)
 }
 
@@ -92,10 +87,7 @@ fn job(phase: Phase, source: &str) -> Job {
             source: source.to_string(),
             ..Script::default()
         }],
-        request: ScriptRequest {
-            method: "POST".to_string(),
-            ..ScriptRequest::default()
-        },
+        request: ScriptRequest { method: "POST".to_string(), ..ScriptRequest::default() },
         response: (phase == Phase::After).then(ScriptResponse::default),
         environment: Some("Staging".to_string()),
         ..Job::default()
@@ -110,9 +102,7 @@ fn run(network: &mut Network, source: &str) -> Outcome {
 fn written(outcome: &Outcome) -> Vec<(&str, Option<&str>)> {
     assert_eq!(outcome.failure, None);
     let writes = outcome.writes.iter();
-    writes
-        .map(|write| (write.name.as_str(), write.value.as_deref()))
-        .collect()
+    writes.map(|write| (write.name.as_str(), write.value.as_deref())).collect()
 }
 
 /// The code a refused call carries to the script, for a script that awaits it.
@@ -139,11 +129,7 @@ fn a_send_a_script_makes_is_sent_by_this_process_and_its_answer_read() {
         ),
     );
 
-    let expected = [
-        ("token", Some("eyJ.a.b")),
-        ("code", Some("200")),
-        ("cookie", Some("42")),
-    ];
+    let expected = [("token", Some("eyJ.a.b")), ("code", Some("200")), ("cookie", Some("42"))];
     assert_eq!(written(&outcome), expected);
     let request = &kept.lock().unwrap()[0];
     assert!(request.starts_with("POST /login HTTP/1.1\r\n"), "{request}");
@@ -219,12 +205,7 @@ fn a_script_gets_sets_removes_and_clears_the_cookies_of_a_url() {
         ("other", Some("3")),
     ];
     assert_eq!(written(&outcome), expected);
-    let left: Vec<_> = network
-        .jar
-        .unwrap()
-        .into_iter()
-        .map(|cookie| cookie.name)
-        .collect();
+    let left: Vec<_> = network.jar.unwrap().into_iter().map(|cookie| cookie.name).collect();
     assert_eq!(left, ["other"]);
 }
 
@@ -253,10 +234,7 @@ fn a_jar_is_asked_by_a_url() {
         "pm.cookies.jar().get('not a url', 'a', (error) => env.set('said', error.message));",
     );
 
-    assert_eq!(
-        written(&outcome),
-        [("said", Some("not a url is not a URL"))]
-    );
+    assert_eq!(written(&outcome), [("said", Some("not a url is not a URL"))]);
     assert!(cookies_for(network.jar.as_deref(), "not a url").is_empty());
 }
 
@@ -274,11 +252,7 @@ fn a_protected_environment_lets_a_script_read_but_not_change_unless_confirmed() 
     let refused = run(&mut protected, &source).failure.unwrap();
     assert_eq!((refused.kind, refused.line), (FailureKind::Error, Some(2)));
     assert!(refused.message.contains("protected"), "{}", refused.message);
-    assert_eq!(
-        kept.lock().unwrap().len(),
-        1,
-        "the GET left, the POST did not"
-    );
+    assert_eq!(kept.lock().unwrap().len(), 1, "the GET left, the POST did not");
 
     let (_runtime, mut confirmed) = network();
     assert_eq!(run(&mut confirmed, &source).failure, None);
@@ -292,10 +266,7 @@ fn a_send_that_cannot_be_made_carries_its_code_to_the_script() {
     drop(closed);
     let (_runtime, mut network) = network();
     let cases = [
-        (
-            "{ url: 'http://a.test', method: 'PURGE' }".to_string(),
-            "httpScriptMethod",
-        ),
+        ("{ url: 'http://a.test', method: 'PURGE' }".to_string(), "httpScriptMethod"),
         ("'ftp://a.test'".to_string(), "httpScriptSend"),
         (format!("'http://127.0.0.1:{port}/'"), "httpScriptSend"),
     ];
@@ -315,10 +286,7 @@ fn a_protected_environment_is_said_to_the_script_by_its_code() {
     let handle = runtime.handle().clone();
     let mut protected = Network::new(handle, Transport::default(), None, false);
 
-    let code = refused(
-        &mut protected,
-        "await pm.sendRequest({ url: 'http://a.test', method: 'DELETE' });",
-    );
+    let code = refused(&mut protected, "await pm.sendRequest({ url: 'http://a.test', method: 'DELETE' });");
 
     assert_eq!(code, "httpScriptProtected");
 }
@@ -359,10 +327,7 @@ fn what_a_script_logs_is_kept_with_when_it_said_it() {
     run(&mut network, "console.warn('said', 1);");
 
     let log = &network.logs[0];
-    assert_eq!(
-        (log.text.as_str(), log.script.as_deref()),
-        ("said 1", Some("request:script"))
-    );
+    assert_eq!((log.text.as_str(), log.script.as_deref()), ("said 1", Some("request:script")));
     assert!(log.at.unwrap() >= before);
 }
 
@@ -372,10 +337,7 @@ fn what_the_phase_before_left_is_there_for_the_one_after() {
     let (_runtime, mut network) = network();
     let mut host = host();
     let before = job(Phase::Before, "pm.variables.set('started', 'yes');");
-    let after = job(
-        Phase::After,
-        "env.set('kept', pm.variables.get('started'));",
-    );
+    let after = job(Phase::After, "env.set('kept', pm.variables.get('started'));");
 
     host.run(&before, SECONDS, &mut network);
     let outcome = host.run(&after, SECONDS, &mut network);
@@ -411,11 +373,7 @@ fn a_host_killed_from_another_thread_ends_its_phase_at_once() {
     });
     let started = Instant::now();
 
-    let outcome = host.run(
-        &job(Phase::Before, "while (true) {}"),
-        SECONDS,
-        &mut network,
-    );
+    let outcome = host.run(&job(Phase::Before, "while (true) {}"), SECONDS, &mut network);
 
     assert_eq!(outcome.failure.unwrap().kind, FailureKind::Host);
     assert!(started.elapsed() < Duration::from_secs(5));

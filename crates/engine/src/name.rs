@@ -7,10 +7,7 @@ use crate::error::ValidationError;
 pub(crate) fn readable(raw: &str, what: &str) -> Result<String, ValidationError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(ValidationError::new(
-            "name",
-            format!("a {what} must have a readable name"),
-        ));
+        return Err(ValidationError::new("name", format!("a {what} must have a readable name")));
     }
 
     Ok(trimmed.to_string())

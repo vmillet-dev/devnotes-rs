@@ -26,9 +26,7 @@ fn note(content: &str) -> (Harness<'static>, String) {
     .id
     .clone();
     let mut harness = expanded_area(backend, profile);
-    harness
-        .get_by(|node| node.author_id() == Some("search-input"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("search-input")).focus();
     harness.step();
     harness
         .get_by(|node| node.author_id() == Some("search-input"))
@@ -42,12 +40,10 @@ fn note(content: &str) -> (Harness<'static>, String) {
 
 fn stored(harness: &Harness<'_>, id: &str) -> String {
     let id = id.to_owned();
-    engine::db::run_here(harness.state().backend.engine(), move |engine| {
-        engine::notes::get_note(engine, &id)
-    })
-    .unwrap()
-    .content
-    .clone()
+    engine::db::run_here(harness.state().backend.engine(), move |engine| engine::notes::get_note(engine, &id))
+        .unwrap()
+        .content
+        .clone()
 }
 
 fn surface_text(harness: &Harness<'_>) -> String {
@@ -71,9 +67,7 @@ fn press(harness: &mut Harness<'_>, modifiers: Modifiers, key: Key) {
 }
 
 fn type_in(harness: &mut Harness<'_>, text: &str) {
-    harness
-        .get_by(|node| node.author_id() == Some("editor-rich"))
-        .type_text(text);
+    harness.get_by(|node| node.author_id() == Some("editor-rich")).type_text(text);
     settle(harness);
 }
 
@@ -189,11 +183,7 @@ fn the_arrows_select_across_blocks_and_cut_then_paste_moves_the_text() {
     harness.event(egui::Event::Paste("b\ncd".to_owned()));
     settle(&mut harness);
     click_id(&mut harness, "editor-close");
-    assert_eq!(
-        stored(&harness, &id),
-        "ab\n\ncdef",
-        "joined by Delete, then pasted"
-    );
+    assert_eq!(stored(&harness, &id), "ab\n\ncdef", "joined by Delete, then pasted");
 }
 
 #[test]
@@ -202,16 +192,12 @@ fn a_link_is_written_from_its_form_and_undo_and_redo_step_through_it() {
     at_end(&mut harness);
     type_in(&mut harness, " ");
     click_id(&mut harness, "rich-link");
-    harness
-        .get_by(|node| node.author_id() == Some("rich-link-text"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("rich-link-text")).focus();
     harness.step();
     harness
         .get_by(|node| node.author_id() == Some("rich-link-text"))
         .type_text("le site");
-    harness
-        .get_by(|node| node.author_id() == Some("rich-link-address"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("rich-link-address")).focus();
     harness.step();
     harness
         .get_by(|node| node.author_id() == Some("rich-link-address"))
@@ -239,10 +225,7 @@ fn markdown_typed_becomes_formatting_and_the_shortcuts_format() {
     type_in(&mut harness, "fin");
     press(&mut harness, Modifiers::COMMAND | Modifiers::ALT, Key::Num3);
     click_id(&mut harness, "editor-close");
-    assert_eq!(
-        stored(&harness, &id),
-        "## Plan\n\n- du **gras** ici\n\n### fin"
-    );
+    assert_eq!(stored(&harness, &id), "## Plan\n\n- du **gras** ici\n\n### fin");
 }
 
 #[test]
@@ -318,21 +301,14 @@ fn a_page_pasted_keeps_its_bold_and_its_link() {
         Some("<p>Voir <strong>zqcopie</strong> et <a href=\"https://devnotes.fr\">là</a></p>"),
     );
     click_id(&mut harness, "editor-close");
-    assert_eq!(
-        stored(&harness, &id),
-        "Voir **zqcopie** et [là](https://devnotes.fr)"
-    );
+    assert_eq!(stored(&harness, &id), "Voir **zqcopie** et [là](https://devnotes.fr)");
 }
 
 #[test]
 fn code_pasted_into_an_empty_note_makes_it_a_snippet_and_text_pastes_as_text() {
     let (mut harness, id) = note("");
     click_id(&mut harness, "editor-rich");
-    paste(
-        &mut harness,
-        "{\n  \"id\": 42\n}",
-        Some("<pre><code>{}</code></pre>"),
-    );
+    paste(&mut harness, "{\n  \"id\": 42\n}", Some("<pre><code>{}</code></pre>"));
     crate::notes::bench::until(&mut harness, "a JSON snippet", |harness| {
         let id = id.clone();
         let note = engine::db::run_here(harness.state().backend.engine(), move |engine| {
@@ -346,11 +322,7 @@ fn code_pasted_into_an_empty_note_makes_it_a_snippet_and_text_pastes_as_text() {
     at_end(&mut harness);
     paste(&mut harness, " {\"a\": 1}", None);
     click_id(&mut harness, "editor-close");
-    assert_eq!(
-        stored(&harness, &id),
-        "Voir {\"a\": 1}",
-        "a Note with words stays a Note"
-    );
+    assert_eq!(stored(&harness, &id), "Voir {\"a\": 1}", "a Note with words stays a Note");
 }
 
 fn search_count(harness: &Harness<'_>) -> String {
@@ -399,10 +371,7 @@ fn png_uri(side: u32) -> String {
     let pixels = vec![200u8; usize::try_from(side * side * 4).unwrap()];
     writer.write_image_data(&pixels).unwrap();
     writer.finish().unwrap();
-    format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    )
+    format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
 /// A Note of `content`, `{}` its drawing's id, open once the drawing's picture is read.
@@ -417,10 +386,8 @@ fn embedding(content: &str) -> (Harness<'static>, String) {
             ..testing::snippet(space, "Archi".to_owned())
         };
         let id = engine::notes::create_note(engine, draft)?.id.clone();
-        let pictures = engine::notes::drawing::DrawingPictures {
-            thumbnail: png_uri(4),
-            picture: png_uri(40),
-        };
+        let pictures =
+            engine::notes::drawing::DrawingPictures { thumbnail: png_uri(4), picture: png_uri(40) };
         let patch = engine::notes::model::NotePatch {
             pictures: Some(pictures),
             ..engine::notes::model::NotePatch::default()
@@ -444,9 +411,7 @@ fn embedding(content: &str) -> (Harness<'static>, String) {
     .id
     .clone();
     let mut harness = expanded_area(backend, profile);
-    harness
-        .get_by(|node| node.author_id() == Some("search-input"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("search-input")).focus();
     harness.step();
     harness
         .get_by(|node| node.author_id() == Some("search-input"))
@@ -456,9 +421,7 @@ fn embedding(content: &str) -> (Harness<'static>, String) {
     });
     click_id(&mut harness, "note-card-open");
     crate::notes::bench::until(&mut harness, "the drawing's picture", |harness| {
-        said(harness)
-            .first()
-            .is_some_and(|said| said == "le schéma")
+        said(harness).first().is_some_and(|said| said == "le schéma")
     });
     settle(&mut harness);
     (harness, id)
@@ -474,8 +437,7 @@ fn said(harness: &Harness<'_>) -> Vec<String> {
 
 #[test]
 fn an_embedded_drawing_shows_its_picture_and_a_lost_one_says_so() {
-    let (mut harness, _) =
-        embedding("![le schéma](devnotes:drawing/{})\n\n![perdu](devnotes:drawing/nope)");
+    let (mut harness, _) = embedding("![le schéma](devnotes:drawing/{})\n\n![perdu](devnotes:drawing/nope)");
     crate::notes::bench::until(&mut harness, "both read", |harness| {
         said(harness) == ["le schéma", "Drawing not found"]
     });
@@ -492,9 +454,7 @@ fn drawn(harness: &Harness<'_>) -> egui::Rect {
 }
 
 fn present(harness: &Harness<'_>, author_id: &str) -> bool {
-    harness
-        .query_by(|node| node.author_id() == Some(author_id))
-        .is_some()
+    harness.query_by(|node| node.author_id() == Some(author_id)).is_some()
 }
 
 /// The Note saved, its drawing's reference.
@@ -546,10 +506,7 @@ fn a_corner_dragged_keeps_the_ratio_and_stops_on_a_quarter() {
     assert!((drawn(&harness).width() - 0.5 * whole.width()).abs() < 1.0);
 
     press(&mut harness, Modifiers::COMMAND, Key::Z);
-    assert!(
-        (drawn(&harness).width() - whole.width()).abs() < 1.0,
-        "the drag is one step"
-    );
+    assert!((drawn(&harness).width() - whole.width()).abs() < 1.0, "the drag is one step");
     press(&mut harness, Modifiers::COMMAND, Key::Y);
     assert!(reference(&mut harness, &id).ends_with("?w=50"));
 }
@@ -557,16 +514,11 @@ fn a_corner_dragged_keeps_the_ratio_and_stops_on_a_quarter() {
 #[test]
 fn the_arrows_reach_the_drawing_resize_it_with_alt_and_delete_takes_it_away() {
     let (mut harness, id) = embedding(EMBEDDING);
-    harness
-        .get_by(|node| node.author_id() == Some("editor-rich"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("editor-rich")).focus();
     press(&mut harness, Modifiers::COMMAND, Key::Home);
     press(&mut harness, Modifiers::NONE, Key::End);
     press(&mut harness, Modifiers::NONE, Key::ArrowRight);
-    assert!(
-        present(&harness, "rich-embed-resize"),
-        "the drawing is picked"
-    );
+    assert!(present(&harness, "rich-embed-resize"), "the drawing is picked");
     press(&mut harness, Modifiers::NONE, Key::ArrowRight);
     assert!(!present(&harness, "rich-embed-resize"));
     press(&mut harness, Modifiers::NONE, Key::ArrowLeft);
@@ -610,14 +562,9 @@ fn a_fence_in_a_language_the_editor_does_not_know_stays_code_and_keeps_its_word(
 /// the toolbar and the header.
 #[test]
 fn a_long_code_block_scrolled_down_paints_nothing_above_the_body() {
-    let code = (0..80)
-        .map(|n| format!("let line_{n} = {n};"))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let code = (0..80).map(|n| format!("let line_{n} = {n};")).collect::<Vec<_>>().join("\n");
     let (mut harness, _) = note(&format!("# Notes\n\nIntro.\n\n```rust\n{code}\n```\n"));
-    let body = harness
-        .get_by(|node| node.author_id() == Some("editor-rich"))
-        .rect();
+    let body = harness.get_by(|node| node.author_id() == Some("editor-rich")).rect();
     harness.event(egui::Event::PointerMoved(body.center()));
     for _ in 0..6 {
         harness.event(egui::Event::MouseWheel {
@@ -650,9 +597,7 @@ fn a_long_code_block_scrolled_down_paints_nothing_above_the_body() {
 #[test]
 fn the_down_arrow_on_the_last_line_of_a_final_code_block_opens_a_paragraph() {
     let (mut harness, id) = note("```rust\nlet x = 1;\nlet y = 2;\n```");
-    let surface = harness
-        .get_by(|node| node.author_id() == Some("editor-rich"))
-        .rect();
+    let surface = harness.get_by(|node| node.author_id() == Some("editor-rich")).rect();
     harness.drag_at(surface.left_top() + egui::vec2(60.0, 20.0));
     harness.drop_at(surface.left_top() + egui::vec2(60.0, 20.0));
     settle(&mut harness);
@@ -667,10 +612,7 @@ fn the_down_arrow_on_the_last_line_of_a_final_code_block_opens_a_paragraph() {
     settle(&mut harness);
     click_id(&mut harness, "editor-close");
 
-    assert_eq!(
-        stored(&harness, &id),
-        "```rust\nlet x = 1;\nlet y = 2;\n```\n\nAprès"
-    );
+    assert_eq!(stored(&harness, &id), "```rust\nlet x = 1;\nlet y = 2;\n```\n\nAprès");
 }
 
 /// Where the painted `words` show their char at `offset`, in the window.
@@ -678,9 +620,7 @@ fn point_in(harness: &Harness<'_>, words: &str, offset: usize) -> egui::Pos2 {
     let shapes = &harness.output().shapes;
     let found = shapes.iter().find_map(|clipped| match &clipped.shape {
         egui::Shape::Text(text) if text.galley.text() == words => {
-            let at = text
-                .galley
-                .pos_from_cursor(egui::text::CCursor::new(offset));
+            let at = text.galley.pos_from_cursor(egui::text::CCursor::new(offset));
             Some(text.pos + at.center().to_vec2())
         }
         _ => None,
@@ -764,17 +704,12 @@ fn a_copied_list_keeps_its_markers_and_drops_the_inline_marks() {
     click_id(&mut harness, "editor-rich");
     press(&mut harness, Modifiers::COMMAND, Key::A);
     harness.event(egui::Event::Copy);
-    assert_eq!(
-        clipboard(&mut harness).as_deref(),
-        Some("- one bold\n- two\n1. first\n2. second")
-    );
+    assert_eq!(clipboard(&mut harness).as_deref(), Some("- one bold\n- two\n1. first\n2. second"));
 }
 
 /// Clicked, the frame left to `clipboard`: its copy is read there.
 fn menu_entry(harness: &Harness<'_>, author_id: &str) {
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .click();
+    harness.get_by(|node| node.author_id() == Some(author_id)).click();
 }
 
 #[test]
@@ -792,30 +727,17 @@ fn ctrl_shift_c_and_the_menu_copy_the_selection_as_markdown() {
         repeat: false,
         modifiers: held,
     });
-    assert_eq!(
-        clipboard(&mut harness).as_deref(),
-        Some("- one **bold**\n- two")
-    );
+    assert_eq!(clipboard(&mut harness).as_deref(), Some("- one **bold**\n- two"));
     harness.event(egui::Event::ModifiersChanged(Modifiers::NONE));
 
-    harness
-        .get_by(|node| node.author_id() == Some("editor-rich"))
-        .click_secondary();
+    harness.get_by(|node| node.author_id() == Some("editor-rich")).click_secondary();
     settle(&mut harness);
     menu_entry(&harness, "rich-menu-copy-markdown");
-    assert_eq!(
-        clipboard(&mut harness).as_deref(),
-        Some("- one **bold**\n- two")
-    );
-    harness
-        .get_by(|node| node.author_id() == Some("editor-rich"))
-        .click_secondary();
+    assert_eq!(clipboard(&mut harness).as_deref(), Some("- one **bold**\n- two"));
+    harness.get_by(|node| node.author_id() == Some("editor-rich")).click_secondary();
     settle(&mut harness);
     menu_entry(&harness, "rich-menu-copy");
-    assert_eq!(
-        clipboard(&mut harness).as_deref(),
-        Some("- one bold\n- two")
-    );
+    assert_eq!(clipboard(&mut harness).as_deref(), Some("- one bold\n- two"));
 }
 
 #[test]
@@ -829,20 +751,15 @@ fn select_all_lights_every_row_of_a_wrapped_item() {
     let item = shapes
         .iter()
         .find_map(|clipped| match &clipped.shape {
-            egui::Shape::Text(text) if text.galley.text().starts_with("a sentence") => Some(
-                text.galley
-                    .rows
-                    .iter()
-                    .map(|row| row.rect().translate(text.pos.to_vec2())),
-            ),
+            egui::Shape::Text(text) if text.galley.text().starts_with("a sentence") => {
+                Some(text.galley.rows.iter().map(|row| row.rect().translate(text.pos.to_vec2())))
+            }
             _ => None,
         })
         .expect("the item is painted")
         .collect::<Vec<_>>();
     assert!(item.len() >= 3, "wrapped on {} rows", item.len());
-    let lit = crate::theme::palette(&harness.ctx)
-        .amber_fill
-        .gamma_multiply(0.3);
+    let lit = crate::theme::palette(&harness.ctx).amber_fill.gamma_multiply(0.3);
     for row in &item {
         let covered = shapes.iter().any(|clipped| {
             matches!(&clipped.shape, egui::Shape::Rect(shape)
@@ -882,9 +799,7 @@ fn a_drag_selects_from_where_it_was_pressed() {
     harness.event(button(from, true));
     harness.step();
     for part in 1..=4_u8 {
-        harness.event(egui::Event::PointerMoved(
-            from.lerp(to, f32::from(part) / 4.0),
-        ));
+        harness.event(egui::Event::PointerMoved(from.lerp(to, f32::from(part) / 4.0)));
         harness.step();
     }
     harness.event(button(to, false));
@@ -968,26 +883,15 @@ fn a_character_of_several_is_walked_and_deleted_whole() {
     let left = (Modifiers::NONE, Key::ArrowLeft);
 
     assert_eq!(after(&content, &[left, left]), format!("a|{family}b"));
-    assert_eq!(
-        after(&content, &[left, (Modifiers::NONE, Key::Backspace)]),
-        "a|b"
-    );
-    assert_eq!(
-        after(&content, &[left, left, (Modifiers::NONE, Key::Delete)]),
-        "a|b"
-    );
+    assert_eq!(after(&content, &[left, (Modifiers::NONE, Key::Backspace)]), "a|b");
+    assert_eq!(after(&content, &[left, left, (Modifiers::NONE, Key::Delete)]), "a|b");
 }
 
 /// From where End put it, not from where the caret once was.
 #[test]
 fn the_column_is_the_one_home_or_end_left() {
     let down = (Modifiers::NONE, Key::ArrowDown);
-    let keys = [
-        (Modifiers::COMMAND, Key::Home),
-        down,
-        (Modifiers::NONE, Key::End),
-        down,
-    ];
+    let keys = [(Modifiers::COMMAND, Key::Home), down, (Modifiers::NONE, Key::End), down];
 
     assert_eq!(
         after(
@@ -1030,11 +934,7 @@ fn each_shortcut_formats_what_is_selected() {
         (ctrl | shift, Key::B, "> mot"),
         (ctrl | alt, Key::C, "```\nmot\n```"),
     ] {
-        assert_eq!(
-            formatted("mot", modifiers, key),
-            markdown,
-            "{modifiers:?} {key:?}"
-        );
+        assert_eq!(formatted("mot", modifiers, key), markdown, "{modifiers:?} {key:?}");
     }
     assert_eq!(formatted("## mot", ctrl | alt, Key::Num0), "mot");
 }
@@ -1042,18 +942,12 @@ fn each_shortcut_formats_what_is_selected() {
 /// Nothing selected, it is what is typed next that takes the mark.
 #[test]
 fn a_mark_asked_with_nothing_selected_is_the_next_word_s() {
-    for (key, shift, markdown) in [
-        (Key::I, false, "un *x*"),
-        (Key::S, true, "un ~~x~~"),
-        (Key::E, false, "un `x`"),
-    ] {
+    for (key, shift, markdown) in
+        [(Key::I, false, "un *x*"), (Key::S, true, "un ~~x~~"), (Key::E, false, "un `x`")]
+    {
         let (mut harness, id) = note("un ");
         at_end(&mut harness);
-        let modifiers = if shift {
-            Modifiers::COMMAND | Modifiers::SHIFT
-        } else {
-            Modifiers::COMMAND
-        };
+        let modifiers = if shift { Modifiers::COMMAND | Modifiers::SHIFT } else { Modifiers::COMMAND };
         key_by_key(&mut harness, " ");
         press(&mut harness, modifiers, key);
         type_in(&mut harness, "x");
@@ -1077,10 +971,7 @@ fn a_line_broken_stays_in_its_paragraph() {
 /// Its own undo, whatever runs after.
 #[test]
 fn redo_puts_back_what_undo_took() {
-    for (modifiers, key) in [
-        (Modifiers::COMMAND, Key::Y),
-        (Modifiers::COMMAND | Modifiers::SHIFT, Key::Z),
-    ] {
+    for (modifiers, key) in [(Modifiers::COMMAND, Key::Y), (Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)] {
         let (mut harness, _) = note("un");
         at_end(&mut harness);
         type_in(&mut harness, " deux");
@@ -1121,15 +1012,9 @@ fn the_menu_cuts_what_is_selected_and_asks_for_what_to_paste() {
     let (mut harness, _) = note("hello world");
     click_id(&mut harness, "editor-rich");
     press(&mut harness, Modifiers::COMMAND, Key::Home);
-    press(
-        &mut harness,
-        Modifiers::SHIFT | Modifiers::COMMAND,
-        Key::ArrowRight,
-    );
+    press(&mut harness, Modifiers::SHIFT | Modifiers::COMMAND, Key::ArrowRight);
     let menu = |harness: &mut Harness<'_>| {
-        harness
-            .get_by(|node| node.author_id() == Some("editor-rich"))
-            .click_secondary();
+        harness.get_by(|node| node.author_id() == Some("editor-rich")).click_secondary();
         settle(harness);
     };
     menu(&mut harness);
@@ -1142,11 +1027,11 @@ fn the_menu_cuts_what_is_selected_and_asks_for_what_to_paste() {
     let mut asked = false;
     for _ in 0..4 {
         harness.step();
-        asked |= harness.output().viewport_output.values().any(|viewport| {
-            viewport
-                .commands
-                .contains(&egui::ViewportCommand::RequestPaste)
-        });
+        asked |= harness
+            .output()
+            .viewport_output
+            .values()
+            .any(|viewport| viewport.commands.contains(&egui::ViewportCommand::RequestPaste));
     }
     assert!(asked);
 

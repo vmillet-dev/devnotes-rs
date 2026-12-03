@@ -53,9 +53,7 @@ fn formatting() {
 
     step("its notice takes the format back", || {
         app.click("editor-format-undo");
-        app.eventually("the code on one line again", |tree| {
-            code(tree).lines().count() == 1
-        });
+        app.eventually("the code on one line again", |tree| code(tree).lines().count() == 1);
     });
 
     step("Shift+Alt+F formats from the title, and it is kept", || {
@@ -85,29 +83,25 @@ fn formatting() {
         });
     });
 
-    step(
-        "format on save is named beside its switch, and turns",
-        || {
-            let on = |tree: &Tree| {
-                tree.find("prettier-formatOnSave")
-                    .and_then(egui::accesskit::Node::toggled)
-                    == Some(egui::accesskit::Toggled::True)
-            };
-            app.click("editor-format-settings");
-            app.wait_for("prettier-formatOnSave");
-            let tree = app.tree();
-            assert!(!on(&tree));
-            let label = tree.text("prettier-formatOnSave").unwrap_or_default();
-            assert!(!label.is_empty() && tree.mentions(&label));
-            app.capture("format-settings");
-            app.click("prettier-formatOnSave");
-            app.eventually("on", on);
-            app.click("prettier-formatOnSave");
-            app.eventually("off again", |tree| !on(tree));
-            app.press(Key::Escape, Modifiers::NONE);
-            app.eventually("closed", |tree| !tree.has("prettier-formatOnSave"));
-        },
-    );
+    step("format on save is named beside its switch, and turns", || {
+        let on = |tree: &Tree| {
+            tree.find("prettier-formatOnSave").and_then(egui::accesskit::Node::toggled)
+                == Some(egui::accesskit::Toggled::True)
+        };
+        app.click("editor-format-settings");
+        app.wait_for("prettier-formatOnSave");
+        let tree = app.tree();
+        assert!(!on(&tree));
+        let label = tree.text("prettier-formatOnSave").unwrap_or_default();
+        assert!(!label.is_empty() && tree.mentions(&label));
+        app.capture("format-settings");
+        app.click("prettier-formatOnSave");
+        app.eventually("on", on);
+        app.click("prettier-formatOnSave");
+        app.eventually("off again", |tree| !on(tree));
+        app.press(Key::Escape, Modifiers::NONE);
+        app.eventually("closed", |tree| !tree.has("prettier-formatOnSave"));
+    });
 
     step("a syntax error is said, and nothing changes", || {
         app.click("editor-body");
@@ -115,25 +109,16 @@ fn formatting() {
         app.type_text(")");
         let typed = code(&app.tree());
         app.click("editor-format");
-        app.eventually("the error said", |tree| {
-            notice(tree).as_deref() == Some("syntax")
-        });
+        app.eventually("the error said", |tree| notice(tree).as_deref() == Some("syntax"));
         assert_eq!(code(&app.tree()), typed);
         close(&mut app);
     });
 
-    step(
-        "a language Prettier does not read leaves the button disabled",
-        || {
-            open(&mut app, "5432");
-            assert!(
-                app.tree()
-                    .find("editor-format")
-                    .is_some_and(egui::accesskit::Node::is_disabled)
-            );
-            close(&mut app);
-        },
-    );
+    step("a language Prettier does not read leaves the button disabled", || {
+        open(&mut app, "5432");
+        assert!(app.tree().find("editor-format").is_some_and(egui::accesskit::Node::is_disabled));
+        close(&mut app);
+    });
 
     app.quit();
 }

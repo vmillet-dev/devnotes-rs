@@ -56,24 +56,12 @@ pub fn rank(candidates: Vec<Candidate>, search: &str) -> Vec<RequestHit> {
     let mut scored: Vec<(u8, DateTime<Utc>, RequestHit)> = candidates
         .into_iter()
         .filter_map(|candidate| {
-            let score = if needle.is_empty() {
-                Some(0)
-            } else {
-                score(&candidate.hit, &needle)
-            };
+            let score = if needle.is_empty() { Some(0) } else { score(&candidate.hit, &needle) };
             score.map(|score| (score, candidate.updated_at, candidate.hit))
         })
         .collect();
-    scored.sort_by(|a, b| {
-        a.0.cmp(&b.0)
-            .then(b.1.cmp(&a.1))
-            .then_with(|| a.2.name.cmp(&b.2.name))
-    });
-    scored
-        .into_iter()
-        .take(MAX_HITS)
-        .map(|(_, _, hit)| hit)
-        .collect()
+    scored.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)).then_with(|| a.2.name.cmp(&b.2.name)));
+    scored.into_iter().take(MAX_HITS).map(|(_, _, hit)| hit).collect()
 }
 
 #[cfg(test)]
@@ -81,8 +69,7 @@ mod tests {
     use super::*;
 
     fn at(hours: i64) -> DateTime<Utc> {
-        crate::db::iso8601::parse("2026-07-25T09:00:00.000Z").unwrap()
-            + chrono::TimeDelta::hours(hours)
+        crate::db::iso8601::parse("2026-07-25T09:00:00.000Z").unwrap() + chrono::TimeDelta::hours(hours)
     }
 
     fn candidate(name: &str, url: &str, place: &[&str], edited: i64) -> Candidate {
@@ -118,16 +105,7 @@ mod tests {
 
         let hits = rank(candidates, "  ÓRDER ");
 
-        assert_eq!(
-            names(&hits),
-            [
-                "Ordered items",
-                "Shop orders",
-                "Reorder",
-                "List all",
-                "Health"
-            ]
-        );
+        assert_eq!(names(&hits), ["Ordered items", "Shop orders", "Reorder", "List all", "Health"]);
     }
 
     /// A tie goes to the one edited last, then to its name.

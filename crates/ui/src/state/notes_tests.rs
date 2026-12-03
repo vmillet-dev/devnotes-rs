@@ -16,10 +16,7 @@ use crate::testing;
 /// Notes of those titles in one space.
 fn with_notes(titles: &[&str]) -> (Held, Vec<String>) {
     let (backend, profile) = testing::unlocked();
-    let ids = titles
-        .iter()
-        .map(|title| testing::note(&backend, title).id.clone())
-        .collect();
+    let ids = titles.iter().map(|title| testing::note(&backend, title).id.clone()).collect();
     (held((backend, profile)), ids)
 }
 
@@ -94,10 +91,7 @@ fn the_focus_moves_from_card_to_card_as_they_are_shown() {
     focus(&mut held, &order[0]);
 
     held.key(CanvasKey::Move(Direction::Next));
-    assert_eq!(
-        held.state.notes_view.canvas.request.as_ref(),
-        Some(&order[1])
-    );
+    assert_eq!(held.state.notes_view.canvas.request.as_ref(), Some(&order[1]));
 }
 
 #[test]
@@ -111,10 +105,7 @@ fn on_the_board_the_focus_walks_the_cards_one_by_one() {
     focus(&mut held, &order[0]);
 
     held.key(CanvasKey::Move(Direction::Down));
-    assert_eq!(
-        held.state.notes_view.canvas.request.as_ref(),
-        Some(&order[1])
-    );
+    assert_eq!(held.state.notes_view.canvas.request.as_ref(), Some(&order[1]));
     held.key(CanvasKey::Pin);
     assert!(held.note(&order[0]).pinned, "read from the board's cards");
     held.key(CanvasKey::Pin);
@@ -124,10 +115,7 @@ fn on_the_board_the_focus_walks_the_cards_one_by_one() {
 #[test]
 fn the_key_of_undo_puts_the_last_write_back_once_its_bar_is_gone() {
     let (mut held, ids) = with_notes(&["psql"]);
-    held.notes(Notes::Pin {
-        id: ids[0].clone(),
-        pinned: true,
-    });
+    held.notes(Notes::Pin { id: ids[0].clone(), pinned: true });
     assert!(held.state.undo.banner(1e9).is_none());
 
     held.key(CanvasKey::Undo);
@@ -147,21 +135,12 @@ fn escape_goes_down_one_rung_at_a_time() {
     held.key(CanvasKey::Trash);
 
     held.key(CanvasKey::StepBack);
-    assert!(
-        held.state.selection.is_checked(&ids[1]),
-        "what is armed first"
-    );
+    assert!(held.state.selection.is_checked(&ids[1]), "what is armed first");
     held.key(CanvasKey::StepBack);
-    assert!(
-        !held.state.selection.is_checked(&ids[1]),
-        "then the selection"
-    );
+    assert!(!held.state.selection.is_checked(&ids[1]), "then the selection");
     assert!(held.state.notes_query.has_user_filters());
     held.key(CanvasKey::StepBack);
-    assert!(
-        !held.state.notes_query.has_user_filters(),
-        "then the search"
-    );
+    assert!(!held.state.notes_query.has_user_filters(), "then the search");
 }
 
 #[test]
@@ -179,10 +158,7 @@ fn escape_climbs_the_folders_to_their_space_and_no_further() {
 #[test]
 fn escape_takes_back_what_the_bar_offers_while_it_is_there() {
     let (mut held, ids) = with_notes(&["psql"]);
-    held.notes(Notes::Pin {
-        id: ids[0].clone(),
-        pinned: true,
-    });
+    held.notes(Notes::Pin { id: ids[0].clone(), pinned: true });
 
     held.key(CanvasKey::StepBack);
     assert!(!held.note(&ids[0]).pinned);
@@ -238,10 +214,7 @@ fn a_new_note_goes_where_the_person_is_looking() {
     held.notes(Notes::NewNote(None));
 
     let draft = held.state.editor.opened().unwrap().note().unwrap();
-    assert_eq!(
-        (&draft.space_id, draft.folder_id.as_ref()),
-        (&a.space_id, Some(&a.id))
-    );
+    assert_eq!((&draft.space_id, draft.folder_id.as_ref()), (&a.space_id, Some(&a.id)));
     assert_eq!(draft.kind, held.state.settings.default_note_kind);
 }
 
@@ -259,10 +232,7 @@ fn over_all_the_spaces_a_new_note_goes_to_the_first() {
 #[test]
 fn without_a_space_a_new_note_is_refused_and_said() {
     let mut held = held(testing::unlocked());
-    for action in [
-        Notes::NewNote(None),
-        Notes::Canvas(CanvasKey::New(NoteKind::Note)),
-    ] {
+    for action in [Notes::NewNote(None), Notes::Canvas(CanvasKey::New(NoteKind::Note))] {
         held.notes(action);
         assert!(!held.state.editor.is_open());
     }
@@ -280,24 +250,11 @@ fn a_folder_is_nudged_out_a_level_and_into_the_one_above_it() {
     let first = bench::folder(&backend, &space, None, "First");
     let second = bench::folder(&backend, &space, None, "Second");
     let mut held = held((backend, profile));
-    let parent = |held: &Held| {
-        held.state
-            .folders
-            .find(&second.id)
-            .unwrap()
-            .parent_id
-            .clone()
-    };
+    let parent = |held: &Held| held.state.folders.find(&second.id).unwrap().parent_id.clone();
 
-    held.notes(Notes::NudgeFolder {
-        id: second.id.clone(),
-        outwards: false,
-    });
+    held.notes(Notes::NudgeFolder { id: second.id.clone(), outwards: false });
     assert_eq!(parent(&held), Some(first.id.clone()));
-    held.notes(Notes::NudgeFolder {
-        id: second.id.clone(),
-        outwards: true,
-    });
+    held.notes(Notes::NudgeFolder { id: second.id.clone(), outwards: true });
     assert_eq!(parent(&held), None);
 }
 
@@ -306,19 +263,10 @@ fn a_nudge_with_nowhere_to_go_is_said() {
     use i18n::keys::sidebar::moved::refused;
     let (mut held, [a, ..]) = nested();
 
-    held.notes(Notes::NudgeFolder {
-        id: a.id.clone(),
-        outwards: true,
-    });
+    held.notes(Notes::NudgeFolder { id: a.id.clone(), outwards: true });
     assert_eq!(held.state.status.latest().unwrap().1.key, refused::AT_TOP);
-    held.notes(Notes::NudgeFolder {
-        id: a.id.clone(),
-        outwards: false,
-    });
-    assert_eq!(
-        held.state.status.latest().unwrap().1.key,
-        refused::NO_FOLDER_ABOVE
-    );
+    held.notes(Notes::NudgeFolder { id: a.id.clone(), outwards: false });
+    assert_eq!(held.state.status.latest().unwrap().1.key, refused::NO_FOLDER_ABOVE);
 }
 
 #[test]
@@ -331,11 +279,7 @@ fn a_folder_that_cannot_go_there_is_refused_and_said() {
         (&a.id, Some(c.id.clone()), moved::refused::THERE),
         (&a.id, Some(a.id.clone()), moved::refused::THERE),
     ] {
-        held.notes(Notes::MoveFolder {
-            id: id.clone(),
-            parent,
-            space: a.space_id.clone(),
-        });
+        held.notes(Notes::MoveFolder { id: id.clone(), parent, space: a.space_id.clone() });
         assert_eq!(held.state.status.latest().unwrap().1.key, said);
         assert_eq!(held.failed(), None);
     }
@@ -345,15 +289,8 @@ fn a_folder_that_cannot_go_there_is_refused_and_said() {
 fn what_is_asked_of_a_folder_that_is_gone_does_nothing() {
     let (mut held, [a, ..]) = nested();
     let gone = "gone".to_owned();
-    held.notes(Notes::MoveFolder {
-        id: gone.clone(),
-        parent: None,
-        space: a.space_id.clone(),
-    });
-    held.notes(Notes::NudgeFolder {
-        id: gone.clone(),
-        outwards: true,
-    });
+    held.notes(Notes::MoveFolder { id: gone.clone(), parent: None, space: a.space_id.clone() });
+    held.notes(Notes::NudgeFolder { id: gone.clone(), outwards: true });
     held.notes(Notes::ChooseFolder(gone));
 
     assert_eq!((held.done(), held.failed()), (None, None));
@@ -368,12 +305,7 @@ fn over_all_the_spaces_there_is_no_board() {
     let (mut held, _) = with_notes(&["one"]);
     held.notes(Notes::ChooseSpace(None));
     held.notes(Notes::SetView(Mode::Board));
-    held.notes(Notes::Board(BoardGesture::DrawZone(BoardFrame {
-        x: 0,
-        y: 0,
-        width: 200,
-        height: 200,
-    })));
+    held.notes(Notes::Board(BoardGesture::DrawZone(BoardFrame { x: 0, y: 0, width: 200, height: 200 })));
 
     assert!(held.state.board_place().is_none());
     assert!(held.state.board.drawn_zone().is_none());
@@ -385,29 +317,15 @@ fn a_zone_is_made_once_it_is_named() {
     let space = held.note(&ids[0]).space_id.clone();
     held.notes(Notes::ChooseSpace(Some(space)));
     held.notes(Notes::SetView(Mode::Board));
-    let frame = BoardFrame {
-        x: 0,
-        y: 0,
-        width: 240,
-        height: 200,
-    };
+    let frame = BoardFrame { x: 0, y: 0, width: 240, height: 200 };
 
     held.notes(Notes::Board(BoardGesture::DrawZone(frame)));
     assert_eq!(held.state.board.drawn_zone(), Some(frame));
     held.notes(Notes::NameZone("   ".to_owned()));
-    assert!(
-        held.state.folders.list().is_empty(),
-        "a name of spaces is none"
-    );
+    assert!(held.state.folders.list().is_empty(), "a name of spaces is none");
     held.notes(Notes::Board(BoardGesture::DrawZone(frame)));
     held.notes(Notes::NameZone(" Scripts ".to_owned()));
-    let names: Vec<&str> = held
-        .state
-        .folders
-        .list()
-        .iter()
-        .map(|folder| folder.name.as_str())
-        .collect();
+    let names: Vec<&str> = held.state.folders.list().iter().map(|folder| folder.name.as_str()).collect();
     assert_eq!(names, ["Scripts"]);
 }
 
@@ -436,28 +354,16 @@ fn a_change_of_tags_is_proposed_with_its_count_then_confirmed() {
     tick(&mut held, "db");
     held.notes(Notes::Tags(Tags::Rename(" base ".to_owned())));
     let pending = held.state.tags.pending().unwrap();
-    assert_eq!(
-        (pending.kind, pending.notes, pending.into.as_str()),
-        (ChangeKind::Rename, 1, "base")
-    );
+    assert_eq!((pending.kind, pending.notes, pending.into.as_str()), (ChangeKind::Rename, 1, "base"));
     assert_eq!(held.note(&ids[0]).tags, ["db"]);
 
     tick(&mut held, "ops");
-    assert!(
-        held.state.tags.pending().is_none(),
-        "another selection withdraws it"
-    );
+    assert!(held.state.tags.pending().is_none(), "another selection withdraws it");
     held.notes(Notes::Tags(Tags::Rename("base".to_owned())));
     let pending = held.state.tags.pending().unwrap();
     assert_eq!((pending.kind, pending.notes), (ChangeKind::Merge, 2));
     held.notes(Notes::Tags(Tags::Confirm));
-    assert_eq!(
-        [
-            held.note(&ids[0]).tags.clone(),
-            held.note(&ids[1]).tags.clone()
-        ],
-        [["base"], ["base"]]
-    );
+    assert_eq!([held.note(&ids[0]).tags.clone(), held.note(&ids[1]).tags.clone()], [["base"], ["base"]]);
 }
 
 #[test]
@@ -556,28 +462,10 @@ fn each_facet_is_pressed_then_let_go_and_all_of_a_kind_at_once() {
     let (mut held, _) = with_notes(&["one"]);
     let pressed = |held: &Held| held.state.notes_query.facets().count();
     for (each, all) in [
-        (
-            vec![Facet::Tag("db".to_owned()), Facet::Tag("ops".to_owned())],
-            Facet::AllTags,
-        ),
-        (
-            vec![
-                Facet::Language(Language::Sql),
-                Facet::Language(Language::Rs),
-            ],
-            Facet::AllLanguages,
-        ),
-        (
-            vec![Facet::Kind(NoteKind::Note), Facet::Kind(NoteKind::Calc)],
-            Facet::AllKinds,
-        ),
-        (
-            vec![
-                Facet::Priority(Priority::Low),
-                Facet::Priority(Priority::High),
-            ],
-            Facet::AllPriorities,
-        ),
+        (vec![Facet::Tag("db".to_owned()), Facet::Tag("ops".to_owned())], Facet::AllTags),
+        (vec![Facet::Language(Language::Sql), Facet::Language(Language::Rs)], Facet::AllLanguages),
+        (vec![Facet::Kind(NoteKind::Note), Facet::Kind(NoteKind::Calc)], Facet::AllKinds),
+        (vec![Facet::Priority(Priority::Low), Facet::Priority(Priority::High)], Facet::AllPriorities),
     ] {
         for facet in &each {
             held.notes(Notes::Facet(facet.clone()));

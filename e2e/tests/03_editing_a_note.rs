@@ -76,79 +76,58 @@ fn drawings(app: &mut App, exported: &std::path::Path) {
         app.wait_for("note-card-drawing");
     });
 
-    step(
-        "a drawing is written as a PNG where the dialog says",
-        || {
-            open_sketch(app);
-            app.eventually("the scene read back", |tree| shapes(tree) == "1");
-            app.click("drawing-export-png");
-            app.eventually("the file written", |_| {
-                std::fs::read(exported).is_ok_and(|bytes| bytes.starts_with(b"\x89PNG"))
-            });
-        },
-    );
+    step("a drawing is written as a PNG where the dialog says", || {
+        open_sketch(app);
+        app.eventually("the scene read back", |tree| shapes(tree) == "1");
+        app.click("drawing-export-png");
+        app.eventually("the file written", |_| {
+            std::fs::read(exported).is_ok_and(|bytes| bytes.starts_with(b"\x89PNG"))
+        });
+    });
 
-    step(
-        "the eraser takes shape after shape and stays in hand",
-        || {
-            app.click("drawing-tool-ellipse");
-            app.drag_in("drawing-stage", (200.0, 40.0), (280.0, 110.0));
-            app.eventually("two shapes", |tree| shapes(tree) == "2");
-            app.click("drawing-tool-eraser");
-            app.drag_in("drawing-stage", (20.0, 75.0), (300.0, 75.0));
-            app.eventually("both gone in one drag", |tree| shapes(tree) == "0");
-            assert!(pressed(&app.tree(), "drawing-tool-eraser"));
-            app.click("drawing-undo");
-            app.eventually("one step back", |tree| shapes(tree) == "2");
-            app.drag_in("drawing-stage", (240.0, 75.0), (240.0, 75.0));
-            app.eventually("one by a click", |tree| shapes(tree) == "1");
-        },
-    );
+    step("the eraser takes shape after shape and stays in hand", || {
+        app.click("drawing-tool-ellipse");
+        app.drag_in("drawing-stage", (200.0, 40.0), (280.0, 110.0));
+        app.eventually("two shapes", |tree| shapes(tree) == "2");
+        app.click("drawing-tool-eraser");
+        app.drag_in("drawing-stage", (20.0, 75.0), (300.0, 75.0));
+        app.eventually("both gone in one drag", |tree| shapes(tree) == "0");
+        assert!(pressed(&app.tree(), "drawing-tool-eraser"));
+        app.click("drawing-undo");
+        app.eventually("one step back", |tree| shapes(tree) == "2");
+        app.drag_in("drawing-stage", (240.0, 75.0), (240.0, 75.0));
+        app.eventually("one by a click", |tree| shapes(tree) == "1");
+    });
 
     arrow_and_look(app);
 
-    step(
-        "Escape drops the tool, the selection, then the editor",
-        || {
-            app.drag_in("drawing-stage", (100.0, 75.0), (100.0, 75.0));
-            app.eventually("the stage has the keys", |tree| {
-                tree.focused().starts_with("drawing-stage")
-            });
-            app.press(Key::O, Modifiers::NONE);
-            app.eventually("the ellipse taken", |tree| {
-                pressed(tree, "drawing-tool-ellipse")
-            });
-            app.press(Key::Escape, Modifiers::NONE);
-            app.eventually("back to the selection", |tree| {
-                pressed(tree, "drawing-tool-select")
-            });
-            app.press(Key::Escape, Modifiers::NONE);
-            assert!(
-                app.has("editor-title"),
-                "the selection went, not the editor"
-            );
-            app.press(Key::Escape, Modifiers::NONE);
-            app.eventually("the editor is closed", |tree| !tree.has("editor-title"));
-        },
-    );
+    step("Escape drops the tool, the selection, then the editor", || {
+        app.drag_in("drawing-stage", (100.0, 75.0), (100.0, 75.0));
+        app.eventually("the stage has the keys", |tree| tree.focused().starts_with("drawing-stage"));
+        app.press(Key::O, Modifiers::NONE);
+        app.eventually("the ellipse taken", |tree| pressed(tree, "drawing-tool-ellipse"));
+        app.press(Key::Escape, Modifiers::NONE);
+        app.eventually("back to the selection", |tree| pressed(tree, "drawing-tool-select"));
+        app.press(Key::Escape, Modifiers::NONE);
+        assert!(app.has("editor-title"), "the selection went, not the editor");
+        app.press(Key::Escape, Modifiers::NONE);
+        app.eventually("the editor is closed", |tree| !tree.has("editor-title"));
+    });
 }
 
 /// The sketch open, a rectangle on it: an arrow bound and let go, then the look moved.
 fn arrow_and_look(app: &mut App) {
-    step(
-        "an arrow drawn from a shape, its end let go elsewhere",
-        || {
-            app.click("drawing-tool-arrow");
-            app.drag_in("drawing-stage", (100.0, 75.0), (320.0, 75.0));
-            app.eventually("the arrow", |tree| shapes(tree) == "2");
-            app.drag_in("drawing-stage", (320.0, 75.0), (320.0, 150.0));
-            app.capture("drawing-arrow-end");
-            assert_eq!(shapes(&app.tree()), "2", "moved, not drawn");
-            app.click("drawing-undo");
-            app.click("drawing-undo");
-            app.eventually("the rectangle alone", |tree| shapes(tree) == "1");
-        },
-    );
+    step("an arrow drawn from a shape, its end let go elsewhere", || {
+        app.click("drawing-tool-arrow");
+        app.drag_in("drawing-stage", (100.0, 75.0), (320.0, 75.0));
+        app.eventually("the arrow", |tree| shapes(tree) == "2");
+        app.drag_in("drawing-stage", (320.0, 75.0), (320.0, 150.0));
+        app.capture("drawing-arrow-end");
+        assert_eq!(shapes(&app.tree()), "2", "moved, not drawn");
+        app.click("drawing-undo");
+        app.click("drawing-undo");
+        app.eventually("the rectangle alone", |tree| shapes(tree) == "1");
+    });
 
     step("the drawing is zoomed, moved and shown whole again", || {
         let shown = |tree: &Tree| tree.text("drawing-zoom").unwrap_or_default();
@@ -156,11 +135,7 @@ fn arrow_and_look(app: &mut App) {
         app.click("drawing-zoom-in");
         app.click("drawing-zoom-in");
         app.eventually("closer", |tree| shown(tree).starts_with("156"));
-        app.drag(
-            egui::pos2(700.0, 400.0),
-            egui::pos2(640.0, 380.0),
-            egui::PointerButton::Middle,
-        );
+        app.drag(egui::pos2(700.0, 400.0), egui::pos2(640.0, 380.0), egui::PointerButton::Middle);
         app.capture("drawing-zoomed");
         app.click("drawing-fit");
         app.eventually("whole again", |tree| shown(tree).starts_with("100"));
@@ -185,48 +160,34 @@ fn open_title(tree: &Tree) -> String {
 
 /// Beside the cards, J and K step through them; expanded, the cards go; Escape steps back.
 fn beside_the_cards(app: &mut App) {
-    step(
-        "a note opens beside the cards, and J steps to the next one",
-        || {
-            app.click("search-input");
-            app.press(Key::A, Modifiers::COMMAND);
-            app.press(Key::Delete, Modifiers::NONE);
-            app.eventually("every card back", |tree| tree.count("note-card") > 2);
-            app.click_nth("note-card-open", 0);
-            app.wait_for("editor-title");
-            let first = open_title(&app.tree());
-            app.press(Key::J, Modifiers::NONE);
-            app.eventually("the next card open", |tree| {
-                tree.has("editor-title") && open_title(tree) != first
-            });
-            app.press(Key::F2, Modifiers::NONE);
-            app.eventually("F2 goes to the title", |tree| {
-                tree.focused().starts_with("editor-title")
-            });
-            app.press(Key::Escape, Modifiers::NONE);
-            app.eventually("Escape leaves it, the note still open", |tree| {
-                tree.has("editor-title") && !tree.focused().starts_with("editor-title")
-            });
-            app.capture("editor-beside-the-cards");
-        },
-    );
+    step("a note opens beside the cards, and J steps to the next one", || {
+        app.click("search-input");
+        app.press(Key::A, Modifiers::COMMAND);
+        app.press(Key::Delete, Modifiers::NONE);
+        app.eventually("every card back", |tree| tree.count("note-card") > 2);
+        app.click_nth("note-card-open", 0);
+        app.wait_for("editor-title");
+        let first = open_title(&app.tree());
+        app.press(Key::J, Modifiers::NONE);
+        app.eventually("the next card open", |tree| tree.has("editor-title") && open_title(tree) != first);
+        app.press(Key::F2, Modifiers::NONE);
+        app.eventually("F2 goes to the title", |tree| tree.focused().starts_with("editor-title"));
+        app.press(Key::Escape, Modifiers::NONE);
+        app.eventually("Escape leaves it, the note still open", |tree| {
+            tree.has("editor-title") && !tree.focused().starts_with("editor-title")
+        });
+        app.capture("editor-beside-the-cards");
+    });
 
-    step(
-        "expanded, the note takes the area; Escape steps back",
-        || {
-            app.click("editor-fullscreen");
-            app.eventually("the cards gone", |tree| {
-                !tree.has("note-card") && tree.has("editor-position")
-            });
-            app.press(Key::Escape, Modifiers::NONE);
-            // Beside the cards again, or over them in a window too narrow for both.
-            app.eventually("out of full screen", |tree| {
-                !tree.has("editor-position") && tree.has("editor-title")
-            });
-            app.press(Key::Escape, Modifiers::NONE);
-            app.eventually("the editor is closed", |tree| !tree.has("editor-title"));
-        },
-    );
+    step("expanded, the note takes the area; Escape steps back", || {
+        app.click("editor-fullscreen");
+        app.eventually("the cards gone", |tree| !tree.has("note-card") && tree.has("editor-position"));
+        app.press(Key::Escape, Modifiers::NONE);
+        // Beside the cards again, or over them in a window too narrow for both.
+        app.eventually("out of full screen", |tree| !tree.has("editor-position") && tree.has("editor-title"));
+        app.press(Key::Escape, Modifiers::NONE);
+        app.eventually("the editor is closed", |tree| !tree.has("editor-title"));
+    });
 }
 
 /// The rich text a Note's surface holds.
@@ -239,9 +200,7 @@ fn rich(tree: &Tree) -> String {
 
 /// The first task's box: ticked or not.
 fn first_box(tree: &Tree) -> Option<egui::accesskit::Toggled> {
-    tree.all("rich-task")
-        .first()
-        .and_then(|task| task.toggled())
+    tree.all("rich-task").first().and_then(|task| task.toggled())
 }
 
 /// The one card `words` finds. ⚠️ The previous search showed one card too: the count is
@@ -257,48 +216,40 @@ fn search_alone(app: &mut App, words: &str) {
 }
 
 fn notes(app: &mut App) {
-    step(
-        "the sample Note opens formatted, and a box ticked or unticked is kept",
-        || {
-            search_alone(app, "timeout=120s");
-            app.click("note-card-open");
-            app.eventually("its tasks drawn", |tree| tree.count("rich-task") == 3);
-            assert!(!app.tree().has("editor-body"), "no code field for a Note");
-            // The sample's first task is done in one language and not in the other.
-            let before = first_box(&app.tree());
-            app.click_nth("rich-task", 0);
-            app.eventually("the box changed", |tree| first_box(tree) != before);
-            let after = first_box(&app.tree());
-            app.capture("note");
-            close(app);
-            app.click("note-card-open");
-            app.eventually("kept once opened again", |tree| first_box(tree) == after);
-            close(app);
-        },
-    );
+    step("the sample Note opens formatted, and a box ticked or unticked is kept", || {
+        search_alone(app, "timeout=120s");
+        app.click("note-card-open");
+        app.eventually("its tasks drawn", |tree| tree.count("rich-task") == 3);
+        assert!(!app.tree().has("editor-body"), "no code field for a Note");
+        // The sample's first task is done in one language and not in the other.
+        let before = first_box(&app.tree());
+        app.click_nth("rich-task", 0);
+        app.eventually("the box changed", |tree| first_box(tree) != before);
+        let after = first_box(&app.tree());
+        app.capture("note");
+        close(app);
+        app.click("note-card-open");
+        app.eventually("kept once opened again", |tree| first_box(tree) == after);
+        close(app);
+    });
 
-    step(
-        "a Note typed with the toolbar keeps its stars as typed",
-        || {
-            app.click("new-note-kind");
-            app.click("new-note-note");
-            app.click("editor-rich");
-            for glyph in ["2", " ", "*", " ", "3", " ", "*", " ", "4"] {
-                app.type_text(glyph);
-            }
-            app.press(Key::Enter, Modifiers::NONE);
-            app.click("rich-bold");
-            app.type_text("fort");
-            app.eventually("both lines typed", |tree| rich(tree) == "2 * 3 * 4\nfort");
-            close(app);
-            search_alone(app, "fort");
-            app.click("note-card-open");
-            app.eventually("written back as typed", |tree| {
-                rich(tree) == "2 * 3 * 4\nfort"
-            });
-            close(app);
-        },
-    );
+    step("a Note typed with the toolbar keeps its stars as typed", || {
+        app.click("new-note-kind");
+        app.click("new-note-note");
+        app.click("editor-rich");
+        for glyph in ["2", " ", "*", " ", "3", " ", "*", " ", "4"] {
+            app.type_text(glyph);
+        }
+        app.press(Key::Enter, Modifiers::NONE);
+        app.click("rich-bold");
+        app.type_text("fort");
+        app.eventually("both lines typed", |tree| rich(tree) == "2 * 3 * 4\nfort");
+        close(app);
+        search_alone(app, "fort");
+        app.click("note-card-open");
+        app.eventually("written back as typed", |tree| rich(tree) == "2 * 3 * 4\nfort");
+        close(app);
+    });
 
     step("a double click in a Note takes the word under it", || {
         // A click less than 0.3 s before a double click makes it a triple, for egui: the last
@@ -311,17 +262,13 @@ fn notes(app: &mut App) {
         app.type_text("fort");
         app.eventually("the Note alone", |tree| tree.count("note-card") == 1);
         app.press(Key::ArrowDown, Modifiers::NONE);
-        app.eventually("the card has the focus", |tree| {
-            tree.focused().starts_with("note-card-open")
-        });
+        app.eventually("the card has the focus", |tree| tree.focused().starts_with("note-card-open"));
         app.press(Key::Enter, Modifiers::NONE);
         app.wait_for("editor-rich");
         // The first word: the page's margin is 28 points, 20 above the first line.
         app.double_click_in("editor-rich", (31.0, 31.0));
         app.type_text("deux");
-        app.eventually("the word typed over", |tree| {
-            rich(tree) == "deux * 3 * 4\nfort"
-        });
+        app.eventually("the word typed over", |tree| rich(tree) == "deux * 3 * 4\nfort");
         close(app);
     });
 
@@ -370,9 +317,7 @@ fn editing_a_note() {
         app.fill("editor-source", "runbooks/api.md");
         close(&mut app);
         open(&mut app);
-        app.eventually("the code as typed", |tree| {
-            code(tree) == "kubectl rollout restart deployment/api"
-        });
+        app.eventually("the code as typed", |tree| code(tree) == "kubectl rollout restart deployment/api");
         app.eventually("the context as typed", |tree| {
             tree.find("editor-source").and_then(|field| field.value()) == Some("runbooks/api.md")
         });
@@ -386,25 +331,18 @@ fn editing_a_note() {
         app.capture("snippet-editor");
     });
 
-    step(
-        "Tab stays in the code, and the find bar finds in it",
-        || {
-            app.click("editor-body");
-            app.press(Key::Home, Modifiers::COMMAND);
-            app.press(Key::Tab, Modifiers::NONE);
-            app.eventually("a level before the code", |tree| {
-                code(tree).starts_with("  kubectl")
-            });
-            app.press(Key::F, Modifiers::COMMAND);
-            app.wait_for("search-field");
-            app.type_text("rollout");
-            app.eventually("one match, selected", |tree| {
-                tree.text("search-count").as_deref() == Some("1 / 1")
-            });
-            app.press(Key::Escape, Modifiers::NONE);
-            app.eventually("the bar is closed", |tree| !tree.has("search-field"));
-        },
-    );
+    step("Tab stays in the code, and the find bar finds in it", || {
+        app.click("editor-body");
+        app.press(Key::Home, Modifiers::COMMAND);
+        app.press(Key::Tab, Modifiers::NONE);
+        app.eventually("a level before the code", |tree| code(tree).starts_with("  kubectl"));
+        app.press(Key::F, Modifiers::COMMAND);
+        app.wait_for("search-field");
+        app.type_text("rollout");
+        app.eventually("one match, selected", |tree| tree.text("search-count").as_deref() == Some("1 / 1"));
+        app.press(Key::Escape, Modifiers::NONE);
+        app.eventually("the bar is closed", |tree| !tree.has("search-field"));
+    });
 
     step("full screen and back keep the draft", || {
         app.click("editor-body");
@@ -417,20 +355,17 @@ fn editing_a_note() {
         app.eventually("the draft written", |tree| code(tree).ends_with("--watch"));
     });
 
-    step(
-        "the header folds, and stays folded from note to note",
-        || {
-            app.click("editor-fold-header");
-            app.wait_for("editor-header-summary");
-            close(&mut app);
-            open(&mut app);
-            app.wait_for("editor-header-summary");
-            assert!(!app.has("editor-source"));
-            app.click("editor-header-summary");
-            app.wait_for("editor-source");
-            close(&mut app);
-        },
-    );
+    step("the header folds, and stays folded from note to note", || {
+        app.click("editor-fold-header");
+        app.wait_for("editor-header-summary");
+        close(&mut app);
+        open(&mut app);
+        app.wait_for("editor-header-summary");
+        assert!(!app.has("editor-source"));
+        app.click("editor-header-summary");
+        app.wait_for("editor-source");
+        close(&mut app);
+    });
 
     beside_the_cards(&mut app);
     drawings(&mut app, &exported);

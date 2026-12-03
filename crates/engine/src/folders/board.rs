@@ -265,10 +265,7 @@ pub fn clamp(frame: BoardFrame) -> BoardFrame {
 
 #[must_use]
 pub fn clamp_point(point: BoardPoint) -> BoardPoint {
-    BoardPoint {
-        x: point.x.clamp(0, MAX_SIDE),
-        y: point.y.clamp(0, MAX_SIDE),
-    }
+    BoardPoint { x: point.x.clamp(0, MAX_SIDE), y: point.y.clamp(0, MAX_SIDE) }
 }
 
 /// Big enough for the header and one card, or nothing can be dropped in.
@@ -360,12 +357,7 @@ pub fn arrange_zones(contents: &[ZoneContents], card: i32) -> Vec<BoardFrame> {
         let height = default_zone_height(zone.notes, zone.nested, card);
         row_height = row_height.max(height);
 
-        frames.push(BoardFrame {
-            x: BOARD_MARGIN + px(column) * (width + GAP),
-            y: row_top,
-            width,
-            height,
-        });
+        frames.push(BoardFrame { x: BOARD_MARGIN + px(column) * (width + GAP), y: row_top, width, height });
     }
 
     frames
@@ -404,12 +396,7 @@ fn overlaps(at: BoardPoint, card: i32, frame: BoardFrame) -> bool {
 }
 
 fn card_frame(at: BoardPoint, card: i32) -> BoardFrame {
-    BoardFrame {
-        x: at.x,
-        y: at.y,
-        width: CARD_WIDTH,
-        height: card,
-    }
+    BoardFrame { x: at.x, y: at.y, width: CARD_WIDTH, height: card }
 }
 
 /// Below everything already on the board — where a seat goes when the grid has none free.
@@ -421,10 +408,7 @@ fn under_everything(taken: &[BoardPoint], zones: &[BoardFrame], card: i32) -> Bo
         .max()
         .unwrap_or(BOARD_MARGIN);
 
-    BoardPoint {
-        x: BOARD_MARGIN,
-        y: bottom + GAP,
-    }
+    BoardPoint { x: BOARD_MARGIN, y: bottom + GAP }
 }
 
 /// Where a card that has never been placed goes: the first seat of the flow grid nothing
@@ -453,9 +437,7 @@ pub fn free_slot_from(
     (first..=limit)
         .map(|index| (index, slot(index, top, card)))
         .find(|(_, at)| {
-            !taken
-                .iter()
-                .any(|other| overlaps(*at, card, card_frame(*other, card)))
+            !taken.iter().any(|other| overlaps(*at, card, card_frame(*other, card)))
                 && !zones.iter().any(|frame| overlaps(*at, card, *frame))
         })
         .unwrap_or_else(|| (first, under_everything(taken, zones, card)))
@@ -565,11 +547,7 @@ pub fn build<S: std::hash::BuildHasher>(
         let hit = criteria.passes(&note);
         matched += usize::from(hit);
 
-        let entry = BoardNote {
-            note: model::decorate(note, request.now),
-            matches: hit,
-            position: None,
-        };
+        let entry = BoardNote { note: model::decorate(note, request.now), matches: hit, position: None };
 
         match seat {
             Seat::Zone(id) => by_folder.entry(id).or_default().push(entry),
@@ -581,10 +559,7 @@ pub fn build<S: std::hash::BuildHasher>(
         entry.position = positions.get(&entry.note.id).copied();
     }
 
-    let by_id: HashMap<&str, &Folder> = folders
-        .iter()
-        .map(|folder| (folder.id.as_str(), folder))
-        .collect();
+    let by_id: HashMap<&str, &Folder> = folders.iter().map(|folder| (folder.id.as_str(), folder)).collect();
     let zones: Vec<BoardZone> = lineage
         .children(root)
         .iter()
@@ -601,12 +576,7 @@ pub fn build<S: std::hash::BuildHasher>(
                 height: default_zone_height(notes.len(), !children.is_empty(), card),
             });
 
-            BoardZone {
-                folder: (*folder).clone(),
-                frame,
-                notes,
-                children,
-            }
+            BoardZone { folder: (*folder).clone(), frame, notes, children }
         })
         .collect();
 
@@ -696,10 +666,7 @@ pub fn arrange_everything(
         zones: folder_counts
             .iter()
             .zip(frames.iter())
-            .map(|((folder_id, _), frame)| ZonePlacement {
-                folder_id: folder_id.clone(),
-                frame: *frame,
-            })
+            .map(|((folder_id, _), frame)| ZonePlacement { folder_id: folder_id.clone(), frame: *frame })
             .collect(),
         cards: flowed(loose_ids, loose_top(&frames), card),
     }
@@ -710,20 +677,14 @@ pub fn arrange_everything(
 /// `zones` comes back empty: nothing placed or sized by hand is touched.
 #[must_use]
 pub fn arrange_loose_cards(frames: &[BoardFrame], loose_ids: &[String], card: i32) -> BoardLayout {
-    BoardLayout {
-        zones: Vec::new(),
-        cards: flowed(loose_ids, loose_top(frames), card),
-    }
+    BoardLayout { zones: Vec::new(), cards: flowed(loose_ids, loose_top(frames), card) }
 }
 
 fn flowed(loose_ids: &[String], top: i32, card: i32) -> Vec<CardPlacement> {
     loose_ids
         .iter()
         .zip(arrange_loose(loose_ids.len(), top, card))
-        .map(|(note_id, position)| CardPlacement {
-            note_id: note_id.clone(),
-            position,
-        })
+        .map(|(note_id, position)| CardPlacement { note_id: note_id.clone(), position })
         .collect()
 }
 
@@ -748,11 +709,7 @@ mod tests {
     }
 
     fn filed(id: &str, folder_id: Option<&str>) -> Note {
-        Note {
-            id: id.to_string(),
-            folder_id: folder_id.map(str::to_string),
-            ..note()
-        }
+        Note { id: id.to_string(), folder_id: folder_id.map(str::to_string), ..note() }
     }
 
     fn request(root: Option<&str>) -> BoardQuery {
@@ -780,19 +737,8 @@ mod tests {
         ]
     }
 
-    fn board(
-        notes: Vec<Note>,
-        positions: &HashMap<String, BoardPoint>,
-        query: &BoardQuery,
-    ) -> BoardView {
-        build(
-            notes,
-            &folders(),
-            &HashMap::new(),
-            positions,
-            &Facets::default(),
-            query,
-        )
+    fn board(notes: Vec<Note>, positions: &HashMap<String, BoardPoint>, query: &BoardQuery) -> BoardView {
+        build(notes, &folders(), &HashMap::new(), positions, &Facets::default(), query)
     }
 
     fn ids(notes: &[BoardNote]) -> Vec<&str> {
@@ -800,12 +746,7 @@ mod tests {
     }
 
     fn frame(x: i32, y: i32, width: i32, height: i32) -> BoardFrame {
-        BoardFrame {
-            x,
-            y,
-            width,
-            height,
-        }
+        BoardFrame { x, y, width, height }
     }
 
     fn point(x: i32, y: i32) -> BoardPoint {
@@ -814,11 +755,8 @@ mod tests {
 
     #[test]
     fn a_card_is_as_tall_as_the_lines_it_shows() {
-        let cases = [
-            (PreviewLines::Three, 3, 120),
-            (PreviewLines::Four, 4, 140),
-            (PreviewLines::Five, 5, 160),
-        ];
+        let cases =
+            [(PreviewLines::Three, 3, 120), (PreviewLines::Four, 4, 140), (PreviewLines::Five, 5, 160)];
 
         for (lines, count, height) in cases {
             assert_eq!((lines.count(), lines.card_height()), (count, height));
@@ -859,10 +797,7 @@ mod tests {
         let space = Occupancy::on(&notes, &lineage, None);
         let infra = Occupancy::on(&notes, &lineage, Some("infra"));
 
-        assert_eq!(
-            space.per_folder,
-            HashMap::from([("infra".to_string(), 2), ("docs".to_string(), 1)])
-        );
+        assert_eq!(space.per_folder, HashMap::from([("infra".to_string(), 2), ("docs".to_string(), 1)]));
         assert_eq!(space.loose, ["loose"]);
         assert_eq!(infra.per_folder, HashMap::from([("perf".to_string(), 1)]));
         assert_eq!(infra.loose, ["in-infra"]);
@@ -873,15 +808,9 @@ mod tests {
     #[test]
     fn a_frame_is_kept_on_the_board_and_big_enough_to_drop_a_card_into() {
         let cases = [
-            (
-                frame(-5, -1, 10, 10),
-                frame(0, 0, MIN_ZONE_WIDTH, MIN_ZONE_HEIGHT),
-            ),
+            (frame(-5, -1, 10, 10), frame(0, 0, MIN_ZONE_WIDTH, MIN_ZONE_HEIGHT)),
             (frame(40, 60, 600, 400), frame(40, 60, 600, 400)),
-            (
-                frame(0, 0, i32::MAX, i32::MAX),
-                frame(0, 0, MAX_SIDE, MAX_SIDE),
-            ),
+            (frame(0, 0, i32::MAX, i32::MAX), frame(0, 0, MAX_SIDE, MAX_SIDE)),
         ];
 
         for (asked, kept) in cases {
@@ -894,10 +823,8 @@ mod tests {
     /// belong to the ground.
     #[test]
     fn a_point_falls_in_the_topmost_zone_that_holds_it() {
-        let frames = [
-            ("under".to_string(), frame(0, 0, 100, 100)),
-            ("over".to_string(), frame(50, 50, 100, 100)),
-        ];
+        let frames =
+            [("under".to_string(), frame(0, 0, 100, 100)), ("over".to_string(), frame(50, 50, 100, 100))];
         let cases = [
             (point(10, 10), Some("under")),
             (point(60, 60), Some("over")),
@@ -933,8 +860,7 @@ mod tests {
 
     #[test]
     fn a_zone_is_tall_enough_for_its_rows_of_cards_and_never_less_than_one() {
-        let height =
-            |notes: usize, columns: i32, nested: bool| zone_height(notes, columns, nested, CARD);
+        let height = |notes: usize, columns: i32, nested: bool| zone_height(notes, columns, nested, CARD);
 
         assert_eq!(height(0, 2, false), height(1, 2, false));
         assert_eq!(height(2, 2, false), height(1, 2, false));
@@ -942,19 +868,13 @@ mod tests {
         assert_eq!(height(2, 0, false), height(2, 1, false));
         assert_eq!(height(1, 2, true) - height(1, 2, false), ZONE_SUBFOLDERS);
         assert_eq!(zone_height(1, 1, false, MIN_CARD_HEIGHT), MIN_ZONE_HEIGHT);
-        assert_eq!(
-            default_zone_height(3, true, CARD),
-            height(3, ZONE_COLUMNS, true)
-        );
+        assert_eq!(default_zone_height(3, true, CARD), height(3, ZONE_COLUMNS, true));
     }
 
     /// Three across in the order handed over; a row starts under the tallest of the one above.
     #[test]
     fn zones_are_laid_out_in_reading_order_three_across() {
-        let contents = [5, 0, 0, 0].map(|notes| ZoneContents {
-            notes,
-            nested: false,
-        });
+        let contents = [5, 0, 0, 0].map(|notes| ZoneContents { notes, nested: false });
         let width = default_zone_width();
 
         let frames = arrange_zones(&contents, CARD);
@@ -1002,11 +922,7 @@ mod tests {
         ];
 
         for (taken, zones, seat) in cases {
-            assert_eq!(
-                free_slot(100, &taken, &zones, CARD),
-                seat,
-                "{taken:?} {zones:?}"
-            );
+            assert_eq!(free_slot(100, &taken, &zones, CARD), seat, "{taken:?} {zones:?}");
         }
     }
 
@@ -1014,10 +930,7 @@ mod tests {
     fn a_card_with_no_seat_left_goes_under_everything() {
         let zone = frame(0, 0, 10_000, 5_000);
 
-        assert_eq!(
-            free_slot(100, &[], &[zone], CARD),
-            point(BOARD_MARGIN, 5_000 + GAP)
-        );
+        assert_eq!(free_slot(100, &[], &[zone], CARD), point(BOARD_MARGIN, 5_000 + GAP));
     }
 
     /// The run starts each search where the last stopped, and gives the seats one by one would.
@@ -1053,23 +966,14 @@ mod tests {
             position: Some(point(0, 600)),
         };
 
-        assert_eq!(
-            surface(&[], &[], CARD),
-            (960 + BOARD_MARGIN, 540 + BOARD_MARGIN)
-        );
-        assert_eq!(
-            surface(&[zone], &[card], CARD),
-            (1_500 + BOARD_MARGIN, 600 + CARD + BOARD_MARGIN)
-        );
+        assert_eq!(surface(&[], &[], CARD), (960 + BOARD_MARGIN, 540 + BOARD_MARGIN));
+        assert_eq!(surface(&[zone], &[card], CARD), (1_500 + BOARD_MARGIN, 600 + CARD + BOARD_MARGIN));
     }
 
     #[test]
     fn the_space_s_board_draws_its_top_folders_each_gathering_what_is_under_it() {
-        let notes = vec![
-            filed("in-infra", Some("infra")),
-            filed("in-perf", Some("perf")),
-            filed("loose", None),
-        ];
+        let notes =
+            vec![filed("in-infra", Some("infra")), filed("in-perf", Some("perf")), filed("loose", None)];
 
         let view = board(notes, &HashMap::new(), &request(None));
 
@@ -1078,17 +982,9 @@ mod tests {
             .iter()
             .map(|zone| (zone.folder.id.as_str(), ids(&zone.notes)))
             .collect();
-        assert_eq!(
-            zones,
-            [("infra", vec!["in-infra", "in-perf"]), ("docs", vec![])]
-        );
+        assert_eq!(zones, [("infra", vec!["in-infra", "in-perf"]), ("docs", vec![])]);
         assert_eq!(ids(&view.loose), ["loose"]);
-        assert!(
-            view.zones[0]
-                .notes
-                .iter()
-                .all(|entry| entry.position.is_none())
-        );
+        assert!(view.zones[0].notes.iter().all(|entry| entry.position.is_none()));
     }
 
     /// Nothing from outside it: a note of a sibling folder, or loose in the space, is not drawn.
@@ -1117,20 +1013,10 @@ mod tests {
             folder("alpha", Some("infra"), "Alpha"),
             folder("deep", Some("zeta"), "Deep"),
         ];
-        let notes = vec![
-            filed("a", Some("zeta")),
-            filed("b", Some("deep")),
-            filed("c", Some("infra")),
-        ];
+        let notes = vec![filed("a", Some("zeta")), filed("b", Some("deep")), filed("c", Some("infra"))];
 
-        let view = build(
-            notes,
-            &folders,
-            &HashMap::new(),
-            &HashMap::new(),
-            &Facets::default(),
-            &request(None),
-        );
+        let view =
+            build(notes, &folders, &HashMap::new(), &HashMap::new(), &Facets::default(), &request(None));
 
         let children: Vec<(&str, u32)> = view.zones[0]
             .children
@@ -1145,29 +1031,13 @@ mod tests {
     fn a_zone_never_laid_out_is_sized_for_its_notes_and_its_sub_folders() {
         let stored = frame(300, 300, 600, 600);
         let frames = HashMap::from([("docs".to_string(), stored)]);
-        let notes = vec![
-            filed("a", Some("infra")),
-            filed("b", Some("infra")),
-            filed("c", Some("infra")),
-        ];
+        let notes = vec![filed("a", Some("infra")), filed("b", Some("infra")), filed("c", Some("infra"))];
 
-        let view = build(
-            notes,
-            &folders(),
-            &frames,
-            &HashMap::new(),
-            &Facets::default(),
-            &request(None),
-        );
+        let view = build(notes, &folders(), &frames, &HashMap::new(), &Facets::default(), &request(None));
 
         assert_eq!(
             view.zones[0].frame,
-            frame(
-                BOARD_MARGIN,
-                BOARD_MARGIN,
-                default_zone_width(),
-                default_zone_height(3, true, CARD)
-            )
+            frame(BOARD_MARGIN, BOARD_MARGIN, default_zone_width(), default_zone_height(3, true, CARD))
         );
         assert_eq!(view.zones[1].frame, stored);
     }
@@ -1187,26 +1057,15 @@ mod tests {
             .collect();
         assert_eq!(at["placed"], placed);
         let zones: Vec<BoardFrame> = view.zones.iter().map(|zone| zone.frame).collect();
-        assert_eq!(
-            at["new"],
-            free_slot(loose_top(&zones), &[placed], &zones, CARD)
-        );
+        assert_eq!(at["new"], free_slot(loose_top(&zones), &[placed], &zones, CARD));
     }
 
     /// Spatial memory is what the board has that the list does not: a card is dimmed in place.
     #[test]
     fn a_card_that_does_not_match_is_dimmed_not_dropped() {
-        let notes = vec![
-            Note {
-                title: "Postgres".to_string(),
-                ..filed("hit", Some("infra"))
-            },
-            filed("miss", None),
-        ];
-        let query = BoardQuery {
-            search: "postgres".to_string(),
-            ..request(None)
-        };
+        let notes =
+            vec![Note { title: "Postgres".to_string(), ..filed("hit", Some("infra")) }, filed("miss", None)];
+        let query = BoardQuery { search: "postgres".to_string(), ..request(None) };
 
         let view = board(notes, &HashMap::new(), &query);
 
@@ -1218,22 +1077,11 @@ mod tests {
 
     #[test]
     fn the_quick_filter_alone_counts_as_filtering() {
-        let cases = [
-            (NoteFilter::All, false),
-            (NoteFilter::Pinned, true),
-            (NoteFilter::Untriaged, true),
-        ];
+        let cases = [(NoteFilter::All, false), (NoteFilter::Pinned, true), (NoteFilter::Untriaged, true)];
 
         for (filter, filtering) in cases {
-            let query = BoardQuery {
-                filter,
-                ..request(None)
-            };
-            assert_eq!(
-                board(Vec::new(), &HashMap::new(), &query).is_filtering,
-                filtering,
-                "{filter:?}"
-            );
+            let query = BoardQuery { filter, ..request(None) };
+            assert_eq!(board(Vec::new(), &HashMap::new(), &query).is_filtering, filtering, "{filter:?}");
         }
     }
 
@@ -1241,10 +1089,7 @@ mod tests {
     fn a_pinned_card_comes_first_in_its_zone() {
         let notes = vec![
             filed("first", Some("infra")),
-            Note {
-                pinned: true,
-                ..filed("pinned", Some("infra"))
-            },
+            Note { pinned: true, ..filed("pinned", Some("infra")) },
             filed("second", Some("infra")),
         ];
 
@@ -1257,25 +1102,12 @@ mod tests {
     #[test]
     fn the_rails_offer_the_space_s_tags_and_languages() {
         let facets = Facets {
-            tags: vec![FacetCount {
-                value: "sql".to_string(),
-                count: 2,
-            }],
-            languages: vec![FacetCount {
-                value: Language::Sql,
-                count: 2,
-            }],
+            tags: vec![FacetCount { value: "sql".to_string(), count: 2 }],
+            languages: vec![FacetCount { value: Language::Sql, count: 2 }],
             ..Facets::default()
         };
 
-        let view = build(
-            Vec::new(),
-            &folders(),
-            &HashMap::new(),
-            &HashMap::new(),
-            &facets,
-            &request(None),
-        );
+        let view = build(Vec::new(), &folders(), &HashMap::new(), &HashMap::new(), &facets, &request(None));
 
         assert_eq!(view.available_tags, ["sql"]);
         assert_eq!(view.available_languages, [Language::Sql]);
@@ -1285,10 +1117,7 @@ mod tests {
     #[test]
     fn a_card_carries_only_its_preview() {
         let long = Note {
-            content: (1..=20)
-                .map(|line| format!("line {line}"))
-                .collect::<Vec<_>>()
-                .join("\n"),
+            content: (1..=20).map(|line| format!("line {line}")).collect::<Vec<_>>().join("\n"),
             ..filed("long", None)
         };
 
@@ -1307,11 +1136,7 @@ mod tests {
             path: vec![id.to_string()],
         };
         let mut view = board(
-            vec![
-                filed("own", Some("infra")),
-                filed("below", Some("perf")),
-                filed("loose", None),
-            ],
+            vec![filed("own", Some("infra")), filed("below", Some("perf")), filed("loose", None)],
             &HashMap::new(),
             &request(None),
         );
@@ -1333,13 +1158,7 @@ mod tests {
     #[test]
     fn tidying_everything_lays_the_zones_out_again_and_flows_the_loose_cards_under_them() {
         let counts = [
-            (
-                "infra".to_string(),
-                ZoneContents {
-                    notes: 3,
-                    nested: true,
-                },
-            ),
+            ("infra".to_string(), ZoneContents { notes: 3, nested: true }),
             ("docs".to_string(), ZoneContents::default()),
         ];
         let loose = ["a".to_string(), "b".to_string()];
@@ -1347,11 +1166,8 @@ mod tests {
         let layout = arrange_everything(&counts, &loose, CARD);
 
         let frames = arrange_zones(&[counts[0].1, counts[1].1], CARD);
-        let placed: Vec<(&str, BoardFrame)> = layout
-            .zones
-            .iter()
-            .map(|zone| (zone.folder_id.as_str(), zone.frame))
-            .collect();
+        let placed: Vec<(&str, BoardFrame)> =
+            layout.zones.iter().map(|zone| (zone.folder_id.as_str(), zone.frame)).collect();
         assert_eq!(placed, [("infra", frames[0]), ("docs", frames[1])]);
         let seats = arrange_loose(2, loose_top(&frames), CARD);
         let cards: Vec<BoardPoint> = layout.cards.iter().map(|card| card.position).collect();

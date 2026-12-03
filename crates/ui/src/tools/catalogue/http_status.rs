@@ -72,12 +72,7 @@ const STATUSES: [Status; 78] = [
     (494, "Request Header Too Large", "nginx", Some("unofficial")),
     (495, "SSL Certificate Error", "nginx", Some("unofficial")),
     (496, "SSL Certificate Required", "nginx", Some("unofficial")),
-    (
-        497,
-        "HTTP Request Sent to HTTPS Port",
-        "nginx",
-        Some("unofficial"),
-    ),
+    (497, "HTTP Request Sent to HTTPS Port", "nginx", Some("unofficial")),
     (499, "Client Closed Request", "nginx", Some("unofficial")),
     (500, "Internal Server Error", "RFC 9110", None),
     (501, "Not Implemented", "RFC 9110", None),
@@ -88,46 +83,16 @@ const STATUSES: [Status; 78] = [
     (506, "Variant Also Negotiates", "RFC 2295", None),
     (507, "Insufficient Storage", "RFC 4918", None),
     (508, "Loop Detected", "RFC 5842", None),
-    (
-        509,
-        "Bandwidth Limit Exceeded",
-        "Apache",
-        Some("unofficial"),
-    ),
+    (509, "Bandwidth Limit Exceeded", "Apache", Some("unofficial")),
     (510, "Not Extended", "RFC 2774", Some("obsolete")),
     (511, "Network Authentication Required", "RFC 6585", None),
-    (
-        520,
-        "Web Server Returned an Unknown Error",
-        "Cloudflare",
-        Some("unofficial"),
-    ),
+    (520, "Web Server Returned an Unknown Error", "Cloudflare", Some("unofficial")),
     (521, "Web Server Is Down", "Cloudflare", Some("unofficial")),
-    (
-        522,
-        "Connection Timed Out",
-        "Cloudflare",
-        Some("unofficial"),
-    ),
-    (
-        523,
-        "Origin Is Unreachable",
-        "Cloudflare",
-        Some("unofficial"),
-    ),
+    (522, "Connection Timed Out", "Cloudflare", Some("unofficial")),
+    (523, "Origin Is Unreachable", "Cloudflare", Some("unofficial")),
     (524, "A Timeout Occurred", "Cloudflare", Some("unofficial")),
-    (
-        525,
-        "SSL Handshake Failed",
-        "Cloudflare",
-        Some("unofficial"),
-    ),
-    (
-        526,
-        "Invalid SSL Certificate",
-        "Cloudflare",
-        Some("unofficial"),
-    ),
+    (525, "SSL Handshake Failed", "Cloudflare", Some("unofficial")),
+    (526, "Invalid SSL Certificate", "Cloudflare", Some("unofficial")),
 ];
 
 /// The code in the hue of its class.
@@ -145,21 +110,12 @@ fn class_cell(key: &str, code: u32) -> Cell {
 fn row((code, name, by, standing): Status, language: Language) -> ReferenceRow {
     let group = format!("{}xx", code / 100);
     let key = code.to_string();
-    let meaning = word(
-        language,
-        &format!("tools.http-status.words.codes.{code}.meaning"),
-    );
-    let usage = word(
-        language,
-        &format!("tools.http-status.words.codes.{code}.use"),
-    );
+    let meaning = word(language, &format!("tools.http-status.words.codes.{code}.meaning"));
+    let usage = word(language, &format!("tools.http-status.words.codes.{code}.use"));
     let heading = word(language, &format!("tools.http-status.groups.{group}"));
     let mut named = Cell::text(name);
     if let Some(standing) = standing {
-        named = named.tag(word(
-            language,
-            &format!("tools.http-status.standing.{standing}"),
-        ));
+        named = named.tag(word(language, &format!("tools.http-status.standing.{standing}")));
     }
     let mut said = Cell::text(meaning.clone());
     if !usage.is_empty() {
@@ -180,12 +136,7 @@ pub(crate) fn table(language: Language) -> Table {
         columns: columns_of(
             language,
             "tools.http-status.columns",
-            &[
-                ("code", Some(0.07)),
-                ("name", Some(0.27)),
-                ("meaning", None),
-                ("by", Some(0.13)),
-            ],
+            &[("code", Some(0.07)), ("name", Some(0.27)), ("meaning", None), ("by", Some(0.13))],
         ),
         caption: keys::tools::http_status::NAME,
         placeholder: keys::tools::http_status::PLACEHOLDER,

@@ -53,9 +53,7 @@ pub fn message_of(error: &AppError) -> Option<Message> {
         error
             .params
             .iter()
-            .fold(Message::new(key), |message, (name, value)| {
-                message.with(name.as_str(), value.as_str())
-            }),
+            .fold(Message::new(key), |message, (name, value)| message.with(name.as_str(), value.as_str())),
     )
 }
 
@@ -118,10 +116,7 @@ fn key_of(error: &AppError) -> Option<Key> {
 
 /// `errors.httpTimeout.folder`: the sub-key the parameter names, `request` when it names none.
 fn variant(error: &AppError, group: &str, parameter: &str) -> Option<Key> {
-    let value = error
-        .params
-        .get(parameter)
-        .map_or("request", String::as_str);
+    let value = error.params.get(parameter).map_or("request", String::as_str);
     Key::find(&format!("{group}.{value}"))
 }
 
@@ -155,9 +150,7 @@ mod tests {
     fn a_variant_is_chosen_by_its_parameter() {
         let mut error = AppError::from(engine::error::StorageError::WrongPassphrase);
         error.code = ErrorCode::HttpTimeout;
-        error
-            .params
-            .insert("source".to_string(), "folder".to_string());
+        error.params.insert("source".to_string(), "folder".to_string());
         error.params.insert("name".to_string(), "API".to_string());
 
         let message = message_of(&error).unwrap();
@@ -165,10 +158,7 @@ mod tests {
         assert_eq!(message.key.path(), "errors.httpTimeout.folder");
         assert!(message.text(i18n::Language::En).contains("API"));
         error.params.remove("source");
-        assert_eq!(
-            message_of(&error).unwrap().key.path(),
-            "errors.httpTimeout.request"
-        );
+        assert_eq!(message_of(&error).unwrap().key.path(), "errors.httpTimeout.request");
     }
 
     /// Every sub-key of a group is chosen by its value; a value the interface does not know leaves
@@ -179,11 +169,7 @@ mod tests {
             serde_json::from_str(include_str!("../../../i18n/translations/en.json")).unwrap();
         for (code, group, parameter) in [
             (ErrorCode::HttpTimeout, "httpTimeout", "source"),
-            (
-                ErrorCode::HttpTooManyRedirects,
-                "httpTooManyRedirects",
-                "source",
-            ),
+            (ErrorCode::HttpTooManyRedirects, "httpTooManyRedirects", "source"),
             (ErrorCode::HttpHeaderName, "httpHeaderName", "source"),
             (ErrorCode::HttpHeaderValue, "httpHeaderValue", "source"),
             (ErrorCode::HttpScript, "httpScript", "failure"),
@@ -196,11 +182,7 @@ mod tests {
                 let key = message_of(&error).unwrap().key;
                 assert_eq!(key.path(), format!("errors.{group}.{value}"));
             }
-            assert_eq!(
-                message_of(&of(code, &[(parameter, "unknown")])),
-                None,
-                "{group}"
-            );
+            assert_eq!(message_of(&of(code, &[(parameter, "unknown")])), None, "{group}");
         }
     }
 
@@ -216,10 +198,7 @@ mod tests {
 
     #[test]
     fn a_sentence_carries_the_values_of_its_error() {
-        let error = of(
-            ErrorCode::FileTooLarge,
-            &[("name", "plan.pdf"), ("limitMb", "10")],
-        );
+        let error = of(ErrorCode::FileTooLarge, &[("name", "plan.pdf"), ("limitMb", "10")]);
         let message = message_of(&error).unwrap();
 
         assert_eq!(message.key, keys::errors::FILE_TOO_LARGE);
@@ -236,28 +215,16 @@ mod tests {
             typed(),
             &AppError::from(engine::error::ValidationError::new("name", "too long")),
         );
-        assert!(
-            errors
-                .notice()
-                .unwrap()
-                .text(i18n::Language::En)
-                .contains("Runbooks")
-        );
+        assert!(errors.notice().unwrap().text(i18n::Language::En).contains("Runbooks"));
         errors.report_message(typed(), &of(ErrorCode::DuplicateFolderName, &[]));
-        assert_eq!(
-            errors.notice().unwrap().key,
-            keys::errors::FOLDER_NAME_TAKEN
-        );
+        assert_eq!(errors.notice().unwrap().key, keys::errors::FOLDER_NAME_TAKEN);
     }
 
     #[test]
     fn the_same_failure_stands_once() {
         let mut errors = ErrorNotifier::default();
         for _ in 0..3 {
-            errors.report(
-                keys::errors::UNLOCK_FAILED,
-                &of(ErrorCode::WrongPassphrase, &[]),
-            );
+            errors.report(keys::errors::UNLOCK_FAILED, &of(ErrorCode::WrongPassphrase, &[]));
         }
 
         assert_eq!(errors.shown().count(), 1);
@@ -269,11 +236,7 @@ mod tests {
         use engine::error::ErrorCode;
 
         let sentence = |code| {
-            key_of(&AppError {
-                code,
-                params: std::collections::BTreeMap::default(),
-                detail: String::new(),
-            })
+            key_of(&AppError { code, params: std::collections::BTreeMap::default(), detail: String::new() })
         };
         let said: Vec<Key> = [
             ErrorCode::SpaceNotFound,
@@ -306,10 +269,8 @@ mod tests {
         .into_iter()
         .map(|code| sentence(code).unwrap_or_else(|| panic!("{code:?}")))
         .collect();
-        let mut words: Vec<String> = said
-            .iter()
-            .map(|key| i18n::translate(i18n::Language::En, *key, &[]))
-            .collect();
+        let mut words: Vec<String> =
+            said.iter().map(|key| i18n::translate(i18n::Language::En, *key, &[])).collect();
         let count = words.len();
         words.sort();
         words.dedup();

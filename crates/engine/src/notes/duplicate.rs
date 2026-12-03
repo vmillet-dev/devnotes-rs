@@ -30,11 +30,7 @@ pub(crate) fn duplicate(
             continue;
         }
 
-        let twin = Attachment {
-            id: Uuid::new_v4().to_string(),
-            note_id: copy.id.clone(),
-            ..attachment
-        };
+        let twin = Attachment { id: Uuid::new_v4().to_string(), note_id: copy.id.clone(), ..attachment };
         std::fs::copy(&source, directory.join(twin.stored_name())).context(twin.stored_name())?;
         carried.push(twin);
     }
@@ -70,12 +66,8 @@ mod tests {
     /// A pinned note filed with a field value, and a library that writes its files to disk.
     fn shelf(kind: NoteKind) -> Shelf {
         let scratch = tempfile::tempdir().unwrap();
-        let mut library = open_in_memory()
-            .unwrap()
-            .with_directory(scratch.path().to_path_buf());
-        let space_id = crate::spaces::store::create(&mut library, "Work")
-            .unwrap()
-            .id;
+        let mut library = open_in_memory().unwrap().with_directory(scratch.path().to_path_buf());
+        let space_id = crate::spaces::store::create(&mut library, "Work").unwrap().id;
         let original = Note {
             space_id,
             kind,
@@ -85,11 +77,7 @@ mod tests {
             ..note()
         };
         store::insert_imported(&mut library, &original).unwrap();
-        Shelf {
-            _scratch: scratch,
-            library,
-            original,
-        }
+        Shelf { _scratch: scratch, library, original }
     }
 
     fn attach(shelf: &mut Shelf, id: &str, with_file: bool) -> Attachment {
@@ -134,10 +122,7 @@ mod tests {
                 ..shelf.original.clone()
             }
         );
-        assert_eq!(
-            store::get(&mut shelf.library, "n-1").unwrap(),
-            shelf.original
-        );
+        assert_eq!(store::get(&mut shelf.library, "n-1").unwrap(), shelf.original);
     }
 
     #[test]
@@ -152,16 +137,8 @@ mod tests {
         assert_ne!(carried[0].id, "a-1");
         assert_eq!(carried[0].file_name, "a-1.txt");
         let directory = attachments::files::directory(&shelf.library);
-        assert_eq!(
-            std::fs::read(directory.join(carried[0].stored_name())).unwrap(),
-            b"a-1"
-        );
-        assert_eq!(
-            attachments::store::list(&mut shelf.library, "n-1")
-                .unwrap()
-                .len(),
-            1
-        );
+        assert_eq!(std::fs::read(directory.join(carried[0].stored_name())).unwrap(), b"a-1");
+        assert_eq!(attachments::store::list(&mut shelf.library, "n-1").unwrap().len(), 1);
     }
 
     /// As an export leaves it: the original has no bytes to give either.
@@ -181,10 +158,7 @@ mod tests {
     #[test]
     fn a_copy_of_a_drawing_carries_its_pictures() {
         let mut shelf = shelf(NoteKind::Drawing);
-        let taken = Pictures {
-            thumbnail: b"small".to_vec(),
-            picture: b"large".to_vec(),
-        };
+        let taken = Pictures { thumbnail: b"small".to_vec(), picture: b"large".to_vec() };
         let (db, vault) = shelf.library.split();
         pictures::save(db, vault, "n-1", &taken).unwrap();
 
@@ -210,10 +184,7 @@ mod tests {
     #[test]
     fn a_copy_of_a_todo_list_keeps_its_items() {
         let mut shelf = shelf(NoteKind::Checklist);
-        let items = vec![crate::notes::checklist::ChecklistItem {
-            text: "Publish".into(),
-            done: true,
-        }];
+        let items = vec![crate::notes::checklist::ChecklistItem { text: "Publish".into(), done: true }];
         let patch = crate::notes::model::NotePatch {
             items: Some(items.clone()),
             ..crate::notes::model::NotePatch::default()
@@ -222,9 +193,6 @@ mod tests {
 
         let copy = duplicate(&mut shelf.library, "n-1", "Copy".into(), later()).unwrap();
 
-        assert_eq!(
-            store::get(&mut shelf.library, &copy.id).unwrap().items,
-            items
-        );
+        assert_eq!(store::get(&mut shelf.library, &copy.id).unwrap().items, items);
     }
 }

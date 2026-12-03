@@ -69,8 +69,7 @@ impl Engine {
 
     /// Whether the next unlock takes the day's copy; it does until told otherwise.
     pub fn keep_launch_copies(&self, wanted: bool) {
-        self.launch_copies
-            .store(wanted, std::sync::atomic::Ordering::Relaxed);
+        self.launch_copies.store(wanted, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// For the tests, which open a library of their own.
@@ -151,9 +150,7 @@ pub(crate) fn sweep(engine: &Engine) {
     let db = &engine.db;
 
     // ⚠️ The copy before the sweeps: it is worth most holding what retention will purge.
-    let wanted = engine
-        .launch_copies
-        .load(std::sync::atomic::Ordering::Relaxed);
+    let wanted = engine.launch_copies.load(std::sync::atomic::Ordering::Relaxed);
     backup::take(wanted, db);
 
     notes::trash::sweep_at_startup(db);

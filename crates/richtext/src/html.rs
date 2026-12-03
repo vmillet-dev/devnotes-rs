@@ -55,11 +55,7 @@ pub fn from_html(html: &str) -> Document {
 
 #[derive(Debug)]
 enum Piece {
-    Open {
-        name: String,
-        href: Option<String>,
-        style: String,
-    },
+    Open { name: String, href: Option<String>, style: String },
     Close(String),
     Text(String),
 }
@@ -74,9 +70,7 @@ impl TokenSink for Sink {
 
     fn process_token(&self, token: Token, _line: u64) -> TokenSinkResult<()> {
         let piece = match token {
-            Token::TagToken(Tag {
-                kind, name, attrs, ..
-            }) => {
+            Token::TagToken(Tag { kind, name, attrs, .. }) => {
                 let name = name.to_string();
                 let attribute = |wanted: &str| {
                     attrs
@@ -102,11 +96,8 @@ impl TokenSink for Sink {
 }
 
 fn pieces(html: &str) -> Vec<Piece> {
-    let markup = if html.starts_with("Version:") {
-        html.find('<').map_or("", |at| &html[at..])
-    } else {
-        html
-    };
+    let markup =
+        if html.starts_with("Version:") { html.find('<').map_or("", |at| &html[at..]) } else { html };
     let tokenizer = Tokenizer::new(Sink::default(), TokenizerOpts::default());
     let input = BufferQueue::default();
     input.push_back(StrTendril::from_slice(markup));
@@ -139,12 +130,7 @@ struct Builder {
 
 impl Default for Builder {
     fn default() -> Self {
-        Self {
-            open: vec![Open::Blocks(Vec::new())],
-            marks: Marks::default(),
-            worn: Vec::new(),
-            hidden: 0,
-        }
+        Self { open: vec![Open::Blocks(Vec::new())], marks: Marks::default(), worn: Vec::new(), hidden: 0 }
     }
 }
 
@@ -161,27 +147,14 @@ impl Builder {
     fn open_tag(&mut self, name: &str, href: Option<String>, style: &str) {
         match name {
             "head" | "style" | "script" | "title" => self.hidden += 1,
-            "p" | "div" => self.start(Open::Text {
-                level: 0,
-                content: Vec::new(),
-            }),
+            "p" | "div" => self.start(Open::Text { level: 0, content: Vec::new() }),
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                 let level = name[1..].parse().unwrap_or(1);
-                self.start(Open::Text {
-                    level,
-                    content: Vec::new(),
-                });
+                self.start(Open::Text { level, content: Vec::new() });
             }
             "ul" | "ol" => {
-                let kind = if name == "ol" {
-                    ListKind::Ordered { start: 1 }
-                } else {
-                    ListKind::Bullet
-                };
-                self.start(Open::List {
-                    kind,
-                    items: Vec::new(),
-                });
+                let kind = if name == "ol" { ListKind::Ordered { start: 1 } } else { ListKind::Bullet };
+                self.start(Open::List { kind, items: Vec::new() });
             }
             "li" => {
                 self.close_to(|open| matches!(open, Open::List { .. }));
@@ -234,8 +207,8 @@ impl Builder {
     fn close_tag(&mut self, name: &str) {
         match name {
             "head" | "style" | "script" | "title" => self.hidden = self.hidden.saturating_sub(1),
-            "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "li"
-            | "blockquote" | "pre" | "table" | "tr" | "td" | "th" => self.close_until(name),
+            "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "li" | "blockquote"
+            | "pre" | "table" | "tr" | "td" | "th" => self.close_until(name),
             _ => {
                 if let Some(at) = self.worn.iter().rposition(|(worn, _)| worn == name) {
                     self.marks = self.worn[at].1.clone();
@@ -308,10 +281,7 @@ impl Builder {
             Open::List { kind, items } => self.block(Block::List { kind, items }),
             Open::Item(blocks) => {
                 if let Some(Open::List { items, .. }) = self.open.last_mut() {
-                    items.push(Item {
-                        checked: false,
-                        blocks,
-                    });
+                    items.push(Item { checked: false, blocks });
                 } else {
                     for block in blocks {
                         self.block(block);
@@ -345,10 +315,7 @@ impl Builder {
             // A list right in a list is of its last item.
             Some(Open::List { items, .. }) => match items.last_mut() {
                 Some(item) => item.blocks.push(block),
-                None => items.push(Item {
-                    checked: false,
-                    blocks: vec![block],
-                }),
+                None => items.push(Item { checked: false, blocks: vec![block] }),
             },
             Some(Open::Cell(cell)) => add_text(&block, cell),
             _ => {}
@@ -386,35 +353,18 @@ impl Builder {
             return;
         };
         let at_start = content.is_empty() || matches!(content.last(), Some(Inline::HardBreak));
-        let collapsed = if at_start {
-            collapsed.trim_start().to_owned()
-        } else {
-            collapsed
-        };
+        let collapsed = if at_start { collapsed.trim_start().to_owned() } else { collapsed };
         if collapsed.is_empty() {
             return;
         }
         let at = inlines::len(content);
-        inlines::insert(
-            content,
-            at,
-            Inline::Text {
-                text: collapsed,
-                marks,
-            },
-        );
+        inlines::insert(content, at, Inline::Text { text: collapsed, marks });
     }
 
     /// Where inline content goes: the open paragraph or cell, or one opened for loose text.
     fn content(&mut self) -> Option<&mut Vec<Inline>> {
-        if matches!(
-            self.open.last(),
-            Some(Open::Blocks(_) | Open::Quote(_) | Open::Item(_))
-        ) {
-            self.open.push(Open::Text {
-                level: 0,
-                content: Vec::new(),
-            });
+        if matches!(self.open.last(), Some(Open::Blocks(_) | Open::Quote(_) | Open::Item(_))) {
+            self.open.push(Open::Text { level: 0, content: Vec::new() });
         }
         match self.open.last_mut() {
             Some(Open::Text { content, .. } | Open::Cell(content)) => Some(content),
@@ -446,10 +396,11 @@ fn add_text(block: &Block, cell: &mut Cell) {
             add_text(&Block::Paragraph(vec![Inline::text(text)]), cell);
         }
         Block::Quote(blocks) => blocks.iter().for_each(|each| add_text(each, cell)),
-        Block::List { items, .. } => items
-            .iter()
-            .flat_map(|item| &item.blocks)
-            .for_each(|each| add_text(each, cell)),
+        Block::List { items, .. } => {
+            for each in items.iter().flat_map(|item| &item.blocks) {
+                add_text(each, cell);
+            }
+        }
         Block::Table(rows) => rows
             .iter()
             .flatten()
@@ -484,8 +435,7 @@ mod tests {
                 let html = case["input"].as_str().unwrap();
                 let written = crate::write(&from_html(html));
                 let expected = case["output"].as_str().unwrap();
-                (written != expected)
-                    .then(|| format!("{html}\n  gave {written:?}\n  want {expected:?}"))
+                (written != expected).then(|| format!("{html}\n  gave {written:?}\n  want {expected:?}"))
             })
             .collect();
         assert!(differing.is_empty(), "{}", differing.join("\n"));
@@ -535,10 +485,7 @@ mod tests {
     fn a_list_right_in_a_list_is_of_its_last_item() {
         let markdown = |html: &str| crate::write(&from_html(html));
 
-        assert_eq!(
-            markdown("<ul><li>a</li><ul><li>b</li></ul></ul>"),
-            "- a\n  - b"
-        );
+        assert_eq!(markdown("<ul><li>a</li><ul><li>b</li></ul></ul>"), "- a\n  - b");
         assert_eq!(markdown("<ul><ul><li>a</li></ul></ul>"), "- - a");
         assert_eq!(markdown("<li>a</li>"), "a");
     }
@@ -548,10 +495,7 @@ mod tests {
         let markdown = |html: &str| crate::write(&from_html(html));
 
         assert_eq!(markdown("<ul><li>a<li>b</ul>c"), "- a\n- b\n\nc");
-        assert_eq!(
-            markdown("<ul><li>a<ul><li>b</ul><li>c</ul>"),
-            "- a\n  - b\n- c"
-        );
+        assert_eq!(markdown("<ul><li>a<ul><li>b</ul><li>c</ul>"), "- a\n  - b\n- c");
         assert_eq!(
             markdown("<table><tr><td>a<td>b<tr><td>c<td>d</table>"),
             "| a   | b   |\n| --- | --- |\n| c   | d   |"
@@ -562,14 +506,8 @@ mod tests {
     fn a_bold_tag_of_normal_weight_is_not_bold() {
         let markdown = |html: &str| crate::write(&from_html(html));
 
-        assert_eq!(
-            markdown("<b style=\"font-weight: normal\">a <b>b</b></b>"),
-            "a **b**"
-        );
-        assert_eq!(
-            markdown("<b>a<b style=\"font-weight:normal\">b</b></b>"),
-            "**ab**"
-        );
+        assert_eq!(markdown("<b style=\"font-weight: normal\">a <b>b</b></b>"), "a **b**");
+        assert_eq!(markdown("<b>a<b style=\"font-weight:normal\">b</b></b>"), "**ab**");
     }
 
     #[test]
@@ -584,22 +522,9 @@ mod tests {
 
     #[test]
     fn each_tag_that_is_formatting_is_kept_and_no_other() {
-        for tag in [
-            "b",
-            "strong",
-            "i",
-            "em",
-            "h1",
-            "h2",
-            "h3",
-            "h4",
-            "h5",
-            "h6",
-            "ul",
-            "ol",
-            "blockquote",
-            "table",
-        ] {
+        for tag in
+            ["b", "strong", "i", "em", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "blockquote", "table"]
+        {
             assert!(formatted(&format!("<{tag}>a</{tag}>")), "{tag}");
         }
         for tag in ["p", "span", "div", "s", "code", "pre", "li", "a"] {
@@ -646,11 +571,7 @@ mod tests {
             ("font-weight:bold;font-style:italic", "***a***"),
             ("", "a"),
         ] {
-            assert_eq!(
-                markdown(&format!("<span style=\"{style}\">a</span>")),
-                expected,
-                "{style}"
-            );
+            assert_eq!(markdown(&format!("<span style=\"{style}\">a</span>")), expected, "{style}");
         }
         assert_eq!(markdown("<b style=\"font-style:italic\">a</b>"), "**a**");
     }
@@ -691,10 +612,7 @@ mod tests {
     #[test]
     fn what_follows_a_block_is_out_of_it() {
         for (html, expected) in [
-            (
-                "<table><tr><td>a</td></tr></table>b",
-                "| a   |\n| --- |\n\n\nb",
-            ),
+            ("<table><tr><td>a</td></tr></table>b", "| a   |\n| --- |\n\n\nb"),
             ("<ul><li>a</li></ul>b", "- a\n\nb"),
             ("<blockquote>a</blockquote>b", "> a\n\nb"),
             ("<p>a</p></ul></table></li>b", "a\n\nb"),

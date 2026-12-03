@@ -105,11 +105,7 @@ pub fn variable_name_of(path: &str) -> String {
             name.push(c);
         }
     }
-    if name.starts_with(|c: char| c.is_ascii_alphabetic()) {
-        name
-    } else {
-        format!("value{name}")
-    }
+    if name.starts_with(|c: char| c.is_ascii_alphabetic()) { name } else { format!("value{name}") }
 }
 
 /// What a key reads as when it holds something to keep out of sight.

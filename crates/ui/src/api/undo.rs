@@ -77,16 +77,12 @@ pub fn revert(backend: &Backend, action: Reversible, lines: PreviewLines) -> Pen
         }
         Reversible::Priority(previous) => notes::restore_priorities(engine, &previous),
         Reversible::File(previous) => folders::file_notes_back(engine, &previous, lines),
-        Reversible::Arrangement {
-            root_id, previous, ..
-        } => {
+        Reversible::Arrangement { root_id, previous, .. } => {
             let count = previous.zones.len() + previous.cards.len();
             folders::save_board_layout(engine, root_id.as_ref(), &previous.zones, &previous.cards)
                 .map(|()| self::count(count))
         }
-        Reversible::FolderMove { was, .. } => {
-            folders::move_folder_back(engine, &was).map(u32::from)
-        }
+        Reversible::FolderMove { was, .. } => folders::move_folder_back(engine, &was).map(u32::from),
         Reversible::Convert { id, previous, .. } => {
             let patch = notes::model::NotePatch {
                 kind: Some(previous.kind),

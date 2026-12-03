@@ -34,10 +34,7 @@ pub async fn attach_file(
     crate::db::run(engine, move |engine| {
         engine.write(|db| {
             let answer = store_new(note_id, file_name, &bytes, db)?;
-            let changed = Changed {
-                attachments: true,
-                ..Changed::default()
-            };
+            let changed = Changed { attachments: true, ..Changed::default() };
             Ok((answer, changed))
         })
     })
@@ -97,10 +94,7 @@ pub fn attach_image(
         let png = model::encode_png(width, height, rgba)?;
         model::validate_size(png.len() as u64, &model::png_name(file_name))?;
         let answer = store_new(note_id, model::png_name(file_name), &png, db)?;
-        let changed = Changed {
-            attachments: true,
-            ..Changed::default()
-        };
+        let changed = Changed { attachments: true, ..Changed::default() };
         Ok((answer, changed))
     })
 }
@@ -108,10 +102,7 @@ pub fn attach_image(
 pub fn delete_attachment(engine: &Engine, id: &str) -> Result<(), AppError> {
     engine.write(|db| {
         delete(db, id)?;
-        let changed = Changed {
-            attachments: true,
-            ..Changed::default()
-        };
+        let changed = Changed { attachments: true, ..Changed::default() };
         Ok(((), changed))
     })
 }

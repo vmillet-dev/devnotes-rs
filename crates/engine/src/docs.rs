@@ -10,10 +10,7 @@ use model::{Index, Page};
 // `SOURCES`: each file of `docs/content/<language>`, by language and page, written by `build.rs`.
 include!(concat!(env!("OUT_DIR"), "/docs.rs"));
 
-const INDEX: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../docs/content/index.json"
-));
+const INDEX: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/content/index.json"));
 
 static READ_INDEX: LazyLock<Index> =
     LazyLock::new(|| serde_json::from_str(INDEX).expect("compiled in, and held by a test"));
@@ -29,12 +26,8 @@ pub fn docs_index() -> &'static Index {
 
 /// A page in a language, by its name in the index.
 pub fn docs_page(language: &str, id: &str) -> Option<&'static Page> {
-    let at = SOURCES
-        .iter()
-        .position(|source| source.0 == language && source.1 == id)?;
-    PAGES[at]
-        .get_or_init(|| model::read(id, SOURCES[at].2).ok())
-        .as_ref()
+    let at = SOURCES.iter().position(|source| source.0 == language && source.1 == id)?;
+    PAGES[at].get_or_init(|| model::read(id, SOURCES[at].2).ok()).as_ref()
 }
 
 #[cfg(test)]
@@ -47,10 +40,7 @@ mod tests {
     const LANGUAGES: [&str; 2] = ["fr", "en"];
 
     fn ids() -> Vec<&'static str> {
-        docs_index()
-            .pages()
-            .map(|entry| entry.id.as_str())
-            .collect()
+        docs_index().pages().map(|entry| entry.id.as_str()).collect()
     }
 
     fn runs(block: &Block) -> Vec<&Inline> {
@@ -124,10 +114,7 @@ mod tests {
             let mut sections = Vec::new();
             for block in &page.body {
                 if let Block::Heading { id: section, .. } = block {
-                    assert!(
-                        !sections.contains(&section),
-                        "{language}/{id}.md: {section}"
-                    );
+                    assert!(!sections.contains(&section), "{language}/{id}.md: {section}");
                     sections.push(section);
                 }
             }
@@ -137,17 +124,8 @@ mod tests {
     #[test]
     fn every_link_leads_to_a_page_and_a_section_that_exist() {
         for (language, id, _) in SOURCES {
-            for run in docs_page(language, id)
-                .expect(id)
-                .body
-                .iter()
-                .flat_map(runs)
-            {
-                let Inline::Link {
-                    text,
-                    to: Target::Page { id: to, section },
-                } = run
-                else {
+            for run in docs_page(language, id).expect(id).body.iter().flat_map(runs) {
+                let Inline::Link { text, to: Target::Page { id: to, section } } = run else {
                     continue;
                 };
                 let name = format!("docs/content/{language}/{id}.md: « {text} »");
@@ -170,11 +148,7 @@ mod tests {
                 Block::Pages(pages) => Some(pages.clone()),
                 _ => None,
             });
-            assert_eq!(
-                listed.unwrap_or_default(),
-                ids()[1..],
-                "{language}/overview.md"
-            );
+            assert_eq!(listed.unwrap_or_default(), ids()[1..], "{language}/overview.md");
         }
     }
 

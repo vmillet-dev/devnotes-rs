@@ -142,11 +142,10 @@ impl Criteria {
 
         // ASCII only, like the `COLLATE NOCASE` the list view filters with in SQL.
         let tags = self.tags.is_empty()
-            || self.tags.iter().any(|wanted| {
-                note.tags
-                    .iter()
-                    .any(|carried| carried.eq_ignore_ascii_case(wanted))
-            });
+            || self
+                .tags
+                .iter()
+                .any(|wanted| note.tags.iter().any(|carried| carried.eq_ignore_ascii_case(wanted)));
 
         let languages = self.languages.is_empty()
             || (note.kind.has_language() && self.languages.contains(&note.language));
@@ -159,14 +158,7 @@ impl Criteria {
 
 impl From<&NotesQuery> for Criteria {
     fn from(query: &NotesQuery) -> Self {
-        Self::new(
-            &query.search,
-            query.filter,
-            &query.tags,
-            &query.languages,
-            &query.kinds,
-            &query.priorities,
-        )
+        Self::new(&query.search, query.filter, &query.tags, &query.languages, &query.kinds, &query.priorities)
     }
 }
 
@@ -186,10 +178,7 @@ impl Facets {
 
     #[must_use]
     pub fn language_names(&self) -> Vec<Language> {
-        self.languages
-            .iter()
-            .map(|language| language.value)
-            .collect()
+        self.languages.iter().map(|language| language.value).collect()
     }
 }
 
@@ -231,10 +220,7 @@ pub fn count_priorities(rows: &[(String, i64)]) -> Vec<FacetCount<Priority>> {
 /// The tags present, in the order they were read, each with its notes.
 pub fn count_tags(rows: Vec<(String, i64)>) -> Vec<FacetCount<String>> {
     rows.into_iter()
-        .map(|(value, count)| FacetCount {
-            value,
-            count: saturating_u32(count),
-        })
+        .map(|(value, count)| FacetCount { value, count: saturating_u32(count) })
         .collect()
 }
 
@@ -242,10 +228,10 @@ pub fn count_tags(rows: Vec<(String, i64)>) -> Vec<FacetCount<String>> {
 pub fn count_languages(rows: &[(String, i64)]) -> Vec<FacetCount<Language>> {
     rows.iter()
         .filter_map(|(stored, count)| {
-            stored.parse().ok().map(|value| FacetCount {
-                value,
-                count: saturating_u32(*count),
-            })
+            stored
+                .parse()
+                .ok()
+                .map(|value| FacetCount { value, count: saturating_u32(*count) })
         })
         .collect()
 }
@@ -302,11 +288,7 @@ pub struct Card {
 
 impl Card {
     pub fn new(note: Arc<IndexedNote>, hit: Option<SearchHit>) -> Self {
-        Self {
-            note,
-            hit,
-            preview: OnceLock::new(),
-        }
+        Self { note, hit, preview: OnceLock::new() }
     }
 }
 
@@ -395,9 +377,7 @@ pub enum SectionGroup {
 impl SectionGroup {
     fn format_of(note: &Note) -> Self {
         if note.kind.has_language() {
-            Self::Language {
-                language: note.language,
-            }
+            Self::Language { language: note.language }
         } else {
             Self::Kind { kind: note.kind }
         }
@@ -465,9 +445,7 @@ impl NotesView {
     /// A section keeps the card a note is created from: empty, the view is a place to create in,
     /// not a search that found nothing.
     pub fn offers_creation(&self) -> bool {
-        self.sections
-            .iter()
-            .any(|section| section.show_create_ghost)
+        self.sections.iter().any(|section| section.show_create_ghost)
     }
 }
 
@@ -485,11 +463,7 @@ impl Decorations {
     pub fn apply<'a>(&self, notes: impl IntoIterator<Item = &'a mut DisplayNote>) {
         for note in notes {
             note.attachment_count = self.attachment_counts.get(&note.id).copied().unwrap_or(0);
-            note.folder = note
-                .folder_id
-                .as_ref()
-                .and_then(|id| self.folders.get(id))
-                .cloned();
+            note.folder = note.folder_id.as_ref().and_then(|id| self.folders.get(id)).cloned();
             model::apply_global_defaults(note, &self.globals);
         }
     }
@@ -503,11 +477,7 @@ pub fn build(notes: Vec<Note>, facets: Facets, request: &NotesQuery) -> NotesVie
         .into_iter()
         .filter_map(|note| {
             let entry = IndexedNote::of(note);
-            let hit = if needle.is_empty() {
-                None
-            } else {
-                answers(&entry.note, &entry.folded, &needle)?
-            };
+            let hit = if needle.is_empty() { None } else { answers(&entry.note, &entry.folded, &needle)? };
             Some(Card::new(Arc::new(entry), hit))
         })
         .collect();
@@ -541,14 +511,10 @@ pub(crate) fn arrange(
     // The ghost card rides on a flat view only when the folder is its whole reason: a place to
     // create in, not a list of matches.
     let layout = if is_filtering {
-        Layout::Flat {
-            create_ghost: !criteria.narrows(),
-        }
+        Layout::Flat { create_ghost: !criteria.narrows() }
     } else {
         match request.grouping {
-            Grouping::Date => Layout::Dated {
-                by_creation: request.order.key == SortKey::Created,
-            },
+            Grouping::Date => Layout::Dated { by_creation: request.order.key == SortKey::Created },
             Grouping::Priority => Layout::ByPriority,
             Grouping::Format => Layout::ByFormat,
             Grouping::None => Layout::Whole,
@@ -617,10 +583,7 @@ fn order_cards(cards: &mut [Card], order: NoteOrder) {
             SortKey::Modified => a.updated_at.cmp(&b.updated_at),
             SortKey::Created => a.created_at.cmp(&b.created_at),
             SortKey::Priority => a.priority.cmp(&b.priority),
-            SortKey::Format => a
-                .kind
-                .cmp(&b.kind)
-                .then_with(|| a.language.as_str().cmp(b.language.as_str())),
+            SortKey::Format => a.kind.cmp(&b.kind).then_with(|| a.language.as_str().cmp(b.language.as_str())),
             // Folded, so that case and accents do not scatter them.
             SortKey::Title => a.note.folded.title.cmp(&b.note.folded.title),
         };
@@ -629,11 +592,7 @@ fn order_cards(cards: &mut [Card], order: NoteOrder) {
             SortDirection::Ascending => primary,
         };
 
-        directed.then_with(|| {
-            b.updated_at
-                .cmp(&a.updated_at)
-                .then_with(|| a.id.cmp(&b.id))
-        })
+        directed.then_with(|| b.updated_at.cmp(&a.updated_at).then_with(|| a.id.cmp(&b.id)))
     });
 }
 
@@ -670,12 +629,7 @@ impl Folded {
 /// `None` when the note does not answer `needle`; `Some(None)` when the card already shows
 /// what did, its title; otherwise the quote of what matched.
 pub fn answers(note: &Note, folded: &Folded, needle: &str) -> Option<Option<SearchHit>> {
-    let hit = |field, text: &str| {
-        Some(Some(SearchHit {
-            field,
-            excerpt: clip(text),
-        }))
-    };
+    let hit = |field, text: &str| Some(Some(SearchHit { field, excerpt: clip(text) }));
     if folded.title.contains(needle) {
         return Some(None);
     }
@@ -685,10 +639,7 @@ pub fn answers(note: &Note, folded: &Folded, needle: &str) -> Option<Option<Sear
     }
 
     if folded.content.contains(needle)
-        && let Some(line) = note
-            .readable_body()
-            .lines()
-            .find(|line| contains_folded(line, needle))
+        && let Some(line) = note.readable_body().lines().find(|line| contains_folded(line, needle))
     {
         return hit(SearchField::Body, line.trim());
     }
@@ -796,11 +747,7 @@ fn gathered(
     show_create_ghost: bool,
     now: DateTime<Utc>,
 ) -> NoteSection {
-    NoteSection {
-        id: group.id(),
-        group: Some(group),
-        ..section(group.key(), cards, show_create_ghost, now)
-    }
+    NoteSection { id: group.id(), group: Some(group), ..section(group.key(), cards, show_create_ghost, now) }
 }
 
 /// The partition is stable: at equal pinning, the order the list was sorted in holds.
@@ -817,10 +764,7 @@ fn by_priority(cards: Vec<Card>, pinned_first: bool, now: DateTime<Utc>) -> Vec<
     let mut groups: BTreeMap<std::cmp::Reverse<Priority>, Vec<Card>> = BTreeMap::new();
     groups.entry(std::cmp::Reverse(Priority::None)).or_default();
     for card in cards {
-        groups
-            .entry(std::cmp::Reverse(card.priority))
-            .or_default()
-            .push(card);
+        groups.entry(std::cmp::Reverse(card.priority)).or_default().push(card);
     }
 
     groups
@@ -840,10 +784,7 @@ fn by_priority(cards: Vec<Card>, pinned_first: bool, now: DateTime<Utc>) -> Vec<
 fn by_format(cards: Vec<Card>, pinned_first: bool, now: DateTime<Utc>) -> Vec<NoteSection> {
     let mut groups: BTreeMap<SectionGroup, Vec<Card>> = BTreeMap::new();
     for card in cards {
-        groups
-            .entry(SectionGroup::format_of(&card))
-            .or_default()
-            .push(card);
+        groups.entry(SectionGroup::format_of(&card)).or_default().push(card);
     }
     if groups.is_empty() {
         return whole(Vec::new(), pinned_first, now);
@@ -858,26 +799,11 @@ fn by_format(cards: Vec<Card>, pinned_first: bool, now: DateTime<Utc>) -> Vec<No
 }
 
 fn whole(cards: Vec<Card>, pinned_first: bool, now: DateTime<Utc>) -> Vec<NoteSection> {
-    vec![section(
-        NoteSectionKey::All,
-        hoisted(cards, pinned_first),
-        true,
-        now,
-    )]
+    vec![section(NoteSectionKey::All, hoisted(cards, pinned_first), true, now)]
 }
 
-fn results(
-    cards: Vec<Card>,
-    pinned_first: bool,
-    create_ghost: bool,
-    now: DateTime<Utc>,
-) -> Vec<NoteSection> {
-    vec![section(
-        NoteSectionKey::Results,
-        hoisted(cards, pinned_first),
-        create_ghost,
-        now,
-    )]
+fn results(cards: Vec<Card>, pinned_first: bool, create_ghost: bool, now: DateTime<Utc>) -> Vec<NoteSection> {
+    vec![section(NoteSectionKey::Results, hoisted(cards, pinned_first), create_ghost, now)]
 }
 
 fn build_sections(
@@ -908,12 +834,7 @@ fn build_sections(
             continue;
         }
 
-        let dated = if by_creation {
-            card.created_at
-        } else {
-            card.updated_at
-        }
-        .with_timezone(&offset);
+        let dated = if by_creation { card.created_at } else { card.updated_at }.with_timezone(&offset);
         if is_same_local_day(&dated, &local_now) {
             today.push(card);
         } else if is_within(&dated, &local_now, A_WEEK) {
@@ -969,27 +890,15 @@ mod tests {
     }
 
     fn searching(search: &str) -> NotesQuery {
-        NotesQuery {
-            search: search.into(),
-            ..query()
-        }
+        NotesQuery { search: search.into(), ..query() }
     }
 
     fn titled(id: &str, title: &str) -> Note {
-        Note {
-            id: id.into(),
-            title: title.into(),
-            ..note()
-        }
+        Note { id: id.into(), title: title.into(), ..note() }
     }
 
     fn edited(id: &str, iso: &str) -> Note {
-        Note {
-            id: id.into(),
-            updated_at: at(iso),
-            created_at: at(iso),
-            ..note()
-        }
+        Note { id: id.into(), updated_at: at(iso), created_at: at(iso), ..note() }
     }
 
     fn view(notes: Vec<Note>, request: &NotesQuery) -> NotesView {
@@ -1011,10 +920,7 @@ mod tests {
     }
 
     fn ghosts(view: &NotesView) -> Vec<bool> {
-        view.sections
-            .iter()
-            .map(|section| section.show_create_ghost)
-            .collect()
+        view.sections.iter().map(|section| section.show_create_ghost).collect()
     }
 
     fn answered(target: &Note, needle: &str) -> bool {
@@ -1076,14 +982,8 @@ mod tests {
 
     #[test]
     fn the_quick_filter_keeps_the_pinned_or_the_notes_with_a_deadline() {
-        let pinned = Note {
-            pinned: true,
-            ..note()
-        };
-        let expiring = Note {
-            lifecycle: NoteLifecycle::Expires { at: at(NOW) },
-            ..note()
-        };
+        let pinned = Note { pinned: true, ..note() };
+        let expiring = Note { lifecycle: NoteLifecycle::Expires { at: at(NOW) }, ..note() };
 
         for (filter, target, passes) in [
             (NoteFilter::All, note(), true),
@@ -1092,20 +992,13 @@ mod tests {
             (NoteFilter::Untriaged, expiring, true),
             (NoteFilter::Untriaged, pinned, false),
         ] {
-            assert_eq!(
-                rails(filter, &[]).passes_rails(&target),
-                passes,
-                "{filter:?}"
-            );
+            assert_eq!(rails(filter, &[]).passes_rails(&target), passes, "{filter:?}");
         }
     }
 
     #[test]
     fn a_tag_rail_keeps_a_note_carrying_any_of_its_tags_whatever_the_ascii_case() {
-        let tagged = Note {
-            tags: vec!["Ops".into(), "deploy".into()],
-            ..note()
-        };
+        let tagged = Note { tags: vec!["Ops".into(), "deploy".into()], ..note() };
 
         assert!(rails(NoteFilter::All, &["#ops"]).passes_rails(&tagged));
         assert!(rails(NoteFilter::All, &["ci", "DEPLOY"]).passes_rails(&tagged));
@@ -1115,10 +1008,7 @@ mod tests {
     /// `note_tags.tag` is `COLLATE NOCASE`, which folds ASCII and nothing else.
     #[test]
     fn a_tag_beyond_ascii_matches_only_in_its_own_case() {
-        let tagged = Note {
-            tags: vec!["étape".into()],
-            ..note()
-        };
+        let tagged = Note { tags: vec!["étape".into()], ..note() };
 
         assert!(rails(NoteFilter::All, &["étape"]).passes_rails(&tagged));
         assert!(!rails(NoteFilter::All, &["Étape"]).passes_rails(&tagged));
@@ -1129,36 +1019,25 @@ mod tests {
         let criteria = rails(NoteFilter::All, &[" # "]);
 
         assert!(!criteria.narrows());
-        assert!(criteria.passes(&Note {
-            tags: vec![],
-            ..note()
-        }));
+        assert!(criteria.passes(&Note { tags: vec![], ..note() }));
     }
 
     #[test]
     fn a_language_rail_keeps_only_snippets_of_those_languages() {
         let criteria = Criteria::new("", NoteFilter::All, &[], &[Language::Txt], &[], &[]);
         let text_snippet = note();
-        let prose = Note {
-            kind: NoteKind::Note,
-            ..note()
-        };
+        let prose = Note { kind: NoteKind::Note, ..note() };
 
         assert!(criteria.passes_rails(&text_snippet));
         assert!(!criteria.passes_rails(&prose));
         assert!(
-            !Criteria::new("", NoteFilter::All, &[], &[Language::Py], &[], &[])
-                .passes_rails(&text_snippet)
+            !Criteria::new("", NoteFilter::All, &[], &[Language::Py], &[], &[]).passes_rails(&text_snippet)
         );
     }
 
     #[test]
     fn the_kind_and_priority_rails_keep_the_notes_of_those_values() {
-        let urgent_list = Note {
-            kind: NoteKind::Checklist,
-            priority: Priority::Urgent,
-            ..note()
-        };
+        let urgent_list = Note { kind: NoteKind::Checklist, priority: Priority::Urgent, ..note() };
         let by_kind = |kinds: &[NoteKind]| Criteria::new("", NoteFilter::All, &[], &[], kinds, &[]);
         let by_priority =
             |priorities: &[Priority]| Criteria::new("", NoteFilter::All, &[], &[], &[], priorities);
@@ -1194,34 +1073,16 @@ mod tests {
             title: "Nothing".into(),
             tags: vec!["Postgres-prod".into()],
             content: "first line\n  psql -h postgres  \nlast".into(),
-            items: vec![ChecklistItem {
-                text: "Back Postgres up".into(),
-                done: false,
-            }],
+            items: vec![ChecklistItem { text: "Back Postgres up".into(), done: false }],
             source: "Postgres / production".into(),
             ..note()
         };
-        let without_tag = Note {
-            tags: vec![],
-            ..everywhere.clone()
-        };
-        let without_body = Note {
-            content: String::new(),
-            ..without_tag.clone()
-        };
-        let source_only = Note {
-            items: vec![],
-            ..without_body.clone()
-        };
+        let without_tag = Note { tags: vec![], ..everywhere.clone() };
+        let without_body = Note { content: String::new(), ..without_tag.clone() };
+        let source_only = Note { items: vec![], ..without_body.clone() };
 
-        assert_eq!(
-            hit_field(&everywhere, "postgres"),
-            Some((SearchField::Tag, "Postgres-prod".into()))
-        );
-        assert_eq!(
-            hit_field(&without_tag, "postgres"),
-            Some((SearchField::Body, "psql -h postgres".into()))
-        );
+        assert_eq!(hit_field(&everywhere, "postgres"), Some((SearchField::Tag, "Postgres-prod".into())));
+        assert_eq!(hit_field(&without_tag, "postgres"), Some((SearchField::Body, "psql -h postgres".into())));
         assert_eq!(
             hit_field(&without_body, "postgres"),
             Some((SearchField::Item, "Back Postgres up".into()))
@@ -1241,12 +1102,8 @@ mod tests {
 
     #[test]
     fn a_search_reads_the_words_a_note_shows_and_not_its_markup_or_scene() {
-        let prose = Note {
-            kind: NoteKind::Note,
-            title: "t".into(),
-            content: "Ship **today**".into(),
-            ..note()
-        };
+        let prose =
+            Note { kind: NoteKind::Note, title: "t".into(), content: "Ship **today**".into(), ..note() };
         let drawing = Note {
             kind: NoteKind::Drawing,
             title: "t".into(),
@@ -1254,29 +1111,17 @@ mod tests {
             ..note()
         };
 
-        assert_eq!(
-            hit_field(&prose, "ship today"),
-            Some((SearchField::Body, "Ship today".into()))
-        );
+        assert_eq!(hit_field(&prose, "ship today"), Some((SearchField::Body, "Ship today".into())));
         assert!(!answered(&prose, "**"));
-        assert_eq!(
-            hit_field(&drawing, "gateway"),
-            Some((SearchField::Body, "Gateway".into()))
-        );
+        assert_eq!(hit_field(&drawing, "gateway"), Some((SearchField::Body, "Gateway".into())));
         assert!(!answered(&drawing, "textbox"));
     }
 
     #[test]
     fn a_search_finds_accented_words_either_way() {
-        let accented = Note {
-            content: "Étape suivante".into(),
-            ..note()
-        };
+        let accented = Note { content: "Étape suivante".into(), ..note() };
 
-        let plain = Note {
-            content: "etape".into(),
-            ..note()
-        };
+        let plain = Note { content: "etape".into(), ..note() };
 
         assert!(answered(&accented, "etape"));
         assert!(answered(&plain, "ÉTAPE"));
@@ -1287,24 +1132,12 @@ mod tests {
     fn a_note_is_found_across_the_escapes_its_markdown_holds() {
         for (stored, searched, quoted) in [
             ("read list\\[0] first", "list[0]", "read list[0] first"),
-            (
-                "def \\_\\_init\\_\\_(self)",
-                "__init__",
-                "def __init__(self)",
-            ),
+            ("def \\_\\_init\\_\\_(self)", "__init__", "def __init__(self)"),
             ("call(\\*args)", "*args", "call(*args)"),
         ] {
-            let prose = Note {
-                kind: NoteKind::Note,
-                content: stored.into(),
-                ..note()
-            };
+            let prose = Note { kind: NoteKind::Note, content: stored.into(), ..note() };
 
-            assert_eq!(
-                hit_field(&prose, searched),
-                Some((SearchField::Body, quoted.into())),
-                "{searched}"
-            );
+            assert_eq!(hit_field(&prose, searched), Some((SearchField::Body, quoted.into())), "{searched}");
         }
     }
 
@@ -1328,10 +1161,7 @@ mod tests {
             edited("new", "2026-07-25T08:00:00.000Z"),
             edited("mid", "2026-07-20T00:00:00.000Z"),
         ];
-        let flat = NotesQuery {
-            grouping: Grouping::None,
-            ..query()
-        };
+        let flat = NotesQuery { grouping: Grouping::None, ..query() };
 
         assert_eq!(ids(&view(notes, &flat)), ["new", "mid", "old"]);
     }
@@ -1383,11 +1213,7 @@ mod tests {
             let down = ids(&view(notes.clone(), &request(SortDirection::Descending)));
 
             assert_eq!(up, ascending, "{key:?}");
-            assert_eq!(
-                down,
-                ascending.iter().rev().copied().collect::<Vec<_>>(),
-                "{key:?}"
-            );
+            assert_eq!(down, ascending.iter().rev().copied().collect::<Vec<_>>(), "{key:?}");
         }
     }
 
@@ -1402,64 +1228,36 @@ mod tests {
         for direction in [SortDirection::Ascending, SortDirection::Descending] {
             let request = NotesQuery {
                 grouping: Grouping::None,
-                order: NoteOrder {
-                    key: SortKey::Priority,
-                    direction,
-                },
+                order: NoteOrder { key: SortKey::Priority, direction },
                 ..query()
             };
 
-            assert_eq!(
-                ids(&view(notes.clone(), &request)),
-                ["c", "a", "b"],
-                "{direction:?}"
-            );
+            assert_eq!(ids(&view(notes.clone(), &request)), ["c", "a", "b"], "{direction:?}");
         }
     }
 
     #[test]
     fn a_ranked_search_puts_the_title_that_answers_best_first() {
         let notes = vec![
-            Note {
-                content: "psql in the body".into(),
-                ..titled("body", "Other")
-            },
+            Note { content: "psql in the body".into(), ..titled("body", "Other") },
             titled("inside", "mypsqlrc"),
             titled("word", "Connexion psql"),
             titled("start", "psql connexion"),
             titled("exact", "PSQL"),
         ];
-        let request = NotesQuery {
-            ranked: true,
-            ..searching("psql")
-        };
+        let request = NotesQuery { ranked: true, ..searching("psql") };
 
-        assert_eq!(
-            ids(&view(notes, &request)),
-            ["exact", "start", "word", "inside", "body"]
-        );
+        assert_eq!(ids(&view(notes, &request)), ["exact", "start", "word", "inside", "body"]);
     }
 
     #[test]
     fn an_equal_rank_falls_on_the_last_edit_then_the_id() {
         let notes = vec![
-            Note {
-                title: "psql".into(),
-                ..edited("b", "2026-07-20T00:00:00.000Z")
-            },
-            Note {
-                title: "psql".into(),
-                ..edited("c", "2026-07-21T00:00:00.000Z")
-            },
-            Note {
-                title: "psql".into(),
-                ..edited("a", "2026-07-20T00:00:00.000Z")
-            },
+            Note { title: "psql".into(), ..edited("b", "2026-07-20T00:00:00.000Z") },
+            Note { title: "psql".into(), ..edited("c", "2026-07-21T00:00:00.000Z") },
+            Note { title: "psql".into(), ..edited("a", "2026-07-20T00:00:00.000Z") },
         ];
-        let request = NotesQuery {
-            ranked: true,
-            ..searching("psql")
-        };
+        let request = NotesQuery { ranked: true, ..searching("psql") };
 
         assert_eq!(ids(&view(notes, &request)), ["c", "a", "b"]);
     }
@@ -1472,10 +1270,7 @@ mod tests {
             edited("today", "2026-07-25T01:00:00.000Z"),
             edited("week", "2026-07-20T00:00:00.000Z"),
             edited("older", "2026-07-01T00:00:00.000Z"),
-            Note {
-                pinned: true,
-                ..edited("pinned", "2026-07-01T00:00:00.000Z")
-            },
+            Note { pinned: true, ..edited("pinned", "2026-07-01T00:00:00.000Z") },
         ];
 
         assert_eq!(
@@ -1510,10 +1305,7 @@ mod tests {
             .collect();
 
         for tz_offset_minutes in [-840, -120, 0, 300, 840] {
-            let request = NotesQuery {
-                tz_offset_minutes,
-                ..query()
-            };
+            let request = NotesQuery { tz_offset_minutes, ..query() };
             let mut seen = ids(&view(notes.clone(), &request));
             seen.sort();
 
@@ -1535,10 +1327,7 @@ mod tests {
             sections(&view(notes, &query())),
             [
                 ("week".to_string(), vec!["edge".to_string()]),
-                (
-                    "older".to_string(),
-                    vec!["future".to_string(), "past".to_string()]
-                ),
+                ("older".to_string(), vec!["future".to_string(), "past".to_string()]),
             ]
         );
     }
@@ -1549,13 +1338,7 @@ mod tests {
         let late = edited("late", "2026-07-24T23:30:00.000Z");
 
         let at_utc = view(vec![late.clone()], &query());
-        let at_plus_two = view(
-            vec![late],
-            &NotesQuery {
-                tz_offset_minutes: -120,
-                ..query()
-            },
-        );
+        let at_plus_two = view(vec![late], &NotesQuery { tz_offset_minutes: -120, ..query() });
 
         assert_eq!(at_utc.sections[0].id, "week");
         assert_eq!(at_plus_two.sections[0].id, "today");
@@ -1563,79 +1346,44 @@ mod tests {
 
     #[test]
     fn an_offset_past_fourteen_hours_is_read_as_utc() {
-        for (minutes, east) in [
-            (-120, 7_200),
-            (840, -50_400),
-            (-840, 50_400),
-            (841, 0),
-            (i32::MIN, 0),
-            (i32::MAX, 0),
-        ] {
-            assert_eq!(
-                offset_from_minutes(minutes).local_minus_utc(),
-                east,
-                "{minutes}"
-            );
+        for (minutes, east) in
+            [(-120, 7_200), (840, -50_400), (-840, 50_400), (841, 0), (i32::MIN, 0), (i32::MAX, 0)]
+        {
+            assert_eq!(offset_from_minutes(minutes).local_minus_utc(), east, "{minutes}");
         }
     }
 
     #[test]
     fn sorted_by_creation_the_sections_split_on_the_creation_date() {
-        let made_long_ago = Note {
-            created_at: at("2026-01-01T00:00:00.000Z"),
-            ..edited("n", "2026-07-25T08:00:00.000Z")
-        };
+        let made_long_ago =
+            Note { created_at: at("2026-01-01T00:00:00.000Z"), ..edited("n", "2026-07-25T08:00:00.000Z") };
         let request = NotesQuery {
-            order: NoteOrder {
-                key: SortKey::Created,
-                direction: SortDirection::Descending,
-            },
+            order: NoteOrder { key: SortKey::Created, direction: SortDirection::Descending },
             ..query()
         };
 
-        assert_eq!(
-            view(vec![made_long_ago.clone()], &query()).sections[0].id,
-            "today"
-        );
+        assert_eq!(view(vec![made_long_ago.clone()], &query()).sections[0].id, "today");
         assert_eq!(view(vec![made_long_ago], &request).sections[1].id, "older");
     }
 
     #[test]
     fn without_pinned_first_a_pinned_note_stays_in_its_date_section() {
-        let pinned = Note {
-            pinned: true,
-            ..edited("p", "2026-07-25T08:00:00.000Z")
-        };
-        let request = NotesQuery {
-            pinned_first: false,
-            ..query()
-        };
+        let pinned = Note { pinned: true, ..edited("p", "2026-07-25T08:00:00.000Z") };
+        let request = NotesQuery { pinned_first: false, ..query() };
 
         assert_eq!(
             sections(&view(vec![pinned], &request)),
-            [
-                ("today".to_string(), vec!["p".to_string()]),
-                ("week".to_string(), vec![])
-            ]
+            [("today".to_string(), vec!["p".to_string()]), ("week".to_string(), vec![])]
         );
     }
 
     #[test]
     fn by_priority_the_sections_run_from_urgent_down_and_none_is_always_there() {
         let notes = vec![
-            Note {
-                priority: Priority::Low,
-                ..titled("low", "a")
-            },
-            Note {
-                priority: Priority::Urgent,
-                ..titled("urgent", "b")
-            },
+            Note { priority: Priority::Low, ..titled("low", "a") },
+            Note { priority: Priority::Urgent, ..titled("urgent", "b") },
         ];
-        let request = NotesQuery {
-            grouping: Grouping::Priority,
-            ..query()
-        };
+        let request = NotesQuery { grouping: Grouping::Priority, ..query() };
 
         let shown = view(notes, &request);
 
@@ -1648,12 +1396,7 @@ mod tests {
             ]
         );
         assert_eq!(ghosts(&shown), [false, false, true]);
-        assert_eq!(
-            shown.sections[0].group,
-            Some(SectionGroup::Priority {
-                priority: Priority::Urgent
-            })
-        );
+        assert_eq!(shown.sections[0].group, Some(SectionGroup::Priority { priority: Priority::Urgent }));
         assert_eq!(shown.sections[0].key, NoteSectionKey::Priority);
     }
 
@@ -1662,27 +1405,12 @@ mod tests {
         let mut languages = [Language::Sql, Language::Py];
         languages.sort();
         let notes = vec![
-            Note {
-                kind: NoteKind::Checklist,
-                ..titled("list", "a")
-            },
-            Note {
-                kind: NoteKind::Note,
-                ..titled("prose", "b")
-            },
-            Note {
-                language: Language::Sql,
-                ..titled("sql", "c")
-            },
-            Note {
-                language: Language::Py,
-                ..titled("py", "d")
-            },
+            Note { kind: NoteKind::Checklist, ..titled("list", "a") },
+            Note { kind: NoteKind::Note, ..titled("prose", "b") },
+            Note { language: Language::Sql, ..titled("sql", "c") },
+            Note { language: Language::Py, ..titled("py", "d") },
         ];
-        let request = NotesQuery {
-            grouping: Grouping::Format,
-            ..query()
-        };
+        let request = NotesQuery { grouping: Grouping::Format, ..query() };
 
         let shown = view(notes, &request);
 
@@ -1691,27 +1419,15 @@ mod tests {
             .map(|language| format!("format-{language}"))
             .chain(["format-note".to_string(), "format-checklist".to_string()])
             .collect();
-        let found: Vec<String> = shown
-            .sections
-            .iter()
-            .map(|section| section.id.clone())
-            .collect();
+        let found: Vec<String> = shown.sections.iter().map(|section| section.id.clone()).collect();
         assert_eq!(found, expected);
         assert_eq!(ghosts(&shown), [false, false, false, true]);
-        assert!(
-            shown
-                .sections
-                .iter()
-                .all(|section| section.key == NoteSectionKey::Format)
-        );
+        assert!(shown.sections.iter().all(|section| section.key == NoteSectionKey::Format));
     }
 
     #[test]
     fn by_format_with_nothing_to_show_is_one_section_to_create_in() {
-        let request = NotesQuery {
-            grouping: Grouping::Format,
-            ..query()
-        };
+        let request = NotesQuery { grouping: Grouping::Format, ..query() };
 
         let shown = view(vec![], &request);
 
@@ -1723,75 +1439,36 @@ mod tests {
     fn ungrouped_the_list_is_one_section_its_pinned_notes_first() {
         let notes = vec![
             edited("new", "2026-07-25T08:00:00.000Z"),
-            Note {
-                pinned: true,
-                ..edited("pinned", "2026-07-01T00:00:00.000Z")
-            },
+            Note { pinned: true, ..edited("pinned", "2026-07-01T00:00:00.000Z") },
         ];
-        let request = NotesQuery {
-            grouping: Grouping::None,
-            ..query()
-        };
+        let request = NotesQuery { grouping: Grouping::None, ..query() };
 
         let shown = view(notes, &request);
 
-        assert_eq!(
-            sections(&shown),
-            [(
-                "all".to_string(),
-                vec!["pinned".to_string(), "new".to_string()]
-            )]
-        );
+        assert_eq!(sections(&shown), [("all".to_string(), vec!["pinned".to_string(), "new".to_string()])]);
         assert_eq!(ghosts(&shown), [true]);
     }
 
     #[test]
     fn hoisting_the_pinned_notes_keeps_the_order_among_each_side() {
         let notes = vec![
-            Note {
-                priority: Priority::High,
-                pinned: true,
-                ..edited("p-old", "2026-07-01T00:00:00.000Z")
-            },
-            Note {
-                priority: Priority::High,
-                ..edited("new", "2026-07-25T08:00:00.000Z")
-            },
-            Note {
-                priority: Priority::High,
-                pinned: true,
-                ..edited("p-new", "2026-07-24T00:00:00.000Z")
-            },
-            Note {
-                priority: Priority::High,
-                ..edited("old", "2026-07-02T00:00:00.000Z")
-            },
+            Note { priority: Priority::High, pinned: true, ..edited("p-old", "2026-07-01T00:00:00.000Z") },
+            Note { priority: Priority::High, ..edited("new", "2026-07-25T08:00:00.000Z") },
+            Note { priority: Priority::High, pinned: true, ..edited("p-new", "2026-07-24T00:00:00.000Z") },
+            Note { priority: Priority::High, ..edited("old", "2026-07-02T00:00:00.000Z") },
         ];
-        let request = NotesQuery {
-            grouping: Grouping::Priority,
-            ..query()
-        };
+        let request = NotesQuery { grouping: Grouping::Priority, ..query() };
 
-        assert_eq!(
-            sections(&view(notes, &request))[0].1,
-            ["p-new", "p-old", "new", "old"]
-        );
+        assert_eq!(sections(&view(notes, &request))[0].1, ["p-new", "p-old", "new", "old"]);
     }
 
     #[test]
     fn a_search_or_a_rail_makes_one_flat_list_of_results_without_the_create_card() {
-        let request = NotesQuery {
-            tags: vec!["auth".into()],
-            grouping: Grouping::Priority,
-            ..query()
-        };
+        let request = NotesQuery { tags: vec!["auth".into()], grouping: Grouping::Priority, ..query() };
 
         let shown = view(vec![note()], &request);
 
-        assert_eq!(
-            sections(&shown),
-            [("results".to_string(), vec!["n-1".to_string()])]
-        );
+        assert_eq!(sections(&shown), [("results".to_string(), vec!["n-1".to_string()])]);
         assert_eq!(ghosts(&shown), [false]);
         assert!(shown.is_filtering);
         assert_eq!(shown.matched, 1);
@@ -1799,14 +1476,8 @@ mod tests {
 
     #[test]
     fn an_opened_folder_alone_is_a_flat_list_to_create_in() {
-        let inside = NotesQuery {
-            folder_id: Some("f-1".into()),
-            ..query()
-        };
-        let searched_inside = NotesQuery {
-            search: "content".into(),
-            ..inside.clone()
-        };
+        let inside = NotesQuery { folder_id: Some("f-1".into()), ..query() };
+        let searched_inside = NotesQuery { search: "content".into(), ..inside.clone() };
 
         let shown = view(vec![note()], &inside);
 
@@ -1818,10 +1489,7 @@ mod tests {
 
     #[test]
     fn the_quick_filter_keeps_the_sections() {
-        let request = NotesQuery {
-            filter: NoteFilter::Pinned,
-            ..query()
-        };
+        let request = NotesQuery { filter: NoteFilter::Pinned, ..query() };
 
         let shown = view(vec![], &request);
 
@@ -1831,11 +1499,7 @@ mod tests {
 
     #[test]
     fn a_search_keeps_only_the_notes_that_answer_and_counts_them() {
-        let notes = vec![
-            titled("a", "psql"),
-            titled("b", "redis"),
-            titled("c", "psql 2"),
-        ];
+        let notes = vec![titled("a", "psql"), titled("b", "redis"), titled("c", "psql 2")];
 
         let shown = view(notes, &searching("PSQL"));
 
@@ -1867,10 +1531,7 @@ mod tests {
             ..edited("x", "2026-07-25T08:00:00.000Z")
         };
 
-        let dated = view(
-            vec![expiring.clone(), edited("y", "2026-07-01T00:00:00.000Z")],
-            &query(),
-        );
+        let dated = view(vec![expiring.clone(), edited("y", "2026-07-01T00:00:00.000Z")], &query());
         let searched = view(vec![expiring], &searching("content"));
 
         let flags: Vec<_> = dated
@@ -1886,16 +1547,9 @@ mod tests {
 
     #[test]
     fn kinds_and_priorities_are_counted_each_in_its_order_zeros_included() {
-        let rows = [
-            ("note".to_string(), 2),
-            ("kanban".to_string(), 9),
-            ("snippet".to_string(), 5),
-        ];
+        let rows = [("note".to_string(), 2), ("kanban".to_string(), 9), ("snippet".to_string(), 5)];
 
-        let kinds: Vec<_> = count_kinds(&rows)
-            .iter()
-            .map(|facet| (facet.value, facet.count))
-            .collect();
+        let kinds: Vec<_> = count_kinds(&rows).iter().map(|facet| (facet.value, facet.count)).collect();
         let priorities = count_priorities(&[("high".to_string(), 3)]);
 
         assert_eq!(
@@ -1909,49 +1563,25 @@ mod tests {
             ]
         );
         assert_eq!(priorities.len(), Priority::ALL.len());
-        assert_eq!(
-            priorities[3],
-            FacetCount {
-                value: Priority::High,
-                count: 3
-            }
-        );
+        assert_eq!(priorities[3], FacetCount { value: Priority::High, count: 3 });
     }
 
     #[test]
     fn tags_and_languages_are_counted_as_read_an_unknown_language_left_out() {
         let tags = count_tags(vec![("ops".to_string(), 2), ("ci".to_string(), 1)]);
-        let languages = count_languages(&[
-            ("sql".to_string(), 4),
-            ("brainfuck".to_string(), 1),
-            ("py".to_string(), 2),
-        ]);
+        let languages =
+            count_languages(&[("sql".to_string(), 4), ("brainfuck".to_string(), 1), ("py".to_string(), 2)]);
 
         assert_eq!(
             tags,
             [
-                FacetCount {
-                    value: "ops".to_string(),
-                    count: 2
-                },
-                FacetCount {
-                    value: "ci".to_string(),
-                    count: 1
-                },
+                FacetCount { value: "ops".to_string(), count: 2 },
+                FacetCount { value: "ci".to_string(), count: 1 },
             ]
         );
         assert_eq!(
             languages,
-            [
-                FacetCount {
-                    value: Language::Sql,
-                    count: 4
-                },
-                FacetCount {
-                    value: Language::Py,
-                    count: 2
-                },
-            ]
+            [FacetCount { value: Language::Sql, count: 4 }, FacetCount { value: Language::Py, count: 2 },]
         );
     }
 
@@ -1983,20 +1613,13 @@ mod tests {
 
     #[test]
     fn decorations_give_a_card_its_attachments_its_folder_and_the_global_defaults() {
-        let filed = Note {
-            folder_id: Some("f-1".into()),
-            content: "{{host}}".into(),
-            ..note()
-        };
+        let filed = Note { folder_id: Some("f-1".into()), content: "{{host}}".into(), ..note() };
         let decorations = Decorations {
             attachment_counts: [("n-1".to_string(), 3)].into(),
             folders: [("f-1".to_string(), folder("f-1"))].into(),
             globals: [("host".to_string(), "db".to_string())].into(),
         };
-        let mut shown = [
-            model::decorate(filed, at(NOW)),
-            model::decorate(note(), at(NOW)),
-        ];
+        let mut shown = [model::decorate(filed, at(NOW)), model::decorate(note(), at(NOW))];
         shown[1].note.id = "n-2".into();
 
         decorations.apply(&mut shown);
@@ -2010,13 +1633,7 @@ mod tests {
 
     #[test]
     fn a_folder_the_decorations_do_not_know_gives_no_chip() {
-        let mut shown = [model::decorate(
-            Note {
-                folder_id: Some("gone".into()),
-                ..note()
-            },
-            at(NOW),
-        )];
+        let mut shown = [model::decorate(Note { folder_id: Some("gone".into()), ..note() }, at(NOW))];
 
         Decorations::default().apply(&mut shown);
 
@@ -2025,10 +1642,7 @@ mod tests {
 
     #[test]
     fn a_card_keeps_its_folder_s_chip_unless_that_folder_is_the_one_opened() {
-        let opened = NotesQuery {
-            folder_id: Some("f-1".into()),
-            ..query()
-        };
+        let opened = NotesQuery { folder_id: Some("f-1".into()), ..query() };
 
         assert!(query().keeps_chip(Some("f-1")));
         assert!(!opened.keeps_chip(Some("f-1")));
@@ -2044,18 +1658,10 @@ mod tests {
             content: "1\n2\n3\n4\n5\n6 content".into(),
             ..note()
         };
-        let request = NotesQuery {
-            folder_id: Some("f-1".into()),
-            search: "6 content".into(),
-            ..query()
-        };
+        let request = NotesQuery { folder_id: Some("f-1".into()), search: "6 content".into(), ..query() };
         let mut shown = view(vec![filed("here", "f-1"), filed("below", "f-2")], &request);
         shown.decorations = Arc::new(Decorations {
-            folders: [
-                ("f-1".to_string(), folder("f-1")),
-                ("f-2".to_string(), folder("f-2")),
-            ]
-            .into(),
+            folders: [("f-1".to_string(), folder("f-1")), ("f-2".to_string(), folder("f-2"))].into(),
             ..Decorations::default()
         });
 
@@ -2075,28 +1681,19 @@ mod tests {
     #[test]
     fn sorted_by_creation_a_card_s_age_counts_from_its_creation() {
         let request = NotesQuery {
-            order: NoteOrder {
-                key: SortKey::Created,
-                direction: SortDirection::Descending,
-            },
+            order: NoteOrder { key: SortKey::Created, direction: SortDirection::Descending },
             ..query()
         };
         let shown = view(vec![note()], &request);
 
         let card = shown.cards().next().unwrap();
 
-        assert_eq!(
-            shown.display(card).footer,
-            model::NoteFooter::Created { at: at(NOW) }
-        );
+        assert_eq!(shown.display(card).footer, model::NoteFooter::Created { at: at(NOW) });
     }
 
     #[test]
     fn a_selected_tag_is_brought_to_the_rule_of_a_stored_one() {
-        let request = NotesQuery {
-            tags: vec!["#Ops ".into(), "ops".into()],
-            ..query()
-        };
+        let request = NotesQuery { tags: vec!["#Ops ".into(), "ops".into()], ..query() };
 
         assert_eq!(request.selected_tags(), ["Ops"]);
     }

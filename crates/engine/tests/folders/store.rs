@@ -18,10 +18,7 @@ fn sorted(mut filings: Vec<NoteFiling>) -> Vec<NoteFiling> {
 }
 
 fn filing(note_id: &str, folder_id: Option<&str>) -> NoteFiling {
-    NoteFiling {
-        note_id: note_id.to_string(),
-        folder_id: folder_id.map(str::to_string),
-    }
+    NoteFiling { note_id: note_id.to_string(), folder_id: folder_id.map(str::to_string) }
 }
 
 fn tall_enough(notes: usize, nested: bool) -> i32 {
@@ -29,10 +26,7 @@ fn tall_enough(notes: usize, nested: bool) -> i32 {
 }
 
 fn height_of(connection: &mut Library, folder_id: &str) -> i32 {
-    frame_of(connection.db(), folder_id)
-        .unwrap()
-        .unwrap()
-        .height
+    frame_of(connection.db(), folder_id).unwrap().unwrap().height
 }
 
 /// The order the board lays its zones out in: a rename does not reshuffle it.
@@ -41,9 +35,7 @@ fn folders_are_listed_in_the_order_they_were_made_one_space_or_every_one() {
     let mut connection = open_in_memory().unwrap();
     let work = space(&mut connection, "Work");
     let home = space(&mut connection, "Home");
-    let zeta = create(&mut connection, &work, None, "Zeta", t1())
-        .unwrap()
-        .id;
+    let zeta = create(&mut connection, &work, None, "Zeta", t1()).unwrap().id;
     create(&mut connection, &work, None, "Alpha", t0()).unwrap();
     create(&mut connection, &home, None, "Garden", t0()).unwrap();
     rename(&mut connection, &zeta, "Aardvark").unwrap();
@@ -65,10 +57,7 @@ fn a_folder_s_name_is_sealed_in_its_column() {
     let work = space(&mut connection, "Work");
     folder(&mut connection, &work, None, "Secret plans");
 
-    let stored: String = folders::table
-        .select(folders::name)
-        .first(connection.db())
-        .unwrap();
+    let stored: String = folders::table.select(folders::name).first(connection.db()).unwrap();
 
     assert!(!stored.contains("Secret"));
 }
@@ -123,12 +112,7 @@ fn a_new_folder_takes_the_next_colour_of_its_space() {
 
     assert_eq!(
         [first.colour, second.colour, nested.colour, elsewhere.colour],
-        [
-            FolderColour::Blue,
-            FolderColour::Amber,
-            FolderColour::Purple,
-            FolderColour::Blue
-        ]
+        [FolderColour::Blue, FolderColour::Amber, FolderColour::Purple, FolderColour::Blue]
     );
 }
 
@@ -198,10 +182,7 @@ fn a_folder_is_not_renamed_after_a_sibling_nor_when_it_is_gone() {
     folder(&mut connection, &work, None, "Perf");
     let other = folder(&mut connection, &work, None, "Other");
 
-    assert!(matches!(
-        rename(&mut connection, &other, "perf"),
-        Err(StorageError::DuplicateFolderName(_))
-    ));
+    assert!(matches!(rename(&mut connection, &other, "perf"), Err(StorageError::DuplicateFolderName(_))));
     assert!(matches!(
         rename(&mut connection, "missing", "x"),
         Err(StorageError::FolderNotFound(id)) if id == "missing"
@@ -217,10 +198,7 @@ fn a_folder_recoloured_answers_its_new_colour() {
     let recoloured = recolour(&mut connection, &id, FolderColour::Red).unwrap();
 
     assert_eq!(recoloured.colour, FolderColour::Red);
-    assert_eq!(
-        list(&mut connection, None).unwrap()[0].colour,
-        FolderColour::Red
-    );
+    assert_eq!(list(&mut connection, None).unwrap()[0].colour, FolderColour::Red);
     assert!(matches!(
         recolour(&mut connection, "missing", FolderColour::Red),
         Err(StorageError::FolderNotFound(_))
@@ -255,10 +233,7 @@ fn each_folder_is_named_with_its_colour_and_its_path_from_the_top() {
 
     assert_eq!(chips.len(), 2);
     let chip = &chips[&perf];
-    assert_eq!(
-        (chip.name.as_str(), chip.colour),
-        ("Perf", FolderColour::Amber)
-    );
+    assert_eq!((chip.name.as_str(), chip.colour), ("Perf", FolderColour::Amber));
     assert_eq!(chip.path, ["Infra", "Perf"]);
     assert_eq!(chips[&infra].path, ["Infra"]);
 }
@@ -269,18 +244,13 @@ fn a_space_s_tree_and_a_folder_s_subtree_are_read_from_the_store() {
     let work = space(&mut connection, "Work");
     let infra = folder(&mut connection, &work, None, "Infra");
     let perf = folder(&mut connection, &work, Some(&infra), "Perf");
-    let docs = create(&mut connection, &work, None, "Docs", t1())
-        .unwrap()
-        .id;
+    let docs = create(&mut connection, &work, None, "Docs", t1()).unwrap().id;
 
     let tree = lineage(connection.db(), &work).unwrap();
 
     assert_eq!(tree.children(None), [infra.clone(), docs]);
     assert_eq!(subtree(connection.db(), &infra).unwrap(), [infra, perf]);
-    assert!(matches!(
-        subtree(connection.db(), "missing"),
-        Err(StorageError::FolderNotFound(_))
-    ));
+    assert!(matches!(subtree(connection.db(), "missing"), Err(StorageError::FolderNotFound(_))));
 }
 
 #[test]
@@ -295,17 +265,8 @@ fn a_folder_s_contents_are_the_live_notes_under_it_and_its_sub_folders() {
     trash(&mut connection, &trashed, t1()).unwrap();
     note_in(&mut connection, &work);
 
-    assert_eq!(
-        contents(&mut connection, &infra).unwrap(),
-        FolderContents {
-            notes: 2,
-            folders: 1
-        }
-    );
-    assert!(matches!(
-        contents(&mut connection, "missing"),
-        Err(StorageError::FolderNotFound(_))
-    ));
+    assert_eq!(contents(&mut connection, &infra).unwrap(), FolderContents { notes: 2, folders: 1 });
+    assert!(matches!(contents(&mut connection, "missing"), Err(StorageError::FolderNotFound(_))));
 }
 
 /// Its sub-folders keep what they hold, and let go of their place on its board.
@@ -328,10 +289,7 @@ fn a_folder_deleted_hands_its_notes_and_its_sub_folders_to_its_parent() {
     assert_eq!(left, ["Deep", "Infra"]);
     assert_eq!(parent_of(&mut connection, &deep), Some(infra.clone()));
     assert_eq!(frame_of(connection.db(), &deep).unwrap(), None);
-    assert_eq!(
-        place_of(&mut connection, &held),
-        (work.clone(), Some(infra))
-    );
+    assert_eq!(place_of(&mut connection, &held), (work.clone(), Some(infra)));
     assert_eq!(place_of(&mut connection, &deeper), (work, Some(deep)));
 }
 
@@ -382,11 +340,7 @@ fn a_folder_deleted_with_its_notes_trashes_everything_under_it() {
     assert!(names(&mut connection, &work).is_empty());
     let trashed = list_trashed(&mut connection).unwrap();
     assert_eq!(trashed.len(), 2);
-    assert!(
-        trashed
-            .iter()
-            .all(|(note, at)| note.folder_id.is_none() && *at == t1())
-    );
+    assert!(trashed.iter().all(|(note, at)| note.folder_id.is_none() && *at == t1()));
     assert!(get(&mut connection, &loose).is_ok());
 }
 
@@ -448,15 +402,9 @@ fn filing_answers_where_each_note_was_and_leaves_out_one_already_there() {
 
     let filings = file_many(&mut connection, &ids, Some(&infra), CARD).unwrap();
 
-    assert_eq!(
-        sorted(filings),
-        sorted(vec![filing(&loose, None), filing(&in_docs, Some(&docs))])
-    );
+    assert_eq!(sorted(filings), sorted(vec![filing(&loose, None), filing(&in_docs, Some(&docs))]));
     for id in &ids {
-        assert_eq!(
-            place_of(&mut connection, id).1.as_deref(),
-            Some(infra.as_str())
-        );
+        assert_eq!(place_of(&mut connection, id).1.as_deref(), Some(infra.as_str()));
     }
 }
 
@@ -502,10 +450,7 @@ fn filing_into_a_folder_that_is_not_there_fails_by_name_unless_nothing_is_filed(
         file_many(&mut connection, &[id], Some("missing"), CARD),
         Err(StorageError::FolderNotFound(_))
     ));
-    assert_eq!(
-        file_many(&mut connection, &[], Some("missing"), CARD).unwrap(),
-        []
-    );
+    assert_eq!(file_many(&mut connection, &[], Some("missing"), CARD).unwrap(), []);
 }
 
 /// A filed card flows in its zone: the place it had loose is let go.
@@ -517,13 +462,7 @@ fn filing_forgets_where_a_note_sat_and_leaves_its_instant_alone() {
     let id = note_in(&mut connection, &work).id;
     set_position(connection.db(), &id, BoardPoint { x: 40, y: 40 }).unwrap();
 
-    file_many(
-        &mut connection,
-        std::slice::from_ref(&id),
-        Some(&infra),
-        CARD,
-    )
-    .unwrap();
+    file_many(&mut connection, std::slice::from_ref(&id), Some(&infra), CARD).unwrap();
 
     assert!(!positions(connection.db(), &work).unwrap().contains_key(&id));
     assert_eq!(get(&mut connection, &id).unwrap().updated_at, t0());
@@ -567,25 +506,14 @@ fn notes_moved_into_a_folder_join_its_space_and_answer_where_they_were() {
 
     let was: Vec<(&str, &str, Option<&str>)> = moved
         .iter()
-        .map(|one| {
-            (
-                one.note_id.as_str(),
-                one.space_id.as_str(),
-                one.folder_id.as_deref(),
-            )
-        })
+        .map(|one| (one.note_id.as_str(), one.space_id.as_str(), one.folder_id.as_deref()))
         .collect();
-    let mut expected = vec![
-        (loose.as_str(), work.as_str(), None),
-        (in_infra.as_str(), work.as_str(), Some(infra.as_str())),
-    ];
+    let mut expected =
+        vec![(loose.as_str(), work.as_str(), None), (in_infra.as_str(), work.as_str(), Some(infra.as_str()))];
     expected.sort_unstable();
     assert_eq!(was, expected);
     for id in [&loose, &in_infra] {
-        assert_eq!(
-            place_of(&mut connection, id),
-            (home.clone(), Some(garden.clone()))
-        );
+        assert_eq!(place_of(&mut connection, id), (home.clone(), Some(garden.clone())));
     }
     assert_eq!(list_trashed(&mut connection).unwrap()[0].0.space_id, work);
 }
@@ -600,11 +528,7 @@ fn moving_into_a_folder_that_is_not_there_fails_by_name_unless_nothing_moves() {
         move_into(&mut connection, &[id], "missing", CARD),
         Err(StorageError::FolderNotFound(_))
     ));
-    assert!(
-        move_into(&mut connection, &[], "missing", CARD)
-            .unwrap()
-            .is_empty()
-    );
+    assert!(move_into(&mut connection, &[], "missing", CARD).unwrap().is_empty());
 }
 
 /// Undoing is not editing: the instant stays.
@@ -671,9 +595,7 @@ fn an_undo_opens_the_zones_it_files_back_into_tall_enough() {
     let mut connection = open_in_memory().unwrap();
     let work = space(&mut connection, "Work");
     let infra = folder(&mut connection, &work, None, "Infra");
-    let ids: Vec<String> = (0..3)
-        .map(|_| filed(&mut connection, &work, &infra))
-        .collect();
+    let ids: Vec<String> = (0..3).map(|_| filed(&mut connection, &work, &infra)).collect();
     let filings = file_many(&mut connection, &ids, None, CARD).unwrap();
     set_frame(connection.db(), &infra, flat_frame()).unwrap();
 

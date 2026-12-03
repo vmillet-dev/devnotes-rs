@@ -63,10 +63,7 @@ mod tests {
 
     #[test]
     fn a_split_statement_marks_its_lines_and_nothing_after() {
-        assert_eq!(
-            changed_lines("keep\nf(a, b)\nend", "keep\nf(\n  a,\n  b,\n)\nend"),
-            [1, 2, 3, 4]
-        );
+        assert_eq!(changed_lines("keep\nf(a, b)\nend", "keep\nf(\n  a,\n  b,\n)\nend"), [1, 2, 3, 4]);
     }
 
     #[test]
@@ -78,10 +75,7 @@ mod tests {
     fn texts_too_long_to_compare_mark_every_new_line() {
         let before: Vec<String> = (0..2100).map(|n| format!("old {n}")).collect();
         let after: Vec<String> = (0..2100).map(|n| format!("new {n}")).collect();
-        assert_eq!(
-            changed_lines(&before.join("\n"), &after.join("\n")).len(),
-            2100
-        );
+        assert_eq!(changed_lines(&before.join("\n"), &after.join("\n")).len(), 2100);
     }
 
     #[test]

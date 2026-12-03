@@ -58,10 +58,7 @@ fn a_folder_moved_where_it_already_is_keeps_its_frame() {
     let was = move_to(&mut connection, &infra, (&work, None)).unwrap();
 
     assert_eq!(was.frame, Some(flat_frame()));
-    assert_eq!(
-        frame_of(connection.db(), &infra).unwrap(),
-        Some(flat_frame())
-    );
+    assert_eq!(frame_of(connection.db(), &infra).unwrap(), Some(flat_frame()));
 }
 
 #[test]
@@ -74,11 +71,7 @@ fn a_folder_never_moves_into_itself_what_it_holds_or_a_folder_of_another_space()
     let garden = folder(&mut connection, &home, None, "Garden");
 
     for into in [&infra, &perf, &garden] {
-        assert!(refused_as_parent(move_to(
-            &mut connection,
-            &infra,
-            (&work, Some(into))
-        )));
+        assert!(refused_as_parent(move_to(&mut connection, &infra, (&work, Some(into)))));
     }
     assert_eq!(parent_of(&mut connection, &infra), None);
 }
@@ -107,11 +100,7 @@ fn a_folder_moves_only_where_its_deepest_sub_folder_stays_within_the_limit() {
     let moving = folder(&mut connection, &work, None, "Moving");
     folder(&mut connection, &work, Some(&moving), "Below");
 
-    assert!(refused_as_parent(move_to(
-        &mut connection,
-        &moving,
-        (&work, Some(&deepest))
-    )));
+    assert!(refused_as_parent(move_to(&mut connection, &moving, (&work, Some(&deepest)))));
     let above = parent_of(&mut connection, &deepest).unwrap();
     assert!(move_to(&mut connection, &moving, (&work, Some(&above))).is_ok());
 }
@@ -140,10 +129,7 @@ fn a_folder_moved_to_another_space_takes_its_sub_folders_and_every_note_filed_in
     let mut moved = names(&mut connection, &home);
     moved.sort();
     assert_eq!(moved, ["Infra", "Perf"]);
-    assert_eq!(
-        place_of(&mut connection, &in_perf),
-        (home.clone(), Some(perf))
-    );
+    assert_eq!(place_of(&mut connection, &in_perf), (home.clone(), Some(perf)));
     assert_eq!(list_trashed(&mut connection).unwrap()[0].0.space_id, home);
     assert_eq!(place_of(&mut connection, &loose), (work, None));
     assert_eq!(get(&mut connection, &in_infra).unwrap().updated_at, t0());
@@ -159,16 +145,8 @@ fn a_folder_lands_in_another_space_only_under_its_folders_with_room_for_its_leve
     let docs = folder(&mut connection, &work, None, "Docs");
     let deepest = chain(&mut connection, &home, MAX_DEPTH - 1);
 
-    assert!(refused_as_parent(move_to(
-        &mut connection,
-        &infra,
-        (&home, Some(&docs))
-    )));
-    assert!(refused_as_parent(move_to(
-        &mut connection,
-        &infra,
-        (&home, Some(&deepest))
-    )));
+    assert!(refused_as_parent(move_to(&mut connection, &infra, (&home, Some(&docs)))));
+    assert!(refused_as_parent(move_to(&mut connection, &infra, (&home, Some(&deepest)))));
     assert_eq!(names(&mut connection, &work).len(), 3);
 }
 
@@ -185,10 +163,7 @@ fn a_move_undone_puts_the_folder_back_under_its_parent_in_its_frame() {
 
     assert_eq!(went, Some(Vec::new()));
     assert_eq!(parent_of(&mut connection, &infra), Some(docs));
-    assert_eq!(
-        frame_of(connection.db(), &infra).unwrap(),
-        Some(flat_frame())
-    );
+    assert_eq!(frame_of(connection.db(), &infra).unwrap(), Some(flat_frame()));
 }
 
 #[test]
@@ -263,8 +238,5 @@ fn moving_or_putting_back_a_folder_that_is_not_there_fails_by_name() {
         move_to(&mut connection, "missing", (&work, None)),
         Err(StorageError::FolderNotFound(id)) if id == "missing"
     ));
-    assert!(matches!(
-        move_back(&mut connection, &gone),
-        Err(StorageError::FolderNotFound(_))
-    ));
+    assert!(matches!(move_back(&mut connection, &gone), Err(StorageError::FolderNotFound(_))));
 }

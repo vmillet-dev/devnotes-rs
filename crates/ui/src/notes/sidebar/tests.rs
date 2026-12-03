@@ -6,8 +6,7 @@ use engine::folders::board::PreviewLines;
 use engine::folders::model::FolderColour;
 
 use crate::notes::bench::{
-    Bench, area, cards, click, click_id, folder, names, remembered, settle, space, spaces_of,
-    type_and_enter,
+    Bench, area, cards, click, click_id, folder, names, remembered, settle, space, spaces_of, type_and_enter,
 };
 use crate::state::spaces::ACTIVE_SPACE_KEY;
 use crate::testing;
@@ -24,17 +23,10 @@ fn spaces_and_their_folders_are_a_tree() {
     let mut harness = area(backend, profile);
 
     assert_eq!(names(&harness, "space-option"), ["Home", "Work"]);
-    assert_eq!(
-        names(&harness, "folder-option"),
-        ["Archive", "Runbooks", "api"]
-    );
+    assert_eq!(names(&harness, "folder-option"), ["Archive", "Runbooks", "api"]);
     harness.get_by(|node| node.author_id() == Some("space-option-all"));
 
-    click(
-        &mut harness,
-        "folder-twisty",
-        "Collapse the folder Runbooks",
-    );
+    click(&mut harness, "folder-twisty", "Collapse the folder Runbooks");
     assert_eq!(names(&harness, "folder-option"), ["Archive", "Runbooks"]);
     click(&mut harness, "space-twisty", "Collapse space Home");
     assert!(names(&harness, "folder-option").is_empty());
@@ -46,20 +38,14 @@ fn a_space_chosen_narrows_the_canvas_and_is_remembered() {
     testing::note(&backend, "in home");
     let work = space(&backend, "Work");
     let draft = testing::snippet(work.id.clone(), "in work".into());
-    engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::create_note(engine, draft)
-    })
-    .unwrap();
+    engine::db::run_here(backend.engine(), move |engine| engine::notes::create_note(engine, draft)).unwrap();
     let mut harness = area(backend, profile);
     assert_eq!(cards(&harness), 2);
 
     click(&mut harness, "space-option", "Work");
 
     assert_eq!(cards(&harness), 1);
-    assert_eq!(
-        remembered(&harness, ACTIVE_SPACE_KEY).as_deref(),
-        Some(work.id.as_str())
-    );
+    assert_eq!(remembered(&harness, ACTIVE_SPACE_KEY).as_deref(), Some(work.id.as_str()));
     click_id(&mut harness, "space-option-all");
     assert_eq!(cards(&harness), 2);
 }
@@ -86,10 +72,7 @@ fn a_folder_chosen_shows_its_notes_in_its_space() {
     click(&mut harness, "folder-option", "Runbooks");
 
     assert_eq!(cards(&harness), 1);
-    assert_eq!(
-        harness.state().state.spaces.active_space(),
-        Some(spaces[0].id.as_str())
-    );
+    assert_eq!(harness.state().state.spaces.active_space(), Some(spaces[0].id.as_str()));
 }
 
 #[test]
@@ -102,14 +85,8 @@ fn a_space_is_created_from_the_head_and_shown() {
     type_and_enter(&mut harness, "space-create-input", "Reading");
 
     assert_eq!(names(&harness, "space-option"), ["Home", "Reading"]);
-    let reading = spaces_of(&harness)
-        .into_iter()
-        .find(|space| space.name == "Reading")
-        .unwrap();
-    assert_eq!(
-        harness.state().state.spaces.active_space(),
-        Some(reading.id.as_str())
-    );
+    let reading = spaces_of(&harness).into_iter().find(|space| space.name == "Reading").unwrap();
+    assert_eq!(harness.state().state.spaces.active_space(), Some(reading.id.as_str()));
     assert_eq!(cards(&harness), 0);
 }
 
@@ -140,11 +117,7 @@ fn the_only_space_cannot_be_deleted() {
     click(&mut harness, "space-edit", "Options for space Home");
 
     harness.get_by(|node| node.author_id() == Some("space-delete-blocked"));
-    assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("space-delete"))
-            .is_none()
-    );
+    assert!(harness.query_by(|node| node.author_id() == Some("space-delete")).is_none());
 }
 
 #[test]
@@ -154,10 +127,7 @@ fn deleting_a_space_says_where_its_notes_go_then_moves_them_there() {
     let reading = space(&backend, "Reading");
     folder(&backend, &reading, None, "Read");
     let draft = testing::snippet(reading.id.clone(), "an article".into());
-    engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::create_note(engine, draft)
-    })
-    .unwrap();
+    engine::db::run_here(backend.engine(), move |engine| engine::notes::create_note(engine, draft)).unwrap();
     let mut harness = area(backend, profile);
 
     click(&mut harness, "space-edit", "Options for space Reading");
@@ -173,10 +143,7 @@ fn deleting_a_space_says_where_its_notes_go_then_moves_them_there() {
     click_id(&mut harness, "space-delete");
 
     assert_eq!(names(&harness, "space-option"), ["Home"]);
-    assert_eq!(
-        harness.state().state.spaces.active_space(),
-        Some(home.id.as_str())
-    );
+    assert_eq!(harness.state().state.spaces.active_space(), Some(home.id.as_str()));
     assert_eq!(cards(&harness), 1);
 }
 
@@ -204,10 +171,7 @@ fn a_folder_is_made_recoloured_nested_and_deleted_from_the_rail() {
         })
         .unwrap()
     };
-    let runbooks = folders(&harness)
-        .into_iter()
-        .find(|folder| folder.name == "Runbooks")
-        .unwrap();
+    let runbooks = folders(&harness).into_iter().find(|folder| folder.name == "Runbooks").unwrap();
     assert_eq!(runbooks.colour, FolderColour::Green);
 
     click(&mut harness, "folder-edit", "Options for folder Runbooks");
@@ -256,12 +220,7 @@ fn parent_of(harness: &Harness<'_, Bench>, name: &str) -> Option<String> {
         .iter()
         .find(|folder| folder.name == name)
         .and_then(|folder| folder.parent_id.clone())?;
-    harness
-        .state()
-        .state
-        .folders
-        .find(&parent)
-        .map(|folder| folder.name.clone())
+    harness.state().state.folders.find(&parent).map(|folder| folder.name.clone())
 }
 
 #[test]
@@ -289,12 +248,7 @@ fn a_folder_dragged_onto_another_goes_inside_it_and_the_undo_bar_puts_it_back() 
     let to = row(&harness, "folder-option", "Index").center();
     drag(&mut harness, from, to);
     assert_eq!(parent_of(&harness, "Bases"), None);
-    let said = harness
-        .state()
-        .state
-        .status
-        .latest()
-        .map(|(_, message)| message.key);
+    let said = harness.state().state.status.latest().map(|(_, message)| message.key);
     assert_eq!(said, Some(i18n::keys::sidebar::moved::refused::THERE));
 
     click_id(&mut harness, "undo-restore");
@@ -314,12 +268,7 @@ fn space_of(harness: &Harness<'_, Bench>, name: &str) -> String {
 }
 
 fn latest(harness: &Harness<'_, Bench>) -> Option<i18n::Key> {
-    harness
-        .state()
-        .state
-        .status
-        .latest()
-        .map(|(_, message)| message.key)
+    harness.state().state.status.latest().map(|(_, message)| message.key)
 }
 
 #[test]
@@ -384,9 +333,7 @@ fn alt_and_the_arrows_move_a_folder_in_and_out_saying_what_they_refuse() {
     click(&mut harness, "space-option", "Home");
     let press = |harness: &mut Harness<'_, Bench>, name: &str, key| {
         harness
-            .get_by(|node| {
-                node.author_id() == Some("folder-option") && node.label().as_deref() == Some(name)
-            })
+            .get_by(|node| node.author_id() == Some("folder-option") && node.label().as_deref() == Some(name))
             .focus();
         harness.step();
         harness.key_press_modifiers(egui::Modifiers::ALT, key);
@@ -399,23 +346,11 @@ fn alt_and_the_arrows_move_a_folder_in_and_out_saying_what_they_refuse() {
     assert_eq!(parent_of(&harness, "Index"), None);
 
     press(&mut harness, "Bases", egui::Key::ArrowLeft);
-    let said = |harness: &Harness<'_, Bench>| {
-        harness
-            .state()
-            .state
-            .status
-            .latest()
-            .map(|(_, message)| message.key)
-    };
-    assert_eq!(
-        said(&harness),
-        Some(i18n::keys::sidebar::moved::refused::AT_TOP)
-    );
+    let said =
+        |harness: &Harness<'_, Bench>| harness.state().state.status.latest().map(|(_, message)| message.key);
+    assert_eq!(said(&harness), Some(i18n::keys::sidebar::moved::refused::AT_TOP));
     press(&mut harness, "Bases", egui::Key::ArrowRight);
-    assert_eq!(
-        said(&harness),
-        Some(i18n::keys::sidebar::moved::refused::NO_FOLDER_ABOVE)
-    );
+    assert_eq!(said(&harness), Some(i18n::keys::sidebar::moved::refused::NO_FOLDER_ABOVE));
 }
 
 /// A folder in each of five levels, `Level 0` at the top: the names, from the top.
@@ -437,15 +372,9 @@ fn each_level_of_folders_is_one_indent_further() {
     let names = five_levels(&backend);
     let harness = area(backend, profile);
 
-    let lefts: Vec<f32> = names
-        .iter()
-        .map(|name| row(&harness, "folder-option", name).left())
-        .collect();
+    let lefts: Vec<f32> = names.iter().map(|name| row(&harness, "folder-option", name).left()).collect();
     for pair in lefts.windows(2) {
-        assert!(
-            (pair[1] - pair[0] - super::row::INDENT).abs() < 0.5,
-            "{lefts:?}"
-        );
+        assert!((pair[1] - pair[0] - super::row::INDENT).abs() < 0.5, "{lefts:?}");
     }
     // Twelve letters at 12.5 px, the swatch and the name's insets: « Exploitation ».
     let two_down = row(&harness, "folder-option", &names[2]).width();
@@ -459,24 +388,16 @@ fn a_name_cut_in_the_rail_is_read_whole_on_hover_and_its_menu_stays_in_reach() {
     let long = "Runbooks de la production et de la préproduction";
     folder(&backend, &home, None, long);
     let mut harness = area(backend, profile);
-    harness
-        .ctx
-        .all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
+    harness.ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
 
-    harness
-        .get_by(|node| node.author_id() == Some("folder-option"))
-        .hover();
+    harness.get_by(|node| node.author_id() == Some("folder-option")).hover();
     for _ in 0..10 {
         harness.step();
     }
 
     let said = harness
         .query_all_by(|node| node.author_id() != Some("folder-option"))
-        .filter_map(|node| {
-            node.accesskit_node()
-                .label()
-                .or(node.accesskit_node().value())
-        })
+        .filter_map(|node| node.accesskit_node().label().or(node.accesskit_node().value()))
         .any(|words| words == long);
     assert!(said, "the full name in a tooltip");
     harness.get_by(|node| node.author_id() == Some("folder-edit"));
@@ -492,13 +413,11 @@ fn said_by(harness: &Harness<'_, Bench>, author_id: &str) -> String {
 
 fn trashed(harness: &Harness<'_, Bench>) -> Vec<String> {
     let backend = &harness.state().backend;
-    engine::db::run_here(backend.engine(), |engine| {
-        engine::notes::list_trash(engine, "")
-    })
-    .unwrap()
-    .into_iter()
-    .map(|row| row.note.id)
-    .collect()
+    engine::db::run_here(backend.engine(), |engine| engine::notes::list_trash(engine, ""))
+        .unwrap()
+        .into_iter()
+        .map(|row| row.note.id)
+        .collect()
 }
 
 fn latest_report(harness: &Harness<'_, Bench>) -> Option<i18n::Key> {
@@ -512,12 +431,11 @@ fn a_space_deleted_with_its_notes_puts_them_in_the_trash_restored_in_its_refuge(
     space(&backend, "Home");
     let reading = space(&backend, "Reading");
     let draft = testing::snippet(reading.id.clone(), "an article".into());
-    let article = engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::create_note(engine, draft)
-    })
-    .unwrap()
-    .note
-    .id;
+    let article =
+        engine::db::run_here(backend.engine(), move |engine| engine::notes::create_note(engine, draft))
+            .unwrap()
+            .note
+            .id;
     let mut harness = area(backend, profile);
 
     click(&mut harness, "space-edit", "Options for space Reading");
@@ -526,20 +444,14 @@ fn a_space_deleted_with_its_notes_puts_them_in_the_trash_restored_in_its_refuge(
     click_id(&mut harness, "space-delete-held-1");
     let trashing = said_by(&harness, "space-delete-consequence");
     assert_ne!(kept, trashing, "the choice switches what is said");
-    assert!(
-        trashing.contains("trash") && trashing.contains("“Home”"),
-        "{trashing}"
-    );
+    assert!(trashing.contains("trash") && trashing.contains("“Home”"), "{trashing}");
     click_id(&mut harness, "space-delete");
     click_id(&mut harness, "space-delete");
 
     assert_eq!(names(&harness, "space-option"), ["Home"]);
     assert_eq!(trashed(&harness), [article]);
     assert_eq!(cards(&harness), 0);
-    assert_eq!(
-        latest_report(&harness),
-        Some(i18n::keys::notes::SPACE_DELETED_TRASHED)
-    );
+    assert_eq!(latest_report(&harness), Some(i18n::keys::notes::SPACE_DELETED_TRASHED));
 }
 
 #[test]
@@ -562,10 +474,7 @@ fn a_folder_deleted_with_its_notes_takes_its_sub_folder_and_trashes_them() {
 
     click(&mut harness, "folder-edit", "Options for folder Runbooks");
     let kept = said_by(&harness, "folder-delete-note");
-    assert!(
-        kept.contains("2 notes stay") && kept.contains("sub-folder"),
-        "{kept}"
-    );
+    assert!(kept.contains("2 notes stay") && kept.contains("sub-folder"), "{kept}");
     click_id(&mut harness, "folder-delete-held");
     click_id(&mut harness, "folder-delete-held-1");
     let trashing = said_by(&harness, "folder-delete-note");
@@ -580,10 +489,7 @@ fn a_folder_deleted_with_its_notes_takes_its_sub_folder_and_trashes_them() {
     expected.sort();
     assert_eq!(gone, expected);
     assert_eq!(cards(&harness), 1, "the loose note stays");
-    assert_eq!(
-        latest_report(&harness),
-        Some(i18n::keys::folders::DELETED_TRASHED)
-    );
+    assert_eq!(latest_report(&harness), Some(i18n::keys::folders::DELETED_TRASHED));
 }
 
 fn shows(harness: &Harness<'_, Bench>, author_id: &str) -> bool {
@@ -608,18 +514,8 @@ fn rail() -> Harness<'static, Bench> {
 }
 
 const PANELS: [(&str, &str, &str, &str); 2] = [
-    (
-        "space-edit",
-        "Options for space Work",
-        "space-rename-input",
-        "space-rename-submit",
-    ),
-    (
-        "folder-edit",
-        "Options for folder Runbooks",
-        "folder-rename-input",
-        "folder-rename-submit",
-    ),
+    ("space-edit", "Options for space Work", "space-rename-input", "space-rename-submit"),
+    ("folder-edit", "Options for folder Runbooks", "folder-rename-input", "folder-rename-submit"),
 ];
 
 /// Its ⋯ again, or Escape in its field.
@@ -639,10 +535,7 @@ fn a_panel_closes_as_it_opened_or_on_escape() {
 }
 
 fn every_name(harness: &Harness<'_, Bench>) -> Vec<String> {
-    let mut names: Vec<String> = spaces_of(harness)
-        .into_iter()
-        .map(|space| space.name)
-        .collect();
+    let mut names: Vec<String> = spaces_of(harness).into_iter().map(|space| space.name).collect();
     let folders = harness.state().state.folders.list();
     names.extend(folders.iter().map(|folder| folder.name.clone()));
     names
@@ -655,19 +548,14 @@ fn a_name_is_written_on_enter_and_by_its_button() {
             let mut harness = rail();
             click(&mut harness, edit, name);
             harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
-            harness
-                .get_by(|node| node.author_id() == Some(field))
-                .type_text("Renamed");
+            harness.get_by(|node| node.author_id() == Some(field)).type_text("Renamed");
             settle(&mut harness);
             if by_button {
                 click_id(&mut harness, submit);
             } else {
                 press(&mut harness, egui::Key::Enter);
             }
-            assert!(
-                every_name(&harness).contains(&"Renamed".to_owned()),
-                "{edit}"
-            );
+            assert!(every_name(&harness).contains(&"Renamed".to_owned()), "{edit}");
             assert!(!shows(&harness, field), "{edit} closed");
         }
     }
@@ -706,11 +594,7 @@ fn a_space_with_no_note_says_so_before_it_goes() {
         shows(harness, "space-delete-consequence")
     });
     let said = said_by(&harness, "space-delete-consequence");
-    let none = i18n::translate(
-        i18n::Language::En,
-        i18n::keys::notes::DELETE_SPACE_NO_NOTES,
-        &[],
-    );
+    let none = i18n::translate(i18n::Language::En, i18n::keys::notes::DELETE_SPACE_NO_NOTES, &[]);
 
     assert!(said.starts_with(&none), "{said}");
 }
@@ -718,9 +602,7 @@ fn a_space_with_no_note_says_so_before_it_goes() {
 #[test]
 fn the_rail_s_width_is_kept_once_its_edge_rests() {
     let mut harness = rail();
-    harness
-        .get_by(|node| node.author_id() == Some("library-rail-edge"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("library-rail-edge")).focus();
     settle(&mut harness);
     let before = harness.state().state.settings.rail_width;
     press(&mut harness, egui::Key::ArrowRight);

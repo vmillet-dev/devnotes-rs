@@ -41,10 +41,7 @@ pub fn arrow_path([x1, y1, x2, y2]: Ends) -> [PathCommand; 6] {
     let reach = HEAD.min(length);
     let (foot_x, foot_y) = (x2 - ux * reach, y2 - uy * reach);
     let half = reach / 2.0;
-    let at = |x: f64, y: f64| Point {
-        x: (x * 10.0).round() / 10.0,
-        y: (y * 10.0).round() / 10.0,
-    };
+    let at = |x: f64, y: f64| Point { x: (x * 10.0).round() / 10.0, y: (y * 10.0).round() / 10.0 };
     [
         PathCommand::Move(at(x1, y1)),
         PathCommand::Line(at(foot_x, foot_y)),
@@ -65,10 +62,7 @@ pub(crate) fn number(value: f64) -> String {
 
 impl Box {
     pub fn centre(&self) -> Point {
-        Point {
-            x: self.left + self.width / 2.0,
-            y: self.top + self.height / 2.0,
-        }
+        Point { x: self.left + self.width / 2.0, y: self.top + self.height / 2.0 }
     }
 }
 
@@ -80,17 +74,10 @@ pub fn edge_point(bounds: &Box, toward: Point) -> Point {
         return centre;
     }
     let along = |half: f64, delta: f64| {
-        if delta == 0.0 {
-            f64::INFINITY
-        } else {
-            half / delta.abs()
-        }
+        if delta == 0.0 { f64::INFINITY } else { half / delta.abs() }
     };
     let scale = along(bounds.width / 2.0, dx).min(along(bounds.height / 2.0, dy));
-    Point {
-        x: centre.x + dx * scale,
-        y: centre.y + dy * scale,
-    }
+    Point { x: centre.x + dx * scale, y: centre.y + dy * scale }
 }
 
 /// What an end of an arrow holds on to.
@@ -143,22 +130,10 @@ pub fn drag_box(from: Point, to: Point) -> Box {
 
 pub fn diamond_points(width: f64, height: f64) -> [Point; 4] {
     [
-        Point {
-            x: width / 2.0,
-            y: 0.0,
-        },
-        Point {
-            x: width,
-            y: height / 2.0,
-        },
-        Point {
-            x: width / 2.0,
-            y: height,
-        },
-        Point {
-            x: 0.0,
-            y: height / 2.0,
-        },
+        Point { x: width / 2.0, y: 0.0 },
+        Point { x: width, y: height / 2.0 },
+        Point { x: width / 2.0, y: height },
+        Point { x: 0.0, y: height / 2.0 },
     ]
 }
 
@@ -175,12 +150,7 @@ pub fn scene_box(boxes: &[Box], margin: f64) -> Option<Box> {
     let top = boxes.iter().map(|b| b.top).reduce(f64::min)? - margin;
     let right = boxes.iter().map(|b| b.left + b.width).reduce(f64::max)? + margin;
     let bottom = boxes.iter().map(|b| b.top + b.height).reduce(f64::max)? + margin;
-    Some(Box {
-        left,
-        top,
-        width: right - left,
-        height: bottom - top,
-    })
+    Some(Box { left, top, width: right - left, height: bottom - top })
 }
 
 /// What the commands of a path cover, curves to their furthest; `None` for no point at all.
@@ -219,10 +189,7 @@ pub fn smooth_path(points: &[Point]) -> Option<Vec<PathCommand>> {
     for pair in points.windows(2) {
         let (control, next) = (pair[0], pair[1]);
         if control != next {
-            let middle = Point {
-                x: f64::midpoint(control.x, next.x),
-                y: f64::midpoint(control.y, next.y),
-            };
+            let middle = Point { x: f64::midpoint(control.x, next.x), y: f64::midpoint(control.y, next.y) };
             path.push(PathCommand::Quad(control, middle));
         }
     }
@@ -249,10 +216,8 @@ fn decimated(points: &[Point]) -> Vec<Point> {
 
 /// Where a curve turns, on each axis it turns on, as a point of the box around it.
 fn furthest(from: Point, control: Point, to: Point) -> [Option<Point>; 2] {
-    let at = |t: f64| Point {
-        x: quadratic(from.x, control.x, to.x, t),
-        y: quadratic(from.y, control.y, to.y, t),
-    };
+    let at =
+        |t: f64| Point { x: quadratic(from.x, control.x, to.x, t), y: quadratic(from.y, control.y, to.y, t) };
     let turn = |from: f64, control: f64, to: f64| {
         let t = (from - control) / (from - 2.0 * control + to);
         (t > 0.0 && t < 1.0).then(|| at(t))
@@ -271,12 +236,7 @@ pub fn points_box(points: &[Point]) -> Option<Box> {
     let top = points.iter().map(|point| point.y).reduce(f64::min)?;
     let right = points.iter().map(|point| point.x).reduce(f64::max)?;
     let bottom = points.iter().map(|point| point.y).reduce(f64::max)?;
-    Some(Box {
-        left,
-        top,
-        width: right - left,
-        height: bottom - top,
-    })
+    Some(Box { left, top, width: right - left, height: bottom - top })
 }
 
 #[cfg(test)]
@@ -284,12 +244,7 @@ pub fn points_box(points: &[Point]) -> Option<Box> {
 mod tests {
     use super::*;
 
-    const BOX: Box = Box {
-        left: 0.0,
-        top: 0.0,
-        width: 100.0,
-        height: 50.0,
-    };
+    const BOX: Box = Box { left: 0.0, top: 0.0, width: 100.0, height: 50.0 };
 
     fn at(x: f64, y: f64) -> Point {
         Point { x, y }
@@ -327,22 +282,10 @@ mod tests {
     fn each_bound_end_is_on_its_shape_facing_the_other() {
         let left = Held::Edge(BOX);
         let right = Held::Edge(Box { left: 200.0, ..BOX });
-        assert_eq!(
-            bound_ends([0.0; 4], Some(&left), Some(&right)),
-            [100.0, 25.0, 200.0, 25.0]
-        );
-        assert_eq!(
-            bound_ends([0.0, 0.0, 50.0, 300.0], Some(&left), None),
-            [50.0, 50.0, 50.0, 300.0]
-        );
-        assert_eq!(
-            bound_ends([400.0, 25.0, 0.0, 0.0], None, Some(&right)),
-            [400.0, 25.0, 300.0, 25.0]
-        );
-        assert_eq!(
-            bound_ends([1.0, 2.0, 3.0, 4.0], None, None),
-            [1.0, 2.0, 3.0, 4.0]
-        );
+        assert_eq!(bound_ends([0.0; 4], Some(&left), Some(&right)), [100.0, 25.0, 200.0, 25.0]);
+        assert_eq!(bound_ends([0.0, 0.0, 50.0, 300.0], Some(&left), None), [50.0, 50.0, 50.0, 300.0]);
+        assert_eq!(bound_ends([400.0, 25.0, 0.0, 0.0], None, Some(&right)), [400.0, 25.0, 300.0, 25.0]);
+        assert_eq!(bound_ends([1.0, 2.0, 3.0, 4.0], None, None), [1.0, 2.0, 3.0, 4.0]);
     }
 
     #[test]
@@ -356,12 +299,7 @@ mod tests {
 
     #[test]
     fn a_drag_reads_whichever_way_it_went() {
-        let covered = Box {
-            left: 10.0,
-            top: 40.0,
-            width: 40.0,
-            height: 20.0,
-        };
+        let covered = Box { left: 10.0, top: 40.0, width: 40.0, height: 20.0 };
         for (from, to) in [
             (at(50.0, 40.0), at(10.0, 60.0)),
             (at(10.0, 40.0), at(50.0, 60.0)),
@@ -381,53 +319,21 @@ mod tests {
 
     #[test]
     fn a_picture_s_longest_side_is_brought_to_its_size_never_enlarged_too_much() {
-        for (width, height, scale) in [
-            (800.0, 200.0, 0.5),
-            (200.0, 800.0, 0.5),
-            (100.0, 50.0, 2.0),
-            (0.0, 0.0, 2.0),
-        ] {
-            let bounds = Box {
-                width,
-                height,
-                ..BOX
-            };
-            assert_eq!(
-                picture_scale(&bounds, 400.0, 2.0),
-                scale,
-                "{width} {height}"
-            );
+        for (width, height, scale) in
+            [(800.0, 200.0, 0.5), (200.0, 800.0, 0.5), (100.0, 50.0, 2.0), (0.0, 0.0, 2.0)]
+        {
+            let bounds = Box { width, height, ..BOX };
+            assert_eq!(picture_scale(&bounds, 400.0, 2.0), scale, "{width} {height}");
         }
-        assert_eq!(
-            picture_scale(
-                &Box {
-                    width: 0.5,
-                    height: 0.0,
-                    ..BOX
-                },
-                400.0,
-                900.0
-            ),
-            400.0
-        );
+        assert_eq!(picture_scale(&Box { width: 0.5, height: 0.0, ..BOX }, 400.0, 900.0), 400.0);
     }
 
     #[test]
     fn a_scene_is_framed_by_all_that_is_on_it_with_room_around() {
-        let small = Box {
-            left: 150.0,
-            top: -20.0,
-            width: 10.0,
-            height: 10.0,
-        };
+        let small = Box { left: 150.0, top: -20.0, width: 10.0, height: 10.0 };
         assert_eq!(
             scene_box(&[BOX, small], 10.0),
-            Some(Box {
-                left: -10.0,
-                top: -30.0,
-                width: 180.0,
-                height: 90.0
-            })
+            Some(Box { left: -10.0, top: -30.0, width: 180.0, height: 90.0 })
         );
         assert_eq!(scene_box(&[], MARGIN), None);
     }
@@ -436,13 +342,9 @@ mod tests {
     fn a_path_is_covered_to_where_its_curves_turn() {
         use PathCommand::{Close, Line, Move, Quad};
 
-        let covered =
-            |path: &[PathCommand]| path_box(path).map(|b| [b.left, b.top, b.width, b.height]);
+        let covered = |path: &[PathCommand]| path_box(path).map(|b| [b.left, b.top, b.width, b.height]);
 
-        assert_eq!(
-            covered(&[Move(at(1.0, 2.0)), Line(at(5.0, 9.0)), Close]),
-            Some([1.0, 2.0, 4.0, 7.0])
-        );
+        assert_eq!(covered(&[Move(at(1.0, 2.0)), Line(at(5.0, 9.0)), Close]), Some([1.0, 2.0, 4.0, 7.0]));
         // A curve up to its control and back: it goes half the way.
         assert_eq!(
             covered(&[Move(at(0.0, 0.0)), Quad(at(10.0, 20.0), at(20.0, 0.0))]),
@@ -462,10 +364,7 @@ mod tests {
             covered(&[Move(at(0.0, 0.0)), Quad(at(1.0, 5.0), at(10.0, 10.0))]),
             Some([0.0, 0.0, 10.0, 10.0])
         );
-        assert_eq!(
-            covered(&[Quad(at(9.0, 9.0), at(1.0, 1.0))]),
-            Some([1.0, 1.0, 0.0, 0.0])
-        );
+        assert_eq!(covered(&[Quad(at(9.0, 9.0), at(1.0, 1.0))]), Some([1.0, 1.0, 0.0, 0.0]));
         assert_eq!(covered(&[Close]), None);
         assert_eq!(covered(&[]), None);
     }

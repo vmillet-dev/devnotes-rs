@@ -28,35 +28,32 @@ fn is_shown(tree: &e2e::Tree, name: &str) -> bool {
 }
 
 fn deleted_with_its_notes(app: &mut App) {
-    step(
-        "a space deleted with its notes puts them in the trash",
-        || {
-            app.click("space-create-open");
-            app.fill("space-create-input", "Brouillons");
-            app.press(Key::Enter, Modifiers::NONE);
-            app.eventually("the new space is shown", |tree| {
-                is_shown(tree, "Brouillons") && tree.count("note-card") == 0
-            });
-            app.click("new-note");
-            app.fill("editor-title", DOOMED);
-            app.fill("editor-body", "à jeter");
-            app.click("editor-close");
-            app.eventually("its note is a card", |tree| tree.count("note-card") == 1);
-            app.click_where("space-edit", options_of("Brouillons"));
-            app.click("space-delete-held");
-            app.click("space-delete-held-1");
-            app.click("space-delete");
-            app.click("space-delete");
-            app.eventually("the space is gone, its note not in the refuge", |tree| {
-                tree.count("space-option") == 1 && tree.count("note-card") == CARDS
-            });
-            app.click("trash-open");
-            app.eventually("the note waits in the trash", |tree| {
-                tree.texts("trash-row-title").contains(&DOOMED.to_owned())
-            });
-            app.press(Key::Escape, Modifiers::NONE);
-        },
-    );
+    step("a space deleted with its notes puts them in the trash", || {
+        app.click("space-create-open");
+        app.fill("space-create-input", "Brouillons");
+        app.press(Key::Enter, Modifiers::NONE);
+        app.eventually("the new space is shown", |tree| {
+            is_shown(tree, "Brouillons") && tree.count("note-card") == 0
+        });
+        app.click("new-note");
+        app.fill("editor-title", DOOMED);
+        app.fill("editor-body", "à jeter");
+        app.click("editor-close");
+        app.eventually("its note is a card", |tree| tree.count("note-card") == 1);
+        app.click_where("space-edit", options_of("Brouillons"));
+        app.click("space-delete-held");
+        app.click("space-delete-held-1");
+        app.click("space-delete");
+        app.click("space-delete");
+        app.eventually("the space is gone, its note not in the refuge", |tree| {
+            tree.count("space-option") == 1 && tree.count("note-card") == CARDS
+        });
+        app.click("trash-open");
+        app.eventually("the note waits in the trash", |tree| {
+            tree.texts("trash-row-title").contains(&DOOMED.to_owned())
+        });
+        app.press(Key::Escape, Modifiers::NONE);
+    });
 }
 
 #[test]
@@ -65,22 +62,15 @@ fn spaces() {
     let mut app = App::launch("05_spaces", profile.path());
     app.create_library();
 
-    step(
-        "a new library has one space, and it cannot be deleted",
-        || {
-            app.eventually("the samples are drawn", |tree| {
-                tree.count("note-card") == CARDS
-            });
-            assert_eq!(app.tree().count("space-option"), 1);
-            app.click("space-edit");
-            app.wait_for("space-delete-blocked");
-            assert!(!app.has("space-delete"));
-            app.press(Key::Escape, Modifiers::NONE);
-            app.eventually("the panel is closed", |tree| {
-                !tree.has("space-delete-blocked")
-            });
-        },
-    );
+    step("a new library has one space, and it cannot be deleted", || {
+        app.eventually("the samples are drawn", |tree| tree.count("note-card") == CARDS);
+        assert_eq!(app.tree().count("space-option"), 1);
+        app.click("space-edit");
+        app.wait_for("space-delete-blocked");
+        assert!(!app.has("space-delete"));
+        app.press(Key::Escape, Modifiers::NONE);
+        app.eventually("the panel is closed", |tree| !tree.has("space-delete-blocked"));
+    });
 
     step("a space made from the rail is the one shown", || {
         app.click("space-create-open");
@@ -104,33 +94,26 @@ fn spaces() {
         });
     });
 
-    step(
-        "pinned, it heads the list whatever its name, and falls back",
-        || {
-            app.click_where("space-edit", options_of("Lectures"));
-            app.click("space-pin");
-            app.eventually("the pinned space is first", |tree| {
-                tree.texts("space-option").first().map(String::as_str) == Some("Lectures")
-            });
-            app.click("space-pin");
-            app.eventually("the unpinned space is back in its name's order", |tree| {
-                let names = tree.texts("space-option");
-                names.len() == 2 && names.contains(&"Lectures".to_owned())
-            });
-            app.click_where("space-edit", options_of("Lectures"));
-            app.eventually("the panel is closed", |tree| !tree.has("space-pin"));
-        },
-    );
+    step("pinned, it heads the list whatever its name, and falls back", || {
+        app.click_where("space-edit", options_of("Lectures"));
+        app.click("space-pin");
+        app.eventually("the pinned space is first", |tree| {
+            tree.texts("space-option").first().map(String::as_str) == Some("Lectures")
+        });
+        app.click("space-pin");
+        app.eventually("the unpinned space is back in its name's order", |tree| {
+            let names = tree.texts("space-option");
+            names.len() == 2 && names.contains(&"Lectures".to_owned())
+        });
+        app.click_where("space-edit", options_of("Lectures"));
+        app.eventually("the panel is closed", |tree| !tree.has("space-pin"));
+    });
 
     step("« all spaces » shows every note, a space its own", || {
         app.click("space-option-all");
-        app.eventually("every card is back", |tree| {
-            tree.count("note-card") == CARDS
-        });
+        app.eventually("every card is back", |tree| tree.count("note-card") == CARDS);
         app.click_where("space-option", named("Lectures"));
-        app.eventually("the canvas narrowed to the space", |tree| {
-            tree.count("note-card") == 0
-        });
+        app.eventually("the canvas narrowed to the space", |tree| tree.count("note-card") == 0);
     });
 
     let mut app = app.relaunch();
@@ -144,19 +127,16 @@ fn spaces() {
         });
     });
 
-    step(
-        "deleting a space says where its notes go, then moves them",
-        || {
-            app.click_where("space-edit", options_of("Lectures"));
-            app.wait_for("space-delete-consequence");
-            app.capture("rail-space-panel");
-            app.click("space-delete");
-            app.click("space-delete");
-            app.eventually("the space is gone, its refuge shown", |tree| {
-                tree.count("space-option") == 1 && tree.count("note-card") == CARDS
-            });
-        },
-    );
+    step("deleting a space says where its notes go, then moves them", || {
+        app.click_where("space-edit", options_of("Lectures"));
+        app.wait_for("space-delete-consequence");
+        app.capture("rail-space-panel");
+        app.click("space-delete");
+        app.click("space-delete");
+        app.eventually("the space is gone, its refuge shown", |tree| {
+            tree.count("space-option") == 1 && tree.count("note-card") == CARDS
+        });
+    });
 
     deleted_with_its_notes(&mut app);
 

@@ -77,10 +77,7 @@ fn whole_corpus_read(c: &mut Criterion) {
 
     // Narrowed in SQL to the 160 pinned notes: what a filtered query pays for its side tables.
     group.bench_function("query_notes, pinned only", |b| {
-        let pinned = NotesQuery {
-            filter: NoteFilter::Pinned,
-            ..query("")
-        };
+        let pinned = NotesQuery { filter: NoteFilter::Pinned, ..query("") };
         b.iter(|| black_box(run_query(&mut corpus, &pinned)));
     });
 
@@ -97,10 +94,7 @@ fn single_write(c: &mut Criterion) {
         let mut at = 0u32;
         b.iter(|| {
             at += 1;
-            let patch = NotePatch {
-                title: Some(format!("Retitled {at}")),
-                ..NotePatch::default()
-            };
+            let patch = NotePatch { title: Some(format!("Retitled {at}")), ..NotePatch::default() };
             black_box(store::update(&mut corpus.connection, &id, &patch, now()).expect("a write"));
         });
     });
@@ -122,10 +116,7 @@ fn body_writes(c: &mut Criterion) {
 
     // A full history, so every save below also rotates the oldest body out.
     for kept in 0..=engine::notes::revision::KEEP {
-        let patch = NotePatch {
-            content: Some(format!("{body}\n-- {kept}")),
-            ..NotePatch::default()
-        };
+        let patch = NotePatch { content: Some(format!("{body}\n-- {kept}")), ..NotePatch::default() };
         store::update(&mut corpus.connection, &id, &patch, now()).expect("a write");
     }
 
@@ -133,10 +124,7 @@ fn body_writes(c: &mut Criterion) {
         let mut at = 0u32;
         b.iter(|| {
             at += 1;
-            let patch = NotePatch {
-                content: Some(format!("{body}\n-- saved {at}")),
-                ..NotePatch::default()
-            };
+            let patch = NotePatch { content: Some(format!("{body}\n-- saved {at}")), ..NotePatch::default() };
             black_box(store::update(&mut corpus.connection, &id, &patch, now()).expect("a write"));
         });
     });
@@ -145,10 +133,7 @@ fn body_writes(c: &mut Criterion) {
         let mut pinned = false;
         b.iter(|| {
             pinned = !pinned;
-            let patch = NotePatch {
-                pinned: Some(pinned),
-                ..NotePatch::default()
-            };
+            let patch = NotePatch { pinned: Some(pinned), ..NotePatch::default() };
             black_box(store::update(&mut corpus.connection, &id, &patch, now()).expect("a write"));
         });
     });
@@ -164,10 +149,7 @@ fn bulk(c: &mut Criterion) {
 
     group.bench_function("tag_notes", |b| {
         b.iter(|| {
-            black_box(
-                store::tag_many(&mut corpus.connection, &ids, &["bulk".to_string()])
-                    .expect("a batch"),
-            );
+            black_box(store::tag_many(&mut corpus.connection, &ids, &["bulk".to_string()]).expect("a batch"));
         });
     });
 
@@ -183,9 +165,7 @@ fn bulk(c: &mut Criterion) {
     group.bench_function("delete_notes then restore_notes", |b| {
         b.iter(|| {
             store::trash::trash_many(&mut corpus.connection, &ids, now()).expect("a trashing");
-            black_box(
-                store::trash::restore_many(&mut corpus.connection, &ids).expect("a restoration"),
-            );
+            black_box(store::trash::restore_many(&mut corpus.connection, &ids).expect("a restoration"));
         });
     });
 
@@ -209,9 +189,7 @@ fn aggregation(c: &mut Criterion) {
 
     group.bench_function("list_global_placeholders", |b| {
         b.iter(|| {
-            black_box(
-                store::global_placeholder_values(&mut corpus.connection).expect("the globals"),
-            );
+            black_box(store::global_placeholder_values(&mut corpus.connection).expect("the globals"));
         });
     });
 
@@ -227,14 +205,9 @@ fn corpus_rewrite(c: &mut Criterion) {
         let mut at = 0u32;
         b.iter(|| {
             at += 1;
-            let (from, into) = if at.is_multiple_of(2) {
-                ("ops", "operations")
-            } else {
-                ("operations", "ops")
-            };
-            black_box(
-                store::retag(&mut corpus.connection, &[from.to_string()], into).expect("a retag"),
-            );
+            let (from, into) =
+                if at.is_multiple_of(2) { ("ops", "operations") } else { ("operations", "ops") };
+            black_box(store::retag(&mut corpus.connection, &[from.to_string()], into).expect("a retag"));
         });
     });
 
@@ -259,14 +232,8 @@ fn disk(c: &mut Criterion) {
             let notes = store::all(&mut corpus.connection, None).expect("the corpus");
             let packed = bundle::collect(&mut corpus.connection, notes).expect("a bundle");
             black_box(
-                file::write(
-                    &target,
-                    &packed,
-                    &attachments,
-                    corpus.connection.vault(),
-                    None,
-                )
-                .expect("a written file"),
+                file::write(&target, &packed, &attachments, corpus.connection.vault(), None)
+                    .expect("a written file"),
             );
         });
     });
@@ -275,8 +242,7 @@ fn disk(c: &mut Criterion) {
         b.iter(|| {
             let (incoming, mut payload) = file::read(&target, None).expect("a readable file");
             black_box(
-                bundle::merge(&mut corpus.connection, incoming, &mut payload, &attachments)
-                    .expect("a merge"),
+                bundle::merge(&mut corpus.connection, incoming, &mut payload, &attachments).expect("a merge"),
             );
         });
     });
@@ -304,25 +270,19 @@ fn attachment(c: &mut Criterion) {
         created_at: now(),
     };
     let (db, vault) = corpus.connection.split();
-    sealed::write_sealed(
-        vault,
-        &directory.join(screenshot.stored_name()),
-        &vec![7u8; 256 * 1024],
-    )
-    .expect("a sealed file");
+    sealed::write_sealed(vault, &directory.join(screenshot.stored_name()), &vec![7u8; 256 * 1024])
+        .expect("a sealed file");
     attachments::store::create(db, vault, &screenshot).expect("a record");
 
     group.bench_function("read_attachment, 256 kB", |b| {
         b.iter(|| {
             black_box(
-                attachments::files::read_plain(&mut corpus.connection, "a-screenshot")
-                    .expect("the bytes"),
+                attachments::files::read_plain(&mut corpus.connection, "a-screenshot").expect("the bytes"),
             )
         });
     });
 
-    let profile =
-        std::env::temp_dir().join(format!("devnotes-bench-profile-{}", uuid::Uuid::new_v4()));
+    let profile = std::env::temp_dir().join(format!("devnotes-bench-profile-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&profile).expect("a writable temporary directory");
     libraries::registry::open_directory_in(&profile).expect("a registry");
 
@@ -348,12 +308,8 @@ fn unlock(c: &mut Criterion) {
     group.bench_function("Vault::derive at the shipped cost", |b| {
         b.iter(|| {
             black_box(
-                Vault::derive(
-                    black_box("a passphrase"),
-                    b"0123456789abcdef",
-                    Cost::default(),
-                )
-                .expect("a key"),
+                Vault::derive(black_box("a passphrase"), b"0123456789abcdef", Cost::default())
+                    .expect("a key"),
             )
         });
     });
@@ -367,11 +323,9 @@ fn cookie_jar(c: &mut Criterion) {
     use engine::http::cookies::{self, Change, JarCookie};
 
     let scratch = tempfile::tempdir().expect("a temporary directory");
-    let mut library = engine::db::open(
-        &scratch.path().join("jar.sqlite3"),
-        engine::db::test_vault().expect("a key"),
-    )
-    .expect("a library");
+    let mut library =
+        engine::db::open(&scratch.path().join("jar.sqlite3"), engine::db::test_vault().expect("a key"))
+            .expect("a library");
     let changes: Vec<Change> = (0..500)
         .map(|at| {
             Change::Set(JarCookie {

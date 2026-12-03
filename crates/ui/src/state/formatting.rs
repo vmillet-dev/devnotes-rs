@@ -43,15 +43,11 @@ impl FormattingState {
     }
 
     pub fn busy(&self, session: u64) -> bool {
-        self.asked
-            .as_ref()
-            .is_some_and(|(asked, _)| *asked == session)
+        self.asked.as_ref().is_some_and(|(asked, _)| *asked == session)
     }
 
     pub fn answered(&self, session: u64) -> Option<&Answered> {
-        self.answered
-            .as_ref()
-            .filter(|each| each.session == session)
+        self.answered.as_ref().filter(|each| each.session == session)
     }
 
     /// A body to format before it is written, by `id` if the editor is closed by then.
@@ -79,27 +75,15 @@ impl FormattingState {
                 None => self.saving.push(saving),
                 Some(answer) => {
                     let body = match answer {
-                        Ok(Answer::Formatted {
-                            text,
-                            cursor,
-                            changed_lines,
-                        }) => {
-                            let answer = Answer::Formatted {
-                                text: text.clone(),
-                                cursor,
-                                changed_lines,
-                            };
+                        Ok(Answer::Formatted { text, cursor, changed_lines }) => {
+                            let answer = Answer::Formatted { text: text.clone(), cursor, changed_lines };
                             self.answer(saving.session, answer, true);
                             text
                         }
                         // Refused or unchanged, the body is written as it was typed.
                         _ => saving.typed,
                     };
-                    saved.push(Saved {
-                        session: saving.session,
-                        id: saving.id,
-                        body,
-                    });
+                    saved.push(Saved { session: saving.session, id: saving.id, body });
                 }
             }
         }
@@ -108,12 +92,7 @@ impl FormattingState {
 
     fn answer(&mut self, session: u64, answer: Answer, quiet: bool) {
         self.seq += 1;
-        self.answered = Some(Answered {
-            session,
-            seq: self.seq,
-            answer,
-            quiet,
-        });
+        self.answered = Some(Answered { session, seq: self.seq, answer, quiet });
     }
 }
 

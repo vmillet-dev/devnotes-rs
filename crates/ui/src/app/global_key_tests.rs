@@ -98,9 +98,8 @@ fn an_empty_clipboard_captures_nothing() {
 #[test]
 fn before_a_library_is_open_nothing_is_captured() {
     let directory = tempfile::tempdir().unwrap();
-    let mut harness = Harness::new_eframe(|cc| {
-        DevNotesApp::new(cc, super::tests::startup(directory.path())).unwrap()
-    });
+    let mut harness =
+        Harness::new_eframe(|cc| DevNotesApp::new(cc, super::tests::startup(directory.path())).unwrap());
 
     capture(&mut harness, "A sentence.");
 

@@ -31,9 +31,7 @@ fn page(directory: &std::path::Path, id: &str) -> Harness<'static, DevNotesApp> 
 
 /// Brought in view first: a click below the page is one on what is behind it.
 fn click(harness: &mut Harness<'_, DevNotesApp>, author_id: &str) {
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .scroll_to_me();
+    harness.get_by(|node| node.author_id() == Some(author_id)).scroll_to_me();
     settle(harness);
     click_at(harness, author_id);
 }
@@ -64,10 +62,7 @@ fn what_is_changed_waits_for_apply() {
     assert!(present(&harness, "settings-dialog"), "it stays open");
     harness.key_press(Key::Escape);
     settle(&mut harness);
-    assert!(
-        !present(&harness, "settings-dialog"),
-        "nothing is left to ask about"
-    );
+    assert!(!present(&harness, "settings-dialog"), "nothing is left to ask about");
 }
 
 #[test]
@@ -78,9 +73,8 @@ fn applied_and_closed_they_are_kept_for_the_next_launch() {
     click(&mut harness, "settings-close");
     assert!(!present(&harness, "settings-dialog"));
 
-    let written = crate::services::preferences::Preferences::read(
-        &directory.path().join(engine::layout::PREFERENCES),
-    );
+    let written =
+        crate::services::preferences::Preferences::read(&directory.path().join(engine::layout::PREFERENCES));
     assert!(Settings::read(&written).code_wrap);
 }
 
@@ -148,13 +142,7 @@ fn listening(directory: &std::path::Path, action: &str) -> Harness<'static, DevN
 }
 
 fn press(harness: &mut Harness<'_, DevNotesApp>, modifiers: Modifiers, key: Key) {
-    harness.event(Event::Key {
-        key,
-        physical_key: Some(key),
-        pressed: true,
-        repeat: false,
-        modifiers,
-    });
+    harness.event(Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers });
     settle(harness);
 }
 
@@ -206,12 +194,7 @@ fn two_actions_on_one_key_are_said() {
     let directory = tempfile::tempdir().unwrap();
     let mut harness = open_library(directory.path());
     let pin = crate::services::shortcuts::ACTIONS[9];
-    harness
-        .state_mut()
-        .state
-        .settings
-        .bindings
-        .set(pin, "C".to_owned());
+    harness.state_mut().state.settings.bindings.set(pin, "C".to_owned());
     open(&mut harness);
     click(&mut harness, "settings-page-shortcuts");
 
@@ -299,22 +282,11 @@ fn a_variable_added_is_proposed_once_applied() {
     click(&mut harness, "settings-apply");
 
     let kept = harness.state().state().security.variables().unwrap();
-    assert_eq!(
-        (kept[0].name.as_str(), kept[0].value.as_str()),
-        ("host", "prod")
-    );
+    assert_eq!((kept[0].name.as_str(), kept[0].value.as_str()), ("host", "prod"));
     click(&mut harness, "variable-remove");
     assert_eq!(count(&harness, "variable-row"), 0);
     click(&mut harness, "settings-apply");
-    assert!(
-        harness
-            .state()
-            .state()
-            .security
-            .variables()
-            .unwrap()
-            .is_empty()
-    );
+    assert!(harness.state().state().security.variables().unwrap().is_empty());
 }
 
 /// The library left and opened again: its launch copy is taken then, and listed on its page.

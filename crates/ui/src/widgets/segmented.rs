@@ -3,9 +3,7 @@
 //! refuse, and this one is read at 11.5 px.
 
 use crate::theme::tokens::{font, radius};
-use egui::{
-    Color32, CornerRadius, FontFamily, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo,
-};
+use egui::{Color32, CornerRadius, FontFamily, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 
 use super::{hovered, interact, text, towards};
 use crate::theme::palette;
@@ -18,11 +16,7 @@ pub struct Segmented<'a, T> {
 
 impl<'a, T: PartialEq + Copy> Segmented<'a, T> {
     pub fn new(options: &'a [(T, &'a str)], author_id: &'a str) -> Self {
-        Self {
-            options,
-            author_id,
-            taken: None,
-        }
+        Self { options, author_id, taken: None }
     }
 
     /// The segment that cannot be chosen: dimmed, and a click on it does nothing.
@@ -38,17 +32,10 @@ impl<'a, T: PartialEq + Copy> Segmented<'a, T> {
         self.options
             .iter()
             .map(|(_, label)| {
-                text(
-                    ui,
-                    label,
-                    font::CONTROL,
-                    400.0,
-                    FontFamily::Proportional,
-                    p.text_2,
-                )
-                .size()
-                .x
-                .max(super::MIN_TARGET - 20.0)
+                text(ui, label, font::CONTROL, 400.0, FontFamily::Proportional, p.text_2)
+                    .size()
+                    .x
+                    .max(super::MIN_TARGET - 20.0)
                     + 20.0
             })
             .sum::<f32>()
@@ -61,8 +48,7 @@ impl<'a, T: PartialEq + Copy> Segmented<'a, T> {
         let width = self.width(ui);
         // ⚠️ Its place taken at once: a frame sits at the top of its row and a child centred on
         // a height of nothing runs below it, so the control landed lower than its neighbours.
-        let (rect, _) =
-            ui.allocate_exact_size(Vec2::new(width, super::MIN_TARGET + 2.0), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, super::MIN_TARGET + 2.0), Sense::hover());
         ui.painter().rect(
             rect,
             CornerRadius::same(radius::CONTROL),
@@ -72,9 +58,7 @@ impl<'a, T: PartialEq + Copy> Segmented<'a, T> {
         );
         // In its order at the end of a row too: `horizontal` follows the parent's way.
         let reading = egui::Layout::left_to_right(egui::Align::Center);
-        let inside = egui::UiBuilder::new()
-            .max_rect(rect.shrink(1.0))
-            .layout(reading);
+        let inside = egui::UiBuilder::new().max_rect(rect.shrink(1.0)).layout(reading);
         let changed = ui.scope_builder(inside, |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             let mut changed = None;
@@ -100,14 +84,7 @@ impl<'a, T: PartialEq + Copy> Segmented<'a, T> {
 
 fn segment(ui: &mut Ui, label: &str, author_id: &str, (on, open): (bool, bool)) -> Response {
     let p = palette(ui.ctx());
-    let probe = text(
-        ui,
-        label,
-        font::CONTROL,
-        400.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let probe = text(ui, label, font::CONTROL, 400.0, FontFamily::Proportional, p.text_2);
     let corner = CornerRadius::same(radius::CONTROL);
     let response = interact(
         ui,
@@ -127,18 +104,8 @@ fn segment(ui: &mut Ui, label: &str, author_id: &str, (on, open): (bool, bool)) 
     if on {
         ui.painter().rect_filled(response.rect, corner, p.bg_3);
     }
-    let galley = text(
-        ui,
-        label,
-        font::CONTROL,
-        400.0,
-        FontFamily::Proportional,
-        ink,
-    );
-    ui.painter().galley(
-        response.rect.center() - galley.size() / 2.0,
-        galley,
-        Color32::TRANSPARENT,
-    );
+    let galley = text(ui, label, font::CONTROL, 400.0, FontFamily::Proportional, ink);
+    ui.painter()
+        .galley(response.rect.center() - galley.size() / 2.0, galley, Color32::TRANSPARENT);
     response
 }

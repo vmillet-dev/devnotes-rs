@@ -20,10 +20,7 @@ pub struct Selection {
 
 impl Selection {
     pub fn caret(at: usize) -> Self {
-        Self {
-            anchor: at,
-            head: at,
-        }
+        Self { anchor: at, head: at }
     }
 
     pub fn range(self) -> Range<usize> {
@@ -64,11 +61,7 @@ pub struct Buffer {
 
 impl Buffer {
     pub fn new(text: &str) -> Self {
-        Self {
-            rope: Rope::from_str(text),
-            selection: Selection::default(),
-            history: History::default(),
-        }
+        Self { rope: Rope::from_str(text), selection: Selection::default(), history: History::default() }
     }
 
     pub fn text(&self) -> String {
@@ -122,18 +115,12 @@ impl Buffer {
     /// The caret moved by itself: typing after this is a step of its own.
     pub fn select(&mut self, selection: Selection) {
         let len = self.len();
-        self.selection = Selection {
-            anchor: selection.anchor.min(len),
-            head: selection.head.min(len),
-        };
+        self.selection = Selection { anchor: selection.anchor.min(len), head: selection.head.min(len) };
         self.history.break_group();
     }
 
     pub fn select_all(&mut self) {
-        self.select(Selection {
-            anchor: 0,
-            head: self.len(),
-        });
+        self.select(Selection { anchor: 0, head: self.len() });
     }
 
     /// The caret to `at`, the anchor kept when `extend`.
@@ -174,10 +161,7 @@ impl Buffer {
 
     /// One replacement as one step of undo, the selection where the edit puts it.
     pub fn apply(&mut self, edit: &TextEdit) -> Edited {
-        let selection = Selection {
-            anchor: edit.selection_start,
-            head: edit.selection_end,
-        };
+        let selection = Selection { anchor: edit.selection_start, head: edit.selection_end };
         self.replace(edit.from..edit.to, &edit.insert, selection, Kind::Other)
     }
 
@@ -206,28 +190,19 @@ impl Buffer {
         }
         let (upper, lower) = match direction {
             Direction::Backward if first > 0 => ((first - 1, first - 1), (first, last)),
-            Direction::Forward if last + 1 < self.line_count() => {
-                ((first, last), (last + 1, last + 1))
-            }
+            Direction::Forward if last + 1 < self.line_count() => ((first, last), (last + 1, last + 1)),
             _ => return None,
         };
         let (from, upper_end) = (self.line_start(upper.0), self.line_end(upper.1));
         let (lower_start, to) = (self.line_start(lower.0), self.line_end(lower.1));
         let part = |range: Range<usize>| self.rope.slice(range).to_string();
-        let swapped = [
-            part(lower_start..to),
-            part(upper_end..lower_start),
-            part(from..upper_end),
-        ]
-        .concat();
+        let swapped = [part(lower_start..to), part(upper_end..lower_start), part(from..upper_end)].concat();
         let shifted = |at: usize| match direction {
             Direction::Backward => at.saturating_sub(lower_start - from),
             Direction::Forward => at + (to - upper_end),
         };
-        let selection = Selection {
-            anchor: shifted(self.selection.anchor),
-            head: shifted(self.selection.head),
-        };
+        let selection =
+            Selection { anchor: shifted(self.selection.anchor), head: shifted(self.selection.head) };
         Some(self.replace(from..to, &swapped, selection, Kind::Other))
     }
 
@@ -253,10 +228,8 @@ impl Buffer {
                 let indent = line.len() - line.trim_start().len();
                 let (head, rest) = line.split_at(indent);
                 if commented {
-                    let uncommented = rest
-                        .strip_prefix(&marked)
-                        .or_else(|| rest.strip_prefix(token))
-                        .unwrap_or(rest);
+                    let uncommented =
+                        rest.strip_prefix(&marked).or_else(|| rest.strip_prefix(token)).unwrap_or(rest);
                     format!("{head}{uncommented}")
                 } else {
                     format!("{head}{marked}{rest}")
@@ -273,10 +246,7 @@ impl Buffer {
             let column = self.selection.head - self.line_start(first);
             Selection::caret(span.start + followed(column, lines[0], &changed[0]))
         } else {
-            Selection {
-                anchor: span.start,
-                head: end,
-            }
+            Selection { anchor: span.start, head: end }
         };
         self.replace(span, &insert, selection, Kind::Other)
     }
@@ -327,10 +297,7 @@ impl Buffer {
         let selected = self.selection.range();
         Count {
             total: found.len(),
-            current: found
-                .iter()
-                .position(|hit| *hit == selected)
-                .map(|at| at + 1),
+            current: found.iter().position(|hit| *hit == selected).map(|at| at + 1),
             capped: found.len() >= search::COUNT_CAP,
         }
     }
@@ -339,23 +306,13 @@ impl Buffer {
     pub fn seek(&mut self, query: &Query, from: usize, direction: Direction) -> bool {
         let found = self.find(query, usize::MAX);
         let hit = match direction {
-            Direction::Forward => found
-                .iter()
-                .find(|hit| hit.start >= from)
-                .or_else(|| found.first()),
-            Direction::Backward => found
-                .iter()
-                .rev()
-                .find(|hit| hit.end <= from)
-                .or_else(|| found.last()),
+            Direction::Forward => found.iter().find(|hit| hit.start >= from).or_else(|| found.first()),
+            Direction::Backward => found.iter().rev().find(|hit| hit.end <= from).or_else(|| found.last()),
         };
         let Some(hit) = hit.cloned() else {
             return false;
         };
-        self.select(Selection {
-            anchor: hit.start,
-            head: hit.end,
-        });
+        self.select(Selection { anchor: hit.start, head: hit.end });
         true
     }
 
@@ -370,12 +327,7 @@ impl Buffer {
         }
         let replacement = query.replacement(&self.selected_text());
         let end = selected.start + replacement.chars().count();
-        let edited = self.replace(
-            selected.clone(),
-            &replacement,
-            Selection::caret(end),
-            Kind::Other,
-        );
+        let edited = self.replace(selected.clone(), &replacement, Selection::caret(end), Kind::Other);
         self.seek(query, end, Direction::Forward);
         Some(edited)
     }
@@ -396,11 +348,7 @@ impl Buffer {
             let at = hit.start.saturating_add_signed(shift);
             shift += isize::try_from(inserted.chars().count()).unwrap_or(0)
                 - isize::try_from(removed.chars().count()).unwrap_or(0);
-            changes.push(Change {
-                at,
-                removed,
-                inserted,
-            });
+            changes.push(Change { at, removed, inserted });
         }
         for change in &changes {
             let end = change.at + change.removed.chars().count();
@@ -408,12 +356,7 @@ impl Buffer {
         }
         let caret = Selection::caret(before.head.min(self.len()));
         self.selection = caret;
-        self.history.record(Step {
-            changes,
-            before,
-            after: caret,
-            kind: Kind::Other,
-        });
+        self.history.record(Step { changes, before, after: caret, kind: Kind::Other });
         (found.len(), Some(Edited { first_line }))
     }
 
@@ -424,11 +367,7 @@ impl Buffer {
         let first_line = self.splice(range.clone(), text);
         self.selection = after;
         self.history.record(Step {
-            changes: vec![Change {
-                at: range.start,
-                removed,
-                inserted: text.to_owned(),
-            }],
+            changes: vec![Change { at: range.start, removed, inserted: text.to_owned() }],
             before,
             after,
             kind,
@@ -451,11 +390,7 @@ impl Buffer {
         if range.end > range.start && range.end == self.line_start(last) && last > first {
             last -= 1;
         }
-        let end = if last + 1 < self.line_count() {
-            self.line_start(last + 1)
-        } else {
-            self.len()
-        };
+        let end = if last + 1 < self.line_count() { self.line_start(last + 1) } else { self.len() };
         self.line_start(first)..end
     }
 
@@ -470,10 +405,9 @@ impl Buffer {
             .chain(std::iter::once(text.chars().count()))
             .collect();
         match direction {
-            Direction::Forward => bounds
-                .iter()
-                .find(|bound| **bound > offset)
-                .map_or(at, |bound| start + bound),
+            Direction::Forward => {
+                bounds.iter().find(|bound| **bound > offset).map_or(at, |bound| start + bound)
+            }
             Direction::Backward if offset == 0 => {
                 if line == 0 {
                     return 0;
@@ -497,9 +431,8 @@ impl Buffer {
         let class = crate::words::class;
         let char_at = |i: usize| self.rope.char(i);
         let len = self.len();
-        let ends_line = |i: usize| {
-            char_at(i) == '\n' || (char_at(i) == '\r' && i + 1 < len && char_at(i + 1) == '\n')
-        };
+        let ends_line =
+            |i: usize| char_at(i) == '\n' || (char_at(i) == '\r' && i + 1 < len && char_at(i + 1) == '\n');
         let mut i = at;
         match direction {
             Direction::Forward => {

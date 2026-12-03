@@ -68,14 +68,7 @@ mod tests {
         for url in ["https://a", "http://a", "HTTPS://A", "https://"] {
             assert!(is_web(url), "{url}");
         }
-        for url in [
-            "//a",
-            "://a",
-            "httpsx://a",
-            "file://http://a",
-            "http:/a",
-            " https://a",
-        ] {
+        for url in ["//a", "://a", "httpsx://a", "file://http://a", "http:/a", " https://a"] {
             assert!(!is_web(url), "{url}");
         }
     }

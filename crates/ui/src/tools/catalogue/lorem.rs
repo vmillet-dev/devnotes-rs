@@ -62,12 +62,7 @@ fn held_to(unit: LoremUnit) -> Key {
 impl LoremTool {
     fn request(&self) -> Option<Asked> {
         let count = self.count.trim().parse().ok()?;
-        let request = LoremRequest {
-            unit: self.unit,
-            count,
-            opening: self.opening,
-            seed: None,
-        };
+        let request = LoremRequest { unit: self.unit, count, opening: self.opening, seed: None };
         Some((request, self.draw))
     }
 
@@ -97,9 +92,7 @@ impl LoremTool {
             return;
         };
         if asked.count > answer.at_most {
-            let words = Message::new(held_to(asked.unit))
-                .with("count", answer.at_most)
-                .text(language);
+            let words = Message::new(held_to(asked.unit)).with("count", answer.at_most).text(language);
             let said = hint(ui, &words);
             address(ui, &said, "lorem-held");
         }
@@ -111,9 +104,7 @@ impl LoremTool {
         };
         let p = palette(ui.ctx());
         let unit = self.answer.answered().map_or(self.unit, |(it, _)| it.unit);
-        let words = Message::new(counted(unit))
-            .with("count", answer.count)
-            .text(language);
+        let words = Message::new(counted(unit)).with("count", answer.count).text(language);
         let again = i18n::translate(language, keys::tools::lorem::AGAIN, &[]);
         let mut drawn_again = false;
         egui::Frame::new()
@@ -139,9 +130,7 @@ impl LoremTool {
                     .id_salt("lorem-text")
                     .auto_shrink(false)
                     .show(ui, |ui| {
-                        let text = egui::RichText::new(&answer.text)
-                            .size(font::READING)
-                            .color(p.text_0);
+                        let text = egui::RichText::new(&answer.text).size(font::READING).color(p.text_0);
                         let shown = ui.add(egui::Label::new(text).wrap());
                         address(ui, &shown, "lorem-output");
                     });
@@ -155,9 +144,8 @@ impl LoremTool {
 impl Tool for LoremTool {
     fn update(&mut self, turn: &mut Turn<'_>) {
         let request = self.request();
-        self.answer.update(turn, request, |backend, (asked, _)| {
-            api::tools::lorem(backend, asked)
-        });
+        self.answer
+            .update(turn, request, |backend, (asked, _)| api::tools::lorem(backend, asked));
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {

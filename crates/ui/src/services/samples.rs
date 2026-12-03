@@ -60,10 +60,7 @@ pub fn samples(language: i18n::Language, now: DateTime<Utc>) -> Samples {
         text::checklist::BOARD,
         text::checklist::KIND,
     ]
-    .map(|key| ChecklistItem {
-        text: tr(key),
-        done: false,
-    });
+    .map(|key| ChecklistItem { text: tr(key), done: false });
     // The two Notes open the board, the snippets fill a zone; the list is left loose on
     // purpose: « no folder » is a state of its own, and the first launch shows it.
     let notes = vec![
@@ -152,10 +149,7 @@ fn draft(title: String, kind: NoteKind) -> NoteDraft {
 }
 
 fn filed(folder: u32, draft: NoteDraft) -> SampleNote {
-    SampleNote {
-        folder: Some(folder),
-        draft,
-    }
+    SampleNote { folder: Some(folder), draft }
 }
 
 /// The end of the local day a week on: midnight would leave a note dated today expired at once.
@@ -202,14 +196,8 @@ mod tests {
         };
 
         let local = at.with_timezone(&Local);
-        assert_eq!(
-            local.date_naive(),
-            now.with_timezone(&Local).date_naive() + Days::new(7)
-        );
-        assert_eq!(
-            local.time(),
-            NaiveTime::from_hms_milli_opt(23, 59, 59, 999).unwrap()
-        );
+        assert_eq!(local.date_naive(), now.with_timezone(&Local).date_naive() + Days::new(7));
+        assert_eq!(local.time(), NaiveTime::from_hms_milli_opt(23, 59, 59, 999).unwrap());
         assert!(list.folder.is_none());
         assert_eq!(list.draft.items.len(), 9);
     }

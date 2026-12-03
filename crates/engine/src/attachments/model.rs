@@ -54,21 +54,13 @@ fn copy_name(id: &str, file_name: &str) -> String {
             }
         })
         .collect();
-    let mut name = replaced
-        .trim_end_matches(['.', ' '])
-        .trim_start()
-        .to_string();
+    let mut name = replaced.trim_end_matches(['.', ' ']).trim_start().to_string();
     if name.chars().count() > COPY_NAME_CHARS {
         let extension = extension_of(&name).map(|extension| format!(".{extension}"));
         let kept = COPY_NAME_CHARS - extension.as_ref().map_or(0, String::len);
         name = name.chars().take(kept).collect::<String>() + extension.as_deref().unwrap_or("");
     }
-    let stem = name
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim_end()
-        .to_ascii_uppercase();
+    let stem = name.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
     let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || ((stem.starts_with("COM") || stem.starts_with("LPT"))
             && stem.len() == 4
@@ -100,10 +92,7 @@ fn contained(id: &str) -> String {
 /// Lowercase and alphanumeric: separators, `..` or colons would escape the directory.
 fn extension_of(file_name: &str) -> Option<String> {
     let candidate = file_name.rsplit_once('.')?.1;
-    if candidate.is_empty()
-        || candidate.len() > 8
-        || !candidate.chars().all(|c| c.is_ascii_alphanumeric())
-    {
+    if candidate.is_empty() || candidate.len() > 8 || !candidate.chars().all(|c| c.is_ascii_alphanumeric()) {
         return None;
     }
 
@@ -141,12 +130,7 @@ pub fn mime_of(file_name: &str) -> String {
 
 /// Stripped of any path: an import must not show `../../secrets/key.pem` as a note's own.
 pub fn display_name(path: &str) -> Result<String, ValidationError> {
-    let trimmed = path
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_string();
+    let trimmed = path.rsplit(['/', '\\']).next().unwrap_or_default().trim().to_string();
 
     if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
         return Err(ValidationError::new("fileName", "unreadable file name"));
@@ -159,24 +143,14 @@ pub fn display_name(path: &str) -> Result<String, ValidationError> {
 /// `mime_of` answers `application/octet-stream` and skips the preview.
 pub fn png_name(base: &str) -> String {
     let trimmed = base.trim();
-    let stem = if trimmed.is_empty() {
-        "capture"
-    } else {
-        trimmed
-    };
+    let stem = if trimmed.is_empty() { "capture" } else { trimmed };
 
-    if stem.to_ascii_lowercase().ends_with(".png") {
-        stem.to_string()
-    } else {
-        format!("{stem}.png")
-    }
+    if stem.to_ascii_lowercase().ends_with(".png") { stem.to_string() } else { format!("{stem}.png") }
 }
 
 /// Encodes raw RGBA — what the system clipboard hands over — into PNG.
 pub fn encode_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, StorageError> {
-    let expected = (width as usize)
-        .saturating_mul(height as usize)
-        .saturating_mul(4);
+    let expected = (width as usize).saturating_mul(height as usize).saturating_mul(4);
     if width == 0 || height == 0 || rgba.len() < expected {
         return Err(StorageError::File(format!(
             "clipboard image of {width}×{height} carries {} bytes, {expected} expected",
@@ -190,9 +164,7 @@ pub fn encode_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, Stora
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         let mut writer = encoder.write_header().context("png header")?;
-        writer
-            .write_image_data(&rgba[..expected])
-            .context("png data")?;
+        writer.write_image_data(&rgba[..expected]).context("png data")?;
     }
 
     Ok(png)
@@ -205,10 +177,7 @@ const _: () = assert!(MAX_BYTES == MAX_MEGABYTES as u64 * 1024 * 1024);
 
 pub fn validate_size(byte_size: u64, name: &str) -> Result<u32, StorageError> {
     if byte_size > MAX_BYTES {
-        return Err(StorageError::TooLarge {
-            name: name.to_string(),
-            limit_mb: MAX_MEGABYTES,
-        });
+        return Err(StorageError::TooLarge { name: name.to_string(), limit_mb: MAX_MEGABYTES });
     }
 
     Ok(saturating_u32(byte_size))
@@ -235,11 +204,7 @@ mod tests {
             ("a-1", "Capture.PNG", "a-1.png"),
             ("a-1", "archive.tar.gz", "a-1.gz"),
             ("a-1", "notes", "a-1"),
-            (
-                "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
-                "x.png",
-                "3f2504e0-4f89-41d3-9a0c-0305e82c3301.png",
-            ),
+            ("3f2504e0-4f89-41d3-9a0c-0305e82c3301", "x.png", "3f2504e0-4f89-41d3-9a0c-0305e82c3301.png"),
         ];
 
         for (id, file_name, stored) in cases {
@@ -324,11 +289,7 @@ mod tests {
             assert_eq!(display_name(path), Ok(shown.to_string()), "{path}");
         }
         for unreadable in ["", "folder/", ".", "..", "  "] {
-            assert_eq!(
-                display_name(unreadable).unwrap_err().field,
-                "fileName",
-                "{unreadable:?}"
-            );
+            assert_eq!(display_name(unreadable).unwrap_err().field, "fileName", "{unreadable:?}");
         }
     }
 
@@ -372,10 +333,7 @@ mod tests {
 
     #[test]
     fn a_file_is_attached_up_to_ten_megabytes_and_refused_past_them() {
-        assert_eq!(
-            validate_size(MAX_BYTES, "big.bin").unwrap(),
-            10 * 1024 * 1024
-        );
+        assert_eq!(validate_size(MAX_BYTES, "big.bin").unwrap(), 10 * 1024 * 1024);
         assert!(matches!(
             validate_size(MAX_BYTES + 1, "big.bin"),
             Err(StorageError::TooLarge { name, limit_mb: 10 }) if name == "big.bin"
@@ -385,14 +343,8 @@ mod tests {
     /// Two copies of one name must not meet: each sits in a folder of its own.
     #[test]
     fn an_opened_copy_sits_in_a_folder_of_its_own_under_its_own_name() {
-        assert_eq!(
-            attachment("a-1", "Rapport.pdf").opened_copy(),
-            PathBuf::from("a-1").join("Rapport.pdf")
-        );
-        assert_eq!(
-            attachment("../a-1", "x.pdf").opened_copy(),
-            PathBuf::from("a-1").join("x.pdf")
-        );
+        assert_eq!(attachment("a-1", "Rapport.pdf").opened_copy(), PathBuf::from("a-1").join("Rapport.pdf"));
+        assert_eq!(attachment("../a-1", "x.pdf").opened_copy(), PathBuf::from("a-1").join("x.pdf"));
     }
 
     /// What Windows forbids is replaced; a device name or nothing left falls back on the

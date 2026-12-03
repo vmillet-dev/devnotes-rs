@@ -31,18 +31,9 @@ fn row(header: &Value, language: Language) -> ReferenceRow {
     let (name, group) = (text(header, "name"), text(header, "group"));
     let (example, by) = (text(header, "example"), text(header, "by"));
     let lower = name.to_lowercase();
-    let does = word(
-        language,
-        &format!("tools.http-headers.words.headers.{lower}"),
-    );
+    let does = word(language, &format!("tools.http-headers.words.headers.{lower}"));
     let heading = word(language, &format!("tools.http-headers.groups.{group}"));
-    let direction = word(
-        language,
-        &format!(
-            "tools.http-headers.directions.{}",
-            text(header, "direction")
-        ),
-    );
+    let direction = word(language, &format!("tools.http-headers.directions.{}", text(header, "direction")));
     let tags: Vec<String> = [
         (header["security"] == true).then(|| tr(words::SECURITY)),
         (header["deprecated"] == true).then(|| tr(words::DEPRECATED)),
@@ -54,12 +45,7 @@ fn row(header: &Value, language: Language) -> ReferenceRow {
     if !tags.is_empty() {
         named = named.below(tags.join(" · "));
     }
-    let cells = vec![
-        named,
-        Cell::text(direction),
-        Cell::text(does.clone()).below(example),
-        Cell::text(by),
-    ];
+    let cells = vec![named, Cell::text(direction), Cell::text(does.clone()).below(example), Cell::text(by)];
     ReferenceRow::new(name, group, cells)
         .searched_by([name, &does, example, by, &heading])
         .found_as(name, does)
@@ -72,12 +58,7 @@ pub(crate) fn table(language: Language) -> Table {
         columns: columns_of(
             language,
             "tools.http-headers.columns",
-            &[
-                ("name", Some(0.31)),
-                ("direction", Some(0.11)),
-                ("does", None),
-                ("by", Some(0.16)),
-            ],
+            &[("name", Some(0.31)), ("direction", Some(0.11)), ("does", None), ("by", Some(0.16))],
         ),
         caption: keys::tools::http_headers::NAME,
         placeholder: keys::tools::http_headers::PLACEHOLDER,

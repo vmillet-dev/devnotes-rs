@@ -18,14 +18,8 @@ pub enum BodyKind {
 }
 
 impl BodyKind {
-    pub const ALL: [Self; 6] = [
-        Self::None,
-        Self::Json,
-        Self::Text,
-        Self::Form,
-        Self::Multipart,
-        Self::Binary,
-    ];
+    pub const ALL: [Self; 6] =
+        [Self::None, Self::Json, Self::Text, Self::Form, Self::Multipart, Self::Binary];
 
     pub fn of(body: &RequestBody) -> Self {
         match body {
@@ -88,17 +82,11 @@ pub fn body_of_kind(kind: BodyKind, left: &BodiesLeft) -> RequestBody {
     }
     match kind {
         BodyKind::None => RequestBody::None,
-        BodyKind::Json => RequestBody::Json {
-            text: String::new(),
-        },
-        BodyKind::Text => RequestBody::Text {
-            text: String::new(),
-        },
+        BodyKind::Json => RequestBody::Json { text: String::new() },
+        BodyKind::Text => RequestBody::Text { text: String::new() },
         BodyKind::Form => RequestBody::Form { fields: Vec::new() },
         BodyKind::Multipart => RequestBody::Multipart { parts: Vec::new() },
-        BodyKind::Binary => RequestBody::Binary {
-            path: String::new(),
-        },
+        BodyKind::Binary => RequestBody::Binary { path: String::new() },
     }
 }
 
@@ -110,23 +98,10 @@ mod tests {
     fn a_body_left_comes_back_as_it_was() {
         let mut left = BodiesLeft::new();
 
-        set_aside(
-            &mut left,
-            RequestBody::Json {
-                text: "{\"a\":1}".to_owned(),
-            },
-        );
+        set_aside(&mut left, RequestBody::Json { text: "{\"a\":1}".to_owned() });
 
-        assert_eq!(
-            body_of_kind(BodyKind::Text, &left),
-            RequestBody::Text {
-                text: "{\"a\":1}".to_owned()
-            }
-        );
-        assert_eq!(
-            body_of_kind(BodyKind::Form, &left),
-            RequestBody::Form { fields: Vec::new() }
-        );
+        assert_eq!(body_of_kind(BodyKind::Text, &left), RequestBody::Text { text: "{\"a\":1}".to_owned() });
+        assert_eq!(body_of_kind(BodyKind::Form, &left), RequestBody::Form { fields: Vec::new() });
         assert_eq!(body_of_kind(BodyKind::None, &left), RequestBody::None);
     }
 }

@@ -93,10 +93,7 @@ pub(super) fn show(ui: &Ui, state: &AppState, form: &mut Option<SaveForm>, actio
         ui,
         (
             "http-save-dialog",
-            (
-                &i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]),
-                "http-save-cross",
-            ),
+            (&i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]), "http-save-cross"),
         ),
         |ui| body(ui, open, &places, state.language),
     );
@@ -113,12 +110,7 @@ pub(super) fn show(ui: &Ui, state: &AppState, form: &mut Option<SaveForm>, actio
 }
 
 /// `true` on « Save », `false` on « Cancel ».
-fn body(
-    ui: &mut Ui,
-    form: &mut SaveForm,
-    places: &[SavePlace],
-    language: i18n::Language,
-) -> Option<bool> {
+fn body(ui: &mut Ui, form: &mut SaveForm, places: &[SavePlace], language: i18n::Language) -> Option<bool> {
     let p = palette(ui.ctx());
     let tr = |key| i18n::translate(language, key, &[]);
     ui.set_width(WIDTH.min(ui.ctx().content_rect().width() * 0.9));
@@ -170,11 +162,8 @@ fn caption(ui: &mut Ui, words: &str) {
 fn place(ui: &mut Ui, form: &mut SaveForm, places: &[SavePlace], language: i18n::Language) {
     let tr = |key| i18n::translate(language, key, &[]);
     let new_collection = tr(keys::http::save::NEW_COLLECTION);
-    let mut options: Vec<(usize, &str)> = places
-        .iter()
-        .enumerate()
-        .map(|(at, place)| (at, place.path.as_str()))
-        .collect();
+    let mut options: Vec<(usize, &str)> =
+        places.iter().enumerate().map(|(at, place)| (at, place.path.as_str())).collect();
     options.push((places.len(), &new_collection));
     form.place = form.place.min(places.len());
     if !places.is_empty() {
@@ -202,9 +191,7 @@ fn place(ui: &mut Ui, form: &mut SaveForm, places: &[SavePlace], language: i18n:
         return;
     };
     let label = tr(keys::http::save::FOLDER_NAME);
-    TextField::new(folder, &label, "http-save-folder")
-        .hint(&label)
-        .show(ui);
+    TextField::new(folder, &label, "http-save-folder").hint(&label).show(ui);
     if Button::new(&tr(keys::http::save::NO_FOLDER), "http-save-folder-cancel")
         .show(ui)
         .clicked()

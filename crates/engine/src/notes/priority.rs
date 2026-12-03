@@ -24,13 +24,8 @@ mod tests {
 
     #[test]
     fn priorities_rank_from_none_to_urgent() {
-        let mut shuffled = [
-            Priority::High,
-            Priority::None,
-            Priority::Urgent,
-            Priority::Low,
-            Priority::Medium,
-        ];
+        let mut shuffled =
+            [Priority::High, Priority::None, Priority::Urgent, Priority::Low, Priority::Medium];
         shuffled.sort();
 
         assert_eq!(shuffled, Priority::ALL);

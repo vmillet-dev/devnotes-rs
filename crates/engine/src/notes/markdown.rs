@@ -8,11 +8,7 @@ use crate::count::saturating_u32;
 
 /// One line per block, list items marked `•`, `1.` or `☐`/`☑`, table cells joined by ` · `.
 pub(crate) fn plain(markdown: &str) -> String {
-    outline(markdown)
-        .iter()
-        .map(OutlineLine::plain)
-        .collect::<Vec<_>>()
-        .join("\n")
+    outline(markdown).iter().map(OutlineLine::plain).collect::<Vec<_>>().join("\n")
 }
 
 /// The same lines, each saying what it is: what a card draws a Note from.
@@ -57,9 +53,9 @@ pub(crate) fn outline(markdown: &str) -> Vec<OutlineLine> {
                 out.flush();
             }
             Event::HardBreak
-            | Event::End(
-                TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::Item | TagEnd::CodeBlock,
-            ) => out.flush(),
+            | Event::End(TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::Item | TagEnd::CodeBlock) => {
+                out.flush();
+            }
             _ => {}
         }
     }
@@ -125,10 +121,7 @@ pub(crate) fn present(markdown: &str) -> Presentation {
     }
     cut(&mut slides, start, markdown.len());
 
-    Presentation {
-        slides,
-        map: tree(&headings),
-    }
+    Presentation { slides, map: tree(&headings) }
 }
 
 const OPTIONS: Options = Options::ENABLE_TABLES
@@ -144,11 +137,7 @@ fn tree(headings: &[(HeadingLevel, String, u32)]) -> Vec<MapNode> {
             .iter()
             .position(|(other, ..)| other <= level)
             .map_or(headings.len(), |offset| at + 1 + offset);
-        nodes.push(MapNode {
-            text: text.clone(),
-            slide: *slide,
-            children: tree(&headings[at + 1..end]),
-        });
+        nodes.push(MapNode { text: text.clone(), slide: *slide, children: tree(&headings[at + 1..end]) });
         at = end;
     }
     nodes
@@ -193,11 +182,7 @@ impl Out {
                 Block::Text => OutlineLine::Text { text },
                 Block::Heading => OutlineLine::Heading { text },
                 Block::Code => OutlineLine::Code { text },
-                Block::Item { depth, marker } => OutlineLine::Item {
-                    text,
-                    depth,
-                    marker,
-                },
+                Block::Item { depth, marker } => OutlineLine::Item { text, depth, marker },
                 Block::Task { depth, done } => OutlineLine::Task { text, depth, done },
             });
         }
@@ -215,27 +200,15 @@ mod tests {
     }
 
     fn item(text: &str, depth: u32, marker: &str) -> OutlineLine {
-        OutlineLine::Item {
-            text: text.into(),
-            depth,
-            marker: marker.into(),
-        }
+        OutlineLine::Item { text: text.into(), depth, marker: marker.into() }
     }
 
     fn task(text: &str, depth: u32, done: bool) -> OutlineLine {
-        OutlineLine::Task {
-            text: text.into(),
-            depth,
-            done,
-        }
+        OutlineLine::Task { text: text.into(), depth, done }
     }
 
     fn node(text: &str, slide: u32, children: Vec<MapNode>) -> MapNode {
-        MapNode {
-            text: text.into(),
-            slide,
-            children,
-        }
+        MapNode { text: text.into(), slide, children }
     }
 
     #[test]
@@ -245,13 +218,9 @@ mod tests {
         assert_eq!(
             lines,
             [
-                OutlineLine::Heading {
-                    text: "Title".into()
-                },
+                OutlineLine::Heading { text: "Title".into() },
                 text("A paragraph."),
-                OutlineLine::Code {
-                    text: "SELECT 1;\n  -- *as is*".into()
-                },
+                OutlineLine::Code { text: "SELECT 1;\n  -- *as is*".into() },
             ]
         );
     }
@@ -263,10 +232,7 @@ mod tests {
 
     #[test]
     fn what_the_rich_editor_escapes_reads_as_typed() {
-        assert_eq!(
-            plain("2 \\* 3 and \\[x\\] for {{db_host}}"),
-            "2 * 3 and [x] for {{db_host}}"
-        );
+        assert_eq!(plain("2 \\* 3 and \\[x\\] for {{db_host}}"), "2 * 3 and [x] for {{db_host}}");
         assert_eq!(plain("&#9;indented"), "\tindented");
     }
 
@@ -291,15 +257,7 @@ mod tests {
     fn a_bulleted_item_is_marked_with_a_bullet_and_its_depth() {
         let lines = outline("- a\n  - b\n    - c\n- d");
 
-        assert_eq!(
-            lines,
-            [
-                item("a", 0, "•"),
-                item("b", 1, "•"),
-                item("c", 2, "•"),
-                item("d", 0, "•"),
-            ]
-        );
+        assert_eq!(lines, [item("a", 0, "•"), item("b", 1, "•"), item("c", 2, "•"), item("d", 0, "•"),]);
     }
 
     #[test]
@@ -322,22 +280,12 @@ mod tests {
     fn a_task_says_whether_it_is_done() {
         let lines = outline("- [ ] open\n- [x] closed\n  - [X] nested");
 
-        assert_eq!(
-            lines,
-            [
-                task("open", 0, false),
-                task("closed", 0, true),
-                task("nested", 1, true)
-            ]
-        );
+        assert_eq!(lines, [task("open", 0, false), task("closed", 0, true), task("nested", 1, true)]);
     }
 
     #[test]
     fn the_items_of_a_loose_list_are_one_line_each() {
-        assert_eq!(
-            outline("- a\n\n- b"),
-            [item("a", 0, "•"), item("b", 0, "•")]
-        );
+        assert_eq!(outline("- a\n\n- b"), [item("a", 0, "•"), item("b", 0, "•")]);
     }
 
     #[test]
@@ -363,10 +311,7 @@ mod tests {
     fn plain_spells_out_each_marker_indented_two_spaces_a_level() {
         let markdown = "# Plan\n\n- a\n  - b\n\n1. one\n\n- [ ] todo\n  - [x] done";
 
-        assert_eq!(
-            plain(markdown),
-            "Plan\n• a\n  • b\n1. one\n☐ todo\n  ☑ done"
-        );
+        assert_eq!(plain(markdown), "Plan\n• a\n  • b\n1. one\n☐ todo\n  ☑ done");
     }
 
     #[test]
@@ -384,23 +329,14 @@ mod tests {
 
     #[test]
     fn an_empty_body_has_no_slide() {
-        assert_eq!(
-            present("  \n"),
-            Presentation {
-                slides: vec![],
-                map: vec![]
-            }
-        );
+        assert_eq!(present("  \n"), Presentation { slides: vec![], map: vec![] });
     }
 
     #[test]
     fn a_first_or_second_level_heading_starts_a_slide_and_a_third_does_not() {
         let shown = present("intro\n# One\nbody\n## Two\n### Three\nmore");
 
-        assert_eq!(
-            shown.slides,
-            ["intro", "# One\nbody", "## Two\n### Three\nmore"]
-        );
+        assert_eq!(shown.slides, ["intro", "# One\nbody", "## Two\n### Three\nmore"]);
     }
 
     #[test]
@@ -443,14 +379,7 @@ mod tests {
         assert_eq!(
             shown.map,
             [
-                node(
-                    "A",
-                    0,
-                    vec![
-                        node("A.1", 1, vec![node("A.1.a", 1, vec![])]),
-                        node("A.2", 2, vec![]),
-                    ]
-                ),
+                node("A", 0, vec![node("A.1", 1, vec![node("A.1.a", 1, vec![])]), node("A.2", 2, vec![]),]),
                 node("B", 3, vec![node("B.x", 3, vec![])]),
             ]
         );
@@ -460,10 +389,7 @@ mod tests {
     fn a_deeper_heading_before_any_shallower_one_is_a_root_of_the_map() {
         let shown = present("### Aside\n# Main");
 
-        assert_eq!(
-            shown.map,
-            [node("Aside", 0, vec![]), node("Main", 1, vec![])]
-        );
+        assert_eq!(shown.map, [node("Aside", 0, vec![]), node("Main", 1, vec![])]);
     }
 
     #[test]

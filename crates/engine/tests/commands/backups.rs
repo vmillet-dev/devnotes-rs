@@ -20,9 +20,7 @@ const PHRASE: &str = "correct horse battery staple";
 fn created(copies: bool) -> Session {
     let session = Session::locked();
     session.engine.keep_launch_copies(copies);
-    session
-        .call(|e| create_vault(e, secret(PHRASE.to_owned())))
-        .unwrap();
+    session.call(|e| create_vault(e, secret(PHRASE.to_owned()))).unwrap();
 
     session
 }
@@ -30,19 +28,13 @@ fn created(copies: bool) -> Session {
 /// The next launch: the library closed with the process, then unlocked.
 fn relaunch(session: &Session) {
     *session.engine.db().lock().unwrap() = None;
-    session
-        .call(|e| unlock_vault(e, secret(PHRASE.to_owned())))
-        .unwrap();
+    session.call(|e| unlock_vault(e, secret(PHRASE.to_owned()))).unwrap();
 }
 
 fn a_note(session: &Session) -> String {
     let space = session.space("Copied");
 
-    session
-        .call(|e| create_note(e, snippet(&space)))
-        .unwrap()
-        .note
-        .id
+    session.call(|e| create_note(e, snippet(&space))).unwrap().note.id
 }
 
 fn newest_copy(session: &Session) -> String {
@@ -54,10 +46,7 @@ fn copies_answer_locked_before_a_library_is_open() {
     let session = Session::locked();
 
     assert_eq!(code(session.call(list_backups)), ErrorCode::Locked);
-    assert_eq!(
-        code(session.call(|e| restore_backup(e, "2026-07-25_09-00-00"))),
-        ErrorCode::Locked
-    );
+    assert_eq!(code(session.call(|e| restore_backup(e, "2026-07-25_09-00-00"))), ErrorCode::Locked);
     assert_eq!(session.call(take_restored_aside), None);
 }
 
@@ -132,13 +121,8 @@ fn a_copy_put_back_closes_the_library_and_says_once_where_the_live_one_went() {
     assert_eq!(session.engine.indexed(), 0);
     assert_eq!(session.call(take_restored_aside), Some(aside));
     assert_eq!(session.call(take_restored_aside), None);
-    session
-        .call(|e| unlock_vault(e, secret(PHRASE.to_owned())))
-        .unwrap();
-    assert_eq!(
-        code(session.call(|e| get_note(e, &since))),
-        ErrorCode::NoteNotFound
-    );
+    session.call(|e| unlock_vault(e, secret(PHRASE.to_owned()))).unwrap();
+    assert_eq!(code(session.call(|e| get_note(e, &since))), ErrorCode::NoteNotFound);
 }
 
 /// A copy gone since the list was drawn is answered by its code, and the page told nothing.

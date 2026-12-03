@@ -68,8 +68,7 @@ pub(crate) fn keys(ui: &Ui, editor: &mut Editor, completion: &Completion<'_>) ->
         (
             input.consume_key(Modifiers::NONE, Key::ArrowUp),
             input.consume_key(Modifiers::NONE, Key::ArrowDown),
-            input.consume_key(Modifiers::NONE, Key::Tab)
-                || input.consume_key(Modifiers::NONE, Key::Enter),
+            input.consume_key(Modifiers::NONE, Key::Tab) || input.consume_key(Modifiers::NONE, Key::Enter),
             input.consume_key(Modifiers::NONE, Key::Escape),
         )
     });
@@ -90,10 +89,7 @@ pub(crate) fn keys(ui: &Ui, editor: &mut Editor, completion: &Completion<'_>) ->
 /// The word at the caret replaced by entry `at`.
 fn accept_entry(editor: &mut Editor, completion: &Completion<'_>, at: usize) -> usize {
     let head = editor.buffer.selection().head;
-    editor.buffer.select(Selection {
-        anchor: completion.from,
-        head,
-    });
+    editor.buffer.select(Selection { anchor: completion.from, head });
     let edited = editor.buffer.insert(&completion.items[at]);
     editor.choosing = Choosing::default();
     edited.first_line
@@ -153,8 +149,7 @@ pub(crate) fn list(
 
 /// An entry: amber while it is the one Enter takes.
 fn option(ui: &mut Ui, item: &str, selected: bool) -> Response {
-    let entry =
-        crate::widgets::menu_entry(ui, item, "editor-completion-option", false, selected, false);
+    let entry = crate::widgets::menu_entry(ui, item, "editor-completion-option", false, selected, false);
     entry.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, true, selected, item));
     entry
 }

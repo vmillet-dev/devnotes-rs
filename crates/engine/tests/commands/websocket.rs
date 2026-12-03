@@ -20,12 +20,9 @@ use super::{Session, code};
 fn take_chat(
     request: &tungstenite::handshake::server::Request,
     mut response: tungstenite::handshake::server::Response,
-) -> Result<tungstenite::handshake::server::Response, tungstenite::handshake::server::ErrorResponse>
-{
+) -> Result<tungstenite::handshake::server::Response, tungstenite::handshake::server::ErrorResponse> {
     if request.headers().contains_key("sec-websocket-protocol") {
-        response
-            .headers_mut()
-            .insert("sec-websocket-protocol", "chat".parse().unwrap());
+        response.headers_mut().insert("sec-websocket-protocol", "chat".parse().unwrap());
     }
     Ok(response)
 }
@@ -39,19 +36,13 @@ fn echo() -> (u16, mpsc::Receiver<Option<String>>) {
     let (named, agent) = mpsc::channel();
     thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
-        let mut socket = tungstenite::accept_hdr(
-            stream,
-            |request: &tungstenite::handshake::server::Request, response| {
+        let mut socket =
+            tungstenite::accept_hdr(stream, |request: &tungstenite::handshake::server::Request, response| {
                 let agent = request.headers().get("user-agent");
-                let _ = named.send(
-                    agent
-                        .and_then(|value| value.to_str().ok())
-                        .map(str::to_string),
-                );
+                let _ = named.send(agent.and_then(|value| value.to_str().ok()).map(str::to_string));
                 take_chat(request, response)
-            },
-        )
-        .unwrap();
+            })
+            .unwrap();
         while let Ok(message) = socket.read() {
             match message {
                 Message::Text(text) => socket.send(Message::text(format!("echo: {text}"))).unwrap(),
@@ -69,10 +60,7 @@ fn request(url: &str) -> WebsocketRequest {
         id: "socket-1".to_string(),
         document: RequestDocument {
             url: url.to_string(),
-            websocket: WebsocketDocument {
-                protocols: vec!["chat".to_string()],
-                messages: Vec::new(),
-            },
+            websocket: WebsocketDocument { protocols: vec!["chat".to_string()], messages: Vec::new() },
             ..RequestDocument::default()
         },
         collection_id: None,
@@ -115,10 +103,7 @@ fn closer(code: u16, reason: &'static str) -> u16 {
     thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
         let mut socket = tungstenite::accept_hdr(stream, take_chat).unwrap();
-        let frame = tungstenite::protocol::CloseFrame {
-            code: code.into(),
-            reason: reason.into(),
-        };
+        let frame = tungstenite::protocol::CloseFrame { code: code.into(), reason: reason.into() };
         let _ = socket.close(Some(frame));
         while socket.read().is_ok() {}
     });
@@ -149,10 +134,7 @@ impl Heard<'_> {
                 self.seen += 1;
                 return event.clone();
             }
-            assert!(
-                waited.elapsed() < Duration::from_secs(5),
-                "no socket event came"
-            );
+            assert!(waited.elapsed() < Duration::from_secs(5), "no socket event came");
             thread::sleep(Duration::from_millis(10));
         }
     }
@@ -172,10 +154,7 @@ fn opened_on_echo(session: &Session) -> (Heard<'_>, u16) {
 fn a_socket_answers_locked_before_a_library_is_open() {
     let session = Session::locked();
 
-    assert_eq!(
-        code(session.wait(|e| connect_websocket(e, request("ws://127.0.0.1:1/")))),
-        ErrorCode::Locked
-    );
+    assert_eq!(code(session.wait(|e| connect_websocket(e, request("ws://127.0.0.1:1/")))), ErrorCode::Locked);
 }
 
 /// The handshake is composed like a request — it names the application — and asks for the
@@ -191,11 +170,7 @@ fn a_socket_opens_naming_the_application_and_the_protocol_taken() {
 
     let named = agent.recv_timeout(Duration::from_secs(5)).unwrap();
     assert_eq!(named.as_deref(), Some(engine::http::send::USER_AGENT));
-    let opened = Heard {
-        session: &session,
-        seen: 0,
-    }
-    .next();
+    let opened = Heard { session: &session, seen: 0 }.next();
     assert_eq!(
         opened,
         SocketEvent::Opened {
@@ -214,21 +189,10 @@ fn a_text_sent_and_its_answer_are_each_an_event() {
     let sent = session.call(|e| send_websocket(e, "socket-1", "hello".to_string()));
 
     assert!(sent.unwrap());
+    assert_eq!(heard.next(), SocketEvent::Sent { text: "hello".to_string(), size: 5 });
     assert_eq!(
         heard.next(),
-        SocketEvent::Sent {
-            text: "hello".to_string(),
-            size: 5
-        }
-    );
-    assert_eq!(
-        heard.next(),
-        SocketEvent::Received {
-            text: "echo: hello".to_string(),
-            size: 11,
-            binary: false,
-            cut: false
-        }
+        SocketEvent::Received { text: "echo: hello".to_string(), size: 11, binary: false, cut: false }
     );
 }
 
@@ -242,11 +206,7 @@ fn a_socket_closed_takes_nothing_more() {
 
     assert!(matches!(heard.next(), SocketEvent::Closed { .. }));
     assert!(!session.call(|e| close_websocket(e, "socket-1")).unwrap());
-    assert!(
-        !session
-            .call(|e| send_websocket(e, "socket-1", "late".to_string()))
-            .unwrap()
-    );
+    assert!(!session.call(|e| send_websocket(e, "socket-1", "late".to_string())).unwrap());
 }
 
 /// The log shows, it does not archive: a long message crosses cut on a character's edge, its
@@ -257,21 +217,12 @@ fn a_long_message_crosses_cut_its_size_whole() {
     let (mut heard, _) = opened_on_echo(&session);
     let long = "é".repeat(40_000);
 
-    session
-        .call(|e| send_websocket(e, "socket-1", long.clone()))
-        .unwrap();
+    session.call(|e| send_websocket(e, "socket-1", long.clone())).unwrap();
 
-    let SocketEvent::Sent { text, size } = heard.next() else {
-        panic!("not sent")
-    };
+    let SocketEvent::Sent { text, size } = heard.next() else { panic!("not sent") };
     assert_eq!(size, 80_000);
     assert!(text.len() <= engine::http::websocket::MESSAGE_SHOWN && long.starts_with(&text));
-    let SocketEvent::Received {
-        text, size, cut, ..
-    } = heard.next()
-    else {
-        panic!("not received")
-    };
+    let SocketEvent::Received { text, size, cut, .. } = heard.next() else { panic!("not received") };
     assert!(cut);
     assert_eq!(size, 80_006);
     assert!(text.len() <= engine::http::websocket::MESSAGE_SHOWN && text.starts_with("echo: é"));
@@ -287,18 +238,9 @@ fn a_server_closing_says_its_code_and_reason() {
         .wait(|e| connect_websocket(e, request(&format!("ws://127.0.0.1:{port}/"))))
         .unwrap();
 
-    let mut heard = Heard {
-        session: &session,
-        seen: 0,
-    };
+    let mut heard = Heard { session: &session, seen: 0 };
     assert!(matches!(heard.next(), SocketEvent::Opened { .. }));
-    assert_eq!(
-        heard.next(),
-        SocketEvent::Closed {
-            code: Some(4001),
-            reason: "bye".to_string()
-        }
-    );
+    assert_eq!(heard.next(), SocketEvent::Closed { code: Some(4001), reason: "bye".to_string() });
 }
 
 /// `https://` in a socket was dialled without a word, and failed « Erreur réseau »: a scheme
@@ -308,23 +250,14 @@ fn a_scheme_that_is_not_a_socket_s_is_refused_with_its_twin() {
     let session = Session::open();
 
     for (url, twin) in [
-        (
-            "https://echo.exemple.fr/live?x=1",
-            Some("wss://echo.exemple.fr/live?x=1"),
-        ),
+        ("https://echo.exemple.fr/live?x=1", Some("wss://echo.exemple.fr/live?x=1")),
         ("HTTP://echo.exemple.fr/", Some("ws://echo.exemple.fr/")),
         ("ftp://exemple.fr", None),
     ] {
-        let refused = session
-            .wait(|e| connect_websocket(e, request(url)))
-            .unwrap_err();
+        let refused = session.wait(|e| connect_websocket(e, request(url))).unwrap_err();
 
         assert_eq!(refused.code, ErrorCode::HttpWebsocketScheme, "{url}");
-        assert_eq!(
-            refused.params.get("twin").map(String::as_str),
-            twin,
-            "{url}"
-        );
+        assert_eq!(refused.params.get("twin").map(String::as_str), twin, "{url}");
     }
 }
 
@@ -346,8 +279,7 @@ fn a_closed_port_is_refused() {
     let port = closed.local_addr().unwrap().port();
     drop(closed);
 
-    let answer =
-        session.wait(|e| connect_websocket(e, request(&format!("ws://127.0.0.1:{port}/"))));
+    let answer = session.wait(|e| connect_websocket(e, request(&format!("ws://127.0.0.1:{port}/"))));
 
     assert_eq!(code(answer), ErrorCode::HttpRefused);
 }
@@ -371,10 +303,7 @@ fn a_handshake_answered_by_a_status_is_named_by_it() {
         .unwrap_err();
 
     assert_eq!(refused.code, ErrorCode::HttpWebsocketRefused);
-    assert_eq!(
-        refused.params.get("status").map(String::as_str),
-        Some("401")
-    );
+    assert_eq!(refused.params.get("status").map(String::as_str), Some("401"));
 }
 
 /// A certificate nobody signed is refused while TLS is checked, and taken once it is not.

@@ -14,8 +14,8 @@ use crate::api;
 use crate::theme::palette;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::{
-    CopyValue, ResultRow, card, check, columns, hint, label, named, paragraph, problem,
-    result_rows, section_head, section_title, text_area,
+    CopyValue, ResultRow, card, check, columns, hint, label, named, paragraph, problem, result_rows,
+    section_head, section_title, text_area,
 };
 use crate::tools::{Drawn, Tool, ToolResult};
 use crate::widgets::{TextField, address};
@@ -50,35 +50,27 @@ fn span(claim: &DatedClaim, now: DateTime<Utc>) -> Option<Message> {
 
 fn malformed_words(answer: &JwtAnswer, language: Language) -> Option<String> {
     use keys::tools::jwt::problems;
-    let JwtAnswer::Malformed {
-        problem: reason,
-        segment,
-        segments,
-        at,
-    } = answer
-    else {
+    let JwtAnswer::Malformed { problem: reason, segment, segments, at } = answer else {
         return None;
     };
     let tr = |key| i18n::translate(language, key, &[]);
     let segment = named(language, "tools.jwt.segments", &json!(segment));
     Some(match (reason, at) {
         (JwtProblem::SegmentCount, _) if *segments == 5 => tr(problems::JWE),
-        (JwtProblem::SegmentCount, _) => Message::new(problems::SEGMENT_COUNT)
-            .with("count", *segments)
-            .text(language),
+        (JwtProblem::SegmentCount, _) => {
+            Message::new(problems::SEGMENT_COUNT).with("count", *segments).text(language)
+        }
         (JwtProblem::NotBase64, Some(at)) => Message::new(problems::NOT_BASE64_AT)
             .with("segment", segment)
             .with("at", *at)
             .text(language),
-        (JwtProblem::NotBase64, None) => Message::new(problems::NOT_BASE64)
-            .with("segment", segment)
-            .text(language),
-        (JwtProblem::NotJson, _) => Message::new(problems::NOT_JSON)
-            .with("segment", segment)
-            .text(language),
-        (JwtProblem::NotObject, _) => Message::new(problems::NOT_OBJECT)
-            .with("segment", segment)
-            .text(language),
+        (JwtProblem::NotBase64, None) => {
+            Message::new(problems::NOT_BASE64).with("segment", segment).text(language)
+        }
+        (JwtProblem::NotJson, _) => Message::new(problems::NOT_JSON).with("segment", segment).text(language),
+        (JwtProblem::NotObject, _) => {
+            Message::new(problems::NOT_OBJECT).with("segment", segment).text(language)
+        }
     })
 }
 
@@ -119,11 +111,7 @@ impl JwtTool {
         let words = tr(keys::tools::jwt::SECRET_BASE64);
         check(ui, &mut self.secret_is_base64, &words, "jwt-secret-base64");
         hint(ui, &tr(keys::tools::jwt::FORGOTTEN));
-        if let Some(words) = self
-            .answer
-            .value()
-            .and_then(|it| malformed_words(it, language))
-        {
+        if let Some(words) = self.answer.value().and_then(|it| malformed_words(it, language)) {
             problem(ui, &words, "jwt-problem");
         }
     }
@@ -174,9 +162,7 @@ impl JwtTool {
             json!(verification).as_str().unwrap_or_default()
         ));
         let verdict = key.map_or_else(String::new, |key| {
-            Message::new(key)
-                .with("family", family_name.as_str())
-                .text(language)
+            Message::new(key).with("family", family_name.as_str()).text(language)
         });
         let said = paragraph(ui, &verdict, (font::BODY, 400.0), ink);
         address(ui, &said, "jwt-verification");
@@ -234,12 +220,7 @@ impl Tool for JwtTool {
     }
 
     fn result(&self, language: Language) -> Option<ToolResult> {
-        let Some(JwtAnswer::Decoded {
-            document,
-            algorithm,
-            ..
-        }) = self.answer.value()
-        else {
+        let Some(JwtAnswer::Decoded { document, algorithm, .. }) = self.answer.value() else {
             return None;
         };
         Some(ToolResult {

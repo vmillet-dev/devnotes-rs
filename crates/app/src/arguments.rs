@@ -36,10 +36,7 @@ mod tests {
 
     #[test]
     fn a_profile_directory_is_read_after_its_flag() {
-        assert_eq!(
-            of(&["--profile", "/tmp/run-1"]).profile,
-            Some(PathBuf::from("/tmp/run-1"))
-        );
+        assert_eq!(of(&["--profile", "/tmp/run-1"]).profile, Some(PathBuf::from("/tmp/run-1")));
     }
 
     #[test]
@@ -50,32 +47,17 @@ mod tests {
 
     #[test]
     fn an_action_is_read_after_its_flag() {
-        assert_eq!(
-            of(&["--action", "palette"]).action,
-            Some("palette".to_string())
-        );
+        assert_eq!(of(&["--action", "palette"]).action, Some("palette".to_string()));
     }
 
     #[test]
     fn an_unknown_argument_is_left_alone() {
-        assert_eq!(
-            of(&["--minimized", "--profile", "p"]).profile,
-            Some(PathBuf::from("p"))
-        );
+        assert_eq!(of(&["--minimized", "--profile", "p"]).profile, Some(PathBuf::from("p")));
     }
 
     #[test]
     fn both_are_read_in_any_order_and_the_last_of_each_wins() {
-        let read = of(&[
-            "--action",
-            "quit",
-            "--profile",
-            "a",
-            "--profile",
-            "b",
-            "--action",
-            "palette",
-        ]);
+        let read = of(&["--action", "quit", "--profile", "a", "--profile", "b", "--action", "palette"]);
 
         assert_eq!(read.profile, Some(PathBuf::from("b")));
         assert_eq!(read.action.as_deref(), Some("palette"));

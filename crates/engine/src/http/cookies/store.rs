@@ -24,18 +24,12 @@ pub struct CookieDomain {
 }
 
 fn open(vault: &Vault, id: String, sealed: &str) -> Result<StoredCookie, StorageError> {
-    let cookie =
-        serde_json::from_str(&vault.open(sealed)?).map_err(|_| StorageError::CorruptRow {
-            id: id.clone(),
-            field: "cookie",
-        })?;
+    let cookie = serde_json::from_str(&vault.open(sealed)?)
+        .map_err(|_| StorageError::CorruptRow { id: id.clone(), field: "cookie" })?;
     Ok(StoredCookie { id, cookie })
 }
 
-fn read(
-    connection: &mut SqliteConnection,
-    vault: &Vault,
-) -> Result<Vec<StoredCookie>, StorageError> {
+fn read(connection: &mut SqliteConnection, vault: &Vault) -> Result<Vec<StoredCookie>, StorageError> {
     http_cookies::table
         .select((http_cookies::id, http_cookies::cookie))
         .load::<(String, String)>(connection)?
@@ -56,11 +50,7 @@ pub fn jar(connection: &mut Library, now: DateTime<Utc>) -> Result<Vec<JarCookie
 
 /// An answer's changes, in one transaction: each replaces the same cookie, an expired one
 /// removes it, and what has expired since goes too.
-pub fn apply(
-    connection: &mut Library,
-    changes: &[Change],
-    now: DateTime<Utc>,
-) -> Result<(), StorageError> {
+pub fn apply(connection: &mut Library, changes: &[Change], now: DateTime<Utc>) -> Result<(), StorageError> {
     if changes.is_empty() {
         return Ok(());
     }
@@ -76,10 +66,7 @@ pub fn apply(
             known.retain(|stored| !stored.cookie.same_as(cookie));
             if let Change::Set(cookie) = change {
                 // As the jar held in memory does: a replaced cookie keeps its place.
-                let cookie = &JarCookie {
-                    created: replaced.or(cookie.created),
-                    ..cookie.clone()
-                };
+                let cookie = &JarCookie { created: replaced.or(cookie.created), ..cookie.clone() };
                 let id = Uuid::new_v4().to_string();
                 let json = serde_json::to_string(cookie)
                     .map_err(|error| StorageError::Vault(format!("unwritable cookie: {error}")))?;
@@ -90,16 +77,11 @@ pub fn apply(
                         http_cookies::cookie.eq(vault.seal(&json)?),
                     ))
                     .execute(connection)?;
-                known.push(StoredCookie {
-                    id,
-                    cookie: cookie.clone(),
-                });
+                known.push(StoredCookie { id, cookie: cookie.clone() });
             }
         }
-        diesel::delete(
-            http_cookies::table.filter(http_cookies::expires_at.le(iso8601::format(now))),
-        )
-        .execute(connection)?;
+        diesel::delete(http_cookies::table.filter(http_cookies::expires_at.le(iso8601::format(now))))
+            .execute(connection)?;
         Ok(())
     })
 }
@@ -119,10 +101,7 @@ pub fn by_domain(connection: &mut Library) -> Result<Vec<CookieDomain>, StorageE
     for stored in cookies {
         match domains.last_mut() {
             Some(last) if last.domain == stored.cookie.domain => last.cookies.push(stored),
-            _ => domains.push(CookieDomain {
-                domain: stored.cookie.domain.clone(),
-                cookies: vec![stored],
-            }),
+            _ => domains.push(CookieDomain { domain: stored.cookie.domain.clone(), cookies: vec![stored] }),
         }
     }
     Ok(domains)
@@ -134,9 +113,7 @@ fn removed(count: usize) -> u32 {
 
 pub fn delete(connection: &mut Library, id: &str) -> Result<u32, StorageError> {
     let (connection, _) = connection.split();
-    Ok(removed(
-        diesel::delete(http_cookies::table.find(id)).execute(connection)?,
-    ))
+    Ok(removed(diesel::delete(http_cookies::table.find(id)).execute(connection)?))
 }
 
 /// A domain's cookies, answering how many went.
@@ -147,10 +124,7 @@ pub fn delete_domain(connection: &mut Library, domain: &str) -> Result<u32, Stor
         .filter(|stored| stored.cookie.domain == domain)
         .map(|stored| stored.id)
         .collect();
-    Ok(removed(
-        diesel::delete(http_cookies::table.filter(http_cookies::id.eq_any(ids)))
-            .execute(connection)?,
-    ))
+    Ok(removed(diesel::delete(http_cookies::table.filter(http_cookies::id.eq_any(ids))).execute(connection)?))
 }
 
 pub fn count(connection: &mut Library) -> Result<u32, StorageError> {
@@ -161,9 +135,7 @@ pub fn count(connection: &mut Library) -> Result<u32, StorageError> {
 
 pub fn clear(connection: &mut Library) -> Result<u32, StorageError> {
     let (connection, _) = connection.split();
-    Ok(removed(
-        diesel::delete(http_cookies::table).execute(connection)?,
-    ))
+    Ok(removed(diesel::delete(http_cookies::table).execute(connection)?))
 }
 
 #[cfg(test)]
@@ -191,10 +163,7 @@ mod tests {
     }
 
     fn lasting(name: &str, seconds: i64) -> JarCookie {
-        JarCookie {
-            expires: Some(now() + TimeDelta::seconds(seconds)),
-            ..cookie(name, "shop.test", "/")
-        }
+        JarCookie { expires: Some(now() + TimeDelta::seconds(seconds)), ..cookie(name, "shop.test", "/") }
     }
 
     fn names(jar: &[JarCookie]) -> Vec<&str> {
@@ -227,33 +196,20 @@ mod tests {
         };
 
         let later = now() + TimeDelta::seconds(10);
-        apply(
-            &mut library,
-            &[
-                Change::Set(newer),
-                Change::Remove(cookie("b", "shop.test", "/")),
-            ],
-            later,
-        )
-        .unwrap();
+        apply(&mut library, &[Change::Set(newer), Change::Remove(cookie("b", "shop.test", "/"))], later)
+            .unwrap();
 
         let jar = jar(&mut library, now()).unwrap();
         assert_eq!(names(&jar), ["a"]);
-        assert_eq!(
-            (jar[0].value.as_str(), jar[0].created),
-            ("new", Some(now()))
-        );
+        assert_eq!((jar[0].value.as_str(), jar[0].created), ("new", Some(now())));
         assert_eq!(count(&mut library).unwrap(), 1);
     }
 
     /// What has expired is never sent, even before a write sweeps it.
     #[test]
     fn the_jar_read_leaves_out_what_has_expired() {
-        let mut library = library_with(&[
-            lasting("expired", 0),
-            lasting("later", 1),
-            cookie("session", "shop.test", "/"),
-        ]);
+        let mut library =
+            library_with(&[lasting("expired", 0), lasting("later", 1), cookie("session", "shop.test", "/")]);
 
         let jar = jar(&mut library, now()).unwrap();
 
@@ -295,10 +251,7 @@ mod tests {
             .collect();
         assert_eq!(
             shown,
-            [
-                ("a.test", vec![("a", "/"), ("b", "/"), ("b", "/x")]),
-                ("b.test", vec![("a", "/")]),
-            ]
+            [("a.test", vec![("a", "/"), ("b", "/"), ("b", "/x")]), ("b.test", vec![("a", "/")]),]
         );
     }
 
@@ -331,13 +284,7 @@ mod tests {
             .execute(library.db())
             .unwrap();
 
-        assert!(matches!(
-            jar(&mut library, now()),
-            Err(StorageError::CorruptRow {
-                field: "cookie",
-                ..
-            })
-        ));
+        assert!(matches!(jar(&mut library, now()), Err(StorageError::CorruptRow { field: "cookie", .. })));
     }
 
     /// Sealed whole: neither a name nor a value, nor its domain, is in the database in the clear.
@@ -345,10 +292,8 @@ mod tests {
     fn a_cookie_is_sealed_whole() {
         let mut library = library_with(&[cookie("session_id", "bank.test", "/")]);
 
-        let stored: Vec<String> = http_cookies::table
-            .select(http_cookies::cookie)
-            .load(library.db())
-            .unwrap();
+        let stored: Vec<String> =
+            http_cookies::table.select(http_cookies::cookie).load(library.db()).unwrap();
 
         assert_eq!(stored.len(), 1);
         for clear in ["session_id", "bank.test"] {

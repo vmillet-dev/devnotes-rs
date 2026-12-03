@@ -32,17 +32,12 @@ fn page() -> Harness<'static, Bench> {
     harness.set_size(TALL);
     settle(&mut harness);
     click_id(&mut harness, "http-environments-open");
-    until(&mut harness, "the page is read", |harness| {
-        has(harness, "http-environments-empty")
-    });
+    until(&mut harness, "the page is read", |harness| has(harness, "http-environments-empty"));
     harness
 }
 
 fn type_in(harness: &mut Harness<'_, Bench>, author_id: &str, words: &str) {
-    let node = harness
-        .query_all_by(|node| node.author_id() == Some(author_id))
-        .next()
-        .unwrap();
+    let node = harness.query_all_by(|node| node.author_id() == Some(author_id)).next().unwrap();
     node.focus();
     settle(harness);
     harness
@@ -57,9 +52,7 @@ pub(super) fn create(harness: &mut Harness<'_, Bench>, name: &str) {
     click_id(harness, "http-environment-create-open");
     type_in(harness, "http-environment-create-input", name);
     click_id(harness, "http-environment-create-submit");
-    until(harness, "the environment is shown", |harness| {
-        has(harness, "http-environment-name")
-    });
+    until(harness, "the environment is shown", |harness| has(harness, "http-environment-name"));
 }
 
 fn listed(harness: &Harness<'_, Bench>) -> Vec<String> {
@@ -69,9 +62,7 @@ fn listed(harness: &Harness<'_, Bench>) -> Vec<String> {
         .collect()
 }
 
-fn environments<'a>(
-    harness: &'a Harness<'_, Bench>,
-) -> &'a crate::state::http::environments::Environments {
+fn environments<'a>(harness: &'a Harness<'_, Bench>) -> &'a crate::state::http::environments::Environments {
     harness.state().state.http.environments()
 }
 
@@ -83,10 +74,7 @@ fn an_environment_is_created_shown_used_and_deleted_after_a_question() {
     assert_eq!(environments(&harness).active_id(), None);
 
     click_id(&mut harness, "http-environment-use");
-    assert_eq!(
-        environments(&harness).active().map(|it| it.name.as_str()),
-        Some("Staging")
-    );
+    assert_eq!(environments(&harness).active().map(|it| it.name.as_str()), Some("Staging"));
 
     click_id(&mut harness, "http-environment-delete");
     assert!(has(&harness, "http-environment-delete-question"));
@@ -95,9 +83,7 @@ fn an_environment_is_created_shown_used_and_deleted_after_a_question() {
 
     click_id(&mut harness, "http-environment-delete");
     click_id(&mut harness, "http-environment-delete-confirm");
-    until(&mut harness, "it has gone", |harness| {
-        listed(harness) == ["Globals"]
-    });
+    until(&mut harness, "it has gone", |harness| listed(harness) == ["Globals"]);
     assert_eq!(environments(&harness).active_id(), None);
 }
 
@@ -108,14 +94,10 @@ fn a_name_is_written_once_left_and_a_copy_is_shown() {
 
     type_in(&mut harness, "http-environment-name", " EU");
     harness.key_press(egui::Key::Enter);
-    until(&mut harness, "the name is written", |harness| {
-        listed(harness) == ["Globals", "Staging EU"]
-    });
+    until(&mut harness, "the name is written", |harness| listed(harness) == ["Globals", "Staging EU"]);
 
     click_id(&mut harness, "http-environment-duplicate");
-    until(&mut harness, "the copy is listed", |harness| {
-        listed(harness).len() == 3
-    });
+    until(&mut harness, "the copy is listed", |harness| listed(harness).len() == 3);
     let shown = environments(&harness).shown().unwrap();
     assert_eq!(shown.name, "Staging EU (copy)");
 }
@@ -127,10 +109,7 @@ fn rows_typed_stay_as_typed_and_are_written_once_the_keys_rest() {
     assert_eq!(values(&harness, "http-variable-name")[0], "base");
 
     until(&mut harness, "the globals hold it", |harness| {
-        environments(harness)
-            .globals()
-            .first()
-            .is_some_and(|row| row.name == "base")
+        environments(harness).globals().first().is_some_and(|row| row.name == "base")
     });
     assert_eq!(values(&harness, "http-variable-name")[0], "base");
 }
@@ -159,9 +138,7 @@ fn a_secret_shown_in_one_set_is_masked_in_the_next() {
 
     create(&mut harness, "Staging");
     click_first(&mut harness, "http-environment-entry");
-    until(&mut harness, "the globals are shown again", |harness| {
-        has(harness, "http-variable-reveal")
-    });
+    until(&mut harness, "the globals are shown again", |harness| has(harness, "http-variable-reveal"));
     assert_ne!(values(&harness, "http-variable-value")[0], "abc");
 }
 
@@ -175,9 +152,7 @@ fn a_protected_environment_asks_before_a_post_and_lets_a_get_through() {
     click_id(&mut harness, "http-environment-use");
     click_id(&mut harness, "http-environment-protected");
     until(&mut harness, "it is protected", |harness| {
-        environments(harness)
-            .active()
-            .is_some_and(|active| active.protected)
+        environments(harness).active().is_some_and(|active| active.protected)
     });
     assert!(has(&harness, "http-environment-protected-note"));
     click_id(&mut harness, "http-environments-open");
@@ -218,9 +193,7 @@ fn a_name_nothing_sets_is_given_a_row_on_the_page() {
     tabs.edit(&key, |draft| {
         draft.apply(DraftEdit::Url("{{base}}/login".to_owned()));
     });
-    until(&mut harness, "the chip is shown", |harness| {
-        has(harness, "http-used-variable")
-    });
+    until(&mut harness, "the chip is shown", |harness| has(harness, "http-used-variable"));
 
     click_id(&mut harness, "http-used-variable");
     assert_eq!(harness.state().state.http.page(), Page::Environments);
@@ -232,9 +205,7 @@ fn a_name_nothing_sets_is_given_a_row_on_the_page() {
 fn a_request_opened_from_the_rail_leaves_the_page() {
     let mut harness = page();
     click_named(&mut harness, "http-node-name", "POST Login");
-    until(&mut harness, "the request is shown", |harness| {
-        has(harness, "http-url")
-    });
+    until(&mut harness, "the request is shown", |harness| has(harness, "http-url"));
     assert_eq!(harness.state().state.http.page(), Page::Requests);
 }
 
@@ -252,9 +223,7 @@ fn a_name_typed_is_taken_on_enter_and_dropped_on_escape() {
     click_id(&mut harness, "http-environment-create-open");
     type_in(&mut harness, "http-environment-create-input", "Staging");
     harness.key_press(egui::Key::Enter);
-    until(&mut harness, "it is made", |harness| {
-        listed(harness).len() > before
-    });
+    until(&mut harness, "it is made", |harness| listed(harness).len() > before);
 }
 
 #[test]
@@ -321,8 +290,5 @@ fn a_set_counts_its_variables_and_its_secrets() {
     let both = words(&[variable(VariableKind::Text), variable(VariableKind::Secret)]);
 
     assert!(plain.contains('1') && !plain.contains('·'), "{plain}");
-    assert!(
-        both.contains('2') && both.contains(" · ") && both.contains('1'),
-        "{both}"
-    );
+    assert!(both.contains('2') && both.contains(" · ") && both.contains('1'), "{both}");
 }

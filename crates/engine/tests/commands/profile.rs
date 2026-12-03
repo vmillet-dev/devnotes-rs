@@ -3,8 +3,7 @@
 
 use engine::error::ErrorCode;
 use engine::libraries::{
-    create_library, delete_library, list_libraries, open_library, open_library_directory,
-    rename_library,
+    create_library, delete_library, list_libraries, open_library, open_library_directory, rename_library,
 };
 use engine::spaces::list_spaces;
 use engine::tools::generate_identity;
@@ -15,11 +14,7 @@ use super::{Session, code};
 
 fn names(session: &Session) -> Vec<String> {
     let registry = session.call(list_libraries);
-    registry
-        .libraries
-        .into_iter()
-        .map(|library| library.name)
-        .collect()
+    registry.libraries.into_iter().map(|library| library.name).collect()
 }
 
 /// Added closed and renamed; opened, it closes the one open, whose commands answer `Locked`
@@ -28,23 +23,15 @@ fn names(session: &Session) -> Vec<String> {
 fn a_library_opened_closes_the_one_open_and_the_gate_asks_for_it() {
     let session = Session::open();
     let work = session.call(|e| create_library(e, "Work")).unwrap();
-    session
-        .call(|e| rename_library(e, &work.id, "Archive"))
-        .unwrap();
+    session.call(|e| rename_library(e, &work.id, "Archive")).unwrap();
     assert!(names(&session).contains(&"Archive".to_string()));
     assert_eq!(session.call(vault_state).unwrap(), VaultState::Unlocked);
 
     session.call(|e| open_library(e, &work.id)).unwrap();
 
-    assert_eq!(
-        session.call(list_libraries).open.as_deref(),
-        Some(work.id.as_str())
-    );
+    assert_eq!(session.call(list_libraries).open.as_deref(), Some(work.id.as_str()));
     assert_eq!(code(session.call(list_spaces)), ErrorCode::Locked);
-    assert_eq!(
-        code(session.call(open_library_directory)),
-        ErrorCode::Locked
-    );
+    assert_eq!(code(session.call(open_library_directory)), ErrorCode::Locked);
     assert_eq!(session.call(vault_state).unwrap(), VaultState::Absent);
 }
 
@@ -56,16 +43,10 @@ fn a_library_is_deleted_unless_it_is_open_and_unlocked() {
     let open = session.call(list_libraries).open.unwrap();
     let other = session.call(|e| create_library(e, "Other")).unwrap();
 
-    assert_eq!(
-        code(session.call(|e| delete_library(e, &open))),
-        ErrorCode::LibraryOpen
-    );
+    assert_eq!(code(session.call(|e| delete_library(e, &open))), ErrorCode::LibraryOpen);
     session.call(|e| delete_library(e, &other.id)).unwrap();
     assert_eq!(names(&session).len(), 1);
-    assert_eq!(
-        code(session.call(|e| rename_library(e, "missing", "x"))),
-        ErrorCode::LibraryNotFound
-    );
+    assert_eq!(code(session.call(|e| rename_library(e, "missing", "x"))), ErrorCode::LibraryNotFound);
 }
 
 /// Locked, the open library may go: no connection holds its files. The last one never does.
@@ -79,10 +60,7 @@ fn the_open_library_is_deleted_once_it_is_locked_but_never_the_last() {
 
     assert_eq!(names(&session), ["Other"]);
     let last = session.call(list_libraries).open.unwrap();
-    assert_eq!(
-        code(session.call(|e| delete_library(e, &last))),
-        ErrorCode::LastLibrary
-    );
+    assert_eq!(code(session.call(|e| delete_library(e, &last))), ErrorCode::LastLibrary);
 }
 
 /// Its own `preferences.json` sits there.
@@ -122,9 +100,7 @@ fn a_qr_code_is_drawn_as_square_rgba_for_the_shell_to_copy() {
     use engine::tools::qr::{QrContent, QrCorrection, QrRequest};
 
     let request = |text: &str| QrRequest {
-        content: QrContent::Text {
-            text: text.to_string(),
-        },
+        content: QrContent::Text { text: text.to_string() },
         correction: QrCorrection::Medium,
         margin: 2,
     };

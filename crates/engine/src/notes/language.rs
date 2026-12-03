@@ -156,19 +156,13 @@ closed_enum! {
 
 /// The front end's choice if it made one, `txt` meaning it made none.
 pub fn for_draft(draft: &NoteDraft) -> Language {
-    if draft.language == Language::default() {
-        from_content(&draft.content)
-    } else {
-        draft.language
-    }
+    if draft.language == Language::default() { from_content(&draft.content) } else { draft.language }
 }
 
 /// A snippet's first content, when nothing was chosen: creation sees no content if the title
 /// came first, the paste after. The refusals keep detection from becoming a correction.
 pub fn after_patch(before: &Note, patch: &NotePatch) -> Option<Language> {
-    if patch.language.is_some()
-        || before.language != Language::default()
-        || !before.content.trim().is_empty()
+    if patch.language.is_some() || before.language != Language::default() || !before.content.trim().is_empty()
     {
         return None;
     }
@@ -202,11 +196,7 @@ struct Sample<'a> {
 impl<'a> Sample<'a> {
     fn of(content: &'a str) -> Self {
         let trimmed = content.trim();
-        Self {
-            trimmed,
-            lower: trimmed.to_lowercase(),
-            lines: trimmed.lines().map(str::trim).collect(),
-        }
+        Self { trimmed, lower: trimmed.to_lowercase(), lines: trimmed.lines().map(str::trim).collect() }
     }
 
     fn has(&self, needle: &str) -> bool {
@@ -366,10 +356,7 @@ fn score_json(sample: &Sample<'_>) -> u32 {
     let wrapped = (content.starts_with('{') && content.ends_with('}'))
         || (content.starts_with('[') && content.ends_with(']'));
 
-    worth(
-        SIGNATURE,
-        wrapped && (content.contains('"') || content.starts_with('[')),
-    )
+    worth(SIGNATURE, wrapped && (content.contains('"') || content.starts_with('[')))
 }
 
 /// A signature, which keeps it ahead of the markup score its `<` also earns.
@@ -388,9 +375,7 @@ fn score_xml(sample: &Sample<'_>) -> u32 {
 
 /// Its tags are a signature: they must outweigh the markup shape XML earns on the same text.
 fn score_html(sample: &Sample<'_>) -> u32 {
-    const TAGS: [&str; 8] = [
-        "<div", "<span", "<p>", "<body", "<head", "<a ", "<ul", "<table",
-    ];
+    const TAGS: [&str; 8] = ["<div", "<span", "<p>", "<body", "<head", "<a ", "<ul", "<table"];
 
     let doctype = sample.lower.starts_with("<!doctype html") || sample.lower.starts_with("<html");
 
@@ -410,10 +395,7 @@ fn score_sql(sample: &Sample<'_>) -> u32 {
     ];
 
     worth(STRONG, starts_with_any(&sample.lower, &STATEMENTS))
-        + worth(
-            WEAK,
-            sample.lower.contains(" from ") || sample.lower.contains(" where "),
-        )
+        + worth(WEAK, sample.lower.contains(" from ") || sample.lower.contains(" where "))
 }
 
 /// An operation or a fragment is a signature; a schema's `type User {` is TypeScript's shape
@@ -424,8 +406,7 @@ fn score_graphql(sample: &Sample<'_>) -> u32 {
     let operation = sample.has("{")
         && sample.any_line(|line| {
             ["query", "mutation", "subscription"].iter().any(|keyword| {
-                line.strip_prefix(keyword)
-                    .is_some_and(|rest| rest.starts_with([' ', '{', '(']))
+                line.strip_prefix(keyword).is_some_and(|rest| rest.starts_with([' ', '{', '(']))
             })
         });
     let fragment = sample.has("... on ")
@@ -437,9 +418,7 @@ fn score_graphql(sample: &Sample<'_>) -> u32 {
         else {
             return false;
         };
-        name.ends_with('{')
-            && !name.contains('=')
-            && name.chars().next().is_some_and(char::is_uppercase)
+        name.ends_with('{') && !name.contains('=') && name.chars().next().is_some_and(char::is_uppercase)
     });
 
     worth(SIGNATURE, operation || fragment)
@@ -449,10 +428,7 @@ fn score_graphql(sample: &Sample<'_>) -> u32 {
 
 /// A section and an assignment: `[…]` alone could be an array on its own line.
 fn score_toml(sample: &Sample<'_>) -> u32 {
-    worth(
-        SIGNATURE,
-        sample.any_line(is_toml_section) && sample.any_line(is_assignment),
-    )
+    worth(SIGNATURE, sample.any_line(is_toml_section) && sample.any_line(is_assignment))
 }
 
 fn is_toml_section(line: &str) -> bool {
@@ -478,28 +454,16 @@ fn is_identifier_char(c: char) -> bool {
 /// `class` needs its trailing colon: without it, this is TypeScript's.
 fn score_python(sample: &Sample<'_>) -> u32 {
     worth(SIGNATURE, sample.has("__name__"))
-        + worth(
-            STRONG,
-            sample.line_starts_with_any(&["def ", "async def ", "elif "]),
-        )
-        + worth(
-            STRONG,
-            sample.any_line(|line| line.starts_with("class ") && line.ends_with(':')),
-        )
-        + worth(
-            STRONG,
-            sample.any_line(|line| line.starts_with("from ") && line.contains(" import ")),
-        )
+        + worth(STRONG, sample.line_starts_with_any(&["def ", "async def ", "elif "]))
+        + worth(STRONG, sample.any_line(|line| line.starts_with("class ") && line.ends_with(':')))
+        + worth(STRONG, sample.any_line(|line| line.starts_with("from ") && line.contains(" import ")))
         + worth(WEAK, sample.has("self."))
 }
 
 /// `fmt.Print` and `package main` are Go's alone; `import (` is its grouped form.
 fn score_go(sample: &Sample<'_>) -> u32 {
     worth(SIGNATURE, sample.has("fmt.Print"))
-        + worth(
-            STRONG,
-            sample.line_starts_with_any(&["func ", "package main", "import ("]),
-        )
+        + worth(STRONG, sample.line_starts_with_any(&["func ", "package main", "import ("]))
         + worth(WEAK, sample.has(":=") || sample.has("err != nil"))
 }
 
@@ -514,10 +478,7 @@ fn score_rust(sample: &Sample<'_>) -> u32 {
                 starts_with_any(line, &["fn ", "async fn ", "impl "])
             }),
         )
-        + worth(
-            STRONG,
-            sample.any_line(|line| line.starts_with("use ") && line.contains("::")),
-        )
+        + worth(STRONG, sample.any_line(|line| line.starts_with("use ") && line.contains("::")))
         + worth(
             WEAK,
             sample.any_line(|line| {
@@ -525,37 +486,24 @@ fn score_rust(sample: &Sample<'_>) -> u32 {
                 starts_with_any(line, &["struct ", "trait ", "enum "])
             }),
         )
-        + worth(
-            WEAK,
-            sample.has("&str") || sample.has("Vec<") || sample.has("Option<"),
-        )
+        + worth(WEAK, sample.has("&str") || sample.has("Vec<") || sample.has("Option<"))
 }
 
 /// `public class` is left to neither this nor C#: both write it.
 fn score_java(sample: &Sample<'_>) -> u32 {
-    worth(
-        SIGNATURE,
-        sample.has("System.out.print") || sample.has("public static void main"),
-    ) + worth(
-        STRONG,
-        sample.any_line(|line| line.starts_with("import java")),
-    )
+    worth(SIGNATURE, sample.has("System.out.print") || sample.has("public static void main"))
+        + worth(STRONG, sample.any_line(|line| line.starts_with("import java")))
 }
 
 fn score_csharp(sample: &Sample<'_>) -> u32 {
     worth(SIGNATURE, sample.has("Console.Write"))
-        + worth(
-            STRONG,
-            sample.line_starts_with_any(&["using System", "namespace "]),
-        )
+        + worth(STRONG, sample.line_starts_with_any(&["using System", "namespace "]))
 }
 
 /// `#include` is the one marker nothing else here writes.
 fn score_c(sample: &Sample<'_>) -> u32 {
-    worth(
-        SIGNATURE,
-        sample.any_line(|line| line.starts_with("#include")),
-    ) + worth(STRONG, sample.has("int main(") && sample.has("printf("))
+    worth(SIGNATURE, sample.any_line(|line| line.starts_with("#include")))
+        + worth(STRONG, sample.has("int main(") && sample.has("printf("))
 }
 
 /// Its own markers only, never JavaScript's: inheriting them would tie the two on every file.
@@ -576,20 +524,10 @@ fn score_typescript(sample: &Sample<'_>) -> u32 {
 /// `=>` is the greediest marker in this file — C++, Kotlin, Swift, Scala, Dart and anything
 /// with a lambda write it — so it is worth the least.
 fn score_javascript(sample: &Sample<'_>) -> u32 {
-    const KEYWORDS: [&str; 7] = [
-        "function ",
-        "const ",
-        "let ",
-        "var ",
-        "export ",
-        "import ",
-        "class ",
-    ];
+    const KEYWORDS: [&str; 7] = ["function ", "const ", "let ", "var ", "export ", "import ", "class "];
 
-    worth(
-        SIGNATURE,
-        sample.has("console.log") || sample.has("require("),
-    ) + worth(WEAK, sample.has("=>"))
+    worth(SIGNATURE, sample.has("console.log") || sample.has("require("))
+        + worth(WEAK, sample.has("=>"))
         + worth(WEAK, sample.line_starts_with_any(&KEYWORDS))
 }
 
@@ -607,9 +545,10 @@ fn score_css(sample: &Sample<'_>) -> u32 {
     });
     let has_selector = sample.any_line(|line| {
         line.ends_with('{')
-            && line.chars().next().is_some_and(|c| {
-                c.is_ascii_alphabetic() || matches!(c, '.' | '#' | '@' | ':' | '*')
-            })
+            && line
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, '.' | '#' | '@' | ':' | '*'))
     });
     let stylesheet_only = sample.has("--")
         || ["px;", "rem;", "%;", "px ", "em;", "vh;", "vw;", "fr;"]
@@ -622,14 +561,7 @@ fn score_css(sample: &Sample<'_>) -> u32 {
 /// Its own markers only, never CSS's, which it earns as well: a stylesheet with no variable,
 /// mixin or nesting is CSS, whatever file it came from.
 fn score_scss(sample: &Sample<'_>) -> u32 {
-    const AT_RULES: [&str; 6] = [
-        "@mixin ",
-        "@include ",
-        "@use ",
-        "@forward ",
-        "@extend ",
-        "@each ",
-    ];
+    const AT_RULES: [&str; 6] = ["@mixin ", "@include ", "@use ", "@forward ", "@extend ", "@each "];
 
     let variable = sample.any_line(|line| {
         line.strip_prefix('$').is_some_and(|rest| {
@@ -642,10 +574,7 @@ fn score_scss(sample: &Sample<'_>) -> u32 {
     // tie with CSS's own score would answer `txt`.
     let nested = sample.line_starts_with_any(&["&:", "&.", "&-", "& "]);
 
-    worth(
-        SIGNATURE,
-        variable || nested || sample.line_starts_with_any(&AT_RULES),
-    )
+    worth(SIGNATURE, variable || nested || sample.line_starts_with_any(&AT_RULES))
 }
 
 fn score_yaml(sample: &Sample<'_>) -> u32 {
@@ -666,9 +595,7 @@ fn is_mapping(line: &str) -> bool {
         return false;
     };
 
-    !key.is_empty()
-        && key.chars().all(is_identifier_char)
-        && (value.is_empty() || value.starts_with(' '))
+    !key.is_empty() && key.chars().all(is_identifier_char) && (value.is_empty() || value.starts_with(' '))
 }
 
 fn score_markdown(sample: &Sample<'_>) -> u32 {
@@ -681,15 +608,11 @@ fn score_markdown(sample: &Sample<'_>) -> u32 {
 
 /// Deliberately thin: a wide list would catch prose.
 fn score_shell(sample: &Sample<'_>) -> u32 {
-    const COMMANDS: [&str; 10] = [
-        "echo ", "cd ", "ls ", "cat ", "grep ", "sudo ", "npm ", "git ", "docker ", "curl ",
-    ];
+    const COMMANDS: [&str; 10] =
+        ["echo ", "cd ", "ls ", "cat ", "grep ", "sudo ", "npm ", "git ", "docker ", "curl "];
 
     worth(STRONG, sample.line_starts_with_any(&COMMANDS))
-        + worth(
-            WEAK,
-            sample.any_line(|line| line.starts_with('$') || line.starts_with("./")),
-        )
+        + worth(WEAK, sample.any_line(|line| line.starts_with('$') || line.starts_with("./")))
         + worth(WEAK, sample.has(" | ") || sample.has(" && "))
 }
 
@@ -707,58 +630,40 @@ fn score_powershell(sample: &Sample<'_>) -> u32 {
     ];
 
     worth(STRONG, CMDLETS.iter().any(|cmdlet| sample.has(cmdlet)))
-        + worth(
-            WEAK,
-            sample.any_line(|line| line.starts_with('$') && line.contains(" = ")),
-        )
+        + worth(WEAK, sample.any_line(|line| line.starts_with('$') && line.contains(" = ")))
         + worth(WEAK, sample.has("@{"))
 }
 
 /// `fun` and `val` begin a line in Kotlin alone: Swift writes `func`, Scala is not offered.
 fn score_kotlin(sample: &Sample<'_>) -> u32 {
     worth(SIGNATURE, sample.has("fun main("))
-        + worth(
-            STRONG,
-            sample.line_starts_with_any(&["fun ", "val ", "data class ", "object "]),
-        )
+        + worth(STRONG, sample.line_starts_with_any(&["fun ", "val ", "data class ", "object "]))
         + worth(WEAK, sample.has("?.") && sample.has("val "))
 }
 
 /// A line that is only `end` is Ruby's or Elixir's: worth little, and the same to both.
 fn score_ruby(sample: &Sample<'_>) -> u32 {
-    worth(
-        SIGNATURE,
-        sample.line_starts_with_any(&["require '", "require \""]),
-    ) + worth(
-        STRONG,
-        sample.line_starts_with_any(&["puts ", "attr_accessor "]),
-    ) + worth(STRONG, sample.has(" do |"))
+    worth(SIGNATURE, sample.line_starts_with_any(&["require '", "require \""]))
+        + worth(STRONG, sample.line_starts_with_any(&["puts ", "attr_accessor "]))
+        + worth(STRONG, sample.has(" do |"))
         + worth(WEAK, sample.any_line(|line| line == "end"))
 }
 
 fn score_swift(sample: &Sample<'_>) -> u32 {
-    worth(
-        SIGNATURE,
-        sample.line_starts_with_any(&["import Foundation", "import SwiftUI", "import UIKit"]),
-    ) + worth(STRONG, sample.has("guard let ") || sample.has("if let "))
+    worth(SIGNATURE, sample.line_starts_with_any(&["import Foundation", "import SwiftUI", "import UIKit"]))
+        + worth(STRONG, sample.has("guard let ") || sample.has("if let "))
         + worth(WEAK, sample.has("func ") && sample.has(" -> "))
 }
 
 fn score_dart(sample: &Sample<'_>) -> u32 {
-    worth(
-        SIGNATURE,
-        sample.line_starts_with_any(&["import 'package:", "import \"package:"]),
-    ) + worth(
-        STRONG,
-        sample.line_starts_with_any(&["Future<void> main(", "void main() {"]),
-    ) + worth(WEAK, sample.line_starts_with_any(&["final "]))
+    worth(SIGNATURE, sample.line_starts_with_any(&["import 'package:", "import \"package:"]))
+        + worth(STRONG, sample.line_starts_with_any(&["Future<void> main(", "void main() {"]))
+        + worth(WEAK, sample.line_starts_with_any(&["final "]))
 }
 
 fn score_elixir(sample: &Sample<'_>) -> u32 {
-    worth(
-        SIGNATURE,
-        sample.line_starts_with_any(&["defmodule "]) || sample.has("|>"),
-    ) + worth(STRONG, sample.has("IO.puts") || sample.has("IO.inspect"))
+    worth(SIGNATURE, sample.line_starts_with_any(&["defmodule "]) || sample.has("|>"))
+        + worth(STRONG, sample.has("IO.puts") || sample.has("IO.inspect"))
         + worth(WEAK, sample.any_line(|line| line == "end"))
 }
 
@@ -780,9 +685,7 @@ fn from_shebang(first_line: &str) -> Language {
     let mut words = first_line.trim_start_matches("#!").split_whitespace();
     let program = words.next().unwrap_or_default();
     let program = if program.ends_with("/env") {
-        words
-            .find(|word| !word.starts_with('-'))
-            .unwrap_or_default()
+        words.find(|word| !word.starts_with('-')).unwrap_or_default()
     } else {
         program
     };
@@ -830,23 +733,14 @@ fn score_cpp(sample: &Sample<'_>) -> u32 {
     signed(
         header || MARKERS.iter().any(|marker| sample.has(marker)),
         worth(STRONG, header)
-            + worth(
-                STRONG,
-                sample.line_starts_with_any(&["public:", "private:", "protected:"]),
-            ),
+            + worth(STRONG, sample.line_starts_with_any(&["public:", "private:", "protected:"])),
     )
 }
 
 /// Markup in a script, with what React alone writes in it.
 fn jsx_markup(sample: &Sample<'_>) -> bool {
-    const ATTRIBUTES: [&str; 6] = [
-        "className=",
-        "onClick={",
-        "onChange={",
-        "onSubmit={",
-        "useState(",
-        "useEffect(",
-    ];
+    const ATTRIBUTES: [&str; 6] =
+        ["className=", "onClick={", "onChange={", "onSubmit={", "useState(", "useEffect("];
 
     (sample.has("/>") || sample.has("</")) && ATTRIBUTES.iter().any(|marker| sample.has(marker))
 }
@@ -857,40 +751,23 @@ fn script_keyword(sample: &Sample<'_>) -> bool {
 
 /// The markup is worth what HTML's tags are, on top: a component outscores the page.
 fn score_jsx(sample: &Sample<'_>) -> u32 {
-    signed(
-        jsx_markup(sample),
-        STRONG + worth(STRONG, script_keyword(sample)),
-    )
+    signed(jsx_markup(sample), STRONG + worth(STRONG, script_keyword(sample)))
 }
 
 /// JSX plus TypeScript's own score, so a typed component outscores both, and nothing without
 /// a type.
 fn score_tsx(sample: &Sample<'_>) -> u32 {
     let typed = score_typescript(sample);
-    signed(
-        jsx_markup(sample) && typed > 0,
-        STRONG + typed + worth(STRONG, script_keyword(sample)),
-    )
+    signed(jsx_markup(sample) && typed > 0, STRONG + typed + worth(STRONG, script_keyword(sample)))
 }
 
 fn score_vue(sample: &Sample<'_>) -> u32 {
-    const DIRECTIVES: [&str; 7] = [
-        "v-if=",
-        "v-for=",
-        "v-model=",
-        "v-bind:",
-        "v-on:",
-        "v-else",
-        "<script setup",
-    ];
+    const DIRECTIVES: [&str; 7] =
+        ["v-if=", "v-for=", "v-model=", "v-bind:", "v-on:", "v-else", "<script setup"];
 
-    let component = sample.line_starts_with_any(&["<template"])
-        && sample.has("</template>")
-        && sample.has("<script");
-    signed(
-        component || DIRECTIVES.iter().any(|marker| sample.has(marker)),
-        worth(STRONG, sample.has("</")),
-    )
+    let component =
+        sample.line_starts_with_any(&["<template"]) && sample.has("</template>") && sample.has("<script");
+    signed(component || DIRECTIVES.iter().any(|marker| sample.has(marker)), worth(STRONG, sample.has("</")))
 }
 
 fn score_angular(sample: &Sample<'_>) -> u32 {
@@ -905,10 +782,7 @@ fn score_angular(sample: &Sample<'_>) -> u32 {
         "| async",
     ];
 
-    signed(
-        MARKERS.iter().any(|marker| sample.has(marker)),
-        worth(STRONG, sample.has("</")),
-    )
+    signed(MARKERS.iter().any(|marker| sample.has(marker)), worth(STRONG, sample.has("</")))
 }
 
 /// `@name: value;` — an at-rule never has a colon right after a bare name.
@@ -924,34 +798,15 @@ fn score_less(sample: &Sample<'_>) -> u32 {
 }
 
 fn score_dockerfile(sample: &Sample<'_>) -> u32 {
-    const INSTRUCTIONS: [&str; 9] = [
-        "RUN ",
-        "COPY ",
-        "ADD ",
-        "WORKDIR ",
-        "ENTRYPOINT ",
-        "CMD ",
-        "EXPOSE ",
-        "ENV ",
-        "ARG ",
-    ];
+    const INSTRUCTIONS: [&str; 9] =
+        ["RUN ", "COPY ", "ADD ", "WORKDIR ", "ENTRYPOINT ", "CMD ", "EXPOSE ", "ENV ", "ARG "];
 
-    signed(
-        sample.line_starts_with_any(&["FROM "]) && sample.line_starts_with_any(&INSTRUCTIONS),
-        0,
-    )
+    signed(sample.line_starts_with_any(&["FROM "]) && sample.line_starts_with_any(&INSTRUCTIONS), 0)
 }
 
 fn score_hcl(sample: &Sample<'_>) -> u32 {
-    const BLOCKS: [&str; 7] = [
-        "resource \"",
-        "provider \"",
-        "variable \"",
-        "module \"",
-        "output \"",
-        "data \"",
-        "terraform {",
-    ];
+    const BLOCKS: [&str; 7] =
+        ["resource \"", "provider \"", "variable \"", "module \"", "output \"", "data \"", "terraform {"];
 
     signed(
         sample.any_line(|line| starts_with_any(line, &BLOCKS) && line.ends_with('{')),
@@ -962,10 +817,7 @@ fn score_hcl(sample: &Sample<'_>) -> u32 {
 fn score_nginx(sample: &Sample<'_>) -> u32 {
     signed(
         sample.line_starts_with_any(&["proxy_pass ", "server_name ", "try_files "]),
-        worth(
-            STRONG,
-            sample.any_line(|line| line.starts_with("location ") && line.ends_with('{')),
-        ),
+        worth(STRONG, sample.any_line(|line| line.starts_with("location ") && line.ends_with('{'))),
     )
 }
 
@@ -981,13 +833,9 @@ fn score_proto(sample: &Sample<'_>) -> u32 {
 fn score_lua(sample: &Sample<'_>) -> u32 {
     signed(
         sample.any_line(|line| {
-            line.starts_with("local function ")
-                || (line.starts_with("local ") && line.contains(" = "))
+            line.starts_with("local function ") || (line.starts_with("local ") && line.contains(" = "))
         }),
-        worth(
-            STRONG,
-            sample.any_line(|line| line.ends_with(" then") && !line.contains(';')),
-        ),
+        worth(STRONG, sample.any_line(|line| line.ends_with(" then") && !line.contains(';'))),
     )
 }
 
@@ -996,9 +844,7 @@ fn score_haskell(sample: &Sample<'_>) -> u32 {
     let signature = sample.any_line(|line| {
         line.split_once(" :: ").is_some_and(|(name, _)| {
             name.chars().next().is_some_and(|c| c.is_ascii_lowercase())
-                && name
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '\''))
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '\''))
         })
     });
     let module = sample.any_line(|line| line.starts_with("module ") && line.ends_with(" where"));
@@ -1018,8 +864,7 @@ fn score_ocaml(sample: &Sample<'_>) -> u32 {
             || sample.any_line(|line| line.ends_with(";;")),
         worth(
             STRONG,
-            sample.has("let rec ")
-                || sample.any_line(|line| line.starts_with("| ") && line.contains("->")),
+            sample.has("let rec ") || sample.any_line(|line| line.starts_with("| ") && line.contains("->")),
         ),
     )
 }
@@ -1042,21 +887,14 @@ fn score_lisp(sample: &Sample<'_>) -> u32 {
 
 fn score_scheme(sample: &Sample<'_>) -> u32 {
     signed(
-        sample.line_starts_with_any(&[
-            "(define (",
-            "(define-syntax ",
-            "(define-record-type ",
-            "#lang ",
-        ]),
+        sample.line_starts_with_any(&["(define (", "(define-syntax ", "(define-record-type ", "#lang "]),
         worth(STRONG, sample.has("(lambda (")),
     )
 }
 
 fn score_r(sample: &Sample<'_>) -> u32 {
     signed(
-        sample.has("<- function(")
-            || sample.has("data.frame(")
-            || sample.line_starts_with_any(&["library("]),
+        sample.has("<- function(") || sample.has("data.frame(") || sample.line_starts_with_any(&["library("]),
         worth(STRONG, sample.has(" <- ")),
     )
 }
@@ -1077,20 +915,14 @@ fn score_cmake(sample: &Sample<'_>) -> u32 {
 }
 
 fn score_erlang(sample: &Sample<'_>) -> u32 {
-    signed(
-        sample.line_starts_with_any(&["-module(", "-export(["]) || sample.has("io:format("),
-        0,
-    )
+    signed(sample.line_starts_with_any(&["-module(", "-export(["]) || sample.has("io:format("), 0)
 }
 
 fn score_elm(sample: &Sample<'_>) -> u32 {
     signed(
         sample.any_line(|line| line.starts_with("module ") && line.contains(" exposing ("))
             || sample.line_starts_with_any(&["type alias "]),
-        worth(
-            STRONG,
-            sample.any_line(|line| line.starts_with("import ") && line.contains(" exposing ")),
-        ),
+        worth(STRONG, sample.any_line(|line| line.starts_with("import ") && line.contains(" exposing "))),
     )
 }
 
@@ -1109,22 +941,14 @@ fn score_groovy(sample: &Sample<'_>) -> u32 {
         sample.has("apply plugin:")
             || sample.line_starts_with_any(&["println \""])
             || sample.line_starts_with_any(&["implementation '", "testImplementation '", "api '"]),
-        worth(
-            STRONG,
-            sample.any_line(|line| line.starts_with("def ") && line.contains(" = ")),
-        ),
+        worth(STRONG, sample.any_line(|line| line.starts_with("def ") && line.contains(" = "))),
     )
 }
 
 fn score_verilog(sample: &Sample<'_>) -> u32 {
     signed(
-        sample.line_starts_with_any(&["endmodule"])
-            || sample.has("always @(")
-            || sample.has("posedge "),
-        worth(
-            STRONG,
-            sample.line_starts_with_any(&["reg ", "wire ", "assign "]),
-        ),
+        sample.line_starts_with_any(&["endmodule"]) || sample.has("always @(") || sample.has("posedge "),
+        worth(STRONG, sample.line_starts_with_any(&["reg ", "wire ", "assign "])),
     )
 }
 
@@ -1143,24 +967,16 @@ fn score_vhdl(sample: &Sample<'_>) -> u32 {
 
 /// Its structure outweighs the language of the lines it changes, which score in it as well.
 fn score_diff(sample: &Sample<'_>) -> u32 {
-    let hunk = sample.any_line(|line| {
-        line.strip_prefix("@@ -")
-            .is_some_and(|rest| rest.contains(" @@"))
-    });
+    let hunk = sample.any_line(|line| line.strip_prefix("@@ -").is_some_and(|rest| rest.contains(" @@")));
     let files = sample.line_starts_with_any(&["--- "]) && sample.line_starts_with_any(&["+++ "]);
 
     let git = sample.line_starts_with_any(&["diff --git "]);
-    signed(
-        hunk || files || git,
-        worth(SIGNATURE, hunk) + worth(STRONG, files) + worth(STRONG, git),
-    )
+    signed(hunk || files || git, worth(SIGNATURE, hunk) + worth(STRONG, files) + worth(STRONG, git))
 }
 
 /// A request line or a status line, first: a body may hold anything.
 fn score_http(sample: &Sample<'_>) -> u32 {
-    const METHODS: [&str; 7] = [
-        "GET ", "POST ", "PUT ", "PATCH ", "DELETE ", "HEAD ", "OPTIONS ",
-    ];
+    const METHODS: [&str; 7] = ["GET ", "POST ", "PUT ", "PATCH ", "DELETE ", "HEAD ", "OPTIONS "];
 
     let first = sample.lines.first().copied().unwrap_or_default();
     let request = starts_with_any(first, &METHODS) && first.contains(" HTTP/");
@@ -1171,13 +987,8 @@ fn score_http(sample: &Sample<'_>) -> u32 {
 
 fn score_tex(sample: &Sample<'_>) -> u32 {
     signed(
-        sample.has("\\documentclass")
-            || sample.has("\\usepackage")
-            || sample.has("\\begin{document}"),
-        worth(
-            STRONG,
-            (sample.has("\\begin{") && sample.has("\\end{")) || sample.has("\\section{"),
-        ),
+        sample.has("\\documentclass") || sample.has("\\usepackage") || sample.has("\\begin{document}"),
+        worth(STRONG, (sample.has("\\begin{") && sample.has("\\end{")) || sample.has("\\section{")),
     )
 }
 
@@ -1186,10 +997,7 @@ fn score_gherkin(sample: &Sample<'_>) -> u32 {
     signed(
         sample.line_starts_with_any(&["Feature:"])
             && sample.line_starts_with_any(&["Scenario:", "Scenario Outline:", "Background:"]),
-        worth(
-            STRONG,
-            sample.line_starts_with_any(&["Given "]) && sample.line_starts_with_any(&["Then "]),
-        ),
+        worth(STRONG, sample.line_starts_with_any(&["Given "]) && sample.line_starts_with_any(&["Then "])),
     )
 }
 
@@ -1206,10 +1014,7 @@ fn score_objc(sample: &Sample<'_>) -> u32 {
     signed(
         sample.line_starts_with_any(&["#import ", "@interface ", "@implementation "])
             || sample.has("NSLog(@\""),
-        worth(
-            STRONG,
-            sample.has("NSString *") || sample.any_line(|line| line == "@end"),
-        ),
+        worth(STRONG, sample.has("NSString *") || sample.any_line(|line| line == "@end")),
     )
 }
 
@@ -1219,10 +1024,7 @@ fn score_glsl(sample: &Sample<'_>) -> u32 {
             || sample.has("gl_FragColor")
             || sample.has("gl_FragCoord")
             || (sample.line_starts_with_any(&["#version "]) && sample.has("void main")),
-        worth(
-            STRONG,
-            sample.line_starts_with_any(&["uniform ", "varying ", "in vec", "out vec"]),
-        ),
+        worth(STRONG, sample.line_starts_with_any(&["uniform ", "varying ", "in vec", "out vec"])),
     )
 }
 
@@ -1240,19 +1042,14 @@ fn score_fortran(sample: &Sample<'_>) -> u32 {
         sample.lower.contains("implicit none")
             || sample.lower.contains("end program")
             || sample.lower.contains("end subroutine"),
-        worth(
-            STRONG,
-            sample.lower.contains("integer ::") || sample.lower.contains("real ::"),
-        ),
+        worth(STRONG, sample.lower.contains("integer ::") || sample.lower.contains("real ::")),
     )
 }
 
 fn score_sparql(sample: &Sample<'_>) -> u32 {
     signed(
         sample.lower.contains("select ?")
-            || sample.any_line(|line| {
-                line.to_lowercase().starts_with("prefix ") && line.contains(": <")
-            }),
+            || sample.any_line(|line| line.to_lowercase().starts_with("prefix ") && line.contains(": <")),
         0,
     )
 }
@@ -1311,27 +1108,16 @@ fn score_solidity(sample: &Sample<'_>) -> u32 {
 
 /// YAML reads its dashes as a document's start: the end line says otherwise.
 fn score_armor(sample: &Sample<'_>) -> u32 {
-    signed(
-        sample.trimmed.starts_with("-----BEGIN PGP"),
-        worth(STRONG, sample.has("-----END PGP")),
-    )
+    signed(sample.trimmed.starts_with("-----BEGIN PGP"), worth(STRONG, sample.has("-----END PGP")))
 }
 
 /// The tags both template languages write: a hint, never an answer on their own.
 fn template_tags(sample: &Sample<'_>) -> bool {
-    ["{% if ", "{% for ", "{% endif", "{% endfor"]
-        .iter()
-        .any(|tag| sample.has(tag))
+    ["{% if ", "{% for ", "{% endif", "{% endfor"].iter().any(|tag| sample.has(tag))
 }
 
 fn score_jinja(sample: &Sample<'_>) -> u32 {
-    const TAGS: [&str; 5] = [
-        "{% extends ",
-        "{% block ",
-        "{% endblock",
-        "{% macro ",
-        "{% set ",
-    ];
+    const TAGS: [&str; 5] = ["{% extends ", "{% block ", "{% endblock", "{% macro ", "{% set "];
 
     signed(
         TAGS.iter().any(|tag| sample.has(tag)),
@@ -1340,14 +1126,8 @@ fn score_jinja(sample: &Sample<'_>) -> u32 {
 }
 
 fn score_liquid(sample: &Sample<'_>) -> u32 {
-    const TAGS: [&str; 6] = [
-        "{% assign ",
-        "{% capture ",
-        "{% endcapture",
-        "{% unless ",
-        "{% endunless",
-        "{% render ",
-    ];
+    const TAGS: [&str; 6] =
+        ["{% assign ", "{% capture ", "{% endcapture", "{% unless ", "{% endunless", "{% render "];
 
     signed(
         TAGS.iter().any(|tag| sample.has(tag)),
@@ -1356,12 +1136,7 @@ fn score_liquid(sample: &Sample<'_>) -> u32 {
 }
 
 fn score_wat(sample: &Sample<'_>) -> u32 {
-    signed(
-        sample.trimmed.starts_with("(module")
-            || sample.has("local.get ")
-            || sample.has("i32.const "),
-        0,
-    )
+    signed(sample.trimmed.starts_with("(module") || sample.has("local.get ") || sample.has("i32.const "), 0)
 }
 
 /// JSON's own shape plus a context: always ahead of plain JSON when it has one.
@@ -1377,38 +1152,27 @@ fn score_matlab(sample: &Sample<'_>) -> u32 {
 }
 
 fn score_d(sample: &Sample<'_>) -> u32 {
-    signed(
-        sample.line_starts_with_any(&["import std."]),
-        worth(STRONG, sample.has("writeln(")),
-    )
+    signed(sample.line_starts_with_any(&["import std."]), worth(STRONG, sample.has("writeln(")))
 }
 
 /// .NET's `Console.Write` is C#'s signature too: a block's end and a declaration outweigh it.
 fn score_vb(sample: &Sample<'_>) -> u32 {
-    let block =
-        sample.line_starts_with_any(&["End Sub", "End Function", "End Module", "Imports System"]);
+    let block = sample.line_starts_with_any(&["End Sub", "End Function", "End Module", "Imports System"]);
     let declaration = sample.any_line(|line| line.starts_with("Dim ") && line.contains(" As "));
 
-    signed(
-        block || declaration,
-        worth(STRONG, block) + worth(STRONG, declaration),
-    )
+    signed(block || declaration, worth(STRONG, block) + worth(STRONG, declaration))
 }
 
 fn score_tcl(sample: &Sample<'_>) -> u32 {
     signed(
-        sample.any_line(|line| line.starts_with("proc ") && line.ends_with('{'))
-            || sample.has("[expr "),
+        sample.any_line(|line| line.starts_with("proc ") && line.ends_with('{')) || sample.has("[expr "),
         worth(STRONG, sample.has("puts ")),
     )
 }
 
 /// Python with C declarations: it adds to Python's score, which it then always outscores.
 fn score_cython(sample: &Sample<'_>) -> u32 {
-    signed(
-        sample.line_starts_with_any(&["cdef ", "cpdef ", "cimport ", "from libc"]),
-        score_python(sample),
-    )
+    signed(sample.line_starts_with_any(&["cdef ", "cpdef ", "cimport ", "from libc"]), score_python(sample))
 }
 
 fn score_puppet(sample: &Sample<'_>) -> u32 {
@@ -1443,11 +1207,7 @@ mod tests {
     }
 
     fn filling(content: Option<&str>, language: Option<Language>) -> NotePatch {
-        NotePatch {
-            content: content.map(str::to_string),
-            language,
-            ..NotePatch::default()
-        }
+        NotePatch { content: content.map(str::to_string), language, ..NotePatch::default() }
     }
 
     #[test]
@@ -1515,33 +1275,16 @@ mod tests {
 
     #[test]
     fn a_patch_filling_an_empty_plain_snippet_detects_its_language() {
-        let empty = Note {
-            content: "  ".into(),
-            language: Language::Txt,
-            ..note()
-        };
+        let empty = Note { content: "  ".into(), language: Language::Txt, ..note() };
 
-        assert_eq!(
-            after_patch(&empty, &filling(Some(RUST), None)),
-            Some(Language::Rs)
-        );
+        assert_eq!(after_patch(&empty, &filling(Some(RUST), None)), Some(Language::Rs));
     }
 
     #[test]
     fn a_patch_does_not_detect_over_a_choice_or_an_existing_body() {
-        let empty = Note {
-            content: String::new(),
-            language: Language::Txt,
-            ..note()
-        };
-        let chosen = Note {
-            language: Language::Sql,
-            ..empty.clone()
-        };
-        let written = Note {
-            content: "already".into(),
-            ..empty.clone()
-        };
+        let empty = Note { content: String::new(), language: Language::Txt, ..note() };
+        let chosen = Note { language: Language::Sql, ..empty.clone() };
+        let written = Note { content: "already".into(), ..empty.clone() };
 
         for (before, patch) in [
             (&empty, filling(Some(RUST), Some(Language::Sh))),
@@ -1585,42 +1328,18 @@ mod tests {
             ("type Note = {\n  id: string;\n}", Language::Ts),
             ("const add = (a, b) => a + b", Language::Js),
             ("console.log('hi')", Language::Js),
-            (
-                "match value {\n    Some(x) => x,\n}\nlet mut total = 0;",
-                Language::Rs,
-            ),
-            (
-                "package main\n\nfunc main() {\n    fmt.Println(\"hi\")\n}",
-                Language::Go,
-            ),
+            ("match value {\n    Some(x) => x,\n}\nlet mut total = 0;", Language::Rs),
+            ("package main\n\nfunc main() {\n    fmt.Println(\"hi\")\n}", Language::Go),
             ("import java.util.List;\n\nclass Note { }", Language::Java),
-            (
-                "using System;\n\nvar greet = () => Console.WriteLine(\"hi\");",
-                Language::Cs,
-            ),
-            (
-                "#include <stdio.h>\n\nint main(void) { return 0; }",
-                Language::C,
-            ),
+            ("using System;\n\nvar greet = () => Console.WriteLine(\"hi\");", Language::Cs),
+            ("#include <stdio.h>\n\nint main(void) { return 0; }", Language::C),
             (".card {\n  color: red;\n}", Language::Css),
             ("@media print {\n  a { color: #000; }\n}", Language::Css),
             ("$gap: 8px;\n.card {\n  padding: $gap;\n}", Language::Scss),
-            (
-                "@use 'mixins' as *;\n.card {\n  @include surface;\n}",
-                Language::Scss,
-            ),
-            (
-                ".card {\n  color: red;\n  &:hover {\n    color: blue;\n  }\n}",
-                Language::Scss,
-            ),
-            (
-                "query GetUser($id: ID!) {\n  user(id: $id) {\n    name\n  }\n}",
-                Language::Graphql,
-            ),
-            (
-                "type Note {\n  id: ID!\n  tags: [String!]!\n}",
-                Language::Graphql,
-            ),
+            ("@use 'mixins' as *;\n.card {\n  @include surface;\n}", Language::Scss),
+            (".card {\n  color: red;\n  &:hover {\n    color: blue;\n  }\n}", Language::Scss),
+            ("query GetUser($id: ID!) {\n  user(id: $id) {\n    name\n  }\n}", Language::Graphql),
+            ("type Note {\n  id: ID!\n  tags: [String!]!\n}", Language::Graphql),
             ("name: devnotes\nversion: 1", Language::Yml),
             ("---\nsteps:\n  - build", Language::Yml),
             ("# Heading\n\nA paragraph.", Language::Md),

@@ -3,10 +3,7 @@
 use super::*;
 
 fn row(name: &str) -> Variable {
-    Variable {
-        name: name.to_owned(),
-        ..Variable::default()
-    }
+    Variable { name: name.to_owned(), ..Variable::default() }
 }
 
 fn names(changed: Changed) -> Vec<String> {
@@ -24,25 +21,14 @@ fn an_edit_lands_on_its_row_and_the_blank_one_becomes_a_row() {
         (2, Row::Edited(row("x")), vec!["a", "b", "x"]),
         (1, Row::Removed, vec!["a"]),
     ] {
-        assert_eq!(
-            names(applied(&rows, at, edited, &mut Revealed::default())),
-            after
-        );
+        assert_eq!(names(applied(&rows, at, edited, &mut Revealed::default())), after);
     }
 }
 
 #[test]
 fn the_request_that_filled_a_row_is_answered_as_such() {
-    let filler = FilledBy {
-        request_id: Some("id".to_owned()),
-        name: "Login".to_owned(),
-    };
-    let changed = applied(
-        &[row("a")],
-        0,
-        Row::Filler(filler),
-        &mut Revealed::default(),
-    );
+    let filler = FilledBy { request_id: Some("id".to_owned()), name: "Login".to_owned() };
+    let changed = applied(&[row("a")], 0, Row::Filler(filler), &mut Revealed::default());
 
     assert_eq!(names(changed), ["filled by Login"]);
 }

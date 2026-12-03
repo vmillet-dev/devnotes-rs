@@ -19,12 +19,7 @@ pub(super) fn state_of(directory: &Path) -> VaultState {
     }
 }
 
-pub(super) fn create(
-    passphrase: &str,
-    directory: &Path,
-    db: &Db,
-    cost: Cost,
-) -> Result<(), StorageError> {
+pub(super) fn create(passphrase: &str, directory: &Path, db: &Db, cost: Cost) -> Result<(), StorageError> {
     // The directory in the error: a full disk or a permission reaches this first, in a folder
     // the user has never opened.
     std::fs::create_dir_all(directory).context(directory.display())?;
@@ -195,10 +190,7 @@ mod tests {
         assert_eq!((changed.backups_rewrapped, changed.backups_left), (0, 0));
         assert!(is_open(&db));
         close(&db);
-        assert!(matches!(
-            unlock(PHRASE, scratch.path(), &db),
-            Err(StorageError::WrongPassphrase)
-        ));
+        assert!(matches!(unlock(PHRASE, scratch.path(), &db), Err(StorageError::WrongPassphrase)));
         unlock("the next passphrase", scratch.path(), &db).unwrap();
     }
 
@@ -207,12 +199,7 @@ mod tests {
         let (scratch, db) = folder();
         create(PHRASE, scratch.path(), &db, Cost::FOR_TESTS).unwrap();
 
-        let wrong = change(
-            "not the phrase",
-            "the next passphrase",
-            &db,
-            Cost::FOR_TESTS,
-        );
+        let wrong = change("not the phrase", "the next passphrase", &db, Cost::FOR_TESTS);
         close(&db);
         let closed = change(PHRASE, "the next passphrase", &db, Cost::FOR_TESTS);
 

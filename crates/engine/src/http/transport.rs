@@ -99,11 +99,7 @@ impl Transport {
 
 /// From the collection down: the nearest set wins.
 pub fn resolve<'a>(levels: impl IntoIterator<Item = &'a TransportSettings>) -> Transport {
-    levels
-        .into_iter()
-        .fold(Transport::default(), |transport, settings| {
-            transport.over(settings)
-        })
+    levels.into_iter().fold(Transport::default(), Transport::over)
 }
 
 #[cfg(test)]
@@ -160,10 +156,7 @@ mod tests {
     /// Under a tenth of a second is a slip of the keyboard, not a choice.
     #[test]
     fn a_timeout_too_short_to_mean_it_is_raised() {
-        let settings = TransportSettings {
-            timeout_ms: Some(5),
-            ..TransportSettings::default()
-        };
+        let settings = TransportSettings { timeout_ms: Some(5), ..TransportSettings::default() };
 
         assert_eq!(resolve([&settings]).timeout_ms, 100);
     }

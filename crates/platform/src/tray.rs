@@ -109,23 +109,14 @@ mod tests {
 
     #[test]
     fn the_menu_opens_on_open_and_ends_on_quit_below_a_line() {
-        let labels = Labels {
-            open: "Ouvrir".to_owned(),
-            quit: "Quitter".to_owned(),
-            ..Labels::default()
-        };
+        let labels = Labels { open: "Ouvrir".to_owned(), quit: "Quitter".to_owned(), ..Labels::default() };
 
         let entries = entries(&labels);
 
         assert_eq!(entries[0], Some((OPEN, "Ouvrir")));
         assert_eq!(entries[4], None);
         assert_eq!(entries[5], Some((QUIT, "Quitter")));
-        assert!(
-            entries
-                .iter()
-                .flatten()
-                .all(|(id, _)| asked_by(id).is_some())
-        );
+        assert!(entries.iter().flatten().all(|(id, _)| asked_by(id).is_some()));
     }
 
     #[test]

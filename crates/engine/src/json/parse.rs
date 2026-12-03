@@ -56,15 +56,9 @@ pub struct JsonError {
 pub(crate) const MAX_DEPTH: usize = 256;
 
 pub(crate) fn parse(text: &str) -> Result<Node, JsonError> {
-    let mut parser = Parser {
-        bytes: text.as_bytes(),
-        at: 0,
-        utf16: 0,
-    };
+    let mut parser = Parser { bytes: text.as_bytes(), at: 0, utf16: 0 };
 
-    let root = parser
-        .value(0)
-        .map_err(|reason| parser.error(text, reason))?;
+    let root = parser.value(0).map_err(|reason| parser.error(text, reason))?;
     parser.whitespace();
     if parser.at < parser.bytes.len() {
         return Err(parser.error(text, JsonErrorReason::TrailingCharacters));
@@ -130,13 +124,7 @@ impl Parser<'_> {
             Some(b'-' | b'0'..=b'9') => Value::Number(self.number()?),
             Some(_) => return Err(JsonErrorReason::UnexpectedCharacter),
         };
-        Ok(Node {
-            value,
-            span: Span {
-                start,
-                end: self.utf16,
-            },
-        })
+        Ok(Node { value, span: Span { start, end: self.utf16 } })
     }
 
     fn object(&mut self, depth: usize) -> Parsed<Value> {
@@ -309,9 +297,7 @@ impl Parser<'_> {
         for _ in 0..4 {
             let digit = match self.peek() {
                 None => return Err(JsonErrorReason::UnexpectedEnd),
-                Some(byte) => char::from(byte)
-                    .to_digit(16)
-                    .ok_or(JsonErrorReason::InvalidEscape)?,
+                Some(byte) => char::from(byte).to_digit(16).ok_or(JsonErrorReason::InvalidEscape)?,
             };
             self.bump();
             code = code * 16 + digit;
@@ -393,27 +379,14 @@ mod tests {
 
         let keys: Vec<&str> = members.iter().map(|(key, _)| key.as_str()).collect();
         assert_eq!(keys, ["b", "a", "b"]);
-        assert!(
-            matches!(&members[1].1.value, Value::Array(items) if items[1].value == number("3"))
-        );
-        assert!(
-            matches!(&members[2].1.value, Value::Object(inner) if inner[0].1.value == number("4"))
-        );
+        assert!(matches!(&members[1].1.value, Value::Array(items) if items[1].value == number("3")));
+        assert!(matches!(&members[2].1.value, Value::Object(inner) if inner[0].1.value == number("4")));
     }
 
     /// `1e3` stays `1e3`, and a number past `f64` loses nothing.
     #[test]
     fn a_number_is_kept_as_written() {
-        for text in [
-            "0",
-            "-0",
-            "10",
-            "-1.50",
-            "1e3",
-            "1E+3",
-            "-1.5e-10",
-            "123456789012345678901234567890",
-        ] {
+        for text in ["0", "-0", "10", "-1.50", "1e3", "1E+3", "-1.5e-10", "123456789012345678901234567890"] {
             assert_eq!(read(text), number(text));
         }
     }
@@ -452,10 +425,8 @@ mod tests {
         let text = r#" ["😀", "é", {"a": 1}] "#;
         let root = parse(text).unwrap();
 
-        let spans: Vec<(u32, u32)> = items(text)
-            .iter()
-            .map(|item| (item.span.start, item.span.end))
-            .collect();
+        let spans: Vec<(u32, u32)> =
+            items(text).iter().map(|item| (item.span.start, item.span.end)).collect();
         assert_eq!(root.span, Span { start: 1, end: 22 });
         assert_eq!(spans, [(2, 6), (8, 11), (13, 21)]);
     }
@@ -532,10 +503,7 @@ mod tests {
         let objects = |depth: usize| format!("{}1{}", "{\"a\":".repeat(depth), "}".repeat(depth));
 
         assert!(parse(&nested(MAX_DEPTH + 1)).is_ok());
-        assert_eq!(
-            error(&nested(MAX_DEPTH + 2)).reason,
-            JsonErrorReason::TooDeep
-        );
+        assert_eq!(error(&nested(MAX_DEPTH + 2)).reason, JsonErrorReason::TooDeep);
         assert_eq!(error(&"[".repeat(10_000)).reason, JsonErrorReason::TooDeep);
         assert!(parse(&objects(MAX_DEPTH)).is_ok());
         let too_deep = error(&objects(MAX_DEPTH + 1));

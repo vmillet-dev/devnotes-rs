@@ -37,23 +37,14 @@ fn what_a_reader_would_want_is_sealed_and_what_sql_sorts_on_is_not() {
     note(&mut connection);
 
     for sealed in ["title", "content", "source"] {
-        assert!(
-            !column(&mut connection, sealed).contains("secret"),
-            "{sealed}"
-        );
+        assert!(!column(&mut connection, sealed).contains("secret"), "{sealed}");
     }
     assert_eq!(column(&mut connection, "language"), "txt");
     assert_eq!(column(&mut connection, "kind"), "snippet");
     assert_eq!(column(&mut connection, "priority"), "none");
-    let pinned: bool = notes_table::table
-        .select(notes_table::pinned)
-        .first(connection.db())
-        .unwrap();
+    let pinned: bool = notes_table::table.select(notes_table::pinned).first(connection.db()).unwrap();
     assert!(!pinned);
-    let tags: Vec<String> = note_tags::table
-        .select(note_tags::tag)
-        .load(connection.db())
-        .unwrap();
+    let tags: Vec<String> = note_tags::table.select(note_tags::tag).load(connection.db()).unwrap();
     assert_eq!(tags, ["visible"]);
 }
 
@@ -67,10 +58,7 @@ fn a_value_a_newer_version_wrote_reads_as_the_default() {
 
     let read = get(&mut connection, &id).unwrap();
 
-    assert_eq!(
-        (read.language, read.kind, read.priority),
-        (Language::Txt, NoteKind::Snippet, Priority::None)
-    );
+    assert_eq!((read.language, read.kind, read.priority), (Language::Txt, NoteKind::Snippet, Priority::None));
 }
 
 /// An edit writing every column back would make the fallback permanent.
@@ -79,10 +67,7 @@ fn an_edit_leaves_an_unknown_value_it_did_not_touch_as_it_was() {
     let mut connection = open_in_memory().unwrap();
     let id = note(&mut connection);
     set_column(&mut connection, "language", "brainfuck");
-    let retitle = NotePatch {
-        title: Some("Renamed".to_string()),
-        ..NotePatch::default()
-    };
+    let retitle = NotePatch { title: Some("Renamed".to_string()), ..NotePatch::default() };
 
     update(&mut connection, &id, &retitle, t1()).unwrap();
 
@@ -110,19 +95,13 @@ fn an_unreadable_date_fails_the_read_by_its_field() {
 fn an_unreadable_deadline_fails_the_read_by_its_field() {
     let mut connection = open_in_memory().unwrap();
     let space_id = space(&mut connection, "Work");
-    let expiring = NoteDraft {
-        lifecycle: NoteLifecycle::Expires { at: t1() },
-        ..draft(&space_id)
-    };
+    let expiring = NoteDraft { lifecycle: NoteLifecycle::Expires { at: t1() }, ..draft(&space_id) };
     let id = create(&mut connection, expiring, t0()).unwrap().id;
     set_column(&mut connection, "lifecycle_expires_at", "soon");
 
     assert!(matches!(
         get(&mut connection, &id),
-        Err(StorageError::CorruptRow {
-            field: "lifecycleExpiresAt",
-            ..
-        })
+        Err(StorageError::CorruptRow { field: "lifecycleExpiresAt", .. })
     ));
 }
 
@@ -133,10 +112,7 @@ fn a_value_that_will_not_open_stops_the_read() {
     let id = note(&mut connection);
     set_column(&mut connection, "title", "bm90IHNlYWxlZA==");
 
-    assert!(matches!(
-        get(&mut connection, &id),
-        Err(StorageError::Vault(_))
-    ));
+    assert!(matches!(get(&mut connection, &id), Err(StorageError::Vault(_))));
     assert!(matches!(list(&mut connection), Err(StorageError::Vault(_))));
 }
 
@@ -145,17 +121,9 @@ fn a_stored_date_always_carries_its_milliseconds() {
     let mut connection = open_in_memory().unwrap();
     let space_id = space(&mut connection, "Work");
 
-    create(
-        &mut connection,
-        draft(&space_id),
-        at("2026-07-25T09:00:00Z"),
-    )
-    .unwrap();
+    create(&mut connection, draft(&space_id), at("2026-07-25T09:00:00Z")).unwrap();
 
-    assert_eq!(
-        column(&mut connection, "updated_at"),
-        "2026-07-25T09:00:00.000Z"
-    );
+    assert_eq!(column(&mut connection, "updated_at"), "2026-07-25T09:00:00.000Z");
 }
 
 #[test]
@@ -203,27 +171,12 @@ fn a_note_is_not_readable_in_the_file_it_was_written_to() {
     let haystack = String::from_utf8_lossy(&raw);
 
     assert!(!haystack.contains(secret), "the body is in the clear");
-    assert!(
-        !haystack.contains("AWS prod credentials"),
-        "the title is in the clear"
-    );
-    assert!(
-        !haystack.contains("Secrets"),
-        "the space name is in the clear"
-    );
-    assert!(
-        !haystack.contains("prod.internal"),
-        "a global variable's value is in the clear"
-    );
+    assert!(!haystack.contains("AWS prod credentials"), "the title is in the clear");
+    assert!(!haystack.contains("Secrets"), "the space name is in the clear");
+    assert!(!haystack.contains("prod.internal"), "a global variable's value is in the clear");
     // Tags and the names of variables are deliberately not sealed: the facet, the
     // filter and the lookup all touch them in SQL. This asserts the decision rather than
     // an accident.
-    assert!(
-        haystack.contains("prod"),
-        "a tag is expected to stay readable"
-    );
-    assert!(
-        haystack.contains("host"),
-        "a variable's name is expected to stay readable"
-    );
+    assert!(haystack.contains("prod"), "a tag is expected to stay readable");
+    assert!(haystack.contains("host"), "a variable's name is expected to stay readable");
 }

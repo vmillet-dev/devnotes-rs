@@ -74,11 +74,7 @@ fn a_library_is_renamed_where_it_is_listed() {
 
     assert!(!present(&harness, "library-rename"));
     let libraries = harness.state().state().libraries.libraries();
-    assert!(
-        libraries[0].name.contains("Maison"),
-        "{}",
-        libraries[0].name
-    );
+    assert!(libraries[0].name.contains("Maison"), "{}", libraries[0].name);
 }
 
 #[test]
@@ -136,8 +132,5 @@ fn a_switch_asks_about_a_request_left_unsaved_and_cancelling_stays() {
     click(&mut harness, "http-leave-discard");
     settle(&mut harness);
     assert!(present(&harness, "vault-passphrase"));
-    assert!(
-        !present(&harness, "vault-confirmation"),
-        "it has its phrase"
-    );
+    assert!(!present(&harness, "vault-confirmation"), "it has its phrase");
 }

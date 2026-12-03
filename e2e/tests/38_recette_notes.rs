@@ -44,9 +44,7 @@ fn close_editor(app: &mut App) {
 }
 
 fn open_card(app: &mut App, title: &str) {
-    app.click_where("note-card-open", |node| {
-        node.label().is_some_and(|label| label.contains(title))
-    });
+    app.click_where("note-card-open", |node| node.label().is_some_and(|label| label.contains(title)));
     app.wait_for("editor-title");
 }
 
@@ -67,10 +65,7 @@ fn a_snippet(app: &mut App, title: &str, body: &str) {
 }
 
 fn code(tree: &Tree) -> String {
-    tree.find("editor-body")
-        .and_then(Node::value)
-        .unwrap_or_default()
-        .to_owned()
+    tree.find("editor-body").and_then(Node::value).unwrap_or_default().to_owned()
 }
 
 /// A snippet holding Markdown, made a Note: what a file of Markdown comes in as.
@@ -88,9 +83,7 @@ fn choose_language(app: &mut App, typed: &str, option: &str) {
     app.click("editor-language");
     app.wait_for("editor-language-filter");
     app.click("editor-language-filter");
-    app.eventually("the filter has the focus", |tree| {
-        tree.focused().starts_with("editor-language-filter")
-    });
+    app.eventually("the filter has the focus", |tree| tree.focused().starts_with("editor-language-filter"));
     app.type_text(typed);
     app.click(option);
 }
@@ -147,8 +140,7 @@ fn recette_creating() {
         app.press(Key::A, Modifiers::COMMAND);
         app.type_text("Titre modifié au clic");
         app.capture("not-07-before");
-        let psql =
-            |node: &egui::accesskit::Node| node.label().is_some_and(|it| it.contains("Psql"));
+        let psql = |node: &egui::accesskit::Node| node.label().is_some_and(|it| it.contains("Psql"));
         // In a window too narrow to keep the cards beside the editor, none is there to click.
         let beside = app.tree().all("note-card-open").into_iter().any(psql);
         if beside {
@@ -163,9 +155,7 @@ fn recette_creating() {
         if app.has("editor-title") {
             close_editor(&mut app);
         }
-        app.eventually("the first note wears its new title", |tree| {
-            has_card(tree, "Titre modifié au clic")
-        });
+        app.eventually("the first note wears its new title", |tree| has_card(tree, "Titre modifié au clic"));
     });
 
     step("NOT-10 a snippet made a Note, and taken back", || {
@@ -187,21 +177,17 @@ fn recette_a_snippet_and_a_list() {
     let profile = tempfile::tempdir().unwrap();
     let mut app = a_new_library("38_recette_snippet", profile.path());
 
-    step(
-        "COD-01 the language menu filters, and the card says it",
-        || {
-            app.click("new-note");
-            app.fill("editor-title", "Rouille");
-            app.fill("editor-body", "fn main() { println!(\"bonjour\"); }");
-            choose_language(&mut app, "rus", RUST);
-            app.eventually("the language is chosen", |tree| {
-                tree.text("editor-stats")
-                    .is_some_and(|said| said.starts_with("RS"))
-            });
-            app.capture("cod-01-coloured");
-            close_editor(&mut app);
-        },
-    );
+    step("COD-01 the language menu filters, and the card says it", || {
+        app.click("new-note");
+        app.fill("editor-title", "Rouille");
+        app.fill("editor-body", "fn main() { println!(\"bonjour\"); }");
+        choose_language(&mut app, "rus", RUST);
+        app.eventually("the language is chosen", |tree| {
+            tree.text("editor-stats").is_some_and(|said| said.starts_with("RS"))
+        });
+        app.capture("cod-01-coloured");
+        close_editor(&mut app);
+    });
 
     step("COD-09 a formatted snippet keeps its fields", || {
         app.click("new-note");
@@ -225,14 +211,11 @@ fn recette_a_snippet_and_a_list() {
         app.wait_for("search-field");
         app.type_text("foo");
         app.eventually("three are counted", |tree| {
-            tree.text("search-count")
-                .is_some_and(|said| said.ends_with("/ 3"))
+            tree.text("search-count").is_some_and(|said| said.ends_with("/ 3"))
         });
         let count = app.tree().text("search-count").unwrap_or_default();
         app.press(Key::Enter, Modifiers::NONE);
-        app.eventually("the next one", |tree| {
-            tree.text("search-count").is_some_and(|said| said != count)
-        });
+        app.eventually("the next one", |tree| tree.text("search-count").is_some_and(|said| said != count));
         app.click("search-previous");
         app.eventually("back to the first", |tree| {
             tree.text("search-count").is_some_and(|said| said == count)
@@ -247,9 +230,7 @@ fn recette_a_snippet_and_a_list() {
         app.press(Key::L, SHIFT_COMMAND);
         app.fill("editor-title", "Tâches");
         app.click("checklist-add");
-        app.eventually("the row takes the caret", |tree| {
-            tree.focused().starts_with("checklist-text")
-        });
+        app.eventually("the row takes the caret", |tree| tree.focused().starts_with("checklist-text"));
         app.type_text("Préparer");
         app.press(Key::Enter, Modifiers::NONE);
         app.type_text("Déployer");
@@ -265,9 +246,7 @@ fn recette_a_snippet_and_a_list() {
     step("TCH-06 ticked from its card, the progress follows", || {
         app.click_nth("note-card-item", 0);
         app.eventually("the progress moved", |tree| {
-            tree.texts("note-card-progress")
-                .iter()
-                .any(|it| it.contains("1/2"))
+            tree.texts("note-card-progress").iter().any(|it| it.contains("1/2"))
         });
     });
 
@@ -305,63 +284,53 @@ fn recette_a_formatted_note() {
         close_editor(&mut app);
     });
 
-    step(
-        "RIC-08 a final code block is left by the down arrow",
-        || {
-            app.press(Key::N, SHIFT_COMMAND);
-            app.fill("editor-title", "Bloc final");
-            app.click("editor-rich");
-            app.click("rich-codeBlock");
-            app.type_text("let x = 1;");
-            app.press(Key::ArrowDown, Modifiers::NONE);
-            app.type_text("Suite");
-            app.eventually("the text is under the block", |tree| {
-                tree.find("editor-rich")
-                    .and_then(Node::value)
-                    .is_some_and(|text| text.contains("let x = 1;") && text.contains("\nSuite"))
-            });
-            close_editor(&mut app);
-        },
-    );
+    step("RIC-08 a final code block is left by the down arrow", || {
+        app.press(Key::N, SHIFT_COMMAND);
+        app.fill("editor-title", "Bloc final");
+        app.click("editor-rich");
+        app.click("rich-codeBlock");
+        app.type_text("let x = 1;");
+        app.press(Key::ArrowDown, Modifiers::NONE);
+        app.type_text("Suite");
+        app.eventually("the text is under the block", |tree| {
+            tree.find("editor-rich")
+                .and_then(Node::value)
+                .is_some_and(|text| text.contains("let x = 1;") && text.contains("\nSuite"))
+        });
+        close_editor(&mut app);
+    });
 
-    step(
-        "RIC-09 what looks like Markdown comes back as typed",
-        || {
-            app.press(Key::N, SHIFT_COMMAND);
-            app.fill("editor-title", "Littéral");
-            app.click("editor-rich");
-            for line in LITERAL.lines() {
-                app.type_text(line);
-                app.press(Key::Enter, Modifiers::NONE);
-            }
-            close_editor(&mut app);
-            open_card(&mut app, "Littéral");
-            app.capture("ric-09");
-            close_editor(&mut app);
-        },
-    );
+    step("RIC-09 what looks like Markdown comes back as typed", || {
+        app.press(Key::N, SHIFT_COMMAND);
+        app.fill("editor-title", "Littéral");
+        app.click("editor-rich");
+        for line in LITERAL.lines() {
+            app.type_text(line);
+            app.press(Key::Enter, Modifiers::NONE);
+        }
+        close_editor(&mut app);
+        open_card(&mut app, "Littéral");
+        app.capture("ric-09");
+        close_editor(&mut app);
+    });
 
-    step(
-        "RIC-19 a Note presented: cover, then a slide per heading",
-        || {
-            a_note_of(&mut app, "Lancement", SLIDES);
-            app.click("editor-present");
-            app.wait_for("presentation");
-            app.wait_for("presentation-cover");
-            app.capture("ric-19-cover");
-            let count = app.tree().text("presentation-count").unwrap_or_default();
-            assert!(count.contains('1') && count.contains('4'), "{count}");
-            app.press(Key::ArrowRight, Modifiers::NONE);
-            app.eventually("the next slide", |tree| {
-                tree.text("presentation-count")
-                    .is_some_and(|now| now != count)
-            });
-            app.capture("ric-19-slide");
-            app.press(Key::Escape, Modifiers::NONE);
-            app.eventually("it left", |tree| !tree.has("presentation"));
-            close_editor(&mut app);
-        },
-    );
+    step("RIC-19 a Note presented: cover, then a slide per heading", || {
+        a_note_of(&mut app, "Lancement", SLIDES);
+        app.click("editor-present");
+        app.wait_for("presentation");
+        app.wait_for("presentation-cover");
+        app.capture("ric-19-cover");
+        let count = app.tree().text("presentation-count").unwrap_or_default();
+        assert!(count.contains('1') && count.contains('4'), "{count}");
+        app.press(Key::ArrowRight, Modifiers::NONE);
+        app.eventually("the next slide", |tree| {
+            tree.text("presentation-count").is_some_and(|now| now != count)
+        });
+        app.capture("ric-19-slide");
+        app.press(Key::Escape, Modifiers::NONE);
+        app.eventually("it left", |tree| !tree.has("presentation"));
+        close_editor(&mut app);
+    });
 
     app.quit();
 }
@@ -382,25 +351,18 @@ fn recette_a_sheet_and_a_drawing() {
         app.paste(SHEET);
         app.eventually("the figures are there", |tree| {
             let results = calc_results(tree);
-            [
-                "9855", "68", "25", "300", "250", "2500", "200", "1000", "6000", "2000", "5000",
-            ]
-            .iter()
-            .all(|it| results.contains(&(*it).to_owned()))
+            ["9855", "68", "25", "300", "250", "2500", "200", "1000", "6000", "2000", "5000"]
+                .iter()
+                .all(|it| results.contains(&(*it).to_owned()))
         });
-        app.eventually("one line refused, the next carries on", |tree| {
-            tree.count("calc-failure") == 1
-        });
+        app.eventually("one line refused, the next carries on", |tree| tree.count("calc-failure") == 1);
         app.capture("cal-45");
     });
 
     step("CAL-37 results picked: a range, then a stranger", || {
-        app.click_where("calc-result", |node| {
-            node.value().is_some_and(|it| digits(it) == "1000")
-        });
+        app.click_where("calc-result", |node| node.value().is_some_and(|it| digits(it) == "1000"));
         app.eventually("the footer sums it", |tree| {
-            tree.text("calc-summary")
-                .is_some_and(|said| digits(&said).contains("1000"))
+            tree.text("calc-summary").is_some_and(|said| digits(&said).contains("1000"))
         });
         close_editor(&mut app);
     });
@@ -423,8 +385,7 @@ fn recette_a_sheet_and_a_drawing() {
             app.drag_in("drawing-stage", from, to);
         }
         app.eventually("the footer counts three", |tree| {
-            tree.text("editor-stats")
-                .is_some_and(|said| said.contains('3'))
+            tree.text("editor-stats").is_some_and(|said| said.contains('3'))
         });
         app.capture("des-02");
     });
@@ -435,23 +396,19 @@ fn recette_a_sheet_and_a_drawing() {
         app.click("note-card-drawing");
         app.wait_for("drawing-stage");
         app.eventually("the footer still counts three", |tree| {
-            tree.text("editor-stats")
-                .is_some_and(|said| said.contains('3'))
+            tree.text("editor-stats").is_some_and(|said| said.contains('3'))
         });
         close_editor(&mut app);
     });
 
-    step(
-        "DES-13 a drawing inserted into a Note shows its picture",
-        || {
-            app.press(Key::N, SHIFT_COMMAND);
-            app.fill("editor-title", "Avec dessin");
-            app.click("rich-embed-drawing");
-            app.click("rich-embed-drawing-0");
-            app.wait_for("rich-embed");
-            app.capture("des-13");
-        },
-    );
+    step("DES-13 a drawing inserted into a Note shows its picture", || {
+        app.press(Key::N, SHIFT_COMMAND);
+        app.fill("editor-title", "Avec dessin");
+        app.click("rich-embed-drawing");
+        app.click("rich-embed-drawing-0");
+        app.wait_for("rich-embed");
+        app.capture("des-13");
+    });
 
     step("a drawing in a Note is resized, and stays so", || {
         let width = |tree: &Tree| {
@@ -463,13 +420,9 @@ fn recette_a_sheet_and_a_drawing() {
         app.wait_for("rich-embed-resize");
         let whole = width(&app.tree());
         app.click("rich-embed-size-1");
-        app.eventually("a quarter of the width", |tree| {
-            (width(tree) - whole / 4.0).abs() < 2.0
-        });
+        app.eventually("a quarter of the width", |tree| (width(tree) - whole / 4.0).abs() < 2.0);
         app.drag_in("rich-embed-resize", (12.0, 12.0), (1_200.0, 12.0));
-        app.eventually("the whole width again", |tree| {
-            (width(tree) - whole).abs() < 2.0
-        });
+        app.eventually("the whole width again", |tree| (width(tree) - whole).abs() < 2.0);
         app.capture("des-13-sized");
         close_editor(&mut app);
         open_card(&mut app, "Avec dessin");
@@ -513,14 +466,10 @@ fn recette_on_the_canvas() {
         let pinned = app.tree().count("note-card-pin");
         app.press(Key::ArrowDown, Modifiers::NONE);
         app.press(Key::P, Modifiers::NONE);
-        app.eventually("the pin moved", |tree| {
-            tree.count("note-card-pin") != pinned
-        });
+        app.eventually("the pin moved", |tree| tree.count("note-card-pin") != pinned);
         assert_eq!(sorted(app.tree().texts("note-card-when")), when);
         app.click("undo-restore");
-        app.eventually("the pin is back", |tree| {
-            tree.count("note-card-pin") == pinned
-        });
+        app.eventually("the pin is back", |tree| tree.count("note-card-pin") == pinned);
     });
 
     step("CLV-02 C copies a plain card and says so", || {
@@ -530,29 +479,24 @@ fn recette_on_the_canvas() {
         app.capture("clv-02");
     });
 
-    step(
-        "SEL-02 a selection moved to a space, and taken back",
-        || {
-            app.click("space-create-open");
-            app.fill("space-create-input", "Perso");
-            app.press(Key::Enter, Modifiers::NONE);
-            app.eventually("the new space is shown, empty", |tree| {
-                !tree.has("note-card")
-            });
-            app.click("space-option-all");
-            app.eventually("the cards are back", |tree| tree.has("note-card"));
-            app.press(Key::ArrowDown, Modifiers::NONE);
-            for key in [Key::X, Key::ArrowRight, Key::X] {
-                app.press(key, Modifiers::NONE);
-            }
-            app.click("selection-move");
-            app.click_where("selection-move-place", |node| node.label() == Some("Perso"));
-            app.wait_for("undo-text");
-            app.capture("sel-02");
-            app.click("undo-restore");
-            app.eventually("the bar went", |tree| !tree.has("undo-text"));
-        },
-    );
+    step("SEL-02 a selection moved to a space, and taken back", || {
+        app.click("space-create-open");
+        app.fill("space-create-input", "Perso");
+        app.press(Key::Enter, Modifiers::NONE);
+        app.eventually("the new space is shown, empty", |tree| !tree.has("note-card"));
+        app.click("space-option-all");
+        app.eventually("the cards are back", |tree| tree.has("note-card"));
+        app.press(Key::ArrowDown, Modifiers::NONE);
+        for key in [Key::X, Key::ArrowRight, Key::X] {
+            app.press(key, Modifiers::NONE);
+        }
+        app.click("selection-move");
+        app.click_where("selection-move-place", |node| node.label() == Some("Perso"));
+        app.wait_for("undo-text");
+        app.capture("sel-02");
+        app.click("undo-restore");
+        app.eventually("the bar went", |tree| !tree.has("undo-text"));
+    });
 
     step("SEL-09 a selection trashed, then given back whole", || {
         let cards = app.tree().count("note-card");
@@ -577,27 +521,22 @@ fn recette_a_line_gone_to() {
     let profile = tempfile::tempdir().unwrap();
     let mut app = a_new_library("38_recette_go_to_line", profile.path());
 
-    step(
-        "COD-15 Ctrl+Alt+G goes to a line, the keys back in the code",
-        || {
-            app.click("new-note");
-            app.fill("editor-title", "Lignes");
-            app.click("editor-body");
-            app.paste("un\ndeux\ntrois");
-            app.press(Key::G, Modifiers::COMMAND | Modifiers::ALT);
-            app.eventually("the field has the focus", |tree| {
-                tree.focused().starts_with("go-to-line-input")
-            });
-            app.type_text("2");
-            app.press(Key::Enter, Modifiers::NONE);
-            app.eventually("the code has the focus", |tree| {
-                !tree.has("go-to-line-input") && tree.focused().starts_with("editor-body")
-            });
-            app.type_text("X");
-            app.eventually("typed on line 2", |tree| code(tree) == "un\nXdeux\ntrois");
-            close_editor(&mut app);
-        },
-    );
+    step("COD-15 Ctrl+Alt+G goes to a line, the keys back in the code", || {
+        app.click("new-note");
+        app.fill("editor-title", "Lignes");
+        app.click("editor-body");
+        app.paste("un\ndeux\ntrois");
+        app.press(Key::G, Modifiers::COMMAND | Modifiers::ALT);
+        app.eventually("the field has the focus", |tree| tree.focused().starts_with("go-to-line-input"));
+        app.type_text("2");
+        app.press(Key::Enter, Modifiers::NONE);
+        app.eventually("the code has the focus", |tree| {
+            !tree.has("go-to-line-input") && tree.focused().starts_with("editor-body")
+        });
+        app.type_text("X");
+        app.eventually("typed on line 2", |tree| code(tree) == "un\nXdeux\ntrois");
+        close_editor(&mut app);
+    });
 
     app.quit();
 }

@@ -1,10 +1,7 @@
 //! The variables of the Angular reference's `styles.scss`, one for one: the dark
 //! palette is the base, the light one redefines what a light surface needs, and the compact
 //! density tightens four gaps and nothing else.
-#![allow(
-    clippy::unreadable_literal,
-    reason = "written as the CSS writes them, so that a search finds both"
-)]
+#![allow(clippy::unreadable_literal, reason = "written as the CSS writes them, so that a search finds both")]
 
 use egui::Color32;
 use egui::epaint::Shadow;
@@ -128,19 +125,9 @@ pub struct Spacing {
     pub canvas: f32,
 }
 
-pub const COMFORTABLE: Spacing = Spacing {
-    card: 14.0,
-    grid: 12.0,
-    section: 28.0,
-    canvas: 24.0,
-};
+pub const COMFORTABLE: Spacing = Spacing { card: 14.0, grid: 12.0, section: 28.0, canvas: 24.0 };
 
-pub const COMPACT: Spacing = Spacing {
-    card: 10.0,
-    grid: 8.0,
-    section: 18.0,
-    canvas: 16.0,
-};
+pub const COMPACT: Spacing = Spacing { card: 10.0, grid: 8.0, section: 18.0, canvas: 16.0 };
 
 /// The type scale: each size named by what it is for, defined once. A screen picks a role, never
 /// a number; changing a role's value changes every text that plays it.
@@ -195,10 +182,7 @@ pub mod gap {
     pub const PAGE: f32 = 28.0;
 
     /// A frame's margin, from two gaps (`0.0` for none).
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the scale's steps are whole and small"
-    )]
+    #[expect(clippy::cast_possible_truncation, reason = "the scale's steps are whole and small")]
     pub const fn margin(x: f32, y: f32) -> egui::Margin {
         egui::Margin::symmetric(x as i8, y as i8)
     }
@@ -241,12 +225,7 @@ const fn hex(rgb: u32) -> Color32 {
 /// `0 <y>px <blur>px rgba(0, 0, 0, <alpha>)`, the only shape of shadow the reference draws;
 /// the alpha in bytes (0.35 is 89).
 const fn shadow(y: i8, blur: u8, alpha: u8) -> Shadow {
-    Shadow {
-        offset: [0, y],
-        blur,
-        spread: 0,
-        color: Color32::from_black_alpha(alpha),
-    }
+    Shadow { offset: [0, y], blur, spread: 0, color: Color32::from_black_alpha(alpha) }
 }
 
 #[cfg(test)]
@@ -265,11 +244,7 @@ mod tests {
     fn luminance(colour: Color32) -> f64 {
         let channel = |raw: u8| {
             let part = f64::from(raw) / 255.0;
-            if part <= 0.039_28 {
-                part / 12.92
-            } else {
-                ((part + 0.055) / 1.055).powf(2.4)
-            }
+            if part <= 0.039_28 { part / 12.92 } else { ((part + 0.055) / 1.055).powf(2.4) }
         };
         0.2126 * channel(colour.r()) + 0.7152 * channel(colour.g()) + 0.0722 * channel(colour.b())
     }
@@ -340,13 +315,9 @@ mod tests {
         } = *palette;
         Roles {
             surfaces: [bg_0, bg_1, bg_2, bg_3],
-            text: [
-                text_0, text_1, text_2, amber_text, green, blue, red, purple, teal, pink, olive,
-            ],
+            text: [text_0, text_1, text_2, amber_text, green, blue, red, purple, teal, pink, olive],
             edges: [amber_edge],
-            tinted: [
-                amber_fill, green, blue, red, purple, teal, pink, olive, text_1,
-            ],
+            tinted: [amber_fill, green, blue, red, purple, teal, pink, olive, text_1],
             status: [green, blue, amber_fill, red],
         }
     }
@@ -363,10 +334,7 @@ mod tests {
             for text in roles.text {
                 for surface in roles.surfaces {
                     let ratio = contrast(text, surface);
-                    assert!(
-                        ratio >= AA,
-                        "{theme}: {text:?} on {surface:?} is {ratio:.2}:1"
-                    );
+                    assert!(ratio >= AA, "{theme}: {text:?} on {surface:?} is {ratio:.2}:1");
                 }
             }
         });
@@ -380,10 +348,7 @@ mod tests {
                 for surface in roles.surfaces {
                     let tinted = mix(hue, surface, MAX_TINT);
                     let ratio = contrast(palette.text_1, tinted);
-                    assert!(
-                        ratio >= AA,
-                        "{theme}: a badge on a {hue:?} tint is {ratio:.2}:1"
-                    );
+                    assert!(ratio >= AA, "{theme}: a badge on a {hue:?} tint is {ratio:.2}:1");
                 }
             }
         });
@@ -410,10 +375,7 @@ mod tests {
             for edge in roles.edges {
                 for surface in roles.surfaces {
                     let ratio = contrast(edge, surface);
-                    assert!(
-                        ratio >= AA_UI,
-                        "{theme}: {edge:?} on {surface:?} is {ratio:.2}:1"
-                    );
+                    assert!(ratio >= AA_UI, "{theme}: {edge:?} on {surface:?} is {ratio:.2}:1");
                 }
             }
         });

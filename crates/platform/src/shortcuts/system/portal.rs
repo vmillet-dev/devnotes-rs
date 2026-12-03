@@ -33,12 +33,9 @@ pub(super) fn open(on_pressed: Listener) -> zbus::Result<Session> {
         .spawn(move || {
             for message in activations {
                 let body = message.body();
-                let Ok((_, id, _, _)) = body.deserialize::<(
-                    OwnedObjectPath,
-                    String,
-                    u64,
-                    HashMap<String, OwnedValue>,
-                )>() else {
+                let Ok((_, id, _, _)) =
+                    body.deserialize::<(OwnedObjectPath, String, u64, HashMap<String, OwnedValue>)>()
+                else {
                     continue;
                 };
                 if let Some(global) = Global::named(&id) {
@@ -47,26 +44,17 @@ pub(super) fn open(on_pressed: Listener) -> zbus::Result<Session> {
             }
         })
         .map_err(|error| zbus::Error::Failure(error.to_string()))?;
-    Ok(Session {
-        connection,
-        handle: None,
-        requests: 0,
-    })
+    Ok(Session { connection, handle: None, requests: 0 })
 }
 
 /// Names us `devnotes` (the menu entry's name) before any other call on this connection, so the
 /// desktop remembers what the person accepted across launches, from a terminal too. Only recent
 /// portals have it; the others find the name in the launch's systemd scope, or not at all.
 fn register(connection: &Connection) {
-    let registered = Proxy::new(
-        connection,
-        DESKTOP,
-        PATH,
-        "org.freedesktop.host.portal.Registry",
-    )
-    .and_then(|registry| {
-        registry.call::<_, _, ()>("Register", &("devnotes", HashMap::<&str, Value<'_>>::new()))
-    });
+    let registered =
+        Proxy::new(connection, DESKTOP, PATH, "org.freedesktop.host.portal.Registry").and_then(|registry| {
+            registry.call::<_, _, ()>("Register", &("devnotes", HashMap::<&str, Value<'_>>::new()))
+        });
     if let Err(error) = registered {
         log::info!("The portal took no application name: {error}");
     }
@@ -117,18 +105,10 @@ impl Session {
         let bound = self.request(&token, |portal| {
             portal.call(
                 "BindShortcuts",
-                &(
-                    &handle,
-                    shortcuts,
-                    "",
-                    HashMap::from([("handle_token", Value::from(token.as_str()))]),
-                ),
+                &(&handle, shortcuts, "", HashMap::from([("handle_token", Value::from(token.as_str()))])),
             )
         })?;
-        log::info!(
-            "The desktop bound the global shortcuts: {:?}",
-            bound.get("shortcuts")
-        );
+        log::info!("The desktop bound the global shortcuts: {:?}", bound.get("shortcuts"));
         Ok(())
     }
 
@@ -136,13 +116,8 @@ impl Session {
         let Some(handle) = self.handle.take() else {
             return;
         };
-        let closed = Proxy::new(
-            &self.connection,
-            DESKTOP,
-            handle,
-            "org.freedesktop.portal.Session",
-        )
-        .and_then(|session| session.call::<_, _, ()>("Close", &()));
+        let closed = Proxy::new(&self.connection, DESKTOP, handle, "org.freedesktop.portal.Session")
+            .and_then(|session| session.call::<_, _, ()>("Close", &()));
         if let Err(error) = closed {
             log::warn!("The shortcuts' session was not closed: {error}");
         }
@@ -166,12 +141,7 @@ impl Session {
             .map(|name| name.trim_start_matches(':').replace('.', "_"))
             .unwrap_or_default();
         let path = format!("{PATH}/request/{sender}/{token}");
-        let request = Proxy::new(
-            &self.connection,
-            DESKTOP,
-            path,
-            "org.freedesktop.portal.Request",
-        )?;
+        let request = Proxy::new(&self.connection, DESKTOP, path, "org.freedesktop.portal.Request")?;
         let mut responses = request.receive_signal("Response")?;
         call(&Proxy::new(&self.connection, DESKTOP, PATH, SHORTCUTS)?)?;
         let answer = responses

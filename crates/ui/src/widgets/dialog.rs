@@ -128,23 +128,12 @@ pub(crate) fn cross(ui: &mut egui::Ui, (label, author_id): Cross<'_>, margin: f3
 }
 
 pub(crate) fn shown<R>(response: ModalResponse<(R, bool)>) -> Shown<R> {
-    let ModalResponse {
-        response,
-        backdrop_response,
-        inner: (inner, crossed),
-        is_top_modal,
-        any_popup_open,
-    } = response;
+    let ModalResponse { response, backdrop_response, inner: (inner, crossed), is_top_modal, any_popup_open } =
+        response;
     Shown {
         inner,
         crossed,
-        modal: ModalResponse {
-            response,
-            backdrop_response,
-            inner: (),
-            is_top_modal,
-            any_popup_open,
-        },
+        modal: ModalResponse { response, backdrop_response, inner: (), is_top_modal, any_popup_open },
     }
 }
 
@@ -216,11 +205,7 @@ pub fn framed_dialog<R>(
 /// A Notes panel's modal (a folder's name, a snippet's fields, the tags, the trash): the
 /// dialog's frame, padded evenly, over the dimmed backdrop. Its keys and its closing stay the
 /// caller's.
-pub fn modal_panel<R>(
-    ctx: &Context,
-    id: Id,
-    content: impl FnOnce(&mut egui::Ui) -> R,
-) -> ModalResponse<R> {
+pub fn modal_panel<R>(ctx: &Context, id: Id, content: impl FnOnce(&mut egui::Ui) -> R) -> ModalResponse<R> {
     let p = palette(ctx);
     #[expect(clippy::cast_possible_truncation, reason = "a few points")]
     let padding = spacing(ctx).canvas.round() as i8;
@@ -239,14 +224,7 @@ pub fn modal_panel<R>(
 /// A dialog's title: its words at the title's size, read as its heading, found by `author_id`.
 pub fn dialog_title(ui: &mut egui::Ui, words: &str, author_id: &str) -> egui::Response {
     let ink = palette(ui.ctx()).text_0;
-    let galley = super::text(
-        ui,
-        words,
-        font::TITLE,
-        600.0,
-        egui::FontFamily::Proportional,
-        ink,
-    );
+    let galley = super::text(ui, words, font::TITLE, 600.0, egui::FontFamily::Proportional, ink);
     let (rect, heading) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
     ui.painter().galley(rect.min, galley, ink);
     heading.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, words));
@@ -286,44 +264,39 @@ mod tests {
     }
 
     fn screen() -> egui_kittest::Harness<'static, Screen> {
-        crate::testing::harness()
-            .with_size(egui::vec2(800.0, 600.0))
-            .build_ui_state(
-                |ui, screen: &mut Screen| {
-                    screen.stack.begin_frame(ui.ctx());
-                    let opener = Button::new("Préférences", "open-settings").show(ui);
-                    if opener.clicked() {
-                        screen
-                            .stack
-                            .open(Layer::Settings, Id::unique("settings"), Some(opener.id));
-                    }
-                    if Button::new("Dessous", "under").show(ui).clicked() {
-                        screen.under_clicked = true;
-                    }
-                    dialog(
-                        ui.ctx(),
-                        &screen.stack,
-                        (Id::unique("settings"), ("Fermer", "settings-cross")),
-                        480.0,
-                        |ui| {
-                            Button::new("Un", "first").show(ui);
-                            Button::new("Deux", "second").show(ui);
-                        },
-                    );
-                    let close = [Binding {
-                        key: Key::Escape,
-                        modifiers: Modifiers::NONE,
-                        read: Read::Character,
-                        while_typing: true,
-                        action: crate::action::Action::Global(crate::action::GlobalAction::Quit),
-                    }];
-                    if screen.stack.top().is_some() && keys::dispatch(ui.ctx(), &[&close]).is_some()
-                    {
-                        screen.stack.close(ui.ctx(), Id::unique("settings"));
-                    }
-                },
-                Screen::default(),
-            )
+        crate::testing::harness().with_size(egui::vec2(800.0, 600.0)).build_ui_state(
+            |ui, screen: &mut Screen| {
+                screen.stack.begin_frame(ui.ctx());
+                let opener = Button::new("Préférences", "open-settings").show(ui);
+                if opener.clicked() {
+                    screen.stack.open(Layer::Settings, Id::unique("settings"), Some(opener.id));
+                }
+                if Button::new("Dessous", "under").show(ui).clicked() {
+                    screen.under_clicked = true;
+                }
+                dialog(
+                    ui.ctx(),
+                    &screen.stack,
+                    (Id::unique("settings"), ("Fermer", "settings-cross")),
+                    480.0,
+                    |ui| {
+                        Button::new("Un", "first").show(ui);
+                        Button::new("Deux", "second").show(ui);
+                    },
+                );
+                let close = [Binding {
+                    key: Key::Escape,
+                    modifiers: Modifiers::NONE,
+                    read: Read::Character,
+                    while_typing: true,
+                    action: crate::action::Action::Global(crate::action::GlobalAction::Quit),
+                }];
+                if screen.stack.top().is_some() && keys::dispatch(ui.ctx(), &[&close]).is_some() {
+                    screen.stack.close(ui.ctx(), Id::unique("settings"));
+                }
+            },
+            Screen::default(),
+        )
     }
 
     fn focused(harness: &egui_kittest::Harness<'_, Screen>) -> Option<String> {
@@ -336,23 +309,16 @@ mod tests {
     fn a_modal_keeps_tab_inside_blocks_what_is_under_and_gives_the_focus_back() {
         let mut harness = screen();
         harness.run();
-        harness
-            .get_by(|node| node.author_id() == Some("open-settings"))
-            .click();
+        harness.get_by(|node| node.author_id() == Some("open-settings")).click();
         harness.run();
 
         for _ in 0..4 {
             harness.key_press(Key::Tab);
             harness.run();
             let now = focused(&harness);
-            assert!(
-                matches!(now.as_deref(), Some("first" | "second" | "settings-cross")),
-                "{now:?}"
-            );
+            assert!(matches!(now.as_deref(), Some("first" | "second" | "settings-cross")), "{now:?}");
         }
-        harness
-            .get_by(|node| node.author_id() == Some("under"))
-            .click();
+        harness.get_by(|node| node.author_id() == Some("under")).click();
         harness.run();
         assert!(!harness.state().under_clicked);
 

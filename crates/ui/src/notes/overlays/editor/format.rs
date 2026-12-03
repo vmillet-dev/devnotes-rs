@@ -6,8 +6,8 @@
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::{
-    Align, CornerRadius, Key, Layout, Modifiers, Popup, PopupCloseBehavior, Rect, Stroke,
-    StrokeKind, Ui, UiBuilder, pos2, vec2,
+    Align, CornerRadius, Key, Layout, Modifiers, Popup, PopupCloseBehavior, Rect, Stroke, StrokeKind, Ui,
+    UiBuilder, pos2, vec2,
 };
 use engine::notes::language::Language;
 use engine::notes::model::DisplayNote;
@@ -77,10 +77,7 @@ fn ready(state: &AppState, (session, note): (u64, &DisplayNote), editing: &Edito
     language::formatter(note.language).is_some()
         && !state.formatting.busy(session)
         && !editing.fields.previewing
-        && editing
-            .exploring
-            .as_ref()
-            .is_none_or(super::json_view::Exploring::shows_code)
+        && editing.exploring.as_ref().is_none_or(super::json_view::Exploring::shows_code)
 }
 
 /// The button and, joined to it, the chevron that opens the settings.
@@ -104,19 +101,13 @@ pub(super) fn button(
         )
     };
     let enabled = ready(state, (session, note), editing);
-    let (label, keys) = (
-        tr(keys::editor::format::LABEL),
-        tr(keys::editor::format::KEYS),
-    );
+    let (label, keys) = (tr(keys::editor::format::LABEL), tr(keys::editor::format::KEYS));
     let settings = tr(keys::editor::format::SETTINGS);
-    let mut split = SplitButton::new(
-        (&label, "editor-format"),
-        (&settings, "editor-format-settings"),
-        SplitKind::Tint,
-    )
-    .icon(Icon::Format)
-    .keys(&keys)
-    .enabled(enabled);
+    let mut split =
+        SplitButton::new((&label, "editor-format"), (&settings, "editor-format-settings"), SplitKind::Tint)
+            .icon(Icon::Format)
+            .keys(&keys)
+            .enabled(enabled);
     if !labelled {
         split = split.icon_only();
     }
@@ -139,8 +130,7 @@ pub(super) fn shortcut(
     editing: &mut EditorView,
     actions: &mut Actions,
 ) {
-    let pressed =
-        ui.input_mut(|input| input.consume_key(Modifiers::SHIFT | Modifiers::ALT, Key::F));
+    let pressed = ui.input_mut(|input| input.consume_key(Modifiers::SHIFT | Modifiers::ALT, Key::F));
     if pressed && ready(state, (session, note), editing) {
         ask(state, (session, note), editing, actions);
     }
@@ -182,9 +172,7 @@ pub(super) fn adopt(ui: &Ui, state: &AppState, session: u64, editing: &mut Edito
     let text = code.text();
     if answered.quiet {
         // Formatted on save, and written so: the field follows unless it was typed into since.
-        if let Answer::Formatted {
-            text: formatted, ..
-        } = &answered.answer
+        if let Answer::Formatted { text: formatted, .. } = &answered.answer
             && *formatted != text
             && editing.body == text
         {
@@ -198,11 +186,7 @@ pub(super) fn adopt(ui: &Ui, state: &AppState, session: u64, editing: &mut Edito
         return;
     }
     let notice = match &answered.answer {
-        Answer::Formatted {
-            text: formatted,
-            cursor,
-            changed_lines,
-        } => {
+        Answer::Formatted { text: formatted, cursor, changed_lines } => {
             code.editor.replace_all(formatted);
             code.edited(0);
             code.editor.select(*cursor..*cursor);
@@ -214,10 +198,7 @@ pub(super) fn adopt(ui: &Ui, state: &AppState, session: u64, editing: &mut Edito
         Answer::Syntax { line, column } => {
             let at = offset_of(&code.editor.buffer, *line, *column);
             code.editor.select(at..at);
-            Notice::Syntax {
-                line: *line,
-                column: *column,
-            }
+            Notice::Syntax { line: *line, column: *column }
         }
         Answer::Fields => Notice::Fields,
         Answer::Failed => Notice::Failed,
@@ -245,8 +226,7 @@ pub(super) fn notice(ui: &mut Ui, state: &AppState, body: Rect, editing: &mut Ed
         editing.format.notice = None;
         return;
     }
-    ui.ctx()
-        .request_repaint_after(std::time::Duration::from_secs_f64(until - now));
+    ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(until - now));
     let p = palette(ui.ctx());
     let language = state.language;
     let words = match notice {
@@ -268,38 +248,16 @@ pub(super) fn notice(ui: &mut Ui, state: &AppState, body: Rect, editing: &mut Ed
         Notice::Fields => i18n::translate(language, keys::editor::format::FIELDS, &[]),
         Notice::Failed => i18n::translate(language, keys::editor::format::FAILED, &[]),
     };
-    let failed = matches!(
-        notice,
-        Notice::Syntax { .. } | Notice::Fields | Notice::Failed
-    );
+    let failed = matches!(notice, Notice::Syntax { .. } | Notice::Fields | Notice::Failed);
     let undo = i18n::translate(language, keys::editor::format::UNDO, &[]);
-    let galley = widgets::text(
-        ui,
-        &words,
-        font::BODY,
-        400.0,
-        egui::FontFamily::Proportional,
-        p.text_0,
-    );
-    let undo_room = if matches!(notice, Notice::Formatted(_)) {
-        Button::width(ui, &undo) + 12.0
-    } else {
-        0.0
-    };
+    let galley = widgets::text(ui, &words, font::BODY, 400.0, egui::FontFamily::Proportional, p.text_0);
+    let undo_room =
+        if matches!(notice, Notice::Formatted(_)) { Button::width(ui, &undo) + 12.0 } else { 0.0 };
     let size = vec2(galley.size().x + undo_room + 28.0, 40.0);
-    let rect = Rect::from_center_size(
-        pos2(body.center().x, body.bottom() - 16.0 - size.y / 2.0),
-        size,
-    );
-    let edge = if failed {
-        p.red.gamma_multiply(0.5)
-    } else {
-        p.line
-    };
-    ui.painter().add(
-        p.shadow_overlay
-            .as_shape(rect, CornerRadius::same(radius::CARD)),
-    );
+    let rect = Rect::from_center_size(pos2(body.center().x, body.bottom() - 16.0 - size.y / 2.0), size);
+    let edge = if failed { p.red.gamma_multiply(0.5) } else { p.line };
+    ui.painter()
+        .add(p.shadow_overlay.as_shape(rect, CornerRadius::same(radius::CARD)));
     ui.painter().rect(
         rect,
         CornerRadius::same(radius::CARD),
@@ -317,9 +275,7 @@ pub(super) fn notice(ui: &mut Ui, state: &AppState, body: Rect, editing: &mut Ed
     let said = inner.label(galley);
     widgets::address(&inner, &said, "editor-format-notice");
     let kind = notice.kind();
-    inner
-        .ctx()
-        .accesskit_node_builder(said.id, |node| node.set_description(kind));
+    inner.ctx().accesskit_node_builder(said.id, |node| node.set_description(kind));
     if matches!(notice, Notice::Formatted(_))
         && Button::new(&undo, "editor-format-undo")
             .kind(widgets::Kind::Quiet)
@@ -358,13 +314,9 @@ fn panel(ui: &mut Ui, state: &AppState, width: &mut Option<String>, actions: &mu
     setting(ui, &tr(keys::editor::format::PRINT_WIDTH), |ui| {
         ui.set_max_width(WIDTH_FIELD);
         let typed = width.get_or_insert_with(|| now.print_width.to_string());
-        let field = TextField::new(
-            typed,
-            &tr(keys::editor::format::PRINT_WIDTH),
-            "prettier-width",
-        )
-        .compact()
-        .show(ui);
+        let field = TextField::new(typed, &tr(keys::editor::format::PRINT_WIDTH), "prettier-width")
+            .compact()
+            .show(ui);
         if field.lost_focus() {
             if let Some(clamped) = typed.trim().parse::<f64>().ok().and_then(clamp_width) {
                 next.print_width = clamped;
@@ -376,10 +328,8 @@ fn panel(ui: &mut Ui, state: &AppState, width: &mut Option<String>, actions: &mu
         .into_iter()
         .map(|each| (each, tr(indentation_key(each))))
         .collect();
-    let options: Vec<(Indentation, &str)> = indentations
-        .iter()
-        .map(|(each, name)| (*each, name.as_str()))
-        .collect();
+    let options: Vec<(Indentation, &str)> =
+        indentations.iter().map(|(each, name)| (*each, name.as_str())).collect();
     setting(ui, &tr(keys::editor::format::INDENTATION), |ui| {
         Segmented::new(&options, "prettier-indentation").show(ui, &mut next.indentation);
     });
@@ -390,21 +340,9 @@ fn panel(ui: &mut Ui, state: &AppState, width: &mut Option<String>, actions: &mu
         Segmented::new(&quotes, "prettier-quotes").show(ui, &mut next.single_quote);
     });
     for (key, author_id, value) in [
-        (
-            keys::editor::format::SEMICOLONS,
-            "prettier-semicolons",
-            &mut next.semicolons,
-        ),
-        (
-            keys::editor::format::TRAILING_COMMAS,
-            "prettier-trailingCommas",
-            &mut next.trailing_commas,
-        ),
-        (
-            keys::editor::format::FORMAT_ON_SAVE,
-            "prettier-formatOnSave",
-            &mut next.format_on_save,
-        ),
+        (keys::editor::format::SEMICOLONS, "prettier-semicolons", &mut next.semicolons),
+        (keys::editor::format::TRAILING_COMMAS, "prettier-trailingCommas", &mut next.trailing_commas),
+        (keys::editor::format::FORMAT_ON_SAVE, "prettier-formatOnSave", &mut next.format_on_save),
     ] {
         let label = tr(key);
         setting(ui, &label, |ui| {
@@ -422,11 +360,7 @@ fn panel(ui: &mut Ui, state: &AppState, width: &mut Option<String>, actions: &mu
         &[("list", formatted.join(", ").into())],
     );
     note(ui, &tr(keys::editor::format::FORMATTED_TITLE), &list);
-    note(
-        ui,
-        &tr(keys::editor::format::NOT_FORMATTED_TITLE),
-        &tr(keys::editor::format::NOT_FORMATTED_LIST),
-    );
+    note(ui, &tr(keys::editor::format::NOT_FORMATTED_TITLE), &tr(keys::editor::format::NOT_FORMATTED_LIST));
     if next != now {
         actions.push(editor(Editing::Prettier(next)));
     }
@@ -455,11 +389,7 @@ fn note(ui: &mut Ui, title: &str, words: &str) {
     let p = palette(ui.ctx());
     let mut job = egui::text::LayoutJob::default();
     let font = egui::FontId::proportional(font::CONTROL);
-    job.append(
-        &format!("{title} "),
-        0.0,
-        egui::TextFormat::simple(font.clone(), p.text_1),
-    );
+    job.append(&format!("{title} "), 0.0, egui::TextFormat::simple(font.clone(), p.text_1));
     job.append(words, 0.0, egui::TextFormat::simple(font, p.text_2));
     ui.add(egui::Label::new(job).wrap());
 }

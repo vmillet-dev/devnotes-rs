@@ -90,8 +90,7 @@ impl CookieJar {
             }
             Asked::Remove(id) => self.removing.push(api::http::delete_cookie(backend, id)),
             Asked::RemoveDomain(domain) => {
-                self.removing
-                    .push(api::http::delete_cookie_domain(backend, domain));
+                self.removing.push(api::http::delete_cookie_domain(backend, domain));
             }
         }
     }

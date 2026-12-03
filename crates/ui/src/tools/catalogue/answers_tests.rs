@@ -30,14 +30,9 @@ fn says(tool: &str, done: &[Do], id: &str) -> Harness<'static, Bench> {
             Press(control) => click(&mut harness, control),
         }
     }
-    waits_for(&mut harness, &format!("{tool} says {id}"), |harness| {
-        has(harness, id)
-    });
+    waits_for(&mut harness, &format!("{tool} says {id}"), |harness| has(harness, id));
     for text in painted(&harness) {
-        assert!(
-            !text.contains("{{") && !text.starts_with("tools."),
-            "{tool}: {text}"
-        );
+        assert!(!text.contains("{{") && !text.starts_with("tools."), "{tool}: {text}");
     }
     harness
 }
@@ -51,24 +46,11 @@ fn saying(harness: &Harness<'_, Bench>, id: &str, part: &str) {
 
 #[test]
 fn a_text_is_written_in_its_six_encodings_with_what_it_weighs() {
-    let harness = says(
-        "base64",
-        &[Type("base64-input", "Café")],
-        "base64-encodings",
-    );
+    let harness = says("base64", &[Type("base64-input", "Café")], "base64-encodings");
     let values = output_values(&harness);
 
-    for value in [
-        "Q2Fmw6k=",
-        "Q2Fmw6k",
-        "INQWNQ5J",
-        "43 61 66 c3 a9",
-        "67 97 102 195 169",
-    ] {
-        assert!(
-            values.iter().any(|shown| shown == value),
-            "{value} in {values:?}"
-        );
+    for value in ["Q2Fmw6k=", "Q2Fmw6k", "INQWNQ5J", "43 61 66 c3 a9", "67 97 102 195 169"] {
+        assert!(values.iter().any(|shown| shown == value), "{value} in {values:?}");
     }
     saying(&harness, "base64-facts", "é");
 }
@@ -77,40 +59,23 @@ fn a_text_is_written_in_its_six_encodings_with_what_it_weighs() {
 fn hexadecimal_is_spaced_and_lowercase_unless_asked() {
     let harness = says(
         "base64",
-        &[
-            Type("base64-input", "Café"),
-            Press("base64-spaced"),
-            Press("base64-uppercase"),
-        ],
+        &[Type("base64-input", "Café"), Press("base64-spaced"), Press("base64-uppercase")],
         "base64-encodings",
     );
 
-    assert!(
-        output_values(&harness)
-            .iter()
-            .any(|value| value == "436166C3A9")
-    );
+    assert!(output_values(&harness).iter().any(|value| value == "436166C3A9"));
 }
 
 #[test]
 fn what_is_decoded_says_how_it_was_read() {
-    let harness = says(
-        "base64",
-        &[
-            Press("base64-direction-1"),
-            Type("base64-input", "Q2Fmw6k="),
-        ],
-        "base64-output",
-    );
+    let harness =
+        says("base64", &[Press("base64-direction-1"), Type("base64-input", "Q2Fmw6k=")], "base64-output");
     saying(&harness, "base64-output", "Café");
     assert!(has(&harness, "base64-reading"));
 
     let harness = says(
         "base64",
-        &[
-            Press("base64-direction-1"),
-            Type("base64-input", "data:text/plain;base64,Q2Fmw6k="),
-        ],
+        &[Press("base64-direction-1"), Type("base64-input", "data:text/plain;base64,Q2Fmw6k=")],
         "base64-output",
     );
     saying(&harness, "base64-reading", "text/plain");
@@ -125,11 +90,7 @@ fn what_does_not_decode_says_where() {
     ] {
         let harness = says(
             "base64",
-            &[
-                Press("base64-direction-1"),
-                Type("base64-input", typed),
-                Press(reading),
-            ],
+            &[Press("base64-direction-1"), Type("base64-input", typed), Press(reading)],
             "base64-problem",
         );
         assert!(!value_of(&harness, "base64-problem").is_empty());
@@ -140,14 +101,8 @@ fn what_does_not_decode_says_where() {
 fn bytes_that_are_no_text_are_offered_as_a_file() {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("decoded.bin");
-    let mut harness = says(
-        "base64",
-        &[
-            Press("base64-direction-1"),
-            Type("base64-input", "/wD+AQ=="),
-        ],
-        "base64-binary",
-    );
+    let mut harness =
+        says("base64", &[Press("base64-direction-1"), Type("base64-input", "/wD+AQ==")], "base64-binary");
     harness.state_mut().state.dialog = Arc::new(NoDialog);
     click(&mut harness, "base64-save-file");
     harness.state_mut().state.dialog = Arc::new(Fixed(file.clone()));
@@ -168,9 +123,7 @@ fn a_file_is_read_as_its_two_base64() {
     harness.state_mut().state.dialog = Arc::new(Fixed(file));
     click(&mut harness, "base64-source-1");
     click(&mut harness, "base64-pick-file");
-    waits_for(&mut harness, "the file is read", |harness| {
-        has(harness, "base64-file")
-    });
+    waits_for(&mut harness, "the file is read", |harness| has(harness, "base64-file"));
 
     saying(&harness, "base64-file", "cafe.txt");
     assert_eq!(output_values(&harness), ["Q2Fmw6k=", "Q2Fmw6k"]);
@@ -183,24 +136,17 @@ fn a_file_that_is_not_there_says_so() {
     click(&mut harness, "base64-source-1");
     click(&mut harness, "base64-pick-file");
 
-    waits_for(&mut harness, "it is refused", |harness| {
-        has(harness, "base64-file-problem")
-    });
+    waits_for(&mut harness, "it is refused", |harness| has(harness, "base64-file-problem"));
 }
 
 #[test]
 fn a_picture_decoded_is_shown_with_its_size() {
     // A 1 × 1 GIF.
     let gif = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
-    let mut harness = says(
-        "base64",
-        &[Press("base64-direction-1"), Type("base64-input", gif)],
-        "base64-image-facts",
-    );
+    let mut harness =
+        says("base64", &[Press("base64-direction-1"), Type("base64-input", gif)], "base64-image-facts");
     saying(&harness, "base64-image-facts", "GIF · 1 × 1 px");
-    waits_for(&mut harness, "it is drawn", |harness| {
-        has(harness, "base64-image-picture")
-    });
+    waits_for(&mut harness, "it is drawn", |harness| has(harness, "base64-image-picture"));
 }
 
 // Cron
@@ -222,10 +168,7 @@ fn each_expression_is_read_in_words() {
         "0 2 10 3 *",
     ] {
         let harness = says("cron", &[Type("cron-input", expression)], "cron-sentence");
-        assert!(
-            value_of(&harness, "cron-sentence").chars().count() > 8,
-            "{expression}"
-        );
+        assert!(value_of(&harness, "cron-sentence").chars().count() > 8, "{expression}");
     }
 }
 
@@ -238,52 +181,29 @@ fn a_shortcut_is_expanded_and_a_reboot_has_no_time() {
 
 #[test]
 fn a_day_of_the_month_and_of_the_week_are_either_one() {
-    says(
-        "cron",
-        &[Type("cron-input", "0 2 1 * 1")],
-        "cron-either-day",
-    );
+    says("cron", &[Type("cron-input", "0 2 1 * 1")], "cron-either-day");
 }
 
 #[test]
 fn a_date_asked_of_a_schedule_is_answered_with_the_nearest_runs() {
     let harness = says(
         "cron",
-        &[
-            Type("cron-input", "0 2 * * *"),
-            Type("cron-check", "2026-10-14 03:00"),
-        ],
+        &[Type("cron-input", "0 2 * * *"), Type("cron-check", "2026-10-14 03:00")],
         "cron-nearest-after",
     );
     saying(&harness, "cron-nearest-before", "2026-10-14 02:00");
     saying(&harness, "cron-nearest-after", "2026-10-15 02:00");
-    says(
-        "cron",
-        &[Type("cron-input", "0 2 * * *"), Type("cron-check", "soon")],
-        "cron-verdict",
-    );
+    says("cron", &[Type("cron-input", "0 2 * * *"), Type("cron-check", "soon")], "cron-verdict");
 }
 
 #[test]
 fn a_window_is_counted_or_says_why_not() {
-    let window = |from, until| {
-        [
-            Type("cron-input", "0 2 * * *"),
-            Type("cron-from", from),
-            Type("cron-until", until),
-        ]
-    };
-    let harness = says(
-        "cron",
-        &window("2026-10-01", "2026-10-31"),
-        "cron-window-count",
-    );
+    let window =
+        |from, until| [Type("cron-input", "0 2 * * *"), Type("cron-from", from), Type("cron-until", until)];
+    let harness = says("cron", &window("2026-10-01", "2026-10-31"), "cron-window-count");
     saying(&harness, "cron-window-count", "30");
-    for (from, until) in [
-        ("soon", "2026-10-31"),
-        ("2026-10-31", "2026-10-01"),
-        ("2026-10-01", "2126-10-01"),
-    ] {
+    for (from, until) in [("soon", "2026-10-31"), ("2026-10-31", "2026-10-01"), ("2026-10-01", "2126-10-01")]
+    {
         says("cron", &window(from, until), "cron-window-problem");
     }
 }
@@ -292,11 +212,7 @@ fn a_window_is_counted_or_says_why_not() {
 fn a_long_window_lists_its_first_and_last_runs() {
     let harness = says(
         "cron",
-        &[
-            Type("cron-input", "0 * * * *"),
-            Type("cron-from", "2026-10-01"),
-            Type("cron-until", "2026-10-31"),
-        ],
+        &[Type("cron-input", "0 * * * *"), Type("cron-from", "2026-10-01"), Type("cron-until", "2026-10-31")],
         "cron-window-gap",
     );
     assert!(has(&harness, "cron-run"));
@@ -311,16 +227,11 @@ fn an_expression_that_never_runs_says_so() {
 fn a_zone_is_found_chosen_and_left_for_the_local_one() {
     let mut harness = says(
         "cron",
-        &[
-            Type("cron-input", "0 2 * * *"),
-            Type("cron-zone-search", "auckland"),
-        ],
+        &[Type("cron-input", "0 2 * * *"), Type("cron-zone-search", "auckland")],
         "cron-zone-found-Pacific/Auckland",
     );
     click(&mut harness, "cron-zone-found-Pacific/Auckland");
-    waits_for(&mut harness, "it is chosen", |harness| {
-        has(harness, "cron-zone-local")
-    });
+    waits_for(&mut harness, "it is chosen", |harness| has(harness, "cron-zone-local"));
     click(&mut harness, "cron-zone-local");
     assert!(!has(&harness, "cron-zone-local"));
 }
@@ -330,16 +241,8 @@ fn a_zone_is_found_chosen_and_left_for_the_local_one() {
 #[test]
 fn a_gap_is_measured_or_says_why_not() {
     let gap = |from, to| [Type("dates-from", from), Type("dates-to", to)];
-    says(
-        "dates",
-        &gap("2026-10-14 10:00", "2026-10-16 12:30"),
-        "dates-gap-calendar",
-    );
-    says(
-        "dates",
-        &gap("2026-10-16", "2026-10-14"),
-        "dates-gap-negative",
-    );
+    says("dates", &gap("2026-10-14 10:00", "2026-10-16 12:30"), "dates-gap-calendar");
+    says("dates", &gap("2026-10-16", "2026-10-14"), "dates-gap-negative");
     says("dates", &gap("soon", "2026-10-14"), "dates-gap-problem");
 }
 
@@ -354,22 +257,10 @@ fn now_is_put_where_a_gap_ends() {
 
 #[test]
 fn a_duration_is_read_or_says_why_not() {
-    says(
-        "dates",
-        &[Type("dates-duration", "PT1H30M")],
-        "dates-duration-read",
-    );
-    says(
-        "dates",
-        &[Type("dates-duration", "1h 30m")],
-        "dates-duration-read",
-    );
+    says("dates", &[Type("dates-duration", "PT1H30M")], "dates-duration-read");
+    says("dates", &[Type("dates-duration", "1h 30m")], "dates-duration-read");
     says("dates", &[Type("dates-duration", "P1M")], "dates-no-totals");
-    says(
-        "dates",
-        &[Type("dates-duration", "1 furlong")],
-        "dates-duration-problem",
-    );
+    says("dates", &[Type("dates-duration", "1 furlong")], "dates-duration-problem");
 }
 
 #[test]
@@ -385,16 +276,11 @@ fn a_date_that_does_not_read_says_so() {
 fn zones_are_added_found_by_their_city_and_removed() {
     let mut harness = says(
         "zones",
-        &[
-            Type("zones-input", "2026-10-14 10:00"),
-            Type("zones-search", "auckland"),
-        ],
+        &[Type("zones-input", "2026-10-14 10:00"), Type("zones-search", "auckland")],
         "zones-found-Pacific/Auckland",
     );
     click(&mut harness, "zones-found-Pacific/Auckland");
-    waits_for(&mut harness, "it is a row", |harness| {
-        has(harness, "zones-remove-Pacific/Auckland")
-    });
+    waits_for(&mut harness, "it is a row", |harness| has(harness, "zones-remove-Pacific/Auckland"));
     click(&mut harness, "zones-remove-Pacific/Auckland");
     assert!(!has(&harness, "zones-remove-Pacific/Auckland"));
     says("zones", &[Type("zones-search", "zzzzz")], "zones-no-match");
@@ -402,11 +288,7 @@ fn zones_are_added_found_by_their_city_and_removed() {
 
 #[test]
 fn a_time_that_does_not_read_says_so() {
-    says(
-        "zones",
-        &[Type("zones-input", "half past")],
-        "zones-problem",
-    );
+    says("zones", &[Type("zones-input", "half past")], "zones-problem");
 }
 
 // Hashes
@@ -427,11 +309,7 @@ fn a_digest_says_what_it_could_be() {
 #[test]
 fn a_digest_that_is_not_the_text_s_says_so() {
     let digest = "d41d8cd98f00b204e9800998ecf8427e";
-    let harness = says(
-        "hash",
-        &[Type("hash-input", "hello"), Type("hash-expected", digest)],
-        "hash-verdict",
-    );
+    let harness = says("hash", &[Type("hash-input", "hello"), Type("hash-expected", digest)], "hash-verdict");
     assert!(!value_of(&harness, "hash-verdict").contains("MD5 matches"));
 }
 
@@ -444,17 +322,13 @@ fn a_file_is_hashed_and_one_that_is_not_there_says_so() {
     harness.state_mut().state.dialog = Arc::new(Fixed(file));
     click(&mut harness, "hash-source-1");
     click(&mut harness, "hash-pick-file");
-    waits_for(&mut harness, "it is hashed", |harness| {
-        has(harness, "hash-results")
-    });
+    waits_for(&mut harness, "it is hashed", |harness| has(harness, "hash-results"));
     let sha256 = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
     assert!(output_values(&harness).iter().any(|value| value == sha256));
 
     harness.state_mut().state.dialog = Arc::new(Fixed("no-such-file.txt".into()));
     click(&mut harness, "hash-pick-file");
-    waits_for(&mut harness, "it is refused", |harness| {
-        has(harness, "hash-problem")
-    });
+    waits_for(&mut harness, "it is refused", |harness| has(harness, "hash-problem"));
 }
 
 // Checks
@@ -475,10 +349,7 @@ fn each_iban_says_what_is_wrong_with_it() {
         waits_for(&mut harness, iban, |harness| {
             has(harness, "checks-verdict") || has(harness, "checks-problem")
         });
-        assert!(
-            painted(&harness).iter().any(|text| text.contains(part)),
-            "{iban}"
-        );
+        assert!(painted(&harness).iter().any(|text| text.contains(part)), "{iban}");
     }
 }
 
@@ -490,11 +361,7 @@ fn a_number_is_checked_by_luhn_or_says_why_not() {
         ("7", "checks-problem"),
         ("4539x1488", "checks-problem"),
     ] {
-        says(
-            "checks",
-            &[Press("checks-kind-1"), Type("checks-input", number)],
-            id,
-        );
+        says("checks", &[Press("checks-kind-1"), Type("checks-input", number)], id);
     }
 }
 
@@ -502,49 +369,27 @@ fn a_number_is_checked_by_luhn_or_says_why_not() {
 
 #[test]
 fn a_network_of_either_family_is_described() {
-    for network in [
-        "10.0.0.0/8",
-        "192.168.1.17/29",
-        "203.0.113.0/27",
-        "2001:db8::/32",
-        "fe80::1/64",
-        "10.0.0.1",
-    ] {
+    for network in
+        ["10.0.0.0/8", "192.168.1.17/29", "203.0.113.0/27", "2001:db8::/32", "fe80::1/64", "10.0.0.1"]
+    {
         says("cidr", &[Type("cidr-network", network)], "cidr-facts");
     }
-    says(
-        "cidr",
-        &[Type("cidr-network", "300.0.0.0/8")],
-        "cidr-problem",
-    );
+    says("cidr", &[Type("cidr-network", "300.0.0.0/8")], "cidr-problem");
 }
 
 #[test]
 fn an_address_is_in_a_network_or_out_of_it() {
     for address in ["10.1.2.3", "192.168.0.1", "not an address"] {
-        says(
-            "cidr",
-            &[
-                Type("cidr-network", "10.0.0.0/8"),
-                Type("cidr-member", address),
-            ],
-            "cidr-membership",
-        );
+        says("cidr", &[Type("cidr-network", "10.0.0.0/8"), Type("cidr-member", address)], "cidr-membership");
     }
 }
 
 #[test]
 fn a_network_is_split_and_the_rest_counted() {
-    let mut harness = says(
-        "cidr",
-        &[Type("cidr-network", "10.0.0.0/8")],
-        "cidr-split-choice-11",
-    );
+    let mut harness = says("cidr", &[Type("cidr-network", "10.0.0.0/8")], "cidr-split-choice-11");
     click(&mut harness, "cidr-split-choice-11");
     waits_for(&mut harness, "it is split", |harness| {
-        painted(harness)
-            .iter()
-            .any(|text| text.contains("10.32.0.0/11"))
+        painted(harness).iter().any(|text| text.contains("10.32.0.0/11"))
     });
 }
 
@@ -553,21 +398,10 @@ fn a_plan_says_what_has_no_room_and_what_does_not_read() {
     let plan = "web 100
 huge 100000
 nothing";
-    let harness = says(
-        "cidr",
-        &[Type("cidr-network", "10.0.0.0/24"), Type("cidr-plan", plan)],
-        "cidr-plan-lines",
-    );
-    assert!(
-        painted(&harness)
-            .iter()
-            .any(|text| text.contains("10.0.0.0/25"))
-    );
-    assert!(
-        painted(&harness)
-            .iter()
-            .any(|text| text.contains("nothing"))
-    );
+    let harness =
+        says("cidr", &[Type("cidr-network", "10.0.0.0/24"), Type("cidr-plan", plan)], "cidr-plan-lines");
+    assert!(painted(&harness).iter().any(|text| text.contains("10.0.0.0/25")));
+    assert!(painted(&harness).iter().any(|text| text.contains("nothing")));
 }
 
 #[test]
@@ -575,28 +409,17 @@ fn a_list_of_networks_is_summed_and_what_does_not_read_is_named() {
     let list = "10.0.0.0/25
 10.0.0.128/25
 abc";
-    let harness = says(
-        "cidr",
-        &[Type("cidr-network", "10.0.0.0/8"), Type("cidr-list", list)],
-        "cidr-list-unreadable",
-    );
+    let harness =
+        says("cidr", &[Type("cidr-network", "10.0.0.0/8"), Type("cidr-list", list)], "cidr-list-unreadable");
     saying(&harness, "cidr-list-unreadable", "abc");
-    assert!(
-        painted(&harness)
-            .iter()
-            .any(|text| text.contains("10.0.0.0/24"))
-    );
+    assert!(painted(&harness).iter().any(|text| text.contains("10.0.0.0/24")));
 }
 
 // Differences
 
 #[test]
 fn two_texts_are_compared_by_lines_words_or_characters() {
-    for granularity in [
-        "text-diff-granularity-0",
-        "text-diff-granularity-1",
-        "text-diff-granularity-2",
-    ] {
+    for granularity in ["text-diff-granularity-0", "text-diff-granularity-1", "text-diff-granularity-2"] {
         let harness = says(
             "diff",
             &[
@@ -614,21 +437,14 @@ fn two_texts_are_compared_by_lines_words_or_characters() {
 fn a_difference_reads_side_by_side_or_as_one() {
     let harness = says(
         "diff",
-        &[
-            Type("text-diff-a", "one\ntwo"),
-            Type("text-diff-b", "one\nthree"),
-            Press("text-diff-layout-1"),
-        ],
+        &[Type("text-diff-a", "one\ntwo"), Type("text-diff-b", "one\nthree"), Press("text-diff-layout-1")],
         "text-diff-unified",
     );
     let lines: Vec<String> = harness
         .query_all_by(|node| node.author_id() == Some("text-diff-unified-line"))
         .filter_map(|node| node.accesskit_node().label())
         .collect();
-    assert!(
-        lines.contains(&"-two".to_owned()) && lines.contains(&"+three".to_owned()),
-        "{lines:?}"
-    );
+    assert!(lines.contains(&"-two".to_owned()) && lines.contains(&"+three".to_owned()), "{lines:?}");
 }
 
 #[test]
@@ -649,16 +465,11 @@ fn what_is_ignored_leaves_two_texts_identical() {
 fn two_documents_are_offered_as_values_and_a_text_as_text() {
     let mut harness = says(
         "diff",
-        &[
-            Type("text-diff-a", r#"{"a": 1}"#),
-            Type("text-diff-b", r#"{"a": 2}"#),
-        ],
+        &[Type("text-diff-a", r#"{"a": 1}"#), Type("text-diff-b", r#"{"a": 2}"#)],
         "text-diff-json",
     );
     click(&mut harness, "text-diff-as-values");
-    waits_for(&mut harness, "compared as values", |harness| {
-        has(harness, "structured-diff-modified")
-    });
+    waits_for(&mut harness, "compared as values", |harness| has(harness, "structured-diff-modified"));
 
     let mut harness = says(
         "diff",
@@ -670,9 +481,7 @@ fn two_documents_are_offered_as_values_and_a_text_as_text() {
         "structured-diff-not-structured-a",
     );
     click(&mut harness, "structured-diff-as-text-a");
-    waits_for(&mut harness, "compared as texts", |harness| {
-        has(harness, "text-diff-rows")
-    });
+    waits_for(&mut harness, "compared as texts", |harness| has(harness, "text-diff-rows"));
 }
 
 #[test]
@@ -687,11 +496,7 @@ fn values_are_compared_key_by_key_in_any_format() {
     ] {
         says(
             "diff",
-            &[
-                Press("diff-mode-1"),
-                Type("structured-diff-a", a),
-                Type("structured-diff-b", b),
-            ],
+            &[Press("diff-mode-1"), Type("structured-diff-a", a), Type("structured-diff-b", b)],
             "structured-diff-change",
         );
     }
@@ -744,36 +549,20 @@ fn values_that_do_not_read_or_do_not_differ_say_so() {
 
 #[test]
 fn a_size_or_a_transfer_that_does_not_read_says_so() {
-    says(
-        "sizes",
-        &[Type("sizes-input", "12 parsecs")],
-        "sizes-problem",
-    );
+    says("sizes", &[Type("sizes-input", "12 parsecs")], "sizes-problem");
     says("sizes", &[Type("sizes-input", "1536 KiB")], "sizes-results");
 }
 
 #[test]
 fn permissions_are_read_from_either_notation_or_refused() {
-    says(
-        "permissions",
-        &[Type("permissions-symbolic", "rwxz")],
-        "permissions-problem",
-    );
-    says(
-        "permissions",
-        &[Type("permissions-umask", "9")],
-        "permissions-umask-problem",
-    );
+    says("permissions", &[Type("permissions-symbolic", "rwxz")], "permissions-problem");
+    says("permissions", &[Type("permissions-umask", "9")], "permissions-umask-problem");
     says("permissions", &[], "permissions-umask-result");
 }
 
 #[test]
 fn a_document_that_does_not_convert_says_so() {
-    says(
-        "convert",
-        &[Type("convert-input", r#"{"a": "#)],
-        "convert-unreadable",
-    );
+    says("convert", &[Type("convert-input", r#"{"a": "#)], "convert-unreadable");
 }
 
 #[test]
@@ -783,11 +572,7 @@ fn a_token_that_is_no_token_says_so() {
 
 #[test]
 fn a_url_that_does_not_read_says_so() {
-    says(
-        "url-codec",
-        &[Press("url-tab-1"), Type("url-parser-input", "http://")],
-        "url-parser-problem",
-    );
+    says("url-codec", &[Press("url-tab-1"), Type("url-parser-input", "http://")], "url-parser-problem");
 }
 
 /// What was shown of it goes with it, and nothing is left for the next opening.
@@ -808,9 +593,7 @@ fn a_tool_cleared_has_nothing_typed_left() {
     ] {
         let mut harness = opened(tool);
         click(&mut harness, "tool-sample");
-        waits_for(&mut harness, tool, |harness| {
-            !value_of(harness, fields[0]).is_empty()
-        });
+        waits_for(&mut harness, tool, |harness| !value_of(harness, fields[0]).is_empty());
         click(&mut harness, "tool-clear");
         for field in fields {
             assert_eq!(value_of(&harness, field), "", "{tool} {field}");
@@ -821,25 +604,17 @@ fn a_tool_cleared_has_nothing_typed_left() {
 /// New York's, whatever the machine's own zone.
 fn in_new_york(text: &str, id: &str) -> Harness<'static, Bench> {
     let here = "zones-type-in-America/New_York";
-    let mut harness = says(
-        "zones",
-        &[Type("zones-input", "2026-07-01 12:00")],
-        "zones-row",
-    );
+    let mut harness = says("zones", &[Type("zones-input", "2026-07-01 12:00")], "zones-row");
     if !has(&harness, here) {
         type_in(&mut harness, "zones-search", "new york");
-        waits_for(&mut harness, "it is found", |harness| {
-            has(harness, "zones-found-America/New_York")
-        });
+        waits_for(&mut harness, "it is found", |harness| has(harness, "zones-found-America/New_York"));
         click(&mut harness, "zones-found-America/New_York");
         waits_for(&mut harness, "it is a row", |harness| has(harness, here));
     }
     click(&mut harness, here);
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     let field = |harness: &Harness<'_, Bench>| value_of(harness, "zones-input");
-    harness
-        .get_by(|node| node.author_id() == Some("zones-input"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("zones-input")).focus();
     harness.step();
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     harness.step();
@@ -870,9 +645,7 @@ fn a_time_the_clocks_skipped_says_so() {
 fn now_is_put_where_a_time_is_typed() {
     let mut harness = opened("zones");
     click(&mut harness, "zones-now");
-    waits_for(&mut harness, "a time is there", |harness| {
-        !value_of(harness, "zones-input").is_empty()
-    });
+    waits_for(&mut harness, "a time is there", |harness| !value_of(harness, "zones-input").is_empty());
 }
 
 #[test]
@@ -885,18 +658,8 @@ fn a_negative_or_endless_size_says_so() {
 /// Named by its field, so the wrong one is the one corrected.
 #[test]
 fn each_thing_wrong_with_a_transfer_is_said() {
-    for (size, rate) in [
-        ("lots", "100"),
-        ("1", "fast"),
-        ("-1", "100"),
-        ("1", "0"),
-        ("1", "-2"),
-    ] {
-        says(
-            "sizes",
-            &[Type("transfer-size", size), Type("transfer-rate", rate)],
-            "transfer-problem",
-        );
+    for (size, rate) in [("lots", "100"), ("1", "fast"), ("-1", "100"), ("1", "0"), ("1", "-2")] {
+        says("sizes", &[Type("transfer-size", size), Type("transfer-rate", rate)], "transfer-problem");
     }
 }
 
@@ -905,12 +668,7 @@ fn each_form_of_a_code_is_encoded() {
     for (kind, fields) in [
         (
             "qr-kind-3",
-            [
-                ("qr-to", "ada@example.test"),
-                ("qr-subject", "Hello"),
-                ("qr-body", "Body"),
-                ("qr-to", "x"),
-            ],
+            [("qr-to", "ada@example.test"), ("qr-subject", "Hello"), ("qr-body", "Body"), ("qr-to", "x")],
         ),
         (
             "qr-kind-4",
@@ -959,9 +717,7 @@ fn how_many_are_drawn_goes_by_one_within_its_bounds() {
 #[test]
 fn another_draw_gives_other_identifiers() {
     let mut harness = opened("identifiers");
-    waits_for(&mut harness, "they are drawn", |harness| {
-        has(harness, "identifiers-list")
-    });
+    waits_for(&mut harness, "they are drawn", |harness| has(harness, "identifiers-list"));
     let ids = |harness: &Harness<'_, Bench>| {
         painted(harness)
             .into_iter()
@@ -1011,9 +767,7 @@ fn a_note_is_taken_in_wherever_a_tool_offers_to() {
                 click(&mut harness, "qr-kind-0");
             }
             assert!(
-                painted(&harness)
-                    .iter()
-                    .any(|text| text.contains("picked from a note")),
+                painted(&harness).iter().any(|text| text.contains("picked from a note")),
                 "{} {slot}",
                 entry.id
             );

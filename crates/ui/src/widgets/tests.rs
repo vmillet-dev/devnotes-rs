@@ -22,11 +22,7 @@ fn bench() -> Harness<'static, Bench> {
     crate::testing::harness().build_ui_state(
         |ui, bench: &mut Bench| {
             crate::theme::motion::set_reduced(ui.ctx(), true);
-            if Button::new("Enregistrer", "save")
-                .kind(Kind::Filled)
-                .show(ui)
-                .clicked()
-            {
+            if Button::new("Enregistrer", "save").kind(Kind::Filled).show(ui).clicked() {
                 bench.clicks += 1;
             }
             Button::new("Supprimer", "delete")
@@ -34,22 +30,15 @@ fn bench() -> Harness<'static, Bench> {
                 .armed(bench.armed)
                 .show(ui);
             Button::new("Plus tard", "later").enabled(false).show(ui);
-            IconButton::new(Icon::Trash, "Corbeille", "trash")
-                .keys("Suppr")
+            IconButton::new(Icon::Trash, "Corbeille", "trash").keys("Suppr").show(ui);
+            SplitButton::new(("Exporter", "export"), ("Autres formats", "export-more"), SplitKind::Neutral)
                 .show(ui);
-            SplitButton::new(
-                ("Exporter", "export"),
-                ("Autres formats", "export-more"),
-                SplitKind::Neutral,
-            )
-            .show(ui);
             SquareButton::new(Icon::Sidebar, "Masquer le rail", "rail-toggle")
                 .pressed(true)
                 .show(ui);
             Chip::new("psql", "tag-chip", true).show(ui);
             Checkbox::new(&mut bench.checked, "Fait", "item-done").show(ui);
-            Segmented::new(&[(0, "Confortable"), (1, "Compacte")], "density")
-                .show(ui, &mut bench.density);
+            Segmented::new(&[(0, "Confortable"), (1, "Compacte")], "density").show(ui, &mut bench.density);
             TextField::new(&mut bench.typed, "Nom", "name-field")
                 .hint("Nom de la bibliothèque")
                 .show(ui);
@@ -85,11 +74,7 @@ fn every_control_is_named_and_addressed() {
     ] {
         let node = harness.get_by(|node| node.author_id() == Some(author_id));
         assert_eq!(node.accesskit_node().role(), role, "{author_id}");
-        assert_eq!(
-            node.accesskit_node().label().as_deref(),
-            Some(name),
-            "{author_id}"
-        );
+        assert_eq!(node.accesskit_node().label().as_deref(), Some(name), "{author_id}");
     }
 }
 
@@ -115,12 +100,8 @@ fn a_click_acts_and_a_disabled_button_does_not() {
     let mut harness = bench();
     harness.run();
 
-    harness
-        .get_by(|node| node.author_id() == Some("save"))
-        .click();
-    harness
-        .get_by(|node| node.author_id() == Some("later"))
-        .click();
+    harness.get_by(|node| node.author_id() == Some("save")).click();
+    harness.get_by(|node| node.author_id() == Some("later")).click();
     harness.run();
 
     assert_eq!(harness.state().clicks, 1);
@@ -133,21 +114,14 @@ fn a_checkbox_and_a_segment_change_their_value() {
     let mut harness = bench();
     harness.run();
 
-    harness
-        .get_by(|node| node.author_id() == Some("item-done"))
-        .click();
-    harness
-        .get_by(|node| node.author_id() == Some("density-1"))
-        .click();
+    harness.get_by(|node| node.author_id() == Some("item-done")).click();
+    harness.get_by(|node| node.author_id() == Some("density-1")).click();
     harness.run();
 
     assert!(harness.state().checked);
     assert_eq!(harness.state().density, 1);
     let on = harness.get_by(|node| node.author_id() == Some("density-1"));
-    assert_eq!(
-        on.accesskit_node().toggled(),
-        Some(egui::accesskit::Toggled::True)
-    );
+    assert_eq!(on.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
 }
 
 #[test]
@@ -155,9 +129,7 @@ fn a_field_takes_what_is_typed() {
     let mut harness = bench();
     harness.run();
 
-    harness
-        .get_by(|node| node.author_id() == Some("name-field"))
-        .click();
+    harness.get_by(|node| node.author_id() == Some("name-field")).click();
     harness.run();
     harness
         .get_by(|node| node.author_id() == Some("name-field"))
@@ -174,10 +146,9 @@ fn look() {
     let Some(directory) = std::env::var_os("DEVNOTES_LOOK") else {
         return;
     };
-    for (name, theme) in [
-        ("dark", crate::theme::Appearance::Dark),
-        ("light", crate::theme::Appearance::Light),
-    ] {
+    for (name, theme) in
+        [("dark", crate::theme::Appearance::Dark), ("light", crate::theme::Appearance::Light)]
+    {
         let mut harness = bench();
         crate::theme::apply(&harness.ctx, theme, crate::theme::Density::Comfortable);
         harness.set_size(egui::vec2(420.0, 620.0));
@@ -193,34 +164,24 @@ fn look() {
 fn says(harness: &Harness<'_, Bench>, words: &str) -> bool {
     harness
         .query_all_by(|_| true)
-        .filter_map(|node| {
-            node.accesskit_node()
-                .label()
-                .or(node.accesskit_node().value())
-        })
+        .filter_map(|node| node.accesskit_node().label().or(node.accesskit_node().value()))
         .any(|said| said == words)
 }
 
 #[test]
 fn an_icon_alone_says_its_name_and_its_keys_on_hover() {
     let mut harness = bench();
-    harness
-        .ctx
-        .all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
+    harness.ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
     harness.run();
     assert!(!says(&harness, "Corbeille · Suppr"));
 
-    harness
-        .get_by(|node| node.author_id() == Some("trash"))
-        .hover();
+    harness.get_by(|node| node.author_id() == Some("trash")).hover();
     for _ in 0..10 {
         harness.step();
     }
     assert!(says(&harness, "Corbeille · Suppr"));
 
-    harness
-        .get_by(|node| node.author_id() == Some("rail-toggle"))
-        .hover();
+    harness.get_by(|node| node.author_id() == Some("rail-toggle")).hover();
     for _ in 0..10 {
         harness.step();
     }
@@ -301,9 +262,7 @@ fn a_question_asked_in_place_answers_what_was_pressed() {
         ("delete", InPlace::Ask),
         ("delete-confirm", InPlace::Confirm),
     ] {
-        harness
-            .get_by(|node| node.author_id() == Some(control))
-            .click();
+        harness.get_by(|node| node.author_id() == Some(control)).click();
         harness.run();
         assert_eq!(harness.state().1, Some(pressed), "{control}");
     }
@@ -313,40 +272,24 @@ fn a_question_asked_in_place_answers_what_was_pressed() {
 #[test]
 fn an_empty_place_says_so_and_offers_its_actions() {
     for (height, within) in [(400.0, 150.0..250.0), (f32::INFINITY, 20.0..120.0)] {
-        let mut harness = crate::testing::harness()
-            .with_size(egui::vec2(600.0, 500.0))
-            .build_ui_state(
-                move |ui, clicked: &mut Option<usize>| {
-                    let room =
-                        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, height));
-                    let actions = [
-                        EmptyAction {
-                            label: "Créer",
-                            author_id: "create",
-                            primary: true,
-                        },
-                        EmptyAction {
-                            label: "Importer",
-                            author_id: "import",
-                            primary: false,
-                        },
-                    ];
-                    if let Some(rank) = empty_state(ui, room, ("Rien ici", "empty"), &actions) {
-                        *clicked = Some(rank);
-                    }
-                },
-                None,
-            );
+        let mut harness = crate::testing::harness().with_size(egui::vec2(600.0, 500.0)).build_ui_state(
+            move |ui, clicked: &mut Option<usize>| {
+                let room = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, height));
+                let actions = [
+                    EmptyAction { label: "Créer", author_id: "create", primary: true },
+                    EmptyAction { label: "Importer", author_id: "import", primary: false },
+                ];
+                if let Some(rank) = empty_state(ui, room, ("Rien ici", "empty"), &actions) {
+                    *clicked = Some(rank);
+                }
+            },
+            None,
+        );
         harness.run();
-        let top = harness
-            .get_by(|node| node.author_id() == Some("empty"))
-            .rect()
-            .top();
+        let top = harness.get_by(|node| node.author_id() == Some("empty")).rect().top();
         assert!(within.contains(&top), "{height}: {top}");
 
-        harness
-            .get_by(|node| node.author_id() == Some("import"))
-            .click();
+        harness.get_by(|node| node.author_id() == Some("import")).click();
         harness.run();
         assert_eq!(*harness.state(), Some(1));
     }

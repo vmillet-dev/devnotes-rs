@@ -32,10 +32,7 @@ pub fn after_typing(document: &mut Document, selection: &Selection) -> Option<Ap
     }
     let paragraph = matches!(tree::block(document, &head.path), Some(Block::Paragraph(_)));
     if paragraph && let Some(block) = block_rule(&text) {
-        return Some(Applied {
-            selection: apply_block(document, selection, block, head.offset),
-            mark: None,
-        });
+        return Some(Applied { selection: apply_block(document, selection, block, head.offset), mark: None });
     }
     let (mark, open, inner, close) = mark_rule(&text)?;
     let path = head.path.clone();
@@ -48,10 +45,7 @@ pub fn after_typing(document: &mut Document, selection: &Selection) -> Option<Ap
     let marked = open..open + (inner.end - inner.start);
     inlines::set(content, marked.clone(), &mark, true);
     Some(Applied {
-        selection: Selection::caret(crate::model::Position {
-            path,
-            offset: marked.end,
-        }),
+        selection: Selection::caret(crate::model::Position { path, offset: marked.end }),
         mark: Some(mark),
     })
 }
@@ -90,33 +84,20 @@ fn block_rule(text: &str) -> Option<BlockRule> {
         let start = number.parse().unwrap_or(1);
         return Some(BlockRule::List(ListKind::Ordered { start }, false));
     }
-    let fence = body
-        .strip_prefix("```")
-        .or_else(|| body.strip_prefix("~~~"))?;
+    let fence = body.strip_prefix("```").or_else(|| body.strip_prefix("~~~"))?;
     fence
         .chars()
         .all(|glyph| glyph.is_ascii_lowercase())
         .then(|| BlockRule::Code(fence.to_owned()))
 }
 
-fn apply_block(
-    document: &mut Document,
-    selection: &Selection,
-    rule: BlockRule,
-    typed: usize,
-) -> Selection {
+fn apply_block(document: &mut Document, selection: &Selection, rule: BlockRule, typed: usize) -> Selection {
     let path = selection.head.path.clone();
     let cleared = edit::delete_selection(
         document,
         &Selection {
-            anchor: crate::model::Position {
-                path: path.clone(),
-                offset: 0,
-            },
-            head: crate::model::Position {
-                path,
-                offset: typed,
-            },
+            anchor: crate::model::Position { path: path.clone(), offset: 0 },
+            head: crate::model::Position { path, offset: typed },
         },
     );
     match rule {
@@ -133,9 +114,7 @@ fn apply_block(
             } else {
                 edit::toggle_list(document, &cleared, kind)
             };
-            if checked
-                && let Some((list, item, _)) = tree::innermost_item(document, &listed.head.path)
-            {
+            if checked && let Some((list, item, _)) = tree::innermost_item(document, &listed.head.path) {
                 edit::toggle_task(document, &list, item);
             }
             listed
@@ -195,10 +174,7 @@ fn emphasis(glyphs: &[char], delimiter: &str) -> Option<(usize, std::ops::Range<
     }
     let inner = open + width..close;
     let flanked = open == 0 || glyphs[open - 1].is_whitespace();
-    let filled = !inner.is_empty()
-        && !glyphs[inner.clone()]
-            .iter()
-            .all(|glyph| glyph.is_whitespace());
+    let filled = !inner.is_empty() && !glyphs[inner.clone()].iter().all(|glyph| glyph.is_whitespace());
     let clean = !glyphs[inner.clone()].contains(&mark);
     (flanked && filled && clean).then_some((open, inner))
 }

@@ -60,13 +60,7 @@ pub fn write(file: &Path, geometry: &Geometry) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    const PLACED: Geometry = Geometry {
-        x: 40.0,
-        y: 30.0,
-        width: 1_200.0,
-        height: 800.0,
-        maximized: false,
-    };
+    const PLACED: Geometry = Geometry { x: 40.0, y: 30.0, width: 1_200.0, height: 800.0, maximized: false };
 
     #[test]
     fn a_display_of_x11_wins_over_wayland() {
@@ -107,7 +101,8 @@ mod tests {
 
         let stored: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        let expected = serde_json::json!({"x": 40.0, "y": 30.0, "width": 1200.0, "height": 800.0, "maximized": false});
+        let expected =
+            serde_json::json!({"x": 40.0, "y": 30.0, "width": 1200.0, "height": 800.0, "maximized": false});
         assert_eq!(stored, expected);
     }
 
@@ -116,11 +111,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let file = directory.path().join("window.json");
         write(&file, &PLACED).unwrap();
-        let moved = Geometry {
-            x: -8.0,
-            maximized: true,
-            ..PLACED
-        };
+        let moved = Geometry { x: -8.0, maximized: true, ..PLACED };
 
         write(&file, &moved).unwrap();
         assert_eq!(read(&file), Some(moved));

@@ -4,23 +4,18 @@ use std::collections::HashMap;
 
 use engine::error::StorageError;
 use engine::folders::board::{
-    BoardPoint, BoardScope, CARD_WIDTH, CardPlacement, MAX_SIDE, MIN_ZONE_HEIGHT, MIN_ZONE_WIDTH,
-    Occupancy, ZoneContents, ZonePlacement, arrange_everything, arrange_loose, arrange_zones,
-    columns_in, free_slot, loose_top, zone_height,
+    BoardPoint, BoardScope, CARD_WIDTH, CardPlacement, MAX_SIDE, MIN_ZONE_HEIGHT, MIN_ZONE_WIDTH, Occupancy,
+    ZoneContents, ZonePlacement, arrange_everything, arrange_loose, arrange_zones, columns_in, free_slot,
+    loose_top, zone_height,
 };
 use engine::folders::store::board::{
-    arrange, forget_positions, frame_of, frames, geometry, grow_to_fit, positions, save_layout,
-    set_frame, set_position,
+    arrange, forget_positions, frame_of, frames, geometry, grow_to_fit, positions, save_layout, set_frame,
+    set_position,
 };
 use engine::notes::store::trash::trash;
 
 fn frame(x: i32, y: i32, width: i32, height: i32) -> BoardFrame {
-    BoardFrame {
-        x,
-        y,
-        width,
-        height,
-    }
+    BoardFrame { x, y, width, height }
 }
 
 fn point(x: i32, y: i32) -> BoardPoint {
@@ -28,17 +23,11 @@ fn point(x: i32, y: i32) -> BoardPoint {
 }
 
 fn zone(folder_id: &str, frame: BoardFrame) -> ZonePlacement {
-    ZonePlacement {
-        folder_id: folder_id.to_string(),
-        frame,
-    }
+    ZonePlacement { folder_id: folder_id.to_string(), frame }
 }
 
 fn card(note_id: &str, position: BoardPoint) -> CardPlacement {
-    CardPlacement {
-        note_id: note_id.to_string(),
-        position,
-    }
+    CardPlacement { note_id: note_id.to_string(), position }
 }
 
 /// Work: Infra ─ Perf, and Docs beside it, a millisecond apart so the order is theirs.
@@ -53,16 +42,9 @@ fn space_with_folders(connection: &mut Library) -> Space {
     let id = space(connection, "Work");
     let after = |ms: i64| t0() + chrono::TimeDelta::milliseconds(ms);
     let infra = create(connection, &id, None, "Infra", after(0)).unwrap().id;
-    let perf = create(connection, &id, Some(&infra), "Perf", after(1))
-        .unwrap()
-        .id;
+    let perf = create(connection, &id, Some(&infra), "Perf", after(1)).unwrap().id;
     let docs = create(connection, &id, None, "Docs", after(2)).unwrap().id;
-    Space {
-        id,
-        infra,
-        perf,
-        docs,
-    }
+    Space { id, infra, perf, docs }
 }
 
 fn frame_now(connection: &mut Library, folder_id: &str) -> Option<BoardFrame> {
@@ -105,14 +87,8 @@ fn a_zone_grows_to_fit_its_notes_at_its_own_width_and_never_shrinks() {
 
     assert_eq!(columns_in(wide), 3);
     let needed = zone_height(6, 3, true, CARD);
-    assert_eq!(
-        frame_now(&mut connection, &work.infra).unwrap().height,
-        needed
-    );
-    assert_eq!(
-        frame_now(&mut connection, &work.perf).unwrap().height,
-        5_000
-    );
+    assert_eq!(frame_now(&mut connection, &work.infra).unwrap().height, needed);
+    assert_eq!(frame_now(&mut connection, &work.perf).unwrap().height, 5_000);
     assert_eq!(frame_now(&mut connection, &work.docs), None);
 }
 
@@ -132,10 +108,7 @@ fn a_card_s_place_is_stored_replaced_and_forgotten_note_by_note() {
     forget_positions(connection.db(), std::slice::from_ref(&forgotten)).unwrap();
     forget_positions(connection.db(), &[]).unwrap();
 
-    assert_eq!(
-        places(&mut connection, &work),
-        HashMap::from([(kept, point(40, 60))])
-    );
+    assert_eq!(places(&mut connection, &work), HashMap::from([(kept, point(40, 60))]));
     assert_eq!(places(&mut connection, &home).len(), 1);
 }
 
@@ -155,14 +128,8 @@ fn a_gesture_saves_its_zones_and_its_cards_kept_on_the_board() {
     )
     .unwrap();
 
-    assert_eq!(
-        frame_now(&mut connection, &work.infra),
-        Some(frame(0, 20, MIN_ZONE_WIDTH, MIN_ZONE_HEIGHT))
-    );
-    assert_eq!(
-        places(&mut connection, &work.id)[&loose],
-        point(0, MAX_SIDE)
-    );
+    assert_eq!(frame_now(&mut connection, &work.infra), Some(frame(0, 20, MIN_ZONE_WIDTH, MIN_ZONE_HEIGHT)));
+    assert_eq!(places(&mut connection, &work.id)[&loose], point(0, MAX_SIDE));
 }
 
 /// One filed elsewhere between the drag and the save would get back the place filing dropped.
@@ -186,10 +153,7 @@ fn a_gesture_places_only_the_cards_filed_in_the_root_of_its_board() {
 fn a_gesture_naming_a_folder_gone_saves_nothing() {
     let mut connection = open_in_memory().unwrap();
     let work = space_with_folders(&mut connection);
-    let zones = [
-        zone(&work.infra, frame(40, 40, 600, 400)),
-        zone("missing", frame(0, 0, 600, 400)),
-    ];
+    let zones = [zone(&work.infra, frame(40, 40, 600, 400)), zone("missing", frame(0, 0, 600, 400))];
 
     assert!(matches!(
         save_layout(&mut connection, None, &zones, &[]),
@@ -220,32 +184,17 @@ fn reading_a_board_lays_out_what_never_was_keeps_what_was_and_writes_once() {
     let (laid, seats) = geometry(&mut connection, &work.id, &zones, &occupancy, CARD).unwrap();
 
     let arranged = arrange_zones(
-        &[
-            ZoneContents {
-                notes: 0,
-                nested: true,
-            },
-            ZoneContents {
-                notes: 3,
-                nested: false,
-            },
-        ],
+        &[ZoneContents { notes: 0, nested: true }, ZoneContents { notes: 3, nested: false }],
         CARD,
     );
     let docs = arranged[1];
-    assert_eq!(
-        laid,
-        HashMap::from([(work.infra.clone(), infra), (work.docs.clone(), docs)])
-    );
+    assert_eq!(laid, HashMap::from([(work.infra.clone(), infra), (work.docs.clone(), docs)]));
     let standing = [infra, docs];
     let top = loose_top(&standing);
     let first = free_slot(top, &[point(16, 3_000)], &standing, CARD);
     let second = free_slot(top, &[point(16, 3_000), first], &standing, CARD);
     assert_ne!(first, second);
-    assert_eq!(
-        (seats[&placed], seats[&first_new], seats[&second_new]),
-        (point(16, 3_000), first, second)
-    );
+    assert_eq!((seats[&placed], seats[&first_new], seats[&second_new]), (point(16, 3_000), first, second));
     assert_eq!(frame_now(&mut connection, &work.docs), Some(docs));
     let again = geometry(&mut connection, &work.id, &zones, &occupancy, CARD).unwrap();
     assert_eq!(again, (laid, seats));
@@ -285,41 +234,19 @@ fn tidying_everything_lays_the_zones_out_again_and_the_free_cards_under_them() {
     set_frame(connection.db(), &work.infra, by_hand).unwrap();
     set_position(connection.db(), &loose, point(5_000, 5_000)).unwrap();
 
-    let done = arrange(
-        &mut connection,
-        &work.id,
-        None,
-        BoardScope::Everything,
-        CARD,
-    )
-    .unwrap();
+    let done = arrange(&mut connection, &work.id, None, BoardScope::Everything, CARD).unwrap();
 
     let expected = arrange_everything(
         &[
-            (
-                work.infra.clone(),
-                ZoneContents {
-                    notes: 1,
-                    nested: true,
-                },
-            ),
+            (work.infra.clone(), ZoneContents { notes: 1, nested: true }),
             (work.docs.clone(), ZoneContents::default()),
         ],
         std::slice::from_ref(&loose),
         CARD,
     );
-    assert_eq!(
-        frame_now(&mut connection, &work.infra),
-        Some(expected.zones[0].frame)
-    );
-    assert_eq!(
-        frame_now(&mut connection, &work.docs),
-        Some(expected.zones[1].frame)
-    );
-    assert_eq!(
-        places(&mut connection, &work.id)[&loose],
-        expected.cards[0].position
-    );
+    assert_eq!(frame_now(&mut connection, &work.infra), Some(expected.zones[0].frame));
+    assert_eq!(frame_now(&mut connection, &work.docs), Some(expected.zones[1].frame));
+    assert_eq!(places(&mut connection, &work.id)[&loose], expected.cards[0].position);
     assert_eq!(done.moved, 2);
     assert_eq!(done.previous.zones, [zone(&work.infra, by_hand)]);
     assert_eq!(done.previous.cards, [card(&loose, point(5_000, 5_000))]);
@@ -331,23 +258,9 @@ fn a_board_tidied_twice_moves_nothing_the_second_time() {
     let mut connection = open_in_memory().unwrap();
     let work = space_with_folders(&mut connection);
     note_in(&mut connection, &work.id);
-    arrange(
-        &mut connection,
-        &work.id,
-        None,
-        BoardScope::Everything,
-        CARD,
-    )
-    .unwrap();
+    arrange(&mut connection, &work.id, None, BoardScope::Everything, CARD).unwrap();
 
-    let again = arrange(
-        &mut connection,
-        &work.id,
-        None,
-        BoardScope::Everything,
-        CARD,
-    )
-    .unwrap();
+    let again = arrange(&mut connection, &work.id, None, BoardScope::Everything, CARD).unwrap();
 
     assert_eq!(again.moved, 0);
 }
@@ -360,20 +273,10 @@ fn tidying_the_free_cards_flows_them_under_the_zones_as_they_stand() {
     let by_hand = frame(40, 40, 600, 900);
     set_frame(connection.db(), &work.infra, by_hand).unwrap();
     let older = note_in(&mut connection, &work.id).id;
-    let pinned = NoteDraft {
-        pinned: true,
-        ..snippet(&work.id)
-    };
+    let pinned = NoteDraft { pinned: true, ..snippet(&work.id) };
     let pinned = create_note(&mut connection, pinned, t0()).unwrap().id;
 
-    let done = arrange(
-        &mut connection,
-        &work.id,
-        None,
-        BoardScope::LooseCards,
-        CARD,
-    )
-    .unwrap();
+    let done = arrange(&mut connection, &work.id, None, BoardScope::LooseCards, CARD).unwrap();
 
     let seats = arrange_loose(2, loose_top(&[by_hand]), CARD);
     let placed = places(&mut connection, &work.id);
@@ -394,24 +297,14 @@ fn a_folder_s_board_is_tidied_on_its_own() {
     let loose = note_in(&mut connection, &work.id).id;
 
     let root = Some(work.infra.as_str());
-    arrange(
-        &mut connection,
-        &work.id,
-        root,
-        BoardScope::Everything,
-        CARD,
-    )
-    .unwrap();
+    arrange(&mut connection, &work.id, root, BoardScope::Everything, CARD).unwrap();
 
     let expected = arrange_everything(
         &[(work.perf.clone(), ZoneContents::default())],
         std::slice::from_ref(&in_infra),
         CARD,
     );
-    assert_eq!(
-        frame_now(&mut connection, &work.perf),
-        Some(expected.zones[0].frame)
-    );
+    assert_eq!(frame_now(&mut connection, &work.perf), Some(expected.zones[0].frame));
     assert_eq!(frame_now(&mut connection, &work.docs), Some(docs));
     assert_eq!(frame_now(&mut connection, &work.infra), None);
     let placed = places(&mut connection, &work.id);

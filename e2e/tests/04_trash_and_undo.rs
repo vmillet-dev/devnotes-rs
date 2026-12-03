@@ -44,36 +44,28 @@ fn trash_and_undo() {
     app.create_library();
     cards(&mut app, CARDS, "the samples are drawn");
 
-    step(
-        "the card's menu needs the second click to delete anything",
-        || {
-            app.hover("note-card-open");
-            app.click("note-card-menu");
-            app.click("note-card-delete");
-            assert_eq!(app.tree().count("note-card"), CARDS);
-            app.press(Key::Escape, Modifiers::NONE);
-        },
-    );
+    step("the card's menu needs the second click to delete anything", || {
+        app.hover("note-card-open");
+        app.click("note-card-menu");
+        app.click("note-card-delete");
+        assert_eq!(app.tree().count("note-card"), CARDS);
+        app.press(Key::Escape, Modifiers::NONE);
+    });
 
-    step(
-        "the priorities of the menu come and go with the pointer, and one is picked",
-        || {
-            let levels = "note-card-priority-level";
-            app.hover("note-card-open");
-            app.click("note-card-menu");
-            app.hover("note-card-priority");
-            app.eventually("the five levels", |tree| tree.count(levels) == 5);
-            app.hover("note-card-duplicate");
-            app.eventually("closed with the pointer gone", |tree| !tree.has(levels));
-            app.hover("note-card-priority");
-            app.hover_nth(levels, 3);
-            app.eventually("open under the pointer", |tree| tree.count(levels) == 5);
-            app.click_nth(levels, 0);
-            app.eventually("a pick closes the menu", |tree| {
-                !tree.has("note-card-priority")
-            });
-        },
-    );
+    step("the priorities of the menu come and go with the pointer, and one is picked", || {
+        let levels = "note-card-priority-level";
+        app.hover("note-card-open");
+        app.click("note-card-menu");
+        app.hover("note-card-priority");
+        app.eventually("the five levels", |tree| tree.count(levels) == 5);
+        app.hover("note-card-duplicate");
+        app.eventually("closed with the pointer gone", |tree| !tree.has(levels));
+        app.hover("note-card-priority");
+        app.hover_nth(levels, 3);
+        app.eventually("open under the pointer", |tree| tree.count(levels) == 5);
+        app.click_nth(levels, 0);
+        app.eventually("a pick closes the menu", |tree| !tree.has("note-card-priority"));
+    });
 
     step("Delete arms the card, and Escape calls it off", || {
         app.press(Key::ArrowDown, Modifiers::NONE);
@@ -103,16 +95,13 @@ fn trash_and_undo() {
         assert!(!app.has("undo-bar"));
     });
 
-    step(
-        "Ctrl+Z still takes it back once the banner has gone",
-        || {
-            delete_first(&mut app);
-            app.wait_for("undo-bar");
-            app.eventually("the banner's timer runs out", |tree| !tree.has("undo-bar"));
-            app.press(Key::Z, Modifiers::COMMAND);
-            cards(&mut app, CARDS, "the note is back");
-        },
-    );
+    step("Ctrl+Z still takes it back once the banner has gone", || {
+        delete_first(&mut app);
+        app.wait_for("undo-bar");
+        app.eventually("the banner's timer runs out", |tree| !tree.has("undo-bar"));
+        app.press(Key::Z, Modifiers::COMMAND);
+        cards(&mut app, CARDS, "the note is back");
+    });
 
     step("a dismissed offer is given up for good", || {
         trash_first(&mut app);
@@ -150,27 +139,24 @@ fn trash_panel(app: &mut App) {
         assert_eq!(app.tree().count("note-card"), CARDS - 1);
     });
 
-    step(
-        "a search narrows the trash, and restoring reaches what it found",
-        || {
-            for _ in 0..3 {
-                trash_first(app);
-            }
-            app.click("trash-open");
-            rows(app, 3, "the three deleted notes are listed");
-            app.fill("trash-search", "zz-nothing-zz");
-            app.eventually("the search finds nothing", |tree| {
-                tree.has("trash-empty-state") && !tree.has("trash-empty")
-            });
-            app.press(Key::A, Modifiers::COMMAND);
-            app.press(Key::Backspace, Modifiers::NONE);
-            rows(app, 3, "the whole trash is back");
-            app.click("trash-restore-all");
-            emptied(app);
-            app.click("trash-close");
-            cards(app, CARDS - 1, "the three notes are back");
-        },
-    );
+    step("a search narrows the trash, and restoring reaches what it found", || {
+        for _ in 0..3 {
+            trash_first(app);
+        }
+        app.click("trash-open");
+        rows(app, 3, "the three deleted notes are listed");
+        app.fill("trash-search", "zz-nothing-zz");
+        app.eventually("the search finds nothing", |tree| {
+            tree.has("trash-empty-state") && !tree.has("trash-empty")
+        });
+        app.press(Key::A, Modifiers::COMMAND);
+        app.press(Key::Backspace, Modifiers::NONE);
+        rows(app, 3, "the whole trash is back");
+        app.click("trash-restore-all");
+        emptied(app);
+        app.click("trash-close");
+        cards(app, CARDS - 1, "the three notes are back");
+    });
 
     step("emptying says what it erases, then erases it", || {
         trash_first(app);

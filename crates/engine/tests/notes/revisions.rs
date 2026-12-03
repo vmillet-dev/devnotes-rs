@@ -4,10 +4,7 @@ use engine::notes::store::revisions::{compare, content_of, discard_from, list};
 use engine::notes::store::{convert, restore_revision};
 
 fn body(content: &str) -> NotePatch {
-    NotePatch {
-        content: Some(content.to_string()),
-        ..NotePatch::default()
-    }
+    NotePatch { content: Some(content.to_string()), ..NotePatch::default() }
 }
 
 fn written(connection: &mut Library, content: &str) -> String {
@@ -29,9 +26,7 @@ fn bodies(connection: &mut Library, id: &str) -> Vec<String> {
         .into_iter()
         .map(|revision| {
             let (connection, vault) = connection.split();
-            content_of(connection, vault, id, &revision.id)
-                .unwrap()
-                .unwrap()
+            content_of(connection, vault, id, &revision.id).unwrap().unwrap()
         })
         .collect()
 }
@@ -60,10 +55,7 @@ fn an_edit_of_the_body_keeps_the_body_it_replaced() {
 fn an_edit_that_leaves_the_body_as_it_was_keeps_nothing() {
     let mut connection = open_in_memory().unwrap();
     let id = written(&mut connection, "select 1");
-    let title = NotePatch {
-        title: Some("Renamed".to_string()),
-        ..NotePatch::default()
-    };
+    let title = NotePatch { title: Some("Renamed".to_string()), ..NotePatch::default() };
 
     update(&mut connection, &id, &title, t1()).unwrap();
     update(&mut connection, &id, &body("select 1"), t1()).unwrap();
@@ -86,13 +78,9 @@ fn the_first_body_of_an_empty_note_keeps_nothing() {
 fn a_checklist_or_a_drawing_keeps_nothing() {
     let mut connection = open_in_memory().unwrap();
     let space_id = space(&mut connection, "Work");
-    let list_id = create(
-        &mut connection,
-        checklist(&space_id, vec![item("a", false)]),
-        t0(),
-    )
-    .unwrap()
-    .id;
+    let list_id = create(&mut connection, checklist(&space_id, vec![item("a", false)]), t0())
+        .unwrap()
+        .id;
     let drawing = NoteDraft {
         kind: NoteKind::Drawing,
         content: r#"{"scene":{"objects":[]}}"#.to_string(),
@@ -100,16 +88,9 @@ fn a_checklist_or_a_drawing_keeps_nothing() {
     };
     let drawing_id = create(&mut connection, drawing, t0()).unwrap().id;
 
-    let items = NotePatch {
-        items: Some(vec![item("b", true)]),
-        ..NotePatch::default()
-    };
+    let items = NotePatch { items: Some(vec![item("b", true)]), ..NotePatch::default() };
     update(&mut connection, &list_id, &items, t1()).unwrap();
-    edit(
-        &mut connection,
-        &drawing_id,
-        &[r#"{"scene":{"objects":[{}]}}"#],
-    );
+    edit(&mut connection, &drawing_id, &[r#"{"scene":{"objects":[{}]}}"#]);
 
     assert!(kept(&mut connection, &list_id).is_empty());
     assert!(kept(&mut connection, &drawing_id).is_empty());
@@ -156,10 +137,7 @@ fn the_history_keeps_the_newest_bodies_up_to_its_cap() {
 
     let history = bodies(&mut connection, &id);
     assert_eq!(history.len(), KEEP);
-    assert_eq!(
-        history.first().map(String::as_str),
-        Some(format!("v{}", KEEP + 4).as_str())
-    );
+    assert_eq!(history.first().map(String::as_str), Some(format!("v{}", KEEP + 4).as_str()));
     assert_eq!(history.last().map(String::as_str), Some("v5"));
 }
 
@@ -295,10 +273,7 @@ fn a_purged_note_takes_its_history_with_it() {
     trash(&mut connection, &id, t1()).unwrap();
     purge(&mut connection, std::slice::from_ref(&id)).unwrap();
 
-    let left: i64 = note_revisions::table
-        .count()
-        .get_result(connection.db())
-        .unwrap();
+    let left: i64 = note_revisions::table.count().get_result(connection.db()).unwrap();
     assert_eq!(left, 0);
 }
 
@@ -314,24 +289,15 @@ fn a_kept_body_with_an_unreadable_date_fails_the_listing_by_its_field() {
 
     let (db, vault) = connection.split();
 
-    assert!(matches!(
-        list(db, vault, &id),
-        Err(StorageError::CorruptRow {
-            field: "takenAt",
-            ..
-        })
-    ));
+    assert!(matches!(list(db, vault, &id), Err(StorageError::CorruptRow { field: "takenAt", .. })));
 }
 
 #[test]
 fn a_note_s_prose_is_kept_as_a_snippet_s_body_is() {
     let mut connection = open_in_memory().unwrap();
     let space_id = space(&mut connection, "Work");
-    let prose = NoteDraft {
-        kind: NoteKind::Note,
-        content: "**First** draft".to_string(),
-        ..snippet(&space_id)
-    };
+    let prose =
+        NoteDraft { kind: NoteKind::Note, content: "**First** draft".to_string(), ..snippet(&space_id) };
     let id = create(&mut connection, prose, t0()).unwrap().id;
 
     edit(&mut connection, &id, &["Second draft"]);

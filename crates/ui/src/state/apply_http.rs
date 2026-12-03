@@ -5,12 +5,7 @@ use crate::api;
 use crate::backend::Backend;
 
 impl AppState {
-    pub(super) fn apply_http(
-        &mut self,
-        action: crate::http::Action,
-        ctx: &egui::Context,
-        backend: &Backend,
-    ) {
+    pub(super) fn apply_http(&mut self, action: crate::http::Action, ctx: &egui::Context, backend: &Backend) {
         use crate::http::Action as Http;
         let now = ctx.input(|input| input.time);
         match action {
@@ -44,9 +39,8 @@ impl AppState {
             Http::AddExtraction { key, rule } => {
                 let variable = rule.variable.clone();
                 self.http.add_extraction(&key, rule);
-                self.status.report(
-                    i18n::Message::new(i18n::keys::http::extract::ADDED).with("variable", variable),
-                );
+                self.status
+                    .report(i18n::Message::new(i18n::keys::http::extract::ADDED).with("variable", variable));
             }
             Http::ChooseEnvironment(id) => self.http.choose_environment(id),
             Http::Environments(asked) => self.http.ask_environments(backend, asked, now),
@@ -58,9 +52,7 @@ impl AppState {
             Http::ToggleConsole => self.http.toggle_console(),
             Http::ClearConsole(key) => self.http.clear_console(&key),
             Http::SaveResponseFile { send_id, name } => {
-                self.http
-                    .kept_mut()
-                    .save_file(backend, &self.dialog, send_id, name);
+                self.http.kept_mut().save_file(backend, &self.dialog, send_id, name);
             }
             Http::AskResponseNote(asked) => {
                 self.http.kept_mut().ask_response_note(backend, *asked);
@@ -70,8 +62,7 @@ impl AppState {
             Http::CancelNote => self.http.kept_mut().cancel_note(),
             Http::OpenScript { key, stop } => self.http.open_script(backend, key, &stop),
             Http::OpenLevel { origin, phase } => {
-                self.http
-                    .open_settings_of(backend, &origin.id, (phase, None));
+                self.http.open_settings_of(backend, &origin.id, (phase, None));
             }
             Http::ScriptFocusTaken => self.http.script_focus_taken(),
             Http::SendMessage { key, text } => self.http.send_message(backend, &key, text),
@@ -115,8 +106,7 @@ impl AppState {
     pub(super) fn update_http(&mut self, ctx: &egui::Context, backend: &Backend, time: f64) {
         self.http.update((ctx, backend), time, &mut self.errors);
         let tz_offset = notes_query::tz_offset_minutes(self.clock.now());
-        self.http
-            .update_history((ctx, backend), (time, tz_offset), &mut self.errors);
+        self.http.update_history((ctx, backend), (time, tz_offset), &mut self.errors);
         self.report_kept();
         if let Some(count) = self.http.take_history_cleared() {
             let cleared = i18n::Message::new(i18n::keys::http::history::CLEARED);
@@ -142,10 +132,7 @@ impl AppState {
 
     pub(super) fn remember_http(&mut self, backend: &Backend) {
         if self.http.remember(&mut self.library_preferences) {
-            drop(api::preferences::write_library(
-                backend,
-                self.library_preferences.clone(),
-            ));
+            drop(api::preferences::write_library(backend, self.library_preferences.clone()));
         }
     }
 }

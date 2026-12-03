@@ -19,11 +19,7 @@ fn over(text: &str, anchor: usize, head: usize) -> Buffer {
 }
 
 fn query(search: &str, replace: &str) -> Query {
-    Query {
-        search: search.into(),
-        replace: replace.into(),
-        ..Query::default()
-    }
+    Query { search: search.into(), replace: replace.into(), ..Query::default() }
 }
 
 fn selected(buffer: &Buffer) -> (usize, usize) {
@@ -51,15 +47,9 @@ fn what_was_undone_is_redone_with_its_selection() {
     buffer.undo();
 
     buffer.redo();
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("SELECT", (6, 6))
-    );
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("SELECT", (6, 6)));
     buffer.redo();
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("SELECT 1", (8, 8))
-    );
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("SELECT 1", (8, 8)));
     assert!(buffer.redo().is_none());
 }
 
@@ -126,10 +116,7 @@ fn letters_erased_one_after_the_other_are_one_step_either_way() {
         assert_eq!(buffer.len(), 2);
 
         buffer.undo();
-        assert_eq!(
-            (buffer.text().as_str(), selected(&buffer)),
-            ("hello", (caret, caret))
-        );
+        assert_eq!((buffer.text().as_str(), selected(&buffer)), ("hello", (caret, caret)));
     }
 }
 
@@ -199,15 +186,9 @@ fn what_is_typed_takes_the_place_of_the_selection() {
 
     buffer.insert("é!");
 
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("aé!d", (3, 3))
-    );
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("aé!d", (3, 3)));
     buffer.undo();
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("abcd", (3, 1))
-    );
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("abcd", (3, 1)));
 }
 
 // ── Lines ──
@@ -217,16 +198,10 @@ fn lines_are_counted_as_an_editor_does() {
     let buffer = Buffer::new("a\r\nbé\n");
 
     assert_eq!(buffer.line_count(), 3);
-    assert_eq!(
-        [buffer.line(0), buffer.line(1), buffer.line(2)],
-        ["a", "bé", ""]
-    );
+    assert_eq!([buffer.line(0), buffer.line(1), buffer.line(2)], ["a", "bé", ""]);
     assert_eq!([0, 1, 2].map(|line| buffer.line_start(line)), [0, 3, 6]);
     assert_eq!([0, 1, 2].map(|line| buffer.line_end(line)), [1, 5, 6]);
-    assert_eq!(
-        [0, 3, 5, 6, 99].map(|at| buffer.line_of(at)),
-        [0, 1, 1, 2, 2]
-    );
+    assert_eq!([0, 3, 5, 6, 99].map(|at| buffer.line_of(at)), [0, 1, 1, 2, 2]);
     assert!(Buffer::new("").is_empty() && !buffer.is_empty());
 }
 
@@ -237,10 +212,7 @@ fn an_edit_its_undo_and_its_redo_say_the_first_line_they_touched() {
     assert_eq!(buffer.insert("!").first_line, 2);
     assert_eq!(buffer.undo().unwrap().first_line, 2);
     assert_eq!(buffer.redo().unwrap().first_line, 2);
-    assert_eq!(
-        buffer.replace_all(&query("b", "x")).1.unwrap().first_line,
-        1
-    );
+    assert_eq!(buffer.replace_all(&query("b", "x")).1.unwrap().first_line, 1);
     assert_eq!(buffer.undo().unwrap().first_line, 1);
 }
 
@@ -258,16 +230,8 @@ fn a_step_by_grapheme_never_stops_inside_one() {
     ] {
         let buffer = Buffer::new(text);
         for pair in bounds.windows(2) {
-            assert_eq!(
-                buffer.step(pair[0], Direction::Forward, Unit::Grapheme),
-                pair[1],
-                "{text:?}"
-            );
-            assert_eq!(
-                buffer.step(pair[1], Direction::Backward, Unit::Grapheme),
-                pair[0],
-                "{text:?}"
-            );
+            assert_eq!(buffer.step(pair[0], Direction::Forward, Unit::Grapheme), pair[1], "{text:?}");
+            assert_eq!(buffer.step(pair[1], Direction::Backward, Unit::Grapheme), pair[0], "{text:?}");
         }
         let end = *bounds.last().unwrap();
         assert_eq!(buffer.step(end, Direction::Forward, Unit::Grapheme), end);
@@ -284,18 +248,10 @@ fn a_step_by_word_goes_over_one_run() {
     let buffer = Buffer::new(text);
 
     for (from, to) in forward {
-        assert_eq!(
-            buffer.step(from, Direction::Forward, Unit::Word),
-            to,
-            "from {from}"
-        );
+        assert_eq!(buffer.step(from, Direction::Forward, Unit::Word), to, "from {from}");
     }
     for (from, to) in backward {
-        assert_eq!(
-            buffer.step(from, Direction::Backward, Unit::Word),
-            to,
-            "from {from}"
-        );
+        assert_eq!(buffer.step(from, Direction::Backward, Unit::Word), to, "from {from}");
     }
 }
 
@@ -308,10 +264,7 @@ fn a_step_by_word_goes_past_a_line_ending_whole() {
 
         assert_eq!(buffer.step(2, Direction::Forward, Unit::Word), 4);
         assert_eq!(buffer.step(4, Direction::Forward, Unit::Word), after);
-        assert_eq!(
-            buffer.step(after + 2, Direction::Backward, Unit::Word),
-            after
-        );
+        assert_eq!(buffer.step(after + 2, Direction::Backward, Unit::Word), after);
         assert_eq!(buffer.step(after, Direction::Backward, Unit::Word), 4);
     }
 }
@@ -332,13 +285,7 @@ fn a_deletion_takes_a_grapheme_a_word_or_a_line() {
         ("cafe\u{301}", 5, Direction::Backward, Unit::Grapheme, "caf"),
         ("a\r\nb", 3, Direction::Backward, Unit::Grapheme, "ab"),
         ("a\r\nb", 1, Direction::Forward, Unit::Grapheme, "ab"),
-        (
-            "let user_id = 1",
-            11,
-            Direction::Backward,
-            Unit::Word,
-            "let  = 1",
-        ),
+        ("let user_id = 1", 11, Direction::Backward, Unit::Word, "let  = 1"),
         ("let  x", 3, Direction::Forward, Unit::Word, "let"),
         ("a\nb\nc", 2, Direction::Forward, Unit::Line, "a\nc"),
         ("a\nb\nc", 2, Direction::Backward, Unit::Line, "a\nc"),
@@ -361,11 +308,7 @@ fn a_selection_is_deleted_whole_whatever_the_unit() {
 
 #[test]
 fn nothing_to_delete_is_no_edit() {
-    assert!(
-        at("a", 0)
-            .delete(Direction::Backward, Unit::Grapheme)
-            .is_none()
-    );
+    assert!(at("a", 0).delete(Direction::Backward, Unit::Grapheme).is_none());
     assert!(at("a", 1).delete(Direction::Forward, Unit::Word).is_none());
     assert!(at("", 0).delete(Direction::Forward, Unit::Line).is_none());
 }
@@ -376,20 +319,11 @@ fn nothing_to_delete_is_no_edit() {
 fn lines_move_up_and_down_with_the_caret() {
     let mut buffer = at("a\nbcd\nc", 3);
 
-    assert_eq!(
-        buffer.move_lines(Direction::Backward).unwrap().first_line,
-        0
-    );
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("bcd\na\nc", (1, 1))
-    );
+    assert_eq!(buffer.move_lines(Direction::Backward).unwrap().first_line, 0);
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("bcd\na\nc", (1, 1)));
     buffer.move_lines(Direction::Forward);
     buffer.move_lines(Direction::Forward);
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("a\nc\nbcd", (5, 5))
-    );
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("a\nc\nbcd", (5, 5)));
 }
 
 #[test]
@@ -404,16 +338,10 @@ fn every_line_a_selection_touches_moves() {
     let mut buffer = over("a\nb\nc\nd", 2, 6);
 
     buffer.move_lines(Direction::Forward);
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("a\nd\nb\nc", (4, 8))
-    );
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("a\nd\nb\nc", (4, 8)));
     buffer.move_lines(Direction::Backward);
     buffer.move_lines(Direction::Backward);
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("b\nc\na\nd", (0, 4))
-    );
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("b\nc\na\nd", (0, 4)));
 }
 
 /// Joined with `\n` alone, they left the text with both endings and the caret one character off.
@@ -422,17 +350,11 @@ fn lines_moved_in_a_crlf_text_keep_their_endings() {
     let mut buffer = at("a\r\nbc\r\nd", 4);
 
     buffer.move_lines(Direction::Backward);
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("bc\r\na\r\nd", (1, 1))
-    );
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("bc\r\na\r\nd", (1, 1)));
 
     buffer.move_lines(Direction::Forward);
     buffer.move_lines(Direction::Forward);
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("a\r\nd\r\nbc", (7, 7))
-    );
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("a\r\nd\r\nbc", (7, 7)));
 }
 
 fn commented(text: &str, anchor: usize, head: usize) -> (String, (usize, usize)) {
@@ -443,10 +365,7 @@ fn commented(text: &str, anchor: usize, head: usize) -> (String, (usize, usize))
 
 #[test]
 fn a_comment_goes_before_every_line_selected_and_not_before_a_blank_one() {
-    assert_eq!(
-        commented("a\n  b\n\n \nc", 0, 10),
-        ("// a\n  // b\n\n \n// c".to_string(), (0, 19))
-    );
+    assert_eq!(commented("a\n  b\n\n \nc", 0, 10), ("// a\n  // b\n\n \n// c".to_string(), (0, 19)));
 }
 
 #[test]
@@ -503,10 +422,7 @@ d",
 
 #[test]
 fn a_comment_leaves_the_line_a_selection_ends_at_the_start_of() {
-    assert_eq!(
-        commented("a\nb\nc", 0, 2),
-        ("// a\nb\nc".to_string(), (0, 4))
-    );
+    assert_eq!(commented("a\nb\nc", 0, 2), ("// a\nb\nc".to_string(), (0, 4)));
 }
 
 #[test]
@@ -574,15 +490,9 @@ fn replacing_one_selects_a_match_first_then_replaces_it_and_selects_the_next() {
     let mut buffer = at("a b a", 0);
 
     assert!(buffer.replace_one(&query("a", "xyz")).is_none());
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("a b a", (0, 1))
-    );
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("a b a", (0, 1)));
     assert!(buffer.replace_one(&query("a", "xyz")).is_some());
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("xyz b a", (6, 7))
-    );
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("xyz b a", (6, 7)));
 }
 
 /// The replacement holds what is searched: it is not replaced again.
@@ -592,10 +502,7 @@ fn replacing_one_goes_past_what_it_wrote() {
 
     buffer.replace_one(&query("a", "aa"));
 
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("aa a", (3, 4))
-    );
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("aa a", (3, 4)));
 }
 
 #[test]
@@ -606,10 +513,7 @@ fn replacing_all_is_one_step_of_undo() {
     assert_eq!((count, buffer.text().as_str()), (2, "é xyz b xyz"));
     assert_eq!(selected(&buffer), (7, 7));
     buffer.undo();
-    assert_eq!(
-        (buffer.text().as_str(), selected(&buffer)),
-        ("é a b a", (7, 7))
-    );
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("é a b a", (7, 7)));
     buffer.redo();
     assert_eq!(buffer.text(), "é xyz b xyz");
 }
@@ -633,10 +537,7 @@ fn replacing_all_of_nothing_is_no_edit() {
 
 #[test]
 fn a_regular_expression_s_groups_are_replaced_in_each_match() {
-    let swap = Query {
-        regexp: true,
-        ..query(r"(\w+):(\d+)", "$2px $1")
-    };
+    let swap = Query { regexp: true, ..query(r"(\w+):(\d+)", "$2px $1") };
     let mut buffer = Buffer::new("a:1 b:22");
 
     buffer.replace_all(&swap);
@@ -681,8 +582,5 @@ fn what_was_redone_is_undone_again_and_typing_after_it_is_a_step_of_its_own() {
 /// A carriage return alone is a space like another, for a word.
 #[test]
 fn a_step_by_word_goes_over_a_carriage_return_alone() {
-    assert_eq!(
-        Buffer::new("a\r b").step(1, Direction::Forward, Unit::Word),
-        4
-    );
+    assert_eq!(Buffer::new("a\r b").step(1, Direction::Forward, Unit::Word), 4);
 }

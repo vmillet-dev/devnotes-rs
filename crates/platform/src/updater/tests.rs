@@ -36,15 +36,10 @@ fn serve(version: &str, installer: &'static [u8]) -> String {
             let mut request = [0; 1024];
             let read = stream.read(&mut request).unwrap();
             let asked = String::from_utf8_lossy(&request[..read]);
-            let body: &[u8] = if asked.starts_with("GET /latest.json") {
-                manifest.as_bytes()
-            } else {
-                installer
-            };
-            let head = format!(
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                body.len()
-            );
+            let body: &[u8] =
+                if asked.starts_with("GET /latest.json") { manifest.as_bytes() } else { installer };
+            let head =
+                format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
             stream.write_all(head.as_bytes()).unwrap();
             stream.write_all(body).unwrap();
         }
@@ -54,11 +49,7 @@ fn serve(version: &str, installer: &'static [u8]) -> String {
 
 fn client(origin: &str, version: &str, public_key: &str) -> System {
     let endpoint = format!("{origin}/latest.json");
-    let source = Source {
-        version,
-        endpoint: &endpoint,
-        public_key,
-    };
+    let source = Source { version, endpoint: &endpoint, public_key };
     built(&source, true).unwrap()
 }
 
@@ -98,10 +89,7 @@ fn a_file_signed_by_our_key_is_kept_and_its_progress_said() {
     updater.download(&|percent| last.set(percent)).unwrap();
 
     assert_eq!(last.get(), 100);
-    assert_eq!(
-        updater.downloaded.lock().unwrap().as_deref(),
-        Some(INSTALLER)
-    );
+    assert_eq!(updater.downloaded.lock().unwrap().as_deref(), Some(INSTALLER));
 }
 
 #[test]
@@ -112,10 +100,7 @@ fn a_tampered_file_is_refused_and_kept_nowhere() {
 
     let answer = updater.download(&|_| {});
 
-    assert!(
-        matches!(answer, Err(DownloadError::Refused(_))),
-        "{answer:?}"
-    );
+    assert!(matches!(answer, Err(DownloadError::Refused(_))), "{answer:?}");
     assert!(updater.downloaded.lock().unwrap().is_none());
 }
 
@@ -127,10 +112,7 @@ fn a_file_signed_by_another_key_is_refused() {
 
     let answer = updater.download(&|_| {});
 
-    assert!(
-        matches!(answer, Err(DownloadError::Refused(_))),
-        "{answer:?}"
-    );
+    assert!(matches!(answer, Err(DownloadError::Refused(_))), "{answer:?}");
 }
 
 #[test]
@@ -154,11 +136,7 @@ fn an_address_that_does_not_answer_is_an_error_and_not_a_crash() {
 
 #[test]
 fn a_version_that_does_not_read_builds_no_client() {
-    let source = Source {
-        version: "dev",
-        endpoint: "https://exemple.fr/latest.json",
-        public_key: KEY,
-    };
+    let source = Source { version: "dev", endpoint: "https://exemple.fr/latest.json", public_key: KEY };
 
     assert!(built(&source, true).is_none());
 }
@@ -172,11 +150,7 @@ fn an_installation_that_cannot_update_offers_nothing() {
 
 #[test]
 fn an_address_that_does_not_read_builds_no_client() {
-    let source = Source {
-        version: "1.0.0",
-        endpoint: "not an address",
-        public_key: KEY,
-    };
+    let source = Source { version: "1.0.0", endpoint: "not an address", public_key: KEY };
 
     assert!(built(&source, true).is_none());
     assert!(!super::system(&source).is_available());
@@ -185,15 +159,8 @@ fn an_address_that_does_not_read_builds_no_client() {
 #[test]
 fn whether_an_installation_updates_itself_is_what_it_was_built_with() {
     for can_install in [true, false] {
-        let source = Source {
-            version: "1.0.0",
-            endpoint: "https://exemple.fr/latest.json",
-            public_key: KEY,
-        };
-        assert_eq!(
-            built(&source, can_install).unwrap().is_available(),
-            can_install
-        );
+        let source = Source { version: "1.0.0", endpoint: "https://exemple.fr/latest.json", public_key: KEY };
+        assert_eq!(built(&source, can_install).unwrap().is_available(), can_install);
     }
 }
 
@@ -204,15 +171,10 @@ fn progress_never_goes_back_nor_past_a_hundred() {
     updater.check().unwrap();
     let said = std::cell::RefCell::new(Vec::new());
 
-    updater
-        .download(&|percent| said.borrow_mut().push(percent))
-        .unwrap();
+    updater.download(&|percent| said.borrow_mut().push(percent)).unwrap();
 
     let said = said.into_inner();
-    assert!(
-        said.is_sorted() && said.iter().all(|percent| *percent <= 100),
-        "{said:?}"
-    );
+    assert!(said.is_sorted() && said.iter().all(|percent| *percent <= 100), "{said:?}");
 }
 
 /// Nothing downloaded, the process goes on as it was.

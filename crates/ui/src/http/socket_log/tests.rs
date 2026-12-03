@@ -3,24 +3,14 @@
 use super::*;
 
 fn entry(event: SocketEvent) -> SocketEntry {
-    SocketEntry {
-        event,
-        at: chrono::Utc::now(),
-    }
+    SocketEntry { event, at: chrono::Utc::now() }
 }
 
 #[test]
 fn each_event_says_what_happened() {
-    let got = |text: &str, binary| SocketEvent::Received {
-        text: text.to_owned(),
-        binary,
-        cut: false,
-        size: 4,
-    };
-    let closed = |code, reason: &str| SocketEvent::Closed {
-        code,
-        reason: reason.to_owned(),
-    };
+    let got =
+        |text: &str, binary| SocketEvent::Received { text: text.to_owned(), binary, cut: false, size: 4 };
+    let closed = |code, reason: &str| SocketEvent::Closed { code, reason: reason.to_owned() };
     let words = |event| words_of(&entry(event), i18n::Language::En);
     assert_eq!(words(got("hello", false)), "hello");
     assert_ne!(words(got("hello", true)), "hello");

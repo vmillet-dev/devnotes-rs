@@ -41,10 +41,7 @@ impl SpaceDraft {
 /// notes right after the transfer, and persistence cannot tell — the space exists.
 pub fn validate_move_target(id: &str, target_id: &str) -> Result<(), ValidationError> {
     if id == target_id {
-        return Err(ValidationError::new(
-            "targetSpaceId",
-            "notes must be moved to another space",
-        ));
+        return Err(ValidationError::new("targetSpaceId", "notes must be moved to another space"));
     }
 
     Ok(())
@@ -64,10 +61,7 @@ mod tests {
 
     #[test]
     fn a_space_cannot_be_its_own_refuge() {
-        assert_eq!(
-            validate_move_target("a", "a").unwrap_err().field,
-            "targetSpaceId"
-        );
+        assert_eq!(validate_move_target("a", "a").unwrap_err().field, "targetSpaceId");
         assert_eq!(validate_move_target("a", "b"), Ok(()));
     }
 

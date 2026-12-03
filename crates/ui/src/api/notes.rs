@@ -33,25 +33,18 @@ pub fn picture_drawing(
 ) -> Pending<engine::notes::drawing::DrawingPictures> {
     backend.compute(move |_| {
         let fonts = crate::theme::fonts::for_drawings();
-        let taken = drawing::Drawing::read(&content)
-            .and_then(|scene| drawing::pictures(&scene, &palette, &fonts));
+        let taken =
+            drawing::Drawing::read(&content).and_then(|scene| drawing::pictures(&scene, &palette, &fonts));
         let uri = engine::notes::drawing::uri_of;
         Ok(engine::notes::drawing::DrawingPictures {
-            thumbnail: taken
-                .as_ref()
-                .map_or_else(String::new, |it| uri(&it.thumbnail)),
-            picture: taken
-                .as_ref()
-                .map_or_else(String::new, |it| uri(&it.picture)),
+            thumbnail: taken.as_ref().map_or_else(String::new, |it| uri(&it.thumbnail)),
+            picture: taken.as_ref().map_or_else(String::new, |it| uri(&it.picture)),
         })
     })
 }
 
 /// The draft on screen cut into slides, with the map of its headings.
-pub fn present_note(
-    backend: &Backend,
-    markdown: String,
-) -> Pending<engine::notes::model::Presentation> {
+pub fn present_note(backend: &Backend, markdown: String) -> Pending<engine::notes::model::Presentation> {
     backend.compute(move |_| engine::notes::present_note(&markdown))
 }
 
@@ -71,12 +64,7 @@ pub fn export_drawing(
     export: crate::notes::DrawingExport,
 ) -> Pending<Exported> {
     backend.compute(move |_| {
-        let crate::notes::DrawingExport {
-            name,
-            content,
-            palette,
-            format,
-        } = export;
+        let crate::notes::DrawingExport { name, content, palette, format } = export;
         let name = format!("{name}.{}", format.extension());
         let Some(path) = dialog.save(&name) else {
             return Ok(Exported::Cancelled);
@@ -87,16 +75,13 @@ pub fn export_drawing(
         let Some(bytes) = written else {
             return Ok(Exported::Cancelled);
         };
-        let shown = path.file_name().map_or_else(
-            || path.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
-        Ok(
-            match engine::tools::write_file(&path.to_string_lossy(), &bytes) {
-                Ok(()) => Exported::Saved(shown),
-                Err(_) => Exported::Unwritable,
-            },
-        )
+        let shown = path
+            .file_name()
+            .map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned());
+        Ok(match engine::tools::write_file(&path.to_string_lossy(), &bytes) {
+            Ok(()) => Exported::Saved(shown),
+            Err(_) => Exported::Unwritable,
+        })
     })
 }
 
@@ -148,18 +133,10 @@ pub fn normalize_tag(tag: &str) -> Option<&str> {
 }
 
 /// Into another kind; the undo writes back the body the core answers it had.
-pub fn convert(
-    backend: &Backend,
-    id: String,
-    into: engine::notes::kind::NoteKind,
-) -> Pending<Reversible> {
+pub fn convert(backend: &Backend, id: String, into: engine::notes::kind::NoteKind) -> Pending<Reversible> {
     backend.db(move |engine| {
         let converted = notes::convert_note(engine, &id, into)?;
-        Ok(Reversible::Convert {
-            id,
-            into,
-            previous: converted.previous,
-        })
+        Ok(Reversible::Convert { id, into, previous: converted.previous })
     })
 }
 
@@ -176,10 +153,7 @@ pub fn field_ranges(content: &str) -> Vec<std::ops::Range<usize>> {
     }
     chars.push(content.chars().count());
     let at = |unit: u32| chars.get(unit as usize).copied().unwrap_or(chars.len());
-    spans
-        .into_iter()
-        .map(|span| at(span.from)..at(span.to))
-        .collect()
+    spans.into_iter().map(|span| at(span.from)..at(span.to)).collect()
 }
 
 /// The bodies kept beside a note, newest first: instants and sizes, never the bodies.
@@ -187,10 +161,7 @@ pub fn list_drawings(backend: &Backend) -> Pending<Vec<engine::notes::drawing::D
     backend.db(notes::list_drawings)
 }
 
-pub fn list_revisions(
-    backend: &Backend,
-    id: String,
-) -> Pending<Vec<engine::notes::revision::Revision>> {
+pub fn list_revisions(backend: &Backend, id: String) -> Pending<Vec<engine::notes::revision::Revision>> {
     backend.db(move |engine| notes::list_revisions(engine, &id))
 }
 
@@ -236,9 +207,8 @@ pub fn create(backend: &Backend, draft: NoteDraft) -> Pending<DisplayNote> {
 }
 
 pub fn pin(backend: &Backend, ids: Vec<String>, pinned: bool) -> Pending<Reversible> {
-    backend.db(move |engine| {
-        notes::set_pinned(engine, &ids, pinned).map(|ids| Reversible::Pin { ids, pinned })
-    })
+    backend
+        .db(move |engine| notes::set_pinned(engine, &ids, pinned).map(|ids| Reversible::Pin { ids, pinned }))
 }
 
 /// Triaging is not editing: `updated_at` stays where it was.

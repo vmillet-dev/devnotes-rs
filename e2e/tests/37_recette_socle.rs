@@ -116,11 +116,7 @@ fn recette_security() {
         app.fill("change-passphrase-next", "court-08");
         app.fill("change-passphrase-confirmation", "court-08");
         app.wait_for("change-passphrase-problem");
-        assert!(
-            app.tree()
-                .find("change-passphrase-submit")
-                .is_some_and(Node::is_disabled)
-        );
+        assert!(app.tree().find("change-passphrase-submit").is_some_and(Node::is_disabled));
         app.click("change-passphrase-cancel");
         app.eventually("the dialog closed", |tree| !tree.has("change-passphrase"));
     });
@@ -144,56 +140,40 @@ fn recette_security() {
 }
 
 fn restoring(app: &mut App, profile: &Path) {
-    step(
-        "SEC-08 the restore says what leaves, and Cancel keeps it",
-        || {
-            a_note(app, LATER, "echo after");
-            security(app);
-            app.scroll_to("settings-content", "backup-row");
-            app.click("backup-restore");
-            app.wait_for("backup-confirm");
-            app.capture("restore-confirm");
-            app.click("backup-cancel");
-            app.eventually("the strip is gone", |tree| !tree.has("backup-confirm"));
-            close(app);
-            app.eventually("the note stays", |tree| {
-                tree.texts("note-card-title").iter().any(|it| it == LATER)
-            });
-        },
-    );
+    step("SEC-08 the restore says what leaves, and Cancel keeps it", || {
+        a_note(app, LATER, "echo after");
+        security(app);
+        app.scroll_to("settings-content", "backup-row");
+        app.click("backup-restore");
+        app.wait_for("backup-confirm");
+        app.capture("restore-confirm");
+        app.click("backup-cancel");
+        app.eventually("the strip is gone", |tree| !tree.has("backup-confirm"));
+        close(app);
+        app.eventually("the note stays", |tree| tree.texts("note-card-title").iter().any(|it| it == LATER));
+    });
 
-    step(
-        "SEC-09 a restore sets the library aside in replaced",
-        || {
-            security(app);
-            app.scroll_to("settings-content", "backup-row");
-            app.click("backup-restore");
-            app.scroll_above(
-                "settings-content",
-                "backup-confirm-restore",
-                "settings-cancel",
-            );
-            app.click("backup-confirm-restore");
-            app.wait_for("vault-passphrase");
-            app.wait_for("status-toast");
-            app.capture("restored");
-            let replaced = the_library(profile).join("replaced");
-            assert!(std::fs::read_dir(replaced).unwrap().next().is_some());
-        },
-    );
+    step("SEC-09 a restore sets the library aside in replaced", || {
+        security(app);
+        app.scroll_to("settings-content", "backup-row");
+        app.click("backup-restore");
+        app.scroll_above("settings-content", "backup-confirm-restore", "settings-cancel");
+        app.click("backup-confirm-restore");
+        app.wait_for("vault-passphrase");
+        app.wait_for("status-toast");
+        app.capture("restored");
+        let replaced = the_library(profile).join("replaced");
+        assert!(std::fs::read_dir(replaced).unwrap().next().is_some());
+    });
 
-    step(
-        "SEC-10 a copy older than the change opens with the new phrase",
-        || {
-            app.fill("vault-passphrase", PASSPHRASE);
-            app.click("vault-submit");
-            app.eventually("the old phrase is refused", |tree| {
-                tree.text("vault-problem")
-                    .is_some_and(|said| !said.is_empty())
-            });
-            unlock(app, NEXT);
-        },
-    );
+    step("SEC-10 a copy older than the change opens with the new phrase", || {
+        app.fill("vault-passphrase", PASSPHRASE);
+        app.click("vault-submit");
+        app.eventually("the old phrase is refused", |tree| {
+            tree.text("vault-problem").is_some_and(|said| !said.is_empty())
+        });
+        unlock(app, NEXT);
+    });
 
     step("SEC-09 what was written after the copy is gone", || {
         let titles = app.tree().texts("note-card-title");
@@ -210,21 +190,16 @@ fn recette_nothing_readable_on_the_disk() {
     a_note(&mut app, SECRET, SECRET);
     app.quit();
 
-    step(
-        "SEC-12 neither title nor body can be read on the disk",
-        || {
-            let mut files = Vec::new();
-            files_under(&profile.join("libraries"), &mut files);
-            assert!(!files.is_empty());
-            for file in files {
-                let bytes = std::fs::read(&file).unwrap();
-                let found = bytes
-                    .windows(SECRET.len())
-                    .any(|window| window == SECRET.as_bytes());
-                assert!(!found, "{} reads in the clear", file.display());
-            }
-        },
-    );
+    step("SEC-12 neither title nor body can be read on the disk", || {
+        let mut files = Vec::new();
+        files_under(&profile.join("libraries"), &mut files);
+        assert!(!files.is_empty());
+        for file in files {
+            let bytes = std::fs::read(&file).unwrap();
+            let found = bytes.windows(SECRET.len()).any(|window| window == SECRET.as_bytes());
+            assert!(!found, "{} reads in the clear", file.display());
+        }
+    });
 }
 
 #[test]
@@ -278,9 +253,7 @@ fn recette_window() {
     step("APP-07 the bar's theme switches in one click", || {
         let word = app.tree().text("theme-toggle").unwrap_or_default();
         app.click("theme-toggle");
-        app.eventually("the word changed", |tree| {
-            tree.text("theme-toggle").is_some_and(|now| now != word)
-        });
+        app.eventually("the word changed", |tree| tree.text("theme-toggle").is_some_and(|now| now != word));
     });
 
     let word = app.tree().text("theme-toggle").unwrap_or_default();
@@ -291,31 +264,24 @@ fn recette_window() {
         assert_eq!(app.tree().text("theme-toggle").unwrap_or_default(), word);
     });
 
-    step(
-        "APP-13 quitting takes two clicks, a click elsewhere calls it off",
-        || {
-            app.click("file-menu");
-            let word = app.tree().text("file-quit").unwrap_or_default();
-            app.click("file-quit");
-            app.eventually("the entry asks", |tree| {
-                tree.text("file-quit").is_some_and(|now| now != word)
-            });
-            app.press(Key::ArrowUp, Modifiers::NONE);
-            app.eventually("the arrows call it off", |tree| {
-                tree.text("file-quit").is_some_and(|now| now == word)
-            });
-            app.click("file-quit");
-            app.eventually("the entry asks again", |tree| {
-                tree.text("file-quit").is_some_and(|now| now != word)
-            });
-            app.click("file-menu");
-            app.eventually("the menu closed", |tree| !tree.has("file-quit"));
-            app.click("file-menu");
-            assert_eq!(app.tree().text("file-quit").unwrap_or_default(), word);
-            app.click("file-quit");
-            app.click("file-quit");
-        },
-    );
+    step("APP-13 quitting takes two clicks, a click elsewhere calls it off", || {
+        app.click("file-menu");
+        let word = app.tree().text("file-quit").unwrap_or_default();
+        app.click("file-quit");
+        app.eventually("the entry asks", |tree| tree.text("file-quit").is_some_and(|now| now != word));
+        app.press(Key::ArrowUp, Modifiers::NONE);
+        app.eventually("the arrows call it off", |tree| {
+            tree.text("file-quit").is_some_and(|now| now == word)
+        });
+        app.click("file-quit");
+        app.eventually("the entry asks again", |tree| tree.text("file-quit").is_some_and(|now| now != word));
+        app.click("file-menu");
+        app.eventually("the menu closed", |tree| !tree.has("file-quit"));
+        app.click("file-menu");
+        assert_eq!(app.tree().text("file-quit").unwrap_or_default(), word);
+        app.click("file-quit");
+        app.click("file-quit");
+    });
 
     app.ended();
 }
@@ -342,66 +308,53 @@ fn recette_preferences() {
         app.capture("preferences");
     });
 
-    step(
-        "PRF-02 theme and density preview, Cancel takes both back",
-        || {
-            app.click(THEME_DARK);
-            app.click(COMFORTABLE);
-            app.click("settings-apply");
-            let word = app.tree().text("theme-toggle").unwrap_or_default();
-            let before = std::fs::read(app.capture("density-before")).unwrap();
-            app.click(THEME_LIGHT);
-            app.click(COMPACT);
-            app.eventually("the theme previews", |tree| {
-                tree.text("theme-toggle").is_some_and(|now| now != word)
-            });
-            assert_ne!(before, std::fs::read(app.capture("density-after")).unwrap());
-            app.click("settings-cancel");
-            app.eventually("the panel closed", |tree| !tree.has("settings-dialog"));
-            assert_eq!(app.tree().text("theme-toggle").unwrap_or_default(), word);
-            preferences(&mut app);
-            assert!(is_on(app.tree().find(THEME_DARK)));
-            assert!(is_on(app.tree().find(COMFORTABLE)));
-        },
-    );
+    step("PRF-02 theme and density preview, Cancel takes both back", || {
+        app.click(THEME_DARK);
+        app.click(COMFORTABLE);
+        app.click("settings-apply");
+        let word = app.tree().text("theme-toggle").unwrap_or_default();
+        let before = std::fs::read(app.capture("density-before")).unwrap();
+        app.click(THEME_LIGHT);
+        app.click(COMPACT);
+        app.eventually("the theme previews", |tree| tree.text("theme-toggle").is_some_and(|now| now != word));
+        assert_ne!(before, std::fs::read(app.capture("density-after")).unwrap());
+        app.click("settings-cancel");
+        app.eventually("the panel closed", |tree| !tree.has("settings-dialog"));
+        assert_eq!(app.tree().text("theme-toggle").unwrap_or_default(), word);
+        preferences(&mut app);
+        assert!(is_on(app.tree().find(THEME_DARK)));
+        assert!(is_on(app.tree().find(COMFORTABLE)));
+    });
 
-    step(
-        "PRF-05 three changes waiting are counted, each way out does as it says",
-        || {
-            app.click(THEME_LIGHT);
-            app.click(COMPACT);
-            app.click("setting-locale");
-            app.click(ENGLISH);
-            app.press(Key::Escape, Modifiers::NONE);
-            app.eventually("the footer counts them", |tree| {
-                tree.text("settings-unapplied")
-                    .is_some_and(|said| said.contains('3'))
-            });
-            app.capture("unapplied");
-            app.click("settings-discard");
-            app.eventually("the panel closed", |tree| !tree.has("settings-dialog"));
-            preferences(&mut app);
-            assert!(is_on(app.tree().find(THEME_DARK)));
+    step("PRF-05 three changes waiting are counted, each way out does as it says", || {
+        app.click(THEME_LIGHT);
+        app.click(COMPACT);
+        app.click("setting-locale");
+        app.click(ENGLISH);
+        app.press(Key::Escape, Modifiers::NONE);
+        app.eventually("the footer counts them", |tree| {
+            tree.text("settings-unapplied").is_some_and(|said| said.contains('3'))
+        });
+        app.capture("unapplied");
+        app.click("settings-discard");
+        app.eventually("the panel closed", |tree| !tree.has("settings-dialog"));
+        preferences(&mut app);
+        assert!(is_on(app.tree().find(THEME_DARK)));
 
-            app.click(THEME_LIGHT);
-            app.press(Key::Escape, Modifiers::NONE);
-            app.click("settings-apply-close");
-            app.eventually("the panel closed", |tree| !tree.has("settings-dialog"));
-            preferences(&mut app);
-            assert!(is_on(app.tree().find(THEME_LIGHT)));
-            app.click(THEME_DARK);
-            close(&mut app);
-        },
-    );
+        app.click(THEME_LIGHT);
+        app.press(Key::Escape, Modifiers::NONE);
+        app.click("settings-apply-close");
+        app.eventually("the panel closed", |tree| !tree.has("settings-dialog"));
+        preferences(&mut app);
+        assert!(is_on(app.tree().find(THEME_LIGHT)));
+        app.click(THEME_DARK);
+        close(&mut app);
+    });
 
     step("PRF-15 a canvas key refuses the navigation's keys", || {
         preferences(&mut app);
         app.click("settings-page-shortcuts");
-        app.scroll_above(
-            "settings-content",
-            "shortcut-field-canvas.pin",
-            "settings-cancel",
-        );
+        app.scroll_above("settings-content", "shortcut-field-canvas.pin", "settings-cancel");
         app.click("shortcut-field-canvas.pin");
         assert!(app.has("settings-dialog"));
         app.press(Key::ArrowUp, Modifiers::NONE);

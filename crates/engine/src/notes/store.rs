@@ -55,17 +55,12 @@ pub(super) struct NoteRow {
 impl NoteRow {
     fn open(row: Self, vault: &Vault) -> Result<Note, StorageError> {
         let instant = |field: &'static str, value: &str| {
-            iso8601::parse(value).map_err(|_| StorageError::CorruptRow {
-                id: row.id.clone(),
-                field,
-            })
+            iso8601::parse(value).map_err(|_| StorageError::CorruptRow { id: row.id.clone(), field })
         };
 
         // The schema's `CHECK` makes `("expires", None)` unreachable.
         let lifecycle = match (row.lifecycle_kind.as_str(), &row.lifecycle_expires_at) {
-            ("expires", Some(at)) => NoteLifecycle::Expires {
-                at: instant("lifecycleExpiresAt", at)?,
-            },
+            ("expires", Some(at)) => NoteLifecycle::Expires { at: instant("lifecycleExpiresAt", at)? },
             _ => NoteLifecycle::Permanent,
         };
 
@@ -171,9 +166,7 @@ impl NoteChanges {
 
 /// Every row or none: a value that will not open stops the read.
 fn open_all(rows: Vec<NoteRow>, vault: &Vault) -> Result<Vec<Note>, StorageError> {
-    rows.into_iter()
-        .map(|row| NoteRow::open(row, vault))
-        .collect()
+    rows.into_iter().map(|row| NoteRow::open(row, vault)).collect()
 }
 
 /// A slice of the live notes for the index, newest first from just after `after` (the
@@ -194,9 +187,7 @@ pub(crate) fn newest(
         query = query.filter(
             notes::updated_at
                 .lt(updated_at.clone())
-                .or(notes::updated_at
-                    .eq(updated_at.clone())
-                    .and(notes::id.gt(id.clone()))),
+                .or(notes::updated_at.eq(updated_at.clone()).and(notes::id.gt(id.clone()))),
         );
     }
     let rows = query
@@ -253,16 +244,12 @@ pub(super) fn notes_of_space(
     diesel::helper_types::Select<notes::table, notes::id>,
     diesel::dsl::Eq<notes::space_id, String>,
 > {
-    notes::table
-        .select(notes::id)
-        .filter(notes::space_id.eq(space_id.to_string()))
+    notes::table.select(notes::id).filter(notes::space_id.eq(space_id.to_string()))
 }
 
 /// The value is sealed, the name is not: rows are found by it, and a variable called `host`
 /// says little without what it holds.
-pub fn global_placeholder_values(
-    connection: &mut Library,
-) -> Result<BTreeMap<String, String>, StorageError> {
+pub fn global_placeholder_values(connection: &mut Library) -> Result<BTreeMap<String, String>, StorageError> {
     let (db, vault) = connection.split();
 
     global_placeholders::table
@@ -344,10 +331,7 @@ fn facets(connection: &mut Library, space_id: Option<&str>) -> Result<Facets, St
 }
 
 /// Coarse criteria only; `view::build` takes over for search and sections.
-pub fn fetch(
-    connection: &mut Library,
-    request: &NotesQuery,
-) -> Result<(Vec<Note>, Facets), StorageError> {
+pub fn fetch(connection: &mut Library, request: &NotesQuery) -> Result<(Vec<Note>, Facets), StorageError> {
     let mut query = notes::table
         .filter(notes::deleted_at.is_null())
         .select(NoteRow::as_select())
@@ -363,10 +347,7 @@ pub fn fetch(
         Some(folder_id) => Some(folders::subtree(connection.db(), folder_id)?),
         None => None,
     };
-    if let Some(ids) = subtree
-        .as_ref()
-        .filter(|ids| ids.len() <= related::BIND_AT_MOST)
-    {
+    if let Some(ids) = subtree.as_ref().filter(|ids| ids.len() <= related::BIND_AT_MOST) {
         query = query.filter(notes::folder_id.eq_any(ids.clone()));
     }
 
@@ -384,22 +365,12 @@ pub fn fetch(
     }
 
     if !request.kinds.is_empty() {
-        let selected: Vec<&str> = request
-            .kinds
-            .iter()
-            .copied()
-            .map(NoteKind::as_str)
-            .collect();
+        let selected: Vec<&str> = request.kinds.iter().copied().map(NoteKind::as_str).collect();
         query = query.filter(notes::kind.eq_any(selected));
     }
 
     if !request.priorities.is_empty() {
-        let selected: Vec<&str> = request
-            .priorities
-            .iter()
-            .copied()
-            .map(Priority::as_str)
-            .collect();
+        let selected: Vec<&str> = request.priorities.iter().copied().map(Priority::as_str).collect();
         query = query.filter(notes::priority.eq_any(selected));
     }
 
@@ -435,11 +406,7 @@ pub fn get(connection: &mut Library, id: &str) -> Result<Note, StorageError> {
     find(connection, vault, id)?.ok_or_else(|| StorageError::NoteNotFound(id.to_string()))
 }
 
-fn find(
-    connection: &mut SqliteConnection,
-    vault: &Vault,
-    id: &str,
-) -> Result<Option<Note>, StorageError> {
+fn find(connection: &mut SqliteConnection, vault: &Vault, id: &str) -> Result<Option<Note>, StorageError> {
     let Some(row) = notes::table
         .find(id)
         .filter(notes::deleted_at.is_null())
@@ -454,19 +421,10 @@ fn find(
     let items = related::items_of(connection, vault, id)?;
     let placeholder_values = related::placeholder_values_of(connection, vault, id)?;
 
-    Ok(Some(Note {
-        tags,
-        items,
-        placeholder_values,
-        ..NoteRow::open(row, vault)?
-    }))
+    Ok(Some(Note { tags, items, placeholder_values, ..NoteRow::open(row, vault)? }))
 }
 
-pub fn create(
-    connection: &mut Library,
-    draft: NoteDraft,
-    now: DateTime<Utc>,
-) -> Result<Note, StorageError> {
+pub fn create(connection: &mut Library, draft: NoteDraft, now: DateTime<Utc>) -> Result<Note, StorageError> {
     connection.transaction(|connection, vault| create_in(connection, vault, draft, now))
 }
 
@@ -528,11 +486,7 @@ pub fn seed(
             create_in(
                 connection,
                 vault,
-                NoteDraft {
-                    space_id: space.id.clone(),
-                    folder_id,
-                    ..note.draft
-                },
+                NoteDraft { space_id: space.id.clone(), folder_id, ..note.draft },
                 at,
             )?;
         }
@@ -649,11 +603,7 @@ pub fn convert(
 /// Goes back to a kept body, which leaves the history with every body kept after it. Nothing
 /// is kept of the text it replaces: the preview is the guard, not an undo. Leaves
 /// `updated_at` alone.
-pub fn restore_revision(
-    connection: &mut Library,
-    id: &str,
-    revision_id: &str,
-) -> Result<Note, StorageError> {
+pub fn restore_revision(connection: &mut Library, id: &str, revision_id: &str) -> Result<Note, StorageError> {
     connection.transaction(|connection, vault| {
         let Some(mut note) = find(connection, vault, id)? else {
             return Err(StorageError::NoteNotFound(id.to_string()));
@@ -713,19 +663,11 @@ pub fn move_many(
         let moved: Vec<NotePlacement> = notes::table
             .filter(notes::id.eq_any(ids))
             .filter(notes::deleted_at.is_null())
-            .filter(
-                notes::space_id
-                    .ne(space_id)
-                    .or(notes::folder_id.is_not_null()),
-            )
+            .filter(notes::space_id.ne(space_id).or(notes::folder_id.is_not_null()))
             .select((notes::id, notes::space_id, notes::folder_id))
             .load::<(String, String, Option<String>)>(connection)?
             .into_iter()
-            .map(|(note_id, space_id, folder_id)| NotePlacement {
-                note_id,
-                space_id,
-                folder_id,
-            })
+            .map(|(note_id, space_id, folder_id)| NotePlacement { note_id, space_id, folder_id })
             .collect();
 
         // A place in a folder means nothing on the board of the space it is in.
@@ -785,9 +727,7 @@ pub fn restore_placements(
             }
 
             restored += diesel::update(
-                notes::table
-                    .filter(notes::id.eq_any(&ids))
-                    .filter(notes::deleted_at.is_null()),
+                notes::table.filter(notes::id.eq_any(&ids)).filter(notes::deleted_at.is_null()),
             )
             .set((notes::space_id.eq(space_id), notes::folder_id.eq(folder_id)))
             .execute(connection)?;
@@ -831,10 +771,7 @@ pub fn tag_many(
             for tag in tags {
                 let held = carried.contains(&(note_id.clone(), tag.to_ascii_lowercase()));
                 if !held {
-                    added.push(NoteTag {
-                        note_id: note_id.clone(),
-                        tag: tag.clone(),
-                    });
+                    added.push(NoteTag { note_id: note_id.clone(), tag: tag.clone() });
                 }
             }
         }
@@ -845,12 +782,7 @@ pub fn tag_many(
 
         let rows: Vec<_> = added
             .iter()
-            .map(|pair| {
-                (
-                    note_tags::note_id.eq(&pair.note_id),
-                    note_tags::tag.eq(&pair.tag),
-                )
-            })
+            .map(|pair| (note_tags::note_id.eq(&pair.note_id), note_tags::tag.eq(&pair.tag)))
             .collect();
 
         diesel::insert_or_ignore_into(note_tags::table)
@@ -889,11 +821,7 @@ pub fn untag_many(connection: &mut Library, pairs: &[NoteTag]) -> Result<usize, 
 
 /// Takes `tag` off every live note of `ids` carrying it, answering those pairs as stored. No
 /// edit, like [`tag_many`]: `updated_at` stays, through the undo too.
-pub fn remove_tag(
-    connection: &mut Library,
-    ids: &[String],
-    tag: &str,
-) -> Result<Vec<NoteTag>, StorageError> {
+pub fn remove_tag(connection: &mut Library, ids: &[String], tag: &str) -> Result<Vec<NoteTag>, StorageError> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -942,12 +870,7 @@ pub fn restore_tags(connection: &mut Library, pairs: &[NoteTag]) -> Result<usize
         let rows: Vec<_> = pairs
             .iter()
             .filter(|pair| live.contains(&pair.note_id))
-            .map(|pair| {
-                (
-                    note_tags::note_id.eq(&pair.note_id),
-                    note_tags::tag.eq(&pair.tag),
-                )
-            })
+            .map(|pair| (note_tags::note_id.eq(&pair.note_id), note_tags::tag.eq(&pair.tag)))
             .collect();
         if rows.is_empty() {
             return Ok(0);
@@ -1006,10 +929,7 @@ pub fn set_priority_many(
             .select((notes::id, notes::priority))
             .load::<(String, String)>(connection)?
             .into_iter()
-            .map(|(note_id, had)| NotePriority {
-                note_id,
-                priority: had.parse().unwrap_or_default(),
-            })
+            .map(|(note_id, had)| NotePriority { note_id, priority: had.parse().unwrap_or_default() })
             .collect();
 
         let touched: Vec<&String> = previous.iter().map(|change| &change.note_id).collect();
@@ -1032,19 +952,14 @@ pub fn restore_priorities(
 
     let mut by_priority: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for change in previous {
-        by_priority
-            .entry(change.priority.as_str())
-            .or_default()
-            .push(&change.note_id);
+        by_priority.entry(change.priority.as_str()).or_default().push(&change.note_id);
     }
 
     connection.transaction(|connection, _vault| {
         let mut restored = 0;
         for (priority, ids) in by_priority {
             restored += diesel::update(
-                notes::table
-                    .filter(notes::id.eq_any(ids))
-                    .filter(notes::deleted_at.is_null()),
+                notes::table.filter(notes::id.eq_any(ids)).filter(notes::deleted_at.is_null()),
             )
             .set(notes::priority.eq(priority))
             .execute(connection)?;
@@ -1057,10 +972,7 @@ pub fn restore_priorities(
 /// How many notes — the trash included — carry at least one of these tags.
 ///
 /// Counted distinctly, not summed per tag: a note carrying two of them is one note.
-pub fn count_notes_tagged(
-    connection: &mut Library,
-    tags: &[String],
-) -> Result<usize, StorageError> {
+pub fn count_notes_tagged(connection: &mut Library, tags: &[String]) -> Result<usize, StorageError> {
     if tags.is_empty() {
         return Ok(0);
     }
@@ -1088,11 +1000,7 @@ pub fn tag_usage(connection: &mut Library) -> Result<Vec<(String, i64)>, Storage
 }
 
 /// Leaves `updated_at` alone: a corpus-wide rename would float up notes nobody reopened.
-pub fn retag(
-    connection: &mut Library,
-    sources: &[String],
-    target: &str,
-) -> Result<usize, StorageError> {
+pub fn retag(connection: &mut Library, sources: &[String], target: &str) -> Result<usize, StorageError> {
     if sources.is_empty() {
         return Ok(0);
     }
@@ -1116,18 +1024,14 @@ pub fn retag(
         holders.sort();
         holders.dedup();
 
-        diesel::delete(
-            note_tags::table.filter(note_tags::tag.eq_any(sources).or(note_tags::tag.eq(target))),
-        )
-        .execute(connection)?;
+        diesel::delete(note_tags::table.filter(note_tags::tag.eq_any(sources).or(note_tags::tag.eq(target))))
+            .execute(connection)?;
 
         let rows: Vec<_> = holders
             .iter()
             .map(|note_id| (note_tags::note_id.eq(note_id), note_tags::tag.eq(target)))
             .collect();
-        diesel::insert_into(note_tags::table)
-            .values(rows)
-            .execute(connection)?;
+        diesel::insert_into(note_tags::table).values(rows).execute(connection)?;
 
         Ok(renamed.len())
     })

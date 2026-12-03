@@ -55,20 +55,12 @@ fn a_note_serializes_with_camel_case_keys() {
 fn a_permanent_lifecycle_serializes_as_a_tagged_object() {
     let json = serde_json::to_value(sample()).unwrap();
 
-    assert_eq!(
-        json["lifecycle"],
-        serde_json::json!({ "kind": "permanent" })
-    );
+    assert_eq!(json["lifecycle"], serde_json::json!({ "kind": "permanent" }));
 }
 
 #[test]
 fn an_expiring_lifecycle_serializes_flat_with_its_date() {
-    let note = Note {
-        lifecycle: NoteLifecycle::Expires {
-            at: at("2026-08-01T00:00:00.000Z"),
-        },
-        ..sample()
-    };
+    let note = Note { lifecycle: NoteLifecycle::Expires { at: at("2026-08-01T00:00:00.000Z") }, ..sample() };
 
     let json = serde_json::to_value(note).unwrap();
 
@@ -84,17 +76,11 @@ fn an_expiring_lifecycle_serializes_flat_with_its_date() {
 /// a `created_at` is added without the attribute.
 #[test]
 fn a_space_serializes_with_camel_case_keys() {
-    let json = serde_json::to_value(Space {
-        id: "s-1".to_string(),
-        name: "Personal".to_string(),
-        pinned: true,
-    })
-    .unwrap();
+    let json =
+        serde_json::to_value(Space { id: "s-1".to_string(), name: "Personal".to_string(), pinned: true })
+            .unwrap();
 
-    assert_eq!(
-        json,
-        serde_json::json!({ "id": "s-1", "name": "Personal", "pinned": true })
-    );
+    assert_eq!(json, serde_json::json!({ "id": "s-1", "name": "Personal", "pinned": true }));
 }
 
 #[test]
@@ -130,11 +116,7 @@ fn an_export_bundle_reads_back_the_notes_it_wrote() {
     let bundle = Bundle {
         version: transfer::model::FORMAT_VERSION,
         exported_at: at(NOW),
-        spaces: vec![Space {
-            id: "s-1".to_string(),
-            name: "Personal".to_string(),
-            pinned: false,
-        }],
+        spaces: vec![Space { id: "s-1".to_string(), name: "Personal".to_string(), pinned: false }],
         folders: Vec::new(),
         notes: vec![sample()],
         attachments: Vec::new(),
@@ -150,10 +132,7 @@ fn an_export_bundle_reads_back_the_notes_it_wrote() {
 fn a_note_announces_its_kind_and_its_items() {
     let note = Note {
         kind: NoteKind::Checklist,
-        items: vec![ChecklistItem {
-            text: "Relire".to_string(),
-            done: true,
-        }],
+        items: vec![ChecklistItem { text: "Relire".to_string(), done: true }],
         ..sample()
     };
 
@@ -210,8 +189,5 @@ fn the_values_of_the_fields_are_written_as_a_named_map() {
 
     let json = serde_json::to_value(note).unwrap();
 
-    assert_eq!(
-        json["placeholderValues"],
-        serde_json::json!({ "host": "db.internal" })
-    );
+    assert_eq!(json["placeholderValues"], serde_json::json!({ "host": "db.internal" }));
 }

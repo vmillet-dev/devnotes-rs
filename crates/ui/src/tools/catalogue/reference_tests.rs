@@ -41,10 +41,7 @@ fn every_row_has_its_words_and_every_word_its_row() {
                 let (title, line) = &row.found_as;
                 let key = &row.key;
                 assert!(!title.is_empty() && !line.is_empty(), "{id} {key}");
-                assert!(
-                    table.groups.iter().any(|group| group.id == row.group),
-                    "{id} {key}: its group"
-                );
+                assert!(table.groups.iter().any(|group| group.id == row.group), "{id} {key}: its group");
                 assert_eq!(row.cells.len(), table.columns.len(), "{id} {key}");
             }
             for group in &table.groups {
@@ -59,16 +56,9 @@ fn every_row_has_its_words_and_every_word_its_row() {
 
 #[test]
 fn a_word_that_holds_a_brace_keeps_it() {
-    let (_, table) = REFERENCES
-        .iter()
-        .find(|it| it.0 == "mustache-sheet")
-        .unwrap();
+    let (_, table) = REFERENCES.iter().find(|it| it.0 == "mustache-sheet").unwrap();
     let table = table(Language::En);
-    let delimiters = table
-        .rows
-        .iter()
-        .find(|row| row.key.contains("<%"))
-        .unwrap();
+    let delimiters = table.rows.iter().find(|row| row.key.contains("<%")).unwrap();
 
     assert!(delimiters.found_as.1.contains("{{ }}"));
 }
@@ -85,10 +75,7 @@ fn each_reference_finds_what_it_is_asked() {
 
 #[test]
 fn a_space_that_matters_is_copied_as_a_space() {
-    let (_, table) = REFERENCES
-        .iter()
-        .find(|it| it.0 == "markdown-sheet")
-        .unwrap();
+    let (_, table) = REFERENCES.iter().find(|it| it.0 == "markdown-sheet").unwrap();
     let table = table(Language::En);
     let spaced = table.rows.iter().find(|row| row.key.contains('␣')).unwrap();
 

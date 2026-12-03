@@ -18,9 +18,9 @@ use engine::http::scripts::model::{FailureKind, ScriptKind, ScriptLevel, TestRes
 use engine::http::scripts::process::host_from;
 use engine::http::send::{SendRequest, SentResponse};
 use engine::http::{
-    cancel_http_send, create_http_collection, create_http_environment, delete_http_environment,
-    http_cookies, http_environments, http_history, http_history_entry, http_settings,
-    save_http_environment, save_http_settings, send_http_request,
+    cancel_http_send, create_http_collection, create_http_environment, delete_http_environment, http_cookies,
+    http_environments, http_history, http_history_entry, http_settings, save_http_environment,
+    save_http_settings, send_http_request,
 };
 
 use super::Session;
@@ -60,24 +60,15 @@ fn logs(session: &Session) -> Vec<String> {
 
 fn not_kept_said(session: &Session) -> bool {
     let events = session.heard.events();
-    events
-        .iter()
-        .any(|event| matches!(event, EngineEvent::SendNotKept))
+    events.iter().any(|event| matches!(event, EngineEvent::SendNotKept))
 }
 
 fn scripts(before: &str, after: &str) -> RequestScripts {
-    RequestScripts {
-        before: before.to_string(),
-        after: after.to_string(),
-        ..RequestScripts::default()
-    }
+    RequestScripts { before: before.to_string(), after: after.to_string(), ..RequestScripts::default() }
 }
 
 fn tests(source: &str) -> RequestScripts {
-    RequestScripts {
-        tests: source.to_string(),
-        ..RequestScripts::default()
-    }
+    RequestScripts { tests: source.to_string(), ..RequestScripts::default() }
 }
 
 /// A server answering `{"id":7}`, and a request to it with these scripts.
@@ -89,11 +80,7 @@ fn scripted(scripts: RequestScripts) -> (SendRequest, Receiver<Seen>) {
 }
 
 fn ok() -> Vec<u8> {
-    response(
-        "200 OK",
-        &[("Content-Type", "application/json")],
-        b"{\"id\":7}",
-    )
+    response("200 OK", &[("Content-Type", "application/json")], b"{\"id\":7}")
 }
 
 fn never_left(seen: &Receiver<Seen>) -> bool {
@@ -101,31 +88,19 @@ fn never_left(seen: &Receiver<Seen>) -> bool {
 }
 
 fn variable(name: &str, value: &str) -> Variable {
-    Variable {
-        name: name.to_string(),
-        value: value.to_string(),
-        ..Variable::default()
-    }
+    Variable { name: name.to_string(), value: value.to_string(), ..Variable::default() }
 }
 
 /// An environment holding `token`, a secret.
 fn environment(session: &Session, name: &str, protected: bool) -> String {
-    let id = session
-        .call(|e| create_http_environment(e, name))
-        .unwrap()
-        .id;
-    let token = Variable {
-        kind: VariableKind::Secret,
-        ..variable("token", "s3cr3t-value")
-    };
+    let id = session.call(|e| create_http_environment(e, name)).unwrap().id;
+    let token = Variable { kind: VariableKind::Secret, ..variable("token", "s3cr3t-value") };
     let patch = EnvironmentPatch {
         protected: Some(protected),
         variables: Some(vec![token]),
         ..EnvironmentPatch::default()
     };
-    session
-        .call(|e| save_http_environment(e, &id, &patch))
-        .unwrap();
+    session.call(|e| save_http_environment(e, &id, &patch)).unwrap();
     id
 }
 
@@ -142,22 +117,13 @@ fn row_of(session: &Session, environment: &str, name: &str) -> Option<Variable> 
 }
 
 fn collection_item(id: &str) -> HttpItem {
-    HttpItem {
-        kind: HttpItemKind::Collection,
-        id: id.to_string(),
-    }
+    HttpItem { kind: HttpItemKind::Collection, id: id.to_string() }
 }
 
 /// The collection `API` with its scripts, by its id.
 fn collection(session: &Session, scripts: RequestScripts) -> String {
-    let id = session
-        .call(|e| create_http_collection(e, "API"))
-        .unwrap()
-        .id;
-    let settings = ContainerSettings {
-        scripts,
-        ..ContainerSettings::default()
-    };
+    let id = session.call(|e| create_http_collection(e, "API")).unwrap().id;
+    let settings = ContainerSettings { scripts, ..ContainerSettings::default() };
     session
         .call(|e| save_http_settings(e, &collection_item(&id), settings))
         .unwrap();
@@ -185,10 +151,7 @@ fn what_a_script_before_changes_is_what_leaves() {
 fn what_a_script_writes_is_kept_in_the_active_environment() {
     let session = hosted();
     let staging = environment(&session, "Staging", false);
-    let (mut sent, _seen) = scripted(scripts(
-        "env.unset('token');",
-        "env.set('orderId', res.json().id);",
-    ));
+    let (mut sent, _seen) = scripted(scripts("env.unset('token');", "env.set('orderId', res.json().id);"));
     sent.environment_id = Some(staging.clone());
 
     let answer = send(&session, sent).unwrap();
@@ -228,10 +191,8 @@ fn a_script_writes_the_globals_beside_the_active_environment() {
 #[test]
 fn a_script_knows_which_request_it_runs_for() {
     let session = hosted();
-    let (mut sent, _seen) = scripted(scripts(
-        "console.log(pm.info.requestName, pm.info.requestId, pm.info.iteration);",
-        "",
-    ));
+    let (mut sent, _seen) =
+        scripted(scripts("console.log(pm.info.requestName, pm.info.requestId, pm.info.iteration);", ""));
     sent.request_id = Some("request-1".to_string());
 
     send(&session, sent).unwrap();
@@ -276,10 +237,7 @@ fn the_console_says_what_left_what_came_back_and_for_which_send() {
             other => format!("{other:?}"),
         })
         .collect();
-    assert_eq!(
-        said,
-        ["before", format!("→ GET {url}").as_str(), "← 200", "after"]
-    );
+    assert_eq!(said, ["before", format!("→ GET {url}").as_str(), "← 200", "after"]);
     for event in session.heard.events() {
         if let EngineEvent::Console(event) = event {
             assert_eq!((event.id.as_str(), event.iteration), ("tab-1", None));
@@ -297,11 +255,7 @@ fn a_failed_send_is_said_in_the_console_by_its_code() {
     let said = console(&session);
     assert!(matches!(
         said.last().unwrap(),
-        ConsoleLine::Failed {
-            code: ErrorCode::HttpUnresolved,
-            by: None,
-            ..
-        }
+        ConsoleLine::Failed { code: ErrorCode::HttpUnresolved, by: None, .. }
     ));
 }
 
@@ -423,10 +377,7 @@ fn a_script_s_send_goes_under_the_request_s_own_delay() {
     let port = listener.local_addr().unwrap().port();
     let mut sent = request("http://127.0.0.1:9/");
     sent.document.transport.timeout_ms = Some(300);
-    sent.document.scripts = scripts(
-        &format!("await pm.sendRequest('http://127.0.0.1:{port}/silent');"),
-        "",
-    );
+    sent.document.scripts = scripts(&format!("await pm.sendRequest('http://127.0.0.1:{port}/silent');"), "");
 
     let error = send(&session, sent).unwrap_err();
 
@@ -488,10 +439,7 @@ fn the_tests_run_after_the_scripts_from_the_request_up() {
         .iter()
         .map(|test| (test.name.as_str(), test.passed))
         .collect();
-    assert_eq!(
-        ran,
-        [("from after", true), ("status", false), ("trace", true)]
-    );
+    assert_eq!(ran, [("from after", true), ("status", false), ("trace", true)]);
 }
 
 /// The secret it compared is never shown in clear.
@@ -528,20 +476,14 @@ fn a_test_that_failed_says_where_and_hides_the_secret_it_compared() {
     let message = test.message.as_deref().unwrap();
     assert!(!message.contains("s3cr3t"), "{message}");
     // Kept with the history entry.
-    let id = session.call(|e| http_history(e, 0)).unwrap()[0].items[0]
-        .id
-        .clone();
+    let id = session.call(|e| http_history(e, 0)).unwrap()[0].items[0].id.clone();
     let entry = session.call(|e| http_history_entry(e, &id)).unwrap();
     let kept = entry.record.response.unwrap().scripts.tests;
     assert_eq!(kept, answer.scripts.tests);
 }
 
 fn extraction(path: &str, variable: &str) -> Extraction {
-    Extraction {
-        path: path.to_string(),
-        variable: variable.to_string(),
-        secret: false,
-    }
+    Extraction { path: path.to_string(), variable: variable.to_string(), secret: false }
 }
 
 #[test]
@@ -560,10 +502,7 @@ fn an_extraction_writes_over_what_a_script_set_and_says_which_request_filled_it(
     assert!(answer.scripts.extracted[0].found);
     let row = row_of(&session, &staging, "id").unwrap();
     assert_eq!(row.value, "7");
-    let login = FilledBy {
-        request_id: Some("login-id".to_string()),
-        name: "Login".to_string(),
-    };
+    let login = FilledBy { request_id: Some("login-id".to_string()), name: "Login".to_string() };
     assert_eq!(row.filled_by, Some(login));
 }
 
@@ -591,14 +530,8 @@ fn an_extraction_whose_path_leads_nowhere_leaves_its_variable_and_says_so() {
 
     assert!(!answer.scripts.extracted[0].found && !answer.scripts.wrote);
     let token = row_of(&session, &staging, "token").unwrap();
-    assert_eq!(
-        (token.value.as_str(), token.filled_by),
-        ("s3cr3t-value", None)
-    );
-    let missed = ConsoleLine::Missed {
-        path: "body.gone".to_string(),
-        variable: "token".to_string(),
-    };
+    assert_eq!((token.value.as_str(), token.filled_by), ("s3cr3t-value", None));
+    let missed = ConsoleLine::Missed { path: "body.gone".to_string(), variable: "token".to_string() };
     assert!(console(&session).contains(&missed));
 }
 
@@ -611,10 +544,7 @@ fn a_value_extracted_as_a_secret_is_hidden_in_what_the_scripts_logged() {
     let mut sent = request(&format!("http://127.0.0.1:{port}/login"));
     sent.environment_id = Some(staging.clone());
     sent.document.scripts = scripts("", "console.log(res.json().key);");
-    sent.document.extractions = vec![Extraction {
-        secret: true,
-        ..extraction("body.key", "accessToken")
-    }];
+    sent.document.extractions = vec![Extraction { secret: true, ..extraction("body.key", "accessToken") }];
 
     send(&session, sent).unwrap();
 
@@ -626,9 +556,7 @@ fn a_value_extracted_as_a_secret_is_hidden_in_what_the_scripts_logged() {
 #[test]
 fn a_cookie_a_script_sets_is_sent_and_kept_and_one_the_answer_sets_is_read_after() {
     let session = hosted();
-    let (port, seen) = serve(1, |_, _| {
-        response("200 OK", &[("Set-Cookie", "answered=2; Path=/")], b"")
-    });
+    let (port, seen) = serve(1, |_, _| response("200 OK", &[("Set-Cookie", "answered=2; Path=/")], b""));
     let url = format!("http://127.0.0.1:{port}/");
     let mut sent = request(&url);
     sent.document.scripts = scripts(
@@ -654,10 +582,7 @@ fn what_a_script_sends_is_in_the_console_under_its_name() {
     let session = hosted();
     let (port, _seen) = serve(2, |_, _| ok());
     let mut sent = request(&format!("http://127.0.0.1:{port}/"));
-    sent.document.scripts = scripts(
-        &format!("await pm.sendRequest('http://127.0.0.1:{port}/login');"),
-        "",
-    );
+    sent.document.scripts = scripts(&format!("await pm.sendRequest('http://127.0.0.1:{port}/login');"), "");
 
     send(&session, sent).unwrap();
 
@@ -668,22 +593,13 @@ fn what_a_script_sends_is_in_the_console_under_its_name() {
     assert!(url.ends_with("/login"));
     let by = by.as_ref().unwrap();
     assert_eq!((by.kind, by.name.as_str()), (ScriptKind::Before, "Ping"));
-    assert!(matches!(
-        &said[1],
-        ConsoleLine::In {
-            status: 200,
-            by: Some(_),
-            ..
-        }
-    ));
+    assert!(matches!(&said[1], ConsoleLine::In { status: 200, by: Some(_), .. }));
     assert!(matches!(&said[2], ConsoleLine::Out { by: None, .. }));
 }
 
 /// A send whose script never ends, cancelled: its answer.
 fn cancelled(session: &Session, sent: SendRequest) -> Result<SentResponse, AppError> {
-    let sending = session
-        .runtime
-        .spawn(send_http_request(Arc::clone(&session.engine), sent));
+    let sending = session.runtime.spawn(send_http_request(Arc::clone(&session.engine), sent));
     while !sending.is_finished() {
         let _ = session.call(|e| cancel_http_send(e, "tab-1")).unwrap();
         std::thread::sleep(Duration::from_millis(20));
@@ -722,9 +638,7 @@ fn a_history_that_cannot_be_written_is_said_beside_the_answer() {
     {
         let mut library = session.engine.db().lock().unwrap();
         let connection = library.as_mut().unwrap().db();
-        diesel::sql_query("DROP TABLE http_history")
-            .execute(connection)
-            .unwrap();
+        diesel::sql_query("DROP TABLE http_history").execute(connection).unwrap();
     }
     let (sent, _seen) = scripted(RequestScripts::default());
 
@@ -818,9 +732,7 @@ fn a_file_the_request_sends_by_itself_is_not_asked_about() {
     std::fs::write(&path, "scan").unwrap();
     let (mut sent, seen) = scripted(scripts("console.log('untouched');", ""));
     sent.method = HttpMethod::Post;
-    sent.document.body = RequestBody::Binary {
-        path: path.to_string_lossy().into_owned(),
-    };
+    sent.document.body = RequestBody::Binary { path: path.to_string_lossy().into_owned() };
 
     send(&session, sent).unwrap();
 

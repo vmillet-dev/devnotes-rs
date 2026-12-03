@@ -45,9 +45,6 @@ mod tests {
     fn each_kind_keeps_its_stored_spelling_in_the_rail_s_order() {
         let spellings = NoteKind::ALL.map(NoteKind::as_str);
 
-        assert_eq!(
-            spellings,
-            ["snippet", "note", "checklist", "calc", "drawing"]
-        );
+        assert_eq!(spellings, ["snippet", "note", "checklist", "calc", "drawing"]);
     }
 }

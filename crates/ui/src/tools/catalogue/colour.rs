@@ -5,8 +5,7 @@ use crate::theme::tokens::{font, gap, radius};
 use egui::{Color32, CornerRadius, Response, Role, Sense, Ui, Vec2, WidgetInfo};
 use engine::notes::language::Language as NoteLanguage;
 use engine::tools::colour::{
-    ColourAnswer, ColourReading, ColourRequest, Contrast, ContrastFix, Notations, TextSizes,
-    WcagLevel,
+    ColourAnswer, ColourReading, ColourRequest, Contrast, ContrastFix, Notations, TextSizes, WcagLevel,
 };
 use i18n::{Language, Message, keys};
 
@@ -42,22 +41,14 @@ fn swatch_of(text: &str) -> Option<Color32> {
     let digits = text.strip_prefix('#')?;
     let byte = |at: usize| u8::from_str_radix(digits.get(at..at + 2)?, 16).ok();
     let alpha = if digits.len() >= 8 { byte(6)? } else { 255 };
-    Some(Color32::from_rgba_unmultiplied(
-        byte(0)?,
-        byte(2)?,
-        byte(4)?,
-        alpha,
-    ))
+    Some(Color32::from_rgba_unmultiplied(byte(0)?, byte(2)?, byte(4)?, alpha))
 }
 
 fn read(reading: &ColourReading) -> Option<(&Notations, &str, bool)> {
     match reading {
-        ColourReading::Read {
-            notations,
-            swatch,
-            out_of_gamut,
-            ..
-        } => Some((notations, swatch, *out_of_gamut)),
+        ColourReading::Read { notations, swatch, out_of_gamut, .. } => {
+            Some((notations, swatch, *out_of_gamut))
+        }
         _ => None,
     }
 }
@@ -86,8 +77,7 @@ fn pill(ui: &mut Ui, words: &str, passes: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(shown.size() + padding * 2.0, Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, words));
     let corner = CornerRadius::same(u8::MAX);
-    ui.painter()
-        .rect_filled(rect, corner, ink.gamma_multiply(0.15));
+    ui.painter().rect_filled(rect, corner, ink.gamma_multiply(0.15));
     shown.paint(ui, rect.min + padding, p.text_1);
     response
 }
@@ -202,8 +192,7 @@ impl ColourTool {
         let Some(contrast) = answer.contrast.clone() else {
             return;
         };
-        let paint =
-            |reading: &ColourReading| read(reading).and_then(|(_, swatch, _)| swatch_of(swatch));
+        let paint = |reading: &ColourReading| read(reading).and_then(|(_, swatch, _)| swatch_of(swatch));
         if let (Some(text), Some(background)) = (paint(&answer.colour), paint(&answer.against)) {
             sample_box(ui, (text, background), language);
         }
@@ -226,13 +215,7 @@ impl ColourTool {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = gap::CONTROLS;
             let placeholder = tr(words::PLACEHOLDER);
-            field(
-                ui,
-                &mut self.colour,
-                &tr(words::TEXT),
-                "colour-text",
-                &placeholder,
-            );
+            field(ui, &mut self.colour, &tr(words::TEXT), "colour-text", &placeholder);
             ui.vertical(|ui| {
                 ui.add_space(gap::PAGE);
                 let name = tr(words::SWAP);
@@ -277,11 +260,7 @@ impl ColourTool {
                     WcagLevel::Aa => words::fix::AA,
                     WcagLevel::Aaa => words::fix::AAA,
                 };
-                if Button::new(&tr(key), "colour-fix")
-                    .kind(Kind::Outline)
-                    .show(ui)
-                    .clicked()
-                {
+                if Button::new(&tr(key), "colour-fix").kind(Kind::Outline).show(ui).clicked() {
                     self.colour.clone_from(hex);
                 }
             }
@@ -300,12 +279,8 @@ impl ColourTool {
 
 impl Tool for ColourTool {
     fn update(&mut self, turn: &mut Turn<'_>) {
-        let request = ColourRequest {
-            colour: self.colour.clone(),
-            against: self.against.clone(),
-        };
-        self.answer
-            .update(turn, Some(request), api::tools::describe_colour);
+        let request = ColourRequest { colour: self.colour.clone(), against: self.against.clone() };
+        self.answer.update(turn, Some(request), api::tools::describe_colour);
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {

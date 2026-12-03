@@ -12,8 +12,8 @@ use crate::theme::tokens::{font, gap, radius};
 use std::collections::HashMap;
 
 use egui::{
-    Align, Color32, CornerRadius, FontFamily, Key, Layout, Modifiers, Rect, Role, Sense, Stroke,
-    StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align, Color32, CornerRadius, FontFamily, Key, Layout, Modifiers, Rect, Role, Sense, Stroke, StrokeKind,
+    Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use engine::json::model::{JsonKind, JsonOpening, JsonQuery, JsonView};
 use engine::json::parse::{JsonErrorReason, Span};
@@ -84,12 +84,7 @@ impl Default for Explorer {
 impl Explorer {
     /// What the core is asked of `text`.
     pub fn query(&self, text: String, format: StructureFormat) -> JsonQuery {
-        JsonQuery {
-            text,
-            format,
-            search: self.searched.trim().to_owned(),
-            opening: self.opening.clone(),
-        }
+        JsonQuery { text, format, search: self.searched.trim().to_owned(), opening: self.opening.clone() }
     }
 
     /// The selection while the view draws it; folded away, the nearest of what held it.
@@ -119,10 +114,7 @@ impl Explorer {
         } else {
             paths.push(path.to_owned());
         }
-        self.opening = JsonOpening::Paths {
-            paths,
-            reveal: None,
-        };
+        self.opening = JsonOpening::Paths { paths, reveal: None };
     }
 
     fn open_all(&mut self) {
@@ -131,14 +123,8 @@ impl Explorer {
 
     /// Only the root open, which the core keeps open whatever is asked.
     fn collapse_all(&mut self, view: &JsonView) {
-        self.trail = self
-            .selected_path(view)
-            .map(|path| trail_of(view, &path))
-            .unwrap_or_default();
-        self.opening = JsonOpening::Paths {
-            paths: Vec::new(),
-            reveal: None,
-        };
+        self.trail = self.selected_path(view).map(|path| trail_of(view, &path)).unwrap_or_default();
+        self.opening = JsonOpening::Paths { paths: Vec::new(), reveal: None };
     }
 
     /// To the next match or the previous one, opening what it sits in.
@@ -158,10 +144,7 @@ impl Explorer {
         let path = view.matches[index].clone();
         self.match_index = Some(index);
         self.select(&path);
-        self.opening = JsonOpening::Paths {
-            paths: open_paths(view),
-            reveal: Some(path.clone()),
-        };
+        self.opening = JsonOpening::Paths { paths: open_paths(view), reveal: Some(path.clone()) };
         self.ground.reveal = true;
         self.tree.reveal = true;
         Some(path)
@@ -190,11 +173,7 @@ impl Explorer {
 }
 
 fn open_paths(view: &JsonView) -> Vec<String> {
-    view.graph
-        .nodes
-        .iter()
-        .map(|node| node.path.clone())
-        .collect()
+    view.graph.nodes.iter().map(|node| node.path.clone()).collect()
 }
 
 /// Shift with an arrow, on the graph or the tree: everything opens, or folds to the root.
@@ -307,18 +286,14 @@ fn selection(explorer: &Explorer, view: &JsonView) -> Option<Selected> {
             span: row.span,
             text: row.text.clone(),
         }),
-        None => view
-            .tree
-            .iter()
-            .find(|line| line.path == path)
-            .map(|line| Selected {
-                path: line.path.clone(),
-                kind: line.kind,
-                size: line.size,
-                preview: line.value.clone(),
-                span: line.span,
-                text: line.text.clone(),
-            }),
+        None => view.tree.iter().find(|line| line.path == path).map(|line| Selected {
+            path: line.path.clone(),
+            kind: line.kind,
+            size: line.size,
+            preview: line.value.clone(),
+            span: line.span,
+            text: line.text.clone(),
+        }),
     }
 }
 
@@ -385,8 +360,7 @@ impl<'a> ExplorerView<'a> {
         let mut output = Output::default();
         let now = ui.input(|input| input.time);
         if let Some(wait) = self.explorer.send_search(now) {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_secs_f64(wait));
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(wait));
         }
         let whole = ui.max_rect();
         let wide = whole.width() >= WIDE_FROM;
@@ -398,11 +372,7 @@ impl<'a> ExplorerView<'a> {
                 Rect::from_min_max(pos2(split, whole.top()), whole.max),
             )
         } else {
-            let room = if selected.is_some() {
-                NARROW_ASIDE
-            } else {
-                0.0
-            };
+            let room = if selected.is_some() { NARROW_ASIDE } else { 0.0 };
             let split = whole.bottom() - room;
             (
                 Rect::from_min_max(whole.min, pos2(whole.right(), split)),
@@ -435,8 +405,7 @@ impl<'a> ExplorerView<'a> {
         } else {
             rect
         };
-        let mut surface_ui =
-            ui.new_child(UiBuilder::new().id_salt("json-surface").max_rect(surface));
+        let mut surface_ui = ui.new_child(UiBuilder::new().id_salt("json-surface").max_rect(surface));
         let picked = match self.mode {
             Mode::Graph => graph::show(&mut surface_ui, self.explorer, self.view, self.language),
             Mode::Tree => tree::show(&mut surface_ui, self.explorer, self.view, self.language),
@@ -478,11 +447,7 @@ impl<'a> ExplorerView<'a> {
                 .layout(Layout::top_down(Align::Center)),
         );
         inner.add_space((rect.height() / 2.0 - 40.0).max(0.0));
-        let label = inner.label(
-            egui::RichText::new(&said)
-                .size(font::READING)
-                .color(p.text_1),
-        );
+        let label = inner.label(egui::RichText::new(&said).size(font::READING).color(p.text_1));
         label.widget_info(|| WidgetInfo::labeled(Role::Status, true, &said));
         address(&inner, &label, "json-invalid");
         inner.add_space(gap::GROUPS);
@@ -491,19 +456,14 @@ impl<'a> ExplorerView<'a> {
                 .show(&mut inner)
                 .clicked()
         {
-            output.show_in_code = Some(Span {
-                start: error.offset,
-                end: error.offset,
-            });
+            output.show_in_code = Some(Span { start: error.offset, end: error.offset });
         }
     }
 
     /// The search and the folding, over the surface's top-left corner.
     fn tools(&mut self, ui: &mut Ui, surface: Rect, output: &mut Output) {
-        let at = Rect::from_min_size(
-            surface.min + vec2(16.0, 12.0),
-            vec2(surface.width() - 32.0, TOOL_HEIGHT),
-        );
+        let at =
+            Rect::from_min_size(surface.min + vec2(16.0, 12.0), vec2(surface.width() - 32.0, TOOL_HEIGHT));
         let mut row = ui.new_child(
             UiBuilder::new()
                 .id_salt("json-tools")
@@ -534,10 +494,7 @@ impl<'a> ExplorerView<'a> {
         }
         if field.lost_focus() && row.input(|input| input.key_pressed(Key::Enter)) {
             let back = row.input(|input| input.modifiers.shift);
-            output.chosen = self
-                .explorer
-                .step(self.view, !back)
-                .or(output.chosen.take());
+            output.chosen = self.explorer.step(self.view, !back).or(output.chosen.take());
             field.request_focus();
         }
         // egui lets go on Escape before it is read.
@@ -550,23 +507,15 @@ impl<'a> ExplorerView<'a> {
             field.request_focus();
         }
         if searching {
-            if IconButton::new(
-                Icon::ArrowUp,
-                &self.tr(keys::json::PREVIOUS_MATCH),
-                "json-match-previous",
-            )
-            .show(&mut row)
-            .clicked()
+            if IconButton::new(Icon::ArrowUp, &self.tr(keys::json::PREVIOUS_MATCH), "json-match-previous")
+                .show(&mut row)
+                .clicked()
             {
                 output.chosen = self.explorer.step(self.view, false);
             }
-            if IconButton::new(
-                Icon::ArrowDown,
-                &self.tr(keys::json::NEXT_MATCH),
-                "json-match-next",
-            )
-            .show(&mut row)
-            .clicked()
+            if IconButton::new(Icon::ArrowDown, &self.tr(keys::json::NEXT_MATCH), "json-match-next")
+                .show(&mut row)
+                .clicked()
             {
                 output.chosen = self.explorer.step(self.view, true);
             }
@@ -575,15 +524,12 @@ impl<'a> ExplorerView<'a> {
         if super::tooltip(open, &self.tr(keys::json::OPEN_ALL_KEYS)).clicked() {
             self.explorer.open_all();
         }
-        let collapse =
-            Button::new(&self.tr(keys::json::COLLAPSE_ALL), "json-collapse-all").show(&mut row);
+        let collapse = Button::new(&self.tr(keys::json::COLLAPSE_ALL), "json-collapse-all").show(&mut row);
         if super::tooltip(collapse, &self.tr(keys::json::COLLAPSE_ALL_KEYS)).clicked() {
             self.explorer.collapse_all(self.view);
         }
         if self.mode == Mode::Graph
-            && Button::new(&self.tr(keys::json::FIT), "json-fit")
-                .show(&mut row)
-                .clicked()
+            && Button::new(&self.tr(keys::json::FIT), "json-fit").show(&mut row).clicked()
         {
             self.explorer.ground.fit();
         }
@@ -593,16 +539,10 @@ impl<'a> ExplorerView<'a> {
         let p = palette(ui.ctx());
         let words = self.tr(keys::json::FOLDED);
         let show = self.tr(keys::json::SHOW_TREE);
-        let width = text(
-            ui,
-            &words,
-            font::LABEL,
-            400.0,
-            FontFamily::Proportional,
-            p.text_1,
-        )
-        .size()
-        .x + Button::width(ui, &show)
+        let width = text(ui, &words, font::LABEL, 400.0, FontFamily::Proportional, p.text_1)
+            .size()
+            .x
+            + Button::width(ui, &show)
             + 40.0;
         let at = Rect::from_center_size(
             pos2(surface.center().x, surface.bottom() - 56.0 - 20.0),
@@ -622,16 +562,9 @@ impl<'a> ExplorerView<'a> {
                 .layout(Layout::left_to_right(Align::Center)),
         );
         inner.spacing_mut().item_spacing.x = gap::GROUPS;
-        let said = inner.label(
-            egui::RichText::new(&words)
-                .size(font::LABEL)
-                .color(p.text_1),
-        );
+        let said = inner.label(egui::RichText::new(&words).size(font::LABEL).color(p.text_1));
         address(&inner, &said, "json-folded");
-        if Button::new(&show, "json-show-tree")
-            .show(&mut inner)
-            .clicked()
-        {
+        if Button::new(&show, "json-show-tree").show(&mut inner).clicked() {
             output.tree_proposed = true;
         }
     }
@@ -639,13 +572,9 @@ impl<'a> ExplorerView<'a> {
     fn crumbs(&mut self, ui: &mut Ui, bar: Rect, output: &mut Output) {
         let p = palette(ui.ctx());
         ui.painter().rect_filled(bar, CornerRadius::ZERO, p.bg_1);
-        ui.painter()
-            .hline(bar.x_range(), bar.top(), Stroke::new(1.0, p.line_soft));
+        ui.painter().hline(bar.x_range(), bar.top(), Stroke::new(1.0, p.line_soft));
         let graph = &self.view.graph;
-        let found = self
-            .explorer
-            .selected_path(self.view)
-            .and_then(|path| find(graph, &path));
+        let found = self.explorer.selected_path(self.view).and_then(|path| find(graph, &path));
         let Some(node) = found.map(Found::node).or_else(|| graph.nodes.first()) else {
             return;
         };
@@ -670,23 +599,14 @@ impl<'a> ExplorerView<'a> {
         address(&row, &response, "json-crumbs");
         let last = chain.len() - 1;
         for (index, (label, path)) in chain.iter().enumerate() {
-            let ink = if index == last {
-                p.amber_text
-            } else {
-                p.text_2
-            };
+            let ink = if index == last { p.amber_text } else { p.text_2 };
             let galley = text(&row, label, font::LABEL, 400.0, FontFamily::Monospace, ink);
-            let (rect, crumb) = row.allocate_exact_size(
-                galley.size().max(vec2(0.0, super::MIN_TARGET)),
-                Sense::click(),
-            );
+            let (rect, crumb) =
+                row.allocate_exact_size(galley.size().max(vec2(0.0, super::MIN_TARGET)), Sense::click());
             crumb.widget_info(|| WidgetInfo::labeled(Role::Link, true, *label));
             let ink = if crumb.hovered() { p.text_0 } else { ink };
-            row.painter().galley(
-                pos2(rect.left(), rect.center().y - galley.size().y / 2.0),
-                galley,
-                ink,
-            );
+            row.painter()
+                .galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, ink);
             if crumb.clicked() {
                 self.explorer.select(path);
                 output.chosen = Some((*path).to_owned());
@@ -702,11 +622,9 @@ impl<'a> ExplorerView<'a> {
         let rect = ui.max_rect();
         ui.painter().rect_filled(rect, CornerRadius::ZERO, p.bg_1);
         if wide {
-            ui.painter()
-                .vline(rect.left(), rect.y_range(), Stroke::new(1.0, p.line_soft));
+            ui.painter().vline(rect.left(), rect.y_range(), Stroke::new(1.0, p.line_soft));
         } else {
-            ui.painter()
-                .hline(rect.x_range(), rect.top(), Stroke::new(1.0, p.line_soft));
+            ui.painter().hline(rect.x_range(), rect.top(), Stroke::new(1.0, p.line_soft));
         }
         let mut inner = ui.new_child(
             UiBuilder::new()
@@ -718,17 +636,15 @@ impl<'a> ExplorerView<'a> {
         let label = self.tr(keys::json::SELECTION_LABEL);
         response.widget_info(|| WidgetInfo::labeled(Role::Group, true, &label));
         address(&inner, &response, "json-selection");
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(&mut inner, |ui| {
-                ui.spacing_mut().item_spacing.y = gap::INSET;
-                if let Some(selected) = selected {
-                    self.selected(ui, wide, selected, output);
-                }
-                if wide {
-                    self.document(ui);
-                }
-            });
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut inner, |ui| {
+            ui.spacing_mut().item_spacing.y = gap::INSET;
+            if let Some(selected) = selected {
+                self.selected(ui, wide, selected, output);
+            }
+            if wide {
+                self.document(ui);
+            }
+        });
     }
 
     fn selected(&self, ui: &mut Ui, wide: bool, selected: &Selected, output: &mut Output) {
@@ -740,10 +656,7 @@ impl<'a> ExplorerView<'a> {
             .fill(p.bg_0)
             .stroke(Stroke::new(1.0, p.line))
             .corner_radius(CornerRadius::same(radius::CONTROL))
-            .inner_margin(gap::margin(
-                gap::INSET,
-                if wide { gap::CONTROLS } else { gap::SNUG },
-            ))
+            .inner_margin(gap::margin(gap::INSET, if wide { gap::CONTROLS } else { gap::SNUG }))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 let path = ui.add(
@@ -768,11 +681,8 @@ impl<'a> ExplorerView<'a> {
             {
                 ui.ctx().copy_text(selected.path.clone());
             }
-            let kind = i18n::translate(
-                self.language,
-                kind_words(selected.kind),
-                &[("count", selected.size.into())],
-            );
+            let kind =
+                i18n::translate(self.language, kind_words(selected.kind), &[("count", selected.size.into())]);
             let said = ui.label(egui::RichText::new(kind).size(font::BODY).color(p.text_1));
             address(ui, &said, "json-selected-kind");
             let previewed = ui.add(
@@ -796,10 +706,7 @@ impl<'a> ExplorerView<'a> {
             {
                 ui.ctx().copy_text(selected.path.clone());
             }
-            if Button::new(&copy_value, "json-copy-value")
-                .show(ui)
-                .clicked()
-            {
+            if Button::new(&copy_value, "json-copy-value").show(ui).clicked() {
                 let value = selected
                     .text
                     .clone()
@@ -810,20 +717,15 @@ impl<'a> ExplorerView<'a> {
                 output.show_in_code = Some(selected.span);
             }
             if self.extractable
-                && Button::new(&self.tr(keys::json::EXTRACT), "json-extract")
-                    .show(ui)
-                    .clicked()
+                && Button::new(&self.tr(keys::json::EXTRACT), "json-extract").show(ui).clicked()
             {
                 output.extract = Some(selected.path.clone());
             }
         });
         if wide {
             ui.add_space(gap::TIGHT);
-            ui.painter().hline(
-                ui.max_rect().x_range(),
-                ui.cursor().top(),
-                Stroke::new(1.0, p.line_soft),
-            );
+            ui.painter()
+                .hline(ui.max_rect().x_range(), ui.cursor().top(), Stroke::new(1.0, p.line_soft));
         }
     }
 
@@ -853,14 +755,9 @@ impl<'a> ExplorerView<'a> {
                 });
             }
         });
-        let said: Vec<String> = rows
-            .iter()
-            .map(|(name, value)| format!("{name} {value}"))
-            .collect();
+        let said: Vec<String> = rows.iter().map(|(name, value)| format!("{name} {value}")).collect();
         let said = said.join(" · ");
-        figures
-            .response
-            .widget_info(|| WidgetInfo::labeled(Role::List, true, &said));
+        figures.response.widget_info(|| WidgetInfo::labeled(Role::List, true, &said));
         address(ui, &figures.response, "json-stats");
         for notice in &self.view.notices {
             let words = match notice {
@@ -877,12 +774,7 @@ impl<'a> ExplorerView<'a> {
         if let Some(key) = format_note {
             note(ui, &self.tr(key), p.text_2, "json-format-note");
         }
-        note(
-            ui,
-            &self.tr(keys::json::LIMIT_NOTE),
-            p.text_2,
-            "json-limit-note",
-        );
+        note(ui, &self.tr(keys::json::LIMIT_NOTE), p.text_2, "json-limit-note");
     }
 }
 
@@ -898,8 +790,7 @@ fn title(ui: &mut Ui, words: &str) {
 }
 
 fn note(ui: &mut Ui, words: &str, colour: Color32, author_id: &str) {
-    let said =
-        ui.add(egui::Label::new(egui::RichText::new(words).size(font::LABEL).color(colour)).wrap());
+    let said = ui.add(egui::Label::new(egui::RichText::new(words).size(font::LABEL).color(colour)).wrap());
     address(ui, &said, author_id);
 }
 

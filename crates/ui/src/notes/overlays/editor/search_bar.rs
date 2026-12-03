@@ -64,19 +64,13 @@ impl Searchable for Editor {
     }
 
     fn replace_one(&mut self, query: &Query) -> Option<usize> {
-        let edited = self
-            .buffer
-            .replace_one(query)
-            .map(|edited| edited.first_line);
+        let edited = self.buffer.replace_one(query).map(|edited| edited.first_line);
         self.reveal_selection();
         edited
     }
 
     fn replace_all(&mut self, query: &Query) -> Option<usize> {
-        self.buffer
-            .replace_all(query)
-            .1
-            .map(|edited| edited.first_line)
+        self.buffer.replace_all(query).1.map(|edited| edited.first_line)
     }
 
     fn focus(&mut self) {
@@ -135,8 +129,7 @@ pub(super) fn show(
             }
         });
     let rect = ui.min_rect();
-    ui.painter()
-        .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line_soft));
+    ui.painter().hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line_soft));
     if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
         bar.close();
         editor.focus();
@@ -177,45 +170,14 @@ fn find_row(
         seek_on_enter(ui, bar, editor);
     }
     count_label(ui, count, language);
-    toggle(
-        ui,
-        &mut bar.query.case_sensitive,
-        "Aa",
-        &tr(keys::editor::search::MATCH_CASE),
-        "search-case",
-    );
-    toggle(
-        ui,
-        &mut bar.query.whole_word,
-        "ab",
-        &tr(keys::editor::search::WHOLE_WORD),
-        "search-word",
-    );
-    toggle(
-        ui,
-        &mut bar.query.regexp,
-        ".*",
-        &tr(keys::editor::search::REGEXP),
-        "search-regexp",
-    );
+    toggle(ui, &mut bar.query.case_sensitive, "Aa", &tr(keys::editor::search::MATCH_CASE), "search-case");
+    toggle(ui, &mut bar.query.whole_word, "ab", &tr(keys::editor::search::WHOLE_WORD), "search-word");
+    toggle(ui, &mut bar.query.regexp, ".*", &tr(keys::editor::search::REGEXP), "search-regexp");
     for (icon, key, author_id, direction) in [
-        (
-            Icon::ArrowUp,
-            keys::editor::search::PREVIOUS,
-            "search-previous",
-            Direction::Backward,
-        ),
-        (
-            Icon::ArrowDown,
-            keys::editor::search::NEXT,
-            "search-next",
-            Direction::Forward,
-        ),
+        (Icon::ArrowUp, keys::editor::search::PREVIOUS, "search-previous", Direction::Backward),
+        (Icon::ArrowDown, keys::editor::search::NEXT, "search-next", Direction::Forward),
     ] {
-        if IconButton::new(icon, &tr(key), author_id)
-            .show(ui)
-            .clicked()
-        {
+        if IconButton::new(icon, &tr(key), author_id).show(ui).clicked() {
             step(bar, editor, direction);
         }
     }
@@ -265,10 +227,7 @@ fn replace_row(
 /// Enter: the next match; Shift+Enter: the previous one.
 fn seek_on_enter(ui: &Ui, bar: &SearchBar, editor: &mut impl Searchable) {
     let (next, previous) = ui.input_mut(|input| {
-        (
-            input.consume_key(Modifiers::NONE, Key::Enter),
-            input.consume_key(Modifiers::SHIFT, Key::Enter),
-        )
+        (input.consume_key(Modifiers::NONE, Key::Enter), input.consume_key(Modifiers::SHIFT, Key::Enter))
     });
     if next {
         step(bar, editor, Direction::Forward);
@@ -281,13 +240,7 @@ fn step(bar: &SearchBar, editor: &mut impl Searchable, direction: Direction) {
     editor.seek(&bar.query, SeekFrom::Past, direction);
 }
 
-fn field(
-    ui: &mut Ui,
-    value: &mut String,
-    name: &str,
-    author_id: &str,
-    valid: bool,
-) -> egui::Response {
+fn field(ui: &mut Ui, value: &mut String, name: &str, author_id: &str, valid: bool) -> egui::Response {
     let p = palette(ui.ctx());
     let edge = if valid { p.line } else { p.red };
     egui::Frame::new()
@@ -316,26 +269,11 @@ fn field(
 fn count_label(ui: &mut Ui, count: Count, language: Language) {
     let p = palette(ui.ctx());
     let total = u32::try_from(count.total).unwrap_or(u32::MAX);
-    let mut words = i18n::translate(
-        language,
-        keys::editor::search::MATCHES,
-        &[("count", total.into())],
-    );
+    let mut words = i18n::translate(language, keys::editor::search::MATCHES, &[("count", total.into())]);
     if let Some(current) = count.current {
-        words = format!(
-            "{current} / {}{}",
-            count.total,
-            if count.capped { "+" } else { "" }
-        );
+        words = format!("{current} / {}{}", count.total, if count.capped { "+" } else { "" });
     }
-    let galley = widgets::text(
-        ui,
-        &words,
-        font::META,
-        400.0,
-        FontFamily::Monospace,
-        p.text_2,
-    );
+    let galley = widgets::text(ui, &words, font::META, 400.0, FontFamily::Monospace, p.text_2);
     let response = ui.label(galley);
     address(ui, &response, "search-count");
 }
@@ -351,16 +289,12 @@ fn toggle(ui: &mut Ui, on: &mut bool, glyph: &str, name: &str, author_id: &str) 
         egui::CornerRadius::same(radius::CONTROL),
     );
     if *on {
-        ui.painter().rect_filled(
-            response.rect,
-            egui::CornerRadius::same(radius::CONTROL),
-            p.bg_3,
-        );
+        ui.painter()
+            .rect_filled(response.rect, egui::CornerRadius::same(radius::CONTROL), p.bg_3);
     }
     let ink = if *on { p.amber_text } else { p.text_1 };
     let galley = widgets::text(ui, glyph, font::CONTROL, 600.0, FontFamily::Monospace, ink);
-    ui.painter()
-        .galley(response.rect.center() - galley.size() / 2.0, galley, ink);
+    ui.painter().galley(response.rect.center() - galley.size() / 2.0, galley, ink);
     if response.clicked() {
         *on = !*on;
     }

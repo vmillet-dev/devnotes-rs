@@ -46,19 +46,11 @@ fn start_tray(preferences: &Preferences, inbox: Inbox) -> Box<dyn Tray> {
     let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../icons/32x32.png")) else {
         return Box::new(NoTray);
     };
-    let picture = Picture {
-        rgba: icon.rgba,
-        width: icon.width,
-        height: icon.height,
-    };
+    let picture = Picture { rgba: icon.rgba, width: icon.width, height: icon.height };
     let language = Settings::read(preferences).locale.language();
-    platform::tray::system(
-        picture,
-        &ui::services::tray::labels(language),
-        move |asked| {
-            inbox.post(ui::inputs::Input::Tray(asked));
-        },
-    )
+    platform::tray::system(picture, &ui::services::tray::labels(language), move |asked| {
+        inbox.post(ui::inputs::Input::Tray(asked));
+    })
 }
 
 /// Named in the language of the launch where a Wayland desktop lists them.

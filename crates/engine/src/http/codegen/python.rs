@@ -44,10 +44,8 @@ fn write(request: &CodeRequest, library: Library) -> String {
         CodeBody::None => {}
         CodeBody::Text(text) => arguments.push(format!("{raw}={}", quoted(text))),
         CodeBody::Form(fields) => {
-            let fields: Vec<(String, String)> = fields
-                .iter()
-                .map(|(name, value)| (name.clone(), quoted(value)))
-                .collect();
+            let fields: Vec<(String, String)> =
+                fields.iter().map(|(name, value)| (name.clone(), quoted(value))).collect();
             arguments.push(format!("data={}", dict(&fields)));
         }
         CodeBody::Multipart(parts) => {
@@ -59,12 +57,7 @@ fn write(request: &CodeRequest, library: Library) -> String {
             let files: Vec<(String, String)> = parts
                 .iter()
                 .filter(|part| part.file)
-                .map(|part| {
-                    (
-                        part.name.clone(),
-                        format!("open({}, \"rb\")", quoted(&part.value)),
-                    )
-                })
+                .map(|part| (part.name.clone(), format!("open({}, \"rb\")", quoted(&part.value))))
                 .collect();
             if !texts.is_empty() {
                 arguments.push(format!("data={}", dict(&texts)));
@@ -77,19 +70,12 @@ fn write(request: &CodeRequest, library: Library) -> String {
             arguments.push(format!("{raw}=open({}, \"rb\")", quoted(path)));
         }
     }
-    let follow = if request.follow_redirects {
-        "True"
-    } else {
-        "False"
-    };
+    let follow = if request.follow_redirects { "True" } else { "False" };
     arguments.push(match library {
         Library::Requests => format!("allow_redirects={follow}"),
         Library::Httpx => format!("follow_redirects={follow}"),
     });
-    let arguments: Vec<String> = arguments
-        .into_iter()
-        .map(|argument| format!("    {argument},"))
-        .collect();
+    let arguments: Vec<String> = arguments.into_iter().map(|argument| format!("    {argument},")).collect();
     format!(
         "import {name}\n\nresponse = {name}.request(\n{}\n)\nprint(response.status_code, response.text)",
         arguments.join("\n")

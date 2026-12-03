@@ -12,8 +12,8 @@ use engine::http::environments::{EnvironmentPatch, Variable, VariableKind};
 use engine::http::graphql::{GraphqlDocument, QueryFault};
 use engine::http::history::HistoryItem;
 use engine::http::model::{
-    ContainerSettings, FormPart, HttpItem, HttpItemKind, HttpMethod, HttpRequestDraft, KeyPlace,
-    KeyValue, RequestAuth, RequestBody, RequestDocument, RequestKind,
+    ContainerSettings, FormPart, HttpItem, HttpItemKind, HttpMethod, HttpRequestDraft, KeyPlace, KeyValue,
+    RequestAuth, RequestBody, RequestDocument, RequestKind,
 };
 use engine::http::send::{
     ImpliedSource, KEPT_LIMIT, NoteText, SENT_FILE_MEGABYTES, SHOWN_LIMIT, SendRequest, SentBody,
@@ -27,9 +27,9 @@ use engine::http::{
     create_http_environment, create_http_folder, create_http_request, delete_http_cookie,
     delete_http_cookie_domain, delete_http_history_entry, delete_http_item, describe_graphql,
     forget_http_response, generate_http_code, http_cookies, http_history, http_history_draft,
-    http_history_entry, http_history_onto_request, http_response_image, http_response_note,
-    http_variables, implied_http_headers, restore_http_history_entry, save_http_environment,
-    save_http_globals, save_http_response, save_http_settings, send_http_request,
+    http_history_entry, http_history_onto_request, http_response_image, http_response_note, http_variables,
+    implied_http_headers, restore_http_history_entry, save_http_environment, save_http_globals,
+    save_http_response, save_http_settings, send_http_request,
 };
 use engine::notes::language::Language;
 
@@ -65,10 +65,7 @@ pub(super) fn read_request(stream: &mut TcpStream) -> Seen {
         let read = stream.read(&mut buffer).unwrap();
         bytes.extend_from_slice(&buffer[..read]);
     }
-    Seen {
-        head,
-        body: bytes[end..end + length].to_vec(),
-    }
+    Seen { head, body: bytes[end..end + length].to_vec() }
 }
 
 /// Answers each connection with what `answer` writes for it, and reports what it read.
@@ -96,19 +93,13 @@ pub(super) fn serve(
 pub(super) fn header_of(seen: &Seen, name: &str) -> Option<String> {
     seen.head.lines().find_map(|line| {
         let (key, value) = line.split_once(':')?;
-        key.eq_ignore_ascii_case(name)
-            .then(|| value.trim().to_string())
+        key.eq_ignore_ascii_case(name).then(|| value.trim().to_string())
     })
 }
 
 pub(super) fn response(status: &str, headers: &[(&str, &str)], body: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
-    write!(
-        out,
-        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n",
-        body.len()
-    )
-    .unwrap();
+    write!(out, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n", body.len()).unwrap();
     for (name, value) in headers {
         write!(out, "{name}: {value}\r\n").unwrap();
     }
@@ -122,10 +113,7 @@ pub(super) fn request(url: &str) -> SendRequest {
         id: "tab-1".to_string(),
         kind: RequestKind::Http,
         method: HttpMethod::Get,
-        document: RequestDocument {
-            url: url.to_string(),
-            ..RequestDocument::default()
-        },
+        document: RequestDocument { url: url.to_string(), ..RequestDocument::default() },
         collection_id: None,
         folder_id: None,
         name: "Ping".to_string(),
@@ -146,52 +134,31 @@ fn fetched(session: &Session, port: u16, path: &str) -> SentResponse {
 }
 
 fn row(key: &str, value: &str) -> KeyValue {
-    KeyValue {
-        key: key.to_string(),
-        value: value.to_string(),
-        ..KeyValue::default()
-    }
+    KeyValue { key: key.to_string(), value: value.to_string(), ..KeyValue::default() }
 }
 
 fn off(key: &str) -> KeyValue {
-    KeyValue {
-        enabled: false,
-        ..row(key, "")
-    }
+    KeyValue { enabled: false, ..row(key, "") }
 }
 
 /// A collection handing `settings` down, by its id.
 fn collection_with(session: &Session, settings: ContainerSettings) -> String {
-    let id = session
-        .call(|e| create_http_collection(e, "API"))
-        .unwrap()
-        .id;
+    let id = session.call(|e| create_http_collection(e, "API")).unwrap().id;
     hand_down(session, HttpItemKind::Collection, &id, settings);
     id
 }
 
 fn hand_down(session: &Session, kind: HttpItemKind, id: &str, settings: ContainerSettings) {
-    let item = HttpItem {
-        kind,
-        id: id.to_string(),
-    };
-    session
-        .call(|e| save_http_settings(e, &item, settings))
-        .unwrap();
+    let item = HttpItem { kind, id: id.to_string() };
+    session.call(|e| save_http_settings(e, &item, settings)).unwrap();
 }
 
 fn variables_of(variables: Vec<Variable>) -> ContainerSettings {
-    ContainerSettings {
-        variables,
-        ..ContainerSettings::default()
-    }
+    ContainerSettings { variables, ..ContainerSettings::default() }
 }
 
 fn headers_of(headers: Vec<KeyValue>) -> ContainerSettings {
-    ContainerSettings {
-        headers,
-        ..ContainerSettings::default()
-    }
+    ContainerSettings { headers, ..ContainerSettings::default() }
 }
 
 /// A port nothing listens on.
@@ -258,9 +225,7 @@ fn a_request_leaves_with_what_its_collection_hands_down_and_its_body() {
     let api = collection_with(
         &session,
         ContainerSettings {
-            auth: RequestAuth::Bearer {
-                token: "s3cret".to_string(),
-            },
+            auth: RequestAuth::Bearer { token: "s3cret".to_string() },
             ..headers_of(vec![row("Accept", "application/json")])
         },
     );
@@ -268,9 +233,7 @@ fn a_request_leaves_with_what_its_collection_hands_down_and_its_body() {
     let mut sent = request(&format!("http://127.0.0.1:{port}/users?page=1"));
     sent.method = HttpMethod::Post;
     sent.collection_id = Some(api);
-    sent.document.body = RequestBody::Json {
-        text: "{\"name\":\"Ada\"}".to_string(),
-    };
+    sent.document.body = RequestBody::Json { text: "{\"name\":\"Ada\"}".to_string() };
 
     let answer = send(&session, sent).unwrap();
 
@@ -321,10 +284,7 @@ fn an_answer_says_its_status_its_body_laid_out_and_its_cookies() {
     let (port, _seen) = serve(1, |_, _| {
         response(
             "201 Created",
-            &[
-                ("Content-Type", "application/json"),
-                ("Set-Cookie", "session=abc; Path=/; HttpOnly"),
-            ],
+            &[("Content-Type", "application/json"), ("Set-Cookie", "session=abc; Path=/; HttpOnly")],
             b"{\"id\":7}",
         )
     });
@@ -353,29 +313,17 @@ fn a_status_with_no_words_of_its_own_says_none() {
 }
 
 fn variable(name: &str, value: &str) -> Variable {
-    Variable {
-        name: name.to_string(),
-        value: value.to_string(),
-        ..Variable::default()
-    }
+    Variable { name: name.to_string(), value: value.to_string(), ..Variable::default() }
 }
 
 /// A request in a folder of a collection, each level setting variables, sent with Staging
 /// over globals that would send it nowhere.
 fn layered(session: &Session, port: u16) -> SendRequest {
-    let api = collection_with(
-        session,
-        variables_of(vec![variable("tenant", "acme"), variable("page", "9")]),
-    );
-    let invoices = session
-        .call(|e| create_http_folder(e, &api, None, "Factures"))
-        .unwrap()
-        .id;
+    let api = collection_with(session, variables_of(vec![variable("tenant", "acme"), variable("page", "9")]));
+    let invoices = session.call(|e| create_http_folder(e, &api, None, "Factures")).unwrap().id;
     let page = variables_of(vec![variable("page", "3")]);
     hand_down(session, HttpItemKind::Folder, &invoices, page);
-    let staging = session
-        .call(|e| create_http_environment(e, "Staging"))
-        .unwrap();
+    let staging = session.call(|e| create_http_environment(e, "Staging")).unwrap();
     let mut token = variable("token", "t0k3n");
     token.kind = VariableKind::Secret;
     let patch = EnvironmentPatch {
@@ -386,9 +334,7 @@ fn layered(session: &Session, port: u16) -> SendRequest {
         ]),
         ..EnvironmentPatch::default()
     };
-    session
-        .call(|e| save_http_environment(e, &staging.id, &patch))
-        .unwrap();
+    session.call(|e| save_http_environment(e, &staging.id, &patch)).unwrap();
     session
         .call(|e| save_http_globals(e, &[variable("baseUrl", "http://nowhere.invalid")]))
         .unwrap();
@@ -400,12 +346,8 @@ fn layered(session: &Session, port: u16) -> SendRequest {
     sent.environment_id = Some(staging.id);
     sent.document.variables = vec![variable("size", "50")];
     sent.document.headers = vec![row("X-Tenant", "{{tenant}}")];
-    sent.document.auth = RequestAuth::Bearer {
-        token: "{{token}}".to_string(),
-    };
-    sent.document.body = RequestBody::Json {
-        text: r#"{"tenant":"{{tenant}}"}"#.to_string(),
-    };
+    sent.document.auth = RequestAuth::Bearer { token: "{{token}}".to_string() };
+    sent.document.body = RequestBody::Json { text: r#"{"tenant":"{{tenant}}"}"#.to_string() };
     sent
 }
 
@@ -467,16 +409,12 @@ fn an_environment_gone_since_leaves_the_globals_alone() {
     let (port, seen) = serve(1, |_, _| response("200 OK", &[], b""));
     let base = variable("baseUrl", &format!("http://127.0.0.1:{port}"));
     session.call(|e| save_http_globals(e, &[base])).unwrap();
-    let staging = session
-        .call(|e| create_http_environment(e, "Staging"))
-        .unwrap();
+    let staging = session.call(|e| create_http_environment(e, "Staging")).unwrap();
     let elsewhere = EnvironmentPatch {
         variables: Some(vec![variable("baseUrl", "http://nowhere.invalid")]),
         ..EnvironmentPatch::default()
     };
-    session
-        .call(|e| save_http_environment(e, &staging.id, &elsewhere))
-        .unwrap();
+    session.call(|e| save_http_environment(e, &staging.id, &elsewhere)).unwrap();
     let mut sent = request("{{baseUrl}}/a");
     sent.environment_id = Some("gone".to_string());
 
@@ -602,10 +540,7 @@ fn a_request_names_the_application_as_the_editor_lists_it() {
         ("Accept", "*/*".to_string(), ImpliedSource::Default),
         ("Host", host, ImpliedSource::Url),
     ];
-    assert_eq!(
-        listed,
-        expected.map(|(name, value, by)| (name.to_string(), value, by))
-    );
+    assert_eq!(listed, expected.map(|(name, value, by)| (name.to_string(), value, by)));
     let seen = seen.recv().unwrap();
     for (name, value, _) in listed {
         assert_eq!(header_of(&seen, &name), Some(value), "{name}");
@@ -664,13 +599,8 @@ fn a_body_past_what_is_shown_is_cut_and_its_size_is_whole() {
     // Cut on a character, never inside one: `é` is two bytes over the edge.
     let served = format!("{}é tail", "a".repeat(SHOWN_LIMIT - 1));
     let size = served.len();
-    let (port, _seen) = serve(1, move |_, _| {
-        response(
-            "200 OK",
-            &[("Content-Type", "text/plain")],
-            served.as_bytes(),
-        )
-    });
+    let (port, _seen) =
+        serve(1, move |_, _| response("200 OK", &[("Content-Type", "text/plain")], served.as_bytes()));
 
     let answer = fetched(&session, port, "/");
 
@@ -787,9 +717,7 @@ fn an_answer_that_is_no_image_or_too_heavy_is_shown_as_none() {
 
 fn note(session: &Session, id: Option<&str>, answer: &SentResponse, text: &str) -> NoteText {
     let (id, exchange) = (id.map(str::to_string), answer.exchange.clone());
-    session
-        .wait(|e| http_response_note(e, id, exchange, text.to_string()))
-        .unwrap()
+    session.wait(|e| http_response_note(e, id, exchange, text.to_string())).unwrap()
 }
 
 /// An echo service says the token back. A run's answer is kept under no id: its exchange says
@@ -802,9 +730,7 @@ fn a_note_made_of_an_answer_masks_the_auth_the_server_said_back() {
         response("200 OK", &[], format!("Authorization: {auth}").as_bytes())
     });
     let mut echo = request(&format!("http://127.0.0.1:{port}/anything"));
-    echo.document.auth = RequestAuth::Bearer {
-        token: "jeton-collection".to_string(),
-    };
+    echo.document.auth = RequestAuth::Bearer { token: "jeton-collection".to_string() };
 
     let answer = send(&session, echo).unwrap();
 
@@ -862,17 +788,12 @@ fn a_multipart_file_part_is_sent_with_the_type_of_its_file() {
             ..FormPart::default()
         }
     };
-    let text = FormPart {
-        key: "title".to_string(),
-        value: "Facture".to_string(),
-        ..FormPart::default()
-    };
+    let text = FormPart { key: "title".to_string(), value: "Facture".to_string(), ..FormPart::default() };
     let (port, seen) = serve(1, |_, _| response("200 OK", &[], b""));
     let mut upload = request(&format!("http://127.0.0.1:{port}/upload"));
     upload.method = HttpMethod::Post;
-    upload.document.body = RequestBody::Multipart {
-        parts: vec![text, file("image-test.png"), file("notes.unknown")],
-    };
+    upload.document.body =
+        RequestBody::Multipart { parts: vec![text, file("image-test.png"), file("notes.unknown")] };
 
     let answer = send(&session, upload).unwrap();
 
@@ -961,22 +882,10 @@ fn what_cannot_be_composed_is_refused_with_what_to_mend() {
     let unreadable = format!("path={missing}");
     let too_large = format!("limit=64 path={heavy}");
     for (sent, expected, said) in [
-        (
-            binary(&missing),
-            ErrorCode::HttpFileUnreadable,
-            unreadable.as_str(),
-        ),
+        (binary(&missing), ErrorCode::HttpFileUnreadable, unreadable.as_str()),
         (binary(&heavy), ErrorCode::HttpFileTooLarge, &too_large),
-        (
-            header("X Bad", "1"),
-            ErrorCode::HttpHeaderName,
-            "header=X Bad source=request",
-        ),
-        (
-            header("X-Id", "a\nb"),
-            ErrorCode::HttpHeaderValue,
-            "header=X-Id source=request",
-        ),
+        (header("X Bad", "1"), ErrorCode::HttpHeaderName, "header=X Bad source=request"),
+        (header("X-Id", "a\nb"), ErrorCode::HttpHeaderValue, "header=X-Id source=request"),
         (variables, ErrorCode::HttpGraphqlVariables, ""),
     ] {
         let refused = send(&session, sent).unwrap_err();
@@ -1029,10 +938,7 @@ fn a_timeout_says_the_delay_in_force_and_who_set_it() {
     let api = collection_with(
         &session,
         ContainerSettings {
-            transport: TransportSettings {
-                timeout_ms: Some(300),
-                ..TransportSettings::default()
-            },
+            transport: TransportSettings { timeout_ms: Some(300), ..TransportSettings::default() },
             ..ContainerSettings::default()
         },
     );
@@ -1060,10 +966,7 @@ fn a_redirect_too_many_says_the_count_in_force_and_the_history_keeps_it() {
     let mut once = around.clone();
     once.document.transport.max_redirects = Some(1);
 
-    for (sent, said) in [
-        (once, "count=1 source=request"),
-        (around, "count=10 source=default"),
-    ] {
+    for (sent, said) in [(once, "count=1 source=request"), (around, "count=10 source=default")] {
         let failed = send(&session, sent).unwrap_err();
         assert_eq!(failed.code, ErrorCode::HttpTooManyRedirects);
         assert_eq!(params(&failed), said);
@@ -1125,9 +1028,7 @@ fn a_303_after_a_post_becomes_a_get_without_its_body_and_a_307_sends_it_again() 
     let landed = |path: &str| {
         let mut sent = request(&format!("http://127.0.0.1:{port}/{path}"));
         sent.method = HttpMethod::Post;
-        sent.document.body = RequestBody::Json {
-            text: "{\"a\":1}".to_string(),
-        };
+        sent.document.body = RequestBody::Json { text: "{\"a\":1}".to_string() };
         send(&session, sent).unwrap();
         assert_eq!(seen.recv().unwrap().body, b"{\"a\":1}");
         seen.recv().unwrap()
@@ -1287,15 +1188,10 @@ fn a_send_that_replaced_another_is_still_cancelled_by_its_id() {
 #[test]
 fn a_send_that_left_is_recorded_masked_whether_or_not_it_was_answered() {
     let session = Session::open();
-    let (port, _seen) = serve(1, |_, _| {
-        response("200 OK", &[("Content-Type", "text/plain")], b"pong")
-    });
+    let (port, _seen) = serve(1, |_, _| response("200 OK", &[("Content-Type", "text/plain")], b"pong"));
     let mut keyed = request(&format!("http://127.0.0.1:{port}/ping?key=s3cret"));
-    keyed.document.auth = RequestAuth::ApiKey {
-        name: "key".to_string(),
-        value: "s3cret".to_string(),
-        place: KeyPlace::Query,
-    };
+    keyed.document.auth =
+        RequestAuth::ApiKey { name: "key".to_string(), value: "s3cret".to_string(), place: KeyPlace::Query };
     keyed.document.headers = vec![row("Authorization", "Bearer t0ken")];
     let refused = request(&format!("http://127.0.0.1:{}/", closed_port()));
 
@@ -1310,9 +1206,7 @@ fn a_send_that_left_is_recorded_masked_whether_or_not_it_was_answered() {
     assert_eq!(answered, (Some(200), "Ping"));
     let url = &items[1].summary.url;
     assert!(url.ends_with("/ping?key=••••••••&key=••••••••"), "{url}");
-    let entry = session
-        .call(|e| http_history_entry(e, &items[1].id))
-        .unwrap();
+    let entry = session.call(|e| http_history_entry(e, &items[1].id)).unwrap();
     assert_eq!(entry.record.response.unwrap().body, "pong");
     let shown = row("Authorization", "Bearer ••••••••");
     assert!(entry.record.exchange.headers.contains(&shown));
@@ -1354,19 +1248,13 @@ fn one_send_is_removed_from_the_history_and_put_back_where_it_was() {
     fetched(&session, port, "/second?page=2");
     let before = history(&session);
     let host = format!("127.0.0.1:{port}");
-    let parts = before
-        .iter()
-        .map(|item| (item.url_head.as_str(), item.url_tail.as_str()));
+    let parts = before.iter().map(|item| (item.url_head.as_str(), item.url_tail.as_str()));
     assert!(parts.eq([(host.as_str(), "/second?page=2"), (host.as_str(), "/first")]));
 
-    let removed = session
-        .call(|e| delete_http_history_entry(e, &before[0].id))
-        .unwrap();
+    let removed = session.call(|e| delete_http_history_entry(e, &before[0].id)).unwrap();
     assert_eq!(history(&session), before[1..]);
 
-    session
-        .call(|e| restore_http_history_entry(e, &removed))
-        .unwrap();
+    session.call(|e| restore_http_history_entry(e, &removed)).unwrap();
     assert_eq!(history(&session), before);
 }
 
@@ -1396,11 +1284,7 @@ fn a_send_goes_back_onto_the_request_it_came_from_until_it_is_deleted() {
     sent.document.headers = vec![token.clone()];
     send(&session, sent).unwrap();
     let entry = history(&session)[0].id.clone();
-    let onto = || {
-        session
-            .call(|e| http_history_onto_request(e, &entry))
-            .unwrap()
-    };
+    let onto = || session.call(|e| http_history_onto_request(e, &entry)).unwrap();
 
     let back = onto().unwrap();
     assert_eq!(back.name, "ma req");
@@ -1408,10 +1292,7 @@ fn a_send_goes_back_onto_the_request_it_came_from_until_it_is_deleted() {
     assert_eq!(back.document.url, first);
     assert_eq!(back.document.headers, [token]);
 
-    let item = HttpItem {
-        kind: HttpItemKind::Request,
-        id: held.id,
-    };
+    let item = HttpItem { kind: HttpItemKind::Request, id: held.id };
     session.call(|e| delete_http_item(e, &item)).unwrap();
     assert_eq!(onto(), None);
 }
@@ -1476,9 +1357,7 @@ fn a_graphql_document_is_described_and_its_missing_variables_added() {
 #[test]
 fn a_cookie_whose_expiry_is_accented_letters_lives_the_session() {
     let session = Session::open();
-    let (port, _) = serve(1, |_, _| {
-        response("200 OK", &[("Set-Cookie", "a=1; Expires=éé")], b"")
-    });
+    let (port, _) = serve(1, |_, _| response("200 OK", &[("Set-Cookie", "a=1; Expires=éé")], b""));
 
     assert_eq!(fetched(&session, port, "/").status, 200);
     assert_eq!(jar(&session), ["a"]);
@@ -1490,10 +1369,7 @@ fn an_answer_fills_the_jar_and_the_next_request_carries_it() {
     let session = Session::open();
     let (port, seen) = serve(2, |seen, _| {
         if seen.head.starts_with("GET /login ") {
-            let set = [
-                ("Set-Cookie", "session=abc; Path=/; HttpOnly"),
-                ("Set-Cookie", "theme=dark; Path=/"),
-            ];
+            let set = [("Set-Cookie", "session=abc; Path=/; HttpOnly"), ("Set-Cookie", "theme=dark; Path=/")];
             response("200 OK", &set, b"")
         } else {
             response("200 OK", &[], b"")
@@ -1554,10 +1430,7 @@ fn a_cookie_set_on_a_redirect_is_sent_to_the_hop_that_follows_and_kept_in_the_ja
     assert_eq!(answer.body, "session=abc123");
     // The answer lists what was set along the chain, the redirect's first, with who set it.
     let set = format!("http://127.0.0.1:{port}/cookies/set");
-    let listed = answer
-        .cookies
-        .iter()
-        .map(|cookie| (cookie.name.as_str(), cookie.from.clone()));
+    let listed = answer.cookies.iter().map(|cookie| (cookie.name.as_str(), cookie.from.clone()));
     assert!(listed.eq([("session", Some(set)), ("seen", None)]));
     assert_eq!(answer.redirects[0].cookies[0].name, "session");
     assert_eq!(jar(&session), ["seen", "session"]);

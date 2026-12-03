@@ -83,10 +83,7 @@ fn read(profile: &Path) -> Option<Registry> {
 /// An unreadable registry moved aside, as it was, and the list made again from the folders
 /// under `libraries/` that hold one. Their names were in the file: they come back unnamed.
 fn rebuilt(profile: &Path) -> Registry {
-    let aside = format!(
-        "{REGISTRY}.unreadable-{}",
-        Utc::now().format("%Y%m%d-%H%M%S")
-    );
+    let aside = format!("{REGISTRY}.unreadable-{}", Utc::now().format("%Y%m%d-%H%M%S"));
     if let Err(error) = std::fs::rename(profile.join(REGISTRY), profile.join(&aside)) {
         log::warn!("The unreadable registry was not set aside: {error}");
     }
@@ -101,19 +98,11 @@ fn rebuilt(profile: &Path) -> Registry {
                 .metadata()
                 .and_then(|metadata| metadata.created())
                 .map_or_else(|_| Utc::now(), DateTime::<Utc>::from);
-            Some(LibraryEntry {
-                directory: format!("{LIBRARIES}/{id}"),
-                id,
-                name: String::new(),
-                created_at,
-            })
+            Some(LibraryEntry { directory: format!("{LIBRARIES}/{id}"), id, name: String::new(), created_at })
         })
         .collect();
     libraries.sort_by_key(|entry| entry.created_at);
-    let registry = Registry {
-        open: libraries.first().map(|entry| entry.id.clone()),
-        libraries,
-    };
+    let registry = Registry { open: libraries.first().map(|entry| entry.id.clone()), libraries };
     if !registry.libraries.is_empty() {
         let _ = write(profile, &registry);
     }
@@ -163,12 +152,7 @@ pub(crate) fn registry_in(profile: &Path) -> Registry {
 fn fresh(name: String) -> LibraryEntry {
     let id = uuid::Uuid::new_v4().to_string();
 
-    LibraryEntry {
-        directory: format!("{LIBRARIES}/{id}"),
-        id,
-        name,
-        created_at: Utc::now(),
-    }
+    LibraryEntry { directory: format!("{LIBRARIES}/{id}"), id, name, created_at: Utc::now() }
 }
 
 /// Public for the benchmark that says what an open library saves by not calling it.
@@ -253,11 +237,7 @@ mod tests {
     }
 
     fn ids(registry: &Registry) -> Vec<&str> {
-        registry
-            .libraries
-            .iter()
-            .map(|entry| entry.id.as_str())
-            .collect()
+        registry.libraries.iter().map(|entry| entry.id.as_str()).collect()
     }
 
     /// A first launch: one unnamed library, open, in a folder of its own, written down.
@@ -300,10 +280,7 @@ mod tests {
         assert!(profile.path().join(crate::layout::PREFERENCES).is_file());
         std::fs::write(profile.path().join(DATABASE), b"later").unwrap();
         registry_in(profile.path());
-        assert!(
-            profile.path().join(DATABASE).is_file(),
-            "gathered a second time"
-        );
+        assert!(profile.path().join(DATABASE).is_file(), "gathered a second time");
     }
 
     /// Never taken for an absent file, which a first launch would write over: set aside as it
@@ -324,17 +301,9 @@ mod tests {
         let aside = std::fs::read_dir(profile.path())
             .unwrap()
             .filter_map(Result::ok)
-            .any(|entry| {
-                entry
-                    .file_name()
-                    .to_string_lossy()
-                    .starts_with("libraries.json.unreadable-")
-            });
+            .any(|entry| entry.file_name().to_string_lossy().starts_with("libraries.json.unreadable-"));
         assert!(aside);
-        assert!(
-            profile.path().join(&empty.directory).is_dir(),
-            "a folder is never deleted here"
-        );
+        assert!(profile.path().join(&empty.directory).is_dir(), "a folder is never deleted here");
     }
 
     /// A registry the system refuses to read is no absent one either.
@@ -406,10 +375,7 @@ mod tests {
         let registry = registry_in(profile.path());
         assert_eq!(registry.open.as_deref(), Some(added.id.as_str()));
         assert_eq!(registry.entry(&added.id).unwrap().name, "Home");
-        assert_eq!(
-            open_directory_in(profile.path()).unwrap(),
-            profile.path().join(&added.directory)
-        );
+        assert_eq!(open_directory_in(profile.path()).unwrap(), profile.path().join(&added.directory));
     }
 
     #[test]
@@ -447,10 +413,7 @@ mod tests {
         let profile = profile();
         let only = registry_in(profile.path()).libraries[0].clone();
 
-        assert!(matches!(
-            delete_in(profile.path(), &only.id),
-            Err(StorageError::LastLibrary)
-        ));
+        assert!(matches!(delete_in(profile.path(), &only.id), Err(StorageError::LastLibrary)));
         assert!(profile.path().join(&only.directory).is_dir());
     }
 }

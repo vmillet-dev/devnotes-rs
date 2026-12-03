@@ -12,15 +12,10 @@ const BODY: &str = "psql -h {{host}} -p {{port=5432}}";
 fn opened(text: &str) -> (Harness, String) {
     let (backend, profile) = testing::unlocked();
     let id = testing::note(&backend, "psql").id.clone();
-    let patch = NotePatch {
-        content: Some(text.to_owned()),
-        ..NotePatch::default()
-    };
+    let patch = NotePatch { content: Some(text.to_owned()), ..NotePatch::default() };
     let at = id.clone();
-    engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::update_note(engine, &at, &patch)
-    })
-    .unwrap();
+    engine::db::run_here(backend.engine(), move |engine| engine::notes::update_note(engine, &at, &patch))
+        .unwrap();
     let mut harness = area(backend, profile);
     harness.state_mut().state.editor.open(id.clone());
     settle(&mut harness);
@@ -30,10 +25,8 @@ fn opened(text: &str) -> (Harness, String) {
 
 fn stored(harness: &Harness, id: &str) -> DisplayNote {
     let id = id.to_owned();
-    engine::db::run_here(harness.state().backend.engine(), move |engine| {
-        engine::notes::get_note(engine, &id)
-    })
-    .unwrap()
+    engine::db::run_here(harness.state().backend.engine(), move |engine| engine::notes::get_note(engine, &id))
+        .unwrap()
 }
 
 fn value_of(note: &DisplayNote, name: &str) -> String {
@@ -42,9 +35,7 @@ fn value_of(note: &DisplayNote, name: &str) -> String {
 }
 
 fn has(harness: &Harness, id: &str) -> bool {
-    harness
-        .query_by(|node| node.author_id() == Some(id))
-        .is_some()
+    harness.query_by(|node| node.author_id() == Some(id)).is_some()
 }
 
 fn counted(harness: &Harness) -> String {
@@ -74,9 +65,7 @@ fn type_first(harness: &mut Harness, words: &str) {
 
 /// `author_id` clicked, then what reached the clipboard.
 fn copied_by(harness: &mut Harness, author_id: &str) -> Option<String> {
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .click();
+    harness.get_by(|node| node.author_id() == Some(author_id)).click();
     let mut copied = None;
     for _ in 0..60 {
         harness.step();

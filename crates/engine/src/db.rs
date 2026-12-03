@@ -79,9 +79,7 @@ impl Library {
         F: FnOnce(&mut SqliteConnection, &Vault) -> Result<T, StorageError>,
     {
         // Destructured so the two disjoint fields borrow separately.
-        let Self {
-            connection, vault, ..
-        } = self;
+        let Self { connection, vault, .. } = self;
         connection.transaction(|connection| f(connection, vault))
     }
 }
@@ -95,10 +93,7 @@ pub type Db = Mutex<Option<Library>>;
 /// ⚠️ On the db thread alone (`queue`), checked in debug builds; the crate's own unit tests
 /// lock their in-memory libraries on the test thread.
 pub(crate) fn lock(db: &Db) -> Result<LibraryGuard<'_>, StorageError> {
-    debug_assert!(
-        cfg!(test) || queue::on_db_thread(),
-        "the library is locked off the db thread"
-    );
+    debug_assert!(cfg!(test) || queue::on_db_thread(), "the library is locked off the db thread");
     let guard = db.lock().map_err(|_| StorageError::Unavailable)?;
     if guard.is_none() {
         return Err(StorageError::Locked);
@@ -120,10 +115,7 @@ where
 
 /// [`run`], queued at the call rather than at the first poll: the interface sends from its
 /// thread and waits elsewhere, and two jobs sent in a row must still run in that order.
-pub fn submit<T, F>(
-    engine: &Arc<Engine>,
-    job: F,
-) -> impl Future<Output = Result<T, AppError>> + use<T, F>
+pub fn submit<T, F>(engine: &Arc<Engine>, job: F) -> impl Future<Output = Result<T, AppError>> + use<T, F>
 where
     T: Send + 'static,
     F: FnOnce(&Engine) -> Result<T, AppError> + Send + 'static,
@@ -201,21 +193,14 @@ fn is_unreadable(error: &StorageError) -> bool {
 /// Every failure names the file: this is the error a user meets before any window has
 /// anything in it, and the database sits in a directory they have never opened.
 pub fn open(path: &Path, vault: Vault) -> Result<Library, StorageError> {
-    let named = |error: &dyn std::fmt::Display| {
-        StorageError::Migration(format!("{}: {error}", path.display()))
-    };
+    let named =
+        |error: &dyn std::fmt::Display| StorageError::Migration(format!("{}: {error}", path.display()));
 
     let mut connection =
         SqliteConnection::establish(&path.to_string_lossy()).map_err(|error| named(&error))?;
-    let damaged =
-        |error: &StorageError| StorageError::Damaged(format!("{}: {error}", path.display()));
-    configure(&mut connection).map_err(|error| {
-        if is_unreadable(&error) {
-            damaged(&error)
-        } else {
-            named(&error)
-        }
-    })?;
+    let damaged = |error: &StorageError| StorageError::Damaged(format!("{}: {error}", path.display()));
+    configure(&mut connection)
+        .map_err(|error| if is_unreadable(&error) { damaged(&error) } else { named(&error) })?;
 
     // ⚠️ Before the migrations, which write: running them over a damaged file is how a
     // salvageable database becomes an unsalvageable one.
@@ -243,8 +228,7 @@ pub fn open_in_memory() -> Result<Library, StorageError> {
         connection,
         vault: Arc::new(test_vault()?),
         // Named, never created: a test writing beside the library fails loudly.
-        directory: std::env::temp_dir()
-            .join(format!("devnotes-in-memory-{}", uuid::Uuid::new_v4())),
+        directory: std::env::temp_dir().join(format!("devnotes-in-memory-{}", uuid::Uuid::new_v4())),
         number: next_number(),
     })
 }
@@ -253,8 +237,7 @@ impl Library {
     /// Once the index holds every body, nothing reads the file end to end again, and what stays
     /// mapped stays in the process. Before that, the mapping is what makes the fill fast.
     pub(crate) fn map_less(&mut self) -> Result<(), StorageError> {
-        self.connection
-            .batch_execute("PRAGMA mmap_size = 67108864;")?;
+        self.connection.batch_execute("PRAGMA mmap_size = 67108864;")?;
         Ok(())
     }
 }
@@ -263,11 +246,7 @@ impl Library {
 /// what the tests and the benchmarks need.
 #[doc(hidden)]
 pub fn test_vault() -> Result<Vault, StorageError> {
-    Vault::derive(
-        "in-memory",
-        b"0123456789abcdef",
-        crate::vault::key::Cost::FOR_TESTS,
-    )
+    Vault::derive("in-memory", b"0123456789abcdef", crate::vault::key::Cost::FOR_TESTS)
 }
 
 fn configure(connection: &mut SqliteConnection) -> Result<(), StorageError> {
@@ -395,11 +374,7 @@ mod tests {
         let scratch = tempfile::tempdir().unwrap();
         let mut library = opened(&scratch);
 
-        for (name, value) in [
-            ("foreign_keys", 1),
-            ("busy_timeout", 5000),
-            ("synchronous", 1),
-        ] {
+        for (name, value) in [("foreign_keys", 1), ("busy_timeout", 5000), ("synchronous", 1)] {
             assert_eq!(pragma(&mut library, name), value, "{name}");
         }
         // A build of SQLite whose ceiling is lower answers that ceiling.
@@ -531,10 +506,7 @@ mod tests {
         })
         .join();
 
-        assert!(matches!(
-            lock(&db).map(drop),
-            Err(StorageError::Unavailable)
-        ));
+        assert!(matches!(lock(&db).map(drop), Err(StorageError::Unavailable)));
     }
 
     /// A send writes only into the library it read from.

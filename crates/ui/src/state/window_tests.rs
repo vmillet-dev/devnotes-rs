@@ -36,30 +36,14 @@ fn choose(held: &mut Held, chosen: Chosen) {
 #[test]
 fn what_is_chosen_in_the_palette_shows_its_area() {
     for (chosen, from, shown) in [
-        (
-            Chosen::Command(Command::Area(Area::Tools)),
-            Area::Notes,
-            Area::Tools,
-        ),
-        (
-            Chosen::Command(Command::Area(Area::Notes)),
-            Area::Http,
-            Area::Notes,
-        ),
+        (Chosen::Command(Command::Area(Area::Tools)), Area::Notes, Area::Tools),
+        (Chosen::Command(Command::Area(Area::Notes)), Area::Http, Area::Notes),
         (Chosen::Command(Command::Request), Area::Notes, Area::Http),
         (Chosen::Tool("uuid"), Area::Notes, Area::Tools),
         (Chosen::Command(Command::Folder), Area::Tools, Area::Notes),
         (Chosen::Create("psql".to_owned()), Area::Http, Area::Notes),
-        (
-            Chosen::Command(Command::Preferences),
-            Area::Http,
-            Area::Http,
-        ),
-        (
-            Chosen::Command(Command::Shortcuts),
-            Area::Tools,
-            Area::Tools,
-        ),
+        (Chosen::Command(Command::Preferences), Area::Http, Area::Http),
+        (Chosen::Command(Command::Shortcuts), Area::Tools, Area::Tools),
     ] {
         let (mut held, _) = with_a_note();
         held.state.settings.area = from;
@@ -78,12 +62,7 @@ fn a_note_chosen_in_the_palette_opens() {
 
 #[test]
 fn a_kind_chosen_in_the_palette_is_a_draft_of_it() {
-    for kind in [
-        NoteKind::Snippet,
-        NoteKind::Note,
-        NoteKind::Checklist,
-        NoteKind::Calc,
-    ] {
+    for kind in [NoteKind::Snippet, NoteKind::Note, NoteKind::Checklist, NoteKind::Calc] {
         let (mut held, _) = with_a_note();
         choose(&mut held, Chosen::Command(Command::Create(kind)));
         let opened = held.state.editor.opened().unwrap();
@@ -97,10 +76,7 @@ fn what_was_typed_in_the_palette_is_the_title_of_the_note_made_of_it() {
     let (mut held, _) = with_a_note();
     choose(&mut held, Chosen::Create("pg_dump".to_owned()));
 
-    assert_eq!(
-        held.state.editor.opened().unwrap().note().unwrap().title,
-        "pg_dump"
-    );
+    assert_eq!(held.state.editor.opened().unwrap().note().unwrap().title, "pg_dump");
 }
 
 #[test]
@@ -149,19 +125,14 @@ fn a_drawing_cannot_be_copied_as_text_and_says_so() {
     let mut draft = testing::snippet(space.id, "plan".to_owned());
     draft.kind = NoteKind::Drawing;
     draft.content = r#"{"version":1,"scene":{"objects":[]}}"#.to_owned();
-    let id = engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::create_note(engine, draft)
-    })
-    .unwrap()
-    .id
-    .clone();
+    let id = engine::db::run_here(backend.engine(), move |engine| engine::notes::create_note(engine, draft))
+        .unwrap()
+        .id
+        .clone();
     let mut held = held((backend, profile));
     held.notes(Notes::Copy(id));
 
-    assert_eq!(
-        held.state.status.latest().unwrap().1.key,
-        i18n::keys::notes::DRAWING_NOT_COPIED
-    );
+    assert_eq!(held.state.status.latest().unwrap().1.key, i18n::keys::notes::DRAWING_NOT_COPIED);
 }
 
 // The menus
@@ -183,10 +154,7 @@ fn the_notes_ticked_are_shared_as_markdown() {
     held.notes(Notes::Check(id));
     held.apply(Action::Menu(Menu::CopyMarkdown));
 
-    assert_eq!(
-        held.state.status.latest().unwrap().1.key,
-        i18n::keys::file::COPIED
-    );
+    assert_eq!(held.state.status.latest().unwrap().1.key, i18n::keys::file::COPIED);
 }
 
 #[test]
@@ -200,9 +168,7 @@ fn a_panel_of_the_menus_opens_once_and_closes() {
 
     held.apply(Action::Menu(Menu::OpenLibraries));
     assert!(held.state.dialogs.is_open(crate::titlebar::libraries::id()));
-    held.apply(Action::Menu(Menu::Libraries(
-        crate::titlebar::libraries::Ask::Close,
-    )));
+    held.apply(Action::Menu(Menu::Libraries(crate::titlebar::libraries::Ask::Close)));
     assert_eq!(held.state.dialogs.top(), None);
 }
 
@@ -233,20 +199,13 @@ fn a_look_chosen_and_the_rail_put_away_are_kept_for_the_next_launch() {
     let settings = &held.state.settings;
     assert_eq!(settings.rail_shown, !shown);
     assert_eq!(
-        (
-            settings.rail_width,
-            settings.history_list_width,
-            settings.editor_panel_width
-        ),
+        (settings.rail_width, settings.history_list_width, settings.editor_panel_width),
         (300, 420, 600)
     );
     let written = crate::services::preferences::Preferences::read(
         &held.profile.path().join(engine::layout::PREFERENCES),
     );
-    assert_eq!(
-        &crate::services::settings::Settings::read(&written),
-        settings
-    );
+    assert_eq!(&crate::services::settings::Settings::read(&written), settings);
 }
 
 #[test]
@@ -280,10 +239,7 @@ impl platform::clipboard::Clipboard for Clip {
 #[test]
 fn a_capture_is_a_note_of_what_the_clipboard_holds() {
     for (text, kind) in [
-        (
-            "SELECT id, title FROM notes WHERE pinned = 1 ORDER BY id;",
-            NoteKind::Snippet,
-        ),
+        ("SELECT id, title FROM notes WHERE pinned = 1 ORDER BY id;", NoteKind::Snippet),
         ("Penser à rappeler le support demain matin.", NoteKind::Note),
     ] {
         let (mut held, _) = with_a_note();
@@ -292,13 +248,7 @@ fn a_capture_is_a_note_of_what_the_clipboard_holds() {
 
         let opened = held.state.editor.opened().unwrap();
         assert!(!opened.is_draft());
-        assert_eq!(
-            (
-                opened.note().unwrap().kind,
-                opened.note().unwrap().content.as_str()
-            ),
-            (kind, text)
-        );
+        assert_eq!((opened.note().unwrap().kind, opened.note().unwrap().content.as_str()), (kind, text));
     }
 }
 
@@ -383,10 +333,7 @@ fn a_file_picked_is_attached_and_a_dialog_cancelled_attaches_none() {
 #[test]
 fn a_file_that_is_not_there_is_not_attached_and_says_so() {
     let (mut held, _, directory) = with_a_file();
-    attach(
-        &mut held,
-        Attach::Dropped(vec![directory.path().join("gone.txt")]),
-    );
+    attach(&mut held, Attach::Dropped(vec![directory.path().join("gone.txt")]));
 
     assert_eq!(held.state.attachments.list().len(), 1);
     assert!(held.failed().is_some());
@@ -428,10 +375,7 @@ fn a_save_that_cannot_be_written_is_said() {
 fn an_attachment_is_handed_to_the_desktop_and_a_refusal_is_said() {
     let (mut held, id, _directory) = with_a_file();
     attach(&mut held, Attach::Open(id.clone()));
-    assert_eq!(
-        held.state.errors.notice().unwrap().key,
-        i18n::keys::errors::ATTACHMENT_OPEN_FAILED
-    );
+    assert_eq!(held.state.errors.notice().unwrap().key, i18n::keys::errors::ATTACHMENT_OPEN_FAILED);
 
     let opened = Opened::default();
     held.state.opener = Arc::new(opened.clone());
@@ -450,11 +394,7 @@ fn a_picture_attached_is_shown_at_once_until_it_is_removed() {
         .unwrap();
     attach(&mut held, Attach::Dropped(vec![picture]));
     let mut listed = held.state.attachments.list().iter();
-    let id = listed
-        .find(|file| file.file_name == "plan.png")
-        .unwrap()
-        .id
-        .clone();
+    let id = listed.find(|file| file.file_name == "plan.png").unwrap().id.clone();
     assert_eq!(held.state.attachments.preview_id(), Some(id.as_str()));
     attach(&mut held, Attach::Zoom(true));
     assert_eq!(held.state.attachments.zoomed().unwrap().0, "plan.png");
@@ -504,10 +444,7 @@ fn a_draft_that_cannot_be_written_says_so_and_stays_a_draft() {
     held.notes(Notes::NewNote(Some(NoteKind::Snippet)));
     held.close_library();
     let session = held.state.editor.opened().unwrap().session;
-    let edit = super::editor::Edit {
-        title: Some("typed".to_owned()),
-        ..Default::default()
-    };
+    let edit = super::editor::Edit { title: Some("typed".to_owned()), ..Default::default() };
     held.notes(Notes::Editor(Editing::Save { session, edit }));
 
     assert!(held.failed().is_some());
@@ -519,20 +456,12 @@ fn an_edit_of_a_note_closed_since_or_of_nothing_is_left_alone() {
     let (mut held, id) = with_a_note();
     held.notes(Notes::OpenNote(id.clone()));
     let session = held.state.editor.opened().unwrap().session;
-    let save =
-        |held: &mut Held, session, edit| held.notes(Notes::Editor(Editing::Save { session, edit }));
+    let save = |held: &mut Held, session, edit| held.notes(Notes::Editor(Editing::Save { session, edit }));
 
     let launched = held.backend.launched();
     save(&mut held, session, super::editor::Edit::default());
-    assert_eq!(
-        held.backend.launched(),
-        launched,
-        "nothing left, nothing asked"
-    );
-    let edit = super::editor::Edit {
-        title: Some("late".to_owned()),
-        ..Default::default()
-    };
+    assert_eq!(held.backend.launched(), launched, "nothing left, nothing asked");
+    let edit = super::editor::Edit { title: Some("late".to_owned()), ..Default::default() };
     save(&mut held, session + 7, edit);
     assert_eq!(held.note(&id).title, "psql");
 }

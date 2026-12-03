@@ -82,28 +82,18 @@ fn visible_lines(text: &str) -> (Vec<VisibleLine<'_>>, usize) {
             Some(at) if rest[at..].starts_with("\r\n") => {
                 (&rest[..at], Some(LineEnding::Crlf), &rest[at + 2..])
             }
-            Some(at) if rest[at..].starts_with('\r') => {
-                (&rest[..at], Some(LineEnding::Cr), &rest[at + 1..])
-            }
+            Some(at) if rest[at..].starts_with('\r') => (&rest[..at], Some(LineEnding::Cr), &rest[at + 1..]),
             Some(at) => (&rest[..at], Some(LineEnding::Lf), &rest[at + 1..]),
         };
         let content = line.trim_end_matches([' ', '\t']);
-        lines.push(VisibleLine {
-            content,
-            trailing: &line[content.len()..],
-            ending,
-        });
+        lines.push(VisibleLine { content, trailing: &line[content.len()..], ending });
         if ending.is_none() {
             break;
         }
         rest = next;
     }
     // A text ending with a newline ends on an empty line with nothing after it: not a line.
-    if lines.len() > 1
-        && lines
-            .last()
-            .is_some_and(|it| it.content.is_empty() && it.trailing.is_empty())
-    {
+    if lines.len() > 1 && lines.last().is_some_and(|it| it.content.is_empty() && it.trailing.is_empty()) {
         lines.pop();
     }
     let hidden = lines.len().saturating_sub(MAX_VISIBLE_LINES);
@@ -127,10 +117,7 @@ fn line_view(ui: &mut Ui, text: &str, author_id: &str, language: Language) {
     let plain = TextFormat::simple(FontId::monospace(font::BODY), p.text_0);
     for line in &lines {
         job.append(line.content, 0.0, plain.clone());
-        let blank = TextFormat {
-            background: p.red.gamma_multiply(0.2),
-            ..plain.clone()
-        };
+        let blank = TextFormat { background: p.red.gamma_multiply(0.2), ..plain.clone() };
         job.append(line.trailing, 0.0, blank);
         if let Some(ending) = line.ending {
             let ink = match ending {
@@ -166,10 +153,7 @@ fn text_box(ui: &mut Ui, id: &str, content: impl FnOnce(&mut Ui)) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.set_min_height(ZONE_MIN);
-            egui::ScrollArea::vertical()
-                .id_salt(id)
-                .max_height(ZONE_MAX)
-                .show(ui, content);
+            egui::ScrollArea::vertical().id_salt(id).max_height(ZONE_MAX).show(ui, content);
         });
 }
 
@@ -328,10 +312,10 @@ impl Tool for LineBreaksTool {
         if std::mem::take(&mut self.wants_paste) {
             let clipboard = Arc::clone(turn.clipboard);
             let typed = self.typed.take();
-            self.reading =
-                Some(turn.backend.compute(move |_| {
-                    Ok(clipboard.text().filter(|text| !text.is_empty()).or(typed))
-                }));
+            self.reading = Some(
+                turn.backend
+                    .compute(move |_| Ok(clipboard.text().filter(|text| !text.is_empty()).or(typed))),
+            );
         }
         if let Some(reading) = &mut self.reading
             && let Some(answer) = reading.poll()
@@ -342,8 +326,7 @@ impl Tool for LineBreaksTool {
             }
         }
         let request = self.request();
-        self.answer
-            .update(turn, request, api::tools::fix_line_breaks);
+        self.answer.update(turn, request, api::tools::fix_line_breaks);
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -390,14 +373,7 @@ mod tests {
         let (lines, hidden) = visible_lines("one  \r\ntwo\nthree\r");
 
         assert_eq!(hidden, 0);
-        assert_eq!(
-            lines[0],
-            VisibleLine {
-                content: "one",
-                trailing: "  ",
-                ending: Some(LineEnding::Crlf)
-            }
-        );
+        assert_eq!(lines[0], VisibleLine { content: "one", trailing: "  ", ending: Some(LineEnding::Crlf) });
         assert_eq!(lines[1].ending, Some(LineEnding::Lf));
         assert_eq!(lines[2].ending, Some(LineEnding::Cr));
         assert_eq!(lines.len(), 3);

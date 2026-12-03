@@ -61,13 +61,7 @@ const NESTING: usize = 8;
 
 /// Postman's names for a value made when the request leaves, a new one each time it is written:
 /// `{{$guid}}`. No level can set one, `$` being no letter of a name.
-const DYNAMIC: &[&str] = &[
-    "$guid",
-    "$randomUUID",
-    "$timestamp",
-    "$isoTimestamp",
-    "$randomInt",
-];
+const DYNAMIC: &[&str] = &["$guid", "$randomUUID", "$timestamp", "$isoTimestamp", "$randomInt"];
 
 #[must_use]
 pub fn is_dynamic(name: &str) -> bool {
@@ -351,15 +345,8 @@ pub fn resolve(
 /// Every text of a request a `{{name}}` can stand in, in the order the editor shows them: what
 /// is sent from it, and nothing that is not.
 #[must_use]
-pub fn texts<'a>(
-    kind: RequestKind,
-    document: &'a RequestDocument,
-    inherited: &'a Inherited,
-) -> Vec<&'a str> {
-    let sent = |rows: &'a [KeyValue]| {
-        rows.iter()
-            .filter(|row| row.enabled && !row.key.trim().is_empty())
-    };
+pub fn texts<'a>(kind: RequestKind, document: &'a RequestDocument, inherited: &'a Inherited) -> Vec<&'a str> {
+    let sent = |rows: &'a [KeyValue]| rows.iter().filter(|row| row.enabled && !row.key.trim().is_empty());
     let mut texts: Vec<&str> = vec![&document.url];
     for row in inherited
         .headers
@@ -383,10 +370,7 @@ pub fn texts<'a>(
     }
     match kind {
         RequestKind::Graphql => {
-            texts.extend([
-                document.graphql.query.as_str(),
-                document.graphql.variables.as_str(),
-            ]);
+            texts.extend([document.graphql.query.as_str(), document.graphql.variables.as_str()]);
         }
         RequestKind::Websocket => {}
         RequestKind::Http => match &document.body {
@@ -415,26 +399,15 @@ mod tests {
     use crate::http::settings::{HttpOrigin, inherit};
 
     fn variable(name: &str, value: &str) -> Variable {
-        Variable {
-            name: name.to_string(),
-            value: value.to_string(),
-            ..Variable::default()
-        }
+        Variable { name: name.to_string(), value: value.to_string(), ..Variable::default() }
     }
 
     fn secret(name: &str, value: &str) -> Variable {
-        Variable {
-            kind: VariableKind::Secret,
-            ..variable(name, value)
-        }
+        Variable { kind: VariableKind::Secret, ..variable(name, value) }
     }
 
     fn layer(scope: VariableScope, from: &str, variables: Vec<Variable>) -> VariableLayer {
-        VariableLayer {
-            scope,
-            from: from.to_string(),
-            variables,
-        }
+        VariableLayer { scope, from: from.to_string(), variables }
     }
 
     fn resolver(variables: Vec<Variable>) -> Resolver {
@@ -442,51 +415,29 @@ mod tests {
     }
 
     fn row(key: &str, value: &str) -> KeyValue {
-        KeyValue {
-            key: key.to_string(),
-            value: value.to_string(),
-            ..KeyValue::default()
-        }
+        KeyValue { key: key.to_string(), value: value.to_string(), ..KeyValue::default() }
     }
 
     fn off(key: &str, value: &str) -> KeyValue {
-        KeyValue {
-            enabled: false,
-            ..row(key, value)
-        }
+        KeyValue { enabled: false, ..row(key, value) }
     }
 
     fn part(key: &str, value: &str, enabled: bool) -> FormPart {
-        FormPart {
-            enabled,
-            key: key.to_string(),
-            value: value.to_string(),
-            ..FormPart::default()
-        }
+        FormPart { enabled, key: key.to_string(), value: value.to_string(), ..FormPart::default() }
     }
 
     fn origin() -> HttpOrigin {
-        HttpOrigin {
-            kind: HttpItemKind::Collection,
-            id: "c-1".to_string(),
-            name: "Shop".to_string(),
-        }
+        HttpOrigin { kind: HttpItemKind::Collection, id: "c-1".to_string(), name: "Shop".to_string() }
     }
 
     /// What a collection hands down: a header and an auth.
     fn inherited(header: KeyValue, auth: RequestAuth) -> Inherited {
-        let settings = ContainerSettings {
-            auth,
-            headers: vec![header],
-            ..ContainerSettings::default()
-        };
+        let settings = ContainerSettings { auth, headers: vec![header], ..ContainerSettings::default() };
         inherit(&[(origin(), settings)])
     }
 
     fn bearer(token: &str) -> RequestAuth {
-        RequestAuth::Bearer {
-            token: token.to_string(),
-        }
+        RequestAuth::Bearer { token: token.to_string() }
     }
 
     /// Braces around anything but a name are text; a dynamic value is a name too.
@@ -519,21 +470,9 @@ mod tests {
     #[test]
     fn the_nearest_level_setting_a_name_wins_and_names_what_it_hides() {
         let layers = [
-            layer(
-                VariableScope::Request,
-                "",
-                vec![variable("host", "request")],
-            ),
-            layer(
-                VariableScope::Folder,
-                "Auth",
-                vec![variable("host", "folder"), variable("user", "ada")],
-            ),
-            layer(
-                VariableScope::Environment,
-                "Prod",
-                vec![variable("host", "prod")],
-            ),
+            layer(VariableScope::Request, "", vec![variable("host", "request")]),
+            layer(VariableScope::Folder, "Auth", vec![variable("host", "folder"), variable("user", "ada")]),
+            layer(VariableScope::Environment, "Prod", vec![variable("host", "prod")]),
             layer(VariableScope::Globals, "", vec![variable("region", "eu")]),
         ];
 
@@ -544,15 +483,9 @@ mod tests {
             (host.value.as_str(), host.scope, host.from.as_deref()),
             ("request", VariableScope::Request, None)
         );
-        assert_eq!(
-            host.shadows,
-            [VariableScope::Folder, VariableScope::Environment]
-        );
+        assert_eq!(host.shadows, [VariableScope::Folder, VariableScope::Environment]);
         let user = resolver.get("user").unwrap();
-        assert_eq!(
-            (user.scope, user.from.as_deref()),
-            (VariableScope::Folder, Some("Auth"))
-        );
+        assert_eq!((user.scope, user.from.as_deref()), (VariableScope::Folder, Some("Auth")));
         assert_eq!(resolver.get("region").unwrap().from, None);
         assert_eq!(resolver.get("missing"), None);
     }
@@ -562,16 +495,10 @@ mod tests {
     #[test]
     fn a_row_switched_off_unnamed_or_faulty_is_left_out() {
         let near = vec![
-            Variable {
-                enabled: false,
-                ..variable("off", "near")
-            },
+            Variable { enabled: false, ..variable("off", "near") },
             variable("  ", "nameless"),
             variable("bad name", "near"),
-            Variable {
-                kind: VariableKind::Number,
-                ..variable("count", "many")
-            },
+            Variable { kind: VariableKind::Number, ..variable("count", "many") },
             variable("twice", "first"),
             variable("twice", "second"),
         ];
@@ -597,10 +524,7 @@ mod tests {
             layer(
                 VariableScope::Request,
                 "",
-                vec![
-                    variable("url", "{{scheme}}://{{host}}"),
-                    variable("me", "{{me}}!"),
-                ],
+                vec![variable("url", "{{scheme}}://{{host}}"), variable("me", "{{me}}!")],
             ),
             layer(
                 VariableScope::Globals,
@@ -614,14 +538,8 @@ mod tests {
         ]);
 
         assert_eq!(resolver.get("url").unwrap().value, "https://api.shop.test");
-        assert_eq!(
-            resolver.get("me").unwrap().value,
-            format!("{{{{me}}}}{}", "!".repeat(NESTING + 1))
-        );
-        assert_eq!(
-            resolver.fill("{{url}}/{{unknown}}"),
-            "https://api.shop.test/{{unknown}}"
-        );
+        assert_eq!(resolver.get("me").unwrap().value, format!("{{{{me}}}}{}", "!".repeat(NESTING + 1)));
+        assert_eq!(resolver.fill("{{url}}/{{unknown}}"), "https://api.shop.test/{{unknown}}");
     }
 
     /// The spelling a scope is written in reads back as that scope.
@@ -659,23 +577,12 @@ mod tests {
             layer(
                 VariableScope::Request,
                 "",
-                vec![
-                    secret("token", "{{prefix}}-42"),
-                    secret("empty", ""),
-                    variable("prefix", "tk"),
-                ],
+                vec![secret("token", "{{prefix}}-42"), secret("empty", ""), variable("prefix", "tk")],
             ),
-            layer(
-                VariableScope::Globals,
-                "",
-                vec![secret("token", "hidden by the request")],
-            ),
+            layer(VariableScope::Globals, "", vec![secret("token", "hidden by the request")]),
         ]);
 
-        assert_eq!(
-            resolver.secrets(),
-            [("token".to_string(), "tk-42".to_string())]
-        );
+        assert_eq!(resolver.secrets(), [("token".to_string(), "tk-42".to_string())]);
     }
 
     /// What the editor lists under a request: each name once, with what it resolves to.
@@ -687,20 +594,11 @@ mod tests {
 
         let shown: Vec<(&str, Option<VariableScope>)> = used
             .iter()
-            .map(|used| {
-                (
-                    used.name.as_str(),
-                    used.resolved.as_ref().map(|found| found.scope),
-                )
-            })
+            .map(|used| (used.name.as_str(), used.resolved.as_ref().map(|found| found.scope)))
             .collect();
         assert_eq!(
             shown,
-            [
-                ("host", Some(VariableScope::Request)),
-                ("id", None),
-                ("$guid", Some(VariableScope::Dynamic)),
-            ]
+            [("host", Some(VariableScope::Request)), ("id", None), ("$guid", Some(VariableScope::Dynamic)),]
         );
     }
 
@@ -729,30 +627,17 @@ mod tests {
         let resolver = resolver(vec![variable("v", "1")]);
         let bodies = |v: &str| {
             [
-                RequestBody::Json {
-                    text: v.to_string(),
-                },
-                RequestBody::Text {
-                    text: v.to_string(),
-                },
-                RequestBody::Form {
-                    fields: vec![row(v, v)],
-                },
-                RequestBody::Multipart {
-                    parts: vec![part(v, v, true)],
-                },
-                RequestBody::Binary {
-                    path: v.to_string(),
-                },
+                RequestBody::Json { text: v.to_string() },
+                RequestBody::Text { text: v.to_string() },
+                RequestBody::Form { fields: vec![row(v, v)] },
+                RequestBody::Multipart { parts: vec![part(v, v, true)] },
+                RequestBody::Binary { path: v.to_string() },
                 RequestBody::None,
             ]
         };
 
         for (body, expected) in bodies("{{v}}").into_iter().zip(bodies(&ones("{{v}}"))) {
-            let document = RequestDocument {
-                body,
-                ..RequestDocument::default()
-            };
+            let document = RequestDocument { body, ..RequestDocument::default() };
 
             let (sent, _) = resolve(&document, &inherit(&[]), &resolver);
 
@@ -766,25 +651,15 @@ mod tests {
         let resolver = resolver(vec![variable("v", "1")]);
         let auths = |v: &str| {
             [
-                RequestAuth::Basic {
-                    username: v.to_string(),
-                    password: v.to_string(),
-                },
+                RequestAuth::Basic { username: v.to_string(), password: v.to_string() },
                 bearer(v),
-                RequestAuth::ApiKey {
-                    name: v.to_string(),
-                    value: v.to_string(),
-                    place: KeyPlace::Query,
-                },
+                RequestAuth::ApiKey { name: v.to_string(), value: v.to_string(), place: KeyPlace::Query },
                 RequestAuth::None,
             ]
         };
 
         for (auth, expected) in auths("{{v}}").into_iter().zip(auths("1")) {
-            let document = RequestDocument {
-                auth: auth.clone(),
-                ..RequestDocument::default()
-            };
+            let document = RequestDocument { auth: auth.clone(), ..RequestDocument::default() };
 
             let (sent, handed) = resolve(&document, &inherited(row("H", "h"), auth), &resolver);
 
@@ -810,14 +685,8 @@ mod tests {
         let (sent, handed) = resolve(&document, &handed, &resolver);
 
         assert_eq!(sent.url, "https://1");
-        assert_eq!(
-            (sent.params, sent.headers),
-            (vec![row("1", "1")], vec![row("1", "1")])
-        );
-        assert_eq!(
-            (sent.graphql.query.as_str(), sent.graphql.variables.as_str()),
-            ("1", "1")
-        );
+        assert_eq!((sent.params, sent.headers), (vec![row("1", "1")], vec![row("1", "1")]));
+        assert_eq!((sent.graphql.query.as_str(), sent.graphql.variables.as_str()), ("1", "1"));
         assert_eq!(handed.headers[0].header, row("X-1", "1"));
     }
 
@@ -828,9 +697,7 @@ mod tests {
         let mut document = RequestDocument {
             url: "u".to_string(),
             headers: vec![row("Own", "o"), off("Off", "x"), row(" ", "unnamed")],
-            body: RequestBody::Json {
-                text: "body".to_string(),
-            },
+            body: RequestBody::Json { text: "body".to_string() },
             ..RequestDocument::default()
         };
         document.graphql.query = "query".to_string();
@@ -841,10 +708,7 @@ mod tests {
         let websocket = texts(RequestKind::Websocket, &document, &handed);
 
         assert_eq!(http, ["u", "Inh", "i", "Own", "o", "inherited", "body"]);
-        assert_eq!(
-            graphql,
-            ["u", "Inh", "i", "Own", "o", "inherited", "query", "vars"]
-        );
+        assert_eq!(graphql, ["u", "Inh", "i", "Own", "o", "inherited", "query", "vars"]);
         assert_eq!(websocket, ["u", "Inh", "i", "Own", "o", "inherited"]);
     }
 
@@ -853,27 +717,14 @@ mod tests {
     fn each_body_and_auth_gives_the_texts_it_sends() {
         let none = inherit(&[]);
         let cases: [(RequestBody, RequestAuth, &[&str]); 6] = [
+            (RequestBody::Text { text: "t".to_string() }, RequestAuth::None, &["t"]),
             (
-                RequestBody::Text {
-                    text: "t".to_string(),
-                },
-                RequestAuth::None,
-                &["t"],
-            ),
-            (
-                RequestBody::Form {
-                    fields: vec![row("k", "v"), off("x", "y")],
-                },
-                RequestAuth::Basic {
-                    username: "u".to_string(),
-                    password: "p".to_string(),
-                },
+                RequestBody::Form { fields: vec![row("k", "v"), off("x", "y")] },
+                RequestAuth::Basic { username: "u".to_string(), password: "p".to_string() },
                 &["u", "p", "k", "v"],
             ),
             (
-                RequestBody::Multipart {
-                    parts: vec![part("k", "v", true), part("x", "y", false)],
-                },
+                RequestBody::Multipart { parts: vec![part("k", "v", true), part("x", "y", false)] },
                 RequestAuth::ApiKey {
                     name: "n".to_string(),
                     value: "a".to_string(),
@@ -881,22 +732,12 @@ mod tests {
                 },
                 &["n", "a", "k", "v"],
             ),
-            (
-                RequestBody::Binary {
-                    path: "f".to_string(),
-                },
-                bearer("b"),
-                &["b", "f"],
-            ),
+            (RequestBody::Binary { path: "f".to_string() }, bearer("b"), &["b", "f"]),
             (RequestBody::None, RequestAuth::Inherit, &[]),
             (RequestBody::None, RequestAuth::None, &[]),
         ];
         for (body, auth, expected) in cases {
-            let document = RequestDocument {
-                body,
-                auth,
-                ..RequestDocument::default()
-            };
+            let document = RequestDocument { body, auth, ..RequestDocument::default() };
 
             let found = texts(RequestKind::Http, &document, &none);
 

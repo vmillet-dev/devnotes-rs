@@ -6,9 +6,7 @@ use std::fmt::Write as _;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::Path;
 
-use interprocess::local_socket::{
-    GenericNamespaced, Listener, ListenerOptions, Stream, prelude::*,
-};
+use interprocess::local_socket::{GenericNamespaced, Listener, ListenerOptions, Stream, prelude::*};
 use sha2::{Digest, Sha256};
 
 /// What a second launch asks of the first.
@@ -64,9 +62,7 @@ pub fn claim(profile: &Path) -> io::Result<Claim> {
     let Some(lock) = lock(profile)? else {
         return Ok(Claim::Taken);
     };
-    let options = ListenerOptions::new()
-        .name(name)
-        .try_overwrite(cfg!(target_os = "macos"));
+    let options = ListenerOptions::new().name(name).try_overwrite(cfg!(target_os = "macos"));
     match options.create_sync() {
         Ok(listener) => Ok(Claim::First(Instance {
             listener,
@@ -75,12 +71,7 @@ pub fn claim(profile: &Path) -> io::Result<Claim> {
         })),
         // ⚠️ Windows answers a named pipe already created with « access denied », not
         // « address in use ».
-        Err(error)
-            if matches!(
-                error.kind(),
-                io::ErrorKind::AddrInUse | io::ErrorKind::PermissionDenied
-            ) =>
-        {
+        Err(error) if matches!(error.kind(), io::ErrorKind::AddrInUse | io::ErrorKind::PermissionDenied) => {
             Ok(Claim::Taken)
         }
         Err(error) => Err(error),
@@ -156,9 +147,7 @@ fn same_user(_stream: &Stream) -> bool {
 
 fn read_message(stream: Stream) -> Option<Message> {
     let mut line = String::new();
-    BufReader::new(stream.take(LONGEST_LINE))
-        .read_line(&mut line)
-        .ok()?;
+    BufReader::new(stream.take(LONGEST_LINE)).read_line(&mut line).ok()?;
     Message::read(&line)
 }
 
@@ -203,20 +192,14 @@ mod tests {
 
         let wait = Duration::from_secs(10);
         assert_eq!(hearing.recv_timeout(wait).unwrap(), Message::Reveal);
-        assert_eq!(
-            hearing.recv_timeout(wait).unwrap(),
-            Message::Action("palette".to_string())
-        );
+        assert_eq!(hearing.recv_timeout(wait).unwrap(), Message::Action("palette".to_string()));
     }
 
     #[cfg(target_os = "macos")]
     #[test]
     fn a_name_left_by_a_crash_is_taken_over() {
         let profile = tempfile::tempdir().unwrap();
-        let name = socket_name(profile.path())
-            .unwrap()
-            .to_ns_name::<GenericNamespaced>()
-            .unwrap();
+        let name = socket_name(profile.path()).unwrap().to_ns_name::<GenericNamespaced>().unwrap();
         let crashed = ListenerOptions::new().name(name).reclaim_name(false);
         drop(crashed.create_sync().unwrap());
 
@@ -238,19 +221,14 @@ mod tests {
         let profile = tempfile::tempdir().unwrap();
         let roundabout = profile.path().join("nested").join("..");
 
-        assert_eq!(
-            socket_name(profile.path()).unwrap(),
-            socket_name(&roundabout).unwrap()
-        );
+        assert_eq!(socket_name(profile.path()).unwrap(), socket_name(&roundabout).unwrap());
     }
 
     #[test]
     fn a_message_reads_back_from_its_line() {
-        for message in [
-            Message::Reveal,
-            Message::Action("new-note".to_owned()),
-            Message::Action("two words".to_owned()),
-        ] {
+        for message in
+            [Message::Reveal, Message::Action("new-note".to_owned()), Message::Action("two words".to_owned())]
+        {
             assert_eq!(Message::read(&message.line()), Some(message));
         }
         assert_eq!(Message::read("reveal\r\n"), Some(Message::Reveal));
@@ -258,16 +236,8 @@ mod tests {
 
     #[test]
     fn anything_else_is_no_message() {
-        for line in [
-            "",
-            "\n",
-            "quit\n",
-            "action\n",
-            "action \n",
-            "reveal now\n",
-            "Reveal\n",
-            "act palette\n",
-        ] {
+        for line in ["", "\n", "quit\n", "action\n", "action \n", "reveal now\n", "Reveal\n", "act palette\n"]
+        {
             assert_eq!(Message::read(line), None, "{line:?}");
         }
     }
@@ -284,8 +254,7 @@ mod tests {
         let said: [&[u8]; 4] = [b"", b"quit\n", &[0xff, 0xfe, b'\n'], too_long.as_bytes()];
         for bytes in said {
             let name = socket_name(profile.path()).unwrap();
-            let mut stream =
-                Stream::connect(name.to_ns_name::<GenericNamespaced>().unwrap()).unwrap();
+            let mut stream = Stream::connect(name.to_ns_name::<GenericNamespaced>().unwrap()).unwrap();
             // Refused before its end, the pipe may already be closed.
             let _ = stream.write_all(bytes);
         }

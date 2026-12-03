@@ -2,10 +2,7 @@
 
 /// The marks a run of text wears; a link is a mark, as the reference's schema had it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "marks are worn together, not one of a set"
-)]
+#[expect(clippy::struct_excessive_bools, reason = "marks are worn together, not one of a set")]
 pub struct Marks {
     pub bold: bool,
     pub italic: bool,
@@ -26,10 +23,7 @@ pub enum Inline {
 
 impl Inline {
     pub fn text(text: impl Into<String>) -> Self {
-        Inline::Text {
-            text: text.into(),
-            marks: Marks::default(),
-        }
+        Inline::Text { text: text.into(), marks: Marks::default() }
     }
 
     /// How many `char`s it takes: a break is one.
@@ -113,10 +107,7 @@ pub struct Selection {
 
 impl Selection {
     pub fn caret(at: Position) -> Self {
-        Self {
-            anchor: at.clone(),
-            head: at,
-        }
+        Self { anchor: at.clone(), head: at }
     }
 
     pub fn is_empty(&self) -> bool {

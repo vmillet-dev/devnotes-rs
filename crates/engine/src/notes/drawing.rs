@@ -67,9 +67,7 @@ fn png(field: &'static str, uri: &str) -> Result<Vec<u8>, ValidationError> {
     if (payload.len() / 4 * 3).saturating_sub(padding) > PICTURE_MAX_BYTES {
         return Err(ValidationError::new(field, "too large"));
     }
-    let bytes = BASE64
-        .decode(payload)
-        .map_err(|_| ValidationError::new(field, "not base64"))?;
+    let bytes = BASE64.decode(payload).map_err(|_| ValidationError::new(field, "not base64"))?;
     if !bytes.starts_with(SIGNATURE) {
         return Err(ValidationError::new(field, "not a PNG"));
     }
@@ -132,10 +130,7 @@ mod tests {
     }
 
     fn pictures(thumbnail: &str, picture: &str) -> DrawingPictures {
-        DrawingPictures {
-            thumbnail: thumbnail.into(),
-            picture: picture.into(),
-        }
+        DrawingPictures { thumbnail: thumbnail.into(), picture: picture.into() }
     }
 
     fn refused_field(pictures: &DrawingPictures) -> &'static str {
@@ -143,10 +138,7 @@ mod tests {
     }
 
     fn reference(id: &str, title: &str) -> DrawingRef {
-        DrawingRef {
-            id: id.into(),
-            title: title.into(),
-        }
+        DrawingRef { id: id.into(), title: title.into() }
     }
 
     #[test]
@@ -156,13 +148,7 @@ mod tests {
 
         let decoded = pictures(&uri_of(&small), &uri_of(&large)).decoded();
 
-        assert_eq!(
-            decoded,
-            Ok(Some(Pictures {
-                thumbnail: small,
-                picture: large
-            }))
-        );
+        assert_eq!(decoded, Ok(Some(Pictures { thumbnail: small, picture: large })));
     }
 
     #[test]
@@ -189,26 +175,14 @@ mod tests {
             "data:image/png;base64,***".to_string(),
             uri_of(b"GIF89a, not a PNG"),
         ] {
-            assert_eq!(
-                refused_field(&pictures(&bad, &good)),
-                "pictures.thumbnail",
-                "{bad}"
-            );
-            assert_eq!(
-                refused_field(&pictures(&good, &bad)),
-                "pictures.picture",
-                "{bad}"
-            );
+            assert_eq!(refused_field(&pictures(&bad, &good)), "pictures.thumbnail", "{bad}");
+            assert_eq!(refused_field(&pictures(&good, &bad)), "pictures.picture", "{bad}");
         }
     }
 
     #[test]
     fn a_picture_up_to_the_limit_is_kept() {
-        for size in [
-            PICTURE_MAX_BYTES - 2,
-            PICTURE_MAX_BYTES - 1,
-            PICTURE_MAX_BYTES,
-        ] {
+        for size in [PICTURE_MAX_BYTES - 2, PICTURE_MAX_BYTES - 1, PICTURE_MAX_BYTES] {
             let largest = png_of(size);
 
             let decoded = pictures(&uri_of(&png_of(16)), &uri_of(&largest)).decoded();
@@ -223,10 +197,7 @@ mod tests {
 
         let refused = pictures(&uri_of(&png_of(16)), &past).decoded().unwrap_err();
 
-        assert_eq!(
-            refused,
-            ValidationError::new("pictures.picture", "too large")
-        );
+        assert_eq!(refused, ValidationError::new("pictures.picture", "too large"));
     }
 
     #[test]
@@ -235,10 +206,7 @@ mod tests {
 
         let refused = pictures(&past, &uri_of(&png_of(16))).decoded().unwrap_err();
 
-        assert_eq!(
-            refused,
-            ValidationError::new("pictures.thumbnail", "too large")
-        );
+        assert_eq!(refused, ValidationError::new("pictures.thumbnail", "too large"));
     }
 
     #[test]

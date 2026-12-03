@@ -27,22 +27,11 @@ pub fn indent(text: &str, start: usize, end: usize, unit: &str) -> TextEdit {
             " ".repeat(width - column % width)
         };
         let caret = start + insert.chars().count();
-        return TextEdit {
-            from: start,
-            to: end,
-            insert,
-            selection_start: caret,
-            selection_end: caret,
-        };
+        return TextEdit { from: start, to: end, insert, selection_start: caret, selection_end: caret };
     }
     edit_lines(&chars, start, end, |line| LineChange {
         remove: 0,
-        add: if matches!(line, [] | ['\r']) {
-            ""
-        } else {
-            unit
-        }
-        .to_owned(),
+        add: if matches!(line, [] | ['\r']) { "" } else { unit }.to_owned(),
     })
 }
 
@@ -50,23 +39,13 @@ pub fn indent(text: &str, start: usize, end: usize, unit: &str) -> TextEdit {
 /// no line had any.
 pub fn outdent(text: &str, start: usize, end: usize, unit: &str) -> Option<TextEdit> {
     let chars: Vec<char> = text.chars().collect();
-    let width = if unit == "\t" {
-        TAB_WIDTH
-    } else {
-        unit.chars().count()
-    };
+    let width = if unit == "\t" { TAB_WIDTH } else { unit.chars().count() };
     let edit = edit_lines(&chars, start, end, |line| {
         if line.first() == Some(&'\t') {
-            return LineChange {
-                remove: 1,
-                add: String::new(),
-            };
+            return LineChange { remove: 1, add: String::new() };
         }
         let spaces = line.iter().take_while(|c| **c == ' ').count();
-        LineChange {
-            remove: spaces.min(width),
-            add: String::new(),
-        }
+        LineChange { remove: spaces.min(width), add: String::new() }
     });
     let before: String = chars[edit.from..edit.to].iter().collect();
     (edit.insert != before).then_some(edit)
@@ -103,25 +82,13 @@ struct LineChange {
 }
 
 fn line_start(chars: &[char], at: usize) -> usize {
-    chars[..at]
-        .iter()
-        .rposition(|c| *c == '\n')
-        .map_or(0, |newline| newline + 1)
+    chars[..at].iter().rposition(|c| *c == '\n').map_or(0, |newline| newline + 1)
 }
 
 /// A selection ending at the start of a line leaves that line alone, as in any code editor.
-fn edit_lines(
-    chars: &[char],
-    start: usize,
-    end: usize,
-    change: impl Fn(&[char]) -> LineChange,
-) -> TextEdit {
+fn edit_lines(chars: &[char], start: usize, end: usize, change: impl Fn(&[char]) -> LineChange) -> TextEdit {
     let from = line_start(chars, start);
-    let last = if end > start && chars.get(end - 1) == Some(&'\n') {
-        end - 1
-    } else {
-        end
-    };
+    let last = if end > start && chars.get(end - 1) == Some(&'\n') { end - 1 } else { end };
     let to = chars[last..]
         .iter()
         .position(|c| *c == '\n')
@@ -136,11 +103,7 @@ fn edit_lines(
         let place = |at: usize| new_at + added + at.saturating_sub(old_at + remove);
         if (old_at..=old_at + line.len()).contains(&start) {
             // A selection from a line's start keeps the level it just gained.
-            selection_start = if start == old_at && start != end {
-                new_at
-            } else {
-                place(start)
-            };
+            selection_start = if start == old_at && start != end { new_at } else { place(start) };
         }
         if (old_at..=old_at + line.len()).contains(&end) {
             selection_end = place(end);
@@ -154,13 +117,7 @@ fn edit_lines(
     if end > to {
         selection_end = end + insert.chars().count() - (to - from);
     }
-    TextEdit {
-        from,
-        to,
-        insert,
-        selection_start,
-        selection_end,
-    }
+    TextEdit { from, to, insert, selection_start, selection_end }
 }
 
 #[cfg(test)]
@@ -203,10 +160,7 @@ mod tests {
         applied(&text, outdent(&text, start, end, unit))
     }
 
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "compared with what an edit answers"
-    )]
+    #[expect(clippy::unnecessary_wraps, reason = "compared with what an edit answers")]
     fn some(text: &str) -> Option<String> {
         Some(text.to_owned())
     }
@@ -241,14 +195,8 @@ mod tests {
     fn a_rewrite_replaces_only_what_differs() {
         let edit = rewrite("keep f(a,b) keep", "keep f(a, b) keep", 4);
         assert_eq!((edit.from, edit.to, edit.insert.as_str()), (9, 9, " "));
-        assert_eq!(
-            applied("keep f(a,b) keep", Some(edit)),
-            some("keep[] f(a, b) keep")
-        );
-        assert_eq!(
-            applied("a  b", Some(rewrite("a  b", "a b", 3))),
-            some("a b[]")
-        );
+        assert_eq!(applied("keep f(a,b) keep", Some(edit)), some("keep[] f(a, b) keep"));
+        assert_eq!(applied("a  b", Some(rewrite("a  b", "a b", 3))), some("a b[]"));
         assert_eq!(applied("aa", Some(rewrite("aa", "aaa", 3))), some("aaa[]"));
     }
 

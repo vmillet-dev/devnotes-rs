@@ -2,8 +2,8 @@
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::{
-    CornerRadius, FontFamily, Popup, PopupCloseBehavior, Rect, RectAlign, Response, Role, Sense,
-    Stroke, Ui, Vec2, WidgetInfo, pos2,
+    CornerRadius, FontFamily, Popup, PopupCloseBehavior, Rect, RectAlign, Response, Role, Sense, Stroke, Ui,
+    Vec2, WidgetInfo, pos2,
 };
 use engine::notes::kind::NoteKind;
 use i18n::{Key, keys};
@@ -17,31 +17,11 @@ use crate::widgets::{self, SplitButton, SplitKind, interact};
 
 /// Each kind and its words, in the menu's order.
 const KINDS: [(NoteKind, Key, Key); 5] = [
-    (
-        NoteKind::Snippet,
-        keys::notes::NEW_SNIPPET,
-        keys::notes::kind_lines::SNIPPET,
-    ),
-    (
-        NoteKind::Note,
-        keys::notes::NEW_RICH_NOTE,
-        keys::notes::kind_lines::NOTE,
-    ),
-    (
-        NoteKind::Checklist,
-        keys::notes::NEW_CHECKLIST,
-        keys::notes::kind_lines::CHECKLIST,
-    ),
-    (
-        NoteKind::Calc,
-        keys::notes::NEW_CALC,
-        keys::notes::kind_lines::CALC,
-    ),
-    (
-        NoteKind::Drawing,
-        keys::notes::NEW_DRAWING,
-        keys::notes::kind_lines::DRAWING,
-    ),
+    (NoteKind::Snippet, keys::notes::NEW_SNIPPET, keys::notes::kind_lines::SNIPPET),
+    (NoteKind::Note, keys::notes::NEW_RICH_NOTE, keys::notes::kind_lines::NOTE),
+    (NoteKind::Checklist, keys::notes::NEW_CHECKLIST, keys::notes::kind_lines::CHECKLIST),
+    (NoteKind::Calc, keys::notes::NEW_CALC, keys::notes::kind_lines::CALC),
+    (NoteKind::Drawing, keys::notes::NEW_DRAWING, keys::notes::kind_lines::DRAWING),
 ];
 
 const MENU_WIDTH: f32 = 340.0;
@@ -57,11 +37,7 @@ pub(super) fn width(ui: &Ui, language: i18n::Language) -> f32 {
 }
 
 fn split<'a>(label: &'a str, kinds: &'a str) -> SplitButton<'a> {
-    SplitButton::new(
-        (label, "new-note"),
-        (kinds, "new-note-kind"),
-        SplitKind::Primary,
-    )
+    SplitButton::new((label, "new-note"), (kinds, "new-note-kind"), SplitKind::Primary)
 }
 
 pub(super) fn show(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
@@ -81,16 +57,8 @@ pub(super) fn show(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
             ui.spacing_mut().item_spacing.y = gap::LINE;
             let p = palette(ui.ctx());
             let title = tr(keys::notes::CREATE_MENU_TITLE).to_uppercase();
-            let galley = widgets::text(
-                ui,
-                &title,
-                font::CAPTION,
-                600.0,
-                FontFamily::Proportional,
-                p.text_2,
-            );
-            let (rect, _) =
-                ui.allocate_exact_size(Vec2::new(galley.size().x, 22.0), Sense::hover());
+            let galley = widgets::text(ui, &title, font::CAPTION, 600.0, FontFamily::Proportional, p.text_2);
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(galley.size().x, 22.0), Sense::hover());
             ui.painter()
                 .galley(pos2(rect.left() + 10.0, rect.top() + 6.0), galley, p.text_2);
             for (kind, name, line) in KINDS {
@@ -131,17 +99,9 @@ fn kind_item(ui: &mut Ui, kind: NoteKind, (name, line): (&str, &str), keys: &str
     tile(ui, rect.min + Vec2::splat(PADDING), kind);
     let left = rect.left() + PADDING + TILE + GAP;
     let top = rect.top() + PADDING;
-    let name = widgets::text(
-        ui,
-        name,
-        font::READING,
-        600.0,
-        FontFamily::Proportional,
-        p.text_1,
-    );
+    let name = widgets::text(ui, name, font::READING, 600.0, FontFamily::Proportional, p.text_1);
     ui.painter().galley(pos2(left, top), name, p.text_1);
-    ui.painter()
-        .galley(pos2(left, top + NAME_HEIGHT + 3.0), line, p.text_2);
+    ui.painter().galley(pos2(left, top + NAME_HEIGHT + 3.0), line, p.text_2);
     key_caps(ui, keys, rect.right() - PADDING, rect.center().y);
     response
 }
@@ -155,20 +115,11 @@ fn tile(ui: &Ui, at: egui::Pos2, kind: NoteKind) {
 
 fn key_cap_text(ui: &Ui, word: &str) -> std::sync::Arc<egui::Galley> {
     let colour = palette(ui.ctx()).text_1;
-    widgets::text(
-        ui,
-        word,
-        font::CAPTION,
-        400.0,
-        FontFamily::Monospace,
-        colour,
-    )
+    widgets::text(ui, word, font::CAPTION, 400.0, FontFamily::Monospace, colour)
 }
 
 fn key_caps_width(ui: &Ui, keys: &str) -> f32 {
-    keys.split('+')
-        .map(|word| key_cap_text(ui, word).size().x + 12.0 + 3.0)
-        .sum()
+    keys.split('+').map(|word| key_cap_text(ui, word).size().x + 12.0 + 3.0).sum()
 }
 
 /// One cap a key, the last ending at `right`.
@@ -186,8 +137,7 @@ fn key_caps(ui: &Ui, keys: &str, right: f32, middle: f32) {
             Stroke::new(1.0, p.line),
             egui::StrokeKind::Inside,
         );
-        ui.painter()
-            .galley(rect.center() - galley.size() / 2.0, galley, p.text_1);
+        ui.painter().galley(rect.center() - galley.size() / 2.0, galley, p.text_1);
         right = rect.left() - 3.0;
     }
 }

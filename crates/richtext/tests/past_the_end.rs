@@ -4,10 +4,7 @@
 use richtext::{Document, ListKind, Position, Selection, edit, read, table};
 
 fn beyond() -> Selection {
-    Selection::caret(Position {
-        path: vec![5, 3],
-        offset: 40,
-    })
+    Selection::caret(Position { path: vec![5, 3], offset: 40 })
 }
 
 #[test]

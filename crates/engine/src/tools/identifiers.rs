@@ -74,11 +74,7 @@ fn random_bytes<const N: usize>() -> Result<[u8; N], NoRandomness> {
 /// Bytes as hexadecimal digits, in the case asked.
 fn hex(bytes: &[u8], upper: bool) -> String {
     bytes.iter().fold(String::new(), |mut text, byte| {
-        let _ = if upper {
-            write!(text, "{byte:02X}")
-        } else {
-            write!(text, "{byte:02x}")
-        };
+        let _ = if upper { write!(text, "{byte:02X}") } else { write!(text, "{byte:02x}") };
         text
     })
 }
@@ -137,9 +133,7 @@ fn ulids(count: u32) -> Result<Vec<String>, NoRandomness> {
                 Some((last, random)) if last >= time => random.wrapping_add(1) & ((1 << 80) - 1),
                 _ => {
                     let bytes: [u8; 10] = random_bytes()?;
-                    bytes
-                        .iter()
-                        .fold(0u128, |sum, byte| (sum << 8) | u128::from(*byte))
+                    bytes.iter().fold(0u128, |sum, byte| (sum << 8) | u128::from(*byte))
                 }
             };
             let time = previous.map_or(time, |(last, _)| last.max(time));
@@ -179,11 +173,7 @@ fn cuid2s(count: u32) -> Result<Vec<String>, NoRandomness> {
             hasher.update(fingerprint);
             let digest = in_base(&hasher.finalize(), BASE36, 0);
             let letter = BASE36[10 + uniform(26)? as usize];
-            Ok(format!(
-                "{}{}",
-                char::from(letter),
-                &digest[1..CUID2_LENGTH]
-            ))
+            Ok(format!("{}{}", char::from(letter), &digest[1..CUID2_LENGTH]))
         })
         .collect()
 }
@@ -226,11 +216,7 @@ fn uuids(count: u32, version: IdKind, hyphens: bool) -> Result<Vec<String>, NoRa
             } else {
                 uuid::Builder::from_random_bytes(random_bytes()?).into_uuid()
             };
-            Ok(if hyphens {
-                uuid.hyphenated().to_string()
-            } else {
-                uuid.simple().to_string()
-            })
+            Ok(if hyphens { uuid.hyphenated().to_string() } else { uuid.simple().to_string() })
         })
         .collect()
 }
@@ -245,10 +231,7 @@ pub fn generate(request: &IdentifiersRequest) -> Result<Vec<String>, NoRandomnes
         IdKind::ObjectId => object_ids(count)?,
         IdKind::Ksuid => ksuids(count)?,
     };
-    let caseless = matches!(
-        request.kind,
-        IdKind::UuidV4 | IdKind::UuidV7 | IdKind::Ulid | IdKind::ObjectId
-    );
+    let caseless = matches!(request.kind, IdKind::UuidV4 | IdKind::UuidV7 | IdKind::Ulid | IdKind::ObjectId);
     Ok(drawn
         .into_iter()
         .map(|id| match (caseless, request.uppercase) {
@@ -278,11 +261,7 @@ pub struct RandomPart {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum IdInspection {
     Uuid {
         version: u32,
@@ -323,15 +302,11 @@ pub enum IdInspection {
 }
 
 fn instant(millis: i64) -> Option<String> {
-    DateTime::from_timestamp_millis(millis)
-        .map(|at| at.to_rfc3339_opts(SecondsFormat::Millis, true))
+    DateTime::from_timestamp_millis(millis).map(|at| at.to_rfc3339_opts(SecondsFormat::Millis, true))
 }
 
 fn drawn_part(text: &str, bits: u32) -> RandomPart {
-    RandomPart {
-        text: text.to_owned(),
-        bits,
-    }
+    RandomPart { text: text.to_owned(), bits }
 }
 
 /// `text` is the UUID as pasted, hyphens or not: its random part is quoted in its own form.
@@ -380,10 +355,7 @@ pub fn inspect(text: &str) -> IdInspection {
             .filter(|_| upper.as_bytes()[0] <= b'7')
             .and_then(instant)
         {
-            Some(created) => IdInspection::Ulid {
-                created,
-                random: drawn_part(&upper[10..], 80),
-            },
+            Some(created) => IdInspection::Ulid { created, random: drawn_part(&upper[10..], 80) },
             None => IdInspection::OutOfRange { id: IdKind::Ulid },
         };
     }
@@ -398,8 +370,7 @@ pub fn inspect(text: &str) -> IdInspection {
     if length == 27 && only(BASE62) {
         return match from_base(text, BASE62, 20) {
             Some(bytes) => {
-                let seconds =
-                    i64::from(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+                let seconds = i64::from(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
                 IdInspection::Ksuid {
                     created: instant((seconds + KSUID_EPOCH) * 1000).unwrap_or_default(),
                     random: drawn_part(&hex(&bytes[4..], true), 128),
@@ -417,8 +388,7 @@ pub fn inspect(text: &str) -> IdInspection {
     }
 
     let mut kinds = Vec::new();
-    if length == CUID2_LENGTH && text.starts_with(|c: char| c.is_ascii_lowercase()) && only(BASE36)
-    {
+    if length == CUID2_LENGTH && text.starts_with(|c: char| c.is_ascii_lowercase()) && only(BASE36) {
         kinds.push(IdKind::Cuid2);
     }
     if (NANOID_LENGTHS.0 as usize..=NANOID_LENGTHS.1 as usize).contains(&length)
@@ -427,11 +397,7 @@ pub fn inspect(text: &str) -> IdInspection {
     {
         kinds.push(IdKind::NanoId);
     }
-    if kinds.is_empty() {
-        IdInspection::Unrecognised
-    } else {
-        IdInspection::Possible { kinds }
-    }
+    if kinds.is_empty() { IdInspection::Unrecognised } else { IdInspection::Possible { kinds } }
 }
 
 #[cfg(test)]
@@ -455,11 +421,7 @@ mod tests {
 
     #[test]
     fn uuids_come_in_the_version_and_case_asked_for() {
-        let four = generate(&IdentifiersRequest {
-            uppercase: true,
-            ..request(IdKind::UuidV4, 2)
-        })
-        .unwrap();
+        let four = generate(&IdentifiersRequest { uppercase: true, ..request(IdKind::UuidV4, 2) }).unwrap();
         let seven = drawn(IdKind::UuidV7, 2);
 
         assert_ne!(four[0], four[1]);
@@ -472,12 +434,8 @@ mod tests {
     #[test]
     fn a_uuid_without_hyphens_is_its_32_digits_in_either_case() {
         for (version, uppercase) in [(IdKind::UuidV4, false), (IdKind::UuidV7, true)] {
-            let ids = generate(&IdentifiersRequest {
-                uppercase,
-                hyphens: false,
-                ..request(version, 3)
-            })
-            .unwrap();
+            let ids =
+                generate(&IdentifiersRequest { uppercase, hyphens: false, ..request(version, 3) }).unwrap();
 
             assert!(ids.iter().all(|id| id.len() == 32
                 && id.bytes().all(|b| b.is_ascii_hexdigit())
@@ -495,27 +453,16 @@ mod tests {
                 variant: UuidVariant::Rfc,
                 created: Some("2024-09-25T23:05:01.488Z".to_owned()),
                 nil: false,
-                random: Some(RandomPart {
-                    text: "7cc4-9a5c-6f2d8e1b3a77".into(),
-                    bits: 74
-                }),
+                random: Some(RandomPart { text: "7cc4-9a5c-6f2d8e1b3a77".into(), bits: 74 }),
             }
         );
         assert!(matches!(
             inspect("9b2f6c1e-3d4a-4f8b-9e2c-7a1d5b6c8e90"),
-            IdInspection::Uuid {
-                version: 4,
-                created: None,
-                ..
-            }
+            IdInspection::Uuid { version: 4, created: None, .. }
         ));
         assert!(matches!(
             inspect("00000000-0000-0000-0000-000000000000"),
-            IdInspection::Uuid {
-                nil: true,
-                random: None,
-                ..
-            }
+            IdInspection::Uuid { nil: true, random: None, .. }
         ));
     }
 
@@ -539,15 +486,9 @@ mod tests {
             part("7cc49a5c6f2d8e1b3a77", 74),
             "without hyphens"
         );
-        assert_eq!(
-            random("01ARZ3NDEKTSV4RRFFQ69G5FAV"),
-            part("TSV4RRFFQ69G5FAV", 80)
-        );
+        assert_eq!(random("01ARZ3NDEKTSV4RRFFQ69G5FAV"), part("TSV4RRFFQ69G5FAV", 80));
         assert_eq!(random("507f1f77bcf86cd799439011"), part("bcf86cd799", 40));
-        assert_eq!(
-            random("0ujtsYcgvSTl8PAuAdqWYSMnLOv"),
-            part("B5A1CD34B5F99D1154FB6853345C9735", 128)
-        );
+        assert_eq!(random("0ujtsYcgvSTl8PAuAdqWYSMnLOv"), part("B5A1CD34B5F99D1154FB6853345C9735", 128));
         assert_eq!(random("6ba7b810-9dad-11d1-80b4-00c04fd430c8"), None, "a v1");
     }
 
@@ -556,10 +497,7 @@ mod tests {
         let ulids = drawn(IdKind::Ulid, 500);
 
         assert!(ulids.iter().all(|ulid| {
-            ulid.len() == 26
-                && ulid
-                    .bytes()
-                    .all(|byte| CROCKFORD.contains(&byte.to_ascii_uppercase()))
+            ulid.len() == 26 && ulid.bytes().all(|byte| CROCKFORD.contains(&byte.to_ascii_uppercase()))
         }));
         let mut sorted = ulids.clone();
         sorted.sort();
@@ -585,20 +523,14 @@ mod tests {
             inspect("01ARZ3NDEKTSV4RRFFQ69G5FAV"),
             "Crockford reads in any case"
         );
-        assert_eq!(
-            inspect("8ZZZZZZZZZZZZZZZZZZZZZZZZZ"),
-            IdInspection::OutOfRange { id: IdKind::Ulid }
-        );
+        assert_eq!(inspect("8ZZZZZZZZZZZZZZZZZZZZZZZZZ"), IdInspection::OutOfRange { id: IdKind::Ulid });
     }
 
     #[test]
     fn nanoids_take_their_length_and_alphabet() {
         let default = drawn(IdKind::NanoId, 20);
         assert!(default.iter().all(|id| {
-            id.len() == 21
-                && id
-                    .bytes()
-                    .all(|byte| NanoAlphabet::UrlSafe.characters().contains(&byte))
+            id.len() == 21 && id.bytes().all(|byte| NanoAlphabet::UrlSafe.characters().contains(&byte))
         }));
         for (alphabet, allowed) in [
             (NanoAlphabet::Alphanumeric, BASE62.as_slice()),
@@ -611,16 +543,9 @@ mod tests {
                 ..request(IdKind::NanoId, 20)
             })
             .unwrap();
-            assert!(
-                ids.iter()
-                    .all(|id| id.len() == 10 && id.bytes().all(|b| allowed.contains(&b)))
-            );
+            assert!(ids.iter().all(|id| id.len() == 10 && id.bytes().all(|b| allowed.contains(&b))));
         }
-        let clamped = generate(&IdentifiersRequest {
-            nano_length: 1,
-            ..request(IdKind::NanoId, 1)
-        })
-        .unwrap();
+        let clamped = generate(&IdentifiersRequest { nano_length: 1, ..request(IdKind::NanoId, 1) }).unwrap();
         assert_eq!(clamped[0].len(), 2);
     }
 
@@ -635,32 +560,17 @@ mod tests {
         unique.sort();
         unique.dedup();
         assert_eq!(unique.len(), ids.len());
-        assert_eq!(
-            inspect(&ids[0]),
-            IdInspection::Possible {
-                kinds: vec![IdKind::Cuid2, IdKind::NanoId]
-            }
-        );
+        assert_eq!(inspect(&ids[0]), IdInspection::Possible { kinds: vec![IdKind::Cuid2, IdKind::NanoId] });
     }
 
     #[test]
     fn object_ids_share_their_second_and_count_up() {
-        let ids = generate(&IdentifiersRequest {
-            uppercase: true,
-            ..request(IdKind::ObjectId, 3)
-        })
-        .unwrap();
+        let ids = generate(&IdentifiersRequest { uppercase: true, ..request(IdKind::ObjectId, 3) }).unwrap();
 
-        assert!(
-            ids.iter()
-                .all(|id| id.len() == 24 && id == &id.to_uppercase())
-        );
+        assert!(ids.iter().all(|id| id.len() == 24 && id == &id.to_uppercase()));
         assert_eq!(ids[0][..18], ids[1][..18]);
         let counter = |id: &str| u32::from_str_radix(&id[18..], 16).unwrap();
-        assert_eq!(
-            (counter(&ids[1]) + 0x0100_0000 - counter(&ids[0])) & 0x00FF_FFFF,
-            1
-        );
+        assert_eq!((counter(&ids[1]) + 0x0100_0000 - counter(&ids[0])) & 0x00FF_FFFF, 1);
     }
 
     #[test]
@@ -678,10 +588,7 @@ mod tests {
     #[test]
     fn a_ksuid_is_27_base_62_characters_and_reads_back() {
         let ids = drawn(IdKind::Ksuid, 5);
-        assert!(
-            ids.iter()
-                .all(|id| id.len() == 27 && id.bytes().all(|b| BASE62.contains(&b)))
-        );
+        assert!(ids.iter().all(|id| id.len() == 27 && id.bytes().all(|b| BASE62.contains(&b))));
 
         assert_eq!(
             inspect("0ujtsYcgvSTl8PAuAdqWYSMnLOv"),
@@ -690,30 +597,20 @@ mod tests {
                 random: drawn_part("B5A1CD34B5F99D1154FB6853345C9735", 128),
             }
         );
-        assert_eq!(
-            inspect("zzzzzzzzzzzzzzzzzzzzzzzzzzz"),
-            IdInspection::OutOfRange { id: IdKind::Ksuid }
-        );
+        assert_eq!(inspect("zzzzzzzzzzzzzzzzzzzzzzzzzzz"), IdInspection::OutOfRange { id: IdKind::Ksuid });
     }
 
     #[test]
     fn a_first_cuid_gives_its_time_away() {
         assert_eq!(
             inspect("ch72gsb320000udocl363eofy"),
-            IdInspection::CuidV1 {
-                created: "2012-09-13T23:03:12.926Z".into()
-            }
+            IdInspection::CuidV1 { created: "2012-09-13T23:03:12.926Z".into() }
         );
     }
 
     #[test]
     fn what_has_no_known_shape_is_said() {
-        assert_eq!(
-            inspect("V1StGXR8_Z5jdHi6B-myT"),
-            IdInspection::Possible {
-                kinds: vec![IdKind::NanoId]
-            }
-        );
+        assert_eq!(inspect("V1StGXR8_Z5jdHi6B-myT"), IdInspection::Possible { kinds: vec![IdKind::NanoId] });
         assert_eq!(inspect("not an identifier"), IdInspection::Unrecognised);
         assert_eq!(inspect("abc"), IdInspection::Unrecognised);
     }
@@ -721,10 +618,7 @@ mod tests {
     #[test]
     fn a_count_is_kept_within_its_bounds() {
         assert_eq!(drawn(IdKind::UuidV4, 0).len(), 1);
-        assert_eq!(
-            drawn(IdKind::UuidV4, 10_000).len(),
-            MAX_IDENTIFIERS as usize
-        );
+        assert_eq!(drawn(IdKind::UuidV4, 10_000).len(), MAX_IDENTIFIERS as usize);
     }
 
     #[test]
@@ -784,10 +678,7 @@ mod tests {
         let cuid2 = "t".repeat(CUID2_LENGTH);
         assert_eq!(possible(&cuid2), [IdKind::Cuid2, IdKind::NanoId]);
         assert_eq!(possible(&format!("1{}", &cuid2[1..])), [IdKind::NanoId]);
-        assert_eq!(
-            possible(&format!("t{}", "T".repeat(CUID2_LENGTH - 1))),
-            [IdKind::NanoId]
-        );
+        assert_eq!(possible(&format!("t{}", "T".repeat(CUID2_LENGTH - 1))), [IdKind::NanoId]);
         assert_eq!(possible(&"a".repeat(8)), [IdKind::NanoId]);
         assert!(possible(&"a".repeat(7)).is_empty());
         let longest = NANOID_LENGTHS.1 as usize;

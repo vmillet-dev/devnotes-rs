@@ -27,12 +27,7 @@ struct Element {
 }
 
 impl Element {
-    fn open(
-        tag: &BytesStart<'_>,
-        start: usize,
-        end: usize,
-        positions: &Positions<'_>,
-    ) -> Result<Self, ()> {
+    fn open(tag: &BytesStart<'_>, start: usize, end: usize, positions: &Positions<'_>) -> Result<Self, ()> {
         let mut element = Self {
             name: tag.name().as_ref().to_owned(),
             start,
@@ -52,22 +47,14 @@ impl Element {
             let (from, to) = match &attribute.value {
                 Cow::Borrowed(raw) => {
                     let from = (raw.as_ptr() as usize).wrapping_sub(source.as_ptr() as usize);
-                    if from <= source.len() {
-                        (from, from + raw.len())
-                    } else {
-                        (start, end)
-                    }
+                    if from <= source.len() { (from, from + raw.len()) } else { (start, end) }
                 }
                 Cow::Owned(_) => (start, end),
             };
             let key = format!("@{}", attribute.key.as_ref());
-            element.members.push((
-                key,
-                Node {
-                    value: Value::String(value),
-                    span: positions.span(from, to),
-                },
-            ));
+            element
+                .members
+                .push((key, Node { value: Value::String(value), span: positions.span(from, to) }));
         }
         Ok(element)
     }
@@ -93,21 +80,12 @@ impl Element {
         self.empty = false;
         match self.members.iter_mut().find(|(key, _)| *key == name) {
             Some((_, existing)) => {
-                let span = Span {
-                    start: existing.span.start,
-                    end: node.span.end,
-                };
+                let span = Span { start: existing.span.start, end: node.span.end };
                 if let Value::Array(items) = &mut existing.value {
                     items.push(node);
                 } else {
                     let first = std::mem::replace(&mut existing.value, Value::Null);
-                    existing.value = Value::Array(vec![
-                        Node {
-                            value: first,
-                            span: existing.span,
-                        },
-                        node,
-                    ]);
+                    existing.value = Value::Array(vec![Node { value: first, span: existing.span }, node]);
                 }
                 existing.span = span;
             }
@@ -120,35 +98,19 @@ impl Element {
     fn close(mut self, end: usize, positions: &Positions<'_>) -> (String, Node) {
         let text = self.text.trim().to_owned();
         let whole = positions.span(self.start, end);
-        let written = self
-            .text_at
-            .map_or(whole, |(from, to)| positions.span(from, to));
+        let written = self.text_at.map_or(whole, |(from, to)| positions.span(from, to));
         let node = if self.members.is_empty() {
             if text.is_empty() && self.empty {
-                Node {
-                    value: Value::Null,
-                    span: whole,
-                }
+                Node { value: Value::Null, span: whole }
             } else {
-                Node {
-                    value: Value::String(text),
-                    span: written,
-                }
+                Node { value: Value::String(text), span: written }
             }
         } else {
             if !text.is_empty() {
-                self.members.push((
-                    "#text".to_owned(),
-                    Node {
-                        value: Value::String(text),
-                        span: written,
-                    },
-                ));
+                self.members
+                    .push(("#text".to_owned(), Node { value: Value::String(text), span: written }));
             }
-            Node {
-                value: Value::Object(self.members),
-                span: whole,
-            }
+            Node { value: Value::Object(self.members), span: whole }
         };
         (self.name, node)
     }
@@ -157,11 +119,7 @@ impl Element {
 /// A character reference, or one of XML's five entities: without a DTD, no other is defined.
 fn resolve(reference: &BytesRef<'_>) -> Option<String> {
     if reference.is_char_ref() {
-        return reference
-            .resolve_char_ref()
-            .ok()
-            .flatten()
-            .map(String::from);
+        return reference.resolve_char_ref().ok().flatten().map(String::from);
     }
     resolve_predefined_entity(reference).map(str::to_owned)
 }
@@ -174,10 +132,7 @@ pub(crate) struct Refusal {
 
 impl Refusal {
     fn malformed(at: usize) -> Self {
-        Self {
-            at,
-            reason: JsonErrorReason::Malformed,
-        }
+        Self { at, reason: JsonErrorReason::Malformed }
     }
 }
 
@@ -191,17 +146,12 @@ pub(crate) fn document(text: &str) -> Result<Node, Refusal> {
 
     loop {
         let before = at(&reader);
-        let event = reader
-            .read_event()
-            .map_err(|_| Refusal::malformed(at(&reader)))?;
+        let event = reader.read_event().map_err(|_| Refusal::malformed(at(&reader)))?;
         let after = at(&reader);
         match event {
             Event::Start(tag) => {
                 if open.len() >= MAX_DEPTH {
-                    return Err(Refusal {
-                        at: before,
-                        reason: JsonErrorReason::TooDeep,
-                    });
+                    return Err(Refusal { at: before, reason: JsonErrorReason::TooDeep });
                 }
                 let element = Element::open(&tag, before, after, &positions)
                     .map_err(|()| Refusal::malformed(before))?;
@@ -211,14 +161,12 @@ pub(crate) fn document(text: &str) -> Result<Node, Refusal> {
                 let element = Element::open(&tag, before, after, &positions)
                     .map_err(|()| Refusal::malformed(before))?;
                 let (name, node) = element.close(after, &positions);
-                attach(&mut open, &mut root, name, node)
-                    .map_err(|()| Refusal::malformed(before))?;
+                attach(&mut open, &mut root, name, node).map_err(|()| Refusal::malformed(before))?;
             }
             Event::End(_) => {
                 let element = open.pop().ok_or_else(|| Refusal::malformed(before))?;
                 let (name, node) = element.close(after, &positions);
-                attach(&mut open, &mut root, name, node)
-                    .map_err(|()| Refusal::malformed(before))?;
+                attach(&mut open, &mut root, name, node).map_err(|()| Refusal::malformed(before))?;
             }
             Event::Text(raw) => {
                 let content = raw.xml10_content();
@@ -261,10 +209,7 @@ pub(crate) fn document(text: &str) -> Result<Node, Refusal> {
         return Err(Refusal::malformed(text.len()));
     }
     let (name, node) = root.ok_or_else(|| Refusal::malformed(0))?;
-    Ok(Node {
-        value: Value::Object(vec![(name, node)]),
-        span: positions.span(0, text.len()),
-    })
+    Ok(Node { value: Value::Object(vec![(name, node)]), span: positions.span(0, text.len()) })
 }
 
 fn attach(
@@ -288,10 +233,7 @@ fn attach(
 
 pub(crate) fn read(text: &str) -> Result<Read, JsonError> {
     document(text)
-        .map(|root| Read {
-            root,
-            notices: Vec::new(),
-        })
+        .map(|root| Read { root, notices: Vec::new() })
         .map_err(|refusal| Positions::new(text).error(refusal.reason, refusal.at))
 }
 
@@ -299,10 +241,7 @@ pub(crate) fn read(text: &str) -> Result<Read, JsonError> {
 pub(crate) fn to_value(node: &Node) -> serde_json::Value {
     match &node.value {
         Value::Object(members) => serde_json::Value::Object(
-            members
-                .iter()
-                .map(|(key, child)| (key.clone(), to_value(child)))
-                .collect(),
+            members.iter().map(|(key, child)| (key.clone(), to_value(child))).collect(),
         ),
         Value::Array(items) => serde_json::Value::Array(items.iter().map(to_value).collect()),
         Value::String(text) | Value::Number(text) | Value::Datetime(text) => {
@@ -353,19 +292,10 @@ mod tests {
             ("<a>x</a>", serde_json::json!("x")),
             ("<a> x y </a>", serde_json::json!("x y")),
             ("<a x=\"1\"/>", serde_json::json!({ "@x": "1" })),
-            (
-                "<a x=\"1\">t</a>",
-                serde_json::json!({ "@x": "1", "#text": "t" }),
-            ),
+            ("<a x=\"1\">t</a>", serde_json::json!({ "@x": "1", "#text": "t" })),
             ("<a><b>1</b></a>", serde_json::json!({ "b": "1" })),
-            (
-                "<a>t<b/>u</a>",
-                serde_json::json!({ "b": null, "#text": "tu" }),
-            ),
-            (
-                "<a><b>1</b><c/><b>2</b><b>3</b></a>",
-                serde_json::json!({ "b": ["1", "2", "3"], "c": null }),
-            ),
+            ("<a>t<b/>u</a>", serde_json::json!({ "b": null, "#text": "tu" })),
+            ("<a><b>1</b><c/><b>2</b><b>3</b></a>", serde_json::json!({ "b": ["1", "2", "3"], "c": null })),
             ("<a><b><![CDATA[]]></b></a>", serde_json::json!({ "b": "" })),
             ("<a>x<![CDATA[ <b> ]]>y</a>", serde_json::json!("x <b> y")),
             ("<a><!-- c -->x<?p i?></a>", serde_json::json!("x")),
@@ -378,10 +308,7 @@ mod tests {
     fn references_are_resolved_in_a_text_and_in_an_attribute() {
         let read = json("<a k=\"1 &lt; 2 &#233;\">&amp;&lt;&gt;&quot;&apos;&#x1F600;&#65;</a>");
 
-        assert_eq!(
-            read,
-            serde_json::json!({ "a": { "@k": "1 < 2 é", "#text": "&<>\"'😀A" } })
-        );
+        assert_eq!(read, serde_json::json!({ "a": { "@k": "1 < 2 é", "#text": "&<>\"'😀A" } }));
     }
 
     #[test]
@@ -390,10 +317,7 @@ mod tests {
         let note = members(&members(&order)[3].1);
 
         assert_eq!((note[0].0.as_str(), note[1].0.as_str()), ("b", "#text"));
-        assert_eq!(
-            note[1].1.value,
-            Value::String("payée &  livrée".to_string())
-        );
+        assert_eq!(note[1].1.value, Value::String("payée &  livrée".to_string()));
     }
 
     /// A text-only element on its text, an attribute on its value, a list from its first to its
@@ -405,17 +329,11 @@ mod tests {
         let lines = array(&top[2].1);
 
         assert_eq!(slice(ORDER, &top[1].1), "42");
-        assert_eq!(
-            slice(ORDER, &lines[0]),
-            "<line sku=\"A\">Pro · mensuel</line>"
-        );
+        assert_eq!(slice(ORDER, &lines[0]), "<line sku=\"A\">Pro · mensuel</line>");
         assert_eq!(slice(ORDER, &members(&lines[0])[1].1), "Pro · mensuel");
         let both = "<line sku=\"A\">Pro · mensuel</line>\n  <line sku=\"B\">Stockage</line>";
         assert_eq!(slice(ORDER, &top[2].1), both);
-        assert_eq!(
-            slice(ORDER, &members(&top[3].1)[1].1),
-            "payée &amp; <b>vite</b> livrée"
-        );
+        assert_eq!(slice(ORDER, &members(&top[3].1)[1].1), "payée &amp; <b>vite</b> livrée");
         assert_eq!(slice(ORDER, &top[4].1), "a < b");
         assert_eq!(slice(ORDER, &top[5].1), "<empty/>");
     }
@@ -460,11 +378,7 @@ mod tests {
             ("", 1),
         ] {
             let error = read(text).expect_err(text);
-            assert_eq!(
-                (error.reason, error.line),
-                (JsonErrorReason::Malformed, line),
-                "{text}"
-            );
+            assert_eq!((error.reason, error.line), (JsonErrorReason::Malformed, line), "{text}");
         }
     }
 
@@ -473,19 +387,13 @@ mod tests {
         let nested = |depth: usize| format!("{}{}", "<a>".repeat(depth), "</a>".repeat(depth));
 
         assert!(read(&nested(MAX_DEPTH)).is_ok());
-        assert_eq!(
-            read(&nested(MAX_DEPTH + 1)).expect_err("too deep").reason,
-            JsonErrorReason::TooDeep
-        );
+        assert_eq!(read(&nested(MAX_DEPTH + 1)).expect_err("too deep").reason, JsonErrorReason::TooDeep);
     }
 
     /// A tree of another format goes through the same conversion.
     #[test]
     fn a_number_a_date_and_a_boolean_are_handed_as_values() {
-        let node = |value: Value| Node {
-            value,
-            span: Span { start: 0, end: 0 },
-        };
+        let node = |value: Value| Node { value, span: Span { start: 0, end: 0 } };
         let list = Value::Array(vec![
             node(Value::Number("1".to_string())),
             node(Value::Datetime("1979-05-27".to_string())),
@@ -493,9 +401,6 @@ mod tests {
             node(Value::Null),
         ]);
 
-        assert_eq!(
-            to_value(&node(list)),
-            serde_json::json!(["1", "1979-05-27", true, null])
-        );
+        assert_eq!(to_value(&node(list)), serde_json::json!(["1", "1979-05-27", true, null]));
     }
 }

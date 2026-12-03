@@ -17,10 +17,7 @@ pub struct Placeholder {
 /// Restricted to `[A-Za-z0-9_-]` on purpose: without it a note holding Angular template
 /// code (`{{ user.name }}`) would demand a form on every copy.
 fn is_field_name(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 fn parse_token(inner: &str) -> Option<Placeholder> {
@@ -83,11 +80,7 @@ pub fn parse(content: &str, values: &BTreeMap<String, String>) -> Vec<Placeholde
     let mut found: Vec<Placeholder> = Vec::new();
 
     scan(content, |fragment| {
-        let Fragment::Token {
-            placeholder: Some(mut placeholder),
-            ..
-        } = fragment
-        else {
+        let Fragment::Token { placeholder: Some(mut placeholder), .. } = fragment else {
             return;
         };
 
@@ -133,20 +126,13 @@ pub fn fill(content: &str, values: &BTreeMap<String, String>) -> String {
 
     scan(content, |fragment| match fragment {
         Fragment::Literal(text) => filled.push_str(text),
-        Fragment::Token {
-            placeholder: Some(placeholder),
-            ..
-        } => filled.push_str(
+        Fragment::Token { placeholder: Some(placeholder), .. } => filled.push_str(
             values
                 .get(&placeholder.name)
                 .filter(|value| !value.is_empty())
                 .unwrap_or(&placeholder.default_value),
         ),
-        Fragment::Token {
-            inner,
-            placeholder: None,
-            ..
-        } => {
+        Fragment::Token { inner, placeholder: None, .. } => {
             filled.push_str(OPEN);
             filled.push_str(inner);
             filled.push_str(CLOSE);
@@ -172,12 +158,7 @@ pub fn spans(content: &str) -> Vec<FieldSpan> {
     let mut units = Utf16Cursor::new(content);
 
     scan(content, |fragment| {
-        let Fragment::Token {
-            start,
-            inner,
-            placeholder: Some(placeholder),
-        } = fragment
-        else {
+        let Fragment::Token { start, inner, placeholder: Some(placeholder) } = fragment else {
             return;
         };
 
@@ -192,11 +173,7 @@ pub fn spans(content: &str) -> Vec<FieldSpan> {
 
         let from = units.at(start);
         let default = default.map(|(at, until)| (units.at(at), units.at(until)));
-        found.push(FieldSpan {
-            from,
-            to: units.at(end),
-            default,
-        });
+        found.push(FieldSpan { from, to: units.at(end), default });
     });
 
     found
@@ -212,18 +189,12 @@ struct Utf16Cursor<'a> {
 
 impl<'a> Utf16Cursor<'a> {
     fn new(content: &'a str) -> Self {
-        Self {
-            content,
-            byte: 0,
-            unit: 0,
-        }
+        Self { content, byte: 0, unit: 0 }
     }
 
     fn at(&mut self, byte: usize) -> u32 {
         let counted = self.content[self.byte..byte].encode_utf16().count();
-        self.unit = self
-            .unit
-            .saturating_add(u32::try_from(counted).unwrap_or(u32::MAX));
+        self.unit = self.unit.saturating_add(u32::try_from(counted).unwrap_or(u32::MAX));
         self.byte = byte;
         self.unit
     }
@@ -241,10 +212,7 @@ mod tests {
     }
 
     fn names(content: &str) -> Vec<String> {
-        parse(content, &BTreeMap::new())
-            .into_iter()
-            .map(|field| field.name)
-            .collect()
+        parse(content, &BTreeMap::new()).into_iter().map(|field| field.name).collect()
     }
 
     #[test]
@@ -316,10 +284,7 @@ mod tests {
     fn field_names_are_case_sensitive() {
         let fields = parse("{{Host}} {{host}}", &map(&[("host", "db")]));
 
-        let found: Vec<_> = fields
-            .iter()
-            .map(|field| (field.name.as_str(), field.value.as_str()))
-            .collect();
+        let found: Vec<_> = fields.iter().map(|field| (field.name.as_str(), field.value.as_str())).collect();
         assert_eq!(found, [("Host", ""), ("host", "db")]);
     }
 
@@ -348,12 +313,7 @@ mod tests {
 
     #[test]
     fn normalize_values_keeps_only_non_empty_values_of_field_names() {
-        let values = map(&[
-            ("host", "db"),
-            ("port", ""),
-            ("user.name", "ada"),
-            ("", "orphan"),
-        ]);
+        let values = map(&[("host", "db"), ("port", ""), ("user.name", "ada"), ("", "orphan")]);
 
         assert_eq!(normalize_values(values), map(&[("host", "db")]));
     }
@@ -412,15 +372,9 @@ mod tests {
 
     #[test]
     fn fill_leaves_what_is_not_a_field_as_written() {
-        for content in [
-            "{{ user.name }}",
-            "{{}}",
-            "{{{host}}}",
-            "echo {{host",
-            "}} closing first",
-            "no token",
-            "",
-        ] {
+        for content in
+            ["{{ user.name }}", "{{}}", "{{{host}}}", "echo {{host", "}} closing first", "no token", ""]
+        {
             assert_eq!(fill(content, &map(&[("host", "db")])), content);
         }
     }
@@ -436,31 +390,13 @@ mod tests {
     fn a_span_covers_each_field_token_braces_included() {
         assert_eq!(
             spans("ssh {{user}}@{{host}}"),
-            [
-                FieldSpan {
-                    from: 4,
-                    to: 12,
-                    default: None,
-                },
-                FieldSpan {
-                    from: 13,
-                    to: 21,
-                    default: None,
-                },
-            ]
+            [FieldSpan { from: 4, to: 12, default: None }, FieldSpan { from: 13, to: 21, default: None },]
         );
     }
 
     #[test]
     fn a_span_marks_its_default_trimmed() {
-        assert_eq!(
-            spans("{{port = 5432 }}"),
-            [FieldSpan {
-                from: 0,
-                to: 16,
-                default: Some((9, 13)),
-            }]
-        );
+        assert_eq!(spans("{{port = 5432 }}"), [FieldSpan { from: 0, to: 16, default: Some((9, 13)) }]);
     }
 
     #[test]
@@ -475,16 +411,8 @@ mod tests {
         assert_eq!(
             spans("é😀 {{a=ü}} {{b}}"),
             [
-                FieldSpan {
-                    from: 4,
-                    to: 11,
-                    default: Some((8, 9)),
-                },
-                FieldSpan {
-                    from: 12,
-                    to: 17,
-                    default: None,
-                },
+                FieldSpan { from: 4, to: 11, default: Some((8, 9)) },
+                FieldSpan { from: 12, to: 17, default: None },
             ]
         );
     }
@@ -493,13 +421,6 @@ mod tests {
     fn a_token_that_is_not_a_field_has_no_span() {
         let found = spans("{{ user.name }} {{a}} {{b");
 
-        assert_eq!(
-            found,
-            [FieldSpan {
-                from: 16,
-                to: 21,
-                default: None,
-            }]
-        );
+        assert_eq!(found, [FieldSpan { from: 16, to: 21, default: None }]);
     }
 }

@@ -71,14 +71,7 @@ pub struct ExportReport {
 impl ExportReport {
     /// What an export of no note answers: nothing written, and nothing to say it protected.
     pub fn nothing(protected: bool) -> Self {
-        Self {
-            notes: 0,
-            spaces: 0,
-            folders: 0,
-            attachments: 0,
-            attachments_unreadable: 0,
-            protected,
-        }
+        Self { notes: 0, spaces: 0, folders: 0, attachments: 0, attachments_unreadable: 0, protected }
     }
 }
 
@@ -108,13 +101,10 @@ pub struct IncomingBundle {
 
 /// The version is read off the raw JSON first: a future format may not deserialise at all.
 pub fn read_bundle(json: &str) -> Result<IncomingBundle, StorageError> {
-    let mut value: serde_json::Value = serde_json::from_str(json)
-        .map_err(|error| StorageError::ImportFormat(error.to_string()))?;
+    let mut value: serde_json::Value =
+        serde_json::from_str(json).map_err(|error| StorageError::ImportFormat(error.to_string()))?;
 
-    let version = value
-        .get("version")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or_default();
+    let version = value.get("version").and_then(serde_json::Value::as_u64).unwrap_or_default();
 
     if version > u64::from(FORMAT_VERSION) {
         return Err(StorageError::ImportFormat(format!(
@@ -124,8 +114,8 @@ pub fn read_bundle(json: &str) -> Result<IncomingBundle, StorageError> {
 
     let degraded = degrade_unknown_values(&mut value);
 
-    let bundle: Bundle = serde_json::from_value(value)
-        .map_err(|error| StorageError::ImportFormat(error.to_string()))?;
+    let bundle: Bundle =
+        serde_json::from_value(value).map_err(|error| StorageError::ImportFormat(error.to_string()))?;
 
     Ok(IncomingBundle { bundle, degraded })
 }
@@ -136,10 +126,7 @@ pub fn read_bundle(json: &str) -> Result<IncomingBundle, StorageError> {
 fn degrade_unknown_values(bundle: &mut serde_json::Value) -> BTreeSet<String> {
     let mut degraded = BTreeSet::new();
 
-    let Some(notes) = bundle
-        .get_mut("notes")
-        .and_then(serde_json::Value::as_array_mut)
-    else {
+    let Some(notes) = bundle.get_mut("notes").and_then(serde_json::Value::as_array_mut) else {
         return degraded;
     };
 
@@ -159,10 +146,7 @@ fn degrade_unknown_values(bundle: &mut serde_json::Value) -> BTreeSet<String> {
 }
 
 /// A field absent or not a string is left for serde: malformed is not newer.
-fn degrade_field<T: FromStr + Default + Display>(
-    note: &mut serde_json::Value,
-    field: &str,
-) -> bool {
+fn degrade_field<T: FromStr + Default + Display>(note: &mut serde_json::Value, field: &str) -> bool {
     let Some(current) = note.get(field).and_then(serde_json::Value::as_str) else {
         return false;
     };
@@ -201,11 +185,7 @@ pub fn to_markdown(notes: &[Note], space_names: &BTreeMap<String, String>) -> St
             out.push('\n');
         }
 
-        let title = if note.title.trim().is_empty() {
-            "—"
-        } else {
-            note.title.trim()
-        };
+        let title = if note.title.trim().is_empty() { "—" } else { note.title.trim() };
         let _ = writeln!(out, "## {title}\n");
 
         let mut meta: Vec<String> = Vec::new();
@@ -216,13 +196,7 @@ pub fn to_markdown(notes: &[Note], space_names: &BTreeMap<String, String>) -> St
             meta.push(note.source.trim().to_string());
         }
         if !note.tags.is_empty() {
-            meta.push(
-                note.tags
-                    .iter()
-                    .map(|tag| format!("#{tag}"))
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            );
+            meta.push(note.tags.iter().map(|tag| format!("#{tag}")).collect::<Vec<_>>().join(" "));
         }
         if !meta.is_empty() {
             let _ = writeln!(out, "_{}_\n", meta.join(" · "));
@@ -246,12 +220,7 @@ pub fn to_markdown(notes: &[Note], space_names: &BTreeMap<String, String>) -> St
             }
             NoteKind::Snippet => {
                 let fence = fence_for(&note.content);
-                let _ = writeln!(
-                    out,
-                    "{fence}{}\n{}\n{fence}",
-                    note.language,
-                    note.content.trim_end()
-                );
+                let _ = writeln!(out, "{fence}{}\n{}\n{fence}", note.language, note.content.trim_end());
             }
         }
     }
@@ -268,10 +237,7 @@ mod tests {
     use crate::notes::fixtures::{NOW, at, note};
 
     fn with_id(id: &str) -> Note {
-        Note {
-            id: id.to_string(),
-            ..note()
-        }
+        Note { id: id.to_string(), ..note() }
     }
 
     /// A file of this version holding `notes`, each a note's JSON.
@@ -331,19 +297,13 @@ mod tests {
 
         let message = format_error(read_bundle(&newer));
 
-        assert!(
-            message.contains(&format!("format version {}", FORMAT_VERSION + 1)),
-            "{message}"
-        );
+        assert!(message.contains(&format!("format version {}", FORMAT_VERSION + 1)), "{message}");
     }
 
     #[test]
     fn a_file_that_is_not_a_bundle_is_refused_as_a_format() {
         for text in ["not json", "{}", r#"{"version": 1}"#] {
-            assert!(
-                matches!(read_bundle(text), Err(StorageError::ImportFormat(_))),
-                "{text}"
-            );
+            assert!(matches!(read_bundle(text), Err(StorageError::ImportFormat(_))), "{text}");
         }
     }
 
@@ -386,10 +346,7 @@ mod tests {
     fn a_value_that_is_not_even_a_string_is_refused_not_degraded() {
         let malformed = file_of(&[note_json("a", "language", json!(42))]);
 
-        assert!(matches!(
-            read_bundle(&malformed),
-            Err(StorageError::ImportFormat(_))
-        ));
+        assert!(matches!(read_bundle(&malformed), Err(StorageError::ImportFormat(_))));
     }
 
     #[test]
@@ -402,12 +359,7 @@ mod tests {
     fn an_export_of_nothing_reports_nothing_written() {
         let report = ExportReport::nothing(true);
 
-        let counted = [
-            report.notes,
-            report.spaces,
-            report.folders,
-            report.attachments,
-        ];
+        let counted = [report.notes, report.spaces, report.folders, report.attachments];
         assert_eq!(counted, [0; 4]);
         assert_eq!(report.attachments_unreadable, 0);
         assert!(report.protected);
@@ -438,11 +390,7 @@ mod tests {
 
     #[test]
     fn a_note_without_a_title_or_anything_to_say_where_it_comes_from_is_headed_by_a_dash() {
-        let bare = Note {
-            title: "  ".to_string(),
-            tags: Vec::new(),
-            ..note()
-        };
+        let bare = Note { title: "  ".to_string(), tags: Vec::new(), ..note() };
 
         let shared = to_markdown(&[bare], &BTreeMap::new());
 
@@ -452,25 +400,13 @@ mod tests {
     /// Longer than the longest run inside, or a note holding a block would cut its own in two.
     #[test]
     fn a_fence_is_longer_than_any_run_of_backticks_it_holds() {
-        let cases = [
-            ("plain", "```"),
-            ("a `b` c", "```"),
-            ("```rust\nx\n```", "````"),
-            ("`````", "``````"),
-        ];
+        let cases = [("plain", "```"), ("a `b` c", "```"), ("```rust\nx\n```", "````"), ("`````", "``````")];
 
         for (content, fence) in cases {
-            let held = Note {
-                content: content.to_string(),
-                ..note()
-            };
+            let held = Note { content: content.to_string(), ..note() };
             let shared = to_markdown(&[held], &BTreeMap::new());
             let opening = shared.lines().find(|line| line.starts_with('`')).unwrap();
-            assert_eq!(
-                opening.trim_end_matches(char::is_alphanumeric),
-                fence,
-                "{content}"
-            );
+            assert_eq!(opening.trim_end_matches(char::is_alphanumeric), fence, "{content}");
         }
     }
 
@@ -479,42 +415,20 @@ mod tests {
     #[test]
     fn each_kind_is_shared_as_what_it_reads_as() {
         let items = vec![
-            ChecklistItem {
-                text: "Ship".to_string(),
-                done: true,
-            },
-            ChecklistItem {
-                text: "Tell".to_string(),
-                done: false,
-            },
+            ChecklistItem { text: "Ship".to_string(), done: true },
+            ChecklistItem { text: "Tell".to_string(), done: false },
         ];
         let scene = r#"{"objects":[{"type":"textbox","text":"Login flow"}]}"#;
         let cases = [
-            (
-                NoteKind::Note,
-                "# Plan\n\n- one\n".to_string(),
-                Vec::new(),
-                "# Plan\n\n- one\n",
-            ),
-            (
-                NoteKind::Calc,
-                "2 + 2\n".to_string(),
-                Vec::new(),
-                "```\n2 + 2\n```\n",
-            ),
+            (NoteKind::Note, "# Plan\n\n- one\n".to_string(), Vec::new(), "# Plan\n\n- one\n"),
+            (NoteKind::Calc, "2 + 2\n".to_string(), Vec::new(), "```\n2 + 2\n```\n"),
             (NoteKind::Drawing, scene.to_string(), Vec::new(), ""),
             (NoteKind::Checklist, String::new(), items.clone(), ""),
         ];
 
         for (kind, content, items, body) in cases {
             let shared = to_markdown(
-                &[Note {
-                    kind,
-                    content: content.clone(),
-                    items: items.clone(),
-                    tags: Vec::new(),
-                    ..note()
-                }],
+                &[Note { kind, content: content.clone(), items: items.clone(), tags: Vec::new(), ..note() }],
                 &BTreeMap::new(),
             );
             let expected = match kind {
@@ -528,15 +442,8 @@ mod tests {
 
     #[test]
     fn notes_are_shared_one_after_the_other_a_blank_line_apart() {
-        let first = Note {
-            title: "First".to_string(),
-            tags: Vec::new(),
-            ..note()
-        };
-        let second = Note {
-            title: "Second".to_string(),
-            ..first.clone()
-        };
+        let first = Note { title: "First".to_string(), tags: Vec::new(), ..note() };
+        let second = Note { title: "Second".to_string(), ..first.clone() };
 
         let shared = to_markdown(&[first, second], &BTreeMap::new());
 

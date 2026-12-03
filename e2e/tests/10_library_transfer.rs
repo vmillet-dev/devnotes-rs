@@ -113,12 +113,10 @@ fn sealed_file(app: &mut App, file: &Path) {
         app.fill("passphrase-prompt-field", "not the phrase");
         app.click("passphrase-prompt-submit");
         app.eventually("the prompt says the phrase is wrong", |tree| {
-            tree.text("passphrase-prompt-problem")
-                .is_some_and(|said| !said.is_empty())
+            tree.text("passphrase-prompt-problem").is_some_and(|said| !said.is_empty())
         });
         app.eventually("the prompt is open again", |tree| {
-            tree.find("passphrase-prompt-field")
-                .is_some_and(|field| !field.is_disabled())
+            tree.find("passphrase-prompt-field").is_some_and(|field| !field.is_disabled())
         });
         app.fill("passphrase-prompt-field", PHRASE);
         app.click("passphrase-prompt-submit");
@@ -142,32 +140,23 @@ fn library_transfer() {
         app.click("file-menu");
         app.wait_for("file-option-exportSelection");
         let tree = app.tree();
-        assert!(
-            tree.find("file-option-exportSelection")
-                .unwrap()
-                .is_disabled()
-        );
+        assert!(tree.find("file-option-exportSelection").unwrap().is_disabled());
         assert!(tree.find("file-option-copyMarkdown").unwrap().is_disabled());
         assert!(!tree.find("file-option-exportAll").unwrap().is_disabled());
         app.press(Key::Escape, Modifiers::NONE);
-        app.eventually("the menu is closed", |tree| {
-            !tree.has("file-option-exportAll")
-        });
+        app.eventually("the menu is closed", |tree| !tree.has("file-option-exportAll"));
     });
 
-    step(
-        "an export in the clear writes an archive and names it",
-        || {
-            menu(&mut app, "exportAll");
-            app.wait_for("passphrase-prompt");
-            app.capture("protect-prompt");
-            app.click("passphrase-prompt-plain");
-            let said = report(&mut app);
-            assert!(said.contains(FILE), "{said}");
-            assert!(said.contains(&(CARDS + 1).to_string()), "{said}");
-            assert!(is_archive(&file));
-        },
-    );
+    step("an export in the clear writes an archive and names it", || {
+        menu(&mut app, "exportAll");
+        app.wait_for("passphrase-prompt");
+        app.capture("protect-prompt");
+        app.click("passphrase-prompt-plain");
+        let said = report(&mut app);
+        assert!(said.contains(FILE), "{said}");
+        assert!(said.contains(&(CARDS + 1).to_string()), "{said}");
+        assert!(is_archive(&file));
+    });
 
     step("importing what is there adds nothing, and says so", || {
         menu(&mut app, "import");
@@ -185,24 +174,20 @@ fn library_transfer() {
 
     sealed_file(&mut app, &file);
 
-    step(
-        "a file from a newer version comes in rather than failing",
-        || {
-            std::fs::write(&file, NEWER).unwrap();
-            menu(&mut app, "import");
-            report(&mut app);
-            // In its own space: a list draws only what is in view, and the window's size is the
-            // machine's.
-            app.click_where("space-option", |node| node.label() == Some("Ailleurs"));
-            app.eventually("the note from the future is drawn", |tree| {
-                tree.texts("note-card-title")
-                    .contains(&"Ahead of this build".to_owned())
-            });
-            app.eventually("the drawing imported shows its picture", |tree| {
-                tree.has("note-card-drawing") && !tree.has("note-card-drawing-empty")
-            });
-        },
-    );
+    step("a file from a newer version comes in rather than failing", || {
+        std::fs::write(&file, NEWER).unwrap();
+        menu(&mut app, "import");
+        report(&mut app);
+        // In its own space: a list draws only what is in view, and the window's size is the
+        // machine's.
+        app.click_where("space-option", |node| node.label() == Some("Ailleurs"));
+        app.eventually("the note from the future is drawn", |tree| {
+            tree.texts("note-card-title").contains(&"Ahead of this build".to_owned())
+        });
+        app.eventually("the drawing imported shows its picture", |tree| {
+            tree.has("note-card-drawing") && !tree.has("note-card-drawing-empty")
+        });
+    });
 
     step("Escape gives a prompt up, and nothing is written", || {
         std::fs::remove_file(&file).unwrap();

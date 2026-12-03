@@ -116,12 +116,8 @@ pub fn socket_url(typed: &str) -> Result<String, SendError> {
     match scheme.to_ascii_lowercase().as_str() {
         "wss" => Ok(format!("https://{rest}")),
         "ws" => Ok(format!("http://{rest}")),
-        "https" => Err(SendError::SocketScheme {
-            twin: Some(format!("wss://{rest}")),
-        }),
-        "http" => Err(SendError::SocketScheme {
-            twin: Some(format!("ws://{rest}")),
-        }),
+        "https" => Err(SendError::SocketScheme { twin: Some(format!("wss://{rest}")) }),
+        "http" => Err(SendError::SocketScheme { twin: Some(format!("ws://{rest}")) }),
         _ => Err(SendError::SocketScheme { twin: None }),
     }
 }
@@ -164,8 +160,7 @@ fn failure(error: &tungstenite::Error, timeout: Option<&Limit>) -> SendError {
 /// The system's verifier, or with « verify TLS » off any certificate, as a request takes it.
 fn tls_config(verify: bool) -> Result<ClientConfig, SendError> {
     if verify {
-        return ClientConfig::with_platform_verifier()
-            .map_err(|error| SendError::Tls(error.to_string()));
+        return ClientConfig::with_platform_verifier().map_err(|error| SendError::Tls(error.to_string()));
     }
     let provider = CryptoProvider::get_default()
         .cloned()
@@ -228,11 +223,7 @@ impl ServerCertVerifier for AnyCertificate {
 }
 
 fn emit(events: &dyn EventSink, id: &str, event: SocketEvent) {
-    events.emit(EngineEvent::Socket(WebsocketEvent {
-        id: id.to_string(),
-        at: Utc::now(),
-        event,
-    }));
+    events.emit(EngineEvent::Socket(WebsocketEvent { id: id.to_string(), at: Utc::now(), event }));
 }
 
 impl Sockets {
@@ -256,8 +247,8 @@ impl Sockets {
         for (key, value) in &outgoing.headers {
             let name = tungstenite::http::HeaderName::from_bytes(key.as_bytes())
                 .map_err(|error| SendError::Network(error.to_string()))?;
-            let value = HeaderValue::from_str(value)
-                .map_err(|error| SendError::Network(error.to_string()))?;
+            let value =
+                HeaderValue::from_str(value).map_err(|error| SendError::Network(error.to_string()))?;
             request.headers_mut().insert(name, value);
         }
         let protocols: Vec<&str> = protocols
@@ -268,19 +259,12 @@ impl Sockets {
         if !protocols.is_empty() {
             let value = HeaderValue::from_str(&protocols.join(", "))
                 .map_err(|error| SendError::Network(error.to_string()))?;
-            request
-                .headers_mut()
-                .insert("Sec-WebSocket-Protocol", value);
+            request.headers_mut().insert("Sec-WebSocket-Protocol", value);
         }
         let tls = tls_config(outgoing.transport.verify_tls)?;
         let (stream, response) = tokio::time::timeout(
             Duration::from_millis(u64::from(timeout.value)),
-            connect_async_tls_with_config(
-                request,
-                None,
-                false,
-                Some(Connector::Rustls(Arc::new(tls))),
-            ),
+            connect_async_tls_with_config(request, None, false, Some(Connector::Rustls(Arc::new(tls)))),
         )
         .await
         .map_err(|_| SendError::Timeout(timeout.clone()))?
@@ -296,13 +280,7 @@ impl Sockets {
         let (outbound, inbound) = mpsc::unbounded_channel();
         let task = runtime.spawn(run(events, id.clone(), stream, inbound));
         if let Ok(mut open) = self.open.lock()
-            && let Some(previous) = open.insert(
-                id,
-                Socket {
-                    outbound,
-                    task: task.abort_handle(),
-                },
-            )
+            && let Some(previous) = open.insert(id, Socket { outbound, task: task.abort_handle() })
         {
             previous.task.abort();
         }
@@ -314,10 +292,7 @@ impl Sockets {
         self.open
             .lock()
             .ok()
-            .and_then(|open| {
-                open.get(id)
-                    .map(|socket| socket.outbound.send(Outbound::Text(text)).is_ok())
-            })
+            .and_then(|open| open.get(id).map(|socket| socket.outbound.send(Outbound::Text(text)).is_ok()))
             .unwrap_or(false)
     }
 
@@ -346,8 +321,7 @@ impl Sockets {
     }
 }
 
-type Stream =
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+type Stream = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 async fn run(
     events: Arc<dyn EventSink>,
@@ -424,9 +398,7 @@ async fn run(
 fn closed(frame: Option<&CloseFrame>) -> SocketEvent {
     SocketEvent::Closed {
         code: frame.map(|frame| u16::from(frame.code)),
-        reason: frame
-            .map(|frame| frame.reason.to_string())
-            .unwrap_or_default(),
+        reason: frame.map(|frame| frame.reason.to_string()).unwrap_or_default(),
     }
 }
 
@@ -440,28 +412,15 @@ mod tests {
     #[test]
     fn a_socket_url_is_checked_as_http_or_refused_with_its_twin() {
         for (typed, checked) in [
-            (
-                "  wss://echo.test/live?x=1 ",
-                Ok("https://echo.test/live?x=1".to_string()),
-            ),
+            ("  wss://echo.test/live?x=1 ", Ok("https://echo.test/live?x=1".to_string())),
             ("WS://echo.test", Ok("http://echo.test".to_string())),
             ("echo.test:8080/", Ok("echo.test:8080/".to_string())),
             (
                 "https://echo.test/a",
-                Err(SendError::SocketScheme {
-                    twin: Some("wss://echo.test/a".to_string()),
-                }),
+                Err(SendError::SocketScheme { twin: Some("wss://echo.test/a".to_string()) }),
             ),
-            (
-                "Http://echo.test",
-                Err(SendError::SocketScheme {
-                    twin: Some("ws://echo.test".to_string()),
-                }),
-            ),
-            (
-                "ftp://echo.test",
-                Err(SendError::SocketScheme { twin: None }),
-            ),
+            ("Http://echo.test", Err(SendError::SocketScheme { twin: Some("ws://echo.test".to_string()) })),
+            ("ftp://echo.test", Err(SendError::SocketScheme { twin: None })),
         ] {
             assert_eq!(socket_url(typed), checked, "{typed}");
         }
@@ -470,8 +429,7 @@ mod tests {
     /// Stored with the request: a document written before a field existed still opens.
     #[test]
     fn a_websocket_document_written_before_its_fields_still_opens() {
-        let document: WebsocketDocument =
-            serde_json::from_str(r#"{"protocols":["chat"]}"#).unwrap();
+        let document: WebsocketDocument = serde_json::from_str(r#"{"protocols":["chat"]}"#).unwrap();
 
         assert_eq!(document.protocols, ["chat"]);
         assert!(document.messages.is_empty());

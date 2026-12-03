@@ -60,10 +60,7 @@ impl DbQueue {
     /// Queues `job` now, in the caller's order, and answers a future of its result: what
     /// keeps two calls made one after the other in that order when the waiting is done
     /// elsewhere.
-    pub(crate) fn submit<T, F>(
-        &self,
-        job: F,
-    ) -> impl Future<Output = Result<T, AppError>> + use<T, F>
+    pub(crate) fn submit<T, F>(&self, job: F) -> impl Future<Output = Result<T, AppError>> + use<T, F>
     where
         T: Send + 'static,
         F: FnOnce() -> Result<T, AppError> + Send + 'static,
@@ -89,10 +86,7 @@ mod tests {
     use crate::error::ErrorCode;
 
     fn block_on<T>(future: impl Future<Output = T>) -> T {
-        tokio::runtime::Builder::new_current_thread()
-            .build()
-            .unwrap()
-            .block_on(future)
+        tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(future)
     }
 
     #[test]

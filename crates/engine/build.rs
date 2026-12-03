@@ -13,8 +13,8 @@ fn export_metadata() {
     println!("cargo:rerun-if-changed=Cargo.toml");
 
     let manifest_dir = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR is set by cargo");
-    let text = fs::read_to_string(Path::new(&manifest_dir).join("Cargo.toml"))
-        .expect("Cargo.toml is readable");
+    let text =
+        fs::read_to_string(Path::new(&manifest_dir).join("Cargo.toml")).expect("Cargo.toml is readable");
     let manifest: toml::Table = toml::from_str(&text).expect("Cargo.toml is valid TOML");
 
     let metadata = manifest
@@ -38,10 +38,7 @@ fn export_metadata() {
     let author = authors.split(';').next().unwrap_or_default();
 
     println!("cargo:rustc-env=DEVNOTES_AUTHOR={author}");
-    println!(
-        "cargo:rustc-env=DEVNOTES_RUST_VERSION={}",
-        pinned_toolchain(&manifest_dir)
-    );
+    println!("cargo:rustc-env=DEVNOTES_RUST_VERSION={}", pinned_toolchain(&manifest_dir));
 }
 
 /// Every page of `docs/content`, by language and name, for `docs.rs` to embed: a page added there
@@ -59,11 +56,7 @@ fn list_the_documentation() {
             let path = file.expect("docs/content is readable").path();
             if path.extension().is_some_and(|extension| extension == "md") {
                 let id = path.file_stem().and_then(|stem| stem.to_str());
-                pages.push((
-                    language,
-                    id.expect("a page's name is text").to_owned(),
-                    path,
-                ));
+                pages.push((language, id.expect("a page's name is text").to_owned(), path));
             }
         }
     }
@@ -72,8 +65,7 @@ fn list_the_documentation() {
     let mut out = String::from("const SOURCES: &[(&str, &str, &str)] = &[\n");
     for (language, id, path) in pages {
         let path = path.to_str().expect("the repository is at a path of text");
-        writeln!(out, "    ({language:?}, {id:?}, include_str!({path:?})),")
-            .expect("a string grows");
+        writeln!(out, "    ({language:?}, {id:?}, include_str!({path:?})),").expect("a string grows");
     }
     out.push_str("];\n");
     let target = Path::new(&env::var("OUT_DIR").expect("cargo sets OUT_DIR")).join("docs.rs");

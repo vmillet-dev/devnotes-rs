@@ -2,9 +2,7 @@
 //! while the rail is put away, since nothing else then leads to the other areas.
 
 use crate::theme::tokens::{font, gap, radius};
-use egui::{
-    CornerRadius, FontFamily, Rect, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2,
-};
+use egui::{CornerRadius, FontFamily, Rect, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2};
 use i18n::{Key, Language, Message, keys};
 
 use crate::action::{Action as Asked, Actions, AppAction};
@@ -113,20 +111,12 @@ pub(crate) fn rail(ui: &mut Ui, current: Area, language: Language, actions: &mut
                     let on = area == current;
                     let colour = ink(ui, &response, on);
                     let rect = response.rect;
-                    let glyph = Rect::from_center_size(
-                        pos2(rect.center().x, rect.top() + 14.0),
-                        Vec2::splat(16.0),
-                    );
+                    let glyph =
+                        Rect::from_center_size(pos2(rect.center().x, rect.top() + 14.0), Vec2::splat(16.0));
                     icons::paint(ui, glyph, icon, colour);
                     let weight = if on { 600.0 } else { 400.0 };
-                    let words = widgets::text(
-                        ui,
-                        &name,
-                        font::META,
-                        weight,
-                        FontFamily::Proportional,
-                        colour,
-                    );
+                    let words =
+                        widgets::text(ui, &name, font::META, weight, FontFamily::Proportional, colour);
                     let at = pos2(rect.center().x - words.size().x / 2.0, rect.top() + 26.0);
                     ui.painter().galley(at, words, colour);
                 }

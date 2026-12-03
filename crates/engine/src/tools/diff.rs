@@ -111,7 +111,9 @@ pub enum JsonDiffAnswer {
     /// A side read by its shape came out as one value and no structure. ⚠️ Nearly any text is
     /// a YAML scalar: an nginx file was « read as YAML » and compared as one string changed
     /// into another. A format chosen by hand is taken at its word instead.
-    NotStructured { sides: Vec<JsonDiffSide> },
+    NotStructured {
+        sides: Vec<JsonDiffSide>,
+    },
 }
 
 // --- Paths.
@@ -139,22 +141,12 @@ struct Differ {
 
 fn summary(value: &Value) -> ValueSummary {
     match value {
-        Value::Object(map) => ValueSummary::Object {
-            keys: saturating_u32(map.len()),
-        },
-        Value::Array(items) => ValueSummary::Array {
-            items: saturating_u32(items.len()),
-        },
+        Value::Object(map) => ValueSummary::Object { keys: saturating_u32(map.len()) },
+        Value::Array(items) => ValueSummary::Array { items: saturating_u32(items.len()) },
         _ => {
             let text = value.to_string();
             let cut: String = text.chars().take(SUMMARY_CHARS).collect();
-            ValueSummary::Scalar {
-                text: if cut.len() < text.len() {
-                    format!("{cut}…")
-                } else {
-                    cut
-                },
-            }
+            ValueSummary::Scalar { text: if cut.len() < text.len() { format!("{cut}…") } else { cut } }
         }
     }
 }
@@ -167,17 +159,11 @@ impl Differ {
     /// What two values are compared by: key order and spaces taken out when asked.
     fn canonical(&self, value: &Value) -> String {
         match value {
-            Value::String(text) if self.ignore_whitespace => {
-                Value::String(collapsed(text)).to_string()
-            }
-            Value::Number(_) | Value::Bool(_) if self.untyped => {
-                Value::String(value.to_string()).to_string()
-            }
+            Value::String(text) if self.ignore_whitespace => Value::String(collapsed(text)).to_string(),
+            Value::Number(_) | Value::Bool(_) if self.untyped => Value::String(value.to_string()).to_string(),
             Value::Object(map) => {
-                let mut entries: Vec<(&String, String)> = map
-                    .iter()
-                    .map(|(key, value)| (key, self.canonical(value)))
-                    .collect();
+                let mut entries: Vec<(&String, String)> =
+                    map.iter().map(|(key, value)| (key, self.canonical(value))).collect();
                 if self.ignore_key_order {
                     entries.sort_by(|a, b| a.0.cmp(b.0));
                 }
@@ -188,26 +174,13 @@ impl Differ {
                 format!("{{{}}}", inner.join(","))
             }
             Value::Array(items) => {
-                format!(
-                    "[{}]",
-                    items
-                        .iter()
-                        .map(|item| self.canonical(item))
-                        .collect::<Vec<_>>()
-                        .join(",")
-                )
+                format!("[{}]", items.iter().map(|item| self.canonical(item)).collect::<Vec<_>>().join(","))
             }
             other => other.to_string(),
         }
     }
 
-    fn change(
-        &mut self,
-        kind: JsonChangeKind,
-        path: &str,
-        before: Option<&Value>,
-        after: Option<&Value>,
-    ) {
+    fn change(&mut self, kind: JsonChangeKind, path: &str, before: Option<&Value>, after: Option<&Value>) {
         self.changes.push(JsonChange {
             kind,
             path: path.to_owned(),
@@ -238,13 +211,7 @@ impl Differ {
         }
     }
 
-    fn objects(
-        &mut self,
-        left: &Map<String, Value>,
-        right: &Map<String, Value>,
-        path: &str,
-        at: &str,
-    ) {
+    fn objects(&mut self, left: &Map<String, Value>, right: &Map<String, Value>, path: &str, at: &str) {
         for (key, before) in left {
             let (key_path, key_at) = (child(path, key), pointer(at, key));
             if let Some(after) = right.get(key) {
@@ -260,10 +227,7 @@ impl Differ {
         }
         if !self.ignore_key_order {
             let common = |map: &Map<String, Value>, other: &Map<String, Value>| -> Vec<String> {
-                map.keys()
-                    .filter(|key| other.contains_key(*key))
-                    .cloned()
-                    .collect()
+                map.keys().filter(|key| other.contains_key(*key)).cloned().collect()
             };
             if common(left, right) != common(right, left) {
                 self.change(JsonChangeKind::Reordered, path, None, None);
@@ -286,48 +250,19 @@ impl Differ {
                 cursor += len;
                 continue;
             }
-            for ((index, before), after) in left
-                .iter()
-                .enumerate()
-                .skip(old.start)
-                .take(paired)
-                .zip(&right[new.start..])
+            for ((index, before), after) in
+                left.iter().enumerate().skip(old.start).take(paired).zip(&right[new.start..])
             {
                 let at_index = format!("{at}/{cursor}");
-                self.compare(
-                    before,
-                    after,
-                    &format!("{path}[{}]", new.start + index - old.start),
-                    &at_index,
-                );
+                self.compare(before, after, &format!("{path}[{}]", new.start + index - old.start), &at_index);
                 cursor += 1;
             }
-            for (index, before) in left
-                .iter()
-                .enumerate()
-                .take(old.end)
-                .skip(old.start + paired)
-            {
-                self.change(
-                    JsonChangeKind::Removed,
-                    &format!("{path}[{index}]"),
-                    Some(before),
-                    None,
-                );
+            for (index, before) in left.iter().enumerate().take(old.end).skip(old.start + paired) {
+                self.change(JsonChangeKind::Removed, &format!("{path}[{index}]"), Some(before), None);
                 self.operation("remove", &format!("{at}/{cursor}"), None);
             }
-            for (index, after) in right
-                .iter()
-                .enumerate()
-                .take(new.end)
-                .skip(new.start + paired)
-            {
-                self.change(
-                    JsonChangeKind::Added,
-                    &format!("{path}[{index}]"),
-                    None,
-                    Some(after),
-                );
+            for (index, after) in right.iter().enumerate().take(new.end).skip(new.start + paired) {
+                self.change(JsonChangeKind::Added, &format!("{path}[{index}]"), None, Some(after));
                 self.operation("add", &format!("{at}/{cursor}"), Some(after));
                 cursor += 1;
             }
@@ -395,13 +330,7 @@ impl Printer<'_> {
                         index + 1 < keys.len(),
                     );
                 }
-                self.push(
-                    depth,
-                    None,
-                    &format!("}}{tail}"),
-                    &format!("}}{tail}"),
-                    path,
-                );
+                self.push(depth, None, &format!("}}{tail}"), &format!("}}{tail}"), path);
             }
             Value::Array(items) if !items.is_empty() => {
                 self.push(depth, label, "[", "[", path);
@@ -425,13 +354,7 @@ impl Printer<'_> {
                     }
                     other => other.to_string(),
                 };
-                self.push(
-                    depth,
-                    label,
-                    &format!("{value}{tail}"),
-                    &format!("{key}{tail}"),
-                    path,
-                );
+                self.push(depth, label, &format!("{value}{tail}"), &format!("{key}{tail}"), path);
             }
         }
     }
@@ -450,29 +373,19 @@ impl Printer<'_> {
 }
 
 fn print(differ: &Differ, value: &Value, order: Option<&Value>) -> Vec<Line> {
-    let mut printer = Printer {
-        differ,
-        lines: Vec::new(),
-    };
+    let mut printer = Printer { differ, lines: Vec::new() };
     printer.value(value, order, 0, None, "$", false);
     printer.lines
 }
 
-fn row(
-    kind: JsonDiffRowKind,
-    left: Option<(usize, &Line)>,
-    right: Option<(usize, &Line)>,
-) -> JsonDiffRow {
+fn row(kind: JsonDiffRowKind, left: Option<(usize, &Line)>, right: Option<(usize, &Line)>) -> JsonDiffRow {
     let line = |(index, line): (usize, &Line)| JsonDiffLine {
         number: saturating_u32(index + 1),
         text: line.text.clone(),
     };
     JsonDiffRow {
         kind,
-        path: left
-            .or(right)
-            .map(|(_, line)| line.path.clone())
-            .unwrap_or_default(),
+        path: left.or(right).map(|(_, line)| line.path.clone()).unwrap_or_default(),
         left: left.map(line),
         right: right.map(line),
     }
@@ -496,20 +409,10 @@ fn rows(left: &[Line], right: &[Line]) -> Vec<JsonDiffRow> {
             let (a, b) = (old.start + offset, new.start + offset);
             rows.push(row(kind, Some((a, &left[a])), Some((b, &right[b]))));
         }
-        for line in left
-            .iter()
-            .enumerate()
-            .take(old.end)
-            .skip(old.start + paired)
-        {
+        for line in left.iter().enumerate().take(old.end).skip(old.start + paired) {
             rows.push(row(JsonDiffRowKind::Removed, Some(line), None));
         }
-        for line in right
-            .iter()
-            .enumerate()
-            .take(new.end)
-            .skip(new.start + paired)
-        {
+        for line in right.iter().enumerate().take(new.end).skip(new.start + paired) {
             rows.push(row(JsonDiffRowKind::Added, None, Some(line)));
         }
     }
@@ -521,12 +424,7 @@ pub fn diff(request: &JsonDiffRequest) -> JsonDiffAnswer {
         let format = forced.unwrap_or_else(|| detect(text));
         read_value(text, format)
             .map(|value| (value, format))
-            .map_err(|(line, column)| JsonDiffAnswer::Unreadable {
-                side,
-                format,
-                line,
-                column,
-            })
+            .map_err(|(line, column)| JsonDiffAnswer::Unreadable { side, format, line, column })
     };
     let ((a, format_a), (b, format_b)) = match (
         parse(&request.a, request.format_a, JsonDiffSide::A),
@@ -538,13 +436,11 @@ pub fn diff(request: &JsonDiffRequest) -> JsonDiffAnswer {
     let loose = |value: &Value, forced: Option<DataFormat>| {
         forced.is_none() && !value.is_object() && !value.is_array()
     };
-    let sides: Vec<JsonDiffSide> = [
-        (JsonDiffSide::A, loose(&a, request.format_a)),
-        (JsonDiffSide::B, loose(&b, request.format_b)),
-    ]
-    .into_iter()
-    .filter_map(|(side, loose)| loose.then_some(side))
-    .collect();
+    let sides: Vec<JsonDiffSide> =
+        [(JsonDiffSide::A, loose(&a, request.format_a)), (JsonDiffSide::B, loose(&b, request.format_b))]
+            .into_iter()
+            .filter_map(|(side, loose)| loose.then_some(side))
+            .collect();
     if !sides.is_empty() {
         return JsonDiffAnswer::NotStructured { sides };
     }
@@ -558,17 +454,14 @@ pub fn diff(request: &JsonDiffRequest) -> JsonDiffAnswer {
     };
     differ.compare(&a, &b, "$", "");
 
-    let counts = differ
-        .changes
-        .iter()
-        .fold(JsonDiffCounts::default(), |mut counts, change| {
-            match change.kind {
-                JsonChangeKind::Added => counts.added += 1,
-                JsonChangeKind::Removed => counts.removed += 1,
-                JsonChangeKind::Modified | JsonChangeKind::Reordered => counts.modified += 1,
-            }
-            counts
-        });
+    let counts = differ.changes.iter().fold(JsonDiffCounts::default(), |mut counts, change| {
+        match change.kind {
+            JsonChangeKind::Added => counts.added += 1,
+            JsonChangeKind::Removed => counts.removed += 1,
+            JsonChangeKind::Modified | JsonChangeKind::Reordered => counts.modified += 1,
+        }
+        counts
+    });
     let mut rows = rows(&print(&differ, &a, None), &print(&differ, &b, Some(&a)));
     let rows_truncated = rows.len() > MAX_ROWS;
     rows.truncate(MAX_ROWS);
@@ -619,25 +512,16 @@ mod tests {
             ignore_key_order,
             ignore_whitespace,
         }) {
-            JsonDiffAnswer::Compared {
-                changes,
-                counts,
-                rows,
-                patch,
-                ..
-            } => (changes, counts, rows, serde_json::from_str(&patch).unwrap()),
-            JsonDiffAnswer::Unreadable {
-                side, line, column, ..
-            } => panic!("{side:?} {line}:{column}"),
+            JsonDiffAnswer::Compared { changes, counts, rows, patch, .. } => {
+                (changes, counts, rows, serde_json::from_str(&patch).unwrap())
+            }
+            JsonDiffAnswer::Unreadable { side, line, column, .. } => panic!("{side:?} {line}:{column}"),
             JsonDiffAnswer::NotStructured { sides } => panic!("no structure: {sides:?}"),
         }
     }
 
     fn summaries(changes: &[JsonChange]) -> Vec<(JsonChangeKind, &str)> {
-        changes
-            .iter()
-            .map(|change| (change.kind, change.path.as_str()))
-            .collect()
+        changes.iter().map(|change| (change.kind, change.path.as_str())).collect()
     }
 
     #[test]
@@ -656,20 +540,8 @@ mod tests {
                 (JsonChangeKind::Added, "$.sentry"),
             ]
         );
-        assert_eq!(
-            counts,
-            JsonDiffCounts {
-                added: 2,
-                removed: 1,
-                modified: 4
-            }
-        );
-        assert_eq!(
-            changes[2].before,
-            Some(ValueSummary::Scalar {
-                text: "10".to_owned()
-            })
-        );
+        assert_eq!(counts, JsonDiffCounts { added: 2, removed: 1, modified: 4 });
+        assert_eq!(changes[2].before, Some(ValueSummary::Scalar { text: "10".to_owned() }));
         assert_eq!(changes[6].after, Some(ValueSummary::Object { keys: 1 }));
     }
 
@@ -694,18 +566,11 @@ mod tests {
 
     #[test]
     fn an_element_inserted_at_the_top_is_one_change() {
-        let (changes, _, _, patch) = compared(
-            r#"[{"id":1},{"id":2}]"#,
-            r#"[{"id":0},{"id":1},{"id":2}]"#,
-            true,
-            true,
-        );
+        let (changes, _, _, patch) =
+            compared(r#"[{"id":1},{"id":2}]"#, r#"[{"id":0},{"id":1},{"id":2}]"#, true, true);
 
         assert_eq!(summaries(&changes), [(JsonChangeKind::Added, "$[0]")]);
-        assert_eq!(
-            patch,
-            serde_json::json!([{ "op": "add", "path": "/0", "value": { "id": 0 } }])
-        );
+        assert_eq!(patch, serde_json::json!([{ "op": "add", "path": "/0", "value": { "id": 0 } }]));
     }
 
     /// The patch is checked by applying it, which is what anyone will do with it.
@@ -741,19 +606,12 @@ mod tests {
         for (a, b) in [
             (STAGING, PRODUCTION),
             (r#"{"l":[1,2,3,4,5]}"#, r#"{"l":[0,2,9,4,6,7]}"#),
-            (
-                r#"{"a/b":{"c~d":1},"x":[{"k":1},{"k":2}]}"#,
-                r#"{"a/b":{"c~d":2},"x":[{"k":2}]}"#,
-            ),
+            (r#"{"a/b":{"c~d":1},"x":[{"k":1},{"k":2}]}"#, r#"{"a/b":{"c~d":2},"x":[{"k":2}]}"#),
         ] {
             let (_, _, _, patch) = compared(a, b, true, false);
             let mut document: Value = serde_json::from_str(a).unwrap();
             apply(&mut document, &patch);
-            assert_eq!(
-                document,
-                serde_json::from_str::<Value>(b).unwrap(),
-                "{patch}"
-            );
+            assert_eq!(document, serde_json::from_str::<Value>(b).unwrap(), "{patch}");
         }
     }
 
@@ -766,36 +624,13 @@ mod tests {
         assert_eq!(replicas.left.as_ref().unwrap().text, "  \"replicas\": 2,");
         assert_eq!(replicas.right.as_ref().unwrap().text, "  \"replicas\": 6,");
         let service = rows.iter().find(|row| row.path == "$.service").unwrap();
-        assert_eq!(
-            service.kind,
-            JsonDiffRowKind::Same,
-            "B's keys follow A's order when order is ignored"
-        );
-        let added = rows
-            .iter()
-            .find(|row| row.path == "$.database.readReplica")
-            .unwrap();
-        assert_eq!(
-            (added.kind, added.left.is_none()),
-            (JsonDiffRowKind::Added, true)
-        );
-        let kept = rows
-            .iter()
-            .find(|row| row.path == "$.features.newInvoices")
-            .unwrap();
-        assert_eq!(
-            kept.kind,
-            JsonDiffRowKind::Same,
-            "a comma lost is no change"
-        );
-        let removed = rows
-            .iter()
-            .find(|row| row.path == "$.features.betaExports")
-            .unwrap();
-        assert_eq!(
-            (removed.kind, removed.right.is_none()),
-            (JsonDiffRowKind::Removed, true)
-        );
+        assert_eq!(service.kind, JsonDiffRowKind::Same, "B's keys follow A's order when order is ignored");
+        let added = rows.iter().find(|row| row.path == "$.database.readReplica").unwrap();
+        assert_eq!((added.kind, added.left.is_none()), (JsonDiffRowKind::Added, true));
+        let kept = rows.iter().find(|row| row.path == "$.features.newInvoices").unwrap();
+        assert_eq!(kept.kind, JsonDiffRowKind::Same, "a comma lost is no change");
+        let removed = rows.iter().find(|row| row.path == "$.features.betaExports").unwrap();
+        assert_eq!((removed.kind, removed.right.is_none()), (JsonDiffRowKind::Removed, true));
     }
 
     #[test]
@@ -835,22 +670,10 @@ mod tests {
     }
 
     const SAME: [(DataFormat, &str); 4] = [
-        (
-            DataFormat::Json,
-            r#"{ "server": { "host": "db", "port": 5432, "tls": true } }"#,
-        ),
-        (
-            DataFormat::Yaml,
-            "# the database\nserver:\n  host: db\n  port: 5432 # default\n  tls: true\n",
-        ),
-        (
-            DataFormat::Toml,
-            "[server]\nhost = \"db\"\nport = 5432\ntls = true\n",
-        ),
-        (
-            DataFormat::Xml,
-            "<server><host>db</host><port>5432</port><tls>true</tls></server>",
-        ),
+        (DataFormat::Json, r#"{ "server": { "host": "db", "port": 5432, "tls": true } }"#),
+        (DataFormat::Yaml, "# the database\nserver:\n  host: db\n  port: 5432 # default\n  tls: true\n"),
+        (DataFormat::Toml, "[server]\nhost = \"db\"\nport = 5432\ntls = true\n"),
+        (DataFormat::Xml, "<server><host>db</host><port>5432</port><tls>true</tls></server>"),
     ];
 
     #[test]
@@ -858,17 +681,11 @@ mod tests {
         for (format_a, a) in SAME {
             for (format_b, b) in SAME {
                 match read_as(a, b, None, None) {
-                    JsonDiffAnswer::Compared {
-                        changes,
-                        format_a: read_a,
-                        format_b: read_b,
-                        ..
-                    } => {
+                    JsonDiffAnswer::Compared { changes, format_a: read_a, format_b: read_b, .. } => {
                         assert!(changes.is_empty(), "{format_a:?} against {format_b:?}");
                         assert_eq!((read_a, read_b), (format_a, format_b));
                     }
-                    refused @ (JsonDiffAnswer::Unreadable { .. }
-                    | JsonDiffAnswer::NotStructured { .. }) => {
+                    refused @ (JsonDiffAnswer::Unreadable { .. } | JsonDiffAnswer::NotStructured { .. }) => {
                         panic!("{format_a:?} against {format_b:?}: {refused:?}")
                     }
                 }
@@ -903,23 +720,17 @@ mod tests {
 
         assert_eq!(
             read_as(nginx, other, None, None),
-            JsonDiffAnswer::NotStructured {
-                sides: vec![JsonDiffSide::A, JsonDiffSide::B]
-            }
+            JsonDiffAnswer::NotStructured { sides: vec![JsonDiffSide::A, JsonDiffSide::B] }
         );
         assert_eq!(
             read_as(document, nginx, None, None),
-            JsonDiffAnswer::NotStructured {
-                sides: vec![JsonDiffSide::B]
-            }
+            JsonDiffAnswer::NotStructured { sides: vec![JsonDiffSide::B] }
         );
         // A number, a quoted string, a word: one value each, whatever would read it.
         for scalar in ["42", r#""a string""#, "true", "null", "just words"] {
             assert_eq!(
                 read_as(scalar, document, None, None),
-                JsonDiffAnswer::NotStructured {
-                    sides: vec![JsonDiffSide::A]
-                },
+                JsonDiffAnswer::NotStructured { sides: vec![JsonDiffSide::A] },
                 "{scalar}"
             );
         }
@@ -929,17 +740,12 @@ mod tests {
     fn a_format_chosen_by_hand_is_taken_at_its_word_even_for_one_value() {
         assert!(matches!(
             read_as("one", "two", Some(DataFormat::Yaml), Some(DataFormat::Yaml)),
-            JsonDiffAnswer::Compared {
-                counts: JsonDiffCounts { modified: 1, .. },
-                ..
-            }
+            JsonDiffAnswer::Compared { counts: JsonDiffCounts { modified: 1, .. }, .. }
         ));
         // Chosen on one side only, the other is still read by its shape.
         assert_eq!(
             read_as("one", "two", Some(DataFormat::Yaml), None),
-            JsonDiffAnswer::NotStructured {
-                sides: vec![JsonDiffSide::B]
-            }
+            JsonDiffAnswer::NotStructured { sides: vec![JsonDiffSide::B] }
         );
     }
 
@@ -976,19 +782,11 @@ mod tests {
         let json = r#"{ "a": 1 }"#;
         assert!(matches!(
             read_as(json, json, Some(DataFormat::Yaml), None),
-            JsonDiffAnswer::Compared {
-                format_a: DataFormat::Yaml,
-                format_b: DataFormat::Json,
-                ..
-            }
+            JsonDiffAnswer::Compared { format_a: DataFormat::Yaml, format_b: DataFormat::Json, .. }
         ));
         assert!(matches!(
             read_as(json, json, None, Some(DataFormat::Toml)),
-            JsonDiffAnswer::Unreadable {
-                side: JsonDiffSide::B,
-                format: DataFormat::Toml,
-                ..
-            }
+            JsonDiffAnswer::Unreadable { side: JsonDiffSide::B, format: DataFormat::Toml, .. }
         ));
     }
 
@@ -1001,14 +799,7 @@ mod tests {
             true,
         );
 
-        assert_eq!(
-            counts,
-            JsonDiffCounts {
-                added: 0,
-                removed: 0,
-                modified: 1
-            }
-        );
+        assert_eq!(counts, JsonDiffCounts { added: 0, removed: 0, modified: 1 });
         assert_eq!(changes[0].path, "$.server['@port']");
     }
 
@@ -1026,21 +817,12 @@ mod tests {
 
         let (_, _, rows, _) = compared(text, text, true, true);
 
-        let pretty =
-            serde_json::to_string_pretty(&serde_json::from_str::<Value>(text).unwrap()).unwrap();
-        for side in [
-            |row: &JsonDiffRow| row.left.clone(),
-            |row: &JsonDiffRow| row.right.clone(),
-        ] {
+        let pretty = serde_json::to_string_pretty(&serde_json::from_str::<Value>(text).unwrap()).unwrap();
+        for side in [|row: &JsonDiffRow| row.left.clone(), |row: &JsonDiffRow| row.right.clone()] {
             let lines: Vec<_> = rows.iter().map(|row| side(row).unwrap()).collect();
             let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
             assert_eq!(texts.join("\n"), pretty);
-            assert!(
-                lines
-                    .iter()
-                    .zip(1..)
-                    .all(|(line, number)| line.number == number)
-            );
+            assert!(lines.iter().zip(1..).all(|(line, number)| line.number == number));
         }
         assert!(rows.iter().all(|row| row.kind == JsonDiffRowKind::Same));
     }
@@ -1055,22 +837,14 @@ mod tests {
             .filter(|row| row.left.is_some())
             .map(|row| row.path.as_str())
             .collect();
-        assert_eq!(
-            paths,
-            [
-                "$", "$.a", "$.a[0]", "$.a[1]", "$.a[1].b", "$.a[1]", "$.a", "$"
-            ]
-        );
+        assert_eq!(paths, ["$", "$.a", "$.a[0]", "$.a[1]", "$.a[1].b", "$.a[1]", "$.a", "$"]);
     }
 
     /// Lists meet item for item, as objects do key for key.
     #[test]
     fn the_keys_of_an_object_in_a_list_follow_the_other_side_s_order() {
         let (_, _, rows, _) = compared(r#"[{"a":1,"b":2}]"#, r#"[{"b":2,"a":1}]"#, true, true);
-        assert!(
-            rows.iter().all(|row| row.kind == JsonDiffRowKind::Same),
-            "{rows:?}"
-        );
+        assert!(rows.iter().all(|row| row.kind == JsonDiffRowKind::Same), "{rows:?}");
 
         let (_, _, rows, _) = compared(r#"[{"a":1,"b":2}]"#, r#"[{"b":2,"a":1}]"#, false, true);
         assert!(rows.iter().any(|row| row.kind != JsonDiffRowKind::Same));
@@ -1083,16 +857,8 @@ mod tests {
             rows.iter().map(|row| row.kind).collect()
         };
 
-        assert!(
-            kinds(true)
-                .iter()
-                .all(|kind| *kind == JsonDiffRowKind::Same)
-        );
-        assert!(
-            kinds(false)
-                .iter()
-                .any(|kind| *kind != JsonDiffRowKind::Same)
-        );
+        assert!(kinds(true).iter().all(|kind| *kind == JsonDiffRowKind::Same));
+        assert!(kinds(false).iter().any(|kind| *kind != JsonDiffRowKind::Same));
     }
 
     /// Two objects of a list are one when only the order of their keys differs.
@@ -1111,17 +877,9 @@ mod tests {
 
         assert_eq!(
             summaries(&changes),
-            [
-                (JsonChangeKind::Removed, "$[1]"),
-                (JsonChangeKind::Removed, "$[2]")
-            ]
+            [(JsonChangeKind::Removed, "$[1]"), (JsonChangeKind::Removed, "$[2]")]
         );
-        assert_eq!(
-            changes[0].before,
-            Some(ValueSummary::Scalar {
-                text: "2".to_owned()
-            })
-        );
+        assert_eq!(changes[0].before, Some(ValueSummary::Scalar { text: "2".to_owned() }));
         assert_eq!(counts.removed, 2);
         let mut document = serde_json::json!([1, 2, 3, 4]);
         apply(&mut document, &patch);
@@ -1130,19 +888,11 @@ mod tests {
 
     #[test]
     fn several_items_added_in_a_row_are_added_in_their_order() {
-        for (a, b) in [
-            ("[1]", "[1,2,3]"),
-            ("[1,9]", "[0,5,1,7,8,9]"),
-            ("[1,2,3]", "[7,8,9,10,11]"),
-        ] {
+        for (a, b) in [("[1]", "[1,2,3]"), ("[1,9]", "[0,5,1,7,8,9]"), ("[1,2,3]", "[7,8,9,10,11]")] {
             let (_, _, _, patch) = compared(a, b, true, true);
             let mut document: Value = serde_json::from_str(a).unwrap();
             apply(&mut document, &patch);
-            assert_eq!(
-                document,
-                serde_json::from_str::<Value>(b).unwrap(),
-                "{patch}"
-            );
+            assert_eq!(document, serde_json::from_str::<Value>(b).unwrap(), "{patch}");
         }
     }
 
@@ -1159,11 +909,7 @@ mod tests {
                 ignore_whitespace: true,
             };
             match diff(&request) {
-                JsonDiffAnswer::Compared {
-                    rows,
-                    rows_truncated,
-                    ..
-                } => (rows.len(), rows_truncated),
+                JsonDiffAnswer::Compared { rows, rows_truncated, .. } => (rows.len(), rows_truncated),
                 other => panic!("{other:?}"),
             }
         };

@@ -34,10 +34,7 @@ fn main() -> ExitCode {
     // First, for the script host too: it logs nothing there, and exits the same.
     logging::install_panic_hook();
     // A script host opens no window and writes no log.
-    if std::env::args_os()
-        .nth(1)
-        .is_some_and(|arg| arg == engine::SCRIPT_HOST_ARG)
-    {
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == engine::SCRIPT_HOST_ARG) {
         std::process::exit(engine::serve_scripts());
     }
 
@@ -81,9 +78,8 @@ fn main() -> ExitCode {
 #[cfg(target_os = "linux")]
 fn missing_library() -> Option<&'static str> {
     let x11 = std::env::var_os("DISPLAY").is_some();
-    (x11 && xkbcommon_dl::x11::xkbcommon_x11_option().is_none()).then_some(
-        "libxkbcommon-x11 (libxkbcommon-x11-0 on Debian and Ubuntu, libxkbcommon-x11 on Fedora)",
-    )
+    (x11 && xkbcommon_dl::x11::xkbcommon_x11_option().is_none())
+        .then_some("libxkbcommon-x11 (libxkbcommon-x11-0 on Debian and Ubuntu, libxkbcommon-x11 on Fedora)")
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -98,9 +94,9 @@ fn not_opened(error: &eframe::Error) -> String {
     use eframe::egui_wgpu::WgpuError;
 
     match error {
-        eframe::Error::Wgpu(
-            WgpuError::CreateSurfaceError(_) | WgpuError::RequestAdapterError(_),
-        ) if cfg!(target_os = "linux") => {
+        eframe::Error::Wgpu(WgpuError::CreateSurfaceError(_) | WgpuError::RequestAdapterError(_))
+            if cfg!(target_os = "linux") =>
+        {
             format!(
                 "The window did not open: no graphics driver answered, neither Vulkan nor OpenGL \
                  ({error}). Install your graphics card's drivers, or Mesa's: mesa-vulkan-drivers \
@@ -127,23 +123,17 @@ fn hand_over(profile: &Path, action: Option<String>) -> ExitCode {
 fn run(locations: Locations, instance: Instance) -> eframe::Result {
     let restored = platform::window::read(&locations.window);
     let preferences = Preferences::read(&locations.profile.join(engine::layout::PREFERENCES));
-    let language = ui::services::settings::Settings::read(&preferences)
-        .locale
-        .language();
+    let language = ui::services::settings::Settings::read(&preferences).locale.language();
     logging::tell_when_stopped(language, &locations.logs);
     let (inbox, waker, inputs) = ui::inputs::channel();
     let heard = inbox.clone();
-    if let Err(error) =
-        instance.serve(move |message| heard.post(ui::inputs::Input::Instance(message)))
-    {
+    if let Err(error) = instance.serve(move |message| heard.post(ui::inputs::Input::Instance(message))) {
         log::warn!("Second launches will not be heard: {error}");
     }
     // ⚠️ Called with the event loop running: macOS makes no tray icon before.
     let startup = move || ui::Startup {
         desktop: desktop::start(&preferences, &inbox),
-        paths: engine::Paths {
-            profile: locations.profile,
-        },
+        paths: engine::Paths { profile: locations.profile },
         window_file: locations.window,
         geometry: restored,
         reduced_motion: platform::motion::system_prefers_reduced(),
@@ -264,22 +254,14 @@ mod tests {
             panic!("the profile was taken");
         };
         let (heard, hearing) = mpsc::channel();
-        first
-            .serve(move |message| heard.send(message).unwrap())
-            .unwrap();
+        first.serve(move |message| heard.send(message).unwrap()).unwrap();
 
         assert_eq!(hand_over(profile.path(), None), ExitCode::SUCCESS);
-        assert_eq!(
-            hand_over(profile.path(), Some("palette".to_string())),
-            ExitCode::SUCCESS
-        );
+        assert_eq!(hand_over(profile.path(), Some("palette".to_string())), ExitCode::SUCCESS);
 
         let wait = Duration::from_secs(10);
         assert_eq!(hearing.recv_timeout(wait).unwrap(), Message::Reveal);
-        assert_eq!(
-            hearing.recv_timeout(wait).unwrap(),
-            Message::Action("palette".to_string())
-        );
+        assert_eq!(hearing.recv_timeout(wait).unwrap(), Message::Action("palette".to_string()));
     }
 
     #[test]
@@ -297,21 +279,14 @@ mod tests {
 
         let said = not_opened(&no_adapter);
 
-        assert_eq!(
-            said.contains("neither Vulkan nor OpenGL"),
-            cfg!(target_os = "linux")
-        );
-        assert_eq!(
-            said.contains("mesa-vulkan-drivers"),
-            cfg!(target_os = "linux")
-        );
+        assert_eq!(said.contains("neither Vulkan nor OpenGL"), cfg!(target_os = "linux"));
+        assert_eq!(said.contains("mesa-vulkan-drivers"), cfg!(target_os = "linux"));
         assert!(!said.contains('\n'), "{said}");
     }
 
     #[test]
     fn another_renderer_error_is_said_as_it_is() {
-        let no_format =
-            eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::NoSurfaceFormatsAvailable);
+        let no_format = eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::NoSurfaceFormatsAvailable);
 
         let said = not_opened(&no_format);
 
@@ -324,14 +299,8 @@ mod tests {
         let options = options(None);
 
         assert_eq!(options.viewport.visible, Some(false));
-        assert_eq!(
-            options.viewport.inner_size,
-            Some(egui::vec2(1_100.0, 720.0))
-        );
-        assert_eq!(
-            options.viewport.min_inner_size,
-            Some(egui::vec2(640.0, 480.0))
-        );
+        assert_eq!(options.viewport.inner_size, Some(egui::vec2(1_100.0, 720.0)));
+        assert_eq!(options.viewport.min_inner_size, Some(egui::vec2(640.0, 480.0)));
         assert!(options.viewport.icon.is_some());
         assert!(options.centered);
         assert!(!options.persist_window);
@@ -339,13 +308,8 @@ mod tests {
 
     #[test]
     fn a_later_launch_opens_where_the_window_was() {
-        let options = options(Some(Geometry {
-            x: 40.0,
-            y: 30.0,
-            width: 900.0,
-            height: 600.0,
-            maximized: true,
-        }));
+        let options =
+            options(Some(Geometry { x: 40.0, y: 30.0, width: 900.0, height: 600.0, maximized: true }));
 
         assert_eq!(options.viewport.visible, Some(false));
         assert_eq!(options.viewport.inner_size, Some(egui::vec2(900.0, 600.0)));

@@ -48,10 +48,9 @@ pub(crate) fn write(path: &str, bytes: &[u8]) -> Result<(), FileProblem> {
 
 /// What the tool shows of the file: its name, never the folders above it.
 pub(crate) fn name_of(path: &str) -> String {
-    Path::new(path).file_name().map_or_else(
-        || path.to_owned(),
-        |name| name.to_string_lossy().into_owned(),
-    )
+    Path::new(path)
+        .file_name()
+        .map_or_else(|| path.to_owned(), |name| name.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -96,14 +95,8 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let inside = folder.path().join("absent").join("a");
 
-        assert_eq!(
-            read_limited(&folder.path().to_string_lossy()),
-            Err(FileProblem::Unreadable)
-        );
-        assert_eq!(
-            write(&inside.to_string_lossy(), b"a"),
-            Err(FileProblem::Unwritable)
-        );
+        assert_eq!(read_limited(&folder.path().to_string_lossy()), Err(FileProblem::Unreadable));
+        assert_eq!(write(&inside.to_string_lossy(), b"a"), Err(FileProblem::Unwritable));
         assert_eq!(name_of("/"), "/");
     }
 }

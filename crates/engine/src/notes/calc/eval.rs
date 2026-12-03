@@ -25,10 +25,7 @@ impl Shown {
     pub(super) fn calc_unit(self) -> CalcUnit {
         match self {
             Self::One(unit) => CalcUnit { unit, per: None },
-            Self::Per(unit, per) => CalcUnit {
-                unit,
-                per: Some(per),
-            },
+            Self::Per(unit, per) => CalcUnit { unit, per: Some(per) },
         }
     }
 }
@@ -41,10 +38,7 @@ pub(super) struct Factor {
 }
 
 impl Factor {
-    const ONE: Self = Self {
-        above: Decimal::ONE,
-        below: Decimal::ONE,
-    };
+    const ONE: Self = Self { above: Decimal::ONE, below: Decimal::ONE };
 
     fn apply(self, number: Decimal) -> Result<Decimal, CalcError> {
         number
@@ -93,12 +87,7 @@ impl Value {
     }
 
     fn number(amount: Decimal) -> Self {
-        Self::Quantity(Quantity {
-            amount,
-            dim: Dim::NONE,
-            unit: None,
-            spans: false,
-        })
+        Self::Quantity(Quantity { amount, dim: Dim::NONE, unit: None, spans: false })
     }
 }
 
@@ -275,11 +264,7 @@ impl<'a> Parser<'a> {
     }
 
     fn skip_quoted(&mut self) {
-        while self
-            .tokens
-            .get(self.at)
-            .is_some_and(|token| token.tok == Tok::Quoted)
-        {
+        while self.tokens.get(self.at).is_some_and(|token| token.tok == Tok::Quoted) {
             self.kinds[self.at] = Some(TokenKind::Comment);
             self.at += 1;
         }
@@ -290,17 +275,12 @@ impl<'a> Parser<'a> {
     fn remark_end(&self) -> Option<usize> {
         self.peek_symbol(&['('])?;
         let inside = self.at + 1;
-        let close = inside
-            + self.tokens[inside..]
-                .iter()
-                .position(|token| token.tok == Tok::Symbol(')'))?;
-        let words = self.tokens[inside..close]
-            .iter()
-            .all(|token| match &token.tok {
-                Tok::Word(word) => !self.context.variables.contains_key(word),
-                Tok::Other(_) | Tok::Quoted => true,
-                _ => false,
-            });
+        let close = inside + self.tokens[inside..].iter().position(|token| token.tok == Tok::Symbol(')'))?;
+        let words = self.tokens[inside..close].iter().all(|token| match &token.tok {
+            Tok::Word(word) => !self.context.variables.contains_key(word),
+            Tok::Other(_) | Tok::Quoted => true,
+            _ => false,
+        });
         (close > inside && words).then_some(close + 1)
     }
 
@@ -374,9 +354,7 @@ impl<'a> Parser<'a> {
     }
 
     fn notation_at(&self, index: usize) -> bool {
-        self.tokens
-            .get(index)
-            .is_some_and(|token| token.tok == Tok::Symbol('%'))
+        self.tokens.get(index).is_some_and(|token| token.tok == Tok::Symbol('%'))
             || NOTATIONS
                 .iter()
                 .map(|(word, _)| *word)
@@ -388,10 +366,7 @@ impl<'a> Parser<'a> {
     fn factor_of(&self, unit: &UnitDef) -> Factor {
         match self.context.css.factor(unit.id) {
             Some((above, below)) => Factor { above, below },
-            None => Factor {
-                above: unit.factor,
-                below: Decimal::ONE,
-            },
+            None => Factor { above: unit.factor, below: Decimal::ONE },
         }
     }
 
@@ -405,10 +380,7 @@ impl<'a> Parser<'a> {
 
     fn unit_at(&self, index: usize) -> Option<&'a UnitDef> {
         let text = self.text_at(index)?;
-        self.context
-            .symbols
-            .get(text.as_str())
-            .map(|&found| &self.context.units[found])
+        self.context.symbols.get(text.as_str()).map(|&found| &self.context.units[found])
     }
 
     /// A unit, or one over another written without a space: `€/h`, `Mo/s`. Its factor comes
@@ -427,11 +399,7 @@ impl<'a> Parser<'a> {
             self.take(TokenKind::Unit);
             self.take(TokenKind::Unit);
             let factor = self.factor_of(first).over(self.factor_of(second))?;
-            return Some((
-                Shown::Per(first.id, second.id),
-                first.dim.over(second.dim),
-                factor,
-            ));
+            return Some((Shown::Per(first.id, second.id), first.dim.over(second.dim), factor));
         }
         Some((Shown::One(first.id), first.dim, self.factor_of(first)))
     }
@@ -450,8 +418,7 @@ impl<'a> Parser<'a> {
                 value = share_of(value, &whole, share).map_err(|error| self.blame(error))?;
             } else if self.eat(CalcWord::IsTo) {
                 value = self.proportion(value)?;
-            } else if self.duration_after(CalcWord::After) || self.duration_after(CalcWord::During)
-            {
+            } else if self.duration_after(CalcWord::After) || self.duration_after(CalcWord::During) {
                 value = self.compound(value)?;
             } else if self.eat(CalcWord::Invested) {
                 // `500 € investis 1 500 € récupérés` is ×3.
@@ -505,22 +472,15 @@ impl<'a> Parser<'a> {
         };
         let step = self.nearest()?;
         if direction.is_some() || step.is_some() {
-            let (direction, step) = (
-                direction.unwrap_or(Rounding::Nearest),
-                step.unwrap_or(Decimal::ONE),
-            );
-            let rounded = self.in_its_unit(value.clone(), |amount| {
-                maths::round_to(amount, step, direction)
-            });
+            let (direction, step) = (direction.unwrap_or(Rounding::Nearest), step.unwrap_or(Decimal::ONE));
+            let rounded = self.in_its_unit(value.clone(), |amount| maths::round_to(amount, step, direction));
             return rounded.map(Some).map_err(|error| self.blame(error));
         }
         let Some(places) = self.places() else {
             return Ok(None);
         };
         self.places = Some(places);
-        Ok(Some(self.in_its_unit(value.clone(), |amount| {
-            Ok(maths::round_places(amount, places))
-        })?))
+        Ok(Some(self.in_its_unit(value.clone(), |amount| Ok(maths::round_places(amount, places)))?))
     }
 
     /// `au 10 près`, `au millier près`, `to nearest 10`: the step to round to.
@@ -552,8 +512,7 @@ impl<'a> Parser<'a> {
         let opener = [CalcWord::At, CalcWord::Convert, CalcWord::To]
             .into_iter()
             .find_map(|word| self.sees(word))?;
-        let Some(Tok::Number(places)) = self.tokens.get(self.at + opener).map(|token| &token.tok)
-        else {
+        let Some(Tok::Number(places)) = self.tokens.get(self.at + opener).map(|token| &token.tok) else {
             return None;
         };
         let places = places.to_u32().filter(|_| places.fract().is_zero())?;
@@ -571,20 +530,15 @@ impl<'a> Parser<'a> {
     }
 
     /// Rounded in the unit it is shown in: `1,236 km à 2 décimales` is 1,24 km, not 1 236 m.
-    fn in_its_unit(
-        &self,
-        value: Value,
-        round: impl Fn(Decimal) -> Result<Decimal, CalcError>,
-    ) -> Answer {
+    fn in_its_unit(&self, value: Value, round: impl Fn(Decimal) -> Result<Decimal, CalcError>) -> Answer {
         match value {
             Value::Quantity(quantity) => {
                 let Factor { above, below } = match quantity.unit {
                     _ if quantity.dim.has_temperature() => Factor::ONE,
                     Some(Shown::One(unit)) => self.unit_factor(unit),
-                    Some(Shown::Per(top, bottom)) => self
-                        .unit_factor(top)
-                        .over(self.unit_factor(bottom))
-                        .ok_or_else(overflow)?,
+                    Some(Shown::Per(top, bottom)) => {
+                        self.unit_factor(top).over(self.unit_factor(bottom)).ok_or_else(overflow)?
+                    }
                     None => Factor::ONE,
                 };
                 let shown = quantity
@@ -600,10 +554,7 @@ impl<'a> Parser<'a> {
             }
             Value::Percent { ratio, signed } => {
                 let percent = round(ratio * Decimal::ONE_HUNDRED)?;
-                Ok(Value::Percent {
-                    ratio: percent / Decimal::ONE_HUNDRED,
-                    signed,
-                })
+                Ok(Value::Percent { ratio: percent / Decimal::ONE_HUNDRED, signed })
             }
             Value::Date(_) => Err(CalcError::Unsupported),
         }
@@ -649,9 +600,7 @@ impl<'a> Parser<'a> {
                 true
             });
         if percent {
-            return change(from, to)
-                .map(Some)
-                .map_err(|error| self.blame(error));
+            return change(from, to).map(Some).map_err(|error| self.blame(error));
         }
         if self.eat(CalcWord::WhatTimes) {
             let times = divide(to.clone(), from.clone()).map_err(|error| self.blame(error))?;
@@ -667,19 +616,11 @@ impl<'a> Parser<'a> {
         if !self.eat(CalcWord::Like) {
             return Err(self.unreadable());
         }
-        let third = if self.eat(CalcWord::What) {
-            None
-        } else {
-            Some(self.additive()?)
-        };
+        let third = if self.eat(CalcWord::What) { None } else { Some(self.additive()?) };
         if !self.eat(CalcWord::IsTo) {
             return Err(self.unreadable());
         }
-        let fourth = if self.eat(CalcWord::What) {
-            None
-        } else {
-            Some(self.additive()?)
-        };
+        let fourth = if self.eat(CalcWord::What) { None } else { Some(self.additive()?) };
         let found = match (third, fourth) {
             // The ratio first, so the unknown keeps the unit of the value it scales.
             (Some(third), None) => divide(third, first).and_then(|ratio| multiply(ratio, second)),
@@ -693,10 +634,9 @@ impl<'a> Parser<'a> {
     fn written(&mut self, value: Value, notation: Notation) -> Answer {
         // `50 % en fraction` is 1/2: a percentage written as the number it is.
         let value = match (value, notation) {
-            (
-                Value::Percent { ratio, .. },
-                Notation::Fraction | Notation::Multiplier | Notation::Decimal,
-            ) => Value::number(ratio),
+            (Value::Percent { ratio, .. }, Notation::Fraction | Notation::Multiplier | Notation::Decimal) => {
+                Value::number(ratio)
+            }
             (value, _) => value,
         };
         let amount = plain(&value).map_err(|error| self.blame(error))?;
@@ -760,14 +700,10 @@ impl<'a> Parser<'a> {
             self.take(TokenKind::Unit);
             return match value {
                 Value::Percent { .. } => Ok(value),
-                Value::Quantity(quantity) if quantity.dim.is_none() => Ok(Value::Percent {
-                    ratio: quantity.amount,
-                    signed: false,
-                }),
-                other => Err(self.blame(CalcError::NotConvertible {
-                    from: other.dimension(),
-                    to: None,
-                })),
+                Value::Quantity(quantity) if quantity.dim.is_none() => {
+                    Ok(Value::Percent { ratio: quantity.amount, signed: false })
+                }
+                other => Err(self.blame(CalcError::NotConvertible { from: other.dimension(), to: None })),
             };
         }
         let Some((shown, dim, _)) = self.read_unit() else {
@@ -858,11 +794,7 @@ impl<'a> Parser<'a> {
     fn product(&mut self) -> Option<Product> {
         if let Some(symbol) = self.peek_symbol(&['×', '*', '/', '÷']) {
             self.take(TokenKind::Operator);
-            return Some(if matches!(symbol, '×' | '*') {
-                Product::Times
-            } else {
-                Product::Over
-            });
+            return Some(if matches!(symbol, '×' | '*') { Product::Times } else { Product::Over });
         }
         if self.eat_as(CalcWord::Times, TokenKind::Operator) {
             Some(Product::Times)
@@ -900,12 +832,8 @@ impl<'a> Parser<'a> {
                     return Err(self.unreadable());
                 }
                 let right = self.power()?;
-                left = if solving {
-                    solve(ratio, share, right)
-                } else {
-                    applied(ratio, share, right)
-                }
-                .map_err(|error| self.blame(error))?;
+                left = if solving { solve(ratio, share, right) } else { applied(ratio, share, right) }
+                    .map_err(|error| self.blame(error))?;
             } else if !self.no_over && self.eat(CalcWord::Over) {
                 let right = self.power()?;
                 left = ratio(&left, &right).map_err(|error| self.blame(error))?;
@@ -946,11 +874,7 @@ impl<'a> Parser<'a> {
         if let Some(symbol) = self.peek_symbol(&['-', '−', '+']) {
             self.take(TokenKind::Operator);
             let value = self.unary()?;
-            return if symbol == '+' {
-                Ok(value)
-            } else {
-                negate(value)
-            };
+            return if symbol == '+' { Ok(value) } else { negate(value) };
         }
         self.primary()
     }
@@ -997,16 +921,11 @@ impl<'a> Parser<'a> {
             for _ in 0..taken {
                 self.take(TokenKind::Number);
             }
-            number = number
-                .checked_mul(Decimal::from(scale))
-                .ok_or_else(overflow)?;
+            number = number.checked_mul(Decimal::from(scale)).ok_or_else(overflow)?;
         }
         if self.peek_symbol(&['%']).is_some() {
             self.take(TokenKind::Unit);
-            return Ok(Value::Percent {
-                ratio: number / Decimal::ONE_HUNDRED,
-                signed: false,
-            });
+            return Ok(Value::Percent { ratio: number / Decimal::ONE_HUNDRED, signed: false });
         }
         // `255 in hex`, `0,35 in %`: `in` before what a number is written as converts it, inches aside.
         if self.sees(CalcWord::Convert) == Some(1) && self.notation_at(self.at + 1) {
@@ -1015,31 +934,18 @@ impl<'a> Parser<'a> {
         let Some((shown, dim, factor)) = self.read_unit() else {
             return Ok(Value::number(number));
         };
-        let mut amount = if dim.has_temperature() {
-            number
-        } else {
-            factor.apply(number)?
-        };
+        let mut amount = if dim.has_temperature() { number } else { factor.apply(number)? };
         while let Some(Tok::Number(next)) = self.peek().cloned()
             && !dim.has_temperature()
-            && self
-                .unit_at(self.at + 1)
-                .is_some_and(|unit| unit.dim == dim)
+            && self.unit_at(self.at + 1).is_some_and(|unit| unit.dim == dim)
         {
             self.take(TokenKind::Number);
             let Some((_, _, factor)) = self.read_unit() else {
                 break;
             };
-            amount = amount
-                .checked_add(factor.apply(next)?)
-                .ok_or_else(overflow)?;
+            amount = amount.checked_add(factor.apply(next)?).ok_or_else(overflow)?;
         }
-        Ok(Value::Quantity(Quantity {
-            amount,
-            dim,
-            unit: Some(shown),
-            spans: false,
-        }))
+        Ok(Value::Quantity(Quantity { amount, dim, unit: Some(shown), spans: false }))
     }
 
     /// `$1,000`, `€500`: a currency written before its amount, as English does.
@@ -1056,9 +962,7 @@ impl<'a> Parser<'a> {
             for _ in 0..taken {
                 self.take(TokenKind::Number);
             }
-            number = number
-                .checked_mul(Decimal::from(scale))
-                .ok_or_else(overflow)?;
+            number = number.checked_mul(Decimal::from(scale)).ok_or_else(overflow)?;
         }
         Ok(Value::Quantity(Quantity {
             amount: self.factor_of(unit).apply(number)?,
@@ -1099,21 +1003,11 @@ impl<'a> Parser<'a> {
         }
         let shifted = |days: i64, today: NaiveDate| {
             let shift = Days::new(days.unsigned_abs());
-            if days < 0 {
-                today.checked_sub_days(shift)
-            } else {
-                today.checked_add_days(shift)
-            }
+            if days < 0 { today.checked_sub_days(shift) } else { today.checked_add_days(shift) }
         };
-        for (day, days) in [
-            (CalcWord::Today, 0),
-            (CalcWord::Tomorrow, 1),
-            (CalcWord::Yesterday, -1),
-        ] {
+        for (day, days) in [(CalcWord::Today, 0), (CalcWord::Tomorrow, 1), (CalcWord::Yesterday, -1)] {
             if self.eat(day) {
-                return shifted(days, self.context.today)
-                    .map(Value::Date)
-                    .ok_or_else(overflow);
+                return shifted(days, self.context.today).map(Value::Date).ok_or_else(overflow);
             }
         }
         for (block, mean) in [(CalcWord::Total, false), (CalcWord::Mean, true)] {
@@ -1122,9 +1016,7 @@ impl<'a> Parser<'a> {
                 return aggregate(self.context.block, mean);
             }
         }
-        let phi = "1.6180339887498948482045868344"
-            .parse()
-            .unwrap_or(Decimal::ONE);
+        let phi = "1.6180339887498948482045868344".parse().unwrap_or(Decimal::ONE);
         for (constant, value) in [
             (CalcWord::Pi, Decimal::PI),
             (CalcWord::E, Decimal::E),
@@ -1161,9 +1053,7 @@ impl<'a> Parser<'a> {
         if words::reserved(word) {
             return Err(CalcError::Unreadable { at });
         }
-        Err(CalcError::UnknownName {
-            name: word.to_string(),
-        })
+        Err(CalcError::UnknownName { name: word.to_string() })
     }
 }
 
@@ -1195,11 +1085,7 @@ fn add(left: Value, right: Value, plus: bool) -> Answer {
             if a.dim != b.dim {
                 return Err(mismatch(&Value::Quantity(a), &Value::Quantity(b)));
             }
-            let right = if a.dim.has_temperature() {
-                in_degrees_of(&b, &a)
-            } else {
-                b.amount
-            };
+            let right = if a.dim.has_temperature() { in_degrees_of(&b, &a) } else { b.amount };
             Ok(Value::Quantity(Quantity {
                 amount: a.amount.checked_add(signed(right)).ok_or_else(overflow)?,
                 unit: a.unit.or(b.unit),
@@ -1210,15 +1096,11 @@ fn add(left: Value, right: Value, plus: bool) -> Answer {
         // `250 + 20 %` is 300: a percentage added to a quantity is a share of it.
         (Value::Quantity(a), Value::Percent { ratio, .. }) => {
             let factor = Decimal::ONE + signed(ratio);
-            Ok(Value::Quantity(Quantity {
-                amount: a.amount.checked_mul(factor).ok_or_else(overflow)?,
-                ..a
-            }))
+            Ok(Value::Quantity(Quantity { amount: a.amount.checked_mul(factor).ok_or_else(overflow)?, ..a }))
         }
-        (Value::Percent { ratio: a, .. }, Value::Percent { ratio: b, .. }) => Ok(Value::Percent {
-            ratio: a + signed(b),
-            signed: false,
-        }),
+        (Value::Percent { ratio: a, .. }, Value::Percent { ratio: b, .. }) => {
+            Ok(Value::Percent { ratio: a + signed(b), signed: false })
+        }
         (Value::Date(date), Value::Quantity(shift)) if shift.dim == Dim::TIME => {
             shift_date(date, &shift, plus)
         }
@@ -1252,11 +1134,7 @@ fn shift_date(date: NaiveDate, shift: &Quantity, plus: bool) -> Answer {
     let moved = match (count, steps >= 0) {
         (true, ahead) => {
             let months = Months::new(u32::try_from(size).map_err(|_| overflow())?);
-            if ahead {
-                date.checked_add_months(months)
-            } else {
-                date.checked_sub_months(months)
-            }
+            if ahead { date.checked_add_months(months) } else { date.checked_sub_months(months) }
         }
         (false, true) => date.checked_add_days(Days::new(size)),
         (false, false) => date.checked_sub_days(Days::new(size)),
@@ -1316,8 +1194,7 @@ fn shown_for(dim: Dim, among: &[&Quantity]) -> Option<Shown> {
 fn multiply(left: Value, right: Value) -> Answer {
     match (left, right) {
         (Value::Quantity(a), Value::Quantity(b)) => {
-            if (a.dim.has_temperature() && !b.dim.is_none())
-                || (b.dim.has_temperature() && !a.dim.is_none())
+            if (a.dim.has_temperature() && !b.dim.is_none()) || (b.dim.has_temperature() && !a.dim.is_none())
             {
                 return Err(CalcError::Unsupported);
             }
@@ -1330,14 +1207,12 @@ fn multiply(left: Value, right: Value) -> Answer {
             }))
         }
         (Value::Quantity(a), Value::Percent { ratio, .. })
-        | (Value::Percent { ratio, .. }, Value::Quantity(a)) => Ok(Value::Quantity(Quantity {
-            amount: a.amount.checked_mul(ratio).ok_or_else(overflow)?,
-            ..a
-        })),
-        (Value::Percent { ratio: a, .. }, Value::Percent { ratio: b, .. }) => Ok(Value::Percent {
-            ratio: a.checked_mul(b).ok_or_else(overflow)?,
-            signed: false,
-        }),
+        | (Value::Percent { ratio, .. }, Value::Quantity(a)) => {
+            Ok(Value::Quantity(Quantity { amount: a.amount.checked_mul(ratio).ok_or_else(overflow)?, ..a }))
+        }
+        (Value::Percent { ratio: a, .. }, Value::Percent { ratio: b, .. }) => {
+            Ok(Value::Percent { ratio: a.checked_mul(b).ok_or_else(overflow)?, signed: false })
+        }
         (left, right) => Err(mismatch(&left, &right)),
     }
 }
@@ -1366,20 +1241,12 @@ fn divide(left: Value, right: Value) -> Answer {
             } else {
                 shown_for(dim, &[&a, &b])
             };
-            Ok(Value::Quantity(Quantity {
-                amount: by(a.amount, b.amount)?,
-                dim,
-                unit,
-                spans: false,
-            }))
+            Ok(Value::Quantity(Quantity { amount: by(a.amount, b.amount)?, dim, unit, spans: false }))
         }
-        (Value::Quantity(a), Value::Percent { ratio, .. }) => Ok(Value::Quantity(Quantity {
-            amount: by(a.amount, ratio)?,
-            ..a
-        })),
-        (Value::Percent { ratio: a, .. }, Value::Percent { ratio: b, .. }) => {
-            Ok(Value::number(by(a, b)?))
+        (Value::Quantity(a), Value::Percent { ratio, .. }) => {
+            Ok(Value::Quantity(Quantity { amount: by(a.amount, ratio)?, ..a }))
         }
+        (Value::Percent { ratio: a, .. }, Value::Percent { ratio: b, .. }) => Ok(Value::number(by(a, b)?)),
         (left, right) => Err(mismatch(&left, &right)),
     }
 }
@@ -1391,47 +1258,28 @@ impl Parser<'_> {
         let degree = match self.peek().cloned() {
             Some(Tok::Number(number))
                 if matches!(function, Function::Root | Function::Log)
-                    && self
-                        .tokens
-                        .get(self.at + 1)
-                        .is_some_and(|token| token.tok == Tok::Symbol('(')) =>
+                    && self.tokens.get(self.at + 1).is_some_and(|token| token.tok == Tok::Symbol('(')) =>
             {
                 self.take(TokenKind::Number);
                 Some(number)
             }
             _ => None,
         };
-        let argument = if self.peek_symbol(&['(']).is_some() {
-            self.primary()?
-        } else {
-            self.power()?
-        };
+        let argument = if self.peek_symbol(&['(']).is_some() { self.primary()? } else { self.power()? };
         let number = |value: &Value| plain(value);
         let result = match function {
             Function::Root => {
                 let degree = degree.unwrap_or(Decimal::TWO);
-                number(&argument)
-                    .and_then(|x| maths::root_of(x, degree))
-                    .map(Value::number)
+                number(&argument).and_then(|x| maths::root_of(x, degree)).map(Value::number)
             }
-            Function::Cbrt => number(&argument)
-                .and_then(|x| maths::root(x, 3))
-                .map(Value::number),
-            Function::Log => number(&argument)
-                .and_then(|x| maths::log(x, degree))
-                .map(Value::number),
+            Function::Cbrt => number(&argument).and_then(|x| maths::root(x, 3)).map(Value::number),
+            Function::Log => number(&argument).and_then(|x| maths::log(x, degree)).map(Value::number),
             Function::Ln => number(&argument).and_then(maths::ln).map(Value::number),
             Function::Abs => match argument {
                 Value::Quantity(quantity) if !quantity.dim.has_temperature() => {
-                    Ok(Value::Quantity(Quantity {
-                        amount: quantity.amount.abs(),
-                        ..quantity
-                    }))
+                    Ok(Value::Quantity(Quantity { amount: quantity.amount.abs(), ..quantity }))
                 }
-                Value::Percent { ratio, signed } => Ok(Value::Percent {
-                    ratio: ratio.abs(),
-                    signed,
-                }),
+                Value::Percent { ratio, signed } => Ok(Value::Percent { ratio: ratio.abs(), signed }),
                 _ => Err(CalcError::Unsupported),
             },
             Function::Round | Function::Ceil | Function::Floor => {
@@ -1440,9 +1288,7 @@ impl Parser<'_> {
                     Function::Floor => Rounding::Down,
                     _ => Rounding::Nearest,
                 };
-                self.in_its_unit(argument, |amount| {
-                    maths::round_to(amount, Decimal::ONE, direction)
-                })
+                self.in_its_unit(argument, |amount| maths::round_to(amount, Decimal::ONE, direction))
             }
             Function::Written(notation) => return self.written(argument, notation),
         };
@@ -1462,22 +1308,14 @@ impl Parser<'_> {
             let next = self.additive()?;
             let order = match (&found, &next) {
                 (Value::Quantity(a), Value::Quantity(b)) if a.dim == b.dim => {
-                    let b_amount = if a.dim.has_temperature() {
-                        in_degrees_of(b, a)
-                    } else {
-                        b.amount
-                    };
+                    let b_amount = if a.dim.has_temperature() { in_degrees_of(b, a) } else { b.amount };
                     a.amount.cmp(&b_amount)
                 }
                 (Value::Percent { ratio: a, .. }, Value::Percent { ratio: b, .. }) => a.cmp(b),
                 (Value::Date(a), Value::Date(b)) => a.cmp(b),
                 _ => return Err(self.blame(mismatch(&found, &next))),
             };
-            let keep_next = if largest {
-                order.is_lt()
-            } else {
-                order.is_gt()
-            };
+            let keep_next = if largest { order.is_lt() } else { order.is_gt() };
             if keep_next {
                 found = next;
             }
@@ -1526,10 +1364,9 @@ impl Parser<'_> {
     /// `3 ans`, `36 mois`: a duration in years.
     fn years(&mut self) -> Result<Decimal, CalcError> {
         match self.principal()? {
-            Value::Quantity(quantity) if quantity.dim == Dim::TIME => quantity
-                .amount
-                .checked_div(Decimal::from(YEAR_SECONDS))
-                .ok_or_else(overflow),
+            Value::Quantity(quantity) if quantity.dim == Dim::TIME => {
+                quantity.amount.checked_div(Decimal::from(YEAR_SECONDS)).ok_or_else(overflow)
+            }
             other => Err(self.blame(CalcError::Mismatch {
                 expected: Dimension::Time,
                 found: other.dimension(),
@@ -1555,12 +1392,9 @@ impl Parser<'_> {
         if !self.eat(CalcWord::Compounded) {
             return Ok(Decimal::ONE);
         }
-        for (word, count) in [
-            (CalcWord::Monthly, 12),
-            (CalcWord::Quarterly, 4),
-            (CalcWord::Yearly, 1),
-            (CalcWord::Daily, 365),
-        ] {
+        for (word, count) in
+            [(CalcWord::Monthly, 12), (CalcWord::Quarterly, 4), (CalcWord::Yearly, 1), (CalcWord::Daily, 365)]
+        {
             if self.eat(word) {
                 return Ok(Decimal::from(count));
             }
@@ -1585,19 +1419,14 @@ impl Parser<'_> {
                 return Err(self.unreadable());
             }
             let grown = self.compound(principal.clone())?;
-            return add(grown, principal, false)
-                .map(Some)
-                .map_err(|error| self.blame(error));
+            return add(grown, principal, false).map(Some).map_err(|error| self.blame(error));
         }
         if self.eat(CalcWord::AnnualReturn) {
             return self.annual_return().map(Some);
         }
         if self.eat(CalcWord::PresentValue) {
             let future = self.principal()?;
-            if !(self.eat(CalcWord::Within)
-                || self.eat(CalcWord::After)
-                || self.eat(CalcWord::During))
-            {
+            if !(self.eat(CalcWord::Within) || self.eat(CalcWord::After) || self.eat(CalcWord::During)) {
                 return Err(self.unreadable());
             }
             let years = self.years()?;
@@ -1630,8 +1459,7 @@ impl Parser<'_> {
         if !self.eat(CalcWord::Returned) {
             return Err(self.unreadable());
         }
-        if !(self.eat(CalcWord::Convert) || self.eat(CalcWord::After) || self.eat(CalcWord::During))
-        {
+        if !(self.eat(CalcWord::Convert) || self.eat(CalcWord::After) || self.eat(CalcWord::During)) {
             return Err(self.unreadable());
         }
         let years = self.years()?;
@@ -1639,10 +1467,7 @@ impl Parser<'_> {
         let yearly = times
             .and_then(|times| maths::yearly(times, years))
             .map_err(|error| self.blame(error))?;
-        Ok(Value::Percent {
-            ratio: yearly,
-            signed: false,
-        })
+        Ok(Value::Percent { ratio: yearly, signed: false })
     }
 
     /// `mensualité de 10 000 € sur 6 ans à 6 %` is 165,73 €; its total, its interest.
@@ -1654,8 +1479,7 @@ impl Parser<'_> {
         let years = self.years()?;
         let rate = self.rate()?;
         let months = years * Decimal::from(12);
-        let payment =
-            maths::payment(rate / Decimal::from(12), months).map_err(|error| self.blame(error))?;
+        let payment = maths::payment(rate / Decimal::from(12), months).map_err(|error| self.blame(error))?;
         let factor = match part {
             Loan::Monthly => payment,
             Loan::Total => payment * months,
@@ -1711,11 +1535,7 @@ fn modulo(left: Value, right: Value) -> Answer {
             if !rest.is_zero() && rest.is_sign_negative() != b.amount.is_sign_negative() {
                 rest += b.amount;
             }
-            Ok(Value::Quantity(Quantity {
-                amount: rest,
-                spans: false,
-                ..a
-            }))
+            Ok(Value::Quantity(Quantity { amount: rest, spans: false, ..a }))
         }
         (left, right) => Err(mismatch(&left, &right)),
     }
@@ -1729,10 +1549,7 @@ fn excluding(left: Value, right: Value) -> Answer {
             if divisor.is_zero() {
                 return Err(CalcError::DivisionByZero);
             }
-            Ok(Value::Quantity(Quantity {
-                amount: a.amount.checked_div(divisor).ok_or_else(overflow)?,
-                ..a
-            }))
+            Ok(Value::Quantity(Quantity { amount: a.amount.checked_div(divisor).ok_or_else(overflow)?, ..a }))
         }
         (left, right) => Err(mismatch(&left, &right)),
     }
@@ -1745,15 +1562,9 @@ fn ratio(left: &Value, right: &Value) -> Answer {
             if b.amount.is_zero() {
                 return Err(CalcError::DivisionByZero);
             }
-            let (part, whole) = if a.dim.has_temperature() {
-                (a.amount, in_degrees_of(b, a))
-            } else {
-                (a.amount, b.amount)
-            };
-            Ok(Value::Percent {
-                ratio: part.checked_div(whole).ok_or_else(overflow)?,
-                signed: false,
-            })
+            let (part, whole) =
+                if a.dim.has_temperature() { (a.amount, in_degrees_of(b, a)) } else { (a.amount, b.amount) };
+            Ok(Value::Percent { ratio: part.checked_div(whole).ok_or_else(overflow)?, signed: false })
         }
         _ => Err(mismatch(left, right)),
     }
@@ -1766,13 +1577,8 @@ fn change(from: &Value, to: &Value) -> Answer {
             if a.amount.is_zero() {
                 return Err(CalcError::DivisionByZero);
             }
-            let ratio = (b.amount - a.amount)
-                .checked_div(a.amount)
-                .ok_or_else(overflow)?;
-            Ok(Value::Percent {
-                ratio,
-                signed: true,
-            })
+            let ratio = (b.amount - a.amount).checked_div(a.amount).ok_or_else(overflow)?;
+            Ok(Value::Percent { ratio, signed: true })
         }
         _ => Err(mismatch(from, to)),
     }
@@ -1794,11 +1600,7 @@ fn power(base: Value, exponent: Value) -> Answer {
     if !base.dim.is_none() {
         return Err(CalcError::Unsupported);
     }
-    let count = exponent
-        .amount
-        .to_i64()
-        .ok_or_else(overflow)?
-        .unsigned_abs();
+    let count = exponent.amount.to_i64().ok_or_else(overflow)?.unsigned_abs();
     let mut result = Decimal::ONE;
     for _ in 0..count {
         result = result.checked_mul(base.amount).ok_or_else(overflow)?;
@@ -1814,14 +1616,8 @@ fn power(base: Value, exponent: Value) -> Answer {
 
 fn negate(value: Value) -> Answer {
     match value {
-        Value::Quantity(quantity) => Ok(Value::Quantity(Quantity {
-            amount: -quantity.amount,
-            ..quantity
-        })),
-        Value::Percent { ratio, signed } => Ok(Value::Percent {
-            ratio: -ratio,
-            signed,
-        }),
+        Value::Quantity(quantity) => Ok(Value::Quantity(Quantity { amount: -quantity.amount, ..quantity })),
+        Value::Percent { ratio, signed } => Ok(Value::Percent { ratio: -ratio, signed }),
         Value::Date(_) => Err(CalcError::Unsupported),
     }
 }
@@ -1829,35 +1625,24 @@ fn negate(value: Value) -> Answer {
 /// ⚠️ Euros are never turned into dollars: no rate is fetched, the sheet works offline.
 fn convert(value: Value, shown: Shown, dim: Dim) -> Answer {
     let Value::Quantity(quantity) = value else {
-        return Err(CalcError::NotConvertible {
-            from: value.dimension(),
-            to: Some(shown.calc_unit()),
-        });
+        return Err(CalcError::NotConvertible { from: value.dimension(), to: Some(shown.calc_unit()) });
     };
     if quantity.dim != dim {
         return Err(if quantity.dim.is_currency() && dim.is_currency() {
             CalcError::Currency
         } else {
-            CalcError::NotConvertible {
-                from: quantity.dim.dimension(),
-                to: Some(shown.calc_unit()),
-            }
+            CalcError::NotConvertible { from: quantity.dim.dimension(), to: Some(shown.calc_unit()) }
         });
     }
     let amount = match (quantity.dim.has_temperature(), quantity.unit, shown) {
-        (true, Some(Shown::One(from)), Shown::One(to)) => {
-            from_celsius(to_celsius(quantity.amount, from), to)
-        }
+        (true, Some(Shown::One(from)), Shown::One(to)) => from_celsius(to_celsius(quantity.amount, from), to),
         _ => quantity.amount,
     };
     Ok(Value::Quantity(Quantity {
         amount,
         dim,
         unit: Some(shown),
-        spans: matches!(
-            shown,
-            Shown::One(UnitId::Week | UnitId::Day | UnitId::Hour | UnitId::Minute)
-        ),
+        spans: matches!(shown, Shown::One(UnitId::Week | UnitId::Day | UnitId::Hour | UnitId::Minute)),
     }))
 }
 
@@ -1869,28 +1654,12 @@ fn aggregate(block: &[Quantity], mean: bool) -> Answer {
     let mut sum = Decimal::ZERO;
     for quantity in block {
         if quantity.dim != first.dim {
-            return Err(mismatch(
-                &Value::Quantity(first.clone()),
-                &Value::Quantity(quantity.clone()),
-            ));
+            return Err(mismatch(&Value::Quantity(first.clone()), &Value::Quantity(quantity.clone())));
         }
-        let amount = if first.dim.has_temperature() {
-            in_degrees_of(quantity, first)
-        } else {
-            quantity.amount
-        };
+        let amount =
+            if first.dim.has_temperature() { in_degrees_of(quantity, first) } else { quantity.amount };
         sum = sum.checked_add(amount).ok_or_else(overflow)?;
     }
-    let amount = if mean {
-        sum.checked_div(Decimal::from(block.len()))
-            .ok_or_else(overflow)?
-    } else {
-        sum
-    };
-    Ok(Value::Quantity(Quantity {
-        amount,
-        dim: first.dim,
-        unit: first.unit,
-        spans: false,
-    }))
+    let amount = if mean { sum.checked_div(Decimal::from(block.len())).ok_or_else(overflow)? } else { sum };
+    Ok(Value::Quantity(Quantity { amount, dim: first.dim, unit: first.unit, spans: false }))
 }

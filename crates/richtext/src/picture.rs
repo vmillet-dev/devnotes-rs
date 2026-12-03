@@ -49,9 +49,7 @@ pub(crate) fn written(src: &str, width: Option<u8>) -> String {
     reason = "clamped between the narrowest and the widest"
 )]
 pub fn width_near(percent: f32) -> u8 {
-    let stop = STOPS
-        .into_iter()
-        .find(|stop| (f32::from(*stop) - percent).abs() <= NEAR);
+    let stop = STOPS.into_iter().find(|stop| (f32::from(*stop) - percent).abs() <= NEAR);
     let within = percent.clamp(f32::from(NARROWEST), f32::from(WIDEST));
     stop.unwrap_or_else(|| within.round() as u8)
 }
@@ -59,11 +57,8 @@ pub fn width_near(percent: f32) -> u8 {
 /// A step wider or narrower, on a multiple of the step.
 pub fn width_beside(width: u8, wider: bool) -> u8 {
     const STEP: u8 = 5;
-    let stepped = if wider {
-        (width / STEP + 1) * STEP
-    } else {
-        width.div_ceil(STEP).saturating_sub(1) * STEP
-    };
+    let stepped =
+        if wider { (width / STEP + 1) * STEP } else { width.div_ceil(STEP).saturating_sub(1) * STEP };
     stepped.clamp(NARROWEST, WIDEST)
 }
 
@@ -102,29 +97,24 @@ pub fn beside(document: &Document, path: &[usize], forward: bool) -> Option<Besi
     let here = units.iter().position(|(unit, _)| unit == path)?;
     let mut back = units[..here].iter().rev();
     let mut ahead = units[here + 1..].iter();
-    std::iter::from_fn(|| if forward { ahead.next() } else { back.next() }).find_map(
-        |(unit, leaf)| {
-            if *leaf {
-                let length = tree::leaf(document, unit).map_or(0, |leaf| leaf.len());
-                return Some(Beside::Leaf(Position {
-                    path: unit.clone(),
-                    offset: if forward { 0 } else { length },
-                }));
-            }
-            let image = matches!(tree::block(document, unit), Some(Block::Image { .. }));
-            image.then(|| Beside::Image(unit.clone()))
-        },
-    )
+    std::iter::from_fn(|| if forward { ahead.next() } else { back.next() }).find_map(|(unit, leaf)| {
+        if *leaf {
+            let length = tree::leaf(document, unit).map_or(0, |leaf| leaf.len());
+            return Some(Beside::Leaf(Position {
+                path: unit.clone(),
+                offset: if forward { 0 } else { length },
+            }));
+        }
+        let image = matches!(tree::block(document, unit), Some(Block::Image { .. }));
+        image.then(|| Beside::Image(unit.clone()))
+    })
 }
 
 /// The image gone, the caret in the text before it, or in what is left.
 pub fn remove(document: &mut Document, path: &[usize]) -> Selection {
     let before = match beside(document, path, false) {
         Some(Beside::Leaf(position)) => position,
-        _ => Position {
-            path: path.to_vec(),
-            offset: 0,
-        },
+        _ => Position { path: path.to_vec(), offset: 0 },
     };
     if let Some((blocks, index)) = tree::siblings_mut(document, path) {
         blocks.remove(index);
@@ -226,19 +216,10 @@ mod tests {
 
     #[test]
     fn a_step_goes_to_the_next_multiple_of_five() {
-        for (width, narrower, wider) in [
-            (50, 45, 55),
-            (52, 50, 55),
-            (49, 45, 50),
-            (100, 95, 100),
-            (10, 10, 15),
-            (12, 10, 15),
-        ] {
-            assert_eq!(
-                (width_beside(width, false), width_beside(width, true)),
-                (narrower, wider),
-                "{width}"
-            );
+        for (width, narrower, wider) in
+            [(50, 45, 55), (52, 50, 55), (49, 45, 50), (100, 95, 100), (10, 10, 15), (12, 10, 15)]
+        {
+            assert_eq!((width_beside(width, false), width_beside(width, true)), (narrower, wider), "{width}");
         }
     }
 
@@ -279,28 +260,14 @@ mod tests {
         let selection = remove(&mut document, &[1]);
 
         assert_eq!(write(&document), "avant\n\naprès");
-        assert_eq!(
-            selection,
-            Selection::caret(Position {
-                path: vec![0],
-                offset: 5
-            })
-        );
+        assert_eq!(selection, Selection::caret(Position { path: vec![0], offset: 5 }));
     }
 
     #[test]
     fn an_image_removed_first_leaves_the_caret_in_the_text_after_it() {
-        for markdown in [
-            "![a](b)\n\naprès",
-            "> ![a](b)\n\naprès",
-            "![a](b)\n\n![c](d)\n\naprès",
-        ] {
+        for markdown in ["![a](b)\n\naprès", "> ![a](b)\n\naprès", "![a](b)\n\n![c](d)\n\naprès"] {
             let mut document = read_note(markdown);
-            let path = if markdown.starts_with('>') {
-                vec![0, 0]
-            } else {
-                vec![0]
-            };
+            let path = if markdown.starts_with('>') { vec![0, 0] } else { vec![0] };
             let selection = remove(&mut document, &path);
             assert_eq!(
                 tree::leaf(&document, &selection.head.path).map(|leaf| leaf.len()),

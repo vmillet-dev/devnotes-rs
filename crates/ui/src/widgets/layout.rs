@@ -2,8 +2,7 @@
 
 use crate::theme::tokens::font;
 use egui::{
-    CursorIcon, Key, Modifiers, Rect, Response, Role, Sense, Stroke, Ui, UiBuilder, Vec2,
-    WidgetInfo,
+    CursorIcon, Key, Modifiers, Rect, Response, Role, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo,
 };
 
 use super::{address, hovered, towards};
@@ -34,11 +33,7 @@ fn fitted(setting: u16, region: Rect) -> u16 {
     if setting != RAIL_DEFAULT {
         return setting;
     }
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a window's width"
-    )]
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a window's width")]
     let share = (region.width() * DEFAULT_SHARE) as u16;
     setting.min(share).max(RAIL_WIDTH.0)
 }
@@ -91,11 +86,7 @@ impl RailWidth {
     /// The width to write, once the edge rests somewhere else than where it was taken from.
     pub fn rested(&self, ui: &Ui) -> Option<u16> {
         let (from, width) = self.0?;
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "within RAIL_WIDTH"
-        )]
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "within RAIL_WIDTH")]
         let rested = width.round() as u16;
         (rested != from && !ui.input(|input| input.pointer.any_down())).then_some(rested)
     }
@@ -166,22 +157,18 @@ mod tests {
 
     #[test]
     fn a_rail_is_widened_within_its_bounds() {
-        let mut harness = crate::testing::harness()
-            .with_size(egui::vec2(800.0, 400.0))
-            .build_ui_state(
-                |ui, width: &mut RailWidth| {
-                    let region = ui.max_rect();
-                    width.show(ui, region, (160, (160, 520)), "rail-edge", |ui| {
-                        ui.label("Bibliothèque");
-                    });
-                },
-                RailWidth::default(),
-            );
+        let mut harness = crate::testing::harness().with_size(egui::vec2(800.0, 400.0)).build_ui_state(
+            |ui, width: &mut RailWidth| {
+                let region = ui.max_rect();
+                width.show(ui, region, (160, (160, 520)), "rail-edge", |ui| {
+                    ui.label("Bibliothèque");
+                });
+            },
+            RailWidth::default(),
+        );
         harness.run();
 
-        harness
-            .get_by(|node| node.author_id() == Some("rail-edge"))
-            .focus();
+        harness.get_by(|node| node.author_id() == Some("rail-edge")).focus();
         harness.run();
         harness.key_press(Key::ArrowRight);
         harness.run();
@@ -197,29 +184,22 @@ mod tests {
     /// Beside it, what it resizes: egui would take the focus there.
     #[test]
     fn a_handle_focused_is_moved_by_every_arrow() {
-        let mut harness = crate::testing::harness()
-            .with_size(egui::vec2(800.0, 400.0))
-            .build_ui_state(
-                |ui, moved: &mut f32| {
-                    ui.horizontal(|ui| {
-                        crate::widgets::Button::new("Avant", "before").show(ui);
-                        *moved += split_handle(ui, "edge");
-                        crate::widgets::Button::new("Après", "after").show(ui);
-                    });
-                },
-                0.0,
-            );
+        let mut harness = crate::testing::harness().with_size(egui::vec2(800.0, 400.0)).build_ui_state(
+            |ui, moved: &mut f32| {
+                ui.horizontal(|ui| {
+                    crate::widgets::Button::new("Avant", "before").show(ui);
+                    *moved += split_handle(ui, "edge");
+                    crate::widgets::Button::new("Après", "after").show(ui);
+                });
+            },
+            0.0,
+        );
         harness.run();
-        harness
-            .get_by(|node| node.author_id() == Some("edge"))
-            .focus();
+        harness.get_by(|node| node.author_id() == Some("edge")).focus();
         harness.run();
-        for (key, then) in [
-            (Key::ArrowRight, 16.0),
-            (Key::ArrowRight, 32.0),
-            (Key::ArrowLeft, 16.0),
-            (Key::ArrowLeft, 0.0),
-        ] {
+        for (key, then) in
+            [(Key::ArrowRight, 16.0), (Key::ArrowRight, 32.0), (Key::ArrowLeft, 16.0), (Key::ArrowLeft, 0.0)]
+        {
             harness.key_press(key);
             harness.run();
             let moved = *harness.state();
@@ -239,24 +219,20 @@ mod tests {
 
     #[test]
     fn a_rail_drawn_narrower_than_its_setting_writes_nothing_until_moved() {
-        let mut harness = crate::testing::harness()
-            .with_size(egui::vec2(640.0, 400.0))
-            .build_ui_state(
-                |ui, (width, rested): &mut (RailWidth, Option<u16>)| {
-                    let region = ui.max_rect();
-                    width.beside(ui, region, (true, RAIL_DEFAULT), "rail-edge", |ui| {
-                        ui.label("Bibliothèque");
-                    });
-                    *rested = width.rested(ui);
-                },
-                (RailWidth::default(), None),
-            );
+        let mut harness = crate::testing::harness().with_size(egui::vec2(640.0, 400.0)).build_ui_state(
+            |ui, (width, rested): &mut (RailWidth, Option<u16>)| {
+                let region = ui.max_rect();
+                width.beside(ui, region, (true, RAIL_DEFAULT), "rail-edge", |ui| {
+                    ui.label("Bibliothèque");
+                });
+                *rested = width.rested(ui);
+            },
+            (RailWidth::default(), None),
+        );
         harness.run();
         assert_eq!(harness.state().1, None);
 
-        harness
-            .get_by(|node| node.author_id() == Some("rail-edge"))
-            .focus();
+        harness.get_by(|node| node.author_id() == Some("rail-edge")).focus();
         harness.run();
         harness.key_press(Key::ArrowRight);
         harness.run();
@@ -265,16 +241,13 @@ mod tests {
 
     #[test]
     fn a_rail_put_away_leaves_the_whole_region() {
-        let mut harness = crate::testing::harness()
-            .with_size(egui::vec2(800.0, 400.0))
-            .build_ui_state(
-                |ui, (shown, left): &mut (bool, Rect)| {
-                    let region = ui.max_rect();
-                    *left =
-                        RailWidth::default().beside(ui, region, (*shown, 200), "rail-edge", |_| ());
-                },
-                (false, Rect::NOTHING),
-            );
+        let mut harness = crate::testing::harness().with_size(egui::vec2(800.0, 400.0)).build_ui_state(
+            |ui, (shown, left): &mut (bool, Rect)| {
+                let region = ui.max_rect();
+                *left = RailWidth::default().beside(ui, region, (*shown, 200), "rail-edge", |_| ());
+            },
+            (false, Rect::NOTHING),
+        );
         harness.run();
         let whole = harness.state().1.width();
         harness.state_mut().0 = true;

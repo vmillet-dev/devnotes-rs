@@ -100,19 +100,12 @@ impl Sockets {
     }
 
     pub fn connect(&mut self, backend: &Backend, tab: &Tab, environment_id: Option<String>) {
-        if self
-            .phase(&tab.key)
-            .is_some_and(|phase| phase != Phase::Closed)
-        {
+        if self.phase(&tab.key).is_some_and(|phase| phase != Phase::Closed) {
             return;
         }
         self.connections += 1;
         let socket_id = format!("{}#{}", tab.key, self.connections);
-        let log = self
-            .by_tab
-            .remove(&tab.key)
-            .map(|state| state.log)
-            .unwrap_or_default();
+        let log = self.by_tab.remove(&tab.key).map(|state| state.log).unwrap_or_default();
         self.by_tab.insert(
             tab.key.clone(),
             SocketState {
@@ -173,8 +166,7 @@ impl Sockets {
         if let Some(state) = self.by_tab.remove(key)
             && state.phase != Phase::Closed
         {
-            self.asked
-                .push(api::http::close_socket(backend, state.socket_id));
+            self.asked.push(api::http::close_socket(backend, state.socket_id));
         }
     }
 
@@ -195,17 +187,9 @@ impl Sockets {
                 state.notice = None;
             }
             SocketEvent::Closed { .. } => state.phase = Phase::Closed,
-            SocketEvent::Failed {
-                code,
-                params,
-                detail,
-            } => {
+            SocketEvent::Failed { code, params, detail } => {
                 state.phase = Phase::Closed;
-                state.notice = Some(AppError {
-                    code: *code,
-                    params: params.clone(),
-                    detail: detail.clone(),
-                });
+                state.notice = Some(AppError { code: *code, params: params.clone(), detail: detail.clone() });
             }
             SocketEvent::Sent { .. } | SocketEvent::Received { .. } => {}
         }

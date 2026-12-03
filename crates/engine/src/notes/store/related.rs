@@ -25,11 +25,7 @@ enum Scope<'a> {
 
 impl<'a> Scope<'a> {
     fn of(ids: &'a [String], space_id: Option<&'a str>) -> Self {
-        if ids.len() <= BIND_AT_MOST {
-            Self::Notes(ids)
-        } else {
-            Self::Space(space_id)
-        }
+        if ids.len() <= BIND_AT_MOST { Self::Notes(ids) } else { Self::Space(space_id) }
     }
 }
 
@@ -59,12 +55,8 @@ fn all_tags(
 }
 
 /// The tags of the notes in the trash, and of no other note.
-pub fn trashed_tags(
-    connection: &mut SqliteConnection,
-) -> Result<HashMap<String, Vec<String>>, StorageError> {
-    let trashed = notes::table
-        .filter(notes::deleted_at.is_not_null())
-        .select(notes::id);
+pub fn trashed_tags(connection: &mut SqliteConnection) -> Result<HashMap<String, Vec<String>>, StorageError> {
+    let trashed = notes::table.filter(notes::deleted_at.is_not_null()).select(notes::id);
     let rows = note_tags::table
         .filter(note_tags::note_id.eq_any(trashed))
         .select((note_tags::note_id, note_tags::tag))
@@ -79,10 +71,7 @@ pub fn trashed_tags(
     Ok(grouped)
 }
 
-pub fn tags_of(
-    connection: &mut SqliteConnection,
-    note_id: &str,
-) -> Result<Vec<String>, StorageError> {
+pub fn tags_of(connection: &mut SqliteConnection, note_id: &str) -> Result<Vec<String>, StorageError> {
     Ok(note_tags::table
         .filter(note_tags::note_id.eq(note_id))
         .select(note_tags::tag)
@@ -132,10 +121,10 @@ fn all_items(
 
     let mut grouped: HashMap<String, Vec<ChecklistItem>> = HashMap::new();
     for (note_id, text, done) in query.load::<(String, String, bool)>(connection)? {
-        grouped.entry(note_id).or_default().push(ChecklistItem {
-            text: vault.open(&text)?,
-            done,
-        });
+        grouped
+            .entry(note_id)
+            .or_default()
+            .push(ChecklistItem { text: vault.open(&text)?, done });
     }
 
     Ok(grouped)
@@ -152,12 +141,7 @@ pub fn items_of(
         .order(note_items::position.asc())
         .load::<(String, bool)>(connection)?
         .into_iter()
-        .map(|(text, done)| {
-            Ok(ChecklistItem {
-                text: vault.open(&text)?,
-                done,
-            })
-        })
+        .map(|(text, done)| Ok(ChecklistItem { text: vault.open(&text)?, done }))
         .collect()
 }
 
@@ -169,8 +153,7 @@ pub fn replace_items(
     note_id: &str,
     items: &[ChecklistItem],
 ) -> Result<(), StorageError> {
-    diesel::delete(note_items::table.filter(note_items::note_id.eq(note_id)))
-        .execute(connection)?;
+    diesel::delete(note_items::table.filter(note_items::note_id.eq(note_id))).execute(connection)?;
 
     if !items.is_empty() {
         let rows: Vec<_> = items
@@ -185,9 +168,7 @@ pub fn replace_items(
                 ))
             })
             .collect::<Result<Vec<_>, StorageError>>()?;
-        diesel::insert_into(note_items::table)
-            .values(rows)
-            .execute(connection)?;
+        diesel::insert_into(note_items::table).values(rows).execute(connection)?;
     }
 
     Ok(())
@@ -223,11 +204,7 @@ fn all_placeholder_values(
     scope: &Scope<'_>,
 ) -> Result<HashMap<String, BTreeMap<String, String>>, StorageError> {
     let mut query = note_placeholders::table
-        .select((
-            note_placeholders::note_id,
-            note_placeholders::name,
-            note_placeholders::value,
-        ))
+        .select((note_placeholders::note_id, note_placeholders::name, note_placeholders::value))
         .into_boxed();
 
     match scope {
@@ -240,10 +217,7 @@ fn all_placeholder_values(
 
     let mut grouped: HashMap<String, BTreeMap<String, String>> = HashMap::new();
     for (note_id, name, value) in query.load::<(String, String, String)>(connection)? {
-        grouped
-            .entry(note_id)
-            .or_default()
-            .insert(name, vault.open(&value)?);
+        grouped.entry(note_id).or_default().insert(name, vault.open(&value)?);
     }
 
     Ok(grouped)
@@ -283,9 +257,7 @@ pub fn replace_placeholder_values(
                 ))
             })
             .collect::<Result<Vec<_>, StorageError>>()?;
-        diesel::insert_into(note_placeholders::table)
-            .values(rows)
-            .execute(connection)?;
+        diesel::insert_into(note_placeholders::table).values(rows).execute(connection)?;
     }
 
     Ok(())
@@ -315,10 +287,7 @@ mod tests {
             lifecycle: NoteLifecycle::Permanent,
             kind: NoteKind::Checklist,
             priority: Priority::None,
-            items: vec![ChecklistItem {
-                text: format!("do {tag}"),
-                done: false,
-            }],
+            items: vec![ChecklistItem { text: format!("do {tag}"), done: false }],
         }
     }
 
@@ -331,20 +300,14 @@ mod tests {
     fn emptied(notes: &[Note]) -> Vec<Note> {
         notes
             .iter()
-            .map(|note| Note {
-                tags: Vec::new(),
-                items: Vec::new(),
-                ..note.clone()
-            })
+            .map(|note| Note { tags: Vec::new(), items: Vec::new(), ..note.clone() })
             .collect()
     }
 
     #[test]
     fn a_few_notes_get_their_own_side_tables_back() {
         let mut library = open_in_memory().unwrap();
-        let space = crate::spaces::store::create(&mut library, "Work")
-            .unwrap()
-            .id;
+        let space = crate::spaces::store::create(&mut library, "Work").unwrap().id;
         let notes = written(&mut library, &space, 3);
         let mut read = emptied(&notes);
 
@@ -358,12 +321,8 @@ mod tests {
     #[test]
     fn more_notes_than_can_be_bound_get_theirs_back_too() {
         let mut library = open_in_memory().unwrap();
-        let space = crate::spaces::store::create(&mut library, "Work")
-            .unwrap()
-            .id;
-        let other = crate::spaces::store::create(&mut library, "Home")
-            .unwrap()
-            .id;
+        let space = crate::spaces::store::create(&mut library, "Work").unwrap().id;
+        let other = crate::spaces::store::create(&mut library, "Home").unwrap().id;
         let notes = written(&mut library, &space, BIND_AT_MOST + 1);
         written(&mut library, &other, 2);
 
@@ -387,9 +346,7 @@ mod tests {
     #[test]
     fn tags_written_again_read_back_in_the_column_s_collation_once_each() {
         let mut library = open_in_memory().unwrap();
-        let space = crate::spaces::store::create(&mut library, "Work")
-            .unwrap()
-            .id;
+        let space = crate::spaces::store::create(&mut library, "Work").unwrap().id;
         let id = written(&mut library, &space, 1)[0].id.clone();
         let tags: Vec<String> = ["b", "A", "c", "a"].map(String::from).to_vec();
 
@@ -402,9 +359,7 @@ mod tests {
     #[test]
     fn the_trash_s_tags_are_its_notes_alone() {
         let mut library = open_in_memory().unwrap();
-        let space = crate::spaces::store::create(&mut library, "Work")
-            .unwrap()
-            .id;
+        let space = crate::spaces::store::create(&mut library, "Work").unwrap().id;
         let notes = written(&mut library, &space, 2);
         store::trash::trash(&mut library, &notes[0].id, at(NOW)).unwrap();
 

@@ -1,8 +1,8 @@
 //! What the notes ask: the canvas and the board, folders, the editor and its overlays.
 
 use super::{
-    AppState, EditorNext, PREVIEW_LINES_KEY, attachments, board, drawing_pictures, editor,
-    placeholder_fill, put_away,
+    AppState, EditorNext, PREVIEW_LINES_KEY, attachments, board, drawing_pictures, editor, placeholder_fill,
+    put_away,
 };
 use crate::api;
 use crate::backend::Backend;
@@ -21,10 +21,7 @@ impl AppState {
         if root_id.is_some_and(|root| !self.folders.has_children(root)) {
             return None;
         }
-        Some(board::Place {
-            space_id: space_id.to_owned(),
-            root_id: root_id.map(str::to_owned),
-        })
+        Some(board::Place { space_id: space_id.to_owned(), root_id: root_id.map(str::to_owned) })
     }
 
     /// On the board on screen: a gesture's result is staged and written behind the debounce.
@@ -40,25 +37,17 @@ impl AppState {
         };
         let now = ctx.input(|input| input.time);
         match gesture {
-            BoardGesture::DropCard {
-                note_id,
-                folder,
-                at,
-            } => self.board.drop_card(
-                backend,
-                &place,
-                (note_id, folder),
-                (at, now),
-                self.preview_lines,
-            ),
+            BoardGesture::DropCard { note_id, folder, at } => {
+                self.board
+                    .drop_card(backend, &place, (note_id, folder), (at, now), self.preview_lines);
+            }
             BoardGesture::MoveZone { folder_id, frame } => {
                 self.board.move_zone(&place, folder_id, frame, now);
             }
             BoardGesture::DrawZone(frame) => self.board.propose_zone(frame),
             BoardGesture::Band(ids) => self.selection.check_all(ids),
             BoardGesture::FileOnRail { note_id, folder } => {
-                self.notes
-                    .file(backend, (vec![note_id], folder), self.preview_lines);
+                self.notes.file(backend, (vec![note_id], folder), self.preview_lines);
             }
             BoardGesture::SelectFolder(id) => {
                 let held: Vec<String> = self
@@ -77,17 +66,13 @@ impl AppState {
     /// The board on screen put back in order; nothing while the list shows.
     pub(super) fn tidy(&mut self, backend: &Backend, scope: engine::folders::board::BoardScope) {
         if let Some(place) = self.board_place() {
-            self.board
-                .arrange(backend, &place, scope, self.preview_lines);
+            self.board.arrange(backend, &place, scope, self.preview_lines);
         }
     }
 
     /// The last write put back; an arrangement taken back pans the ground back to where it was.
     pub(super) fn revert_last(&mut self, backend: &Backend) {
-        if matches!(
-            self.undo.last(),
-            Some(api::undo::Reversible::Arrangement { .. })
-        ) {
+        if matches!(self.undo.last(), Some(api::undo::Reversible::Arrangement { .. })) {
             self.board.restored();
         }
         self.undo.revert(backend, self.preview_lines);
@@ -123,9 +108,7 @@ impl AppState {
         }
         let lineage = Lineage::of(self.folders.list());
         let allowed = if crossing {
-            lineage
-                .check_arrival(parent.as_deref(), lineage.height(&id).max(1))
-                .is_ok()
+            lineage.check_arrival(parent.as_deref(), lineage.height(&id).max(1)).is_ok()
         } else {
             lineage.check_move(&id, parent.as_deref()).is_ok()
         };
@@ -144,8 +127,7 @@ impl AppState {
                 .map(|other| other.name.clone()),
             None => None,
         };
-        self.folders
-            .move_folder(backend, id, (space, parent), (name, into));
+        self.folders.move_folder(backend, id, (space, parent), (name, into));
     }
 
     /// The rail's keyboard twin of a drag: up a level, or into the sibling above it.
@@ -160,24 +142,17 @@ impl AppState {
                 self.status.report(refused(refused::AT_TOP));
                 return;
             };
-            self.folders
-                .find(parent)
-                .and_then(|parent| parent.parent_id.clone())
+            self.folders.find(parent).and_then(|parent| parent.parent_id.clone())
         } else {
             let mut siblings: Vec<_> = self
                 .folders
                 .list()
                 .iter()
-                .filter(|other| {
-                    other.space_id == folder.space_id && other.parent_id == folder.parent_id
-                })
+                .filter(|other| other.space_id == folder.space_id && other.parent_id == folder.parent_id)
                 .collect();
             siblings.sort_by_key(|other| api::folders::sort_key(&other.name));
             let at = siblings.iter().position(|other| other.id == folder.id);
-            let Some(above) = at
-                .and_then(|at| at.checked_sub(1))
-                .map(|above| siblings[above])
-            else {
+            let Some(above) = at.and_then(|at| at.checked_sub(1)).map(|above| siblings[above]) else {
                 self.status.report(refused(refused::NO_FOLDER_ABOVE));
                 return;
             };
@@ -211,10 +186,7 @@ impl AppState {
             return;
         };
         mode.write(&mut self.library_preferences, space_id);
-        drop(api::preferences::write_library(
-            backend,
-            self.library_preferences.clone(),
-        ));
+        drop(api::preferences::write_library(backend, self.library_preferences.clone()));
     }
 
     /// The bodies kept beside the note open — none for a draft or a todo list — and a body put
@@ -226,10 +198,7 @@ impl AppState {
             .and_then(|open| open.note().map(|note| (open.id(), note.kind)))
             .and_then(|(id, kind)| id.filter(|_| kind != engine::notes::kind::NoteKind::Checklist));
         self.revisions.follow(kept);
-        if let Some(id) = self
-            .revisions
-            .update(backend, &mut self.revision, &mut self.errors)
-        {
+        if let Some(id) = self.revisions.update(backend, &mut self.revision, &mut self.errors) {
             self.editor.reseed_when_read(&id);
         }
     }
@@ -245,9 +214,7 @@ impl AppState {
             return;
         }
         self.drawing_choices.want(self.revision);
-        let answered = self
-            .drawing_choices
-            .update(|_| api::notes::list_drawings(backend));
+        let answered = self.drawing_choices.update(|_| api::notes::list_drawings(backend));
         if answered && let Some(error) = self.drawing_choices.error() {
             log::warn!("The drawings were not listed: {error:?}");
         }
@@ -272,10 +239,7 @@ impl AppState {
     pub(super) fn remember_place(&mut self, backend: &Backend) {
         self.spaces.remember(&mut self.library_preferences);
         self.folders.remember(&mut self.library_preferences);
-        drop(api::preferences::write_library(
-            backend,
-            self.library_preferences.clone(),
-        ));
+        drop(api::preferences::write_library(backend, self.library_preferences.clone()));
     }
 
     /// The spaces and the folders: chosen, made, renamed, deleted.
@@ -301,11 +265,9 @@ impl AppState {
             Notes::DeleteSpace { id, refuge, held } => {
                 self.spaces.delete_space(backend, id, refuge, held);
             }
-            Notes::CreateFolder {
-                space_id,
-                parent_id,
-                name,
-            } => self.folders.create(backend, space_id, parent_id, &name),
+            Notes::CreateFolder { space_id, parent_id, name } => {
+                self.folders.create(backend, space_id, parent_id, &name);
+            }
             Notes::RenameFolder { id, name } => self.folders.rename(backend, id, &name),
             Notes::RecolourFolder { id, colour } => self.folders.recolour(backend, id, colour),
             Notes::CountFolder(id) => self.folders.count(id),
@@ -345,8 +307,7 @@ impl AppState {
                 }
             }
             Notes::Trash(asked) => {
-                self.trash
-                    .apply(asked, backend, ctx.input(|input| input.time));
+                self.trash.apply(asked, backend, ctx.input(|input| input.time));
             }
             _ => {}
         }
@@ -398,10 +359,7 @@ impl AppState {
             Notes::Arrange(arrangement) => {
                 self.notes_query.arrange(arrangement);
                 arrangement.write(&mut self.library_preferences);
-                drop(api::preferences::write_library(
-                    backend,
-                    self.library_preferences.clone(),
-                ));
+                drop(api::preferences::write_library(backend, self.library_preferences.clone()));
             }
             Notes::OpenNote(id) => self.open_in_editor(EditorNext::Note(id)),
             Notes::Editor(editing) => self.apply_editing(editing, ctx, backend),
@@ -469,27 +427,18 @@ impl AppState {
                 let today = self.clock.now().with_timezone(&chrono::Local).date_naive();
                 self.calc.ask(backend, session, text, today);
             }
-            Editing::Pictures {
-                session,
-                content,
-                palette,
-                missing,
-            } => self
-                .editor
-                .picture(backend, session, (content, palette), missing),
+            Editing::Pictures { session, content, palette, missing } => {
+                self.editor.picture(backend, session, (content, palette), missing);
+            }
             Editing::Pin(pinned) => {
-                if !self
-                    .editor
-                    .change_draft(backend, |note| note.pinned = pinned)
+                if !self.editor.change_draft(backend, |note| note.pinned = pinned)
                     && let Some(id) = id
                 {
                     self.notes.pin(backend, vec![id], pinned);
                 }
             }
             Editing::Prioritise(priority) => {
-                if !self
-                    .editor
-                    .change_draft(backend, |note| note.priority = priority)
+                if !self.editor.change_draft(backend, |note| note.priority = priority)
                     && let Some(id) = id
                 {
                     self.notes.prioritise(backend, vec![id], priority);
@@ -507,20 +456,14 @@ impl AppState {
             }
             Editing::File(folder) => {
                 let into = folder.clone();
-                if !self
-                    .editor
-                    .change_draft(backend, |note| note.folder_id = into)
+                if !self.editor.change_draft(backend, |note| note.folder_id = into)
                     && let Some(id) = id
                 {
                     let to = folder.map_or(Destination::NoFolder, Destination::Folder);
                     self.move_notes(vec![id], to, backend);
                 }
             }
-            Editing::Convert {
-                session,
-                into,
-                edit,
-            } => {
+            Editing::Convert { session, into, edit } => {
                 self.editor.save(backend, session, edit);
                 match id {
                     Some(id) => self.notes.convert(backend, id, into),
@@ -557,11 +500,7 @@ impl AppState {
     }
 
     /// A display preference of the editor, kept from note to note.
-    pub(super) fn set_editor_display(
-        &mut self,
-        display: &crate::notes::Editing,
-        backend: &Backend,
-    ) {
+    pub(super) fn set_editor_display(&mut self, display: &crate::notes::Editing, backend: &Backend) {
         use crate::notes::Editing;
         match *display {
             Editing::Fullscreen(on) => self.settings.editor_fullscreen = on,
@@ -574,8 +513,7 @@ impl AppState {
 
     pub(super) fn ask_attachment(&mut self, asked: attachments::Asked, backend: &Backend) {
         let moment = self.clock.now().format("capture-%Y-%m-%d-%H-%M-%S");
-        self.attachments
-            .ask(asked, backend, &self.dialog, moment.to_string());
+        self.attachments.ask(asked, backend, &self.dialog, moment.to_string());
     }
 
     pub(super) fn apply_fields(
@@ -591,11 +529,9 @@ impl AppState {
                     self.fill.keep(backend, id.to_owned(), values);
                 }
             }
-            Fields::Preview {
-                session,
-                content,
-                values,
-            } => self.fill.ask_preview(backend, session, content, values),
+            Fields::Preview { session, content, values } => {
+                self.fill.ask_preview(backend, session, content, values);
+            }
             Fields::Copy { content, values } => self.fill.copy(backend, content, values),
             Fields::CopyRaw(text) => {
                 let note = self.editor.opened().and_then(|open| open.note());
@@ -614,15 +550,11 @@ impl AppState {
     /// while it shows — a card the search dims there is still on screen and still selectable.
     pub fn on_screen(&self) -> Vec<String> {
         if self.board_place().is_some() {
-            return self
-                .board
-                .cards()
-                .map(|entry| entry.note.id.clone())
-                .collect();
+            return self.board.cards().map(|entry| entry.note.id.clone()).collect();
         }
-        self.notes_query.view().map_or_else(Vec::new, |view| {
-            view.cards().map(|card| card.id.clone()).collect()
-        })
+        self.notes_query
+            .view()
+            .map_or_else(Vec::new, |view| view.cards().map(|card| card.id.clone()).collect())
     }
 
     pub(super) fn pinned_on_screen(&self, id: &str) -> Option<bool> {
@@ -634,9 +566,7 @@ impl AppState {
                 .map(|entry| entry.note.pinned);
         }
         let view = self.notes_query.view()?;
-        view.cards()
-            .find(|card| card.id == id)
-            .map(|card| card.pinned)
+        view.cards().find(|card| card.id == id).map(|card| card.pinned)
     }
 
     fn move_notes(&mut self, ids: Vec<String>, to: Destination, backend: &Backend) {
@@ -694,17 +624,9 @@ impl AppState {
                 } else {
                     return;
                 };
-                let columns = if board {
-                    1
-                } else {
-                    self.notes_view.canvas.columns
-                };
-                let to = crate::notes::canvas::grid::neighbour(
-                    &sections,
-                    columns,
-                    focused.as_deref(),
-                    direction,
-                );
+                let columns = if board { 1 } else { self.notes_view.canvas.columns };
+                let to =
+                    crate::notes::canvas::grid::neighbour(&sections, columns, focused.as_deref(), direction);
                 if let Some(to) = to {
                     self.notes_view.canvas.request = Some(to.to_owned());
                     ctx.request_repaint();
@@ -785,8 +707,7 @@ impl AppState {
         note: engine::notes::model::DisplayNote,
     ) {
         if note.kind == engine::notes::kind::NoteKind::Drawing {
-            self.status
-                .report(i18n::Message::new(i18n::keys::notes::DRAWING_NOT_COPIED));
+            self.status.report(i18n::Message::new(i18n::keys::notes::DRAWING_NOT_COPIED));
             return;
         }
         if !note.placeholders.is_empty() {
@@ -798,10 +719,7 @@ impl AppState {
             self.calc.copy(backend, note, today);
             return;
         }
-        let text = note
-            .copy_text
-            .clone()
-            .unwrap_or_else(|| note.content.clone());
+        let text = note.copy_text.clone().unwrap_or_else(|| note.content.clone());
         self.copy_out(ctx, backend, text, placeholder_fill::copied_note(&note));
     }
 
@@ -921,13 +839,8 @@ impl AppState {
             return;
         };
         let language = crate::api::notes::detect_language(&content);
-        let kind = if language == Language::Txt {
-            NoteKind::Note
-        } else {
-            NoteKind::Snippet
-        };
-        self.editor
-            .draft_filled(backend, (kind, space, folder), content, language);
+        let kind = if language == Language::Txt { NoteKind::Note } else { NoteKind::Snippet };
+        self.editor.draft_filled(backend, (kind, space, folder), content, language);
     }
 
     /// Where a new note goes: the space and folder shown, or the first space for « all »; said
@@ -939,8 +852,7 @@ impl AppState {
             .map(str::to_owned)
             .or_else(|| self.spaces.spaces().first().map(|space| space.id.clone()));
         let Some(space) = space else {
-            self.errors
-                .notify(i18n::Message::new(i18n::keys::errors::SPACE_REQUIRED));
+            self.errors.notify(i18n::Message::new(i18n::keys::errors::SPACE_REQUIRED));
             return None;
         };
         Some((space, self.active_folder().map(str::to_owned)))
@@ -961,12 +873,8 @@ impl AppState {
     /// pixels, so their height must be the library's too.
     pub(super) fn set_preview_lines(&mut self, lines: PreviewLines, backend: &Backend) {
         self.preview_lines = lines;
-        self.library_preferences
-            .set(PREVIEW_LINES_KEY, lines.as_str());
-        drop(api::preferences::write_library(
-            backend,
-            self.library_preferences.clone(),
-        ));
+        self.library_preferences.set(PREVIEW_LINES_KEY, lines.as_str());
+        drop(api::preferences::write_library(backend, self.library_preferences.clone()));
     }
 
     pub(super) fn set_prettier(
@@ -975,42 +883,31 @@ impl AppState {
         backend: &Backend,
     ) {
         self.prettier = settings;
-        self.library_preferences
-            .set(crate::notes::prettier::KEY, &settings.written());
-        drop(api::preferences::write_library(
-            backend,
-            self.library_preferences.clone(),
-        ));
+        self.library_preferences.set(crate::notes::prettier::KEY, &settings.written());
+        drop(api::preferences::write_library(backend, self.library_preferences.clone()));
     }
 
     /// Formatted first when the library asks for it: the body is held back and written once,
     /// formatted or, refused, as it was typed. A draft never written is saved as it is.
-    pub(super) fn save_formatted(
-        &mut self,
-        backend: &Backend,
-        session: u64,
-        mut edit: editor::Edit,
-    ) {
+    pub(super) fn save_formatted(&mut self, backend: &Backend, session: u64, mut edit: editor::Edit) {
         let note = self.editor.opened().and_then(editor::Opened::note);
-        let asked = note
-            .filter(|_| self.prettier.format_on_save)
-            .and_then(|note| {
-                let parser = crate::notes::language::formatter(note.language)?;
-                let Some(editor::Body::Content(text)) = &edit.body else {
-                    return None;
+        let asked = note.filter(|_| self.prettier.format_on_save).and_then(|note| {
+            let parser = crate::notes::language::formatter(note.language)?;
+            let Some(editor::Body::Content(text)) = &edit.body else {
+                return None;
+            };
+            let changed = *text != note.content && !note.id.is_empty();
+            changed.then(|| {
+                let indent = self.settings.code_indent.unit(note.language);
+                let request = text::format::Request {
+                    text: text.clone(),
+                    cursor: 0,
+                    parser,
+                    options: self.prettier.options(indent),
                 };
-                let changed = *text != note.content && !note.id.is_empty();
-                changed.then(|| {
-                    let indent = self.settings.code_indent.unit(note.language);
-                    let request = text::format::Request {
-                        text: text.clone(),
-                        cursor: 0,
-                        parser,
-                        options: self.prettier.options(indent),
-                    };
-                    (note.id.clone(), request)
-                })
-            });
+                (note.id.clone(), request)
+            })
+        });
         if let Some((id, request)) = asked {
             edit.body = None;
             self.formatting.save(backend, session, id, request);

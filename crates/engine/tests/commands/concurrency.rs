@@ -25,25 +25,14 @@ use super::http_send::{request, response, serve};
 fn two_edits_sent_in_a_row_land_in_that_order() {
     let session = Session::open();
     let space = session.space("Personal");
-    let id = session
-        .call(|e| create_note(e, snippet(&space)))
-        .unwrap()
-        .note
-        .id;
-    let titled = |title: &str| NotePatch {
-        title: Some(title.to_string()),
-        ..NotePatch::default()
-    };
+    let id = session.call(|e| create_note(e, snippet(&space))).unwrap().note.id;
+    let titled = |title: &str| NotePatch { title: Some(title.to_string()), ..NotePatch::default() };
 
     let edit = |title: &'static str| {
         let id = id.clone();
-        engine::db::run(Arc::clone(&session.engine), move |e| {
-            update_note(e, &id, &titled(title))
-        })
+        engine::db::run(Arc::clone(&session.engine), move |e| update_note(e, &id, &titled(title)))
     };
-    let (first, second) = session
-        .runtime
-        .block_on(async { tokio::join!(edit("first"), edit("second")) });
+    let (first, second) = session.runtime.block_on(async { tokio::join!(edit("first"), edit("second")) });
     first.unwrap();
     second.unwrap();
 
@@ -73,10 +62,9 @@ fn a_send_that_ends_after_another_library_was_opened_writes_nothing_into_it() {
     let session = Session::open();
     let (port, arrived, release) = held();
 
-    let sending = session.runtime.spawn(send_http_request(
-        Arc::clone(&session.engine),
-        request(&format!("http://127.0.0.1:{port}/")),
-    ));
+    let sending = session
+        .runtime
+        .spawn(send_http_request(Arc::clone(&session.engine), request(&format!("http://127.0.0.1:{port}/"))));
     arrived.recv().unwrap();
     // What `open_library` then `unlock_vault` leave: another library, another number.
     *session.engine.db().lock().unwrap() = Some(open_in_memory().unwrap());
@@ -92,20 +80,13 @@ fn two_sends_at_once_keep_both_cookies_and_both_variables() {
     host_from(PathBuf::from(env!("CARGO_BIN_EXE_script-host")));
     let session = Session::open();
     let (port, _seen) = serve(2, |seen, _| {
-        let cookie = if seen.head.starts_with("GET /a ") {
-            "a=1; Path=/"
-        } else {
-            "b=2; Path=/"
-        };
+        let cookie = if seen.head.starts_with("GET /a ") { "a=1; Path=/" } else { "b=2; Path=/" };
         response("200 OK", &[("Set-Cookie", cookie)], b"")
     });
     let sent = |path: &str, script: &str| {
         let mut sent = request(&format!("http://127.0.0.1:{port}/{path}"));
         sent.id = format!("tab-{path}");
-        sent.document.scripts = RequestScripts {
-            after: script.to_string(),
-            ..RequestScripts::default()
-        };
+        sent.document.scripts = RequestScripts { after: script.to_string(), ..RequestScripts::default() };
         sent
     };
 
@@ -149,10 +130,9 @@ fn opening_another_library_cancels_the_send_under_way() {
     let (port, arrived, _release) = held();
     let other = session.call(|e| create_library(e, "Other")).unwrap();
 
-    let sending = session.runtime.spawn(send_http_request(
-        Arc::clone(&session.engine),
-        request(&format!("http://127.0.0.1:{port}/")),
-    ));
+    let sending = session
+        .runtime
+        .spawn(send_http_request(Arc::clone(&session.engine), request(&format!("http://127.0.0.1:{port}/"))));
     arrived.recv().unwrap();
     session.call(|e| open_library(e, &other.id)).unwrap();
 
@@ -200,26 +180,16 @@ fn a_large_export_holds_back_no_other_command() {
         .collect();
     std::fs::write(&source, bytes).unwrap();
     for _ in 0..12 {
-        let note = session
-            .call(|e| create_note(e, snippet(&space)))
-            .unwrap()
-            .note
-            .id;
+        let note = session.call(|e| create_note(e, snippet(&space))).unwrap().note.id;
         let path = source.to_string_lossy().to_string();
         session.wait(|e| attach_file(e, note, path)).unwrap();
     }
-    let path = scratch
-        .path()
-        .join("all.devnotes")
-        .to_string_lossy()
-        .to_string();
+    let path = scratch.path().join("all.devnotes").to_string_lossy().to_string();
 
-    let exporting = session.runtime.spawn(export_notes(
-        Arc::clone(&session.engine),
-        path,
-        ExportScope::Library,
-        None,
-    ));
+    let exporting =
+        session
+            .runtime
+            .spawn(export_notes(Arc::clone(&session.engine), path, ExportScope::Library, None));
     let (mut slowest, mut asked) = (Duration::ZERO, 0);
     while !exporting.is_finished() {
         let started = Instant::now();
@@ -231,8 +201,5 @@ fn a_large_export_holds_back_no_other_command() {
     session.runtime.block_on(exporting).unwrap().unwrap();
 
     assert!(asked > 1, "the export ended before a second list was asked");
-    assert!(
-        slowest < Duration::from_millis(500),
-        "a list waited {slowest:?} behind the export"
-    );
+    assert!(slowest < Duration::from_millis(500), "a list waited {slowest:?} behind the export");
 }

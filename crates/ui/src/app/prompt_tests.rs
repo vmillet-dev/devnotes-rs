@@ -88,10 +88,6 @@ fn an_export_is_written_under_the_phrase_and_said() {
     settle(&mut harness);
 
     let said = harness.state().state.status.latest().unwrap().1.key;
-    assert!(
-        said.path().starts_with("file.exportedProtected"),
-        "{}",
-        said.path()
-    );
+    assert!(said.path().starts_with("file.exportedProtected"), "{}", said.path());
     assert!(directory.path().join("library.devnotes").exists());
 }
