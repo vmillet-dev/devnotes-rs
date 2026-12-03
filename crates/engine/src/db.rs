@@ -326,29 +326,115 @@ pub mod iso8601 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use diesel::sql_types::{BigInt, Integer};
+    use diesel::sql_types::BigInt;
 
-    fn in_memory() -> Db {
-        Mutex::new(Some(open_in_memory().unwrap()))
-    }
-
-    /// Stays here rather than in `tests/`: `configure` is private.
-    #[test]
-    fn foreign_keys_are_enforced() {
+    /// A pragma of this connection, as SQLite answers it.
+    fn pragma(library: &mut Library, name: &str) -> i64 {
         #[derive(QueryableByName)]
-        struct ForeignKeys {
-            #[diesel(sql_type = Integer)]
-            foreign_keys: i32,
+        struct Value {
+            #[diesel(sql_type = BigInt)]
+            value: i64,
         }
 
-        let mut connection = open_in_memory().unwrap();
+        diesel::sql_query(format!(
+            "WITH found(value) AS (SELECT * FROM pragma_{name}) SELECT value FROM found"
+        ))
+        .get_result::<Value>(library.db())
+        .unwrap()
+        .value
+    }
 
-        let enabled = diesel::sql_query("PRAGMA foreign_keys")
-            .get_result::<ForeignKeys>(connection.db())
+    /// Apart: SQLite has no table of this one.
+    fn mapped(library: &mut Library) -> i64 {
+        #[derive(QueryableByName)]
+        struct Value {
+            #[diesel(sql_type = BigInt)]
+            mmap_size: i64,
+        }
+
+        diesel::sql_query("PRAGMA mmap_size")
+            .get_result::<Value>(library.db())
             .unwrap()
-            .foreign_keys;
+            .mmap_size
+    }
 
-        assert_eq!(enabled, 1);
+    fn opened(scratch: &tempfile::TempDir) -> Library {
+        let path = scratch.path().join(crate::layout::DATABASE);
+        open(&path, test_vault().unwrap()).unwrap()
+    }
+
+    fn spaces(library: &mut Library) -> usize {
+        crate::spaces::store::list(library).unwrap().len()
+    }
+
+    /// Why opening was refused. Not `unwrap_err`: it would want `Library: Debug`, and a library
+    /// holds the key.
+    fn refusal(path: &Path) -> StorageError {
+        match open(path, test_vault().unwrap()) {
+            Ok(_) => panic!("{} opened", path.display()),
+            Err(error) => error,
+        }
+    }
+
+    /// Each is per connection and not SQLite's default: cascades enforced, a file another
+    /// process holds waited for, commits not flushed one by one, the file read through a mapping.
+    #[test]
+    fn a_library_is_opened_with_its_pragmas() {
+        let scratch = tempfile::tempdir().unwrap();
+        let mut library = opened(&scratch);
+
+        for (name, value) in [
+            ("foreign_keys", 1),
+            ("busy_timeout", 5000),
+            ("synchronous", 1),
+        ] {
+            assert_eq!(pragma(&mut library, name), value, "{name}");
+        }
+        // A build of SQLite whose ceiling is lower answers that ceiling.
+        assert_eq!(mapped(&mut library), 1 << 30);
+    }
+
+    #[test]
+    fn the_mapping_shrinks_once_the_index_is_read() {
+        let scratch = tempfile::tempdir().unwrap();
+        let mut library = opened(&scratch);
+
+        library.map_less().unwrap();
+
+        assert_eq!(mapped(&mut library), 1 << 26);
+    }
+
+    #[test]
+    fn a_library_knows_the_folder_it_is_in_and_is_numbered_once() {
+        let scratch = tempfile::tempdir().unwrap();
+
+        let (first, second) = (opened(&scratch), opened(&scratch));
+
+        assert_eq!(first.directory(), scratch.path());
+        assert!(first.number() > 0 && second.number() > first.number());
+    }
+
+    /// Every function that writes several rows counts on it.
+    #[test]
+    fn a_transaction_that_fails_keeps_nothing_of_what_it_wrote() {
+        let mut library = open_in_memory().unwrap();
+        crate::spaces::store::create(&mut library, "Kept").unwrap();
+        let before = spaces(&mut library);
+
+        let failed: Result<(), StorageError> = library.transaction(|connection, _| {
+            diesel::sql_query("DELETE FROM spaces").execute(connection)?;
+            Err(StorageError::Unavailable)
+        });
+
+        assert!(matches!(failed, Err(StorageError::Unavailable)));
+        assert_eq!(spaces(&mut library), before);
+    }
+
+    #[test]
+    fn a_sound_library_passes_the_check_run_at_every_open() {
+        let mut library = open_in_memory().unwrap();
+
+        assert!(quick_check(library.db()).is_ok());
     }
 
     /// SQLite would otherwise meet the damage on whichever query reads the broken page, days
@@ -356,144 +442,41 @@ mod tests {
     #[test]
     fn a_damaged_file_is_named_as_such_rather_than_opened() {
         let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let path = directory.join(crate::layout::DATABASE);
-
+        let path = scratch.path().join(crate::layout::DATABASE);
         // A real library, with enough in it to fill more than the first page.
         {
-            let mut library = open(&path, test_vault().unwrap()).unwrap();
+            let mut library = opened(&scratch);
             for at in 0..40 {
                 crate::spaces::store::create(&mut library, &format!("Space {at}")).unwrap();
             }
         }
-
         // Garbage past the header: a broken header fails to open rather than to check.
         let mut bytes = std::fs::read(&path).unwrap();
         assert!(bytes.len() > 4096, "the corpus did not reach a second page");
-        for byte in bytes.iter_mut().skip(4096).take(512) {
-            *byte = 0x42;
-        }
+        bytes[4096..4096 + 512].fill(0x42);
         std::fs::write(&path, &bytes).unwrap();
 
-        let Err(error) = open(&path, test_vault().unwrap()) else {
-            panic!("a damaged database opened as if it were sound");
-        };
+        let error = refusal(&path);
 
         assert!(matches!(error, StorageError::Damaged(_)), "{error}");
-        assert!(
-            format!("{error}").contains(&path.display().to_string()),
-            "the failure does not name the file: {error}"
-        );
+        let named = path.display().to_string();
+        assert!(error.to_string().contains(&named), "{error}");
     }
 
-    /// A sound library answers the check and says nothing about it.
-    #[test]
-    fn a_sound_library_passes_the_check_it_runs_at_every_open() {
-        let mut library = open_in_memory().unwrap();
-
-        assert!(quick_check(library.db()).is_ok());
-    }
-
+    /// A directory fails to open the way a permission would.
     #[test]
     fn a_database_that_will_not_open_says_which_file() {
         let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
 
-        // A directory fails to open the way a corrupt file or a permission would.
-        // Destructured: `unwrap_err` would want `Library: Debug`, and a library holds the key.
-        let Err(error) = open(&directory, test_vault().unwrap()) else {
-            panic!("a directory opened as a database");
-        };
+        let error = refusal(scratch.path());
 
-        assert!(
-            format!("{error}").contains(&directory.display().to_string()),
-            "the failure does not name the file: {error}"
-        );
-    }
-
-    /// SQLite's default of zero turns a file another process holds for a moment into a
-    /// storage error on the first write.
-    #[test]
-    fn a_locked_database_is_waited_on_rather_than_reported() {
-        #[derive(QueryableByName)]
-        struct BusyTimeout {
-            #[diesel(sql_type = Integer)]
-            timeout: i32,
-        }
-
-        let mut connection = open_in_memory().unwrap();
-
-        let timeout = diesel::sql_query("PRAGMA busy_timeout")
-            .get_result::<BusyTimeout>(connection.db())
-            .unwrap()
-            .timeout;
-
-        assert_eq!(timeout, 5000);
-    }
-
-    /// `NORMAL` can lose the last commit to a power cut, and cannot corrupt the file.
-    #[test]
-    fn commits_are_not_fsynced_one_by_one() {
-        #[derive(QueryableByName)]
-        struct Synchronous {
-            #[diesel(sql_type = Integer)]
-            synchronous: i32,
-        }
-
-        let mut connection = open_in_memory().unwrap();
-
-        let level = diesel::sql_query("PRAGMA synchronous")
-            .get_result::<Synchronous>(connection.db())
-            .unwrap()
-            .synchronous;
-
-        assert_eq!(level, 1);
-    }
-
-    /// Asked of a file: an in-memory database has nothing to map. A build of SQLite whose
-    /// ceiling is lower answers that ceiling, and the corpus would be read through the cache.
-    #[test]
-    fn the_file_is_read_through_a_mapping() {
-        #[derive(QueryableByName)]
-        struct MmapSize {
-            #[diesel(sql_type = BigInt)]
-            mmap_size: i64,
-        }
-
-        let scratch = tempfile::tempdir().unwrap();
-        let mut library = open(&scratch.path().join("notes.db"), test_vault().unwrap()).unwrap();
-
-        let size = diesel::sql_query("PRAGMA mmap_size")
-            .get_result::<MmapSize>(library.db())
-            .unwrap()
-            .mmap_size;
-
-        assert_eq!(size, 1 << 30);
+        let named = scratch.path().display().to_string();
+        assert!(error.to_string().contains(&named), "{error}");
     }
 
     #[test]
-    fn the_mapping_shrinks_once_the_index_is_read() {
-        #[derive(QueryableByName)]
-        struct MmapSize {
-            #[diesel(sql_type = BigInt)]
-            mmap_size: i64,
-        }
-
-        let scratch = tempfile::tempdir().unwrap();
-        let mut library = open(&scratch.path().join("notes.db"), test_vault().unwrap()).unwrap();
-
-        library.map_less().unwrap();
-
-        let size = diesel::sql_query("PRAGMA mmap_size")
-            .get_result::<MmapSize>(library.db())
-            .unwrap()
-            .mmap_size;
-        assert_eq!(size, 1 << 26);
-    }
-
-    #[test]
-    fn a_healthy_connection_is_handed_over() {
-        let db = in_memory();
+    fn the_library_open_is_handed_over() {
+        let db: Db = Mutex::new(Some(open_in_memory().unwrap()));
 
         assert!(lock(&db).is_ok());
     }
@@ -503,10 +486,37 @@ mod tests {
     fn a_library_still_locked_is_reported_rather_than_unwrapped() {
         let db: Db = Mutex::new(None);
 
-        let Err(error) = lock(&db) else {
-            panic!("a locked library must be reported, not handed over");
-        };
+        assert!(matches!(lock(&db).map(drop), Err(StorageError::Locked)));
+        let sent = lock_library(&db, 1).map(drop);
+        assert!(matches!(sent, Err(StorageError::Locked)));
+    }
 
-        assert!(matches!(error, StorageError::Locked));
+    #[test]
+    fn a_lock_a_panic_left_behind_is_unavailable() {
+        let db: Arc<Db> = Arc::new(Mutex::new(None));
+        let holding = Arc::clone(&db);
+        let _ = std::thread::spawn(move || {
+            let _held = holding.lock();
+            panic!("while holding the library");
+        })
+        .join();
+
+        assert!(matches!(
+            lock(&db).map(drop),
+            Err(StorageError::Unavailable)
+        ));
+    }
+
+    /// A send writes only into the library it read from.
+    #[test]
+    fn a_library_opened_since_is_not_the_one_a_send_read_from() {
+        let library = open_in_memory().unwrap();
+        let number = library.number();
+        let db: Db = Mutex::new(Some(library));
+
+        assert!(lock_library(&db, number).unwrap().is_some());
+
+        *db.lock().unwrap() = Some(open_in_memory().unwrap());
+        assert!(lock_library(&db, number).unwrap().is_none());
     }
 }

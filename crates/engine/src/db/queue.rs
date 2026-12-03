@@ -86,6 +86,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
+    use crate::error::ErrorCode;
 
     fn block_on<T>(future: impl Future<Output = T>) -> T {
         tokio::runtime::Builder::new_current_thread()
@@ -113,6 +114,65 @@ mod tests {
         .unwrap();
 
         assert_eq!(*order.lock().unwrap(), [(1, true), (2, true), (3, true)]);
+        assert!(!on_db_thread());
+    }
+
+    /// The interface sends from its thread and waits elsewhere, in whatever order.
+    #[test]
+    fn a_job_submitted_is_queued_at_the_call_whenever_it_is_waited_for() {
+        let queue = DbQueue::start();
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let job = |n: u32| {
+            let order = Arc::clone(&order);
+            queue.submit(move || {
+                order.lock().unwrap().push(n);
+                Ok(n)
+            })
+        };
+        let (first, second) = (job(1), job(2));
+
+        let answers = block_on(async { (second.await.unwrap(), first.await.unwrap()) });
+
+        assert_eq!(answers, (2, 1));
+        assert_eq!(*order.lock().unwrap(), [1, 2]);
+    }
+
+    #[test]
+    fn a_job_s_own_failure_is_its_answer() {
+        let queue = DbQueue::start();
+
+        let failed = block_on(queue.run(|| Err::<(), _>(StorageError::Locked.into())));
+
+        assert_eq!(failed.unwrap_err().code, ErrorCode::Locked);
+    }
+
+    /// A panic ends the process (D18); what waits meanwhile is answered rather than held.
+    #[test]
+    fn a_job_that_panics_and_those_after_it_are_answered_unavailable() {
+        let queue = DbQueue::start();
+
+        let fell = block_on(queue.run(|| -> Result<(), AppError> { panic!("a job fell") }));
+        let after = block_on(queue.run(|| Ok(())));
+
+        assert_eq!(fell.unwrap_err().code, ErrorCode::StorageUnavailable);
+        assert_eq!(after.unwrap_err().code, ErrorCode::StorageUnavailable);
+    }
+
+    #[test]
+    fn a_queue_dropped_still_runs_what_it_was_sent() {
+        let queue = DbQueue::start();
+        let sent = queue.submit(|| Ok(1));
+        drop(queue);
+
+        assert_eq!(block_on(sent).unwrap(), 1);
+    }
+
+    /// Nested, as an integration test calling one data function inside another.
+    #[test]
+    fn a_thread_taken_for_the_db_one_is_itself_again_after() {
+        let nested = as_db_thread(|| as_db_thread(on_db_thread) && on_db_thread());
+
+        assert!(nested);
         assert!(!on_db_thread());
     }
 }
