@@ -853,3 +853,15 @@ fn select_all_lights_every_row_of_a_wrapped_item() {
         assert!(covered, "row {row:?} is lit");
     }
 }
+
+/// The caret where it was in the line, for what is typed next.
+#[test]
+fn shift_tab_takes_a_nested_item_back_from_the_middle_of_its_line() {
+    let (mut harness, id) = note("- one\n  - two");
+    at_end(&mut harness);
+    press(&mut harness, Modifiers::NONE, Key::ArrowLeft);
+    press(&mut harness, Modifiers::SHIFT, Key::Tab);
+    type_in(&mut harness, "-");
+    click_id(&mut harness, "editor-close");
+    assert_eq!(stored(&harness, &id), "- one\n- tw-o");
+}

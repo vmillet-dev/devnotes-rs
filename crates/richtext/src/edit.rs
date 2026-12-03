@@ -492,7 +492,7 @@ pub fn split(document: &mut Document, selection: &Selection) -> Selection {
         && rest == [0]
     {
         if empty {
-            return lift_item(document, &list, item);
+            return lift_item(document, &selection);
         }
         let right = take_from(document, &path, offset);
         cut(document, &path, offset..usize::MAX);
@@ -564,35 +564,34 @@ fn lift_from_quote(document: &mut Document, path: &[usize]) -> Selection {
 /// Shift+Tab, Backspace at its start, Enter in it empty: the item one level up. In a nested list it
 /// becomes an item of the list above, the ones after it nested under it; at the top it leaves the
 /// list, which is cut in two around it.
-pub fn lift_item(document: &mut Document, list: &[usize], item: usize) -> Selection {
-    let Some((blocks, index)) = tree::siblings_mut(document, list) else {
-        return Selection::default();
+pub fn lift_item(document: &mut Document, selection: &Selection) -> Selection {
+    let Position { path, offset } = selection.head.clone();
+    let Some((list, item, rest)) = tree::innermost_item(document, &path) else {
+        return selection.clone();
     };
-    let Block::List { kind, items } = &mut blocks[index] else {
-        return Selection::default();
+    let Some(Block::List { kind, items }) = tree::block_mut(document, &list) else {
+        return selection.clone();
     };
     let kind = *kind;
     let after: Vec<Item> = items.drain(item + 1..).collect();
     let mut lifted = items.remove(item);
     let emptied = items.is_empty();
-    let parent = tree::innermost_item(document, list).filter(|(_, _, rest)| rest.len() == 1);
+    let parent = tree::innermost_item(document, &list).filter(|(_, _, rest)| rest.len() == 1);
     if let Some((outer, outer_item, _)) = parent {
         if !after.is_empty() {
             lifted.blocks.push(Block::List { kind, items: after });
         }
-        let Some((blocks, index)) = tree::siblings_mut(document, &outer) else {
-            return Selection::default();
-        };
-        if let Block::List { items, .. } = &mut blocks[index] {
+        if let Some(Block::List { items, .. }) = tree::block_mut(document, &outer) {
             items.insert(outer_item + 1, lifted);
         }
-        if emptied && let Some((blocks, index)) = tree::siblings_mut(document, list) {
+        if emptied && let Some((blocks, index)) = tree::siblings_mut(document, &list) {
             blocks.remove(index);
         }
-        return caret([outer.as_slice(), &[outer_item + 1, 0]].concat(), 0);
+        let lifted = [outer.as_slice(), &[outer_item + 1], rest.as_slice()].concat();
+        return caret(lifted, offset);
     }
-    let Some((blocks, index)) = tree::siblings_mut(document, list) else {
-        return Selection::default();
+    let Some((blocks, index)) = tree::siblings_mut(document, &list) else {
+        return selection.clone();
     };
     let mut at = index + 1;
     let first = at;
@@ -608,11 +607,12 @@ pub fn lift_item(document: &mut Document, list: &[usize], item: usize) -> Select
         blocks.remove(index);
         landed -= 1;
     }
-    let mut path = list.to_vec();
+    let mut path = list;
     if let Some(last) = path.last_mut() {
-        *last = landed;
+        *last = landed + rest.first().copied().unwrap_or(0);
     }
-    caret(path, 0)
+    path.extend(rest.get(1..).unwrap_or_default());
+    caret(path, offset)
 }
 
 /// Tab in an item: it goes under the item above, into its nested list of the same kind.
@@ -668,10 +668,8 @@ pub fn delete_backward(document: &mut Document, selection: &Selection) -> Select
         cut(document, &path, offset - 1..offset);
         return caret(path, offset - 1);
     }
-    if let Some((list, item, rest)) = tree::innermost_item(document, &path)
-        && rest == [0]
-    {
-        return lift_item(document, &list, item);
+    if tree::innermost_item(document, &path).is_some_and(|(_, _, rest)| rest == [0]) {
+        return lift_item(document, selection);
     }
     if let Some(Block::Heading { content, .. }) = tree::block(document, &path) {
         let content = content.clone();
@@ -696,20 +694,14 @@ fn join_backward(document: &mut Document, path: &[usize]) -> Selection {
         return caret(path.to_vec(), 0);
     };
     if !leaf {
+        // The leaf's path moves; its rank among the leaves does not.
+        let rank = tree::leaves(document).iter().position(|each| each == path);
         if let Some((blocks, index)) = tree::siblings_mut(document, &before) {
             blocks.remove(index);
         }
         prune(&mut document.blocks);
-        let moved = if same_parent(&before, path) {
-            let mut moved = path.to_vec();
-            if let Some(last) = moved.last_mut() {
-                *last -= 1;
-            }
-            moved
-        } else {
-            path.to_vec()
-        };
-        return caret(moved, 0);
+        let moved = rank.and_then(|rank| tree::leaves(document).into_iter().nth(rank));
+        return caret(moved.unwrap_or_else(|| path.to_vec()), 0);
     }
     if is_cell(document, &before) || matches!(tree::leaf(document, &before), Some(Leaf::Code(_))) {
         return caret(path.to_vec(), 0);
@@ -724,11 +716,8 @@ fn join_backward(document: &mut Document, path: &[usize]) -> Selection {
     caret(before, length)
 }
 
-fn same_parent(a: &[usize], b: &[usize]) -> bool {
-    a.len() == b.len() && a[..a.len() - 1] == b[..b.len() - 1]
-}
-
-/// Delete: the `char` after the caret, or at a block's end, the next block joined onto it.
+/// Delete: the `char` after the caret, or at a block's end, the next block joined onto it and the
+/// caret left where it is.
 pub fn delete_forward(document: &mut Document, selection: &Selection) -> Selection {
     if !selection.is_empty() {
         return delete_selection(document, selection);
@@ -747,7 +736,8 @@ pub fn delete_forward(document: &mut Document, selection: &Selection) -> Selecti
     match next {
         Some(next) if !is_cell(document, next) && !is_cell(document, &path) => {
             let next = next.clone();
-            join_backward(document, &next)
+            join_backward(document, &next);
+            selection.clone()
         }
         _ => selection.clone(),
     }

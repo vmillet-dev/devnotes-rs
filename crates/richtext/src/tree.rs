@@ -128,6 +128,11 @@ fn container_mut<'a>(blocks: &'a mut Vec<Block>, path: &[usize]) -> Option<&'a m
     }
 }
 
+pub fn block_mut<'a>(document: &'a mut Document, path: &[usize]) -> Option<&'a mut Block> {
+    let (blocks, index) = siblings_mut(document, path)?;
+    blocks.get_mut(index)
+}
+
 pub fn block<'a>(document: &'a Document, path: &[usize]) -> Option<&'a Block> {
     let (last, parent) = path.split_last()?;
     container(&document.blocks, parent)?.get(*last)
