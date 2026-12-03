@@ -3,23 +3,27 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use engine::EngineEvent;
+use engine::error::ErrorCode;
+use engine::http::console::ConsoleLine;
+use engine::http::environments::Variable;
 use engine::http::model::{
     ContainerSettings, HttpItem, HttpItemKind, HttpMethod, HttpRequestDraft, RequestDocument,
     RequestKind, RequestScripts, RunEntry,
 };
-use engine::http::runner::{RunData, RunRequest, RunStep};
+use engine::http::runner::{RunData, RunRequest, RunResult, RunStep};
 use engine::http::scripts::process::host_from;
 use engine::http::{
-    cancel_http_run, create_http_collection, create_http_environment, create_http_request,
-    http_environments, http_history, http_run_order, read_http_run_data, run_http_collection,
-    save_http_run_order, save_http_settings,
+    cancel_http_run, count_http_cookies, create_http_collection, create_http_request,
+    delete_http_item, http_environments, http_history, http_run_order, read_http_run_data,
+    run_http_collection, save_http_globals, save_http_run_order, save_http_settings,
 };
 
 use super::Session;
-use super::http_send::{response, serve};
+use super::http_send::{Seen, response, serve};
 
 fn hosted() -> Session {
     host_from(PathBuf::from(env!("CARGO_BIN_EXE_script-host")));
@@ -39,44 +43,110 @@ fn steps(session: &Session) -> Vec<RunStep> {
         .collect()
 }
 
-/// A collection of the requests given, `(name, path, scripts)`: its id and theirs.
+fn results(session: &Session) -> Vec<RunResult> {
+    steps(session)
+        .into_iter()
+        .filter_map(|step| match step {
+            RunStep::Ended { result } => Some(*result),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The iteration and the name of each request that ended.
+fn ended(session: &Session) -> Vec<(u32, String)> {
+    let results = results(session).into_iter();
+    results
+        .map(|result| (result.iteration, result.name))
+        .collect()
+}
+
+fn names(session: &Session) -> Vec<String> {
+    ended(session).into_iter().map(|(_, name)| name).collect()
+}
+
+/// Whether the last run was cancelled, and whether it was capped.
+fn finished(session: &Session) -> (bool, bool) {
+    match steps(session).pop() {
+        Some(RunStep::Finished {
+            cancelled, capped, ..
+        }) => (cancelled, capped),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn no_script() -> RequestScripts {
+    RequestScripts::default()
+}
+
+fn before(source: &str) -> RequestScripts {
+    RequestScripts {
+        before: source.to_string(),
+        ..no_script()
+    }
+}
+
+fn after(source: &str) -> RequestScripts {
+    RequestScripts {
+        after: source.to_string(),
+        ..no_script()
+    }
+}
+
+fn failing() -> RequestScripts {
+    RequestScripts {
+        tests: "test('never', () => expect(res.status).toBe(500));".to_string(),
+        ..no_script()
+    }
+}
+
+fn draft(collection: &str, name: &str, url: String, scripts: RequestScripts) -> HttpRequestDraft {
+    HttpRequestDraft {
+        collection_id: collection.to_string(),
+        folder_id: None,
+        name: name.to_string(),
+        kind: RequestKind::Http,
+        method: HttpMethod::Get,
+        document: RequestDocument {
+            url,
+            scripts,
+            ..RequestDocument::default()
+        },
+    }
+}
+
+/// A collection of requests to the loopback, each named as its path, and their ids.
 fn collection(
     session: &Session,
     port: u16,
-    requests: &[(&str, &str, RequestScripts)],
+    requests: Vec<(&str, RequestScripts)>,
 ) -> (String, Vec<String>) {
     let api = session
         .call(|e| create_http_collection(e, "Run"))
         .unwrap()
         .id;
     let ids = requests
-        .iter()
-        .map(|(name, path, scripts)| {
-            let draft = HttpRequestDraft {
-                collection_id: api.clone(),
-                folder_id: None,
-                name: (*name).to_string(),
-                kind: RequestKind::Http,
-                method: HttpMethod::Get,
-                document: RequestDocument {
-                    url: format!("http://127.0.0.1:{port}{path}"),
-                    scripts: scripts.clone(),
-                    ..RequestDocument::default()
-                },
-            };
+        .into_iter()
+        .map(|(name, scripts)| {
+            let url = format!("http://127.0.0.1:{port}/{name}");
+            let draft = draft(&api, name, url, scripts);
             session.call(|e| create_http_request(e, &draft)).unwrap().id
         })
         .collect();
     (api, ids)
 }
 
-fn run(id: &str, api: &str, order: Vec<String>) -> RunRequest {
+fn item(api: &str) -> HttpItem {
+    HttpItem {
+        kind: HttpItemKind::Collection,
+        id: api.to_string(),
+    }
+}
+
+fn run_of(api: &str, order: Vec<String>) -> RunRequest {
     RunRequest {
-        id: id.to_string(),
-        item: HttpItem {
-            kind: HttpItemKind::Collection,
-            id: api.to_string(),
-        },
+        id: "run-1".to_string(),
+        item: item(api),
         order,
         iterations: 1,
         delay_ms: 0,
@@ -89,284 +159,488 @@ fn run(id: &str, api: &str, order: Vec<String>) -> RunRequest {
     }
 }
 
-fn ended(steps: &[RunStep]) -> Vec<(u32, String, bool)> {
-    steps
-        .iter()
-        .filter_map(|step| match step {
-            RunStep::Ended { result } => {
-                Some((result.iteration, result.name.clone(), result.failed()))
-            }
-            _ => None,
-        })
-        .collect()
+fn run(session: &Session, asked: RunRequest) {
+    session.wait(|e| run_http_collection(e, asked)).unwrap();
 }
 
 fn ok() -> Vec<u8> {
     response("200 OK", &[("Content-Type", "application/json")], b"{}")
 }
 
-#[test]
-fn a_run_sends_its_requests_over_the_rows_of_its_data_and_writes_no_history() {
-    let session = hosted();
-    let staging = session
-        .call(|e| create_http_environment(e, "Staging"))
-        .unwrap()
-        .id;
-    let (port, seen) = serve(4, |_, _| ok());
-    let (api, ids) = collection(
-        &session,
-        port,
-        &[
-            (
-                "Login",
-                "/login",
-                RequestScripts {
-                    before: "env.set('seen', pm.iterationData.get('customer'));".to_string(),
-                    tests: "test('ok', () => expect(res.status).toBe(200));".to_string(),
-                    ..RequestScripts::default()
-                },
-            ),
-            (
-                "Client",
-                "/c/{{customer}}?i={{seen}}",
-                RequestScripts::default(),
-            ),
-        ],
-    );
-    let mut asked = run("run-1", &api, ids);
-    asked.data = Some(RunData {
-        columns: vec!["customer".to_string()],
-        rows: vec![
-            [("customer".to_string(), "cus_1".to_string())].into(),
-            [("customer".to_string(), "cus_2".to_string())].into(),
-        ],
-    });
-    asked.keep_variables = false;
-    asked.environment_id = Some(staging.clone());
+/// A server for as many requests, each answered `{}`.
+fn server(requests: usize) -> (u16, Receiver<Seen>) {
+    serve(requests, |_, _| ok())
+}
 
-    session.wait(|e| run_http_collection(e, asked)).unwrap();
-
-    let paths: Vec<String> = (0..4)
+/// The path of each request the server read, as many as there were.
+fn paths(seen: &Receiver<Seen>, count: usize) -> Vec<String> {
+    (0..count)
         .map(|_| {
             let read = seen.recv_timeout(Duration::from_secs(5)).unwrap().head;
-            read.lines().next().unwrap().to_string()
+            read.split(' ').nth(1).unwrap().to_string()
         })
-        .collect();
-    assert_eq!(
-        paths,
-        [
-            "GET /login HTTP/1.1",
-            "GET /c/cus_1?i=cus_1 HTTP/1.1",
-            "GET /login HTTP/1.1",
-            "GET /c/cus_2?i=cus_2 HTTP/1.1",
-        ]
-    );
-    assert_eq!(
-        ended(&steps(&session)),
-        [
-            (0, "Login".to_string(), false),
-            (0, "Client".to_string(), false),
-            (1, "Login".to_string(), false),
-            (1, "Client".to_string(), false),
-        ]
-    );
-    assert!(matches!(
-        steps(&session).last(),
-        Some(RunStep::Finished {
-            cancelled: false,
-            ..
-        })
-    ));
-    // A run keeps its report, not the history; and what it wrote was for it alone.
-    assert!(session.call(|e| http_history(e, 0)).unwrap().is_empty());
-    let sets = session.call(http_environments).unwrap();
-    assert!(sets.environments[0].variables.is_empty());
+        .collect()
+}
+
+fn data(values: &[&str]) -> RunData {
+    let row = |value: &&str| [("customer".to_string(), (*value).to_string())].into();
+    RunData {
+        columns: vec!["customer".to_string()],
+        rows: values.iter().map(row).collect(),
+    }
 }
 
 #[test]
-fn a_run_stops_at_its_first_failure_when_asked() {
+fn a_run_sends_its_requests_in_the_order_given_and_says_each_step() {
+    let session = Session::open();
+    let (port, seen) = server(2);
+    let (api, ids) = collection(&session, port, vec![("A", no_script()), ("B", no_script())]);
+    let order = vec![ids[1].clone(), "gone".to_string(), ids[0].clone()];
+
+    run(&session, run_of(&api, order));
+
+    assert_eq!(paths(&seen, 2), ["/B", "/A"]);
+    let said: Vec<String> = steps(&session)
+        .into_iter()
+        .map(|step| match step {
+            RunStep::Started {
+                iteration,
+                index,
+                name,
+            } => format!("{iteration}.{index} {name}"),
+            RunStep::Ended { result } => format!("{} {:?}", result.name, result.status),
+            RunStep::Finished { cancelled, .. } => format!("finished {cancelled}"),
+        })
+        .collect();
+    let expected = [
+        "0.0 B",
+        "B Some(200)",
+        "0.1 A",
+        "A Some(200)",
+        "finished false",
+    ];
+    assert_eq!(said, expected);
+    assert!(results(&session).iter().all(|result| !result.failed()));
+}
+
+#[test]
+fn a_run_of_nothing_is_over_at_once() {
+    let session = Session::open();
+    let (api, _) = collection(&session, 9, Vec::new());
+
+    run(&session, run_of(&api, Vec::new()));
+
+    assert_eq!(steps(&session).len(), 1);
+    assert_eq!(finished(&session), (false, false));
+}
+
+#[test]
+fn a_run_goes_through_its_iterations_once_at_least() {
+    for (asked, expected) in [(0, vec![0]), (1, vec![0]), (3, vec![0, 1, 2])] {
+        let session = Session::open();
+        let (port, _seen) = server(expected.len());
+        let (api, ids) = collection(&session, port, vec![("A", no_script())]);
+        let mut several = run_of(&api, ids);
+        several.iterations = asked;
+
+        run(&session, several);
+
+        let iterations: Vec<u32> = ended(&session).into_iter().map(|(at, _)| at).collect();
+        assert_eq!(iterations, expected);
+    }
+}
+
+/// A row an iteration, whatever the number asked for: its values in the URL, and what a script
+/// reads of them.
+#[test]
+fn a_run_over_a_data_file_goes_through_its_rows() {
     let session = hosted();
-    let (port, _seen) = serve(2, |_, _| ok());
-    let failing = RequestScripts {
-        tests: "test('never', () => expect(res.status).toBe(500));".to_string(),
-        ..RequestScripts::default()
-    };
+    let (port, seen) = server(4);
+    let seeing = before("pm.variables.set('seen', pm.iterationData.get('customer'));");
     let (api, ids) = collection(
         &session,
         port,
-        &[("A", "/a", failing), ("B", "/b", RequestScripts::default())],
+        vec![
+            ("login", no_script()),
+            ("c/{{customer}}?i={{seen}}", seeing),
+        ],
     );
-    let mut asked = run("run-2", &api, ids);
-    asked.stop_on_failure = true;
-    asked.keep_responses = true;
+    let mut asked = run_of(&api, ids);
+    asked.data = Some(data(&["cus_1", "cus_2"]));
+    asked.iterations = 9;
 
-    session.wait(|e| run_http_collection(e, asked)).unwrap();
+    run(&session, asked);
 
-    assert_eq!(ended(&steps(&session)), [(0, "A".to_string(), true)]);
-    let kept = steps(&session).iter().any(
-        |step| matches!(step, RunStep::Ended { result } if result.response.as_ref().is_some_and(|response| response.status == 200)),
-    );
-    assert!(kept, "the answer kept with its result");
+    let expected = ["/login", "/c/cus_1?i=cus_1", "/login", "/c/cus_2?i=cus_2"];
+    assert_eq!(paths(&seen, 4), expected);
+}
+
+#[test]
+fn a_run_writes_no_history() {
+    let session = Session::open();
+    let (port, _seen) = server(1);
+    let (api, ids) = collection(&session, port, vec![("A", no_script())]);
+
+    run(&session, run_of(&api, ids));
+
+    assert!(session.call(|e| http_history(e, 0)).unwrap().is_empty());
+}
+
+/// Either way the requests after resolve from it.
+#[test]
+fn what_a_run_s_scripts_write_is_kept_only_when_asked() {
+    for keep in [true, false] {
+        let session = hosted();
+        let (port, seen) = server(2);
+        let writing = before("env.set('path', 'written');");
+        let (api, ids) = collection(
+            &session,
+            port,
+            vec![("A", writing), ("{{path}}", no_script())],
+        );
+        let mut asked = run_of(&api, ids);
+        asked.keep_variables = keep;
+
+        run(&session, asked);
+
+        assert_eq!(paths(&seen, 2), ["/A", "/written"]);
+        let globals = session.call(http_environments).unwrap().globals;
+        assert_eq!(globals.len(), usize::from(keep));
+    }
+}
+
+#[test]
+fn a_row_of_data_is_nearer_than_a_variable_of_its_name() {
+    let session = Session::open();
+    let (port, seen) = server(1);
+    let global = Variable {
+        name: "customer".to_string(),
+        value: "global".to_string(),
+        ..Variable::default()
+    };
+    session.call(|e| save_http_globals(e, &[global])).unwrap();
+    let (api, ids) = collection(&session, port, vec![("{{customer}}", no_script())]);
+    let mut asked = run_of(&api, ids);
+    asked.data = Some(data(&["row"]));
+
+    run(&session, asked);
+
+    assert_eq!(paths(&seen, 1), ["/row"]);
+}
+
+#[test]
+fn a_run_stops_at_its_first_failure_only_when_asked() {
+    for (stop, expected) in [(true, vec!["A"]), (false, vec!["A", "B"])] {
+        let session = hosted();
+        let (port, _seen) = server(2);
+        let (api, ids) = collection(&session, port, vec![("A", failing()), ("B", no_script())]);
+        let mut asked = run_of(&api, ids);
+        asked.stop_on_failure = stop;
+
+        run(&session, asked);
+
+        assert_eq!(names(&session), expected);
+        assert!(results(&session)[0].failed());
+        assert_eq!(finished(&session), (false, false));
+    }
+}
+
+#[test]
+fn an_answer_is_kept_with_its_result_only_when_asked() {
+    for keep in [true, false] {
+        let session = Session::open();
+        let (port, _seen) = server(1);
+        let (api, ids) = collection(&session, port, vec![("A", no_script())]);
+        let mut asked = run_of(&api, ids);
+        asked.keep_responses = keep;
+
+        run(&session, asked);
+
+        assert_eq!(results(&session)[0].response.is_some(), keep);
+    }
 }
 
 #[test]
 fn a_script_names_the_request_a_run_goes_to_and_null_ends_it() {
     let session = hosted();
-    let (port, _seen) = serve(3, |_, _| ok());
-    let to_c = RequestScripts {
-        after: "pm.execution.setNextRequest('C');".to_string(),
-        ..RequestScripts::default()
-    };
-    let end = RequestScripts {
-        after: "pm.execution.setNextRequest(null);".to_string(),
-        ..RequestScripts::default()
-    };
+    let (port, _seen) = server(2);
     let (api, ids) = collection(
         &session,
         port,
-        &[
-            ("A", "/a", to_c),
-            ("B", "/b", RequestScripts::default()),
-            ("C", "/c", end),
-            ("D", "/d", RequestScripts::default()),
+        vec![
+            ("A", after("pm.execution.setNextRequest('C');")),
+            ("B", no_script()),
+            ("C", after("pm.execution.setNextRequest(null);")),
+            ("D", no_script()),
         ],
     );
+    let mut asked = run_of(&api, ids);
+    asked.iterations = 2;
 
-    session
-        .wait(|e| run_http_collection(e, run("run-3", &api, ids)))
-        .unwrap();
+    run(&session, asked);
 
-    let names: Vec<String> = ended(&steps(&session))
+    assert_eq!(names(&session), ["A", "C"]);
+}
+
+#[test]
+fn a_script_before_its_send_names_the_next_request_too() {
+    let session = hosted();
+    let (port, _seen) = server(2);
+    let to_c = before("pm.execution.setNextRequest('C');");
+    let (api, ids) = collection(
+        &session,
+        port,
+        vec![("A", to_c), ("B", no_script()), ("C", no_script())],
+    );
+
+    run(&session, run_of(&api, ids));
+
+    assert_eq!(names(&session), ["A", "C"]);
+}
+
+/// Counted from 0 for the script, from 1 in the console.
+#[test]
+fn a_script_and_the_console_know_the_iteration() {
+    let session = hosted();
+    let (port, _seen) = server(2);
+    let saying = before("console.log(pm.info.iteration, pm.info.iterationCount);");
+    let (api, ids) = collection(&session, port, vec![("A", saying)]);
+    let mut asked = run_of(&api, ids);
+    asked.iterations = 2;
+
+    run(&session, asked);
+
+    let said: Vec<(String, Option<u32>)> = session
+        .heard
+        .events()
         .into_iter()
-        .map(|(_, name, _)| name)
+        .filter_map(|event| match event {
+            EngineEvent::Console(event) => match event.line {
+                ConsoleLine::Log { text, .. } => Some((text, event.iteration)),
+                _ => None,
+            },
+            _ => None,
+        })
         .collect();
-    assert_eq!(names, ["A", "C"]);
+    let expected = [("0 2".to_string(), Some(1)), ("1 2".to_string(), Some(2))];
+    assert_eq!(said, expected);
+}
+
+/// The report is the run's; the jar is the library's.
+#[test]
+fn a_run_keeps_the_cookies_its_answers_set() {
+    let session = Session::open();
+    let (port, _seen) = serve(1, |_, _| {
+        response("200 OK", &[("Set-Cookie", "sid=1; Path=/")], b"")
+    });
+    let (api, ids) = collection(&session, port, vec![("A", no_script())]);
+
+    run(&session, run_of(&api, ids));
+
+    assert_eq!(session.call(count_http_cookies).unwrap(), 1);
+}
+
+#[test]
+fn a_request_a_script_skips_is_not_a_failure() {
+    let session = hosted();
+    let (port, _seen) = server(1);
+    let skipping = before("pm.execution.skipRequest();");
+    let (api, ids) = collection(&session, port, vec![("A", skipping), ("B", no_script())]);
+    let mut asked = run_of(&api, ids);
+    asked.stop_on_failure = true;
+
+    run(&session, asked);
+
+    assert_eq!(names(&session), ["A", "B"]);
+    let skipped = &results(&session)[0];
+    assert!(skipped.skipped && !skipped.failed());
+}
+
+/// Deleted while the run goes: the next step says so, and the run goes on.
+#[test]
+fn a_request_deleted_while_the_run_goes_is_said_gone() {
+    let session = Session::open();
+    let (engine, gone) = (
+        Arc::clone(&session.engine),
+        Arc::new(std::sync::OnceLock::new()),
+    );
+    let deleted: Arc<std::sync::OnceLock<String>> = Arc::clone(&gone);
+    let (port, _seen) = serve(2, move |seen, _| {
+        if seen.head.starts_with("GET /A ") {
+            let request = HttpItem {
+                kind: HttpItemKind::Request,
+                id: deleted.get().unwrap().clone(),
+            };
+            engine::db::run_here(&engine, |e| delete_http_item(e, &request)).unwrap();
+        }
+        ok()
+    });
+    let (api, ids) = collection(
+        &session,
+        port,
+        vec![("A", no_script()), ("B", no_script()), ("C", no_script())],
+    );
+    gone.set(ids[1].clone()).unwrap();
+
+    run(&session, run_of(&api, ids));
+
+    assert_eq!(names(&session), ["A", "B", "C"]);
+    let gone = &results(&session)[1];
+    let code = gone.error.as_ref().unwrap().code;
+    assert_eq!(code, ErrorCode::HttpItemNotFound);
+    assert!(gone.failed());
+}
+
+/// No question halfway through a run.
+#[test]
+fn a_file_a_script_asks_to_send_fails_its_step() {
+    let session = hosted();
+    let (port, _seen) = server(1);
+    let file = before("pm.request.body.update({ mode: 'file', file: { src: '/etc/passwd' } });");
+    let (api, ids) = collection(&session, port, vec![("A", file)]);
+
+    run(&session, run_of(&api, ids));
+
+    let refused = results(&session)[0].error.clone().unwrap();
+    assert_eq!(refused.code, ErrorCode::HttpScriptFile);
+}
+
+/// A run started on a thread of its own.
+fn running(session: &Session, asked: RunRequest) -> std::thread::JoinHandle<()> {
+    let engine = Arc::clone(&session.engine);
+    let runtime = session.runtime.handle().clone();
+    std::thread::spawn(move || {
+        runtime
+            .block_on(run_http_collection(engine, asked))
+            .unwrap();
+    })
+}
+
+fn eventually(what: &str, mut holds: impl FnMut() -> bool) {
+    let waited = std::time::Instant::now();
+    while !holds() {
+        assert!(waited.elapsed() < Duration::from_secs(10), "{what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 #[test]
 fn a_run_is_cancelled_between_two_requests() {
-    let session = hosted();
-    let (port, _seen) = serve(2, |_, _| ok());
-    let (api, ids) = collection(
-        &session,
-        port,
-        &[
-            ("A", "/a", RequestScripts::default()),
-            ("B", "/b", RequestScripts::default()),
-        ],
-    );
-    let mut asked = run("run-4", &api, ids);
+    let session = Session::open();
+    let (port, _seen) = server(2);
+    let (api, ids) = collection(&session, port, vec![("A", no_script()), ("B", no_script())]);
+    let mut asked = run_of(&api, ids);
     asked.delay_ms = 20_000;
-    let (engine, runtime) = (
-        Arc::clone(&session.engine),
-        session.runtime.handle().clone(),
-    );
-    let running = std::thread::spawn(move || runtime.block_on(run_http_collection(engine, asked)));
-    let waited = std::time::Instant::now();
-    while ended(&steps(&session)).is_empty() {
-        assert!(
-            waited.elapsed() < Duration::from_secs(10),
-            "the first request never ended"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
 
-    assert!(session.call(|e| cancel_http_run(e, "run-4")).unwrap());
-    running.join().unwrap().unwrap();
+    let running = running(&session, asked);
+    eventually("the first request ended", || !ended(&session).is_empty());
+    assert!(session.call(|e| cancel_http_run(e, "run-1")).unwrap());
+    running.join().unwrap();
 
-    assert_eq!(ended(&steps(&session)).len(), 1);
-    assert!(matches!(
-        steps(&session).last(),
-        Some(RunStep::Finished {
-            cancelled: true,
-            ..
-        })
-    ));
-    assert!(!session.call(|e| cancel_http_run(e, "run-4")).unwrap());
-}
-
-fn block_on<F: std::future::Future>(future: F) -> F::Output {
-    tokio::runtime::Runtime::new().unwrap().block_on(future)
+    assert_eq!(names(&session), ["A"]);
+    assert_eq!(finished(&session), (true, false));
+    assert!(!session.call(|e| cancel_http_run(e, "run-1")).unwrap());
 }
 
 #[test]
-fn a_data_file_is_read_as_a_csv_or_says_why_not() {
+fn a_run_cancelled_while_a_request_is_under_way_ends_without_its_result() {
+    let session = Session::open();
+    let (port, _seen) = serve(1, |_, _| {
+        std::thread::sleep(Duration::from_secs(5));
+        ok()
+    });
+    let (api, ids) = collection(&session, port, vec![("A", no_script()), ("B", no_script())]);
+
+    let running = running(&session, run_of(&api, ids));
+    eventually("the first request left", || !steps(&session).is_empty());
+    eventually("the run ended", || {
+        let _ = session.call(|e| cancel_http_run(e, "run-1")).unwrap();
+        running.is_finished()
+    });
+    running.join().unwrap();
+
+    assert!(ended(&session).is_empty());
+    assert_eq!(finished(&session), (true, false));
+}
+
+#[test]
+fn a_data_file_is_read_as_a_csv() {
     let directory = tempfile::tempdir().unwrap();
     let csv = directory.path().join("clients.csv");
     std::fs::write(&csv, "customer,amount\ncus_1,12\ncus_2,8\n").unwrap();
-    let data = block_on(read_http_run_data(csv.display().to_string())).unwrap();
+    let session = Session::locked();
+
+    let data = session.wait(|_| read_http_run_data(csv.display().to_string()));
+
+    let data = data.unwrap();
     assert_eq!(data.columns, ["customer", "amount"]);
     assert_eq!(data.rows.len(), 2);
+}
 
-    let empty = directory.path().join("empty.csv");
-    std::fs::write(&empty, "customer\n").unwrap();
-    let error = block_on(read_http_run_data(empty.display().to_string())).unwrap_err();
-    assert_eq!(error.params["fault"], "empty");
-    assert!(
-        block_on(read_http_run_data(
-            directory.path().join("nowhere.csv").display().to_string()
-        ))
-        .is_err()
-    );
+#[test]
+fn a_data_file_that_gives_nothing_says_why() {
+    let directory = tempfile::tempdir().unwrap();
+    let session = Session::locked();
+    let read = |name: &str| {
+        let path = directory.path().join(name).display().to_string();
+        session.wait(|_| read_http_run_data(path)).unwrap_err()
+    };
+    for (name, text, fault) in [
+        (
+            "empty.csv",
+            "customer
+",
+            "empty",
+        ),
+        ("broken.json", "[{", "unreadable"),
+    ] {
+        std::fs::write(directory.path().join(name), text).unwrap();
+        let error = read(name);
+        assert_eq!(error.code, ErrorCode::HttpRunData);
+        assert_eq!(error.params["fault"], fault);
+    }
+    assert_eq!(read("nowhere.csv").code, ErrorCode::FileAccess);
+}
+
+fn entry(id: &str, enabled: bool) -> RunEntry {
+    RunEntry {
+        id: id.to_string(),
+        enabled,
+    }
 }
 
 #[test]
 fn the_order_arranged_is_kept_and_a_request_added_goes_at_its_end() {
     let session = Session::open();
-    let (api, ids) = collection(
-        &session,
-        9,
-        &[
-            ("A", "/a", RequestScripts::default()),
-            ("B", "/b", RequestScripts::default()),
-        ],
-    );
-    let item = || HttpItem {
-        kind: HttpItemKind::Collection,
-        id: api.clone(),
-    };
-    let entry = |id: &str, enabled: bool| RunEntry {
-        id: id.to_string(),
-        enabled,
-    };
+    let (api, ids) = collection(&session, 9, vec![("A", no_script()), ("B", no_script())]);
+    let arranged = vec![entry(&ids[1], true), entry(&ids[0], false)];
+
     session
-        .call(|e| {
-            save_http_run_order(
-                e,
-                &item(),
-                vec![entry(&ids[1], true), entry(&ids[0], false)],
-            )
-        })
+        .call(|e| save_http_run_order(e, &item(&api), arranged.clone()))
         .unwrap();
-    let added = session
-        .call(|e| {
-            create_http_request(
-                e,
-                &HttpRequestDraft {
-                    collection_id: api.clone(),
-                    folder_id: None,
-                    name: "C".to_string(),
-                    kind: RequestKind::Http,
-                    method: HttpMethod::Get,
-                    document: RequestDocument::default(),
-                },
-            )
-        })
-        .unwrap()
-        .id;
-    // The settings dialog saves what it holds, which has no run order.
+    let draft = draft(&api, "C", String::new(), no_script());
+    let added = session.call(|e| create_http_request(e, &draft)).unwrap().id;
+
+    let order = session.call(|e| http_run_order(e, &item(&api))).unwrap();
+    assert_eq!(order, [&arranged[..], &[entry(&added, true)]].concat());
+}
+
+/// The settings dialog saves what it holds, which has no run order.
+#[test]
+fn the_order_arranged_survives_the_settings_being_saved() {
+    let session = Session::open();
+    let (api, ids) = collection(&session, 9, vec![("A", no_script()), ("B", no_script())]);
+    let arranged = vec![entry(&ids[1], true), entry(&ids[0], true)];
     session
-        .call(|e| save_http_settings(e, &item(), ContainerSettings::default()))
+        .call(|e| save_http_run_order(e, &item(&api), arranged.clone()))
         .unwrap();
 
-    assert_eq!(
-        session.call(|e| http_run_order(e, &item())).unwrap(),
-        [
-            entry(&ids[1], true),
-            entry(&ids[0], false),
-            entry(&added, true)
-        ]
-    );
+    session
+        .call(|e| save_http_settings(e, &item(&api), ContainerSettings::default()))
+        .unwrap();
+
+    let order = session.call(|e| http_run_order(e, &item(&api))).unwrap();
+    assert_eq!(order, arranged);
 }
 
 /// A request whose script names itself again: the run stops at the cap and says so, where it
@@ -377,21 +651,12 @@ fn the_order_arranged_is_kept_and_a_request_added_goes_at_its_end() {
 fn a_run_that_loops_on_one_request_stops_at_the_cap() {
     let session = hosted();
     let cap = engine::http::runner::MAX_STEPS as usize;
-    let (port, _seen) = serve(cap, |_, _| ok());
-    let again = RequestScripts {
-        after: "pm.execution.setNextRequest('Poll');".to_string(),
-        ..RequestScripts::default()
-    };
-    let (api, ids) = collection(&session, port, &[("Poll", "/poll", again)]);
+    let (port, _seen) = server(cap);
+    let again = after("pm.execution.setNextRequest('Poll');");
+    let (api, ids) = collection(&session, port, vec![("Poll", again)]);
 
-    session
-        .wait(|e| run_http_collection(e, run("run-loop", &api, ids)))
-        .unwrap();
+    run(&session, run_of(&api, ids));
 
-    let steps = steps(&session);
-    assert_eq!(ended(&steps).len(), cap);
-    assert!(matches!(
-        steps.last(),
-        Some(RunStep::Finished { capped: true, .. })
-    ));
+    assert_eq!(ended(&session).len(), cap);
+    assert_eq!(finished(&session), (false, true));
 }
