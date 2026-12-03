@@ -3,12 +3,14 @@
 
 mod act;
 mod attachments;
+mod board;
 mod calc;
 mod clipboard;
 mod drawing;
 mod editor;
 mod fields;
 mod files;
+mod filters;
 mod gate;
 mod help;
 mod history;
@@ -16,14 +18,18 @@ mod http;
 mod json;
 mod notes;
 mod prefs;
+mod rail;
 mod rich;
+mod selection;
 mod shortcut;
+mod tags;
 mod todo;
 mod tools;
 mod trash;
 mod window;
 
 pub use attachments::Attachments;
+pub use board::{Board, Place};
 pub use calc::Calc;
 pub use clipboard::Clipboard;
 pub use drawing::{Drawing, Spot, Tool};
@@ -31,6 +37,7 @@ pub use editor::Editor;
 pub use egui::Key;
 pub use fields::Fields;
 pub use files::Files;
+pub use filters::{FilterMenu, Filters, GroupBy, SortBy};
 pub use gate::Gate;
 pub use help::Help;
 pub use history::History;
@@ -38,8 +45,11 @@ pub use http::Http;
 pub use json::{Json, JsonView};
 pub use notes::{Kind, Named, Notes, QuickFilter, Sample};
 pub use prefs::{CardKey, DefaultKind, Density, Indent, Language, Page, Prefs, Switch, Theme};
+pub use rail::Rail;
 pub use rich::{DrawingSize, Presentation, Rich, RichTool};
+pub use selection::Selection;
 pub use shortcut::Shortcut;
+pub use tags::Tags;
 pub use todo::Todo;
 pub use tools::Tools;
 pub use trash::Trash;
@@ -106,6 +116,31 @@ impl App {
     /// The notes area: its rail, its header and its cards.
     pub fn notes(&mut self) -> Notes<'_> {
         Notes(self)
+    }
+
+    /// The rail of the notes: its spaces and their folders.
+    pub fn rail(&mut self) -> Rail<'_> {
+        Rail(self)
+    }
+
+    /// The board of the space shown.
+    pub fn board(&mut self) -> Board<'_> {
+        Board(self)
+    }
+
+    /// The header's filters, and the order of the cards.
+    pub fn filters(&mut self) -> Filters<'_> {
+        Filters(self)
+    }
+
+    /// The cards ticked together.
+    pub fn selection(&mut self) -> Selection<'_> {
+        Selection(self)
+    }
+
+    /// The manager of the library's tags.
+    pub fn tags(&mut self) -> Tags<'_> {
+        Tags(self)
     }
 
     /// The note open.

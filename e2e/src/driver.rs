@@ -88,6 +88,17 @@ impl Tree {
         said.flatten().any(|text| text.contains(words))
     }
 
+    /// Whether anything inside a place says `words`.
+    pub(crate) fn says_within(&self, place: Rect, words: &str) -> bool {
+        self.nodes.iter().any(|(_, node)| {
+            within(node, place)
+                && [node.label(), node.value()]
+                    .into_iter()
+                    .flatten()
+                    .any(|text| text.contains(words))
+        })
+    }
+
     /// What a node says: its name, or its value when it has no name.
     pub(crate) fn text(&self, id: &str) -> Option<String> {
         self.find(id).map(said)

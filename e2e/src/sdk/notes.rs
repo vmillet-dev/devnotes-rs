@@ -1,7 +1,7 @@
 use egui::accesskit::{Node, Rect};
 
-use super::{App, Shortcut};
-use crate::driver::{Tree, is_on, said, within};
+use super::{App, Modifiers, Shortcut};
+use crate::driver::{Tree, said, within};
 
 /// The notes area: its rail, its header and its cards.
 pub struct Notes<'a>(pub(super) &'a mut App);
@@ -78,33 +78,6 @@ impl Notes<'_> {
         self.0.expect("a new note opens", |tree| tree.has("editor-title"));
     }
 
-    /// A space of its own, from the rail, shown once made: it is empty.
-    pub fn new_space(&mut self, name: &str) {
-        self.0.click("space-create-open", "the button of a new space");
-        self.0.fill("space-create-input", "the new space's name", name);
-        self.0.press(Shortcut::Enter);
-        self.0.expect("the new space is shown, empty", |tree| {
-            !tree.has("note-card")
-                && tree.all("space-option").into_iter().any(|row| said(row) == name && is_on(row))
-        });
-    }
-
-    /// *All spaces*, in the rail.
-    pub fn show_all_spaces(&mut self) {
-        self.0.click("space-option-all", "« All spaces »");
-        self.0
-            .expect("every space is shown", |tree| tree.find("space-option-all").is_some_and(is_on));
-    }
-
-    /// Shows one space, from the rail.
-    pub fn show_space(&mut self, name: &str) {
-        self.0
-            .click_where("space-option", "the space in the rail", |row| said(row) == name);
-        self.0.expect("the space is shown", |tree| {
-            tree.all("space-option").into_iter().any(|row| said(row) == name && is_on(row))
-        });
-    }
-
     /// Duplicates a note, from its card's menu: the copy opens.
     pub fn duplicate(&mut self, note: impl Named) {
         self.open_card_menu(note);
@@ -118,6 +91,29 @@ impl Notes<'_> {
         self.0.click("note-card-move", "« Move to… »");
         self.0
             .click_where("note-card-move-place", "the place to move to", |place| said(place) == space);
+    }
+
+    /// Files a note into a folder, from its card's menu and the filter of its places.
+    pub fn file_into(&mut self, note: impl Named, folder: &str) {
+        self.open_card_menu(note);
+        self.0.click("note-card-move", "« Move to… »");
+        self.0.fill("note-card-move-filter", "the filter of the places", folder);
+        self.0.press(Shortcut::Enter);
+    }
+
+    /// A note made from the card that offers one, in the folder open.
+    pub fn write_from_the_ghost(&mut self, title: &str, code: &str) {
+        self.0.click("create-ghost", "the card that offers a note");
+        self.0.editor().type_title(title);
+        self.0.editor().type_code(code);
+        self.0.editor().close();
+        self.expect_card(title, "the note is a card");
+    }
+
+    /// Leaves the folder open by its breadcrumb.
+    pub fn leave_folder(&mut self) {
+        self.0.click("folder-breadcrumb-back", "the breadcrumb's way back");
+        self.0.expect("the folder is left", |tree| !tree.has("folder-breadcrumb-name"));
     }
 
     /// Opens the menu of a card, by its ⋯.
@@ -231,6 +227,22 @@ impl Notes<'_> {
         self.expect_card(title, "the Note is a card");
     }
 
+    /// Ticks or unticks a card by its box.
+    pub(super) fn click_box(&mut self, note: impl Named) {
+        let card = self.card(note);
+        self.0.move_over(card);
+        self.0
+            .click_where("note-card-check", "the card's box", |node| within(node, card));
+    }
+
+    /// Clicks a card, a key held.
+    pub(super) fn click_holding(&mut self, held: Modifiers, note: impl Named) {
+        let card = self.card(note);
+        self.0.hold(held);
+        self.0.click_card(card);
+        self.0.hold(Modifiers::NONE);
+    }
+
     /// Types in the search, over what it holds.
     pub fn search(&mut self, words: &str) {
         self.0.replace("search-input", "the search", words);
@@ -305,6 +317,72 @@ impl Notes<'_> {
     pub fn expect_cards(&mut self, count: usize, says: &str) {
         self.0
             .expect(says, |tree| tree.count("note-card") == count && !tree.has("editor-title"));
+    }
+
+    /// A card quotes the words the search found, whatever part of the note holds them.
+    pub fn expect_quoting(&mut self, note: impl Named, words: &str, says: &str) {
+        self.0.expect(says, |tree| {
+            let Some(card) = card_of(tree, note) else {
+                return false;
+            };
+            tree.has("search-matched") && tree.says_within(card, words)
+        });
+    }
+
+    /// The cards, by their titles, top to bottom then left to right.
+    pub fn expect_order(&mut self, titles: &[&str], says: &str) {
+        self.0.expect(says, |tree| tree.texts("note-card") == titles);
+    }
+
+    /// The first card is this note's.
+    pub fn expect_first(&mut self, note: impl Named, says: &str) {
+        self.0
+            .expect(says, |tree| tree.texts("note-card").first().is_some_and(|title| note.is(title)));
+    }
+
+    /// As many cards wear a priority.
+    pub fn expect_urgent(&mut self, count: usize, says: &str) {
+        self.0.expect(says, |tree| tree.count("priority-bars") == count);
+    }
+
+    /// A card wears the chip of the folder it is in, its path from the top.
+    pub fn expect_chip(&mut self, note: impl Named, path: &str, says: &str) {
+        self.0.expect(says, |tree| {
+            let Some(card) = card_of(tree, note) else {
+                return false;
+            };
+            let mut chips = tree.all("note-card-folder").into_iter();
+            chips.any(|chip| within(chip, card) && said(chip).ends_with(path))
+        });
+    }
+
+    /// As many cards wear the chip of a folder.
+    pub fn expect_chips(&mut self, count: usize, says: &str) {
+        self.0
+            .expect(says, |tree| tree.has("note-card") && tree.count("note-card-folder") == count);
+    }
+
+    /// The folder open is empty, and offers the card a note is made from.
+    pub fn expect_ghost(&mut self, says: &str) {
+        self.0.expect(says, |tree| {
+            tree.has("create-ghost") && !tree.has("note-card") && !tree.has("canvas-no-results")
+        });
+    }
+
+    /// The search has the keyboard.
+    pub fn expect_keyboard_in_search(&mut self, says: &str) {
+        self.0.expect(says, |tree| tree.has_focus("search-input"));
+    }
+
+    /// The undo bar says what was done, and offers it back.
+    pub fn expect_undo_offered(&mut self, says: &str) {
+        self.0
+            .expect(says, |tree| tree.text("undo-text").is_some_and(|said| !said.is_empty()));
+    }
+
+    /// The search is empty.
+    pub fn expect_search_empty(&mut self, says: &str) {
+        self.0.expect(says, |tree| !tree.has("search-clear"));
     }
 
     /// This card has the keyboard.
@@ -397,13 +475,6 @@ impl Notes<'_> {
     /// Nothing answers the search.
     pub fn expect_nothing_found(&mut self, says: &str) {
         self.0.expect(says, |tree| tree.has("canvas-no-results"));
-    }
-
-    /// As many cards are selected, and counted.
-    pub fn expect_selected(&mut self, count: usize, says: &str) {
-        let count = count.to_string();
-        self.0
-            .expect(says, |tree| tree.text("selection-count").is_some_and(|said| said.contains(&count)));
     }
 
     /// A toast says what was done; its cross takes it off the screen.

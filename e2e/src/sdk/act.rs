@@ -119,9 +119,14 @@ impl App {
 
     /// The `n`th `id` clicked with a key held, Ctrl or Shift.
     pub(super) fn click_holding(&mut self, held: Modifiers, id: &str, n: usize, name: &str) {
-        self.driver.apply(vec![Event::ModifiersChanged(held)]);
+        self.hold(held);
         self.click_nth(id, n, name);
-        self.driver.apply(vec![Event::ModifiersChanged(Modifiers::NONE)]);
+        self.hold(Modifiers::NONE);
+    }
+
+    /// Holds a key down, or lets it go.
+    pub(super) fn hold(&mut self, held: Modifiers) {
+        self.driver.apply(vec![Event::ModifiersChanged(held)]);
     }
 
     /// The right button, on a control.
@@ -197,6 +202,18 @@ impl App {
             }
             assert!(Instant::now() < until, "« {} »: {name} never took the keyboard", current_step());
         }
+    }
+
+    /// Takes the keyboard to a control by Tab.
+    pub(super) fn tab_to(&mut self, id: &str, label: &str, name: &str) {
+        for _ in 0..80 {
+            self.press(Shortcut::Tab);
+            let tree = self.tree();
+            if tree.has_focus(id) && tree.focused_says() == label {
+                return;
+            }
+        }
+        panic!("« {} »: Tab never reached {name}", current_step());
     }
 
     /// A key pressed and released at its place on the keyboard.
