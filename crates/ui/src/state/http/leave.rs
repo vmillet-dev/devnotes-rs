@@ -101,3 +101,38 @@ impl Leave {
         passed
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn released(reason: Reason) -> Leave {
+        let mut leave = Leave::default();
+        leave.ask(reason);
+        leave.release();
+        leave
+    }
+
+    #[test]
+    fn a_question_before_quitting_lets_the_window_close_once_and_nothing_else() {
+        let mut leave = released(Reason::Quit);
+
+        assert!(!leave.take_switch());
+        assert!(leave.take_close());
+        assert!(!leave.take_close());
+        assert!(leave.is_released(), "the window goes: nothing is asked again");
+    }
+
+    /// The window stays: the next thing to leave the requests asks again.
+    #[test]
+    fn a_question_before_anything_else_lets_that_through_once_and_never_closes_the_window() {
+        for reason in [Reason::Switch, Reason::Restore, Reason::Update] {
+            let mut leave = released(reason);
+
+            assert!(!leave.take_close(), "{reason:?}");
+            assert!(leave.take_switch(), "{reason:?}");
+            assert!(!leave.take_switch(), "{reason:?}");
+            assert!(!leave.is_released(), "{reason:?}");
+        }
+    }
+}
