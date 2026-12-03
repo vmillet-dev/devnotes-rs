@@ -612,6 +612,8 @@ fn pointer(ui: &Ui, view: &mut RichEditor, surface: &egui::Response) {
         return;
     };
     let shift = ui.input(|input| input.modifiers.shift);
+    // A drag is known as one once the pointer left where it was pressed.
+    let pressed = ui.input(|input| input.pointer.press_origin()).unwrap_or(at);
     // egui reports the click of a double click too, and both of a triple: the longest first.
     if surface.triple_clicked()
         && let Some(position) = view.position_at(at)
@@ -624,7 +626,7 @@ fn pointer(ui: &Ui, view: &mut RichEditor, surface: &egui::Response) {
         view.select_word(position, shift);
         surface.request_focus();
     } else if (surface.drag_started() || surface.clicked())
-        && let Some(position) = view.position_at(at)
+        && let Some(position) = view.position_at(pressed)
     {
         view.move_head(position, shift);
         view.goal_x = None;
