@@ -75,12 +75,13 @@ pub(super) fn show(
             .id_salt("json-tree-rows")
             .max_rect(rect.with_min_y(rect.top() + TOOLS_ROOM)),
     );
+    // The rows are counted with the spacing around the list, and drawn with the one inside it.
+    inner.spacing_mut().item_spacing = Vec2::ZERO;
     let shown = area.show_rows(
         &mut inner,
         LINE,
         lines.len() + usize::from(view.tree_truncated),
         |ui, range| {
-            ui.spacing_mut().item_spacing = Vec2::ZERO;
             for index in range {
                 let Some(line) = lines.get(index) else {
                     let note = i18n::translate(language, keys::json::TREE_TRUNCATED, &[]);

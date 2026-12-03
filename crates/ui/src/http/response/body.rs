@@ -221,6 +221,8 @@ impl TextLines {
         )
         .size()
         .x + 16.0;
+        // The rows are counted with the spacing around the list, and drawn with the one inside it.
+        let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing.y);
         let shown = egui::ScrollArea::both()
             .id_salt(("http-response-lines", author_id))
             .auto_shrink([false, false])
@@ -228,7 +230,7 @@ impl TextLines {
                 if coloured && let Some(colouring) = self.colouring.as_mut() {
                     colouring.window(&self.rope, range.clone());
                 }
-                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.spacing_mut().interact_size.y = LINE;
                 for at in range {
                     let line = &self.text[self.lines[at].clone()];
                     ui.horizontal(|ui| {
@@ -266,6 +268,7 @@ impl TextLines {
                     });
                 }
             });
+        ui.spacing_mut().item_spacing.y = spacing;
         let region = widgets::region(ui, shown.inner_rect, author_id, egui::Sense::hover());
         let label = self.text.chars().take(LABEL_UP_TO).collect::<String>();
         region.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Document, true, &label));
@@ -376,4 +379,42 @@ fn image(
         egui::RichText::new(words).size(font::BODY).color(p.text_2),
     ));
     widgets::address(ui, &said, "http-response-binary");
+}
+
+#[cfg(test)]
+mod row_tests {
+    use super::TextLines;
+    use crate::testing;
+    use crate::theme::tokens::gap;
+
+    /// Drawn closer than they are counted, the rows in view left the end of the pane empty.
+    #[test]
+    fn the_rows_in_view_fill_the_pane() {
+        let text: String = (0..300).map(|n| format!("row {n}\n")).collect();
+        let harness = testing::harness()
+            .with_size(egui::vec2(600.0, 400.0))
+            .build_ui(move |ui| {
+                ui.spacing_mut().item_spacing.y = gap::INSET;
+                TextLines::new(ui, &text, None).show(ui, "lines", false);
+            });
+        let mut tops: Vec<f32> = harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text().starts_with("row") => {
+                    Some(text.pos.y)
+                }
+                _ => None,
+            })
+            .collect();
+        tops.sort_by(f32::total_cmp);
+
+        let gaps: Vec<f32> = tops.windows(2).map(|pair| pair[1] - pair[0]).collect();
+        assert!(
+            gaps.iter().all(|gap| (gap - super::LINE).abs() < 0.01),
+            "{gaps:?}"
+        );
+        assert!(tops[tops.len() - 1] + super::LINE >= 390.0, "{tops:?}");
+    }
 }
