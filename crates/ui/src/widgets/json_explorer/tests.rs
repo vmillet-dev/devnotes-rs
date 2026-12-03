@@ -6,7 +6,7 @@ use engine::json::parse::Span;
 use engine::json::read::StructureFormat;
 
 use super::reads::{find, preview, trail_of};
-use super::{Explorer, ExplorerView, entry_at, span_of, utf16_slice};
+use super::{Explorer, ExplorerView, Mode, entry_at, span_of, utf16_slice};
 
 const EVENT: &str =
     r#"{"id":"evt_1","data":{"object":{"amount":4900,"lines":[{"description":"Pro · mensuel"}]}}}"#;
@@ -173,4 +173,57 @@ fn the_count_starts_over_when_the_document_lost_the_match_it_was_on() {
     let after = found(r#"{"a":"x","b":"x"}"#);
 
     assert_eq!(explorer.step(&after, true).as_deref(), Some("$.a"));
+}
+
+/// Beside the tree and the graph are a panel and a breadcrumb, where egui would take the focus.
+#[test]
+fn the_arrows_stay_in_the_tree_and_in_the_graph() {
+    use egui::Key;
+    for (mode, entry, steps) in [
+        (
+            Mode::Tree,
+            "json-line",
+            [
+                (Key::ArrowRight, "$.id"),
+                (Key::ArrowDown, "$.data"),
+                (Key::ArrowDown, "$.data.object"),
+                (Key::ArrowUp, "$.data"),
+            ],
+        ),
+        (
+            Mode::Graph,
+            "json-row",
+            [
+                (Key::ArrowRight, "$.id"),
+                (Key::ArrowDown, "$.data"),
+                (Key::ArrowUp, "$.id"),
+                (Key::ArrowLeft, "$"),
+            ],
+        ),
+    ] {
+        let mut harness = crate::testing::harness()
+            .with_size(egui::vec2(1_100.0, 800.0))
+            .build_ui_state(
+                move |ui, explorer: &mut Explorer| {
+                    let view = view(EVENT, JsonOpening::All);
+                    ExplorerView::new(explorer, &view, EVENT)
+                        .mode(mode)
+                        .show(ui);
+                },
+                Explorer::default(),
+            );
+        harness.run();
+        harness
+            .get_by(|node| {
+                node.author_id() == Some(entry) && node.description().as_deref() == Some("$.id")
+            })
+            .click();
+        harness.run();
+        for (at, (key, path)) in steps.into_iter().enumerate() {
+            harness.key_press(key);
+            harness.run();
+            let selected = harness.state().selected.as_deref();
+            assert_eq!(selected, Some(path), "{mode:?}, step {at}");
+        }
+    }
 }

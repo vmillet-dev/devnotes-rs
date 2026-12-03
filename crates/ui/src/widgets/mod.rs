@@ -115,6 +115,17 @@ pub fn takes_keys(ui: &Ui, response: &Response) -> bool {
     ui.memory(|memory| memory.has_focus(response.id))
 }
 
+/// The arrows are the focused `response`'s at the next frame: egui would move the focus itself.
+/// ⚠️ After whatever asks for the focus, which forgets it.
+pub fn keep_arrows(ui: &Ui, response: &Response) {
+    let arrows = egui::EventFilter {
+        horizontal_arrows: true,
+        vertical_arrows: true,
+        ..Default::default()
+    };
+    ui.memory_mut(|memory| memory.set_focus_lock_filter(response.id, arrows));
+}
+
 /// Room at a place already decided — a node on a ground, a pane — under an id that `salt`
 /// keeps whatever is drawn before it.
 pub fn region(ui: &mut Ui, rect: egui::Rect, salt: impl egui::AsIdSalt, sense: Sense) -> Response {

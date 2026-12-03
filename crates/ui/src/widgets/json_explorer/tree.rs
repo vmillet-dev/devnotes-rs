@@ -113,6 +113,7 @@ pub(super) fn show(
         list.request_focus();
         explorer.tree.reveal = true;
     }
+    widgets::keep_arrows(ui, &list);
     picked
 }
 

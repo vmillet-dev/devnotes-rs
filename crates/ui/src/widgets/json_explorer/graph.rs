@@ -231,6 +231,7 @@ pub(super) fn show(
         ground.request_focus();
         explorer.ground.reveal = true;
     }
+    widgets::keep_arrows(ui, &ground);
     if std::mem::take(&mut explorer.ground.reveal)
         && let Some(target) = cursor_rect(explorer, graph, &plane)
     {
