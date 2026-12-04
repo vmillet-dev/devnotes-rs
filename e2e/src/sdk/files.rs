@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use super::App;
-use crate::server;
+use crate::{current_step, server};
 
 /// The person's own files, and what they answer to the system's file dialogs: no driver reaches the
 /// dialog itself.
@@ -36,6 +36,11 @@ impl Files<'_> {
         self.0.expect(says, |_| std::fs::read(&path).is_ok_and(|bytes| holds(&bytes)));
     }
 
+    /// No file was written there.
+    pub fn expect_none(&mut self, name: &str, says: &str) {
+        assert!(!self.path(name).exists(), "« {} »: {says}", current_step());
+    }
+
     /// A file was written, the same as another.
     pub fn expect_same(&mut self, name: &str, as_name: &str, says: &str) {
         let wanted = std::fs::read(self.path(as_name)).expect("the other file is read");
@@ -53,6 +58,17 @@ impl Files<'_> {
     fn path(&self, name: &str) -> PathBuf {
         self.0.room.path().join("files").join(name)
     }
+}
+
+/// Writes over the pages of the one library's database, its header left: a file SQLite opens, and
+/// refuses to read.
+pub(super) fn damage_library(profile: &Path) {
+    let libraries = std::fs::read_dir(profile.join("libraries")).expect("the profile has a library");
+    let library = libraries.flatten().next().expect("the profile has a library");
+    let database = library.path().join("devnotes.sqlite3");
+    let mut bytes = std::fs::read(&database).expect("the database is read");
+    bytes[100..].fill(0x5a);
+    std::fs::write(&database, bytes).expect("the damaged database is written");
 }
 
 /// Where the dialogs read their answer.

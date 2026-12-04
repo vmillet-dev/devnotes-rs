@@ -16,7 +16,7 @@ use egui_inspection::protocol::{self, Request, Response};
 pub(crate) const PATIENCE: Duration = Duration::from_secs(30);
 
 /// Where the flavour is, unless `DEVNOTES_E2E_BIN` says otherwise.
-pub(crate) fn binary() -> PathBuf {
+fn binary() -> PathBuf {
     if let Some(path) = std::env::var_os("DEVNOTES_E2E_BIN") {
         return PathBuf::from(path);
     }
@@ -31,7 +31,7 @@ pub(crate) fn binary() -> PathBuf {
 }
 
 /// Captures and what a failed journey leaves behind, unless `DEVNOTES_E2E_OUTPUT` says otherwise.
-pub(crate) fn output() -> PathBuf {
+fn output() -> PathBuf {
     std::env::var_os("DEVNOTES_E2E_OUTPUT")
         .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/e2e/scenarios"), PathBuf::from)
 }
@@ -92,6 +92,11 @@ impl Tree {
     pub(crate) fn mentions(&self, words: &str) -> bool {
         let said = self.nodes.iter().flat_map(|(_, node)| [node.label(), node.value()]);
         said.flatten().any(|text| text.contains(words))
+    }
+
+    /// What says exactly `words`.
+    pub(crate) fn saying(&self, words: &str) -> Option<&Node> {
+        self.nodes.iter().map(|(_, node)| node).find(|node| said(node) == words)
     }
 
     /// Whether anything inside a place says `words`.
@@ -235,6 +240,10 @@ impl Driver {
         assert!(status.success(), "the second launch could not hand over {action:?}");
     }
 
+    pub(crate) fn process(&self) -> u32 {
+        self.child.id()
+    }
+
     pub(crate) fn tree(&mut self) -> Tree {
         match self.ask(&Request::GetTree) {
             Response::Tree { accesskit: Some(TreeUpdate { nodes, focus, .. }), .. } => {
@@ -345,7 +354,7 @@ fn start(profile: &Path, terminal: &Path, set: &[(&'static str, OsString)]) -> (
 }
 
 /// The port opens once the window and its adapter exist, half a second on Windows.
-pub(crate) fn connect(port: u16, child: &mut Child) -> TcpStream {
+fn connect(port: u16, child: &mut Child) -> TcpStream {
     let until = Instant::now() + PATIENCE;
     loop {
         if let Some(status) = child.try_wait().expect("the application is there") {
@@ -365,12 +374,12 @@ pub(crate) fn connect(port: u16, child: &mut Child) -> TcpStream {
 }
 
 /// A port nobody listens on now: the system's choice, given back for the application to take.
-pub(crate) fn free_port() -> u16 {
+fn free_port() -> u16 {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a local port is free");
     listener.local_addr().expect("the port is known").port()
 }
 
-pub(crate) fn exchange(stream: &mut TcpStream, request: &Request) -> std::io::Result<Response> {
+fn exchange(stream: &mut TcpStream, request: &Request) -> std::io::Result<Response> {
     protocol::write_message(&mut *stream, request)?;
     protocol::read_message(&mut *stream)
 }

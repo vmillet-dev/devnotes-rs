@@ -7,7 +7,6 @@
 //! `cargo build -p app --features e2e --target-dir target/e2e`.
 
 mod driver;
-pub mod old;
 mod sdk;
 mod server;
 

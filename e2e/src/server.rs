@@ -1,15 +1,14 @@
-//! A server on this machine for the scenarios' sends, as the reference's suite had: `/json`
-//! answers a small JSON and sets a cookie, `/slow` the same after two seconds, `/echo` what it
-//! was sent, `/redirect/N` N redirects then `/json`, `/large` more than an answer shows, `/bytes`
-//! what is no text, `/png` a picture, anything else is a 404. Each connection is answered once,
-//! then closed.
+//! A server on this machine for the journeys' sends: `/json` answers a small JSON and sets a
+//! cookie, `/slow` the same after two seconds, `/echo` what it was sent, `/redirect/N` N redirects
+//! then `/json`, `/large` more than an answer shows, `/bytes` what is no text, `/png` a picture,
+//! anything else is a 404. Each connection is answered once, then closed.
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::time::Duration;
 
-/// Its port: the server lives as long as the scenario's process.
-pub fn serve() -> u16 {
+/// Its port: the server lives as long as the journey's process.
+pub(crate) fn serve() -> u16 {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a local port is free");
     let port = listener.local_addr().expect("the port is known").port();
     std::thread::spawn(move || {
@@ -59,8 +58,8 @@ Connection: close
     format!("{origin}/latest.json")
 }
 
-/// A socket server echoing each text, for the scenarios' connections; its port.
-pub fn serve_socket() -> u16 {
+/// A socket server echoing each text, for the journeys' connections; its port.
+pub(crate) fn serve_socket() -> u16 {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a local port is free");
     let port = listener.local_addr().expect("the port is known").port();
     std::thread::spawn(move || {
@@ -91,7 +90,7 @@ fn answer(mut stream: TcpStream) {
     let head = String::from_utf8_lossy(&head).into_owned();
     let path = head.split_whitespace().nth(1).unwrap_or("/").to_owned();
     if path.starts_with("/slow") {
-        #[expect(clippy::disallowed_methods, reason = "the server's own latency, not a scenario waiting")]
+        #[expect(clippy::disallowed_methods, reason = "the server's own latency, not a journey waiting")]
         std::thread::sleep(Duration::from_secs(2));
     }
     let sent = body_of(&mut stream, &head);

@@ -151,6 +151,20 @@ impl Notes<'_> {
         self.0.expect("the note opens", |tree| tree.has("editor-title"));
     }
 
+    /// Opens the first note listed.
+    pub fn open_first(&mut self) {
+        let card = self
+            .0
+            .place("the first card", |tree| tree.find("note-card").and_then(Node::bounds));
+        self.0.click_top(card);
+        self.0.expect("the note opens", |tree| tree.has("editor-title"));
+    }
+
+    /// Scrolls the cards down by one notch of the wheel.
+    pub fn scroll_down(&mut self) {
+        self.0.wheel("canvas", -120.0);
+    }
+
     /// Copies a note by the button of its card.
     pub fn copy(&mut self, note: impl Named) {
         self.click_on_card(note, "note-card-copy", "the card's « Copy »");
@@ -167,6 +181,13 @@ impl Notes<'_> {
         let card = self.card(note);
         self.0
             .click_nth_where("note-card-item", item, "an item on the card", |node| within(node, card));
+    }
+
+    /// The title of a note, as its card writes it.
+    pub fn title_of(&mut self, note: impl Named) -> String {
+        self.0.seen("the note's card is on the screen", |tree| {
+            tree.texts("note-card-title").into_iter().find(|title| note.is(title))
+        })
     }
 
     /// Takes the keyboard to a note's card: the search finds it alone, and the arrow goes down to it.
@@ -311,6 +332,11 @@ impl Notes<'_> {
         self.0.expect(says, |tree| {
             tree.texts("note-card-title").iter().any(|title| note.is(title)) && !tree.has("editor-title")
         });
+    }
+
+    /// Some card is on the screen, whatever it is.
+    pub fn expect_some_card(&mut self, says: &str) {
+        self.0.expect(says, |tree| tree.has("note-card"));
     }
 
     /// As many cards are on the screen.
