@@ -267,7 +267,11 @@ fn more(
         ticked.iter().flat_map(|card| card.tags.iter().map(String::as_str)).collect();
     carried.sort_unstable();
     carried.dedup();
-    let priorities = named(levels.iter().map(String::as_str), "selection-more-priority");
+    let priorities: Vec<(String, String)> = LEVELS
+        .iter()
+        .zip(&levels)
+        .map(|(level, words)| (words.clone(), format!("selection-more-priority-{}", level.as_str())))
+        .collect();
     let untags = named(carried.iter().copied(), "selection-more-untag");
 
     let (priorities_in, untags_in) = (entries(&priorities), entries(&untags));
@@ -309,8 +313,10 @@ fn more(
     let rank = |prefix: &str| picked.strip_prefix(prefix).and_then(|rest| rest.parse::<usize>().ok());
     if picked == "selection-more-move" {
         Popup::open_id(ui.ctx(), places_id);
-    } else if let Some(level) = rank("selection-more-priority-").and_then(|at| LEVELS.get(at)) {
-        batch(actions, Batch::Prioritise(*level));
+    } else if let Some(level) =
+        picked.strip_prefix("selection-more-priority-").and_then(|key| key.parse().ok())
+    {
+        batch(actions, Batch::Prioritise(level));
     } else if let Some(tag) = rank("selection-more-untag-").and_then(|at| carried.get(at)) {
         batch(actions, Batch::Untag((*tag).to_owned()));
     } else if picked == "selection-more-tag" {
@@ -526,13 +532,13 @@ mod tests {
     }
 
     /// By its sub-menu: the entry opens it, the rank in it is chosen.
-    fn more_of(harness: &mut Harness<'_, Bench>, entry: &str, rank: usize) {
+    fn more_of(harness: &mut Harness<'_, Bench>, entry: &str, which: &str) {
         click_id(harness, "selection-more");
         harness.get_by(|node| node.author_id() == Some(entry)).focus();
         settle(harness);
         harness.key_press(egui::Key::ArrowRight);
         settle(harness);
-        click_id(harness, &format!("{entry}-{rank}"));
+        click_id(harness, &format!("{entry}-{which}"));
     }
 
     #[test]
@@ -540,8 +546,8 @@ mod tests {
         let (mut harness, [one, two, three]) = three();
         ctrl_click(&mut harness, "one");
         ctrl_click(&mut harness, "two");
-        for (rank, level) in LEVELS.into_iter().enumerate() {
-            more_of(&mut harness, "selection-more-priority", rank);
+        for level in LEVELS {
+            more_of(&mut harness, "selection-more-priority", level.as_str());
             assert_eq!(stored(&harness, &one).priority, level);
             assert_eq!(stored(&harness, &two).priority, level);
         }
@@ -569,7 +575,7 @@ mod tests {
         settle(&mut harness);
         ctrl_click(&mut harness, "one");
         ctrl_click(&mut harness, "two");
-        more_of(&mut harness, "selection-more-untag", 2);
+        more_of(&mut harness, "selection-more-untag", "2");
 
         assert_eq!(stored(&harness, &one).tags, ["db"]);
         assert_eq!(stored(&harness, &two).tags, ["api"]);

@@ -70,9 +70,9 @@ fn the_quick_filter_keeps_the_pinned_notes() {
     let mut harness = area(backend, profile);
     assert_eq!(cards(&harness), 2);
 
-    click(&mut harness, "quick-filter-1", "Pinned");
+    click(&mut harness, "quick-filter-pinned", "Pinned");
     assert_eq!(cards(&harness), 1);
-    click(&mut harness, "quick-filter-0", "All");
+    click(&mut harness, "quick-filter-all", "All");
     assert_eq!(cards(&harness), 2);
 }
 
@@ -84,7 +84,7 @@ fn a_grouping_chosen_lays_the_canvas_out_and_is_the_librarys() {
     assert_eq!(headings(&harness), 2);
 
     click_id(&mut harness, "sort-trigger");
-    click(&mut harness, "sort-grouping", "No grouping");
+    click(&mut harness, "sort-grouping-none", "No grouping");
 
     assert!(headings(&harness) < 2);
     // The menu stays open: order, direction and grouping are set together.
@@ -237,10 +237,10 @@ fn choose(harness: &mut Harness<'_, Bench>, author_id: &str, rank: usize) {
 /// The newest first, the titles from A, the most urgent first.
 #[test]
 fn a_sort_key_starts_the_way_it_reads_first() {
-    for (rank, key) in SORT_KEYS.into_iter().enumerate() {
+    for key in SORT_KEYS {
         let mut harness = sorting();
         let (grouping, pinned_first) = (arrangement(&harness).grouping, arrangement(&harness).pinned_first);
-        choose(&mut harness, "sort-key", rank);
+        choose(&mut harness, &format!("sort-key-{}", crate::widgets::variant(&key)), 0);
 
         let now = arrangement(&harness);
         assert_eq!(now.order, natural_order(key), "{key:?}");
@@ -274,8 +274,7 @@ fn the_key_in_force_chosen_again_changes_nothing() {
     let mut harness = sorting();
     choose(&mut harness, "sort-direction", 1);
     let before = arrangement(&harness);
-    let rank = SORT_KEYS.iter().position(|key| *key == before.order.key).unwrap();
-    choose(&mut harness, "sort-key", rank);
+    choose(&mut harness, &format!("sort-key-{}", crate::widgets::variant(&before.order.key)), 0);
 
     assert_eq!(arrangement(&harness), before);
 }

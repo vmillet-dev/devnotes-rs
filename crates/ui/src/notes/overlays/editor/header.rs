@@ -288,6 +288,7 @@ fn kind_menu(
     let options: Vec<(NoteKind, &str)> = names.iter().map(|(kind, name)| (*kind, name.as_str())).collect();
     let mut chosen = note.kind;
     if ChoiceMenu::new(&current, "editor-kind", &options)
+        .keyed(|kind| kind.as_str().to_owned())
         .naming(Naming::Label)
         .show(ui, &mut chosen)
         .changed()

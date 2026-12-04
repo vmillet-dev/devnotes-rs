@@ -265,7 +265,10 @@ fn held_choice(ui: &mut Ui, held: &mut HeldNotes, author_id: &str, language: i18
     note(ui, &label, &format!("{author_id}-label"));
     let (keep, trash) = (tr(keys::notes::KEEP_NOTES), tr(keys::notes::TRASH_NOTES));
     let options = [(HeldNotes::Keep, keep.as_str()), (HeldNotes::Trash, trash.as_str())];
-    ChoiceMenu::new(&label, author_id, &options).show(ui, held).changed()
+    ChoiceMenu::new(&label, author_id, &options)
+        .keyed(widgets::variant)
+        .show(ui, held)
+        .changed()
 }
 
 /// The notes and where they go, or that they go to the trash and come back there; then the

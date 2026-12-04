@@ -271,7 +271,11 @@ fn line(ui: &mut Ui, state: &AppState, tab: &Tab, actions: &mut Actions) {
                 HttpMethod::ALL.iter().map(|method| (*method, method.as_str())).collect();
             let mut method = tab.draft.method;
             let label = tr(keys::http::editor::METHOD);
-            if ChoiceMenu::new(&label, "http-method", &options).show(ui, &mut method).changed() {
+            if ChoiceMenu::new(&label, "http-method", &options)
+                .keyed(|method| method.as_str().to_lowercase())
+                .show(ui, &mut method)
+                .changed()
+            {
                 edit(actions, tab, DraftEdit::Method(method));
             }
         } else {

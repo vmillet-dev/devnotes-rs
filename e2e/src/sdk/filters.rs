@@ -85,36 +85,36 @@ impl Filters<'_> {
 
     /// Sorts the cards.
     pub fn sort_by(&mut self, key: SortBy) {
-        let at = match key {
-            SortBy::Modified => 0,
-            SortBy::Priority => 2,
-            SortBy::Format => 3,
-            SortBy::Title => 4,
+        let id = match key {
+            SortBy::Modified => "sort-key-modified",
+            SortBy::Priority => "sort-key-priority",
+            SortBy::Format => "sort-key-format",
+            SortBy::Title => "sort-key-title",
         };
-        self.order("sort-key", at, "an order of the cards");
+        self.order(id, "an order of the cards");
     }
 
     /// Groups the cards.
     pub fn group_by(&mut self, grouping: GroupBy) {
-        let at = match grouping {
-            GroupBy::Date => 0,
-            GroupBy::Priority => 1,
-            GroupBy::Format => 2,
-            GroupBy::Nothing => 3,
+        let id = match grouping {
+            GroupBy::Date => "sort-grouping-date",
+            GroupBy::Priority => "sort-grouping-priority",
+            GroupBy::Format => "sort-grouping-format",
+            GroupBy::Nothing => "sort-grouping-none",
         };
-        self.order("sort-grouping", at, "a grouping of the cards");
+        self.order(id, "a grouping of the cards");
     }
 
     /// Turns *Pinned first* over.
     pub fn flip_pinned_first(&mut self) {
-        self.order("sort-pinned-first", 0, "« Pinned first »");
+        self.order("sort-pinned-first", "« Pinned first »");
     }
 
-    fn order(&mut self, id: &str, n: usize, name: &str) {
+    fn order(&mut self, id: &str, name: &str) {
         self.0.click("sort-trigger", "the order's menu");
-        self.0.click_nth(id, n, name);
+        self.0.click(id, name);
         self.0.press(Shortcut::Escape);
-        self.0.until("the menu closes", |tree| !tree.has("sort-key"));
+        self.0.until("the menu closes", |tree| !tree.has("sort-key-modified"));
     }
 }
 

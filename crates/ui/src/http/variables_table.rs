@@ -250,6 +250,7 @@ fn kind_cell(
     let rect = Columns::at(columns.kind, cell.top).shrink2(Vec2::new(8.0, 4.0));
     let mut over = ui.new_child(UiBuilder::new().scope_id(cell.id.with("kind")).max_rect(rect));
     ChoiceMenu::new(&label, "http-variable-kind", &options)
+        .keyed(|kind| kind.as_str().to_owned())
         .show(&mut over, &mut row.kind)
         .changed()
 }

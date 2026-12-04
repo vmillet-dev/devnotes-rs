@@ -97,8 +97,7 @@ impl Http<'_> {
         self.open_menu(collection);
         self.0.click("http-node-settings", "« Settings… »");
         self.0.click("http-auth-kind", "the auth's menu");
-        // A collection has nothing above it: « Inherited » is not offered.
-        self.0.click("http-auth-kind-2", "« Bearer »");
+        self.0.click("http-auth-kind-bearer", "« Bearer »");
         self.0.fill("http-auth-secret", "the token", token);
         let first = self.0.seen("the headers below", |tree| {
             let table = tree.find("http-settings-headers-table").and_then(Node::bounds)?;

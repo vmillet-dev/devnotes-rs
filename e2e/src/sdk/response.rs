@@ -27,10 +27,10 @@ impl Response<'_> {
     /// Reads the body another way.
     pub fn show_as(&mut self, view: BodyView) {
         let (id, name) = match view {
-            BodyView::Formatted => ("http-response-view-0", "« Formatted »"),
-            BodyView::Raw => ("http-response-view-1", "« Raw »"),
-            BodyView::Graph => ("http-response-view-2", "« Graph »"),
-            BodyView::Tree => ("http-response-view-3", "« Tree »"),
+            BodyView::Formatted => ("http-response-view-pretty", "« Formatted »"),
+            BodyView::Raw => ("http-response-view-raw", "« Raw »"),
+            BodyView::Graph => ("http-response-view-graph", "« Graph »"),
+            BodyView::Tree => ("http-response-view-tree", "« Tree »"),
         };
         self.0.click(id, name);
     }

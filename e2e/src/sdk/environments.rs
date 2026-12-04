@@ -53,7 +53,7 @@ impl Environments<'_> {
         let at = self.0.tree().count("http-variable-name") - 1;
         self.add_variable(name, value);
         self.0.click_nth("http-variable-kind", at, "the variable's kind");
-        self.0.click("http-variable-kind-2", "« Secret »");
+        self.0.click("http-variable-kind-secret", "« Secret »");
         self.0.until("its value is masked", |tree| {
             tree.has("http-variable-reveal") && nth_value(tree, at).is_some_and(|held| held != value)
         });

@@ -44,7 +44,7 @@ impl Selection<'_> {
     pub fn make_urgent(&mut self) {
         self.0.click("selection-more", "the selection's « ⋯ »");
         self.0.click("selection-more-priority", "« Priority »");
-        self.0.click("selection-more-priority-4", "« Urgent »");
+        self.0.click("selection-more-priority-urgent", "« Urgent »");
     }
 
     /// Puts the notes on the clipboard as Markdown.

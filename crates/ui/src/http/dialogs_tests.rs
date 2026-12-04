@@ -88,14 +88,14 @@ fn a_collection_s_settings_are_written_on_save_and_not_on_cancel() {
     open_settings(&mut harness, "Paiements");
 
     click_id(&mut harness, "http-auth-kind");
-    click_id(&mut harness, "http-auth-kind-2");
+    click_id(&mut harness, "http-auth-kind-bearer");
     click_id(&mut harness, "http-settings-cancel");
     let id = collection_id(&harness);
     assert_eq!(settings_of(&harness, HttpItemKind::Collection, id.clone()), RequestAuth::Inherit);
 
     open_settings(&mut harness, "Paiements");
     click_id(&mut harness, "http-auth-kind");
-    click_id(&mut harness, "http-auth-kind-2");
+    click_id(&mut harness, "http-auth-kind-bearer");
     click_id(&mut harness, "http-settings-save");
     until(&mut harness, "the dialog closes", |harness| !has(harness, "http-settings-dialog"));
     assert_eq!(
@@ -113,7 +113,7 @@ fn a_folder_may_inherit_and_a_collection_may_not() {
 
     open_settings(&mut harness, "Paiements");
     click_id(&mut harness, "http-auth-kind");
-    assert!(!has(&harness, "http-auth-kind-4"), "four kinds, no inherit");
+    assert!(!has(&harness, "http-auth-kind-inherit"), "four kinds, no inherit");
     assert!(!has(&harness, "http-auth-inherited"), "nothing is above it");
 }
 
@@ -175,7 +175,7 @@ fn escape_leaves_a_container_as_it_was() {
     let mut harness = paiements();
     open_settings(&mut harness, "Paiements");
     click_id(&mut harness, "http-auth-kind");
-    click_id(&mut harness, "http-auth-kind-2");
+    click_id(&mut harness, "http-auth-kind-bearer");
     let before = whole_settings(&harness);
     harness.key_press(egui::Key::Escape);
     settle(&mut harness);

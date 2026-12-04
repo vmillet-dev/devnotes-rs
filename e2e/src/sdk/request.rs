@@ -65,8 +65,8 @@ impl Request<'_> {
     pub fn choose_method(&mut self, method: Method) {
         self.0.click("http-method", "the method's menu");
         match method {
-            Method::Get => self.0.click("http-method-0", "« GET »"),
-            Method::Post => self.0.click("http-method-1", "« POST »"),
+            Method::Get => self.0.click("http-method-get", "« GET »"),
+            Method::Post => self.0.click("http-method-post", "« POST »"),
         }
     }
 
@@ -87,18 +87,18 @@ impl Request<'_> {
         self.go_to("auth");
         self.0.click("http-auth-kind", "the auth's menu");
         match auth {
-            Auth::Inherited => self.0.click("http-auth-kind-0", "« Inherited »"),
+            Auth::Inherited => self.0.click("http-auth-kind-inherit", "« Inherited »"),
             Auth::Basic { name, password } => {
-                self.0.click("http-auth-kind-2", "« Basic »");
+                self.0.click("http-auth-kind-basic", "« Basic »");
                 self.0.replace("http-auth-username", "the name", name);
                 self.0.replace("http-auth-secret", "the password", password);
             }
             Auth::Bearer(token) => {
-                self.0.click("http-auth-kind-3", "« Bearer »");
+                self.0.click("http-auth-kind-bearer", "« Bearer »");
                 self.0.replace("http-auth-secret", "the token", token);
             }
             Auth::ApiKey { name, value } => {
-                self.0.click("http-auth-kind-4", "« API key »");
+                self.0.click("http-auth-kind-apikey", "« API key »");
                 self.0.replace("http-auth-key-name", "the key's name", name);
                 self.0.replace("http-auth-secret", "the key's value", value);
             }
@@ -116,16 +116,16 @@ impl Request<'_> {
         self.go_to("body");
         match body {
             Body::Json(text) => {
-                self.0.click("http-body-kind-1", "« JSON »");
+                self.0.click("http-body-kind-json", "« JSON »");
                 self.type_over("http-body-text", "the body", text);
             }
             Body::Form(key, value) => {
-                self.0.click("http-body-kind-3", "« Form »");
+                self.0.click("http-body-kind-form", "« Form »");
                 self.0.fill_nth("http-kv-key", 0, "the field's name", key);
                 self.0.fill_nth("http-kv-value", 0, "the field's value", value);
             }
             Body::Multipart((key, value), file) => {
-                self.0.click("http-body-kind-4", "« Multipart »");
+                self.0.click("http-body-kind-multipart", "« Multipart »");
                 self.0.fill_nth("http-part-key", 0, "the part's name", key);
                 self.0.fill_nth("http-part-value", 0, "the part's value", value);
                 self.0.fill_nth("http-part-key", 1, "the next part's name", file);
@@ -133,7 +133,7 @@ impl Request<'_> {
                 self.0.click("http-part-choose", "the button that chooses its file");
             }
             Body::File => {
-                self.0.click("http-body-kind-5", "« File »");
+                self.0.click("http-body-kind-binary", "« File »");
                 self.0.click("http-body-choose", "the button that chooses the file");
             }
         }
@@ -150,11 +150,11 @@ impl Request<'_> {
         match script {
             Script::Before => {
                 self.go_to("scripts");
-                self.0.click("http-script-phase-0", "« Before the request »");
+                self.0.click("http-script-phase-before", "« Before the request »");
             }
             Script::After => {
                 self.go_to("scripts");
-                self.0.click("http-script-phase-1", "« After the response »");
+                self.0.click("http-script-phase-after", "« After the response »");
             }
             Script::Tests => self.go_to("tests"),
         }

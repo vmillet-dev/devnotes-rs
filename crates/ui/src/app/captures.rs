@@ -341,7 +341,7 @@ fn the_http_request_editor() {
     });
     settle(&mut harness);
     capture(&mut harness, "http-request-body");
-    click(&mut harness, "http-body-kind-4");
+    click(&mut harness, "http-body-kind-multipart");
     type_into(&mut harness, "http-part-key", "justificatif");
     capture(&mut harness, "http-request-multipart");
     harness
@@ -553,7 +553,7 @@ fn the_http_response() {
     settle(&mut harness);
     click(&mut harness, "http-send");
     capture(&mut harness, "http-response-body");
-    click(&mut harness, "http-response-view-3");
+    click(&mut harness, "http-response-view-tree");
     capture(&mut harness, "http-response-tree");
     click(&mut harness, "http-response-section-timeline");
     capture(&mut harness, "http-response-timeline");
@@ -1716,7 +1716,7 @@ fn a_drawing_in_a_note() {
     let sized = harness.query_by(|node| node.author_id() == Some("rich-embed"));
     sized.unwrap().click();
     settle(&mut harness);
-    click(&mut harness, "rich-embed-size-2");
+    click(&mut harness, "rich-embed-size-50");
     capture(&mut harness, "note-drawing-half");
 }
 
@@ -1912,7 +1912,7 @@ fn deleting_a_space_and_a_folder() {
     click(&mut harness, "space-delete");
     capture(&mut harness, "space-delete");
     click(&mut harness, "space-delete-held");
-    click(&mut harness, "space-delete-held-1");
+    click(&mut harness, "space-delete-held-trash");
     capture(&mut harness, "space-delete-trash");
     harness.key_press(egui::Key::Escape);
     settle(&mut harness);
@@ -1920,6 +1920,6 @@ fn deleting_a_space_and_a_folder() {
     click(&mut harness, "folder-delete");
     capture(&mut harness, "folder-delete");
     click(&mut harness, "folder-delete-held");
-    click(&mut harness, "folder-delete-held-1");
+    click(&mut harness, "folder-delete-held-trash");
     capture(&mut harness, "folder-delete-trash");
 }

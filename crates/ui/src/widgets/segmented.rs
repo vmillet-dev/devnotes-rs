@@ -12,17 +12,26 @@ pub struct Segmented<'a, T> {
     options: &'a [(T, &'a str)],
     author_id: &'a str,
     taken: Option<T>,
+    keyed: Option<fn(&T) -> String>,
 }
 
 impl<'a, T: PartialEq + Copy> Segmented<'a, T> {
     pub fn new(options: &'a [(T, &'a str)], author_id: &'a str) -> Self {
-        Self { options, author_id, taken: None }
+        Self { options, author_id, taken: None, keyed: None }
     }
 
     /// The segment that cannot be chosen: dimmed, and a click on it does nothing.
     #[must_use]
     pub fn taken(mut self, value: T) -> Self {
         self.taken = Some(value);
+        self
+    }
+
+    /// What names each segment's id after the choice's, rather than its place: a choice reordered
+    /// keeps what a test picks.
+    #[must_use]
+    pub fn keyed(mut self, key: fn(&T) -> String) -> Self {
+        self.keyed = Some(key);
         self
     }
 
@@ -63,7 +72,8 @@ impl<'a, T: PartialEq + Copy> Segmented<'a, T> {
             ui.spacing_mut().item_spacing.x = 0.0;
             let mut changed = None;
             for (index, (value, label)) in self.options.iter().enumerate() {
-                let id = format!("{}-{index}", self.author_id);
+                let key = self.keyed.map_or_else(|| index.to_string(), |key| key(value));
+                let id = format!("{}-{key}", self.author_id);
                 let open = self.taken != Some(*value);
                 let response = segment(ui, label, &id, (*value == *selected, open));
                 if response.clicked() && *value != *selected {

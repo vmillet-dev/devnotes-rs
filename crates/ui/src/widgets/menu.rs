@@ -433,11 +433,12 @@ pub struct ChoiceMenu<'a, T> {
     naming: Naming,
     hints: &'a [&'a str],
     language: Option<Language>,
+    keyed: Option<fn(&T) -> String>,
 }
 
 impl<'a, T: PartialEq + Copy> ChoiceMenu<'a, T> {
     pub fn new(label: &'a str, author_id: &'a str, options: &'a [(T, &'a str)]) -> Self {
-        Self { label, author_id, options, naming: Naming::Value, hints: &[], language: None }
+        Self { label, author_id, options, naming: Naming::Value, hints: &[], language: None, keyed: None }
     }
 
     #[must_use]
@@ -452,6 +453,20 @@ impl<'a, T: PartialEq + Copy> ChoiceMenu<'a, T> {
     pub fn hints(mut self, hints: &'a [&'a str]) -> Self {
         self.hints = hints;
         self
+    }
+
+    /// What names each entry's id after the menu's, rather than its place: a menu reordered keeps
+    /// what a test picks.
+    #[must_use]
+    pub fn keyed(mut self, key: fn(&T) -> String) -> Self {
+        self.keyed = Some(key);
+        self
+    }
+
+    /// The id of an entry: its key, or its place among the options when it has none.
+    fn entry_id(&self, index: usize) -> String {
+        let key = self.keyed.map_or_else(|| index.to_string(), |key| key(&self.options[index].0));
+        format!("{}-{key}", self.author_id)
     }
 
     /// The language of the filter's own words, for a menu that may reach `FILTER_FROM`.
@@ -543,7 +558,7 @@ impl<'a, T: PartialEq + Copy> ChoiceMenu<'a, T> {
         let mut picked = None;
         let mut ids = Vec::new();
         for (index, (value, name)) in self.options.iter().enumerate() {
-            let id = format!("{}-{index}", self.author_id);
+            let id = self.entry_id(index);
             let entry = entry(ui, name, &id, false, Some(*name) == current, false);
             ids.push(entry.id);
             if entry.clicked() {
@@ -610,7 +625,7 @@ impl<'a, T: PartialEq + Copy> ChoiceMenu<'a, T> {
         let mut picked = None;
         for index in shown {
             let (value, name) = self.options[*index];
-            let id = format!("{}-{index}", self.author_id);
+            let id = self.entry_id(*index);
             let here = Some(*index) == walked;
             let hint = self.hint_of(ui, *index);
             let tail = hint.as_ref().map_or(0.0, |hint| hint.size().x + 8.0);

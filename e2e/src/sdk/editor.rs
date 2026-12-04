@@ -128,10 +128,8 @@ impl Editor<'_> {
 
     /// Makes the note a Note, from its *Kind* menu.
     pub fn convert_to_note(&mut self) {
-        // The menu offers the other kinds, the snippet first: a list's has it above « Note ».
-        let note = if self.0.tree().has("checklist-add") { "editor-kind-1" } else { "editor-kind-0" };
         self.0.click("editor-kind", "the « Kind » menu");
-        self.0.click(note, "« Note » in the menu");
+        self.0.click("editor-kind-note", "« Note » in the menu");
     }
 
     /// Shows the text filled with its fields, or gives the code back.
@@ -294,7 +292,7 @@ impl Screen {
             notice: notice(tree).unwrap_or_default().to_owned(),
             notice_text: tree.text("editor-format-notice").unwrap_or_default(),
             format_disabled: tree.is_disabled("editor-format"),
-            kind_offered: tree.has("editor-kind-0"),
+            kind_offered: !tree.starting("editor-kind-").is_empty(),
             expanded: open && !tree.has("note-card"),
         }
     }

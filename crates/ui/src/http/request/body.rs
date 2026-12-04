@@ -143,7 +143,11 @@ fn head(ui: &mut Ui, tab: &Tab, said: Option<&BodyAnswer>, language: i18n::Langu
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap::BLOCKS;
         let mut kind = BodyKind::of(&tab.draft.document.body);
-        if Segmented::new(&options, "http-body-kind").show(ui, &mut kind).changed() {
+        if Segmented::new(&options, "http-body-kind")
+            .keyed(crate::widgets::variant)
+            .show(ui, &mut kind)
+            .changed()
+        {
             choose(actions, tab, kind);
         }
         if let Some(sent_as) = said.and_then(|said| said.content_type.as_deref()) {
