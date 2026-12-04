@@ -181,6 +181,17 @@ fn the_rows_typed_are_written_as_the_page_is_left() {
     assert_eq!(area.held.state.http.environments().globals()[0].value, "abc");
 }
 
+/// The rows of the next one take the place of what waits.
+#[test]
+fn the_rows_typed_are_written_before_an_environment_is_made() {
+    let mut area = area();
+    area.ask(Http::ShowPage(Page::Environments));
+    area.env(Env::Rows(vec![row("token", "abc")]));
+    area.env(Env::Create("Prod".to_owned()));
+    area.env(Env::Rows(vec![row("host", "x")]));
+    assert_eq!(area.held.state.http.environments().globals()[0].value, "abc");
+}
+
 // Tabs
 
 /// The row it just got would be out of sight.
