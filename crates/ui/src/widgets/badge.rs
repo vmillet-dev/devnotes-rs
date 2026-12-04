@@ -107,11 +107,20 @@ pub fn hue_badge(ui: &mut Ui, label: &str, hue: Color32) -> Response {
 /// A key cap, as the shortcuts sheet and the search field's hint draw it.
 pub struct Kbd<'a>(pub &'a str);
 
+/// Around a key's text.
+const KBD_PADDING: Vec2 = Vec2::new(12.0, 2.0);
+
 impl Kbd<'_> {
+    /// What `show` takes across.
+    pub fn width(&self, ui: &Ui) -> f32 {
+        let p = palette(ui.ctx());
+        text(ui, self.0, font::CAPTION, 400.0, FontFamily::Monospace, p.text_1).size().x + KBD_PADDING.x
+    }
+
     pub fn show(self, ui: &mut Ui) -> Response {
         let p = palette(ui.ctx());
         let galley = text(ui, self.0, font::CAPTION, 400.0, FontFamily::Monospace, p.text_1);
-        let (rect, response) = ui.allocate_exact_size(galley.size() + Vec2::new(12.0, 2.0), Sense::hover());
+        let (rect, response) = ui.allocate_exact_size(galley.size() + KBD_PADDING, Sense::hover());
         response.widget_info(|| WidgetInfo::labeled(Role::Label, true, self.0));
         ui.painter().rect(
             rect,
