@@ -7,6 +7,7 @@ mod board;
 mod calc;
 mod clipboard;
 mod code;
+mod disk;
 mod drawing;
 mod editor;
 mod environments;
@@ -45,6 +46,7 @@ pub use board::{Board, Place};
 pub use calc::Calc;
 pub use clipboard::Clipboard;
 pub use code::Code;
+pub use disk::Disk;
 pub use drawing::{Drawing, Spot, Tool};
 pub use editor::Editor;
 pub use egui::Key;
@@ -378,6 +380,11 @@ impl App {
         Files(self)
     }
 
+    /// What DevNotes leaves on the disk, read from outside.
+    pub fn disk(&mut self) -> Disk<'_> {
+        Disk(self)
+    }
+
     /// Presses a shortcut.
     pub fn press(&mut self, shortcut: Shortcut) {
         let (key, modifiers) = shortcut.keys();
@@ -434,6 +441,21 @@ impl App {
     pub fn relaunch_and_unlock(&mut self) {
         self.relaunch();
         self.gate().unlock(PASSPHRASE);
+    }
+
+    /// Quits, reads the disk while DevNotes is closed, and starts it again: the gate asks.
+    pub fn while_closed(&mut self, read: impl FnOnce(&mut Disk<'_>)) {
+        self.driver.hand_over(Some("quit"));
+        self.driver.ended();
+        read(&mut self.disk());
+        self.start_again();
+    }
+
+    /// DevNotes ends without a word, as in a crash, and is started again: the gate asks.
+    pub fn crash_and_launch_again(&mut self) {
+        self.driver.kill();
+        self.start_again();
+        self.expect("the gate lists its libraries", |tree| tree.has("vault-library"));
     }
 
     /// Quits, has the library's database damaged while DevNotes is closed, and starts it again.

@@ -229,6 +229,12 @@ impl Driver {
         assert!(ended.success(), "the application ended with {ended}");
     }
 
+    /// Ends the process at once, as a crash does: nothing is written on the way out.
+    pub(crate) fn kill(&mut self) {
+        self.child.kill().expect("the application is killed");
+        let _ = self.child.wait();
+    }
+
     /// A second launch on the same profile, asking for `action`: it hands it over and exits.
     pub(crate) fn hand_over(&self, action: Option<&str>) {
         let mut command = Command::new(binary());

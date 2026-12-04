@@ -6779,7 +6779,9 @@ event the close button sends (`ViewportCommand::Close` is pushed as the same
 `ViewportEvent::Close`), and `--action tray:<entry>`, what the tray's menu hands over;
 `platform::dialog::from_scenario`, a file dialog answering the path `DEVNOTES_E2E_DIALOG`'s file
 holds; `DEVNOTES_E2E_UPDATES`, where a new version is looked for
-(`platform::updater::scenario`). Whether the window is out of sight is `window-shown` or
+(`platform::updater::scenario`); `platform::desktop::from_scenario`, an « open with » that starts
+no program, so an attachment opened leaves its plain copy for the journey to read under the
+profile. Whether the window is out of sight is `window-shown` or
 `window-hidden` in the tree (`app::sight`), and `window-put-away` how many times it went, read
 from the commands the application sent: the same answer on every system, whatever its window
 manager does. ⚠️ macOS minimises a closed window, and a minimised window paints nothing: eframe
@@ -6806,21 +6808,22 @@ process to end its queue drained, and starts it again on the same profile. The j
 go to a server of the suite's own (`server.rs`), never to the network. A failed journey leaves its
 last screen and the application's log in `target/e2e/scenarios/<journey>/`, beside its captures.
 
-| Journey                        | What is walked                                                             |
-| ------------------------------ | -------------------------------------------------------------------------- |
-| `01_first_day`                 | the first launch, the library made, the samples, the documentation         |
-| `02_snippet_to_paste`          | a snippet written, found, filled and copied, a JSON explored               |
-| `03_keeping_a_note`            | attachments, versions, the trash and undo, drafts over a relaunch          |
-| `04_other_kinds`               | a Note, a todo list, a calculation and a drawing                           |
-| `05_finding`                   | the search, the filters, the selection and the tags                        |
-| `06_spaces_and_board`          | spaces, folders and the board                                              |
-| `07_reaching_from_anywhere`    | a second launch, the palette, the clipboard, the tray, the window put away |
-| `08_tools`                     | the tools' home, the catalogue as one table, what is kept, the files       |
-| `09_calling_an_api`            | collections, requests, answers, environments, code, the history            |
-| `10_scripts_and_runs`          | scripts, tests, what stops a send, a collection run                        |
-| `11_libraries_and_transfer`    | several libraries, exports and imports                                     |
-| `12_looking_after_the_library` | the phrase, the copies, a damaged file, a forgotten phrase                 |
-| `13_making_it_mine`            | the preferences, the keys, the areas, the window, an update                |
+| Journey                           | What is walked                                                              |
+| --------------------------------- | --------------------------------------------------------------------------- |
+| `01_first_day`                    | the first launch, the library made, the samples, the documentation          |
+| `02_snippet_to_paste`             | a snippet written, found, filled and copied, a JSON explored                |
+| `03_keeping_a_note`               | attachments, versions, the trash and undo, drafts over a relaunch           |
+| `04_other_kinds`                  | a Note, a todo list, a calculation and a drawing                            |
+| `05_finding`                      | the search, the filters, the selection and the tags                         |
+| `06_spaces_and_board`             | spaces, folders and the board                                               |
+| `07_reaching_from_anywhere`       | a second launch, the palette, the clipboard, the tray, the window put away  |
+| `08_tools`                        | the tools' home, the catalogue as one table, what is kept, the files        |
+| `09_calling_an_api`               | collections, requests, answers, environments, code, the history             |
+| `10_scripts_and_runs`             | scripts, tests, what stops a send, a collection run                         |
+| `11_libraries_and_transfer`       | several libraries, exports and imports                                      |
+| `12_looking_after_the_library`    | the phrase, the copies, a damaged file, a forgotten phrase                  |
+| `13_making_it_mine`               | the preferences, the keys, the areas, the window, an update                 |
+| `14_nothing_readable_on_the_disk` | every sealed kind written, the profile read from outside, a plain copy gone |
 
 One file per journey, one `#[test]` of named steps (`e2e::step`):
 `cargo test -p e2e --test 01_first_day` runs one, `cargo test -p e2e` all of them, one file after

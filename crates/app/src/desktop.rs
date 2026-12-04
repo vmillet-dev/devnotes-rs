@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use engine::app_info::METADATA;
 use platform::autostart::Autostart;
+use platform::desktop::Opener;
 use platform::dialog::FileDialog;
 use platform::shortcuts::Shortcuts;
 use platform::tray::{NoTray, Picture, Tray};
@@ -32,8 +33,19 @@ pub(crate) fn start(preferences: &Preferences, inbox: &Inbox) -> ui::Desktop {
         dialog: dialog(inbox.clone()),
         updater: updater(),
         clipboard: platform::clipboard::system(),
-        opener: platform::desktop::system(),
+        opener: opener(),
     }
+}
+
+#[cfg(not(feature = "e2e"))]
+fn opener() -> Arc<dyn Opener + Send + Sync> {
+    platform::desktop::system()
+}
+
+/// A scenario starts no program of the machine: what an attachment opens is read on the disk.
+#[cfg(feature = "e2e")]
+fn opener() -> Arc<dyn Opener + Send + Sync> {
+    platform::desktop::from_scenario()
 }
 
 #[cfg(not(feature = "e2e"))]

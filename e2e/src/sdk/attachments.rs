@@ -15,6 +15,11 @@ impl Attachments<'_> {
         self.0.click("attachment-add", "the button that attaches a file");
     }
 
+    /// Opens a file as the desktop would, by its name: a plain copy is written under the profile.
+    pub fn open(&mut self, n: usize) {
+        self.0.click_nth("attachment-open", n, "the file's name");
+    }
+
     /// Pastes a picture in the note.
     pub fn paste_picture(&mut self) {
         let picture = Arc::new(ColorImage::filled([8, 8], Color32::RED));
