@@ -294,3 +294,27 @@ fn an_empty_place_says_so_and_offers_its_actions() {
         assert_eq!(*harness.state(), Some(1));
     }
 }
+
+/// The header reads what does not narrow off the width drawn: a search wider than asked would
+/// hand it back the room it took, and the key would come and go at every frame.
+#[test]
+fn a_search_field_is_as_wide_as_asked_its_key_shown_or_not() {
+    let mut harness = crate::testing::harness().build_ui_state(
+        |ui, (searched, asked, drawn): &mut (String, f32, f32)| {
+            ui.vertical(|ui| {
+                SearchField::new(searched, "Rechercher", "search")
+                    .key("Ctrl+K")
+                    .width(*asked)
+                    .show(ui);
+                *drawn = ui.min_rect().width();
+            });
+        },
+        (String::new(), 200.0, 0.0),
+    );
+    for asked in 200..=360 {
+        harness.state_mut().1 = f32::from(u16::try_from(asked).unwrap());
+        harness.run();
+        let (_, asked, drawn) = *harness.state();
+        assert!((drawn - asked).abs() < 0.01, "asked {asked} px, drawn {drawn} px");
+    }
+}
