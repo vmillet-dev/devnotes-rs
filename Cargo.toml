@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/engine", "crates/text", "crates/richtext", "crates/drawing", "crates/i18n", "crates/platform", "crates/ui", "crates/app", "e2e"]
+members = ["crates/brand", "crates/engine", "crates/text", "crates/richtext", "crates/drawing", "crates/i18n", "crates/platform", "crates/ui", "crates/app", "e2e"]
 
 [workspace.package]
 version = "1.3.0"
@@ -12,7 +12,18 @@ authors = ["Valentin MILLET"]
 repository = "https://github.com/vmillet-dev/devnotes-rs"
 license = "GPL-3.0-only"
 
+# The application's names, read by `crates/brand` alone (D36): what a person is shown, the author's
+# handle, the technical name, the bundle identifier, the export's extension and the website.
+[workspace.metadata]
+display-name = "DevNotes"
+author-handle = "@vmillet-dev"
+slug = "devnotes"
+identifier = "com.devnotes.app"
+file-extension = "devnotes"
+site = "https://devnotes.fr"
+
 [workspace.dependencies]
+brand = { path = "crates/brand" }
 drawing = { path = "crates/drawing" }
 engine = { path = "crates/engine" }
 i18n = { path = "crates/i18n" }

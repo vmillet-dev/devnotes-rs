@@ -23,9 +23,8 @@ does not exist — an enum of the cases, matched once, is better wherever the se
   files: each closes, and has an `other` branch.
 - Then `{{name}}` is filled; ⚠️ **a parameter not given is left empty**, as Transloco did — so
   no translated string can carry a snippet's `{{fields}}`, and user content is never interpolated
-  into a template. `{{app}}` is the application's name, read by `build.rs` from the engine's
-  `[package.metadata.devnotes] display-name`: no translation spells it out (a test refuses it),
-  and none hedges a plural with « (s) ».
+  into a template. `{{app}}` is the application's name, `brand::NAME` (→ "The application's
+  names"): no translation spells it out (a test refuses it), and none hedges a plural with « (s) ».
 - Both files have the same keys, and a name one language fills in, the other reads too, filled
   in or counted (« il y a {{count}} mois » counts in English): two tests.
 - **Localised formats are written by hand** (D21, `i18n::format`): one function per pattern the
