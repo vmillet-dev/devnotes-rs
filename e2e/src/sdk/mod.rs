@@ -92,6 +92,9 @@ pub struct App {
     clicked: Option<Instant>,
     /// How many times the window had gone out of sight before it last did.
     put_away: u32,
+    /// The journey widened the window: a launch again does too, the system having fitted it to its
+    /// screen.
+    wide: bool,
     /// The bus the tray is served on.
     #[cfg(target_os = "linux")]
     session: Option<tray::linux::Session>,
@@ -150,6 +153,7 @@ impl App {
             room,
             clicked: None,
             put_away: 0,
+            wide: false,
             #[cfg(target_os = "linux")]
             session: None,
         }
@@ -367,7 +371,7 @@ impl App {
     /// DevNotes ends by itself, everything written; started again, its library is unlocked.
     pub fn start_after_the_end(&mut self) {
         self.driver.ended();
-        self.driver.start_again();
+        self.start_again();
         self.gate().unlock(PASSPHRASE);
     }
 
@@ -390,7 +394,7 @@ impl App {
     pub fn relaunch(&mut self) {
         self.driver.hand_over(Some("quit"));
         self.driver.ended();
-        self.driver.start_again();
+        self.start_again();
     }
 
     /// As `relaunch`, through the gate with the journey's phrase.
@@ -431,6 +435,13 @@ impl App {
             .lines()
             .any(|line| !(line.starts_with("libEGL warning:") && line.contains("DRI3")));
         assert!(!cfg!(target_os = "linux") || !fault, "« {} »: {says}\n{wrote}", current_step());
+    }
+
+    fn start_again(&mut self) {
+        self.driver.start_again();
+        if self.wide {
+            self.window().widen();
+        }
     }
 
     /// DevNotes started a second time while it runs: the window comes back on the screen.
