@@ -1,6 +1,6 @@
 use egui::accesskit::{Node, Rect};
 
-use super::{App, Shortcut};
+use super::{App, Screen, Shortcut};
 use crate::driver::Tree;
 
 /// The libraries of the profile: *File → Libraries…*.
@@ -11,20 +11,21 @@ impl Libraries<'_> {
     pub fn open(&mut self) {
         self.0.click("file-menu", "the « File » menu");
         self.0.click("file-libraries", "« Libraries… »");
-        self.0.expect("the libraries are listed", |tree| tree.has("library-row"));
+        self.0.until("the libraries are listed", |tree| tree.has("library-row"));
     }
 
     /// Closes it.
     pub fn close(&mut self) {
         self.0.click("libraries-close", "the panel's cross");
-        self.0.expect("the panel closes", |tree| !tree.has("library-row"));
+        self.0.until("the panel closes", |tree| !tree.has("library-row"));
     }
 
     /// Makes a library: the gate asks for its phrase.
     pub fn create(&mut self, name: &str) {
         self.0.fill("library-new-name", "the new library's name", name);
         self.0.click("library-create", "« Create »");
-        self.0.gate().expect_new_phrase_asked("the gate asks for its phrase");
+        self.0
+            .expect(|s| s.gate().confirmation && !s.unlocked(), "the gate asks for its phrase");
     }
 
     /// Renames the open library.
@@ -33,7 +34,7 @@ impl Libraries<'_> {
         self.click_on(line, "library-start-rename", "« Rename »");
         self.0.replace("library-rename", "the library's name", into);
         self.0.press(Shortcut::Enter);
-        self.0.expect("the library has its new name", |tree| {
+        self.0.until("the library has its new name", |tree| {
             !tree.has("library-rename") && line_of(tree, into).is_some()
         });
     }
@@ -48,7 +49,7 @@ impl Libraries<'_> {
     pub fn ask_deletion(&mut self, name: &str) {
         let line = self.line(name);
         self.click_on(line, "library-delete", "« Delete »");
-        self.0.expect("the deletion names the library", |tree| {
+        self.0.until("the deletion names the library", |tree| {
             tree.text("library-confirm").is_some_and(|said| said.contains(name))
         });
     }
@@ -56,28 +57,16 @@ impl Libraries<'_> {
     /// Answers no to the deletion asked.
     pub fn cancel_deletion(&mut self) {
         self.0.click("library-cancel-delete", "« Cancel »");
-        self.0.expect("the question goes", |tree| !tree.has("library-confirm"));
+        self.0.until("the question goes", |tree| !tree.has("library-confirm"));
     }
 
     /// Answers yes to the deletion asked.
     pub fn confirm_deletion(&mut self) {
         let listed = self.0.tree().count("library-row");
         self.0.click("library-confirm-delete", "« Delete »");
-        self.0.expect("the library is gone", |tree| {
+        self.0.until("the library is gone", |tree| {
             tree.count("library-row") + 1 == listed && !tree.has("library-confirm")
         });
-    }
-
-    /// As many libraries are listed.
-    pub fn expect_listed(&mut self, count: usize, says: &str) {
-        self.0.expect(says, |tree| tree.count("library-row") == count);
-    }
-
-    /// The open library cannot be deleted.
-    pub fn expect_open_one_kept(&mut self, says: &str) {
-        let line = self.0.place("the open library", open_line);
-        self.0
-            .expect(says, |tree| !tree.all("library-delete").into_iter().any(|button| on(button, line)));
     }
 
     fn line(&mut self, name: &str) -> Rect {
@@ -102,4 +91,17 @@ fn open_line(tree: &Tree) -> Option<Rect> {
 fn on(button: &Node, line: Rect) -> bool {
     let middle = f64::midpoint(line.y0, line.y1);
     button.bounds().is_some_and(|bounds| (bounds.y0..bounds.y1).contains(&middle))
+}
+
+impl Screen {
+    /// How many libraries the panel lists.
+    pub fn libraries(&self) -> usize {
+        self.0.count("library-row")
+    }
+
+    /// Whether the panel offers to delete the library open; false while the panel is closed.
+    pub fn open_library_deletable(&self) -> bool {
+        open_line(&self.0)
+            .is_some_and(|line| self.0.all("library-delete").into_iter().any(|button| on(button, line)))
+    }
 }

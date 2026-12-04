@@ -1,7 +1,7 @@
 //! Journey 11, « Several libraries, and moving notes between them »: a second library and its own
 //! phrase, what a switch and a deletion ask, and the files notes leave and come in by.
 
-use e2e::{App, Area, Export, Language, PASSPHRASE, step};
+use e2e::{App, Area, Export, Language, PASSPHRASE, Screen, step};
 
 const FIRST: &str = "Personal";
 const SECOND: &str = "Office";
@@ -32,8 +32,8 @@ fn two_libraries(app: &mut App) {
     step("a library alone is renamed, and cannot be deleted", || {
         app.rail().new_space(SPACE);
         app.libraries().open();
-        app.libraries().expect_listed(1, "it is the only one");
-        app.libraries().expect_open_one_kept("it offers no deletion");
+        app.expect_eq(Screen::libraries, 1, "it is the only one");
+        app.expect(|s| s.libraries() > 0 && !s.open_library_deletable(), "it offers no deletion");
         app.libraries().rename_the_open_one(FIRST);
         app.capture("libraries");
     });
@@ -42,22 +42,28 @@ fn two_libraries(app: &mut App) {
         app.libraries().create("Work");
         app.gate().create_library(SECOND_PHRASE);
         app.notes().expect_samples("it has its own samples");
-        app.rail().expect_no_space(SPACE, "and nothing of the first");
+        app.expect(
+            |s| !s.spaces().is_empty() && !s.spaces().iter().any(|space| space == SPACE),
+            "and nothing of the first",
+        );
         app.libraries().open();
-        app.libraries().expect_listed(2, "both are listed");
+        app.expect_eq(Screen::libraries, 2, "both are listed");
         app.libraries().rename_the_open_one(SECOND);
         app.libraries().close();
     });
 
     step("the gate lists both, each opened by its own phrase", || {
         app.relaunch();
-        app.gate().expect_library(SECOND, "it asks for the last one open");
+        app.expect_eq(|s| s.gate().library, SECOND, "it asks for the last one open");
         app.gate().choose_library(FIRST);
         app.gate().try_phrase(SECOND_PHRASE);
         app.gate().expect_wrong_phrase("the other's phrase is refused");
         app.gate().choose_library(SECOND);
         app.gate().unlock(SECOND_PHRASE);
-        app.rail().expect_no_space(SPACE, "the second is open");
+        app.expect(
+            |s| !s.spaces().is_empty() && !s.spaces().iter().any(|space| space == SPACE),
+            "the second is open",
+        );
     });
 }
 
@@ -68,13 +74,17 @@ fn what_is_asked_first(app: &mut App) {
         app.window().go_to(Area::Notes);
         app.libraries().open();
         app.libraries().switch_to(FIRST);
-        app.http().expect_asked_about_changes(1, "the request is named");
+        app.expect_eq(Screen::changes_asked, 1, "the request is named");
         app.http().cancel_leaving();
         app.libraries().switch_to(FIRST);
         app.http().leave_without_saving();
-        app.gate().expect_library(FIRST, "the gate asks for the other library");
+        app.expect_eq(|s| s.gate().library, FIRST, "the gate asks for the other library");
         app.gate().unlock(PASSPHRASE);
-        app.rail().expect_one_space(SPACE, "its own spaces are there");
+        app.expect_eq(
+            |s| s.spaces().iter().filter(|space| *space == SPACE).count(),
+            1,
+            "its own spaces are there",
+        );
     });
 
     step("a deletion is named before it runs, and the open library has none", || {
@@ -82,13 +92,13 @@ fn what_is_asked_first(app: &mut App) {
         app.libraries().create("Old");
         app.gate().create_library(SECOND_PHRASE);
         app.libraries().open();
-        app.libraries().expect_open_one_kept("the open one offers no deletion");
+        app.expect(|s| s.libraries() > 0 && !s.open_library_deletable(), "the open one offers no deletion");
         app.libraries().switch_to(FIRST);
         app.gate().unlock(PASSPHRASE);
         app.libraries().open();
         app.libraries().ask_deletion("Old");
         app.libraries().cancel_deletion();
-        app.libraries().expect_listed(3, "nothing went");
+        app.expect_eq(Screen::libraries, 3, "nothing went");
         app.libraries().ask_deletion("Old");
         app.libraries().confirm_deletion();
         app.libraries().close();
@@ -112,13 +122,13 @@ fn leaving(app: &mut App) {
         app.transfer().export_sealed(Export::Everything, FILE_PHRASE);
         app.transfer().expect_reported("sealed.devnotes", "the report names the file");
         app.files()
-            .expect("sealed.devnotes", "nothing is read in it", |bytes| !holds(bytes, FILED));
+            .expect("sealed.devnotes", |bytes| !holds(bytes, FILED), "nothing is read in it");
         app.files().answer("everything.devnotes");
         app.transfer().export(Export::Everything);
         app.transfer()
             .expect_reported("everything.devnotes", "the report names the file");
         app.files()
-            .expect("everything.devnotes", "it is an archive", |bytes| bytes.starts_with(b"PK"));
+            .expect("everything.devnotes", |bytes| bytes.starts_with(b"PK"), "it is an archive");
     });
 
     step("a space is exported under a phrase, and a selection in the clear", || {
@@ -150,7 +160,7 @@ fn leaving(app: &mut App) {
         app.transfer().ask(Export::Space);
         app.transfer()
             .expect_reported("this space has no notes", "an empty space is said to be");
-        app.transfer().expect_nothing_asked("no phrase is asked");
+        app.expect_still(|s| !s.file_phrase_asked(), "no phrase is asked");
         app.files().expect_none("none.devnotes", "nothing was written");
     });
 }
@@ -163,13 +173,16 @@ fn coming_in(app: &mut App) {
         app.files().answer("space.devnotes");
         app.transfer().import();
         app.transfer().try_phrase("not the file's phrase");
-        app.transfer().expect_wrong_phrase("another phrase is refused");
+        app.expect(|s| !s.file_phrase_problem().is_empty(), "another phrase is refused");
         app.transfer().try_phrase(FILE_PHRASE);
         app.transfer()
             .expect_reported("2 notes imported", "the two notes are said to have come in");
         app.rail().show_space(SPACE);
         app.notes().expect_cards(2, "they are in their space");
-        app.rail().expect_no_folder("Unused", "a folder of nothing did not come");
+        app.expect(
+            |s| !s.spaces().is_empty() && !s.folders().iter().any(|folder| folder == "Unused"),
+            "a folder of nothing did not come",
+        );
         app.rail().open_folder(FOLDER);
         app.notes().expect_cards(1, "the folder holds its note");
         app.notes().expect_card(FILED, "the one it held");
@@ -183,7 +196,11 @@ fn coming_in(app: &mut App) {
             .expect_reported("Nothing to import", "the same file adds nothing");
         app.rail().show_space(SPACE);
         app.notes().expect_cards(2, "nothing came in");
-        app.rail().expect_folders_named(FOLDER, 1, "nor a second folder");
+        app.expect_eq(
+            |s| s.folders().iter().filter(|folder| *folder == FOLDER).count(),
+            1,
+            "nor a second folder",
+        );
     });
 
     step("everything comes in, spaces merged by name", || {
@@ -193,7 +210,11 @@ fn coming_in(app: &mut App) {
             "6 notes imported",
             "the first library's own notes come in, the two already here skipped",
         );
-        app.rail().expect_one_space(SPACE, "the space is the same one");
+        app.expect_eq(
+            |s| s.spaces().iter().filter(|space| *space == SPACE).count(),
+            1,
+            "the space is the same one",
+        );
         app.files().answer("selection.devnotes");
         app.transfer().import();
         app.transfer()

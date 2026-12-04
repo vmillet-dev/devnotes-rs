@@ -1,6 +1,6 @@
 use egui::accesskit::{Node, Rect};
 
-use super::{App, Shortcut};
+use super::{App, Screen, Shortcut};
 use crate::driver::{Tree, is_on, middle, said};
 
 /// The rail of the notes: its spaces and their folders.
@@ -13,20 +13,20 @@ impl Rail<'_> {
         self.0.fill("space-create-input", "the new space's name", name);
         self.0.press(Shortcut::Enter);
         self.0
-            .expect("the new space is shown, empty", |tree| !tree.has("note-card") && is_shown(tree, name));
+            .until("the new space is shown, empty", |tree| !tree.has("note-card") && is_shown(tree, name));
     }
 
     /// *All spaces*.
     pub fn show_all_spaces(&mut self) {
         self.0.click("space-option-all", "« All spaces »");
-        self.0.expect("every space is shown", |tree| tree.is_on("space-option-all"));
+        self.0.until("every space is shown", |tree| tree.is_on("space-option-all"));
     }
 
     /// Shows one space.
     pub fn show_space(&mut self, name: &str) {
         self.0
             .click_where("space-option", "the space in the rail", |row| said(row) == name);
-        self.0.expect("the space is shown", |tree| is_shown(tree, name));
+        self.0.until("the space is shown", |tree| is_shown(tree, name));
     }
 
     /// Renames a space, in its panel.
@@ -34,7 +34,7 @@ impl Rail<'_> {
         self.open_space_panel(name);
         self.0.replace("space-rename-input", "the space's name", into);
         self.0.press(Shortcut::Enter);
-        self.0.expect("the space wears its new name", |tree| {
+        self.0.until("the space wears its new name", |tree| {
             let names = tree.texts("space-option");
             names.iter().any(|row| row == into) && !names.iter().any(|row| row == name)
         });
@@ -56,7 +56,7 @@ impl Rail<'_> {
     /// Puts the panel of a space away, by what opened it.
     pub fn close_space_panel(&mut self, name: &str) {
         self.open_space_panel(name);
-        self.0.expect("the panel closes", |tree| !tree.has("space-rename-input"));
+        self.0.until("the panel closes", |tree| !tree.has("space-rename-input"));
     }
 
     /// Deletes the space whose panel is open, its notes moved where the panel says.
@@ -68,7 +68,7 @@ impl Rail<'_> {
     pub fn new_folder(&mut self, name: &str) {
         self.ask_folder(name);
         self.0
-            .expect("the folder is listed", |tree| tree.texts("folder-option").iter().any(|row| row == name));
+            .until("the folder is listed", |tree| tree.texts("folder-option").iter().any(|row| row == name));
     }
 
     /// Asks for a folder, whatever is answered.
@@ -84,7 +84,8 @@ impl Rail<'_> {
         self.0.click("folder-subfolder-open", "« New sub-folder »");
         self.0.fill("folder-subfolder-input", "the sub-folder's name", name);
         self.0.press(Shortcut::Enter);
-        self.expect_inside(name, parent, "the sub-folder is drawn inside its folder");
+        self.0
+            .expect(|s| s.folder_inside(name, parent), "the sub-folder is drawn inside its folder");
     }
 
     /// Renames a folder, in its panel.
@@ -92,7 +93,7 @@ impl Rail<'_> {
         self.open_folder_panel(name);
         self.0.replace("folder-rename-input", "the folder's name", into);
         self.0.press(Shortcut::Enter);
-        self.0.expect("the folder wears its new name", |tree| {
+        self.0.until("the folder wears its new name", |tree| {
             tree.texts("folder-option").iter().any(|row| row == into)
         });
     }
@@ -104,11 +105,11 @@ impl Rail<'_> {
             .0
             .seen("the colours are in the panel", |tree| tree.count("folder-colour").checked_sub(1));
         self.0.click_nth("folder-colour", last, "a colour");
-        self.0.expect("the colour is the folder's", |tree| {
+        self.0.until("the colour is the folder's", |tree| {
             tree.all("folder-colour").last().is_some_and(|colour| is_on(colour))
         });
         self.open_folder_panel(name);
-        self.0.expect("the panel closes", |tree| !tree.has("folder-rename-input"));
+        self.0.until("the panel closes", |tree| !tree.has("folder-rename-input"));
     }
 
     /// Opens the panel of a folder.
@@ -121,7 +122,10 @@ impl Rail<'_> {
     pub fn delete_folder(&mut self, name: &str) {
         self.open_folder_panel(name);
         self.delete_folder_open();
-        self.expect_no_folder(name, "the folder is gone");
+        self.0.expect(
+            |s| !s.spaces().is_empty() && !s.folders().iter().any(|row| row == name),
+            "the folder is gone",
+        );
     }
 
     /// Deletes a folder with the notes it holds.
@@ -130,7 +134,10 @@ impl Rail<'_> {
         self.0.click("folder-delete-held", "what becomes of its notes");
         self.0.click("folder-delete-held-1", "« Delete them too »");
         self.delete_folder_open();
-        self.expect_no_folder(name, "the folder is gone");
+        self.0.expect(
+            |s| !s.spaces().is_empty() && !s.folders().iter().any(|row| row == name),
+            "the folder is gone",
+        );
     }
 
     /// The panel's *Delete*, twice.
@@ -142,7 +149,7 @@ impl Rail<'_> {
     pub fn open_folder(&mut self, name: &str) {
         self.0
             .click_where("folder-option", "the folder in the rail", |row| said(row) == name);
-        self.expect_folder_open(name, "the folder is open");
+        self.0.expect_eq(Screen::folder_open, name, "the folder is open");
     }
 
     /// Drags a folder onto another.
@@ -156,7 +163,7 @@ impl Rail<'_> {
         let from = self.folder_row(name);
         let to = self.0.place("the space in the rail", |tree| row(tree, "space-option", space));
         self.0.drag(middle(from), middle(to));
-        self.0.expect("the folder is listed under the space", |tree| {
+        self.0.until("the folder is listed under the space", |tree| {
             space_of(tree, name) == Some(space.to_owned())
         });
     }
@@ -174,101 +181,60 @@ impl Rail<'_> {
         })
     }
 
-    /// The first space of the rail.
-    pub fn expect_first_space(&mut self, name: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.texts("space-option").first().is_some_and(|first| first == name));
-    }
-
-    /// This space is the one shown.
-    pub fn expect_space_shown(&mut self, name: &str, says: &str) {
-        self.0.expect(says, |tree| is_shown(tree, name));
-    }
-
-    /// No space goes by this name.
-    pub fn expect_no_space(&mut self, name: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.has("space-option") && !tree.texts("space-option").iter().any(|row| row == name)
-        });
-    }
-
-    /// One space goes by this name.
-    pub fn expect_one_space(&mut self, name: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.texts("space-option").iter().filter(|row| *row == name).count() == 1);
-    }
-
-    /// As many spaces are listed.
-    pub fn expect_spaces(&mut self, count: usize, says: &str) {
-        self.0.expect(says, |tree| tree.count("space-option") == count);
-    }
-
-    /// The space whose panel is open cannot be deleted: it is the last one.
-    pub fn expect_no_deletion(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("space-delete-blocked") && !tree.has("space-delete"));
-    }
-
-    /// The panel says where the space's notes would go.
-    pub fn expect_notes_destination(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("space-delete-consequence") && tree.has("space-delete-held"));
-    }
-
-    /// A folder is drawn inside another.
-    pub fn expect_inside(&mut self, name: &str, parent: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let place = |folder| row(tree, "folder-option", folder);
-            place(name)
-                .zip(place(parent))
-                .is_some_and(|(inner, outer)| inner.x0 > outer.x0 && inner.y0 > outer.y0)
-        });
-    }
-
-    /// Two folders are drawn side by side, neither inside the other.
-    pub fn expect_beside(&mut self, name: &str, other: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let left = |folder| row(tree, "folder-option", folder).map(|place| place.x0);
-            left(name).zip(left(other)).is_some_and(|(a, b)| (a - b).abs() < 1.0)
-        });
-    }
-
-    /// No folder goes by this name.
-    pub fn expect_no_folder(&mut self, name: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.has("space-option") && !tree.texts("folder-option").iter().any(|row| row == name)
-        });
-    }
-
-    /// A banner says why the folder was not made; it is then dismissed, and the field put away.
-    pub fn expect_folder_refused(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.has("error-banner"));
-        self.0.click("error-dismiss", "the banner's cross");
+    /// Puts a refused folder's field away.
+    pub fn put_the_field_away(&mut self) {
         self.0.press(Shortcut::Escape);
-        self.0.expect("the banner goes", |tree| !tree.has("error-banner"));
-    }
-
-    /// As many folders go by this name.
-    pub fn expect_folders_named(&mut self, name: &str, count: usize, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.texts("folder-option").iter().filter(|row| *row == name).count() == count
-        });
-    }
-
-    /// A folder is open, named by the breadcrumb.
-    pub fn expect_folder_open(&mut self, name: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.text("folder-breadcrumb-name").as_deref() == Some(name));
-    }
-
-    /// No folder is open.
-    pub fn expect_no_folder_open(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("area-notes") && !tree.has("folder-breadcrumb-name"));
     }
 
     fn folder_row(&mut self, name: &str) -> Rect {
         self.0.place("the folder in the rail", |tree| row(tree, "folder-option", name))
+    }
+}
+
+impl Screen {
+    /// The spaces of the rail, by their names, in its order.
+    pub fn spaces(&self) -> Vec<String> {
+        self.0.texts("space-option")
+    }
+
+    /// The space shown; empty when every space is.
+    pub fn space_shown(&self) -> String {
+        let mut rows = self.0.all("space-option").into_iter();
+        rows.find(|row| is_on(row)).map(said).unwrap_or_default()
+    }
+
+    /// The folders of the rail, by their names, in its order.
+    pub fn folders(&self) -> Vec<String> {
+        self.0.texts("folder-option")
+    }
+
+    /// Whether the rail draws a folder inside another.
+    pub fn folder_inside(&self, name: &str, parent: &str) -> bool {
+        let place = |folder| row(&self.0, "folder-option", folder);
+        place(name)
+            .zip(place(parent))
+            .is_some_and(|(inner, outer)| inner.x0 > outer.x0 && inner.y0 > outer.y0)
+    }
+
+    /// Whether the rail draws two folders side by side, neither inside the other.
+    pub fn folders_beside(&self, name: &str, other: &str) -> bool {
+        let left = |folder| row(&self.0, "folder-option", folder).map(|place| place.x0);
+        left(name).zip(left(other)).is_some_and(|(a, b)| (a - b).abs() < 1.0)
+    }
+
+    /// The folder open, as its breadcrumb names it; empty when none is.
+    pub fn folder_open(&self) -> String {
+        self.0.text("folder-breadcrumb-name").unwrap_or_default()
+    }
+
+    /// Whether the space's panel says it cannot be deleted, being the last.
+    pub fn space_kept(&self) -> bool {
+        self.0.has("space-delete-blocked") && !self.0.has("space-delete")
+    }
+
+    /// Whether the space's panel says where its notes would go.
+    pub fn space_notes_go_somewhere(&self) -> bool {
+        self.0.has("space-delete-consequence") && self.0.has("space-delete-held")
     }
 }
 

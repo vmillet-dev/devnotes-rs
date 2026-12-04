@@ -5,7 +5,7 @@ use egui::accesskit::Node;
 use egui::{Key, Modifiers};
 use serde_json::Value;
 
-use super::App;
+use super::{App, Screen};
 
 /// The preferences: *File → Preferences…*, and the file they are kept in.
 pub struct Prefs<'a>(pub(super) &'a mut App);
@@ -72,7 +72,7 @@ impl Prefs<'_> {
     pub fn open(&mut self) {
         self.0.click("file-menu", "the « File » menu");
         self.0.click("file-preferences", "« Preferences… »");
-        self.0.expect("the preferences open", |tree| tree.has("settings-dialog"));
+        self.0.until("the preferences open", |tree| tree.has("settings-dialog"));
     }
 
     /// Opens the panel, changes what `change` does, and closes it with its button.
@@ -97,7 +97,7 @@ impl Prefs<'_> {
     pub fn apply(&mut self) {
         self.0.click("settings-apply", "« Apply »");
         self.0
-            .expect("what was chosen is applied", |tree| tree.is_disabled("settings-apply"));
+            .until("what was chosen is applied", |tree| tree.is_disabled("settings-apply"));
     }
 
     /// The button that applies and closes.
@@ -195,37 +195,25 @@ impl Prefs<'_> {
         self.choose(&field(action).replace("field", "reset"), "the key's « Reset »");
     }
 
-    /// The panel says another action holds the key asked for.
-    pub fn expect_key_flagged(&mut self, action: CardKey, says: &str) {
-        let at = field(action).replace("field", "error");
-        self.0.expect(says, |tree| tree.has(&at));
-    }
-
-    /// An action's key, as the panel shows it.
-    pub fn expect_key(&mut self, action: CardKey, shown: &str, says: &str) {
-        let at = field(action);
-        self.0.expect(says, |tree| tree.find(&at).and_then(Node::value) == Some(shown));
-    }
-
     /// The file on the disk holds this value for a setting, named as the file names it.
     pub fn expect_stored(&mut self, setting: &str, value: &str, says: &str) {
         let file = self.0.profile().join("preferences.json");
         let key = format!("devnotes.{setting}");
         self.0
-            .expect(says, |_| stored(&file).get(&key).and_then(Value::as_str) == Some(value));
+            .until(says, |_| stored(&file).get(&key).and_then(Value::as_str) == Some(value));
     }
 
     /// The file on the disk holds one key per setting, each a text.
     pub fn expect_stored_as_texts(&mut self, says: &str) {
         let file = self.0.profile().join("preferences.json");
-        self.0.expect(says, |_| {
+        self.0.until(says, |_| {
             let settings = stored(&file);
             !settings.is_empty() && settings.values().all(Value::is_string)
         });
     }
 
     fn expect_closed(&mut self) {
-        self.0.expect("the preferences close", |tree| !tree.has("settings-dialog"));
+        self.0.until("the preferences close", |tree| !tree.has("settings-dialog"));
     }
 
     /// Scrolled to, above the panel's foot.
@@ -246,4 +234,16 @@ fn field(action: CardKey) -> String {
 fn stored(file: &Path) -> BTreeMap<String, Value> {
     let text = std::fs::read_to_string(file).unwrap_or_default();
     serde_json::from_str(&text).unwrap_or_default()
+}
+
+impl Screen {
+    /// The key an action of the cards is pressed by, as the « Shortcuts » page shows it.
+    pub fn card_key(&self, action: CardKey) -> String {
+        self.0.find(&field(action)).and_then(Node::value).unwrap_or_default().to_owned()
+    }
+
+    /// Whether the page says another action holds the key asked for.
+    pub fn card_key_taken(&self, action: CardKey) -> bool {
+        self.0.has(&field(action).replace("field", "error"))
+    }
 }

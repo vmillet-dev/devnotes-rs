@@ -73,6 +73,14 @@ impl Tree {
         ids.filter(|id| id.starts_with(start)).collect()
     }
 
+    /// The nodes whose ids begin so, in no order: a list's rows, each wearing its own.
+    pub(crate) fn starting(&self, start: &str) -> Vec<&Node> {
+        let nodes = self.nodes.iter().map(|(_, node)| node);
+        nodes
+            .filter(|node| node.author_id().is_some_and(|id| id.starts_with(start)))
+            .collect()
+    }
+
     /// The node whose id begins so and that says `name`.
     pub(crate) fn named(&self, start: &str, name: &str) -> Option<&Node> {
         let mut nodes = self.nodes.iter().map(|(_, node)| node);
@@ -99,15 +107,14 @@ impl Tree {
         self.nodes.iter().map(|(_, node)| node).find(|node| said(node) == words)
     }
 
-    /// Whether anything inside a place says `words`.
-    pub(crate) fn says_within(&self, place: Rect, words: &str) -> bool {
-        self.nodes.iter().any(|(_, node)| {
-            within(node, place)
-                && [node.label(), node.value()]
-                    .into_iter()
-                    .flatten()
-                    .any(|text| text.contains(words))
-        })
+    /// Every text inside a place, in no order.
+    pub(crate) fn texts_within(&self, place: Rect) -> Vec<String> {
+        let inside = self.nodes.iter().map(|(_, node)| node).filter(|node| within(node, place));
+        inside
+            .flat_map(|node| [node.label(), node.value()])
+            .flatten()
+            .map(str::to_owned)
+            .collect()
     }
 
     /// What a node says: its name, or its value when it has no name.

@@ -2,7 +2,7 @@
 //! formatted, explored when it is JSON, its draft kept whatever happens around it, and reached from
 //! the keyboard.
 
-use e2e::{App, JsonView, Key, Sample, Shortcut, step};
+use e2e::{App, JsonView, Key, Sample, Screen, Shortcut, step};
 
 const JUMP: &str = "Jump host";
 const SAMPLES: usize = 6;
@@ -38,18 +38,23 @@ fn writing(app: &mut App) {
         app.editor().type_context("runbooks/ssh.md");
         app.editor().add_tag("remote");
         app.editor().add_tag("shell");
-        app.editor().expect_footer("RS", "the footer says the language");
-        app.editor().expect_footer("· 1 ", "the footer counts one line");
+        app.expect(|s| s.editor().footer.contains("RS"), "the footer says the language");
+        app.expect(|s| s.editor().footer.contains("· 1 "), "the footer counts one line");
         app.capture("snippet");
         app.editor().leave_by_escape();
     });
 
     step("its card shows them", || {
-        app.notes()
-            .expect_card_wearing(JUMP, "RS", "2", "the card wears its language and its fields");
+        app.expect(
+            |s| {
+                s.card(JUMP)
+                    .is_some_and(|card| card.language.contains("RS") && card.fields == 2)
+            },
+            "the card wears its language and its fields",
+        );
         app.notes().expect_cards(SAMPLES + 1, "one note was written");
         app.notes().open(JUMP);
-        app.editor().expect_context("runbooks/ssh.md", "the context was written");
+        app.expect_eq(|s| s.editor().context, "runbooks/ssh.md", "the context was written");
         app.editor().close();
     });
 }
@@ -66,11 +71,17 @@ fn copying(app: &mut App) {
 
     step("what was typed comes back, and cancelling keeps nothing", || {
         app.notes().copy_filled(JUMP);
-        app.fields().expect_value(0, "db.internal", "the value typed comes back");
+        app.expect(
+            |s| s.field_values().first().is_some_and(|value| value == "db.internal"),
+            "the value typed comes back",
+        );
         app.fields().type_value(0, "db.discarded");
         app.fields().cancel();
         app.notes().copy_filled(JUMP);
-        app.fields().expect_value(0, "db.internal", "what was cancelled is gone");
+        app.expect(
+            |s| s.field_values().first().is_some_and(|value| value == "db.internal"),
+            "what was cancelled is gone",
+        );
     });
 
     step("« Copy as is » keeps the braces", || {
@@ -82,7 +93,7 @@ fn copying(app: &mut App) {
     step("the note open shows its text filled, and gives the code back", || {
         app.notes().open(JUMP);
         app.editor().flip_filled();
-        app.editor().expect_filled("the text is read with its values");
+        app.expect(|s| s.editor().open && !s.editor().code_shown, "the text is read with its values");
         app.editor().flip_filled();
         app.editor().expect_code_open("the code is back");
         app.editor().close();
@@ -92,7 +103,8 @@ fn copying(app: &mut App) {
         app.notes().clear_toasts();
         app.notes().copy(Sample::ApiResponse);
         app.clipboard().expect_saying("billing", "the response is copied");
-        app.notes().expect_acknowledged("a toast says the copy was done");
+        app.expect(|s| !s.toasts().is_empty(), "a toast says the copy was done");
+        app.notes().clear_toasts();
     });
 }
 
@@ -100,17 +112,23 @@ fn formatting(app: &mut App) {
     step("the sample written on one line is formatted, and « Undo » goes back", || {
         app.notes().open(Sample::SnippetToFormat);
         app.editor().format();
-        app.editor().expect_formatted("the notice says how many lines changed");
-        app.editor().expect_several_lines("the code is laid out");
+        app.expect(
+            |s| {
+                let note = s.editor();
+                note.notice == "formatted" && note.notice_text.contains(|it: char| it.is_ascii_digit())
+            },
+            "the notice says how many lines changed",
+        );
+        app.expect(|s| s.editor().code.lines().count() > 5, "the code is laid out");
         app.editor().undo_format();
-        app.editor().expect_one_line("the code is on one line again");
+        app.expect_eq(|s| s.editor().code.lines().count(), 1, "the code is on one line again");
     });
 
     step("a syntax error is said, and nothing changes", || {
         app.editor().add_to_code(")");
         app.editor().format();
-        app.editor().expect_syntax_error("the notice says where it breaks");
-        app.editor().expect_one_line("the code is as typed");
+        app.expect_eq(|s| s.editor().notice, "syntax", "the notice says where it breaks");
+        app.expect_eq(|s| s.editor().code.lines().count(), 1, "the code is as typed");
         app.editor().close();
     });
 
@@ -120,7 +138,13 @@ fn formatting(app: &mut App) {
         app.editor().choose_language("typescript");
         app.editor().type_code(r#"const url="{{base}}/api/{{version=v2}}";fetch(url)"#);
         app.editor().format();
-        app.editor().expect_formatted("the code is formatted");
+        app.expect(
+            |s| {
+                let note = s.editor();
+                note.notice == "formatted" && note.notice_text.contains(|it: char| it.is_ascii_digit())
+            },
+            "the code is formatted",
+        );
         app.editor()
             .expect_code_holding("{{base}}/api/{{version=v2}}", "its fields are as written");
         app.editor().close();
@@ -128,7 +152,9 @@ fn formatting(app: &mut App) {
 
     step("a language Prettier does not read says why it is not formatted", || {
         app.notes().open(JUMP);
-        app.editor().expect_no_format("« Format » is out of reach, with its reason");
+        app.expect(|s| s.editor().format_disabled, "« Format » is out of reach, with its reason");
+        app.editor().point_at_format();
+        app.expect(|s| s.mentions("Prettier"), "« Format » is out of reach, with its reason");
         app.editor().close();
     });
 }
@@ -141,7 +167,7 @@ fn exploring(app: &mut App) {
         app.json().fit();
         app.json().expect_nodes(6, "every node is drawn");
         app.json().select("$.owner");
-        app.json().expect_selected("$.owner", "the node's path is said");
+        app.expect_eq(Screen::json_selected, "$.owner", "the node's path is said");
         app.capture("graph");
     });
 
@@ -154,9 +180,9 @@ fn exploring(app: &mut App) {
 
     step("a search steps to its match, shown in the code", || {
         app.json().search("ONCALL");
-        app.json().expect_matches(1, "one match is counted");
+        app.expect_eq(Screen::json_matches, "1", "one match is counted");
         app.json().next_match();
-        app.json().expect_selected("$.owner.onCall", "the match is selected");
+        app.expect_eq(Screen::json_selected, "$.owner.onCall", "the match is selected");
         app.json().show_in_code();
         app.editor().expect_code_open("the code is back");
         app.copy();
@@ -166,17 +192,16 @@ fn exploring(app: &mut App) {
     step("the tree folds a container", || {
         app.json().show_as(JsonView::Tree);
         app.json().flip_in_the_tree("$.owner");
-        app.json().expect_folded_in_the_tree("$.owner", "the owner is folded");
+        app.expect(|s| s.tree_folded("$.owner"), "the owner is folded");
     });
 
     step("side by side, the code and the graph select in each other", || {
         app.json().show_as(JsonView::Graph);
         app.json().flip_side_by_side();
-        app.json().expect_side_by_side(true, "the code stands beside the graph");
+        app.expect_eq(Screen::side_by_side, true, "the code stands beside the graph");
         app.editor().go_to_start();
         app.editor().go_to_line_end_below();
-        app.json()
-            .expect_selected("$.service", "the caret in a value selects it in the graph");
+        app.expect_eq(Screen::json_selected, "$.service", "the caret in a value selects it in the graph");
         app.json().select("$.endpoints");
         app.json().show_in_code();
         app.copy();
@@ -184,7 +209,7 @@ fn exploring(app: &mut App) {
             .expect_saying("invoices", "the node's lines are selected in the code");
         app.json().show_as(JsonView::Graph);
         app.json().flip_side_by_side();
-        app.json().expect_side_by_side(false, "one at a time again");
+        app.expect_eq(Screen::side_by_side, false, "one at a time again");
         app.editor().flip_expanded();
         app.editor().close();
     });
@@ -213,7 +238,7 @@ fn keeping_the_draft(app: &mut App) {
     step("the draft survives the note expanded and its header folded", || {
         app.editor().add_to_code(" # mine");
         app.editor().flip_expanded();
-        app.editor().expect_expanded("the note takes the whole area");
+        app.expect(|s| s.editor().expanded, "the note takes the whole area");
         app.editor().expect_code_holding("# mine", "the draft is there, expanded");
         app.editor().flip_expanded();
         app.editor().fold_header();
@@ -244,11 +269,11 @@ fn from_the_keyboard(app: &mut App) {
     step("the arrows walk the cards, Enter opens one, and J the next one", || {
         app.notes().go_to_first_card();
         app.press(Shortcut::Down);
-        app.notes().expect_keyboard_on(JUMP, "the arrow went down to the snippet");
+        app.expect(|s| s.card(JUMP).is_some_and(|card| card.focused), "the arrow went down to the snippet");
         app.press(Shortcut::Enter);
         app.editor().expect_title(JUMP, "the snippet is open");
         app.press(Shortcut::CardKey(Key::J));
-        app.editor().expect_another_note(JUMP, "the next note is open");
+        app.expect(|s| s.editor().open && s.editor().title != JUMP, "the next note is open");
         app.press(Shortcut::CardKey(Key::K));
         app.editor().expect_title(JUMP, "K goes back to the snippet");
         app.editor().close();
@@ -257,7 +282,7 @@ fn from_the_keyboard(app: &mut App) {
     step("C on a card copies it, asking for its fields", || {
         app.notes().go_to_card(JUMP);
         app.press(Shortcut::CardKey(Key::C));
-        app.fields().expect_open("the form asks for the fields");
+        app.expect(Screen::fields_asked, "the form asks for the fields");
         app.fields().cancel();
         app.notes().clear_search();
     });

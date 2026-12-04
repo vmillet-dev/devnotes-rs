@@ -1,6 +1,6 @@
 use egui::accesskit::Node;
 
-use super::{App, Shortcut, clipboard};
+use super::{App, Screen, Shortcut, clipboard};
 use crate::driver::said;
 
 /// The tools area: its home and the tool that is open.
@@ -32,27 +32,27 @@ impl Tools<'_> {
     /// Goes to the tools and their search, Ctrl+Shift+T.
     pub fn go_to_search(&mut self) {
         self.0.press(Shortcut::SearchTools);
-        self.expect_search_ready("the tools' search has the keyboard");
+        self.0.expect(Screen::tools_search_ready, "the tools' search has the keyboard");
     }
 
     /// Searches the tools and their references, over what was searched.
     pub fn search(&mut self, words: &str) {
         self.0.press(Shortcut::SelectAll);
         self.0.type_text(words);
-        self.0.expect("the search answers", |tree| tree.has("tools-first-result"));
+        self.0.until("the search answers", |tree| tree.has("tools-first-result"));
     }
 
     /// Opens the first answer of the search, by Enter.
     pub fn open_first(&mut self) {
         self.0.press(Shortcut::Enter);
-        self.expect_tool_open("the first answer opens");
+        self.0.expect(|s| !s.tool_open().is_empty(), "the first answer opens");
     }
 
     /// Empties the search, by Esc.
     pub fn clear_search(&mut self) {
         self.0.press(Shortcut::Escape);
         self.0
-            .expect("the whole catalogue is back", |tree| !tree.has("tools-first-result"));
+            .until("the whole catalogue is back", |tree| !tree.has("tools-first-result"));
     }
 
     /// Leaves one category on the home, from the rail.
@@ -68,14 +68,15 @@ impl Tools<'_> {
     /// Opens a tool from the home, by the name the catalogue gives it.
     pub fn open(&mut self, name: &str) {
         self.click_named("tools-entry-", name, "the tool on the home");
-        self.expect_open(name, "the tool opens");
+        self.0.expect_eq(Screen::tool_open, name, "the tool opens");
     }
 
     /// Opens a tool from the keyboard: its name searched, walked down to and opened.
     pub fn open_from_the_keyboard(&mut self, name: &str) {
         self.go_to_search();
         self.search(name);
-        self.expect_listed(name, "the search finds the tool");
+        self.0
+            .expect(|s| s.tools_listed().iter().any(|tool| tool == name), "the search finds the tool");
         for _ in 0..40 {
             if self.0.tree().focused_says() == name {
                 break;
@@ -83,7 +84,7 @@ impl Tools<'_> {
             self.0.press(Shortcut::Down);
         }
         self.0.press(Shortcut::Enter);
-        self.expect_open(name, "the tool opens");
+        self.0.expect_eq(Screen::tool_open, name, "the tool opens");
     }
 
     /// Stars the tool open, or takes its star off.
@@ -96,10 +97,10 @@ impl Tools<'_> {
         match given {
             Given::Example => self.0.click("tool-sample", "« Example »"),
             Given::Search(words) => {
-                self.0.expect("the table is shown", |tree| tree.has("reference-row"));
+                self.0.until("the table is shown", |tree| tree.has("reference-row"));
                 let rows = self.0.tree().count("reference-row");
                 self.0.replace("reference-search", "the table's search", words);
-                self.0.expect("the search narrows the table", |tree| {
+                self.0.until("the search narrows the table", |tree| {
                     (1..rows).contains(&tree.count("reference-row"))
                 });
             }
@@ -108,7 +109,7 @@ impl Tools<'_> {
 
     /// The tool answers this, among other things.
     pub fn expect_answer(&mut self, words: &str, says: &str) {
-        self.0.expect(says, |tree| tree.mentions(words));
+        self.0.expect(|s| s.mentions(words), says);
     }
 
     /// An answer is copied as it should.
@@ -139,7 +140,7 @@ impl Tools<'_> {
         self.choose("save-as-note-folder", "the note's folder", folder);
         self.0.fill("save-as-note-tags", "the note's tags", tag);
         self.0.click("save-as-note-submit", "« Save »");
-        self.0.expect("the note is saved", |tree| !tree.has("save-as-note-title"));
+        self.0.until("the note is saved", |tree| !tree.has("save-as-note-title"));
     }
 
     /// Fills the tool's text from a note, found in the picker by its title.
@@ -160,7 +161,7 @@ impl Tools<'_> {
     pub fn encode_file(&mut self) {
         self.0.click("base64-source-1", "« File »");
         self.0.click("base64-pick-file", "the button that picks a file");
-        self.0.expect("the file is read", |tree| tree.has("base64-file"));
+        self.0.until("the file is read", |tree| tree.has("base64-file"));
     }
 
     /// Decodes what the clipboard holds.
@@ -191,58 +192,6 @@ impl Tools<'_> {
         self.0.click("identity-export", "« Export… »");
     }
 
-    /// The tools are on the screen, the keyboard in their search.
-    pub fn expect_search_ready(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("area-tools") && tree.has_focus("tools-search"));
-    }
-
-    /// A tool is listed on the home.
-    pub fn expect_listed(&mut self, name: &str, says: &str) {
-        self.0.expect(says, |tree| tree.named("tools-entry-", name).is_some());
-    }
-
-    /// A tool is not listed on the home.
-    pub fn expect_not_listed(&mut self, name: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("tools-search") && tree.named("tools-entry-", name).is_none());
-    }
-
-    /// The whole catalogue is listed, and it holds as many tools.
-    pub fn expect_catalogue_of(&mut self, count: usize, says: &str) {
-        self.0.expect(says, |tree| {
-            let entries = tree.all_starting("tools-entry-").into_iter();
-            entries.filter(|id| !id.starts_with("tools-entry-star-")).count() == count
-        });
-    }
-
-    /// A tool is open.
-    pub fn expect_tool_open(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.has("area-tools") && tree.has("tool-title"));
-    }
-
-    /// The tool of this name is open.
-    pub fn expect_open(&mut self, name: &str, says: &str) {
-        self.0.expect(says, |tree| tree.text("tool-title").as_deref() == Some(name));
-    }
-
-    /// A tool is among the favourites on the home.
-    pub fn expect_favourite(&mut self, name: &str, says: &str) {
-        self.0.expect(says, |tree| tree.named("tools-favourite-", name).is_some());
-    }
-
-    /// The last tools opened, on the home.
-    pub fn expect_recent(&mut self, names: &[&str], says: &str) {
-        self.0
-            .expect(says, |tree| names.iter().all(|name| tree.named("tools-recent-", name).is_some()));
-    }
-
-    /// The picture decoded is shown, with what it is.
-    pub fn expect_picture(&mut self, what: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.text("base64-image-facts").is_some_and(|facts| facts.contains(what)));
-    }
-
     /// Copies an answer: every line of what is copied is on the screen.
     /// Copied again while the clipboard holds another answer than the one shown: one still on
     /// its way lands after the first click.
@@ -271,5 +220,43 @@ impl Tools<'_> {
             tree.named(start, label).and_then(Node::author_id).map(str::to_owned)
         });
         self.0.click(&id, name);
+    }
+}
+
+impl Screen {
+    /// Whether the tools are on the screen, the keyboard in their search.
+    pub fn tools_search_ready(&self) -> bool {
+        self.0.has("area-tools") && self.0.has_focus("tools-search")
+    }
+
+    /// The tools and references the home lists, by their names.
+    pub fn tools_listed(&self) -> Vec<String> {
+        let entries = self.0.starting("tools-entry-").into_iter();
+        let tools =
+            entries.filter(|entry| !entry.author_id().is_some_and(|id| id.starts_with("tools-entry-star-")));
+        tools.map(said).collect()
+    }
+
+    /// The tool open, by its name; empty on the home.
+    pub fn tool_open(&self) -> String {
+        if !self.0.has("area-tools") {
+            return String::new();
+        }
+        self.0.text("tool-title").unwrap_or_default()
+    }
+
+    /// The tools starred, on the home.
+    pub fn tool_favourites(&self) -> Vec<String> {
+        self.0.starting("tools-favourite-").into_iter().map(said).collect()
+    }
+
+    /// The last tools opened, on the home.
+    pub fn tool_recents(&self) -> Vec<String> {
+        self.0.starting("tools-recent-").into_iter().map(said).collect()
+    }
+
+    /// What the Base64 tool says of the picture it decoded: its kind and its size.
+    pub fn decoded_picture(&self) -> String {
+        self.0.text("base64-image-facts").unwrap_or_default()
     }
 }

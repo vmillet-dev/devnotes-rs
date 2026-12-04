@@ -1,4 +1,4 @@
-use super::{App, Kind, Shortcut};
+use super::{App, Kind, Screen, Shortcut, figure};
 use crate::driver::said;
 
 /// The header's filters: their menus, and the order of the cards.
@@ -47,7 +47,7 @@ impl Filters<'_> {
     pub fn close_menu(&mut self) {
         self.0.press(Shortcut::Escape);
         self.0
-            .expect("the menu closes", |tree| MENUS.iter().all(|value| !tree.has(value)));
+            .until("the menu closes", |tree| MENUS.iter().all(|value| !tree.has(value)));
     }
 
     /// Ticks or unticks a kind, in its menu.
@@ -75,7 +75,7 @@ impl Filters<'_> {
     /// *Manage the tags…*, at the foot of their menu.
     pub fn manage_tags(&mut self) {
         self.0.click("tag-manage", "« Manage the tags… »");
-        self.0.expect("the tags are listed", |tree| tree.has("tag-manager-close"));
+        self.0.until("the tags are listed", |tree| tree.has("tag-manager-close"));
     }
 
     /// *Clear the filters*, which takes the search with them.
@@ -110,42 +110,11 @@ impl Filters<'_> {
         self.order("sort-pinned-first", 0, "« Pinned first »");
     }
 
-    /// The band says how many values are ticked, over all its menus.
-    pub fn expect_ticked(&mut self, count: usize, says: &str) {
-        let count = count.to_string();
-        self.0
-            .expect(says, |tree| tree.text("facets-count").as_deref() == Some(count.as_str()));
-    }
-
-    /// No value is ticked, and nothing is left to clear.
-    pub fn expect_none(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| !tree.has("facets-count") && !tree.has("clear-filters"));
-    }
-
-    /// A menu says how many of its values are ticked.
-    pub fn expect_menu_counting(&mut self, menu: FilterMenu, ticked: usize, says: &str) {
-        let (id, _) = trigger(menu);
-        let ticked = ticked.to_string();
-        self.0
-            .expect(says, |tree| tree.text(id).is_some_and(|name| name.contains(&ticked)));
-    }
-
-    /// The cards are in one list, under no heading of their own.
-    pub fn expect_one_list(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.count("note-section") <= 1);
-    }
-
-    /// The cards are in at least so many groups.
-    pub fn expect_several_groups(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.count("note-section") > 1);
-    }
-
     fn order(&mut self, id: &str, n: usize, name: &str) {
         self.0.click("sort-trigger", "the order's menu");
         self.0.click_nth(id, n, name);
         self.0.press(Shortcut::Escape);
-        self.0.expect("the menu closes", |tree| !tree.has("sort-key"));
+        self.0.until("the menu closes", |tree| !tree.has("sort-key"));
     }
 }
 
@@ -168,5 +137,22 @@ fn kind_chip(kind: Kind) -> &'static str {
         Kind::TodoList => "kind-chip-checklist",
         Kind::Calculation => "kind-chip-calc",
         Kind::Drawing => "kind-chip-drawing",
+    }
+}
+
+impl Screen {
+    /// How many values the band of the filters says are ticked, over all its menus.
+    pub fn filters_ticked(&self) -> usize {
+        figure(&self.0.text("facets-count").unwrap_or_default())
+    }
+
+    /// Whether *Clear the filters* is offered.
+    pub fn filters_to_clear(&self) -> bool {
+        self.0.has("clear-filters")
+    }
+
+    /// What the button of a menu of the band says, the count of its values ticked among it.
+    pub fn filter_menu(&self, menu: FilterMenu) -> String {
+        self.0.text(trigger(menu).0).unwrap_or_default()
     }
 }

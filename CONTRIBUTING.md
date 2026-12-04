@@ -82,12 +82,36 @@ Run that journey alone and watch it. Then mend the application; or the step, if 
 or sees changed on purpose; or the SDK, if only a control's name or place did. A journey never waits
 on a duration and is never run again until it passes.
 
+**Checking what the screen shows.** A journey checks with `app.expect(|s| …, says)`, which reads
+the screen until it holds, or `app.expect_eq(|s| …, wanted, says)`, whose failure says what was
+read last: « wanted 7, still 6 after 30s ». `s` is the `Screen`, where each area adds its reads
+as plain values — `s.cards()` and `s.card(note)` (title, pin, folder, progress…), `s.editor()`
+(title, code, tags, footer…), `s.zones()`, `s.tabs()`, `s.request()`, `s.response()`… —, never
+an id or a coordinate. `app.read(|s| …)` keeps a value for a later step, so that a count is
+compared to the one before rather than written once; `app.expect_still` checks what must not
+happen. The sentence comes last everywhere.
+
+```rust
+step("a word of a list is found, and quoted on its card", || {
+    let before = app.read(|s| s.cards().len());
+    app.notes().search("walrus");
+    app.expect(|s| s.card(LIST).is_some_and(|card| card.says("warn the walrus")), "the card quotes it");
+    app.expect(|s| s.cards().len() < before, "fewer notes answer");
+});
+```
+
+The expectations written over and over stay as shortcuts of their area (`notes().expect_cards`,
+`expect_card`, `editor().expect_code_holding`, `response().expect_body`…), and so do those of what
+is not on the screen: `clipboard()`, `files()`, `disk()`, the preferences on disk, the window gone
+and back.
+
 **Adding to the SDK.** A journey defines no act of its own: one it lacks is a method of the area it
-belongs to, with a line of doc. An act is a verb (`create_library`), a read gives what the screen
-shows, and `expect_…` waits until the screen shows it, its sentence being what a failure says. A
-method acts through the window alone, waits for it before and after, and lets no `author_id`,
-coordinate or duration out. A control without an `author_id` gets one through `widgets::interact`.
-The catalogue is `cargo doc -p e2e --no-deps --open`.
+belongs to, with a line of doc. An act is a verb (`create_library`); it acts through the window
+alone, waits for it before and after, and lets no `author_id`, coordinate or duration out. A fact
+the screen shows that `Screen` does not read yet is a read of its area: a field of its view, or a
+method of `Screen` in the area's file. A shortcut `expect_…` comes once the same check is written
+a third time, never for one step. A control without an `author_id` gets one through
+`widgets::interact`. The catalogue is `cargo doc -p e2e --no-deps --open`.
 
 ## The scripts
 

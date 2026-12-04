@@ -1,7 +1,7 @@
 use egui::accesskit::Node;
 use egui::{Pos2, Vec2};
 
-use super::{App, Key, Modifiers, Shortcut};
+use super::{App, Key, Modifiers, Screen, Shortcut};
 use crate::current_step;
 
 /// The drawing open. Places on it are named by the journey and stand still, zoom aside.
@@ -66,7 +66,7 @@ impl Drawing<'_> {
         let shapes = self.shapes();
         self.take(Tool::Text);
         self.drag(at.corner(), at.corner());
-        self.0.expect("a text waits to be typed", |tree| tree.has("drawing-text"));
+        self.0.until("a text waits to be typed", |tree| tree.has("drawing-text"));
         self.0.type_text(text);
         self.0.press(Shortcut::Escape);
         self.expect_shapes(shapes + 1, "the text is on the drawing");
@@ -112,9 +112,7 @@ impl Drawing<'_> {
 
     /// As many shapes are on the drawing, arrows and texts among them.
     pub fn expect_shapes(&mut self, count: usize, says: &str) {
-        let count = count.to_string();
-        self.0
-            .expect(says, |tree| tree.find("drawing-stage").and_then(Node::value) == Some(count.as_str()));
+        self.0.expect_eq(Screen::shapes, count, says);
     }
 
     /// Between two SVG exports, the arrow moved.
@@ -128,14 +126,8 @@ impl Drawing<'_> {
         assert_ne!(arrow(drawn), arrow(redrawn), "« {} »: {says}", current_step());
     }
 
-    /// The zoom, as « 125 % » says it.
-    pub fn expect_zoom(&mut self, percent: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.text("drawing-zoom").is_some_and(|said| said.starts_with(percent)));
-    }
-
     fn shapes(&mut self) -> usize {
-        self.0.expect("the drawing is open", |tree| tree.has("drawing-stage"));
+        self.0.until("the drawing is open", |tree| tree.has("drawing-stage"));
         let tree = self.0.tree();
         let count = tree.find("drawing-stage").and_then(Node::value);
         count.and_then(|count| count.parse().ok()).unwrap_or_default()
@@ -151,7 +143,7 @@ impl Drawing<'_> {
             Tool::Text => "drawing-tool-text",
         };
         self.0.click(id, "the tool's button");
-        self.0.expect("the tool is in hand", |tree| tree.is_on(id));
+        self.0.until("the tool is in hand", |tree| tree.is_on(id));
     }
 
     fn take_selection(&mut self) {
@@ -165,5 +157,18 @@ impl Drawing<'_> {
         #[expect(clippy::cast_possible_truncation, reason = "points on a screen")]
         let corner = Pos2::new(stage.x0 as f32, stage.y0 as f32);
         self.0.drag(corner + from, corner + to);
+    }
+}
+
+impl Screen {
+    /// How many shapes the drawing open holds, arrows and texts among them.
+    pub fn shapes(&self) -> usize {
+        let count = self.0.find("drawing-stage").and_then(Node::value);
+        count.and_then(|count| count.parse().ok()).unwrap_or_default()
+    }
+
+    /// The drawing's zoom, as « 125 % ».
+    pub fn zoom(&self) -> String {
+        self.0.text("drawing-zoom").unwrap_or_default()
     }
 }

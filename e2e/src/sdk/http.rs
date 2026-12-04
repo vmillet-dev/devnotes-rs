@@ -1,7 +1,7 @@
 use egui::accesskit::Node;
 use egui::{Key, Modifiers, Pos2};
 
-use super::{App, Shortcut};
+use super::{App, Screen, Shortcut};
 use crate::driver::{Tree, said, within};
 
 /// The HTTP area: its rail, its tabs, its cookies, and what it asks before DevNotes quits.
@@ -42,7 +42,7 @@ impl Http<'_> {
     /// Opens a request from the rail.
     pub fn open(&mut self, name: &str) {
         self.take_row(name);
-        self.0.expect("the request opens", |tree| {
+        self.0.until("the request opens", |tree| {
             let shown = tree.find("http-request-name").and_then(Node::value);
             tree.has("http-url") && shown == Some(name)
         });
@@ -77,19 +77,19 @@ impl Http<'_> {
         self.open_menu(name);
         self.0.click("http-node-delete", "« Delete »");
         self.0
-            .expect("the rail asks before deleting", |tree| tree.has("http-delete-confirm"));
+            .until("the rail asks before deleting", |tree| tree.has("http-delete-confirm"));
     }
 
     /// Answers no to the deletion asked.
     pub fn cancel_deletion(&mut self) {
         self.0.click("http-delete-cancel", "« Cancel »");
-        self.0.expect("the question goes", |tree| !tree.has("http-delete-confirm"));
+        self.0.until("the question goes", |tree| !tree.has("http-delete-confirm"));
     }
 
     /// Answers yes to the deletion asked.
     pub fn confirm_deletion(&mut self) {
         self.0.click("http-delete-submit", "« Delete »");
-        self.0.expect("the question goes", |tree| !tree.has("http-delete-confirm"));
+        self.0.until("the question goes", |tree| !tree.has("http-delete-confirm"));
     }
 
     /// Has every request under a collection send a *Bearer* token and a header, in its *Settings…*.
@@ -106,14 +106,14 @@ impl Http<'_> {
         });
         self.0.fill_nth("http-kv-key", first, "the header", &format!("{name}: {value}"));
         self.0.click("http-settings-save", "« Save »");
-        self.0.expect("the settings close", |tree| !tree.has("http-settings-save"));
+        self.0.until("the settings close", |tree| !tree.has("http-settings-save"));
     }
 
     /// Opens a draft in a tab of its own.
     pub fn new_draft(&mut self) {
         let tabs = self.0.tree().count("http-tab-open");
         self.0.click("http-tab-new", "the button of a new request");
-        self.0.expect("a draft opens in its tab", |tree| {
+        self.0.until("a draft opens in its tab", |tree| {
             tree.has("http-url") && tree.count("http-tab-open") == tabs + 1
         });
     }
@@ -122,14 +122,14 @@ impl Http<'_> {
     pub fn new_graphql_draft(&mut self) {
         self.0.click("http-tab-new-kind", "the menu beside the new request");
         self.0.click("http-new-kind-graphql", "« GraphQL »");
-        self.0.expect("a draft opens in its tab", |tree| tree.has("http-graphql-query"));
+        self.0.until("a draft opens in its tab", |tree| tree.has("http-graphql-query"));
     }
 
     /// Shows the tab of a request.
     pub fn show_tab(&mut self, name: &str) {
         self.0
             .click_where("http-tab-open", "the request's tab", |tab| is_tab(tab, name));
-        self.0.expect("the request is shown", |tree| {
+        self.0.until("the request is shown", |tree| {
             tree.find("http-request-name").and_then(Node::value) == Some(name)
         });
     }
@@ -160,28 +160,28 @@ impl Http<'_> {
     /// Opens the cookies kept.
     pub fn open_cookies(&mut self) {
         self.0.click("http-cookies-open", "« Cookies »");
-        self.0.expect("the cookies are listed", |tree| tree.has("http-cookies-dialog"));
+        self.0.until("the cookies are listed", |tree| tree.has("http-cookies-dialog"));
     }
 
     /// Throws every cookie away, asked twice, and closes them.
     pub fn throw_cookies_away(&mut self) {
         self.0.click("http-cookies-clear", "« Clear »");
         self.0.click("http-cookies-clear-confirm", "« Clear » again");
-        self.0.expect("no cookie is left", |tree| tree.has("http-cookies-empty"));
+        self.0.until("no cookie is left", |tree| tree.has("http-cookies-empty"));
         self.0.click("http-cookies-close", "the cookies' cross");
-        self.0.expect("the cookies close", |tree| !tree.has("http-cookies-dialog"));
+        self.0.until("the cookies close", |tree| !tree.has("http-cookies-dialog"));
     }
 
     /// Quits: DevNotes asks what becomes of the requests left with changes.
     pub fn ask_to_quit(&mut self) {
         self.0.driver.hand_over(Some("quit"));
-        self.expect_asked_about_changes(1, "DevNotes asks about the changes");
+        self.0.expect_eq(Screen::changes_asked, 1, "DevNotes asks about the changes");
     }
 
     /// Stays, the changes as they are.
     pub fn cancel_leaving(&mut self) {
         self.0.click("http-leave-cancel", "« Cancel »");
-        self.0.expect("the question goes", |tree| !tree.has("http-leave-dialog"));
+        self.0.until("the question goes", |tree| !tree.has("http-leave-dialog"));
     }
 
     /// Saves every change, and DevNotes ends.
@@ -195,46 +195,9 @@ impl Http<'_> {
         self.0.click("http-leave-discard", "the button that does not save");
     }
 
-    /// DevNotes asks what becomes of as many requests with changes.
-    pub fn expect_asked_about_changes(&mut self, count: usize, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("http-leave-dialog") && tree.count("http-leave-name") == count);
-    }
-
     /// The rail lists these, top to bottom, a request after its method.
     pub fn expect_rows(&mut self, rows: &[&str], says: &str) {
-        self.0.expect(says, |tree| tree.texts("http-node-name") == rows);
-    }
-
-    /// The move just made is said, with these words in it.
-    pub fn expect_move_said(&mut self, words: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.text("http-rail-moved").is_some_and(|said| said.contains(words)));
-    }
-
-    /// The deletion asked says what would go.
-    pub fn expect_deletion_counted(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.has("http-delete-count"));
-    }
-
-    /// As many tabs are open.
-    pub fn expect_tabs(&mut self, count: usize, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("http-rail-title") && tree.count("http-tab-open") == count);
-    }
-
-    /// The tabs open are these, left to right.
-    pub fn expect_tabs_in_order(&mut self, names: &[&str], says: &str) {
-        self.0.expect(says, |tree| {
-            let tabs = tree.all("http-tab-open");
-            tabs.len() == names.len() && tabs.iter().zip(names).all(|(tab, name)| is_tab(tab, name))
-        });
-    }
-
-    /// This cookie is listed.
-    pub fn expect_cookie(&mut self, name: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.texts("http-cookie").iter().any(|it| it == name));
+        self.0.expect_eq(Screen::http_rows, rows, says);
     }
 
     /// Opens the ⋯ menu of a row.
@@ -253,17 +216,17 @@ impl Http<'_> {
     fn name_new(&mut self, name: &str) {
         self.0.fill("http-create-input", "the new one's name", name);
         self.0.press(Shortcut::Enter);
-        self.0.expect("it is in the rail", |tree| has_row(tree, name));
+        self.0.until("it is in the rail", |tree| has_row(tree, name));
     }
 
     fn expect_renamed(&mut self, name: &str, into: &str) {
         self.0
-            .expect("the row has its new name", |tree| has_row(tree, into) && !has_row(tree, name));
+            .until("the row has its new name", |tree| has_row(tree, into) && !has_row(tree, name));
     }
 
     fn discard(&mut self, tabs: usize) {
         self.0.click("http-close-discard", "« Do not save »");
-        self.0.expect("the tab closes", |tree| {
+        self.0.until("the tab closes", |tree| {
             !tree.has("http-close-dialog") && tree.count("http-tab-open") + 1 == tabs
         });
     }
@@ -285,4 +248,50 @@ fn is_tab(tab: &Node, name: &str) -> bool {
 
 fn named(said: &str, name: &str) -> bool {
     said == name || said.split_once(' ').is_some_and(|(_, rest)| rest == name)
+}
+
+impl Screen {
+    /// The rows of the HTTP rail, top to bottom, a request after its method: « GET Login ».
+    pub fn http_rows(&self) -> Vec<String> {
+        self.0.texts("http-node-name")
+    }
+
+    /// What the rail says of the move just made.
+    pub fn move_said(&self) -> String {
+        self.0.text("http-rail-moved").unwrap_or_default()
+    }
+
+    /// Whether the deletion asked says what would go with it.
+    pub fn deletion_counted(&self) -> bool {
+        self.0.has("http-delete-count")
+    }
+
+    /// The requests open in tabs, left to right, by their names; none outside the HTTP area.
+    pub fn tabs(&self) -> Vec<String> {
+        if !self.0.has("http-rail-title") {
+            return Vec::new();
+        }
+        let tabs = self.0.all("http-tab-open").into_iter().map(said);
+        tabs.map(|tab| tab_name(&tab).to_owned()).collect()
+    }
+
+    /// The cookies the jar keeps, by their names, while it is open.
+    pub fn jar(&self) -> Vec<String> {
+        self.0.texts("http-cookie")
+    }
+
+    /// How many requests with changes DevNotes asks about before it goes on; 0 when it asks
+    /// nothing.
+    pub fn changes_asked(&self) -> usize {
+        if !self.0.has("http-leave-dialog") {
+            return 0;
+        }
+        self.0.count("http-leave-name")
+    }
+}
+
+/// A tab says its method, its name, then whether it has changes.
+fn tab_name(tab: &str) -> &str {
+    let head = tab.split(',').next().unwrap_or_default();
+    head.split_once(' ').map_or(head, |(_, name)| name)
 }

@@ -16,20 +16,20 @@ fn looking_after_the_library() {
         app.relaunch_and_unlock();
         app.window().widen();
         app.security().open_copies();
-        app.security().expect_copies(1, "the launch's copy is listed");
+        app.expect_eq(|s| s.copies().len(), 1, "the launch's copy is listed");
         app.capture("copies");
         app.prefs().close();
         app.relaunch_and_unlock();
         app.window().widen();
         app.security().open_copies();
-        app.security().expect_copies(1, "a second launch took no other");
+        app.expect_eq(|s| s.copies().len(), 1, "a second launch took no other");
         app.prefs().close();
     });
 
     step("the passphrase is changed, and the session carries on", || {
         app.security().ask_change();
         app.security().try_change("not the current one", NEXT);
-        app.security().expect_refused("a wrong phrase changes nothing");
+        app.expect(|s| !s.phrase_change_problem().is_empty(), "a wrong phrase changes nothing");
         app.security().try_change(PASSPHRASE, NEXT);
         app.security().expect_changed("the phrase is changed");
     });
@@ -57,8 +57,10 @@ fn looking_after_the_library() {
         app.security().cancel_restore();
         app.security().ask_restore();
         app.security().confirm_restore();
-        app.gate()
-            .expect_place_told("replaced", "the place of the library it replaced is told");
+        app.expect(
+            |s| s.toasts().iter().any(|toast| toast.contains("replaced")),
+            "the place of the library it replaced is told",
+        );
         app.capture("restored");
     });
 
@@ -71,10 +73,10 @@ fn looking_after_the_library() {
     step("a damaged database is said, set aside, and the phrase unchanged", || {
         app.relaunch_damaged();
         app.gate().try_phrase(NEXT);
-        app.gate().expect_damaged("the gate says so, and starts nothing on it");
+        app.expect(|s| s.gate().damaged && !s.unlocked(), "the gate says so, and starts nothing on it");
         app.capture("damaged");
         app.gate().set_aside();
-        app.gate().expect_place_told("damaged", "its place is told");
+        app.expect(|s| s.toasts().iter().any(|toast| toast.contains("damaged")), "its place is told");
         app.gate().unlock(NEXT);
         app.notes().expect_samples("a fresh library opens");
     });
@@ -86,8 +88,11 @@ fn looking_after_the_library() {
         app.gate().keep_trying();
         app.gate().forget();
         app.gate().archive();
-        app.gate().expect_new_phrase_asked("a new library would begin");
-        app.gate().expect_place_told("archived", "the place of the old one is told");
+        app.expect(|s| s.gate().confirmation && !s.unlocked(), "a new library would begin");
+        app.expect(
+            |s| s.toasts().iter().any(|toast| toast.contains("archived")),
+            "the place of the old one is told",
+        );
     });
 
     step("what was set aside reads nothing of what was written, nor either phrase", || {

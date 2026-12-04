@@ -1,7 +1,7 @@
 //! Journey 4, « The other kinds of note »: a Note written formatted and presented, a todo list, a
 //! calculation, a drawing inserted into the Note, and the kinds changed into one another.
 
-use e2e::{App, DrawingSize, Kind, RichTool, Sample, Shortcut, Spot, Tool, step};
+use e2e::{App, DrawingSize, Kind, RichTool, Sample, Screen, Shortcut, Spot, Tool, step};
 
 const NOTE: &str = "Release plan";
 const LIST: &str = "Release checklist";
@@ -120,10 +120,10 @@ fn a_note(app: &mut App) {
     step("a box ticked is kept", || {
         app.notes().open(Sample::ReleaseDay);
         app.rich().tick(1);
-        app.rich().expect_ticked(1, true, "the second task is ticked");
+        app.expect_eq(|s| s.note_tasks().get(1).copied(), Some(true), "the second task is ticked");
         app.editor().close();
         app.notes().open(Sample::ReleaseDay);
-        app.rich().expect_ticked(1, true, "it is still ticked");
+        app.expect_eq(|s| s.note_tasks().get(1).copied(), Some(true), "it is still ticked");
         app.editor().close();
     });
 }
@@ -132,14 +132,12 @@ fn a_presentation(app: &mut App) {
     step("« Present » steps through the sections, opens the map, and leaves on Esc", || {
         app.notes().open(Sample::ReleaseDay);
         app.presentation().open();
-        app.presentation()
-            .expect_count(1, 5, "the cover comes before the text and its sections");
+        app.expect_eq(Screen::slides, [1, 5], "the cover comes before the text and its sections");
         app.capture("presentation");
         app.presentation().next();
-        app.presentation().expect_count(2, 5, "the text is shown");
+        app.expect_eq(Screen::slides, [2, 5], "the text is shown");
         app.presentation().open_map();
-        app.presentation()
-            .expect_map(4, "the map draws the Note and its three headings");
+        app.expect_eq(Screen::map_headings, 4, "the map draws the Note and its three headings");
         app.presentation().leave();
         app.editor().close();
         // The window the system gives back is no larger than the screen.
@@ -154,33 +152,42 @@ fn a_todo_list(app: &mut App) {
         app.todo().add("Tag the release");
         app.todo().add("Write the notes publish");
         app.todo().split_before(1, "publish");
-        app.todo()
-            .expect(&["Tag the release", "Write the notes ", "publish"], "Enter cut the task in two");
+        app.expect_eq(
+            Screen::tasks,
+            ["Tag the release", "Write the notes ", "publish"],
+            "Enter cut the task in two",
+        );
         app.todo().add_empty();
         app.paste("- Freeze the merges\n- [x] Back the database up");
-        app.todo()
-            .expect_ticked(&[false, false, false, false, true], "each line pasted is a task, its box read");
+        app.expect_eq(
+            Screen::ticked_tasks,
+            [false, false, false, false, true],
+            "each line pasted is a task, its box read",
+        );
     });
 
     step("a task moves up, and one is removed", || {
         app.todo().move_up(1);
-        app.todo().expect(
-            &["Write the notes ", "Tag the release", "publish", "Freeze the merges", "Back the database up"],
+        app.expect_eq(
+            Screen::tasks,
+            ["Write the notes ", "Tag the release", "publish", "Freeze the merges", "Back the database up"],
             "the second task is the first",
         );
         app.todo().remove(2);
         app.capture("list");
         app.editor().close();
-        app.notes().expect_progress(LIST, "1/4", "the card counts one task done");
+        app.expect(
+            |s| s.card(LIST).is_some_and(|card| card.progress == "1/4"),
+            "the card counts one task done",
+        );
     });
 
     step("it is ticked from its card without opening it", || {
         app.notes().tick_on_card(LIST, 0);
-        app.notes().expect_progress(LIST, "2/4", "the card counts two");
-        app.editor().expect_closed("no note is open");
+        app.expect(|s| s.card(LIST).is_some_and(|card| card.progress == "2/4"), "the card counts two");
+        app.expect(|s| !s.editor().open, "no note is open");
         app.notes().open(LIST);
-        app.todo()
-            .expect_ticked(&[true, false, false, true], "the first task is ticked");
+        app.expect_eq(Screen::ticked_tasks, [true, false, false, true], "the first task is ticked");
         app.editor().close();
     });
 }
@@ -191,34 +198,41 @@ fn a_calculation(app: &mut App) {
         app.editor().type_title(SHEET);
         app.editor()
             .type_code("server = 100\ndomain = 20\nserver + domain\n20 % of 340");
-        app.calc()
-            .expect_results(&["100", "20", "120", "68"], "each line has its result");
+        app.expect_eq(Screen::results, ["100", "20", "120", "68"], "each line has its result");
     });
 
     step("an error is said beside its line", || {
         app.editor().add_to_code("\n100 + ");
-        app.calc().expect_errors(1, "the line says why it has no result");
+        app.expect(
+            |s| {
+                let errors = s.calc_errors();
+                errors.len() == 1 && errors.iter().all(|error| !error.is_empty())
+            },
+            "the line says why it has no result",
+        );
         app.capture("calculation");
     });
 
     step("results picked are summed in the footer", || {
         app.calc().pick(0);
-        app.calc().expect_sum("100", "the footer says what is picked");
+        app.expect(|s| s.calc_sum().contains("100"), "the footer says what is picked");
         app.calc().pick_also(2);
-        app.calc().expect_sum("220", "the two are summed");
+        app.expect(|s| s.calc_sum().contains("220"), "the two are summed");
         app.editor().close();
     });
 
     step("the card shows the last lines, and a relaunch what was written alone", || {
-        app.notes().expect_calculation(SHEET, "the calculation's lines are on its card");
+        app.expect(
+            |s| s.card(SHEET).is_some_and(|card| card.calculation),
+            "the calculation's lines are on its card",
+        );
         app.relaunch_and_unlock();
         app.notes().open(SHEET);
         app.editor().expect_code(
             "server = 100\ndomain = 20\nserver + domain\n20 % of 340\n100 + ",
             "the text is as it was typed",
         );
-        app.calc()
-            .expect_results(&["100", "20", "120", "68"], "the results are computed again");
+        app.expect_eq(Screen::results, ["100", "20", "120", "68"], "the results are computed again");
         app.editor().close();
     });
 }
@@ -251,14 +265,14 @@ fn a_drawing(app: &mut App) {
 
     step("it is zoomed, and shown whole by F", || {
         app.drawing().zoom_in();
-        app.drawing().expect_zoom("125", "it is closer");
+        app.expect(|s| s.zoom().starts_with("125"), "it is closer");
         app.drawing().show_whole();
-        app.drawing().expect_zoom("100", "it is whole again");
+        app.expect(|s| s.zoom().starts_with("100"), "it is whole again");
         app.drawing().export_png("sketch.png");
         app.files()
-            .expect("sketch.png", "the picture is written", |bytes| bytes.starts_with(b"\x89PNG"));
+            .expect("sketch.png", |bytes| bytes.starts_with(b"\x89PNG"), "the picture is written");
         app.editor().close();
-        app.notes().expect_picture(SKETCH, "its card shows its picture");
+        app.expect(|s| s.card(SKETCH).is_some_and(|card| card.picture), "its card shows its picture");
     });
 
     step("inserted into the Note, it is shown there and resized by its corner", || {
@@ -269,13 +283,22 @@ fn a_drawing(app: &mut App) {
         app.rich().size_drawing(DrawingSize::Whole);
         let whole = app.rich().drawing_width();
         app.rich().size_drawing(DrawingSize::Quarter);
-        app.rich().expect_drawing_width(whole, 0.25, "it takes a quarter of the width");
+        app.expect(
+            |s| s.embedded_width().is_some_and(|width| (width - whole * 0.25).abs() < 2.0),
+            "it takes a quarter of the width",
+        );
         app.rich().drag_drawing_corner_out();
-        app.rich().expect_drawing_width(whole, 1.0, "dragged, it takes the whole width");
+        app.expect(
+            |s| s.embedded_width().is_some_and(|width| (width - whole * 1.0).abs() < 2.0),
+            "dragged, it takes the whole width",
+        );
         app.capture("drawing-in-a-note");
         app.editor().close();
         app.notes().open(NOTE);
-        app.rich().expect_drawing_width(whole, 1.0, "it was kept so");
+        app.expect(
+            |s| s.embedded_width().is_some_and(|width| (width - whole * 1.0).abs() < 2.0),
+            "it was kept so",
+        );
         app.editor().flip_expanded();
         app.editor().close();
     });
@@ -306,7 +329,8 @@ fn one_kind_into_another(app: &mut App) {
 
     step("a drawing offers no change", || {
         app.notes().new_of_kind(Kind::Drawing);
-        app.editor().expect_no_kind_to_choose("its kind is said, and is no menu");
+        app.editor().open_kind_menu();
+        app.expect_still(|s| s.editor().open && !s.editor().kind_offered, "its kind is said, and is no menu");
         app.editor().close();
     });
 }

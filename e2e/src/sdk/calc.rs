@@ -1,6 +1,6 @@
 use egui::accesskit::Node;
 
-use super::{App, Modifiers};
+use super::{App, Modifiers, Screen};
 use crate::driver::Tree;
 
 /// The calculation open. Its results are read by their figures: the language on the screen writes
@@ -17,26 +17,6 @@ impl Calc<'_> {
     pub fn pick_also(&mut self, result: usize) {
         self.0.click_holding(Modifiers::COMMAND, "calc-result", result, "the result");
     }
-
-    /// The results, top to bottom, by their figures.
-    pub fn expect_results(&mut self, figures: &[&str], says: &str) {
-        self.0.expect(says, |tree| results(tree) == figures);
-    }
-
-    /// As many lines say why they have no result.
-    pub fn expect_errors(&mut self, count: usize, says: &str) {
-        self.0.expect(says, |tree| {
-            let errors = tree.all("calc-failure");
-            errors.len() == count && errors.iter().all(|error| !said(error).is_empty())
-        });
-    }
-
-    /// The footer sums what is picked, by its figures.
-    pub fn expect_sum(&mut self, figures: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.text("calc-summary").is_some_and(|said| digits(&said).contains(figures))
-        });
-    }
 }
 
 fn results(tree: &Tree) -> Vec<String> {
@@ -49,4 +29,26 @@ fn said(node: &Node) -> &str {
 
 pub(super) fn digits(text: &str) -> String {
     text.chars().filter(char::is_ascii_digit).collect()
+}
+
+impl Screen {
+    /// The results of the calculation open, top to bottom, by their figures: the language on the
+    /// screen writes the decimal mark and the units.
+    pub fn results(&self) -> Vec<String> {
+        results(&self.0)
+    }
+
+    /// What the lines that have no result say of why, top to bottom.
+    pub fn calc_errors(&self) -> Vec<String> {
+        self.0
+            .all("calc-failure")
+            .into_iter()
+            .map(|node| said(node).to_owned())
+            .collect()
+    }
+
+    /// The figures of what the footer sums of the results picked.
+    pub fn calc_sum(&self) -> String {
+        digits(&self.0.text("calc-summary").unwrap_or_default())
+    }
 }

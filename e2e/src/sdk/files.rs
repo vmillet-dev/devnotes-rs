@@ -31,9 +31,9 @@ impl Files<'_> {
     }
 
     /// A file was written, and its bytes are what `holds` accepts.
-    pub fn expect(&mut self, name: &str, says: &str, holds: impl Fn(&[u8]) -> bool) {
+    pub fn expect(&mut self, name: &str, holds: impl Fn(&[u8]) -> bool, says: &str) {
         let path = self.path(name);
-        self.0.expect(says, |_| std::fs::read(&path).is_ok_and(|bytes| holds(&bytes)));
+        self.0.until(says, |_| std::fs::read(&path).is_ok_and(|bytes| holds(&bytes)));
     }
 
     /// No file was written there.
@@ -44,7 +44,7 @@ impl Files<'_> {
     /// A file was written, the same as another.
     pub fn expect_same(&mut self, name: &str, as_name: &str, says: &str) {
         let wanted = std::fs::read(self.path(as_name)).expect("the other file is read");
-        self.expect(name, says, |bytes| bytes == wanted);
+        self.expect(name, |bytes| bytes == wanted, says);
     }
 
     /// What a file holds, once it is written.

@@ -2,7 +2,7 @@
 //! keys of the whole machine and the tray, with the window in sight, put away or minimised — the
 //! same on every system.
 
-use e2e::{App, Area, Global, Sample, Switch, TrayEntry, step};
+use e2e::{App, Area, Global, Sample, Screen, Switch, TrayEntry, step};
 
 const SNIPPET: &str = "Jump host";
 const NOTHING: &str = "zq nothing is called this";
@@ -33,7 +33,7 @@ fn reaching_from_anywhere() {
 fn a_second_launch(app: &mut App) {
     step("a second launch hands over to the running window, and ends", || {
         app.window().start_again();
-        app.window().expect_in_sight("the one window is on the screen");
+        app.expect(Screen::in_sight, "the one window is on the screen");
         app.notes().expect_card(SNIPPET, "the library is as it was, still open");
     });
 }
@@ -41,10 +41,10 @@ fn a_second_launch(app: &mut App) {
 fn the_palette(app: &mut App) {
     step("the palette opens from the window's key, narrows, and opens a note on Enter", || {
         app.palette().open();
-        app.palette().expect_answers("the recent notes are listed");
+        app.expect(|s| !s.palette_answers().is_empty(), "the recent notes are listed");
         app.capture("palette");
         app.palette().search("withRetry");
-        app.palette().expect_one_answer("one note answers");
+        app.expect_eq(|s| s.palette_answers().len(), 1, "one note answers");
         app.palette().choose_first();
         app.editor().expect_code_open("the note is open");
         app.editor().close();
@@ -52,11 +52,17 @@ fn the_palette(app: &mut App) {
 
     step("it copies a note, asking for its fields", || {
         app.press_global(Global::Palette);
-        app.palette().expect_open("a second launch opens it too");
+        app.expect(Screen::palette_has_keyboard, "a second launch opens it too");
         app.palette().search(SNIPPET);
-        app.palette().expect_only(SNIPPET, "the snippet alone answers");
+        app.expect(
+            |s| {
+                let answers = s.palette_answers();
+                answers.len() == 1 && answers[0].contains(SNIPPET)
+            },
+            "the snippet alone answers",
+        );
         app.palette().copy_first();
-        app.fields().expect_open("the form asks for the fields");
+        app.expect(Screen::fields_asked, "the form asks for the fields");
         app.fields().type_value(0, "db.internal");
         app.fields().copy();
         app.clipboard().expect("ssh db.internal -p 22", "the snippet is copied, filled");
@@ -65,7 +71,7 @@ fn the_palette(app: &mut App) {
     step("a name nothing has becomes a new note", || {
         app.palette().open();
         app.palette().search(NOTHING);
-        app.palette().expect_creation_offered("a note of that name is offered");
+        app.expect(Screen::palette_offers_a_note, "a note of that name is offered");
         app.palette().choose_first();
         app.editor().expect_title(NOTHING, "the note is open, named so");
         app.editor().close();
@@ -75,7 +81,7 @@ fn the_palette(app: &mut App) {
     step("« > » lists the commands", || {
         app.palette().open();
         app.palette().search(">");
-        app.palette().expect_commands("the commands are listed");
+        app.expect(|s| s.palette_answers().len() >= 5 && s.palette_groups() > 0, "the commands are listed");
         app.palette().close();
     });
 
@@ -85,7 +91,13 @@ fn the_palette(app: &mut App) {
         app.rail().show_all_spaces();
         app.palette().open();
         app.palette().narrow_to("@Annex");
-        app.palette().expect_only("Annex door", "the space's one note is listed");
+        app.expect(
+            |s| {
+                let answers = s.palette_answers();
+                answers.len() == 1 && answers[0].contains("Annex door")
+            },
+            "the space's one note is listed",
+        );
         app.palette().close();
     });
 
@@ -95,18 +107,33 @@ fn the_palette(app: &mut App) {
         app.editor().close();
         app.palette().open();
         app.palette().narrow_to("#quokka");
-        app.palette().expect_only(SNIPPET, "the one note with the tag is listed");
+        app.expect(
+            |s| {
+                let answers = s.palette_answers();
+                answers.len() == 1 && answers[0].contains(SNIPPET)
+            },
+            "the one note with the tag is listed",
+        );
         app.palette().close();
     });
 
     step("it finds requests, tools and spaces too", || {
         app.palette().open();
         app.palette().search("Checkout");
-        app.palette().expect_found("Checkout", "the request is found");
+        app.expect(
+            |s| s.palette_answers().iter().any(|answer| answer.contains("Checkout")),
+            "the request is found",
+        );
         app.palette().search("base64");
-        app.palette().expect_found("Base64", "the tool is found");
+        app.expect(
+            |s| s.palette_answers().iter().any(|answer| answer.contains("Base64")),
+            "the tool is found",
+        );
         app.palette().search("Annex");
-        app.palette().expect_found("Annex", "the space is found, with its note");
+        app.expect(
+            |s| s.palette_answers().iter().any(|answer| answer.contains("Annex")),
+            "the space is found, with its note",
+        );
         app.palette().close();
     });
 }
@@ -140,7 +167,7 @@ fn put_away(app: &mut App) {
         app.window().close_to_tray();
         app.press_global(Global::Palette);
         app.window().expect_back("the window is back");
-        app.palette().expect_open("the palette over it");
+        app.expect(Screen::palette_has_keyboard, "the palette over it");
         app.palette().close();
         app.window().close_to_tray();
         app.press_global(Global::NewNote);
@@ -156,7 +183,7 @@ fn put_away(app: &mut App) {
 
     if !OWN_BUTTONS {
         step("macOS has its own « minimise »: closing minimised, and the keys answered", || {
-            app.window().expect_system_buttons("DevNotes draws none of its own");
+            app.expect(|s| !s.own_window_controls(), "DevNotes draws none of its own");
         });
         return;
     }
@@ -165,7 +192,7 @@ fn put_away(app: &mut App) {
         app.window().minimize();
         app.press_global(Global::Palette);
         app.window().expect_back("the window is back");
-        app.palette().expect_open("the palette over it");
+        app.expect(Screen::palette_has_keyboard, "the palette over it");
         app.palette().close();
         app.window().minimize();
         app.press_global(Global::NewNote);
@@ -187,7 +214,7 @@ fn the_tray(app: &mut App) {
         app.window().close_to_tray();
         app.tray().choose(TrayEntry::Palette);
         app.window().expect_back("the window is back");
-        app.palette().expect_open("the palette over it");
+        app.expect(Screen::palette_has_keyboard, "the palette over it");
         app.palette().close();
         app.window().close_to_tray();
         app.tray().choose(TrayEntry::NewNote);

@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
-use egui::accesskit::Node;
 use egui::{Color32, ColorImage, Event};
 
-use super::{App, Shortcut};
+use super::{App, Screen, Shortcut};
 
 /// The files attached to the note open.
 pub struct Attachments<'a>(pub(super) &'a mut App);
@@ -31,13 +30,13 @@ impl Attachments<'_> {
         self.0.click("attachment-preview", "the picture's eye");
         self.0.click("attachment-zoom", "the picture");
         self.0
-            .expect("the picture grows over the window", |tree| tree.has("lightbox-image"));
+            .until("the picture grows over the window", |tree| tree.has("lightbox-image"));
     }
 
     /// Takes the grown picture away.
     pub fn shrink(&mut self) {
         self.0.press(Shortcut::Escape);
-        self.0.expect("the picture goes, the note stays", |tree| {
+        self.0.until("the picture goes, the note stays", |tree| {
             !tree.has("lightbox-image") && tree.has("editor-title")
         });
     }
@@ -55,25 +54,14 @@ impl Attachments<'_> {
 
     /// As many files are attached.
     pub fn expect(&mut self, count: usize, says: &str) {
-        self.0.expect(says, |tree| tree.count("attachment-open") == count);
-    }
-
-    /// As many files go by this name.
-    pub fn expect_named(&mut self, name: &str, count: usize, says: &str) {
-        self.0.expect(says, |tree| {
-            let files = tree.all("attachment-open");
-            files.into_iter().filter(|file| called(file, name)).count() == count
-        });
-    }
-
-    /// The file asked for is refused: a banner says it, which is then dismissed.
-    pub fn expect_refused(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.has("error-banner"));
-        self.0.click("error-dismiss", "the banner's cross");
-        self.0.expect("the banner goes", |tree| !tree.has("error-banner"));
+        self.0.expect_eq(|s| s.attachments().len(), count, says);
     }
 }
 
-fn called(file: &Node, name: &str) -> bool {
-    file.label().is_some_and(|label| label.contains(name))
+impl Screen {
+    /// The files attached to the note open, each as its name says it with its size.
+    pub fn attachments(&self) -> Vec<String> {
+        let files = self.0.all("attachment-open").into_iter();
+        files.filter_map(|file| file.label().map(str::to_owned)).collect()
+    }
 }

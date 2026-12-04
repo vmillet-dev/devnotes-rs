@@ -2,8 +2,8 @@
 //! keys, the areas, the window, and a new version offered.
 
 use e2e::{
-    App, Area, CardKey, DefaultKind, Density, Indent, Key, Kind, Language, Page, Sample, Shortcut, Switch,
-    Theme, step,
+    App, Area, CardKey, DefaultKind, Density, Indent, Key, Kind, Language, Page, Sample, Screen, Shortcut,
+    Switch, Theme, VERSION, step,
 };
 
 #[test]
@@ -34,13 +34,19 @@ fn the_look(app: &mut App) {
         let dark = app.window().theme_offered();
         app.prefs().choose_theme(Theme::Light);
         app.prefs().choose_density(Density::Compact);
-        app.window().expect_theme_changed(&dark, "the window previews the light theme");
-        app.notes().expect_cards_closer(apart, "the cards preview the density");
+        app.expect(
+            |s| s.theme_offered().is_some_and(|now| now != dark),
+            "the window previews the light theme",
+        );
+        app.expect(|s| s.cards_apart().is_some_and(|now| now < apart - 1.0), "the cards preview the density");
         app.prefs()
             .expect_stored("theme", "dark", "nothing is written before « Apply »");
         app.prefs().cancel();
-        app.window().expect_theme(&dark, "the dark theme is back");
-        app.notes().expect_cards_apart(apart, "the cards are as far apart as before");
+        app.expect(|s| s.theme_offered().is_some_and(|now| now == dark), "the dark theme is back");
+        app.expect(
+            |s| s.cards_apart().is_some_and(|now| (now - apart).abs() < 1.0),
+            "the cards are as far apart as before",
+        );
     });
 
     step("« Apply » keeps them, one text a setting on the disk", || {
@@ -51,17 +57,17 @@ fn the_look(app: &mut App) {
         app.prefs().expect_stored_as_texts("the file holds one text per setting");
         app.capture("preferences");
         app.prefs().close();
-        app.notes().expect_cards_closer(apart, "the cards stand closer");
+        app.expect(|s| s.cards_apart().is_some_and(|now| now < apart - 1.0), "the cards stand closer");
     });
 
     step("the language is switched by « Apply »", || {
         app.prefs().open();
         app.prefs().choose_language(Language::French);
         app.prefs().apply();
-        app.window().expect_file_menu("Fichier", "the window speaks French");
+        app.expect_eq(Screen::file_menu, "Fichier", "the window speaks French");
         app.prefs().choose_language(Language::English);
         app.prefs().apply();
-        app.window().expect_file_menu("File", "the window speaks English");
+        app.expect_eq(Screen::file_menu, "File", "the window speaks English");
         app.prefs().expect_stored("locale", "en", "the language is on the disk");
         app.prefs().close();
     });
@@ -69,7 +75,7 @@ fn the_look(app: &mut App) {
     step("the title bar switches the theme in one click", || {
         let dark = app.window().theme_offered();
         app.window().switch_theme();
-        app.window().expect_theme_changed(&dark, "the light theme is on");
+        app.expect(|s| s.theme_offered().is_some_and(|now| now != dark), "the light theme is on");
         app.prefs().expect_stored("theme", "light", "it is kept");
     });
 }
@@ -89,7 +95,11 @@ fn where_they_act(app: &mut App) {
     step("a card previews as many lines as chosen", || {
         let four = app.notes().card_height();
         app.prefs().change(|prefs| prefs.choose_preview_lines(5));
-        app.notes().expect_one_line_taller(four, "the cards grew by a line");
+        // 160 points for five lines against 140 for four, the window's scale aside.
+        app.expect(
+            |s| s.card_height().is_some_and(|now| (now / four - 160.0 / 140.0).abs() < 0.02),
+            "the cards grew by a line",
+        );
     });
 
     step("Tab writes what was chosen", || {
@@ -107,13 +117,21 @@ fn where_they_act(app: &mut App) {
         app.notes().new_note();
         app.editor().type_code(&line);
         app.editor().go_to_start();
-        app.editor().expect_line_unwrapped("the line goes on past the edge");
+        app.editor().mark_the_row_below();
+        app.expect(|s| s.editor().code.trim_end().ends_with('|'), "the line goes on past the edge");
         app.editor().close();
         app.prefs().change(|prefs| prefs.flip(Switch::WrapLines));
         app.notes().new_note();
         app.editor().type_code(&line);
         app.editor().go_to_start();
-        app.editor().expect_line_wrapped("the line is laid out over several rows");
+        app.editor().mark_the_row_below();
+        app.expect(
+            |s| {
+                let code = s.editor().code;
+                code.contains('|') && !code.trim_end().ends_with('|')
+            },
+            "the line is laid out over several rows",
+        );
         app.editor().close();
     });
 
@@ -121,17 +139,18 @@ fn where_they_act(app: &mut App) {
         app.prefs().change(|prefs| prefs.choose_decimals(2));
         app.notes().new_of_kind(Kind::Calculation);
         app.editor().type_code("10 / 3");
-        app.calc().expect_results(&["333"], "the result has two decimals");
+        app.expect_eq(Screen::results, ["333"], "the result has two decimals");
         app.editor().close();
     });
 
     step("a copy is acknowledged, or not, as chosen", || {
         app.notes().copy(Sample::SnippetToFormat);
-        app.notes().expect_acknowledged("a toast says the copy was done");
+        app.expect(|s| !s.toasts().is_empty(), "a toast says the copy was done");
+        app.notes().clear_toasts();
         app.prefs().change(|prefs| prefs.flip(Switch::CopyAcknowledged));
         app.notes().copy(Sample::ApiResponse);
         app.clipboard().expect_saying("billing", "the second one is copied");
-        app.notes().expect_no_acknowledgement("no toast this time");
+        app.expect_still(|s| s.toasts().is_empty(), "no toast this time");
     });
 }
 
@@ -161,13 +180,12 @@ fn the_keys(app: &mut App) {
         app.prefs().open();
         app.prefs().go_to(Page::Shortcuts);
         app.prefs().take_key(CardKey::Check, Key::P);
-        app.prefs()
-            .expect_key_flagged(CardKey::Check, "the panel says the key is taken");
+        app.expect(|s| s.card_key_taken(CardKey::Check), "the panel says the key is taken");
     });
 
     step("a free key is taken, and the cards answer to it", || {
         app.prefs().take_key(CardKey::Check, Key::J);
-        app.prefs().expect_key(CardKey::Check, "J", "the panel shows the new key");
+        app.expect_eq(|s| s.card_key(CardKey::Check), "J", "the panel shows the new key");
         app.prefs().close();
         app.notes().go_to_first_card();
         app.press(Shortcut::CardKey(Key::J));
@@ -179,8 +197,7 @@ fn the_keys(app: &mut App) {
         app.prefs().open();
         app.prefs().go_to(Page::Shortcuts);
         app.prefs().reset_key(CardKey::Check);
-        app.prefs()
-            .expect_key(CardKey::Check, "X", "the panel shows the first key again");
+        app.expect_eq(|s| s.card_key(CardKey::Check), "X", "the panel shows the first key again");
         app.prefs().close();
     });
 
@@ -195,17 +212,17 @@ fn the_keys(app: &mut App) {
 fn the_areas(app: &mut App) {
     step("each area is left as it is and found again, by its key", || {
         app.notes().search("zz nothing is called this");
-        app.notes().expect_nothing_found("nothing answers the search");
+        app.expect(Screen::nothing_found, "nothing answers the search");
         app.press(Shortcut::ToolsArea);
         app.tools().open("Case converter");
         app.press(Shortcut::HttpArea);
         app.http().new_draft();
         app.press(Shortcut::NotesArea);
-        app.notes().expect_nothing_found("the search is as it was");
+        app.expect(Screen::nothing_found, "the search is as it was");
         app.press(Shortcut::ToolsArea);
-        app.tools().expect_tool_open("the tool is as it was");
+        app.expect(|s| !s.tool_open().is_empty(), "the tool is as it was");
         app.press(Shortcut::HttpArea);
-        app.http().expect_tabs(1, "the draft is as it was");
+        app.expect_eq(|s| s.tabs().len(), 1, "the draft is as it was");
         app.http().close_last_tab_discarding();
     });
 
@@ -221,19 +238,19 @@ fn the_areas(app: &mut App) {
 
     step("the side rail is put away in every area at once, and taken back", || {
         app.press(Shortcut::SideRail);
-        app.window().expect_rail_away("the areas' switch went up to the title bar");
+        app.expect(Screen::rail_away, "the areas' switch went up to the title bar");
         app.press(Shortcut::NotesArea);
-        app.window().expect_rail_away("the rail is away in the notes too");
+        app.expect(Screen::rail_away, "the rail is away in the notes too");
         app.press(Shortcut::SideRail);
-        app.window().expect_rail("the rail is back");
+        app.expect(Screen::rail_shown, "the rail is back");
         app.press(Shortcut::ToolsArea);
-        app.window().expect_rail("it is back in the tools too");
+        app.expect(Screen::rail_shown, "it is back in the tools too");
     });
 
     step("the window reopens on the area it was left in, as it was set", || {
         app.relaunch_and_unlock();
         app.window().expect_area(Area::Tools, "the tools are on the screen");
-        app.window().expect_file_menu("File", "the window still speaks English");
+        app.expect_eq(Screen::file_menu, "File", "the window still speaks English");
         app.window().go_to(Area::Notes);
     });
 }
@@ -242,7 +259,7 @@ fn the_areas(app: &mut App) {
 fn the_window(app: &mut App) {
     if cfg!(target_os = "macos") {
         step("the window wears the system's own buttons", || {
-            app.window().expect_system_buttons("DevNotes draws none of its own");
+            app.expect(|s| !s.own_window_controls(), "DevNotes draws none of its own");
         });
         return;
     }
@@ -250,16 +267,22 @@ fn the_window(app: &mut App) {
 
     step("maximised by its control, the window is found so at the next launch", || {
         app.window().maximize_or_restore();
-        app.window().expect_maximized(&maximize, "the window is maximised");
+        app.expect(|s| s.maximize_offered().is_some_and(|now| now != maximize), "the window is maximised");
         app.relaunch_and_unlock();
-        app.window().expect_maximized(&maximize, "the window is still maximised");
+        app.expect(
+            |s| s.maximize_offered().is_some_and(|now| now != maximize),
+            "the window is still maximised",
+        );
     });
 
     step("a double click on the title bar restores it, and it is found so", || {
         app.window().double_click_title_bar();
-        app.window().expect_restored(&maximize, "the window is restored");
+        app.expect(|s| s.maximize_offered().is_some_and(|now| now == maximize), "the window is restored");
         app.relaunch_and_unlock();
-        app.window().expect_restored(&maximize, "the window is still restored");
+        app.expect(
+            |s| s.maximize_offered().is_some_and(|now| now == maximize),
+            "the window is still restored",
+        );
     });
 
     step("minimised, it goes out of sight, and a new launch brings it back", || {
@@ -278,20 +301,20 @@ fn the_window(app: &mut App) {
 fn what_the_about_menu_says(app: &mut App) {
     step("the version, the shortcuts and the changelog are read from the menu", || {
         app.help().open_about();
-        app.help().expect_version("the version is said");
+        app.expect_eq(Screen::version_said, VERSION, "the version is said");
         app.help().close();
         app.help().open_shortcuts();
-        app.help().expect_shortcuts("the shortcuts are listed, group by group");
+        app.expect(|s| s.shortcut_groups() > 1, "the shortcuts are listed, group by group");
         app.help().close();
         app.help().open_whats_new();
-        app.help().expect_changelog("the changelog is read, release by release");
+        app.expect(|s| s.releases_read() > 1, "the changelog is read, release by release");
         app.help().close();
     });
 
     step("a new version is offered, and « Later » closes the offer", || {
-        app.help().expect_update_known("the menu says a version waits");
+        app.expect(|s| s.update_known() && !s.update_offered(), "the menu says a version waits");
         app.help().check_for_updates();
-        app.help().expect_update_offered("the version is offered with its notes");
+        app.expect(Screen::update_offered, "the version is offered with its notes");
         app.capture("update");
         app.help().update_later();
     });
@@ -307,7 +330,7 @@ fn what_the_about_menu_says(app: &mut App) {
 
     step("asked from the menu, it is found again", || {
         app.help().check_for_updates();
-        app.help().expect_update_offered("the version is offered again");
+        app.expect(Screen::update_offered, "the version is offered again");
         app.help().update_later();
     });
 }

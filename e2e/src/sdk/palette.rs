@@ -1,4 +1,4 @@
-use super::{App, Shortcut};
+use super::{App, Screen, Shortcut};
 
 /// The palette, over the window or over whatever was on the screen.
 pub struct Palette<'a>(pub(super) &'a mut App);
@@ -19,11 +19,11 @@ impl Palette<'_> {
     /// Narrows it to a place or a tag: what is typed, then Enter on the first answer.
     pub fn narrow_to(&mut self, words: &str) {
         self.search(words);
-        self.0.expect("the palette offers where to search", |tree| {
+        self.0.until("the palette offers where to search", |tree| {
             tree.count("palette-option") > 0 && !tree.has("palette-chip")
         });
         self.0.press(Shortcut::Enter);
-        self.0.expect("the palette is narrowed", |tree| tree.has("palette-chip"));
+        self.0.until("the palette is narrowed", |tree| tree.has("palette-chip"));
     }
 
     /// Takes the first answer, by Enter.
@@ -43,51 +43,43 @@ impl Palette<'_> {
         self.expect_closed("the palette closes");
     }
 
-    /// The palette is open, the keyboard in its field.
-    pub fn expect_open(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.has_focus("palette-input"));
+    fn expect_open(&mut self, says: &str) {
+        self.0.expect(Screen::palette_has_keyboard, says);
     }
 
-    /// The palette is not on the screen.
-    pub fn expect_closed(&mut self, says: &str) {
-        self.0.expect(says, |tree| !tree.has("palette-input"));
+    fn expect_closed(&mut self, says: &str) {
+        self.0.expect(|s| !s.palette_shown(), says);
+    }
+}
+
+impl Screen {
+    /// Whether the palette is on the screen.
+    pub fn palette_shown(&self) -> bool {
+        self.0.has("palette-input")
     }
 
-    /// Some answers are listed, whatever they are.
-    pub fn expect_answers(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| tree.count("palette-option") > 0 && !tree.has("palette-empty"));
+    /// Whether the palette is open, the keyboard in its field.
+    pub fn palette_has_keyboard(&self) -> bool {
+        self.0.has_focus("palette-input")
     }
 
-    /// There is one answer, whatever it is.
-    pub fn expect_one_answer(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.count("palette-option") == 1);
+    /// The palette's answers, top to bottom.
+    pub fn palette_answers(&self) -> Vec<String> {
+        self.0.texts("palette-option")
     }
 
-    /// This is the one answer.
-    pub fn expect_only(&mut self, words: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let answers = tree.texts("palette-option");
-            answers.len() == 1 && answers[0].contains(words)
-        });
+    /// Whether nothing answers, and a note named after what was typed is offered.
+    pub fn palette_offers_a_note(&self) -> bool {
+        self.0.has("palette-create") && self.0.has("palette-empty") && !self.0.has("palette-option")
     }
 
-    /// This is among the answers.
-    pub fn expect_found(&mut self, words: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.texts("palette-option").iter().any(|answer| answer.contains(words)));
+    /// Whether the palette is narrowed to a place or a tag, which its chip says.
+    pub fn palette_narrowed(&self) -> bool {
+        self.0.has("palette-chip")
     }
 
-    /// Nothing is found, and a note named after what was typed is offered.
-    pub fn expect_creation_offered(&mut self, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.has("palette-create") && tree.has("palette-empty") && tree.count("palette-option") == 0
-        });
-    }
-
-    /// The commands are listed.
-    pub fn expect_commands(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| tree.count("palette-option") >= 5 && tree.has("palette-group"));
+    /// How many groups its answers are listed under.
+    pub fn palette_groups(&self) -> usize {
+        self.0.count("palette-group")
     }
 }

@@ -1,4 +1,4 @@
-use super::App;
+use super::{App, Screen};
 use crate::driver::said;
 
 /// The answer under the request.
@@ -52,7 +52,7 @@ impl Response<'_> {
         self.0.click("json-extract", "« Extract to a variable »");
         self.0.replace("http-extract-name", "the variable's name", variable);
         self.0.click("http-extract-submit", "« Extract »");
-        self.0.expect("the rule is made", |tree| !tree.has("http-extract-dialog"));
+        self.0.until("the rule is made", |tree| !tree.has("http-extract-dialog"));
     }
 
     /// Saves the whole body in the file answered to the dialog.
@@ -65,7 +65,7 @@ impl Response<'_> {
         self.0.click("http-response-save-note", "« Save as note »");
         self.0.replace("save-as-note-title", "the note's title", title);
         self.0.click("save-as-note-submit", "« Save »");
-        self.0.expect("the note is saved", |tree| !tree.has("save-as-note-title"));
+        self.0.until("the note is saved", |tree| !tree.has("save-as-note-title"));
     }
 
     /// Opens the script that stopped the send, at its line.
@@ -81,7 +81,7 @@ impl Response<'_> {
     /// Refuses the file a script asked for.
     pub fn refuse_file(&mut self) {
         self.0.click("http-script-file-cancel", "« Cancel »");
-        self.0.expect("the question goes", |tree| !tree.has("http-script-file-confirm"));
+        self.0.until("the question goes", |tree| !tree.has("http-script-file-confirm"));
     }
 
     /// Opens the console.
@@ -92,107 +92,80 @@ impl Response<'_> {
     /// Empties the console.
     pub fn clear_console(&mut self) {
         self.0.click("http-console-clear", "the console's « Clear »");
-        self.0.expect("the console is empty", |tree| !tree.has("http-console-line"));
-    }
-
-    /// The answer came, with this status.
-    pub fn expect_status(&mut self, status: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.text("http-response-status").as_deref() == Some(status) && !tree.has("http-response-sending")
-        });
-    }
-
-    /// The answer says how long it took and how much it weighs.
-    pub fn expect_time_and_size(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("http-response-time") && tree.has("http-response-size"));
+        self.0.until("the console is empty", |tree| !tree.has("http-console-line"));
     }
 
     /// The body says this.
     pub fn expect_body(&mut self, words: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let read = tree.text("http-response-pretty").or_else(|| tree.text("http-response-body"));
-            read.is_some_and(|body| body.contains(words))
-        });
+        self.0.expect(|s| s.response().body.contains(words), says);
     }
+}
 
-    /// The part shown says this.
-    pub fn expect_saying(&mut self, words: &str, says: &str) {
-        self.0.expect(says, |tree| tree.mentions(words));
-    }
-
-    /// The timeline shows what was sent, beginning so.
-    pub fn expect_sent(&mut self, start: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.text("http-response-sent").is_some_and(|sent| sent.starts_with(start)));
-    }
-
-    /// The timeline shows as many redirects.
-    pub fn expect_redirects(&mut self, count: usize, says: &str) {
-        self.0.expect(says, |tree| tree.count("http-response-redirect") == count);
-    }
-
-    /// The answer set this cookie.
-    pub fn expect_cookie(&mut self, name: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.texts("http-response-cookie").iter().any(|it| it == name));
-    }
-
-    /// The body is a picture, shown.
-    pub fn expect_picture(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.has("http-response-image"));
-    }
-
+/// The answer under the request open. What it does not show is empty, or false.
+#[expect(clippy::struct_excessive_bools, reason = "what the screen shows, a fact a field")]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Answer {
+    /// Its status, « 200 OK »; empty while the send is under way.
+    pub status: String,
+    /// It says how long it took and how much it weighs.
+    pub timed: bool,
+    /// Its body, as it is read: formatted or raw.
+    pub body: String,
+    /// What the timeline shows was sent, its first line first.
+    pub sent: String,
+    /// How many redirects the timeline shows.
+    pub redirects: usize,
+    /// The cookies it set, by their names.
+    pub cookies: Vec<String>,
+    /// Its body is a picture, shown.
+    pub picture: bool,
     /// The send was cancelled.
-    pub fn expect_cancelled(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.has("http-response-cancelled"));
+    pub cancelled: bool,
+    /// Why the send was refused.
+    pub refused: String,
+    /// What the script that stopped the send says.
+    pub stopped: String,
+    /// Where it stopped is said.
+    pub stopped_where: bool,
+    /// The file a script asks to send, waiting for a yes.
+    pub file_asked: String,
+    /// Every test passed, or one failed.
+    pub tests_passed: bool,
+    pub tests_failed: bool,
+    /// The tests, by their names.
+    pub tests: Vec<String>,
+    /// What the failed test expected, against what it received.
+    pub versus: String,
+}
+
+impl Screen {
+    /// The answer under the request open.
+    pub fn response(&self) -> Answer {
+        let tree = &self.0;
+        let text = |id: &str| tree.text(id).unwrap_or_default();
+        let sending = tree.has("http-response-sending");
+        Answer {
+            status: if sending { String::new() } else { text("http-response-status") },
+            timed: tree.has("http-response-time") && tree.has("http-response-size"),
+            body: tree.text("http-response-pretty").unwrap_or_else(|| text("http-response-body")),
+            sent: text("http-response-sent"),
+            redirects: tree.count("http-response-redirect"),
+            cookies: tree.texts("http-response-cookie"),
+            picture: tree.has("http-response-image"),
+            cancelled: tree.has("http-response-cancelled"),
+            refused: text("http-response-failure"),
+            stopped: text("http-script-stop-message"),
+            stopped_where: tree.has("http-script-stop-where"),
+            file_asked: text("http-script-file-confirm"),
+            tests_passed: tree.has("http-tests-passed"),
+            tests_failed: tree.has("http-tests-failed"),
+            tests: tree.texts("http-test"),
+            versus: text("http-test-versus"),
+        }
     }
 
-    /// The send was refused, and says this.
-    pub fn expect_refused(&mut self, words: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.text("http-response-failure").is_some_and(|said| said.contains(words)));
-    }
-
-    /// A script stopped the send, its message and its line said.
-    pub fn expect_stopped(&mut self, message: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let stopped = tree.text("http-script-stop-message");
-            tree.has("http-script-stop-where") && stopped.is_some_and(|said| said.contains(message))
-        });
-    }
-
-    /// A script asks to send a file: nothing has left.
-    pub fn expect_file_asked(&mut self, name: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let asked = tree.text("http-script-file-confirm");
-            !tree.has("http-response-status") && asked.is_some_and(|said| said.contains(name))
-        });
-    }
-
-    /// Every test of the answer passed, this one among them.
-    pub fn expect_test_passed(&mut self, name: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.has("http-tests-passed") && tree.texts("http-test").iter().any(|it| it == name)
-        });
-    }
-
-    /// A test of the answer failed, with what it expected and what it received.
-    pub fn expect_test_failed(&mut self, name: &str, (expected, received): (&str, &str), says: &str) {
-        self.0.expect(says, |tree| {
-            let versus = tree.text("http-test-versus").unwrap_or_default();
-            tree.has("http-tests-failed")
-                && tree.texts("http-test").iter().any(|it| it == name)
-                && versus.contains(expected)
-                && versus.contains(received)
-        });
-    }
-
-    /// The console heard this.
-    pub fn expect_console(&mut self, words: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let mut lines = tree.all("http-console-line").into_iter();
-            lines.any(|line| said(line).contains(words))
-        });
+    /// The lines of the console, top to bottom.
+    pub fn console(&self) -> Vec<String> {
+        self.0.all("http-console-line").into_iter().map(said).collect()
     }
 }

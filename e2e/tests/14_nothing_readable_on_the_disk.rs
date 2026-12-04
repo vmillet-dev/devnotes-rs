@@ -3,7 +3,7 @@
 //! database and its copies, the logs, the preferences. An attachment opened is the one plain copy,
 //! and it goes with DevNotes, even after a crash.
 
-use e2e::{App, Area, Body, Method, PASSPHRASE, Shortcut, Spot, step};
+use e2e::{App, Area, Body, Method, PASSPHRASE, Screen, Shortcut, Spot, step};
 
 // Each a word nothing else on the disk says: read there, it was written in the clear.
 const SNIPPET: &str = "larkspur-snippet";
@@ -93,7 +93,7 @@ fn everything_sealed(app: &mut App, api: &str) {
         app.prefs().add_variable("region", GLOBAL);
         app.prefs().close();
         app.notes().search(SEARCHED);
-        app.notes().expect_nothing_found("nothing answers the word");
+        app.expect(Screen::nothing_found, "nothing answers the word");
         app.notes().clear_search();
     });
 

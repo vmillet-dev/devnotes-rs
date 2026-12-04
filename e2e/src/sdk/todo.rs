@@ -1,6 +1,6 @@
 use egui::accesskit::Node;
 
-use super::{App, Shortcut};
+use super::{App, Screen, Shortcut};
 use crate::driver::{Tree, is_on};
 
 /// The todo list open.
@@ -17,7 +17,7 @@ impl Todo<'_> {
     pub fn add_empty(&mut self) {
         let before = self.0.tree().count("checklist-text");
         self.0.click("checklist-add", "« Add a task »");
-        self.0.expect("a new row takes the keyboard", |tree| {
+        self.0.until("a new row takes the keyboard", |tree| {
             tree.count("checklist-text") == before + 1 && tree.has_focus("checklist-text")
         });
     }
@@ -48,27 +48,26 @@ impl Todo<'_> {
         self.0.click_nth("checklist-remove", task, "the task's cross");
     }
 
-    /// The tasks, top to bottom.
-    pub fn expect(&mut self, tasks: &[&str], says: &str) {
-        self.0.expect(says, |tree| words(tree) == tasks);
-    }
-
-    /// Which tasks are ticked, top to bottom.
-    pub fn expect_ticked(&mut self, ticked: &[bool], says: &str) {
-        self.0.expect(says, |tree| {
-            let boxes: Vec<bool> = tree.all("checklist-check").into_iter().map(is_on).collect();
-            boxes == ticked
-        });
-    }
-
     fn take(&mut self, task: usize) {
         self.0.click_nth("checklist-text", task, "the task");
         self.0
-            .expect("the task has the keyboard", |tree| tree.has_focus("checklist-text"));
+            .until("the task has the keyboard", |tree| tree.has_focus("checklist-text"));
     }
 }
 
 fn words(tree: &Tree) -> Vec<String> {
     let rows = tree.all("checklist-text").into_iter();
     rows.map(|row| Node::value(row).unwrap_or_default().to_owned()).collect()
+}
+
+impl Screen {
+    /// The tasks of the list open, top to bottom.
+    pub fn tasks(&self) -> Vec<String> {
+        words(&self.0)
+    }
+
+    /// Which tasks of the list open are ticked, top to bottom.
+    pub fn ticked_tasks(&self) -> Vec<bool> {
+        self.0.all("checklist-check").into_iter().map(is_on).collect()
+    }
 }

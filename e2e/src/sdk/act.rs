@@ -23,12 +23,12 @@ impl App {
     }
 
     /// Reads the screen until `holds` is true of it: answers arrive from the core frames later.
-    pub(super) fn expect(&mut self, says: &str, holds: impl Fn(&Tree) -> bool) {
+    pub(super) fn until(&mut self, says: &str, holds: impl Fn(&Tree) -> bool) {
         self.seen(says, |tree| holds(tree).then_some(()));
     }
 
     /// What the screen shows once egui has nothing left to draw: for what must not be there.
-    pub(super) fn expect_at_rest(&mut self, says: &str, holds: impl Fn(&Tree) -> bool) {
+    pub(super) fn at_rest(&mut self, says: &str, holds: impl Fn(&Tree) -> bool) {
         self.driver.settle();
         assert!(holds(&self.tree()), "« {} »: {says}", current_step());
     }
@@ -114,7 +114,7 @@ impl App {
     pub(super) fn arm_nth(&mut self, id: &str, n: usize, name: &str) {
         let before = self.seen(&format!("{name} is on the screen"), |tree| tree.texts(id).get(n).cloned());
         self.click_nth(id, n, name);
-        self.expect(&format!("{name} asks for a second click"), |tree| {
+        self.until(&format!("{name} asks for a second click"), |tree| {
             tree.texts(id).get(n).is_some_and(|now| *now != before)
         });
     }
@@ -135,7 +135,7 @@ impl App {
         };
         let shown = tree.count(DISMISS);
         self.click_nth(DISMISS, at, "the toast's cross");
-        self.expect("the toast goes", |tree| tree.count(DISMISS) < shown);
+        self.until("the toast goes", |tree| tree.count(DISMISS) < shown);
         true
     }
 
@@ -311,7 +311,7 @@ impl App {
     /// Scrolls `within` until a control stands above `foot`: a panel draws what lies past its edge
     /// too, where no click reaches it.
     pub(super) fn reach(&mut self, within: &str, (id, name): (&str, &str), foot: &str) {
-        self.expect(&format!("{name} is on the screen"), |tree| tree.has(id));
+        self.until(&format!("{name} is on the screen"), |tree| tree.has(id));
         for _ in 0..60 {
             let tree = self.tree();
             let place = |id| tree.find(id).and_then(Node::bounds);

@@ -1,7 +1,7 @@
 use egui::accesskit::{Node, Rect};
 use egui::{Pos2, Vec2};
 
-use super::{App, Shortcut};
+use super::{App, Screen, Shortcut};
 use crate::driver::{Tree, middle, said, within};
 
 /// The board: a space's folders drawn as zones holding their notes, the loose ones beside them.
@@ -10,17 +10,17 @@ pub struct Board<'a>(pub(super) &'a mut App);
 /// Where a zone stands and how large it is, as a journey keeps it to compare.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Place {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
 }
 
 impl Board<'_> {
     /// Shows the space as a board.
     pub fn show(&mut self) {
         self.0.click("view-board", "« Board »");
-        self.0.expect("the board is drawn", |tree| tree.has("board"));
+        self.0.until("the board is drawn", |tree| tree.has("board"));
     }
 
     /// Drags a card into a zone.
@@ -65,7 +65,7 @@ impl Board<'_> {
         self.0.drag(from, from + Vec2::new(300.0, 220.0));
         self.0.fill("folder-name-input", "the new folder's name", name);
         self.0.press(Shortcut::Enter);
-        self.expect_zone(name, "the folder is a zone");
+        self.0.expect(|s| s.zone_place(name).is_some(), "the folder is a zone");
     }
 
     /// Opens a zone's folder by its title.
@@ -97,90 +97,9 @@ impl Board<'_> {
         place(self.zone(zone))
     }
 
-    /// The zones are these, in any order.
-    pub fn expect_zones(&mut self, zones: &[&str], says: &str) {
-        self.0.expect(says, |tree| {
-            let mut drawn = tree.texts("board-zone-open");
-            let mut wanted = zones.to_vec();
-            drawn.sort();
-            wanted.sort_unstable();
-            drawn == wanted
-        });
-    }
-
-    /// A zone is drawn.
-    pub fn expect_zone(&mut self, zone: &str, says: &str) {
-        self.0.expect(says, |tree| zone_of(tree, zone).is_some());
-    }
-
-    /// A zone holds these notes.
+    /// A zone holds these notes, in reading order.
     pub fn expect_in_zone(&mut self, zone: &str, notes: &[&str], says: &str) {
-        self.0.expect(says, |tree| held(tree, zone) == notes);
-    }
-
-    /// A zone holds this note, among others.
-    pub fn expect_holding(&mut self, zone: &str, note: &str, says: &str) {
-        self.0.expect(says, |tree| held(tree, zone).iter().any(|card| card == note));
-    }
-
-    /// These notes stand loose, beside the zones, in any order.
-    pub fn expect_loose(&mut self, notes: &[&str], says: &str) {
-        self.0.expect(says, |tree| {
-            let mut drawn = tree.texts("board-loose-card");
-            let mut wanted = notes.to_vec();
-            drawn.sort();
-            wanted.sort_unstable();
-            drawn == wanted
-        });
-    }
-
-    /// A zone is elsewhere than `before`, of the same size.
-    pub fn expect_moved(&mut self, zone: &str, before: Place, says: &str) {
-        self.0.expect(says, |tree| {
-            zone_of(tree, zone).map(place).is_some_and(|now| {
-                ((now.x - before.x).abs() > 0.5 || (now.y - before.y).abs() > 0.5)
-                    && (now.width - before.width).abs() < 0.5
-            })
-        });
-    }
-
-    /// A zone is elsewhere than `before`, whatever its size.
-    pub fn expect_moved_anywhere(&mut self, zone: &str, before: Place, says: &str) {
-        self.0
-            .expect(says, |tree| zone_of(tree, zone).map(place).is_some_and(|now| now != before));
-    }
-
-    /// A zone is wider than `before`, where it was.
-    pub fn expect_wider(&mut self, zone: &str, before: Place, says: &str) {
-        self.0.expect(says, |tree| {
-            zone_of(tree, zone)
-                .map(place)
-                .is_some_and(|now| now.width > before.width + 100.0 && (now.x - before.x).abs() < 0.5)
-        });
-    }
-
-    /// A zone stands exactly where and as large as `before`.
-    pub fn expect_place(&mut self, zone: &str, before: Place, says: &str) {
-        self.0.expect(says, |tree| zone_of(tree, zone).map(place) == Some(before));
-    }
-
-    /// A note the search leaves out stays on the board, dimmed.
-    pub fn expect_dimmed(&mut self, note: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let loose = tree.all("board-loose-card").into_iter();
-            let mut cards = loose.chain(tree.all("board-zone-card"));
-            cards.any(|card| said(card) == note && card.is_disabled())
-        });
-    }
-
-    /// The board is on the screen.
-    pub fn expect(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.has("board"));
-    }
-
-    /// The space is listed, not on a board.
-    pub fn expect_list(&mut self, says: &str) {
-        self.0.expect(says, |tree| !tree.has("board") && tree.is_on("view-list"));
+        self.0.expect_eq(|s| s.zone_cards(zone), notes, says);
     }
 
     fn zone(&mut self, zone: &str) -> Rect {
@@ -226,4 +145,59 @@ fn place(zone: Rect) -> Place {
 fn corner(place: Rect) -> Pos2 {
     #[expect(clippy::cast_possible_truncation, reason = "points on a screen")]
     Pos2::new(place.x0 as f32, place.y0 as f32)
+}
+
+impl Place {
+    /// Whether it stands elsewhere than `other`, whatever its size.
+    pub fn moved_from(&self, other: Place) -> bool {
+        (self.x - other.x).abs() > 0.5 || (self.y - other.y).abs() > 0.5
+    }
+
+    /// Whether it is as wide as `other`.
+    pub fn as_wide_as(&self, other: Place) -> bool {
+        (self.width - other.width).abs() < 0.5
+    }
+}
+
+impl Screen {
+    /// Whether the space is drawn as a board.
+    pub fn board_shown(&self) -> bool {
+        self.0.has("board")
+    }
+
+    /// Whether the space is listed, its list chosen.
+    pub fn list_shown(&self) -> bool {
+        !self.0.has("board") && self.0.is_on("view-list")
+    }
+
+    /// The board's zones, by their folders' names, sorted: a board has no reading order.
+    pub fn zones(&self) -> Vec<String> {
+        let mut zones = self.0.texts("board-zone-open");
+        zones.sort();
+        zones
+    }
+
+    /// The notes a zone holds, in reading order; none when it is not drawn.
+    pub fn zone_cards(&self, zone: &str) -> Vec<String> {
+        held(&self.0, zone)
+    }
+
+    /// Where a zone stands, when it is drawn.
+    pub fn zone_place(&self, zone: &str) -> Option<Place> {
+        zone_of(&self.0, zone).map(place)
+    }
+
+    /// The notes standing loose beside the zones, sorted.
+    pub fn loose(&self) -> Vec<String> {
+        let mut loose = self.0.texts("board-loose-card");
+        loose.sort();
+        loose
+    }
+
+    /// Whether a note stands on the board dimmed, left out by the search.
+    pub fn dimmed(&self, note: &str) -> bool {
+        let loose = self.0.all("board-loose-card").into_iter();
+        let mut cards = loose.chain(self.0.all("board-zone-card"));
+        cards.any(|card| said(card) == note && card.is_disabled())
+    }
 }
