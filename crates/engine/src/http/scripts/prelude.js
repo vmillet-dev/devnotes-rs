@@ -1597,5 +1597,5 @@
     });
   }
 
-  define(global, '__devnotes', { phase, nextTimer, fireTimers, wakeIdle });
+  define(global, '__prelude', { phase, nextTimer, fireTimers, wakeIdle });
 })(globalThis.__native);

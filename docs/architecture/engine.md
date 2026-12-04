@@ -23,7 +23,7 @@ restoring a copy closes the sockets and cancels the sends and runs first
 
 ### The binary, its profile and its window
 
-`crates/app` builds `devnotes`. `main` reads `--devnotes-script-host` before anything else
+`crates/app` builds `devnotes`. `main` reads `--script-host` before anything else
 (the core's `serve_scripts`: no window, no log), then `--profile <directory>`, which puts the
 whole profile, its logs and the window's geometry in that directory — tests and development
 only. Without it, `platform::paths::Locations::installed` resolves the profile

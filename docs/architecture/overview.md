@@ -71,6 +71,14 @@ crate, so that `engine`, `i18n`, `richtext`, `platform`, `ui` and `app` take a n
 never from one another (D10). The `DEVNOTES_` prefix of the environment variables stays as it is
 for now: the owner's choice.
 
+**A few names stay literal**, where Cargo and the file system read no variable: the binary's
+`[[bin]] name` and `CARGO_BIN_EXE_…`, the packager's `product-name`, `identifier` and `binaries`,
+the deb's `package-name` and file paths, the rpm's `name` and paths, `packaging/<slug>.desktop`
+(`Exec=`, `Icon=`, `Name=`), `Upstream-Name` in `packaging/copyright` and `icons/<slug>.svg`. A
+rename edits them by hand, and `crates/app/tests/names.rs` fails while one differs from the values.
+The names nobody outside the process reads carry none: the `--script-host` argument, the
+`__prelude` of the request scripts, the `network` thread.
+
 **What a rename costs**, accepted and not migrated: an archive exported under the previous
 extension is no longer offered by the import's filter, and a request history holding the previous
 User-Agent shows it as a header of its own; a library, its preferences and its arrangement are not

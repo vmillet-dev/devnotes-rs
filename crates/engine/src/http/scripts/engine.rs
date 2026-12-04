@@ -194,14 +194,14 @@ fn drive(ctx: &Ctx<'_>, job: &Job, deadline: Instant, time: Duration) -> Outcome
         Err(failure) => return Outcome::failed(failure),
     };
     let started = (|| -> rquickjs::Result<(Promise<'_>, Loop<'_>)> {
-        let devnotes: Object<'_> = ctx.globals().get("__devnotes")?;
-        let phase: Function<'_> = devnotes.get("phase")?;
+        let prelude: Object<'_> = ctx.globals().get("__prelude")?;
+        let phase: Function<'_> = prelude.get("phase")?;
         let given = ctx.json_parse(serde_json::to_string(job).unwrap_or_default())?;
         let promise: Promise<'_> = phase.call((given, functions))?;
         let driven = Loop {
-            next_timer: devnotes.get("nextTimer")?,
-            fire_timers: devnotes.get("fireTimers")?,
-            wake_idle: devnotes.get("wakeIdle")?,
+            next_timer: prelude.get("nextTimer")?,
+            fire_timers: prelude.get("fireTimers")?,
+            wake_idle: prelude.get("wakeIdle")?,
         };
         Ok((promise, driven))
     })();

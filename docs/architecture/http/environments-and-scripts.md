@@ -111,7 +111,7 @@ written again with `GOLDEN_WRITE=1`, then read before they are kept).
 (#492, `http/scripts/`). The WebView cannot run it — its CSP forbids `eval`, and should — and the
 application's own process holds the library's key and every note: an engine bug there reaches
 them. So `ScriptProcess::start` (`process.rs`) launches `current_exe()` with
-`--devnotes-script-host`, which `main` reads **before Tauri** (no window, no single instance, no
+`--script-host`, which `main` reads **before Tauri** (no window, no single instance, no
 library), its environment cleared but for what loads the executable (`SystemRoot`,
 `LD_LIBRARY_PATH`). The host (`child.rs`) reads one JSON message a line on its standard input and
 answers on its standard output.
