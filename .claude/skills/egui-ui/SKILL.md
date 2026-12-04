@@ -19,7 +19,7 @@ D32): read a screen's component and its SCSS before changing it, and its capture
   or the index (reads included); `compute` for pure work; `spawn` for the network (D11). Never
   `block_on`, never a lock taken while drawing. Only exception: a pure core function whose input
   the screen bounds, under 1 ms, called directly but still through `api/` (D12). Every concurrency
-  rule is in `docs/architecture/backend.md` → "The concurrency rules"; one that is not there does not exist.
+  rule is in `docs/architecture/interface/backend.md` → "The concurrency rules"; one that is not there does not exist.
 - A data rule (what a `{{field}}`, a variable name, a heading is) belongs to the core: `text`,
   `richtext`, `drawing` take its result as an argument and never redefine it (D10).
 - Drawing reads a screen's state (`&…State`) and may change its view (`&mut …View`: text being

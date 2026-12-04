@@ -1,6 +1,6 @@
 # Tools
 
-The tools and their one contract, and the JSON explorer and visualiser. [Home](README.md)
+The tools and their one contract, and the JSON explorer and visualiser. [Home](../README.md)
 
 ## The tools: one contract, and the rest written once
 

@@ -1,6 +1,6 @@
 # The website
 
-devnotes.fr: its project, its pages and how it is published. [Home](README.md)
+devnotes.fr: its project, its pages and how it is published. [Home](../README.md)
 
 The showcase site, devnotes.fr, lives in `website/`: an Angular project of its own, outside the
 Cargo workspace, with its own `package.json` and lockfile (`npm ci` from `website/`). There is

@@ -1,6 +1,6 @@
 # Language, accessibility and theming
 
-The translations, the accessibility floor, and the theme tokens every screen reads. [Home](README.md)
+The translations, the accessibility floor, and the theme tokens every screen reads. [Home](../README.md)
 
 ## i18n
 

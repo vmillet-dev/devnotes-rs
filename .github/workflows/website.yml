@@ -2,7 +2,7 @@ name: Website
 
 # devnotes.fr: the site built from `website/` and `docs/content/`, pushed as the whole content of
 # one commit to the `main` of `vmillet-dev/devnotes-website`, whose webhook deploys it
-# (docs/architecture/website.md → "The website"). Two things change what it shows: a push to `main` that
+# (docs/architecture/project/website.md → "The website"). Two things change what it shows: a push to `main` that
 # touches its sources, and a release, whose files the download page names. The second needs the
 # run that follows `Release`: what that workflow pushes with its own token triggers nothing.
 on:

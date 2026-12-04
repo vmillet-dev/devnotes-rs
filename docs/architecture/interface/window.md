@@ -1,6 +1,6 @@
 # The window and its menus
 
-What surrounds the areas: the title bar and its bands, the chrome, motion, the theme, the palette, the « Fichier » menu, preferences, shortcuts, help, the first launch and the update prompt. [Home](README.md)
+What surrounds the areas: the title bar and its bands, the chrome, motion, the theme, the palette, the « Fichier » menu, preferences, shortcuts, help, the first launch and the update prompt. [Home](../README.md)
 
 ## The title bar, and the two bands under it
 

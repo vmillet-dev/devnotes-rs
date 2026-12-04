@@ -1,6 +1,6 @@
 # Testing
 
-The benchmarks and their figures, the Rust tests, the interface tests and the journeys. [Home](README.md)
+The benchmarks and their figures, the Rust tests, the interface tests and the journeys. [Home](../README.md)
 
 ## Benchmarks
 

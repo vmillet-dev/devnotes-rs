@@ -17,4 +17,4 @@ Checklist on the change (`git diff main...`, and `git diff HEAD` for what is not
 6. **Dependencies**: see `dependency-audit` if `Cargo.toml`/`package.json` changed.
 7. Report findings by severity with file:line; state what you did not check. Do not auto-fix crypto findings.
 
-Reference: `docs/architecture/libraries.md` → "Encryption at rest".
+Reference: `docs/architecture/core/libraries.md` → "Encryption at rest".

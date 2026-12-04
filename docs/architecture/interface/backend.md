@@ -1,6 +1,6 @@
 # Backend and events (interface ↔ core)
 
-How the window calls the core and gets its answers: the three queues, frames and actions, notifiers, the widget kit, errors, the language, service functions and validation. [Home](README.md)
+How the window calls the core and gets its answers: the three queues, frames and actions, notifiers, the widget kit, errors, the language, service functions and validation. [Home](../README.md)
 
 The interface calls the core in the same process, through **one façade**, `ui::api` — the only
 place that names an engine function, one file per feature, each function choosing its queue

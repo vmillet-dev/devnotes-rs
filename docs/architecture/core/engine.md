@@ -1,6 +1,6 @@
 # The core
 
-The engine and the binary that hosts it, the in-memory index of notes, persistence in SQLite, and the services every feature shares. [Home](README.md)
+The engine and the binary that hosts it, the in-memory index of notes, persistence in SQLite, and the services every feature shares. [Home](../README.md)
 
 ## The engine and its host
 
@@ -374,7 +374,7 @@ colour, created_at)` and `notes.folder_id` points into it. ⚠️ The column was
   impossible to order.
 - **Deletion is a column, not a `DELETE`.** `notes.deleted_at` (the `trash_and_attachments`
   migration) is `NULL` for a live note, which lets the index be partial and every read filter
-  on `deleted_at IS NULL`. See [The trash](notes/editing.md#the-trash-and-undoing-a-deletion) for what that
+  on `deleted_at IS NULL`. See [The trash](../notes/editing.md#the-trash-and-undoing-a-deletion) for what that
   costs and buys.
 - **Attachment bytes are not in the database.** The `attachments` table holds a record; the
   file sits in the library's `attachments/`. A base growing by 10 MB per screenshot would

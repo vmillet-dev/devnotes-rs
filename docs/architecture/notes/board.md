@@ -1,6 +1,6 @@
 # Spaces, folders and the board
 
-The library rail and the space switcher, folders inside a space, and the board: its behaviour, its arrangement and its drawing. [Home](README.md)
+The library rail and the space switcher, folders inside a space, and the board: its behaviour, its arrangement and its drawing. [Home](../README.md)
 
 ## The library rail
 

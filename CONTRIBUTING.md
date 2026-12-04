@@ -30,7 +30,7 @@ A debug build writes its log on the terminal from `debug` up, a release from `in
 the profile's `logs/` keeps warnings and errors, each after the lines that led to it. `DEVNOTES_LOG`
 changes the levels for one run, in `flexi_logger`'s syntax
 (`DEVNOTES_LOG=engine=trace,ui::backend=debug cargo run -p app -- …`); what a line may say is in
-[docs/architecture/logs.md](docs/architecture/logs.md).
+[docs/architecture/project/logs.md](docs/architecture/project/logs.md).
 
 Node.js 24 runs the release scripts, which have no dependency; nothing is installed at the root.
 The website has its own project in `website/`.
@@ -128,7 +128,7 @@ a third time, never for one step. A control without an `author_id` gets one thro
 | ---------------------------------- | ---------------------------------------------------------------------------- |
 | `node --test "scripts/*.test.mjs"` | The release scripts' tests, and the architecture wiki's references and links |
 | `node scripts/prettier.mjs`        | Copies the Prettier compiled in into `crates/text/prettier`                  |
-| `cargo bench -p engine`            | The core's benchmarks (not in CI; see `docs/architecture/testing.md`)        |
+| `cargo bench -p engine`            | The core's benchmarks (not in CI; see `docs/architecture/project/testing.md`)        |
 | `cargo run -p app --example icons` | Redraws `crates/app/icons/` from `devnotes.svg`                              |
 
 ## The layout

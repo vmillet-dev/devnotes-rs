@@ -1,6 +1,6 @@
 # Updates and releases
 
-How the application updates itself, how a release is built, what the release binary is, and how far back an upgrade reaches. The procedure is `docs/releasing.md`. [Home](README.md)
+How the application updates itself, how a release is built, what the release binary is, and how far back an upgrade reaches. The procedure is `docs/releasing.md`. [Home](../README.md)
 
 ## Application updates
 

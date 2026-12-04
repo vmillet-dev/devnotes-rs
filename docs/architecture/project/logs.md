@@ -1,6 +1,6 @@
 # Logs
 
-What the application writes about itself, where, at which level, and what a line may say (D35). [Home](README.md)
+What the application writes about itself, where, at which level, and what a line may say (D35). [Home](../README.md)
 
 ## The three outputs
 

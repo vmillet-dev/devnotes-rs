@@ -1,6 +1,6 @@
 # Interface (egui)
 
-How `crates/ui` is laid out and draws: where a file goes, no router, state and actions, the editing core, rendering, the keyboard, highlighting and Prettier. [Home](README.md)
+How `crates/ui` is laid out and draws: where a file goes, no router, state and actions, the editing core, rendering, the keyboard, highlighting and Prettier. [Home](../README.md)
 
 `crates/ui` is the window: the frame, its state, its screens and its widgets. It is the shape of
 the screen, and it calls the core through `ui::api` alone (→ "Backend and events"). Each

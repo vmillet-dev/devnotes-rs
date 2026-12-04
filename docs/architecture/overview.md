@@ -99,12 +99,12 @@ database — the repository's `CHANGELOG.md` is baked into the binary by `includ
 parsed by `changelog/model.rs`. It keeps the convention all the same, the service function in the file
 and the rules in the module, which is what lets the parser be tested on its own.
 `json.rs` is the other one without a table: it takes a text and answers what the JSON
-visualiser draws — see [The JSON visualiser's model](tools.md#the-json-visualisers-model).
+visualiser draws — see [The JSON visualiser's model](tools/tools.md#the-json-visualisers-model).
 
 `transfer` is the one without a `store.rs`: import and export read and write **whole
 libraries**, so they compose the two other stores rather than owning a table. That is also why
 it is the only feature allowed a `notes::store::all` — a raw note list, which no service function ever
-returns to the interface (see [Data access](backend.md#data-access)). Its rules sit in two modules of its
+returns to the interface (see [Data access](interface/backend.md#data-access)). Its rules sit in two modules of its
 own instead: `transfer/bundle.rs` (what travels with an export, how an import merges) and
 `transfer/file.rs` (reading and writing the file, staged then renamed).
 

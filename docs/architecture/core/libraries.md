@@ -1,6 +1,6 @@
 # Libraries
 
-A library on the disk: encryption at rest and its gate, several libraries and their registry, the two scopes of preference, the copies, attachments and import/export. [Home](README.md)
+A library on the disk: encryption at rest and its gate, several libraries and their registry, the two scopes of preference, the copies, attachments and import/export. [Home](../README.md)
 
 ## Encryption at rest
 
