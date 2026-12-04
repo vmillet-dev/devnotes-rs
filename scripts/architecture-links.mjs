@@ -198,9 +198,15 @@ function brokenLinks(path, text, files) {
   return problems;
 }
 
-/** Every tracked file of the repository at `root`, by path: the text of those a reference or a link may stand in. */
+/**
+ * Every file of the repository at `root` that git does not ignore, written or not yet added, by
+ * path: the text of those a reference or a link may stand in.
+ */
 export function repository(root) {
-  const listed = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0');
+  const listed = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+    cwd: root,
+    encoding: 'utf8',
+  }).split('\0');
   const files = new Map();
   for (const path of listed.filter(Boolean)) {
     const read = SCANNED.test(path) && existsSync(join(root, path));
