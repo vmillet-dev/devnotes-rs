@@ -469,12 +469,7 @@ impl App {
     /// *File → Quit*, clicked again as it asks, and DevNotes ends.
     pub fn quit_from_the_menu(mut self) {
         self.click("file-menu", "the « File » menu");
-        let quit = self.tree().text("file-quit").unwrap_or_default();
-        self.click("file-quit", "« Quit »");
-        self.expect("« Quit » asks for a second click", |tree| {
-            tree.text("file-quit").is_some_and(|said| said != quit)
-        });
-        self.click("file-quit", "« Quit » again");
+        self.click_twice("file-quit", "« Quit »");
         self.ended();
     }
 

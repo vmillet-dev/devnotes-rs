@@ -155,12 +155,13 @@ impl Editor<'_> {
         self.0.expect("the find bar closes", |tree| !tree.has("search-field"));
     }
 
-    /// Leaves the note by Esc: the field first, then the note.
+    /// Leaves the note by Esc: the field that has the keyboard first, then the note.
     pub fn leave_by_escape(&mut self) {
-        self.0.press(Shortcut::Escape);
-        if self.0.tree().has("editor-title") {
+        if self.0.tree().typing() {
             self.0.press(Shortcut::Escape);
+            self.0.expect("the field lets the keyboard go", |tree| !tree.typing());
         }
+        self.0.press(Shortcut::Escape);
         self.expect_closed("the note closes");
     }
 

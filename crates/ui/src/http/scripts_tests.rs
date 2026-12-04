@@ -1,4 +1,4 @@
-//! The script editor over a real core. What runs them is the application relaunched: scenario 34.
+//! The script editor over a real core. What runs them is the application relaunched: journey 10.
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

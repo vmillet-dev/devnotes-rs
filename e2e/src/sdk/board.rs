@@ -23,12 +23,6 @@ impl Board<'_> {
         self.0.expect("the board is drawn", |tree| tree.has("board"));
     }
 
-    /// Shows the space as a list.
-    pub fn show_list(&mut self) {
-        self.0.click("view-list", "« List »");
-        self.0.expect("the list is back", |tree| !tree.has("board"));
-    }
-
     /// Drags a card into a zone.
     pub fn drag_card_into(&mut self, card: &str, zone: &str) {
         let from = self.card(card);

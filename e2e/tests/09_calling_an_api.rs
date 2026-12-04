@@ -12,7 +12,6 @@ fn calling_an_api() {
     let mut app = App::open("09_calling_an_api");
     let api = app.serve_api();
     app.window().widen();
-    app.window().go_to(Area::Http);
 
     the_rail(&mut app);
     the_tabs(&mut app);
@@ -27,6 +26,7 @@ fn calling_an_api() {
 
 fn the_rail(app: &mut App) {
     step("a collection, a folder and its requests are made from the empty rail", || {
+        app.window().go_to(Area::Http);
         app.http().new_collection(COLLECTION);
         app.http().new_folder(COLLECTION, FOLDER);
         app.http().new_request(FOLDER, "Login");

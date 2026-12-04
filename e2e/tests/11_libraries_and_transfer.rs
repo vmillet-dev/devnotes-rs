@@ -1,7 +1,7 @@
 //! Journey 11, « Several libraries, and moving notes between them »: a second library and its own
 //! phrase, what a switch and a deletion ask, and the files notes leave and come in by.
 
-use e2e::{App, Area, Export, PASSPHRASE, step};
+use e2e::{App, Area, Export, Language, PASSPHRASE, step};
 
 const FIRST: &str = "Personal";
 const SECOND: &str = "Office";
@@ -17,6 +17,9 @@ const LOOSE: &str = "Nightly dump";
 fn libraries_and_transfer() {
     let mut app = App::open("11_libraries_and_transfer");
     app.window().widen();
+    step("the reports are read in English", || {
+        app.prefs().change(|prefs| prefs.choose_language(Language::English));
+    });
 
     two_libraries(&mut app);
     what_is_asked_first(&mut app);
@@ -145,7 +148,8 @@ fn leaving(app: &mut App) {
         app.files().expect_none("none.devnotes", "nothing was written");
         app.rail().new_space("Empty");
         app.transfer().ask(Export::Space);
-        app.transfer().expect_reported("", "an empty space is said to be");
+        app.transfer()
+            .expect_reported("this space has no notes", "an empty space is said to be");
         app.transfer().expect_nothing_asked("no phrase is asked");
         app.files().expect_none("none.devnotes", "nothing was written");
     });
@@ -161,7 +165,8 @@ fn coming_in(app: &mut App) {
         app.transfer().try_phrase("not the file's phrase");
         app.transfer().expect_wrong_phrase("another phrase is refused");
         app.transfer().try_phrase(FILE_PHRASE);
-        app.transfer().expect_reported("2", "the two notes are said to have come in");
+        app.transfer()
+            .expect_reported("2 notes imported", "the two notes are said to have come in");
         app.rail().show_space(SPACE);
         app.notes().expect_cards(2, "they are in their space");
         app.rail().expect_no_folder("Unused", "a folder of nothing did not come");
@@ -174,7 +179,8 @@ fn coming_in(app: &mut App) {
     step("the same file again adds nothing, and says so", || {
         app.transfer().import();
         app.transfer().try_phrase(FILE_PHRASE);
-        app.transfer().expect_reported("", "the import reports");
+        app.transfer()
+            .expect_reported("Nothing to import", "the same file adds nothing");
         app.rail().show_space(SPACE);
         app.notes().expect_cards(2, "nothing came in");
         app.rail().expect_folders_named(FOLDER, 1, "nor a second folder");
@@ -183,11 +189,15 @@ fn coming_in(app: &mut App) {
     step("everything comes in, spaces merged by name", || {
         app.files().answer("everything.devnotes");
         app.transfer().import();
-        app.transfer().expect_reported("", "the import reports");
+        app.transfer().expect_reported(
+            "6 notes imported",
+            "the first library's own notes come in, the two already here skipped",
+        );
         app.rail().expect_one_space(SPACE, "the space is the same one");
         app.files().answer("selection.devnotes");
         app.transfer().import();
-        app.transfer().expect_reported("", "the selection reports too");
+        app.transfer()
+            .expect_reported("Nothing to import", "the selection was here already");
         app.rail().show_space(SPACE);
         app.notes().expect_cards(2, "its notes were there already");
     });
@@ -200,7 +210,8 @@ fn coming_in(app: &mut App) {
         app.trash().empty();
         app.trash().close();
         app.transfer().import();
-        app.transfer().expect_reported("", "the import reports");
+        app.transfer()
+            .expect_reported("1 note imported", "the note gone for good comes in");
         app.notes().expect_card(LOOSE, "the note is back");
     });
 }

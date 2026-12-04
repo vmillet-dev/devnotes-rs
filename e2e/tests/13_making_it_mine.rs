@@ -24,7 +24,7 @@ fn making_it_mine() {
 }
 
 fn the_look(app: &mut App) {
-    let apart = app.notes().cards_apart();
+    let apart = step("the cards are measured as they stand", || app.notes().cards_apart());
 
     step("the theme and the density show while chosen, and Cancel takes them back", || {
         app.prefs().open();
@@ -197,7 +197,7 @@ fn the_areas(app: &mut App) {
         app.notes().search("zz nothing is called this");
         app.notes().expect_nothing_found("nothing answers the search");
         app.press(Shortcut::ToolsArea);
-        app.tools().open("case");
+        app.tools().open("Case converter");
         app.press(Shortcut::HttpArea);
         app.http().new_draft();
         app.press(Shortcut::NotesArea);

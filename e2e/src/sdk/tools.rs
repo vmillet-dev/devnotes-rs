@@ -65,10 +65,10 @@ impl Tools<'_> {
         self.0.click("tools-rail-all", "« All tools »");
     }
 
-    /// Opens a tool from the home, by the name it goes by in the catalogue.
-    pub fn open(&mut self, tool: &str) {
-        self.0.click(&format!("tools-entry-{tool}"), "the tool on the home");
-        self.expect_tool_open("the tool opens");
+    /// Opens a tool from the home, by the name the catalogue gives it.
+    pub fn open(&mut self, name: &str) {
+        self.click_named("tools-entry-", name, "the tool on the home");
+        self.expect_open(name, "the tool opens");
     }
 
     /// Opens a tool from the keyboard: its name searched, walked down to and opened.

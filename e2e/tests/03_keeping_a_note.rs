@@ -13,7 +13,7 @@ const TOO_HEAVY: usize = 10 * 1024 * 1024 + 1;
 fn keeping_a_note() {
     let mut app = App::open("03_keeping_a_note");
     app.window().widen();
-    app.notes().write_snippet(NOTE, "pg_dump one");
+    step("a snippet to keep", || app.notes().write_snippet(NOTE, "pg_dump one"));
 
     on_top(&mut app);
     with_its_files(&mut app);

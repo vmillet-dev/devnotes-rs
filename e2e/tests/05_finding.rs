@@ -24,34 +24,36 @@ fn finding() {
 }
 
 fn four_notes(app: &mut App) {
-    app.rail().new_space("Work");
-    app.press(Shortcut::NewSnippet);
-    app.editor().type_title(DEPLOY);
-    app.editor().type_code("kubectl apply -f api.yaml");
-    app.editor().type_context("runbooks/zanzibar.md");
-    app.editor().add_tag("quokka");
-    app.editor().close();
-    app.press(Shortcut::NewTodoList);
-    app.editor().type_title(LIST);
-    app.todo().add("warn the walrus");
-    app.editor().add_tag("quokka");
-    app.editor().choose_due_tomorrow();
-    app.editor().close();
-    app.press(Shortcut::NewSnippet);
-    app.editor().type_title(QUERY);
-    app.editor().choose_language("sql");
-    app.editor().type_code("select 1");
-    app.editor().add_tag("narwhal");
-    app.editor().close();
-    app.notes().write_note(PLAN, "one thing after another");
-    app.notes().go_to_card(PLAN);
-    app.press(Shortcut::CardKey(Key::P));
-    app.notes().go_to_card(QUERY);
-    app.press(Shortcut::CardKey(Key::Num4));
-    // Esc would take it back while the bar offers to.
-    app.notes().dismiss_undo();
-    app.notes().clear_search();
-    app.notes().expect_cards(4, "the four notes are cards");
+    step("four notes to find, in a space of their own", || {
+        app.rail().new_space("Work");
+        app.press(Shortcut::NewSnippet);
+        app.editor().type_title(DEPLOY);
+        app.editor().type_code("kubectl apply -f api.yaml");
+        app.editor().type_context("runbooks/zanzibar.md");
+        app.editor().add_tag("quokka");
+        app.editor().close();
+        app.press(Shortcut::NewTodoList);
+        app.editor().type_title(LIST);
+        app.todo().add("warn the walrus");
+        app.editor().add_tag("quokka");
+        app.editor().choose_due_tomorrow();
+        app.editor().close();
+        app.press(Shortcut::NewSnippet);
+        app.editor().type_title(QUERY);
+        app.editor().choose_language("sql");
+        app.editor().type_code("select 1");
+        app.editor().add_tag("narwhal");
+        app.editor().close();
+        app.notes().write_note(PLAN, "one thing after another");
+        app.notes().go_to_card(PLAN);
+        app.press(Shortcut::CardKey(Key::P));
+        app.notes().go_to_card(QUERY);
+        app.press(Shortcut::CardKey(Key::Num4));
+        // Esc would take it back while the bar offers to.
+        app.notes().dismiss_undo();
+        app.notes().clear_search();
+        app.notes().expect_cards(4, "the four notes are cards");
+    });
 }
 
 fn searching(app: &mut App) {

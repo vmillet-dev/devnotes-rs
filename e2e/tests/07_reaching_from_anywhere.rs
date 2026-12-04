@@ -14,11 +14,13 @@ const OWN_BUTTONS: bool = !cfg!(target_os = "macos");
 #[test]
 fn reaching_from_anywhere() {
     let mut app = App::open_with_a_tray("07_reaching_from_anywhere");
-    app.notes().write_snippet(SNIPPET, "ssh {{host}} -p {{port=22}}");
-    app.window().go_to(Area::Http);
-    app.http().new_collection("Shop");
-    app.http().new_request("Shop", "Checkout");
-    app.window().go_to(Area::Notes);
+    step("a snippet and a request to reach", || {
+        app.notes().write_snippet(SNIPPET, "ssh {{host}} -p {{port=22}}");
+        app.window().go_to(Area::Http);
+        app.http().new_collection("Shop");
+        app.http().new_request("Shop", "Checkout");
+        app.window().go_to(Area::Notes);
+    });
 
     a_second_launch(&mut app);
     the_palette(&mut app);
