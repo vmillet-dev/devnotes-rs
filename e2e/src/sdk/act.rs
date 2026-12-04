@@ -91,24 +91,6 @@ impl App {
         self.click_at(middle(bounds), PointerButton::Primary);
     }
 
-    /// Clicks a control until it answers: a click is lost when the machine's own pointer moves, or
-    /// the screen does, between its press and its release.
-    pub(super) fn click_until(
-        &mut self,
-        name: &str,
-        click: impl Fn(&mut Self),
-        answered: impl Fn(&Tree) -> bool,
-    ) {
-        let until = Instant::now() + PATIENCE;
-        loop {
-            click(self);
-            if (0..20).any(|_| answered(&self.tree())) {
-                return;
-            }
-            assert!(Instant::now() < until, "« {} »: {name} answers a click", current_step());
-        }
-    }
-
     /// The first click on a button that asks before it acts: its name changes to ask for the
     /// second. The `n`th wearing `id`, in reading order, counting from 0.
     pub(super) fn arm_nth(&mut self, id: &str, n: usize, name: &str) {
@@ -239,22 +221,15 @@ impl App {
         self.type_text(text);
     }
 
-    /// Clicks a field until it holds the keyboard: what is typed a frame early goes nowhere. ⚠️ A
-    /// click can land in a frame that drops it; the next comes a few frames later — two at once
-    /// would be a double click.
+    /// Clicks a field, then waits for it to hold the keyboard: what is typed a frame early goes
+    /// nowhere.
     pub(super) fn take_keyboard(&mut self, id: &str, name: &str) {
         self.take_nth_keyboard(id, 0, name);
     }
 
     fn take_nth_keyboard(&mut self, id: &str, n: usize, name: &str) {
-        let until = Instant::now() + PATIENCE;
-        loop {
-            self.click_nth(id, n, name);
-            if (0..5).any(|_| self.tree().nth_has_focus(id, n)) {
-                return;
-            }
-            assert!(Instant::now() < until, "« {} »: {name} never took the keyboard", current_step());
-        }
+        self.click_nth(id, n, name);
+        self.until(&format!("{name} holds the keyboard"), |tree| tree.nth_has_focus(id, n));
     }
 
     /// Takes the keyboard to a control by Tab.
