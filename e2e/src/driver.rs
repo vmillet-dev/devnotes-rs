@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use egui::accesskit::{Node, NodeId, Rect, TreeUpdate};
+use egui::accesskit::{Node, NodeId, Rect, Toggled, TreeUpdate};
 use egui::{Event, Pos2};
 use egui_inspection::protocol::{self, Request, Response};
 
@@ -82,6 +82,12 @@ impl Tree {
         self.all(id).len()
     }
 
+    /// Whether anything on the screen says `words`.
+    pub(crate) fn mentions(&self, words: &str) -> bool {
+        let said = self.nodes.iter().flat_map(|(_, node)| [node.label(), node.value()]);
+        said.flatten().any(|text| text.contains(words))
+    }
+
     /// What a node says: its name, or its value when it has no name.
     pub(crate) fn text(&self, id: &str) -> Option<String> {
         self.find(id).map(said)
@@ -93,6 +99,11 @@ impl Tree {
 
     pub(crate) fn has_focus(&self, id: &str) -> bool {
         self.focused().is_some_and(|node| node.author_id() == Some(id))
+    }
+
+    /// What the control that has the keyboard says.
+    pub(crate) fn focused_says(&self) -> String {
+        self.focused().map(said).unwrap_or_default()
     }
 
     /// Where the keyboard is, as a failure says it.
@@ -120,6 +131,10 @@ pub(crate) fn within(node: &Node, place: Rect) -> bool {
             && bounds.y0 >= place.y0 - 1.0
             && bounds.y1 <= place.y1 + 1.0
     })
+}
+
+pub(crate) fn is_on(node: &Node) -> bool {
+    node.toggled() == Some(Toggled::True)
 }
 
 pub(crate) fn top(node: &Node) -> f64 {
@@ -199,6 +214,12 @@ impl Driver {
 
     pub(crate) fn apply(&mut self, events: Vec<Event>) {
         self.ask(&Request::ApplyEvents { events });
+    }
+
+    /// The window's inside, in points.
+    pub(crate) fn resize(&mut self, width: u32, height: u32) {
+        self.ask(&Request::Resize { width, height });
+        self.settle();
     }
 
     /// The directory of the profile the application runs on.

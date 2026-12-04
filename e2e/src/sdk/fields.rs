@@ -11,6 +11,18 @@ impl Fields<'_> {
         self.0.type_text(value);
     }
 
+    /// *Copy as is*: the braces stay.
+    pub fn copy_as_is(&mut self) {
+        self.0.click("placeholder-copy-raw", "« Copy as is »");
+        self.expect_closed("the form closes once the snippet is copied");
+    }
+
+    /// *Cancel*: nothing is kept.
+    pub fn cancel(&mut self) {
+        self.0.click("placeholder-cancel", "« Cancel »");
+        self.expect_closed("the form closes");
+    }
+
     /// Copies the snippet, filled.
     pub fn copy(&mut self) {
         self.0.press(Shortcut::Enter);
@@ -20,6 +32,14 @@ impl Fields<'_> {
     /// The form is open, the keyboard in its first field.
     pub fn expect_open(&mut self, says: &str) {
         self.0.expect(says, |tree| tree.has_focus("placeholder-input"));
+    }
+
+    /// A field holds this value.
+    pub fn expect_value(&mut self, field: usize, value: &str, says: &str) {
+        self.0.expect(says, |tree| {
+            let inputs = tree.all("placeholder-input");
+            inputs.get(field).and_then(|input| input.value()) == Some(value)
+        });
     }
 
     fn expect_closed(&mut self, says: &str) {

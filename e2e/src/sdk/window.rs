@@ -24,6 +24,11 @@ impl Window<'_> {
         }
     }
 
+    /// Makes the window wide enough for a note beside its cards, or over them with its details.
+    pub fn widen(&mut self) {
+        self.0.driver.resize(1_440, 900);
+    }
+
     /// Switches between dark and light from the title bar.
     pub fn switch_theme(&mut self) {
         self.0.click("theme-toggle", "the theme's button");

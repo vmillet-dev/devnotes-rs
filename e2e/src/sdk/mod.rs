@@ -2,29 +2,39 @@
 //! take its act and until it has taken it: a journey never waits on its own.
 
 mod act;
+mod attachments;
 mod clipboard;
 mod editor;
 mod fields;
+mod files;
 mod gate;
 mod help;
+mod history;
 mod http;
+mod json;
 mod notes;
 mod prefs;
 mod shortcut;
 mod tools;
+mod trash;
 mod window;
 
+pub use attachments::Attachments;
 pub use clipboard::Clipboard;
-pub use editor::{Editor, JsonView};
+pub use editor::Editor;
 pub use egui::Key;
 pub use fields::Fields;
+pub use files::Files;
 pub use gate::Gate;
 pub use help::Help;
+pub use history::History;
 pub use http::Http;
-pub use notes::{Named, Notes, Sample};
+pub use json::{Json, JsonView};
+pub use notes::{Named, Notes, QuickFilter, Sample};
 pub use prefs::{CardKey, DefaultKind, Density, Indent, Language, Page, Prefs, Switch, Theme};
 pub use shortcut::Shortcut;
 pub use tools::Tools;
+pub use trash::Trash;
 pub use window::{Area, Window};
 
 use std::ffi::OsString;
@@ -40,7 +50,7 @@ use crate::{PASSPHRASE, current_step, server};
 /// DevNotes as a person has it in front of them, on a profile of the journey's own.
 pub struct App {
     driver: Driver,
-    /// The profile and the terminal's lines: gone once the application is.
+    /// The profile, the person's files and the terminal's lines: gone once the application is.
     room: TempDir,
     /// When the last click was.
     clicked: Option<Instant>,
@@ -63,10 +73,13 @@ impl App {
         Self::launch(journey, vec![(platform::updater::E2E_UPDATES, served.into())]).with_a_library()
     }
 
-    fn launch(journey: &'static str, set: Vec<(&'static str, OsString)>) -> Self {
+    fn launch(journey: &'static str, mut set: Vec<(&'static str, OsString)>) -> Self {
         let room = TempDir::new().expect("a directory of the journey's own");
         let profile = room.path().join("profile");
-        std::fs::create_dir(&profile).expect("the profile's directory is made");
+        for directory in [&profile, &room.path().join("files")] {
+            std::fs::create_dir(directory).expect("the journey's directories are made");
+        }
+        set.push((platform::dialog::E2E_DIALOG, files::answer(room.path()).into()));
         let driver = Driver::launch(journey, profile, terminal(room.path()), set);
         App { driver, room, clicked: None }
     }
@@ -90,6 +103,26 @@ impl App {
     /// The note open.
     pub fn editor(&mut self) -> Editor<'_> {
         Editor(self)
+    }
+
+    /// The files attached to the note open.
+    pub fn attachments(&mut self) -> Attachments<'_> {
+        Attachments(self)
+    }
+
+    /// The versions of the note open.
+    pub fn history(&mut self) -> History<'_> {
+        History(self)
+    }
+
+    /// The trash's panel.
+    pub fn trash(&mut self) -> Trash<'_> {
+        Trash(self)
+    }
+
+    /// The JSON snippet open, explored.
+    pub fn json(&mut self) -> Json<'_> {
+        Json(self)
     }
 
     /// The form that asks for a snippet's fields.
@@ -127,6 +160,11 @@ impl App {
         Clipboard(self)
     }
 
+    /// The person's own files, and what they answer to the file dialogs.
+    pub fn files(&mut self) -> Files<'_> {
+        Files(self)
+    }
+
     /// Presses a shortcut.
     pub fn press(&mut self, shortcut: Shortcut) {
         let (key, modifiers) = shortcut.keys();
@@ -143,6 +181,16 @@ impl App {
     /// Types a text where the keyboard is.
     pub fn type_text(&mut self, text: &str) {
         self.driver.apply(vec![Event::Text(text.to_owned())]);
+    }
+
+    /// Pastes a text where the keyboard is, as the window delivers it.
+    pub fn paste(&mut self, text: &str) {
+        self.driver.apply(vec![Event::Paste(text.to_owned())]);
+    }
+
+    /// Copies what is selected, as the window delivers Ctrl+C.
+    pub fn copy(&mut self) {
+        self.driver.apply(vec![Event::Copy]);
     }
 
     /// Quits and starts DevNotes again, as a person closing it and coming back: the gate asks.
