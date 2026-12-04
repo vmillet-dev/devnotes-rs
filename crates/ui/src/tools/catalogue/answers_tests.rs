@@ -68,14 +68,17 @@ fn hexadecimal_is_spaced_and_lowercase_unless_asked() {
 
 #[test]
 fn what_is_decoded_says_how_it_was_read() {
-    let harness =
-        says("base64", &[Press("base64-direction-1"), Type("base64-input", "Q2Fmw6k=")], "base64-output");
+    let harness = says(
+        "base64",
+        &[Press("base64-direction-decode"), Type("base64-input", "Q2Fmw6k=")],
+        "base64-output",
+    );
     saying(&harness, "base64-output", "Café");
     assert!(has(&harness, "base64-reading"));
 
     let harness = says(
         "base64",
-        &[Press("base64-direction-1"), Type("base64-input", "data:text/plain;base64,Q2Fmw6k=")],
+        &[Press("base64-direction-decode"), Type("base64-input", "data:text/plain;base64,Q2Fmw6k=")],
         "base64-output",
     );
     saying(&harness, "base64-reading", "text/plain");
@@ -90,7 +93,7 @@ fn what_does_not_decode_says_where() {
     ] {
         let harness = says(
             "base64",
-            &[Press("base64-direction-1"), Type("base64-input", typed), Press(reading)],
+            &[Press("base64-direction-decode"), Type("base64-input", typed), Press(reading)],
             "base64-problem",
         );
         assert!(!value_of(&harness, "base64-problem").is_empty());
@@ -101,8 +104,11 @@ fn what_does_not_decode_says_where() {
 fn bytes_that_are_no_text_are_offered_as_a_file() {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("decoded.bin");
-    let mut harness =
-        says("base64", &[Press("base64-direction-1"), Type("base64-input", "/wD+AQ==")], "base64-binary");
+    let mut harness = says(
+        "base64",
+        &[Press("base64-direction-decode"), Type("base64-input", "/wD+AQ==")],
+        "base64-binary",
+    );
     harness.state_mut().state.dialog = Arc::new(NoDialog);
     click(&mut harness, "base64-save-file");
     harness.state_mut().state.dialog = Arc::new(Fixed(file.clone()));
@@ -121,7 +127,7 @@ fn a_file_is_read_as_its_two_base64() {
     std::fs::write(&file, "Café").unwrap();
     let mut harness = opened("base64");
     harness.state_mut().state.dialog = Arc::new(Fixed(file));
-    click(&mut harness, "base64-source-1");
+    click(&mut harness, "base64-source-file");
     click(&mut harness, "base64-pick-file");
     waits_for(&mut harness, "the file is read", |harness| has(harness, "base64-file"));
 
@@ -133,7 +139,7 @@ fn a_file_is_read_as_its_two_base64() {
 fn a_file_that_is_not_there_says_so() {
     let mut harness = opened("base64");
     harness.state_mut().state.dialog = Arc::new(Fixed("no-such-file.bin".into()));
-    click(&mut harness, "base64-source-1");
+    click(&mut harness, "base64-source-file");
     click(&mut harness, "base64-pick-file");
 
     waits_for(&mut harness, "it is refused", |harness| has(harness, "base64-file-problem"));
@@ -144,7 +150,7 @@ fn a_picture_decoded_is_shown_with_its_size() {
     // A 1 × 1 GIF.
     let gif = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     let mut harness =
-        says("base64", &[Press("base64-direction-1"), Type("base64-input", gif)], "base64-image-facts");
+        says("base64", &[Press("base64-direction-decode"), Type("base64-input", gif)], "base64-image-facts");
     saying(&harness, "base64-image-facts", "GIF · 1 × 1 px");
     waits_for(&mut harness, "it is drawn", |harness| has(harness, "base64-image-picture"));
 }
@@ -320,7 +326,7 @@ fn a_file_is_hashed_and_one_that_is_not_there_says_so() {
     std::fs::write(&file, "hello").unwrap();
     let mut harness = opened("hash");
     harness.state_mut().state.dialog = Arc::new(Fixed(file));
-    click(&mut harness, "hash-source-1");
+    click(&mut harness, "hash-source-file");
     click(&mut harness, "hash-pick-file");
     waits_for(&mut harness, "it is hashed", |harness| has(harness, "hash-results"));
     let sha256 = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";

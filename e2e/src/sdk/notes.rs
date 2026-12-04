@@ -224,9 +224,9 @@ impl Notes<'_> {
     /// The quick filter of the header.
     pub fn filter(&mut self, filter: QuickFilter) {
         match filter {
-            QuickFilter::All => self.0.click("quick-filter-0", "« All »"),
-            QuickFilter::Pinned => self.0.click("quick-filter-1", "« Pinned »"),
-            QuickFilter::Untriaged => self.0.click("quick-filter-2", "« Untriaged »"),
+            QuickFilter::All => self.0.click("quick-filter-all", "« All »"),
+            QuickFilter::Pinned => self.0.click("quick-filter-pinned", "« Pinned »"),
+            QuickFilter::Untriaged => self.0.click("quick-filter-untriaged", "« Untriaged »"),
         }
     }
 

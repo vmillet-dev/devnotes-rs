@@ -66,7 +66,7 @@ fn is_obsolete(algorithm: HashAlgorithm) -> bool {
 const SAMPLE: (&str, &str) =
     ("hello world", "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9");
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Source {
     Text,
     File,
@@ -177,7 +177,7 @@ impl HashTool {
         let sources = sources.each_ref().map(|(id, name)| (*id, name.as_str()));
         let source = &mut self.source;
         section_head(ui, &tr(keys::tools::INPUT), |ui| {
-            Segmented::new(&sources, "hash-source").show(ui, source);
+            Segmented::new(&sources, "hash-source").keyed(widgets::variant).show(ui, source);
             if *source == Source::Text {
                 note_import(ui, drawn, "text");
             }

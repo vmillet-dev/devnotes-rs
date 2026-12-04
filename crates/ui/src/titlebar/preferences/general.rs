@@ -69,7 +69,9 @@ fn appearance(ui: &mut Ui, language: Language, settings: &mut Settings) {
         locales.iter().map(|(choice, name)| (*choice, name.as_str())).collect();
     let label = tr(keys::settings::appearance::LANGUAGE);
     row(ui, &label, |ui| {
-        ChoiceMenu::new(&label, "setting-locale", &locales).show(ui, &mut settings.locale);
+        ChoiceMenu::new(&label, "setting-locale", &locales)
+            .keyed(widgets::variant)
+            .show(ui, &mut settings.locale);
     });
     let themes = [
         (Appearance::System, tr(keys::settings::theme::SYSTEM)),
@@ -79,7 +81,9 @@ fn appearance(ui: &mut Ui, language: Language, settings: &mut Settings) {
     let themes: Vec<(Appearance, &str)> =
         themes.iter().map(|(choice, name)| (*choice, name.as_str())).collect();
     row(ui, &tr(keys::settings::appearance::THEME), |ui| {
-        Segmented::new(&themes, "setting-theme").show(ui, &mut settings.theme);
+        Segmented::new(&themes, "setting-theme")
+            .keyed(widgets::variant)
+            .show(ui, &mut settings.theme);
     });
     let densities = [
         (Density::Comfortable, tr(keys::settings::density::COMFORTABLE)),
@@ -88,7 +92,9 @@ fn appearance(ui: &mut Ui, language: Language, settings: &mut Settings) {
     let densities: Vec<(Density, &str)> =
         densities.iter().map(|(choice, name)| (*choice, name.as_str())).collect();
     row(ui, &tr(keys::settings::appearance::DENSITY), |ui| {
-        Segmented::new(&densities, "setting-density").show(ui, &mut settings.density);
+        Segmented::new(&densities, "setting-density")
+            .keyed(widgets::variant)
+            .show(ui, &mut settings.density);
     });
 }
 
@@ -99,7 +105,9 @@ fn cards(ui: &mut Ui, language: Language, lines: &mut PreviewLines) {
     let counts: Vec<(PreviewLines, &str)> =
         PreviewLines::ALL.iter().map(|lines| (*lines, lines.as_str())).collect();
     row(ui, &i18n::translate(language, cards::PREVIEW_LINES, &[]), |ui| {
-        Segmented::new(&counts, "setting-preview-lines").show(ui, lines);
+        Segmented::new(&counts, "setting-preview-lines")
+            .keyed(|lines| lines.as_str().to_owned())
+            .show(ui, lines);
     });
     note(ui, &i18n::translate(language, cards::PREVIEW_LINES_HINT, &[]));
 }
@@ -115,7 +123,9 @@ fn editor(ui: &mut Ui, language: Language, settings: &mut Settings) {
     ];
     let kinds: Vec<(NoteKind, &str)> = kinds.iter().map(|(choice, name)| (*choice, name.as_str())).collect();
     row(ui, &tr(keys::settings::editor::DEFAULT_KIND), |ui| {
-        Segmented::new(&kinds, "setting-note-kind").show(ui, &mut settings.default_note_kind);
+        Segmented::new(&kinds, "setting-note-kind")
+            .keyed(|kind| kind.as_str().to_owned())
+            .show(ui, &mut settings.default_note_kind);
     });
     let indents = [
         (IndentChoice::Language, tr(keys::settings::indent::LANGUAGE)),
@@ -127,7 +137,9 @@ fn editor(ui: &mut Ui, language: Language, settings: &mut Settings) {
         indents.iter().map(|(choice, name)| (*choice, name.as_str())).collect();
     let label = tr(keys::settings::editor::INDENT);
     row(ui, &label, |ui| {
-        ChoiceMenu::new(&label, "setting-indent", &indents).show(ui, &mut settings.code_indent);
+        ChoiceMenu::new(&label, "setting-indent", &indents)
+            .keyed(widgets::variant)
+            .show(ui, &mut settings.code_indent);
     });
     switch_row(ui, language, keys::settings::editor::WRAP, "setting-code-wrap", &mut settings.code_wrap);
 }
@@ -144,7 +156,9 @@ fn calculation(ui: &mut Ui, language: Language, settings: &mut Settings) {
     }));
     let label = tr(keys::settings::calc::DECIMALS);
     row(ui, &label, |ui| {
-        ChoiceMenu::new(&label, "setting-calc-decimals", &decimals).show(ui, &mut settings.calc_decimals);
+        ChoiceMenu::new(&label, "setting-calc-decimals", &decimals)
+            .keyed(|places| places.map_or_else(|| "auto".to_owned(), |places| places.to_string()))
+            .show(ui, &mut settings.calc_decimals);
     });
 
     let formats = number_formats(language);

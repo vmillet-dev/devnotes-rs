@@ -38,6 +38,12 @@ pub use picker::{Lead, Place, place_picker};
 pub use release_notes::release_notes;
 pub(crate) use rich::{append_coloured, syntax_of};
 pub use segmented::Segmented;
+
+/// An option's key named after its variant, « bearer » for `Kind::Bearer`: what `keyed` names a
+/// menu's entries by, so that a menu reordered keeps the ids a test picks.
+pub fn variant<T: std::fmt::Debug>(value: &T) -> String {
+    format!("{value:?}").to_lowercase()
+}
 pub use split::{SplitButton, SplitKind};
 
 use std::sync::Arc;

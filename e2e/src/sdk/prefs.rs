@@ -115,16 +115,16 @@ impl Prefs<'_> {
     /// Chooses dark or light.
     pub fn choose_theme(&mut self, theme: Theme) {
         match theme {
-            Theme::Dark => self.choose("setting-theme-1", "« Dark »"),
-            Theme::Light => self.choose("setting-theme-2", "« Light »"),
+            Theme::Dark => self.choose("setting-theme-dark", "« Dark »"),
+            Theme::Light => self.choose("setting-theme-light", "« Light »"),
         }
     }
 
     /// Chooses how close the cards stand.
     pub fn choose_density(&mut self, density: Density) {
         match density {
-            Density::Comfortable => self.choose("setting-density-0", "« Comfortable »"),
-            Density::Compact => self.choose("setting-density-1", "« Compact »"),
+            Density::Comfortable => self.choose("setting-density-comfortable", "« Comfortable »"),
+            Density::Compact => self.choose("setting-density-compact", "« Compact »"),
         }
     }
 
@@ -132,37 +132,36 @@ impl Prefs<'_> {
     pub fn choose_language(&mut self, language: Language) {
         self.choose("setting-locale", "the language's menu");
         match language {
-            Language::French => self.0.click("setting-locale-1", "« Français »"),
-            Language::English => self.0.click("setting-locale-2", "« English »"),
+            Language::French => self.0.click("setting-locale-fr", "« Français »"),
+            Language::English => self.0.click("setting-locale-en", "« English »"),
         }
     }
 
     /// Chooses what *New note* makes.
     pub fn choose_default_kind(&mut self, kind: DefaultKind) {
         match kind {
-            DefaultKind::Note => self.choose("setting-note-kind-0", "« Note » as the default"),
-            DefaultKind::Snippet => self.choose("setting-note-kind-1", "« Snippet » as the default"),
+            DefaultKind::Note => self.choose("setting-note-kind-note", "« Note » as the default"),
+            DefaultKind::Snippet => self.choose("setting-note-kind-snippet", "« Snippet » as the default"),
         }
     }
 
     /// Chooses how many lines a card previews: 3, 4 or 5.
     pub fn choose_preview_lines(&mut self, lines: usize) {
-        self.choose(&format!("setting-preview-lines-{}", lines - 3), "a number of lines");
+        self.choose(&format!("setting-preview-lines-{lines}"), "a number of lines");
     }
 
     /// Chooses what Tab writes in the code.
     pub fn choose_indent(&mut self, indent: Indent) {
         self.choose("setting-indent", "the indentation's menu");
         match indent {
-            Indent::FourSpaces => self.0.click("setting-indent-2", "« 4 spaces »"),
+            Indent::FourSpaces => self.0.click("setting-indent-fourspaces", "« 4 spaces »"),
         }
     }
 
     /// Chooses how many decimals a calculation's results have.
     pub fn choose_decimals(&mut self, places: usize) {
         self.choose("setting-calc-decimals", "the decimals' menu");
-        self.0
-            .click(&format!("setting-calc-decimals-{}", places + 1), "a number of decimals");
+        self.0.click(&format!("setting-calc-decimals-{places}"), "a number of decimals");
     }
 
     /// Turns a switch over.

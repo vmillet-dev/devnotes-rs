@@ -158,8 +158,8 @@ impl Rich<'_> {
                 .click_until("the drawing in the Note", click, |tree| tree.has("rich-embed-resize"));
         }
         let id = match size {
-            DrawingSize::Quarter => "rich-embed-size-1",
-            DrawingSize::Whole => "rich-embed-size-4",
+            DrawingSize::Quarter => "rich-embed-size-25",
+            DrawingSize::Whole => "rich-embed-size-100",
         };
         self.0.click(id, "a width of the drawing");
     }

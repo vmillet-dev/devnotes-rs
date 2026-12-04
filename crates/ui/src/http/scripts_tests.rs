@@ -9,7 +9,7 @@ use super::tests::{active, click_id, click_named, editing, paiements};
 use crate::notes::bench::{Bench, settle, until};
 use crate::state::http::tabs::DraftEdit;
 
-const AFTER: &str = "http-script-phase-1";
+const AFTER: &str = "http-script-phase-after";
 
 fn has(harness: &Harness<'_, Bench>, author_id: &str) -> bool {
     harness

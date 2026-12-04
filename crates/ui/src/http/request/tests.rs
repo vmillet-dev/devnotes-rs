@@ -19,11 +19,11 @@ use crate::testing;
 /// All of a box and what follows it in view: a click reaches only that.
 const TALL: egui::Vec2 = egui::vec2(1_100.0, 1_200.0);
 
-const JSON: &str = "http-body-kind-1";
-const TEXT: &str = "http-body-kind-2";
-const FORM: &str = "http-body-kind-3";
-const MULTIPART: &str = "http-body-kind-4";
-const FILE: &str = "http-body-kind-5";
+const JSON: &str = "http-body-kind-json";
+const TEXT: &str = "http-body-kind-text";
+const FORM: &str = "http-body-kind-form";
+const MULTIPART: &str = "http-body-kind-multipart";
+const FILE: &str = "http-body-kind-binary";
 
 fn has(harness: &Harness<'_, Bench>, author_id: &str) -> bool {
     harness.query_by(|node| node.author_id() == Some(author_id)).is_some()

@@ -42,7 +42,7 @@ fn the_controls_of_the_header_stand_on_one_line() {
     let harness = area(backend, profile);
 
     let middle = rect(&harness, "new-note").center().y;
-    for author_id in ["sort-trigger", "facets-toggle", "quick-filter-0"] {
+    for author_id in ["sort-trigger", "facets-toggle", "quick-filter-all"] {
         let off = (rect(&harness, author_id).center().y - middle).abs();
         assert!(off <= 1.0, "{author_id} is {off} away from the row's middle");
     }
@@ -132,7 +132,7 @@ fn the_sort_menu_marks_what_is_in_force_and_stays_narrow() {
     click_id(&mut harness, "sort-trigger");
 
     let widest = harness
-        .query_all_by(|node| node.author_id() == Some("sort-key"))
+        .query_all_by(|node| node.author_id().is_some_and(|id| id.starts_with("sort-key-")))
         .map(|node| node.rect().width())
         .fold(0.0, f32::max);
     assert!(widest < 240.0, "the menu is {widest} wide");

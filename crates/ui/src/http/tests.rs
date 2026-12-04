@@ -913,7 +913,7 @@ fn a_request_is_sent_and_its_answer_read_part_by_part() {
     assert_eq!(said_by(&harness, "http-response-status").as_deref(), Some("200 OK"));
     assert!(said_by(&harness, "http-response-time").is_some_and(|time| time.ends_with("ms")));
     assert!(said_by(&harness, "http-response-pretty").is_some_and(|body| body.contains("\"Ada\"")));
-    click_id(&mut harness, "http-response-view-1");
+    click_id(&mut harness, "http-response-view-raw");
     assert!(said_by(&harness, "http-response-body").is_some_and(|body| body.starts_with("{\"name\"")));
 
     click_id(&mut harness, "http-response-section-cookies");
@@ -938,7 +938,7 @@ fn a_json_answer_is_explored_as_a_tree() {
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Enter);
     answered(&mut harness);
 
-    click_id(&mut harness, "http-response-view-3");
+    click_id(&mut harness, "http-response-view-tree");
 
     crate::notes::bench::until(&mut harness, "the tree is drawn", |harness| {
         harness
@@ -1046,8 +1046,8 @@ fn http_body_budget() {
     answered(&mut harness);
     let size = said_by(&harness, "http-response-size").unwrap_or_default();
     let started = std::time::Instant::now();
-    click_id(&mut harness, "http-response-view-1");
-    click_id(&mut harness, "http-response-view-0");
+    click_id(&mut harness, "http-response-view-raw");
+    click_id(&mut harness, "http-response-view-pretty");
     println!("{size}: laid out again in {:?}", started.elapsed());
     let centre = harness
         .get_by(|node| node.author_id() == Some("http-response-pretty"))

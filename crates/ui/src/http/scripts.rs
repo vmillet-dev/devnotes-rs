@@ -196,7 +196,11 @@ fn toolbar(
     ui.horizontal(|ui| {
         if options.len() > 1 {
             let mut phase = view.phase;
-            if Segmented::new(&options, "http-script-phase").show(ui, &mut phase).changed() {
+            if Segmented::new(&options, "http-script-phase")
+                .keyed(|phase| phase.as_str().to_owned())
+                .show(ui, &mut phase)
+                .changed()
+            {
                 view.phase = phase;
                 view.line = None;
             }

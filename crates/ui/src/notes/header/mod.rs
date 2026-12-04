@@ -188,7 +188,11 @@ fn how_one_looks(
         filters.iter().map(|(filter, label)| (*filter, label.as_str())).collect();
     search(ui, state, width, focus_search, actions);
     let mut chosen = state.notes_query.filter();
-    if Segmented::new(&filters, "quick-filter").show(ui, &mut chosen).changed() {
+    if Segmented::new(&filters, "quick-filter")
+        .keyed(widgets::variant)
+        .show(ui, &mut chosen)
+        .changed()
+    {
         push(actions, crate::notes::Action::SetFilter(chosen));
     }
     sort::show(ui, state, actions);

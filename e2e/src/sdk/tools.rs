@@ -153,13 +153,13 @@ impl Tools<'_> {
 
     /// Hashes the file answered to the dialog.
     pub fn hash_file(&mut self) {
-        self.0.click("hash-source-1", "« File »");
+        self.0.click("hash-source-file", "« File »");
         self.0.click("hash-pick-file", "the button that picks a file");
     }
 
     /// Reads the file answered to the dialog into Base64.
     pub fn encode_file(&mut self) {
-        self.0.click("base64-source-1", "« File »");
+        self.0.click("base64-source-file", "« File »");
         self.0.click("base64-pick-file", "the button that picks a file");
         self.0.until("the file is read", |tree| tree.has("base64-file"));
     }
@@ -167,7 +167,7 @@ impl Tools<'_> {
     /// Decodes what the clipboard holds.
     pub fn decode_what_was_copied(&mut self) {
         let copied = clipboard::held();
-        self.0.click("base64-direction-1", "« Decode »");
+        self.0.click("base64-direction-decode", "« Decode »");
         self.0.take_keyboard("base64-input", "the text to decode");
         self.0.paste(&copied);
     }

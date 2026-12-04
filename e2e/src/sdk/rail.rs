@@ -132,7 +132,7 @@ impl Rail<'_> {
     pub fn delete_folder_with_its_notes(&mut self, name: &str) {
         self.open_folder_panel(name);
         self.0.click("folder-delete-held", "what becomes of its notes");
-        self.0.click("folder-delete-held-1", "« Delete them too »");
+        self.0.click("folder-delete-held-trash", "« Delete them too »");
         self.delete_folder_open();
         self.0.expect(
             |s| !s.spaces().is_empty() && !s.folders().iter().any(|row| row == name),

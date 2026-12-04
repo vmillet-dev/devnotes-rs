@@ -470,14 +470,14 @@ fn reference(harness: &mut Harness<'_>, id: &str) -> String {
 fn a_drawing_picked_takes_the_size_chosen_and_the_note_keeps_it() {
     let (mut harness, id) = embedding(EMBEDDING);
     assert!((drawn(&harness).width() - 40.0).abs() < 1.0, "its own size");
-    assert!(!present(&harness, "rich-embed-size-0"));
+    assert!(!present(&harness, "rich-embed-size-own"));
 
     click_id(&mut harness, "rich-embed");
     assert!(present(&harness, "rich-embed-resize"));
-    click_id(&mut harness, "rich-embed-size-2");
+    click_id(&mut harness, "rich-embed-size-50");
     let half = drawn(&harness);
     assert!((half.width() - half.height()).abs() < 1.0, "a square still");
-    click_id(&mut harness, "rich-embed-size-4");
+    click_id(&mut harness, "rich-embed-size-100");
     let whole = drawn(&harness);
     assert!((whole.width() - 2.0 * half.width()).abs() < 1.0);
 
@@ -490,7 +490,7 @@ fn a_drawing_picked_takes_the_size_chosen_and_the_note_keeps_it() {
 fn a_corner_dragged_keeps_the_ratio_and_stops_on_a_quarter() {
     let (mut harness, id) = embedding(EMBEDDING);
     click_id(&mut harness, "rich-embed");
-    click_id(&mut harness, "rich-embed-size-4");
+    click_id(&mut harness, "rich-embed-size-100");
     let whole = drawn(&harness);
     let corner = harness
         .get_by(|node| node.author_id() == Some("rich-embed-resize-top"))
@@ -522,7 +522,7 @@ fn the_arrows_reach_the_drawing_resize_it_with_alt_and_delete_takes_it_away() {
     press(&mut harness, Modifiers::NONE, Key::ArrowRight);
     assert!(!present(&harness, "rich-embed-resize"));
     press(&mut harness, Modifiers::NONE, Key::ArrowLeft);
-    click_id(&mut harness, "rich-embed-size-1");
+    click_id(&mut harness, "rich-embed-size-25");
     press(&mut harness, Modifiers::ALT, Key::ArrowRight);
     press(&mut harness, Modifiers::ALT, Key::ArrowRight);
     press(&mut harness, Modifiers::ALT, Key::ArrowLeft);

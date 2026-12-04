@@ -4320,7 +4320,10 @@ without one.
   `kind_tile` the same drawing wherever a kind is chosen beside its word (« New note », the
   palette).
 - `Segmented` (the segment on is filled, its label bright), `TextField` (the reference's
-  `.input`: 9 × 11 on `bg-1`, red when refused), `SearchField`, `Checkbox`.
+  `.input`: 9 × 11 on `bg-1`, red when refused), `SearchField`, `Checkbox`. A segment of a
+  `Segmented`, as an entry of a `ChoiceMenu`, wears `{author_id}-{key}` once the control is
+  `keyed` — the stored spelling of its value, or `widgets::variant` (`http-auth-kind-bearer`) —, and
+  its place among the options otherwise: a menu reordered then keeps what a test picks.
 
 - `menu` (an `egui::Popup` on the reference's surface: `bg-2`, 8 px, 4 px inside, the dropdown's
   shadow): the first entry takes the focus, egui's arrow navigation walks the rest, → opens a
