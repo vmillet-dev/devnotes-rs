@@ -45,6 +45,10 @@ impl Shortcuts for System {
 
 /// ⚠️ Called on the window's thread: on Windows its message loop serves the keys. `described`
 /// names each key where the desktop lists it, under Wayland.
+#[cfg_attr(
+    not(target_os = "linux"),
+    expect(clippy::needless_pass_by_value, reason = "Wayland alone keeps the names")
+)]
 pub fn system(
     described: Vec<(Global, String)>,
     on_pressed: impl Fn(Global) + Send + Sync + 'static,
