@@ -26,8 +26,14 @@ pub(crate) fn held((backend, profile): (Backend, tempfile::TempDir)) -> Held {
 }
 
 impl Held {
+    /// As the frame's loop does, its name checked first: every action the state tests apply.
     pub(crate) fn apply(&mut self, action: Action) {
-        self.state.apply(action, &self.ctx, &self.backend);
+        let name = action.name();
+        let named = name
+            .split("::")
+            .all(|part| !part.is_empty() && part.chars().all(char::is_alphanumeric));
+        assert!(named, "{name:?} is no name");
+        self.state.act(action, &self.ctx, &self.backend);
         self.settle();
     }
 

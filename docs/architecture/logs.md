@@ -40,6 +40,27 @@ is in it. A panic is logged by its place and its thread, never its message. ⚠�
 value that carries content: a derived `Debug` prints the payload, a checklist's items or a request's
 URL.
 
+## What the person did
+
+Each action of the person — a click, a key, a menu, the palette, the tray, a second launch — is
+logged once, at `info`, as it is applied: its number in the session, then its name.
+
+```text
+2026-12-04 10:12:05.031 INFO  [main] ui::action: #412 Notes::Editor::Close
+```
+
+`AppState::act` numbers it (`Backend::next_action`, which a call to the core can read), logs it,
+then applies it: the frame's loop, the tray and a second launch call it, never `apply`, which one
+action may call again for another. The name is `Action::name`, the variants alone, read by
+`strum::IntoStaticStr`: the area, the variant, and, for a variant that carries what is asked of a
+part of the area, that part's own (`Http::Runner::Start`, `Notes::Editor::Fields::Keep`). A new
+action is logged without a line for it, and never its payload, not even an id.
+
+What is sent at each key typed, or by the screen as it shows a card — a search, a request's draft,
+a drawing's picture —, is at `trace`, by the list `FREQUENT` beside `name`, so that the terminal
+reads as what the person did; `ui::action=trace` in `DEVNOTES_LOG` shows it. In a session's log, what
+follows `#412` was done by that action or after it, and its number goes up by one each time.
+
 ## Changing the levels for one run
 
 `DEVNOTES_LOG`, in `flexi_logger`'s syntax, replaces the levels for one run, in any build:

@@ -11,7 +11,7 @@ use crate::state::Revision;
 use crate::state::query::QueryCell;
 
 /// What the dialog asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Asked {
     Open,
     Close,

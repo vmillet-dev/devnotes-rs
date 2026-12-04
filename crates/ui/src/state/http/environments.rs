@@ -29,7 +29,7 @@ pub enum Target {
 }
 
 /// What the page asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Asked {
     Select(Target),
     Create(String),

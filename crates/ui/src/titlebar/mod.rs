@@ -29,7 +29,7 @@ use crate::theme::{Appearance, palette};
 use crate::widgets::{self, tooltip};
 
 /// What the bar's menus ask.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Action {
     Import,
     ExportAll,

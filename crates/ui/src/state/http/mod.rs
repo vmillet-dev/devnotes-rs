@@ -50,7 +50,7 @@ pub const COLLAPSED_KEY: &str = "devnotes.notes.http.collapsed";
 pub const MARK_SECONDS: f64 = crate::theme::motion::MARK as f64;
 
 /// A write the rail asked for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Write {
     CreateCollection(String),
     /// At the collection's root when `folder_id` is `None`.

@@ -187,7 +187,7 @@ impl DevNotesApp {
         let action =
             if action == GlobalAction::Palette && in_front(ctx) { GlobalAction::PaletteHere } else { action };
         reveal(ctx);
-        self.state.apply(Action::Global(action), ctx, &self.backend);
+        self.state.act(Action::Global(action), ctx, &self.backend);
     }
 
     /// A second launch's `--action`. The `e2e` flavour also hears `close`, the event the close
@@ -209,7 +209,7 @@ impl DevNotesApp {
             Some(action @ (GlobalAction::Palette | GlobalAction::Capture | GlobalAction::NewNote)) => {
                 self.asked_from_outside(action, ctx);
             }
-            Some(action) => self.state.apply(Action::Global(action), ctx, &self.backend),
+            Some(action) => self.state.act(Action::Global(action), ctx, &self.backend),
             None => log::warn!("A second launch asked for an unknown action"),
         }
     }
@@ -221,7 +221,7 @@ impl DevNotesApp {
             tray::Asked::Capture => self.asked_from_outside(GlobalAction::Capture, ctx),
             tray::Asked::Palette => self.asked_from_outside(GlobalAction::Palette, ctx),
             tray::Asked::Quit => {
-                self.state.apply(Action::Global(GlobalAction::Quit), ctx, &self.backend);
+                self.state.act(Action::Global(GlobalAction::Quit), ctx, &self.backend);
             }
         }
     }
@@ -420,7 +420,7 @@ impl eframe::App for DevNotesApp {
             actions.push(action);
         }
         for action in actions.drain() {
-            self.state.apply(action, ui.ctx(), &self.backend);
+            self.state.act(action, ui.ctx(), &self.backend);
         }
     }
 

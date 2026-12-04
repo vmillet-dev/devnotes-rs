@@ -36,7 +36,7 @@ pub fn is_shown(attachment: &Attachment) -> bool {
 }
 
 /// What the strip asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Asked {
     /// From the system's dialog.
     Pick,
