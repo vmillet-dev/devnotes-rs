@@ -193,14 +193,12 @@ impl Tools<'_> {
     }
 
     /// Copies an answer: every line of what is copied is on the screen.
-    /// Copied again while the clipboard holds another answer than the one shown: one still on
-    /// its way lands after the first click.
     fn expect_copied_as_shown(&mut self, name: &str) {
-        let answered = |tree: &crate::driver::Tree| {
+        self.copy(name);
+        self.0.until("every line copied is on the screen", |tree| {
             let held = clipboard::held();
             !held.is_empty() && held.lines().all(|line| tree.mentions(line))
-        };
-        self.0.click_until("the answer's copy", |app| Tools(app).copy(name), answered);
+        });
     }
 
     fn copy(&mut self, name: &str) {

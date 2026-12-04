@@ -6807,7 +6807,9 @@ box, types, presses a key at its place (the area keys read the position), captur
 from the tree — until their condition holds, with no `Settle` between reads: `Settle`
 waits for egui to be idle, not for the core, whose answer arrives frames later, and each read
 already renders a frame (up to 300 ms on WARP). A click is a press and a release in two frames:
-in one, a menu opened by it is closed by it. `App::relaunch` asks `--action quit`, waits for the
+in one, a menu opened by it is closed by it. The flavour hears the driver's pointer alone, and
+takes a press of any length for a click (`app::pointer`): the system's pointer moving between
+the two, or a frame of a busy runner outlasting egui's 0.8 s, would make the click a drag. `App::relaunch` asks `--action quit`, waits for the
 process to end its queue drained, and starts it again on the same profile. The journeys' requests
 go to a server of the suite's own (`server.rs`), never to the network. A failed journey leaves its
 last screen and the application's log in `target/e2e/scenarios/<journey>/`, beside its captures.

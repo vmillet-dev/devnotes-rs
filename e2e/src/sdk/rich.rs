@@ -150,12 +150,9 @@ impl Rich<'_> {
     pub fn size_drawing(&mut self, size: DrawingSize) {
         if !self.0.tree().has("rich-embed-resize") {
             let drawing = |tree: &Tree| tree.find("rich-embed").and_then(Node::bounds);
-            let click = |app: &mut App| {
-                let place = app.place("the drawing in the Note", drawing);
-                app.click_top(place);
-            };
-            self.0
-                .click_until("the drawing in the Note", click, |tree| tree.has("rich-embed-resize"));
+            let place = self.0.place("the drawing in the Note", drawing);
+            self.0.click_top(place);
+            self.0.until("the drawing is selected", |tree| tree.has("rich-embed-resize"));
         }
         let id = match size {
             DrawingSize::Quarter => "rich-embed-size-25",

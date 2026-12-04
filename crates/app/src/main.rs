@@ -7,6 +7,8 @@
 mod arguments;
 mod desktop;
 mod logging;
+#[cfg(feature = "e2e")]
+mod pointer;
 mod renderer;
 #[cfg(feature = "e2e")]
 mod sight;
@@ -152,6 +154,7 @@ fn run(locations: Locations, instance: Instance) -> eframe::Result {
         Box::new(move |cc| {
             unpainted::attach(&cc.egui_ctx);
             let app = ui::DevNotesApp::new(cc, startup())?;
+            pointer::attach(&cc.egui_ctx);
             Ok(Box::new(sight::Watched::new(app)))
         }),
     )

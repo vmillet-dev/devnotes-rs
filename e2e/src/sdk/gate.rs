@@ -41,11 +41,8 @@ impl Gate<'_> {
 
     /// Clicks the button that makes or opens the library.
     pub fn submit(&mut self) {
-        self.0.click_until(
-            "the gate's button",
-            |app| app.click("vault-submit", "the gate's button"),
-            answered,
-        );
+        self.0.click("vault-submit", "the gate's button");
+        self.0.until("the gate answers its button", answered);
     }
 
     /// Has the gate open another library of the profile.
