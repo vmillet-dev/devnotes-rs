@@ -26,6 +26,11 @@ cargo run -p app -- --profile ../devnotes-profile
 `--profile` keeps the run apart from an installed DevNotes: its libraries, logs and window
 geometry all go in that directory.
 
+A debug build writes its log on the terminal from `debug` up, a release from `info`; the file under
+the profile's `logs/` keeps warnings and errors. `DEVNOTES_LOG` changes the levels for one run, in
+`flexi_logger`'s syntax (`DEVNOTES_LOG=engine=trace,ui::backend=debug cargo run -p app -- …`); what a
+line may say is in [docs/architecture/logs.md](docs/architecture/logs.md).
+
 Node.js 24 runs the release scripts, which have no dependency; nothing is installed at the root.
 The website has its own project in `website/`.
 
@@ -75,7 +80,9 @@ machine's graphics card, which is smoother.
 
 **What it leaves.** Captures go to `target/e2e/scenarios/<journey>/` (elsewhere with
 `DEVNOTES_E2E_OUTPUT`), and a failed journey leaves there its last screen (`failure.png`), the
-application's log and what it wrote in its terminal. CI keeps the same folder for each system.
+application's log — every level from `debug`, where a person's keeps warnings alone — and what it
+wrote in its terminal, errors alone. A journey that passes leaves neither, and the console of a
+run shows the steps, never the application's log. CI keeps the same folder for each system.
 
 **When a change breaks a journey**, read the step that failed, then open its last screen and its log.
 Run that journey alone and watch it. Then mend the application; or the step, if what the person does

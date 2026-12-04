@@ -41,6 +41,18 @@ impl Disk<'_> {
                 .any(|file| std::fs::read(file).is_ok_and(|bytes| says_word(&profile, file, &bytes, word)))
         });
     }
+
+    /// The log holds lines below a warning: the e2e flavour files every level its build lets
+    /// through, so that a failed journey leaves what led to it.
+    pub fn expect_debug_in_log(&mut self, says: &str) {
+        let logs = self.0.profile().join("logs");
+        self.0.until(says, |_| {
+            let files = files_under(&logs).unwrap_or_default();
+            files
+                .iter()
+                .any(|file| std::fs::read_to_string(file).is_ok_and(|log| log.contains(" DEBUG [")))
+        });
+    }
 }
 
 /// Whether a file says a word, in its bytes or in its path under the profile.

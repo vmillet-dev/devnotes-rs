@@ -22,6 +22,7 @@ fn making_the_library(app: &mut App) {
     step("the first launch asks to protect the library, and says nothing in the terminal", || {
         app.expect(|s| s.gate().confirmation && !s.unlocked(), "the phrase is asked twice");
         app.expect_silent_terminal("the launch wrote nothing in the terminal");
+        app.disk().expect_debug_in_log("its log files what it does from debug up");
         app.capture("gate");
     });
 
