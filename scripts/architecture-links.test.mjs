@@ -119,7 +119,7 @@ describe('architecture links', () => {
   });
 
   it('refuses a link into the wiki from elsewhere that leads nowhere, and leaves other links alone', () => {
-    const readme = '[Architecture](docs/architecture.md) · [Code](crates/) · [Site](https://devnotes.fr)\n';
+    const readme = '[Architecture](docs/architecture.md) · [Code](crates/) · [Site](https://example.org)\n';
 
     assert.deepEqual(check(files({ 'README.md': readme })), [
       'README.md:1: the link docs/architecture.md leads nowhere',
