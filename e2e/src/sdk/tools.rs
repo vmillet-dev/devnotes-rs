@@ -1,7 +1,10 @@
 use egui::accesskit::Node;
 
 use super::{App, Screen, Shortcut, clipboard};
-use crate::driver::said;
+use std::time::Instant;
+
+use crate::current_step;
+use crate::driver::{PATIENCE, said};
 
 /// The tools area: its home and the tool that is open.
 pub struct Tools<'a>(pub(super) &'a mut App);
@@ -192,13 +195,21 @@ impl Tools<'_> {
         self.0.click("identity-export", "« Export… »");
     }
 
-    /// Copies an answer: every line of what is copied is on the screen.
+    /// Copies an answer: every line of what is copied is on the screen. Copied again while the
+    /// clipboard holds another answer: under Windows, a copy still on its way lands after the click.
     fn expect_copied_as_shown(&mut self, name: &str) {
-        self.copy(name);
-        self.0.until("every line copied is on the screen", |tree| {
-            let held = clipboard::held();
-            !held.is_empty() && held.lines().all(|line| tree.mentions(line))
-        });
+        let until = Instant::now() + PATIENCE;
+        loop {
+            self.copy(name);
+            let copied = |tree: &crate::driver::Tree| {
+                let held = clipboard::held();
+                !held.is_empty() && held.lines().all(|line| tree.mentions(line))
+            };
+            if (0..20).any(|_| copied(&self.0.tree())) {
+                return;
+            }
+            assert!(Instant::now() < until, "« {} »: the copy never holds the answer shown", current_step());
+        }
     }
 
     fn copy(&mut self, name: &str) {
