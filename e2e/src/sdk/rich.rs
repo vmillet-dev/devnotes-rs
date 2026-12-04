@@ -1,6 +1,6 @@
 use egui::accesskit::Node;
 
-use super::{App, Shortcut};
+use super::{App, Screen, Shortcut};
 use crate::driver::{Tree, is_on};
 
 /// A Note's text, written formatted.
@@ -75,7 +75,7 @@ impl Rich<'_> {
                 _ => self.click(tool),
             }
         }
-        self.0.expect("the next line is not formatted", |tree| !tree.is_on(tool.id()));
+        self.0.until("the next line is not formatted", |tree| !tree.is_on(tool.id()));
     }
 
     /// Writes a code block, its language chosen from the keyboard in its menu.
@@ -86,7 +86,7 @@ impl Rich<'_> {
         self.0.take_keyboard("rich-code-language-filter", "the filter of the languages");
         self.0.type_text(language);
         self.0.press(Shortcut::Enter);
-        self.0.expect("the menu closes", |tree| !tree.has("rich-code-language-filter"));
+        self.0.until("the menu closes", |tree| !tree.has("rich-code-language-filter"));
         self.0.take_keyboard("editor-rich", "the Note's text");
         self.0.press(Shortcut::TextEnd);
     }
@@ -97,7 +97,7 @@ impl Rich<'_> {
         self.0.fill("rich-link-text", "the link's text", text);
         self.0.fill("rich-link-address", "the link's address", address);
         self.0.press(Shortcut::Enter);
-        self.0.expect("the link's form closes", |tree| !tree.has("rich-link-apply"));
+        self.0.until("the link's form closes", |tree| !tree.has("rich-link-apply"));
     }
 
     /// Goes to the end of the Note, its caret on a line of its own.
@@ -143,7 +143,7 @@ impl Rich<'_> {
     pub fn insert_drawing(&mut self) {
         self.0.click("rich-embed-drawing", "the menu of the drawings");
         self.0.click("rich-embed-drawing-0", "the drawing");
-        self.0.expect("the drawing is shown in the Note", |tree| tree.has("rich-embed"));
+        self.0.until("the drawing is shown in the Note", |tree| tree.has("rich-embed"));
     }
 
     /// Selects the drawing shown in the Note and gives it a part of the Note's width.
@@ -173,25 +173,13 @@ impl Rich<'_> {
     /// The width of the drawing shown in the Note, in points.
     pub fn drawing_width(&mut self) -> f64 {
         self.0
-            .expect("the drawing's corner is shown", |tree| tree.has("rich-embed-resize"));
+            .until("the drawing's corner is shown", |tree| tree.has("rich-embed-resize"));
         drawn_width(&self.0.tree())
-    }
-
-    /// The drawing takes this part of `whole` in width.
-    pub fn expect_drawing_width(&mut self, whole: f64, part: f64, says: &str) {
-        self.0.expect(says, |tree| (drawn_width(tree) - whole * part).abs() < 2.0);
     }
 
     /// The Note's text, as it is read.
     pub fn expect_text(&mut self, text: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.find("editor-rich").and_then(Node::value) == Some(text));
-    }
-
-    /// A task of the Note is ticked, or not.
-    pub fn expect_ticked(&mut self, task: usize, ticked: bool, says: &str) {
-        self.0
-            .expect(says, |tree| tree.all("rich-task").get(task).is_some_and(|task| is_on(task) == ticked));
+        self.0.expect_eq(|s| s.editor().rich, text, says);
     }
 }
 
@@ -215,7 +203,7 @@ impl Presentation<'_> {
     /// Presents the Note open.
     pub fn open(&mut self) {
         self.0.editor().click_button_or_entry("editor-present", "« Present »");
-        self.0.expect("the cover is shown", |tree| tree.has("presentation-cover"));
+        self.0.until("the cover is shown", |tree| tree.has("presentation-cover"));
     }
 
     /// Opens the map of the headings.
@@ -227,7 +215,7 @@ impl Presentation<'_> {
     pub fn next(&mut self) {
         let before = self.0.tree().text("presentation-count");
         self.0.press(Shortcut::Right);
-        self.0.expect("the next slide is shown", |tree| {
+        self.0.until("the next slide is shown", |tree| {
             tree.has("presentation") && tree.text("presentation-count") != before
         });
     }
@@ -236,23 +224,32 @@ impl Presentation<'_> {
     pub fn leave(&mut self) {
         self.0.press(Shortcut::Escape);
         self.0
-            .expect("the Note is back", |tree| !tree.has("presentation") && tree.has("editor-title"));
+            .until("the Note is back", |tree| !tree.has("presentation") && tree.has("editor-title"));
+    }
+}
+
+impl Screen {
+    /// Which tasks of the Note open are ticked, top to bottom.
+    pub fn note_tasks(&self) -> Vec<bool> {
+        self.0.all("rich-task").into_iter().map(is_on).collect()
     }
 
-    /// The slides are counted, the one shown first: « 1 / 4 » in any language's words.
-    pub fn expect_count(&mut self, at: usize, of: usize, says: &str) {
-        self.0.expect(says, |tree| {
-            let figures = tree.text("presentation-count").unwrap_or_default();
-            let figures: Vec<&str> = figures
-                .split(|it: char| !it.is_ascii_digit())
-                .filter(|it| !it.is_empty())
-                .collect();
-            figures == [at.to_string().as_str(), of.to_string().as_str()]
-        });
+    /// The width of the drawing shown in the Note, in points.
+    pub fn embedded_width(&self) -> Option<f64> {
+        self.0.find("rich-embed").and_then(Node::bounds).map(|bounds| bounds.width())
     }
 
-    /// The map draws this many headings.
-    pub fn expect_map(&mut self, headings: usize, says: &str) {
-        self.0.expect(says, |tree| tree.count("presentation-map-node") == headings);
+    /// The slide shown and how many there are, as the presentation counts them in any language.
+    pub fn slides(&self) -> Vec<usize> {
+        let figures = self.0.text("presentation-count").unwrap_or_default();
+        figures
+            .split(|it: char| !it.is_ascii_digit())
+            .filter_map(|it| it.parse().ok())
+            .collect()
+    }
+
+    /// How many headings the presentation's map draws.
+    pub fn map_headings(&self) -> usize {
+        self.0.count("presentation-map-node")
     }
 }

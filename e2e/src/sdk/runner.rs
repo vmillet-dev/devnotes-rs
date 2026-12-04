@@ -1,6 +1,6 @@
 use egui::accesskit::Node;
 
-use super::{App, Shortcut};
+use super::{App, Screen, Shortcut};
 use crate::driver::said;
 
 /// A collection's run: its order, its settings and its results.
@@ -11,13 +11,13 @@ impl Runner<'_> {
     pub fn open(&mut self, collection: &str) {
         self.0.http().open_menu(collection);
         self.0.click("http-node-run", "« Run »");
-        self.0.expect("its requests are listed", |tree| tree.has("http-runner-row"));
+        self.0.until("its requests are listed", |tree| tree.has("http-runner-row"));
     }
 
     /// Types over how many times the collection runs.
     pub fn set_iterations(&mut self, count: &str) {
         self.0.replace("http-runner-iterations", "the iterations", count);
-        self.0.expect("as many iterations are asked", |tree| {
+        self.0.until("as many iterations are asked", |tree| {
             tree.find("http-runner-iterations").and_then(Node::value) == Some(count)
         });
     }
@@ -25,7 +25,7 @@ impl Runner<'_> {
     /// Takes the data file answered to the dialog: an iteration a row.
     pub fn choose_data(&mut self) {
         self.0.click("http-runner-data-choose", "« Data file »");
-        self.0.expect("the file is read", |tree| tree.has("http-runner-data"));
+        self.0.until("the file is read", |tree| tree.has("http-runner-data"));
     }
 
     /// Leaves a request out, or takes it back, by Space on its row.
@@ -48,7 +48,7 @@ impl Runner<'_> {
     /// Runs the collection until it is over.
     pub fn run(&mut self) {
         self.0.click("http-runner-start", "« Run »");
-        self.0.expect("the run is over", |tree| {
+        self.0.until("the run is over", |tree| {
             let figures = tree.text("http-runner-figures");
             !tree.has("http-runner-cancel") && figures.is_some_and(|said| said.ends_with(" s"))
         });
@@ -64,42 +64,48 @@ impl Runner<'_> {
         self.0.click("http-runner-filter-all", "« All »");
     }
 
-    /// The requests run in this order.
-    pub fn expect_order(&mut self, names: &[&str], says: &str) {
-        self.0.expect(says, |tree| tree.texts("http-runner-row") == names);
-    }
-
-    /// The results list as many iterations, requests that passed and requests that failed.
-    pub fn expect_results(&mut self, iterations: usize, (passed, failed): (usize, usize), says: &str) {
-        self.0.expect(says, |tree| {
-            tree.count("http-runner-iteration") == iterations
-                && tree.count("http-runner-result-passed") == passed
-                && tree.count("http-runner-result-failed") == failed
-        });
-    }
-
-    /// A request is nowhere among the results.
-    pub fn expect_not_run(&mut self, name: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let results = ["http-runner-result-passed", "http-runner-result-failed"];
-            let listed = |id: &&str| tree.texts(id).iter().any(|result| result.ends_with(name));
-            tree.has("http-runner-figures") && !results.iter().any(listed)
-        });
-    }
-
-    /// What failed is open on the assertion that did.
-    pub fn expect_assertion(&mut self, test: &str, versus: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let mut tests = tree.all("http-runner-test").into_iter();
-            tests.any(|line| said(line).contains(test) && said(line).contains(versus))
-        });
-    }
-
     fn take_request(&mut self, name: &str) {
         self.0
             .click_where("http-runner-row", "the request in the run", |row| said(row) == name);
-        self.0.expect("the row has the keyboard", |tree| {
+        self.0.until("the row has the keyboard", |tree| {
             tree.has_focus("http-runner-row") && tree.focused_says() == name
         });
+    }
+}
+
+/// A collection's run, as its results say it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Run {
+    /// The run is over, its figures said.
+    pub over: bool,
+    pub iterations: usize,
+    /// How many requests passed, and failed, over every iteration.
+    pub passed: usize,
+    pub failed: usize,
+    /// The requests that ran, as their results name them.
+    pub results: Vec<String>,
+    /// The assertions of what failed, open.
+    pub assertions: Vec<String>,
+}
+
+impl Screen {
+    /// The requests of the run, in the order they run.
+    pub fn run_order(&self) -> Vec<String> {
+        self.0.texts("http-runner-row")
+    }
+
+    /// The run's results.
+    pub fn run(&self) -> Run {
+        let tree = &self.0;
+        let mut results = tree.texts("http-runner-result-passed");
+        results.extend(tree.texts("http-runner-result-failed"));
+        Run {
+            over: !tree.has("http-runner-cancel") && tree.has("http-runner-figures"),
+            iterations: tree.count("http-runner-iteration"),
+            passed: tree.count("http-runner-result-passed"),
+            failed: tree.count("http-runner-result-failed"),
+            results,
+            assertions: tree.all("http-runner-test").into_iter().map(said).collect(),
+        }
     }
 }

@@ -28,6 +28,7 @@ mod request;
 mod response;
 mod rich;
 mod runner;
+mod screen;
 mod security;
 mod selection;
 mod sends;
@@ -48,26 +49,28 @@ pub use clipboard::Clipboard;
 pub use code::Code;
 pub use disk::Disk;
 pub use drawing::{Drawing, Spot, Tool};
-pub use editor::Editor;
+pub use editor::{Editor, OpenNote};
 pub use egui::Key;
 pub use environments::Environments;
 pub use fields::Fields;
 pub use files::Files;
 pub use filters::{FilterMenu, Filters, GroupBy, SortBy};
-pub use gate::Gate;
-pub use help::Help;
+pub use gate::{Gate, GateView};
+pub use help::{Help, VERSION};
 pub use history::History;
 pub use http::Http;
 pub use json::{Json, JsonView};
 pub use libraries::Libraries;
-pub use notes::{Kind, Named, Notes, QuickFilter, Sample};
+pub use notes::{Card, Kind, Named, Notes, QuickFilter, Sample};
 pub use palette::Palette;
 pub use prefs::{CardKey, DefaultKind, Density, Indent, Language, Page, Prefs, Switch, Theme};
 pub use rail::Rail;
-pub use request::{Auth, Body, Method, Request, Script};
-pub use response::{BodyView, Part, Response};
+pub use request::{Auth, Body, Method, OpenRequest, Request, Script, VariableCard};
+pub use response::{Answer, BodyView, Part, Response};
 pub use rich::{DrawingSize, Presentation, Rich, RichTool};
-pub use runner::Runner;
+pub use runner::{Run, Runner};
+pub use screen::Screen;
+use screen::figure;
 pub use security::Security;
 pub use selection::Selection;
 pub use sends::Sends;
@@ -443,6 +446,12 @@ impl App {
         self.gate().unlock(PASSPHRASE);
     }
 
+    /// Takes the banner that says what went wrong off the screen, by its cross.
+    pub fn dismiss_banner(&mut self) {
+        self.click("error-dismiss", "the banner's cross");
+        self.expect(|s| !s.banner(), "the banner goes");
+    }
+
     /// Quits, reads the disk while DevNotes is closed, and starts it again: the gate asks.
     pub fn while_closed(&mut self, read: impl FnOnce(&mut Disk<'_>)) {
         self.driver.hand_over(Some("quit"));
@@ -455,7 +464,7 @@ impl App {
     pub fn crash_and_launch_again(&mut self) {
         self.driver.kill();
         self.start_again();
-        self.expect("the gate lists its libraries", |tree| tree.has("vault-library"));
+        self.until("the gate lists its libraries", |tree| tree.has("vault-library"));
     }
 
     /// Quits, has the library's database damaged while DevNotes is closed, and starts it again.

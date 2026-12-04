@@ -6800,7 +6800,8 @@ port has no authentication**: a release build of the flavour does not compile
 `--profile <dir>` and `EGUI_INSPECTION=127.0.0.1:<free port>`, and speaks egui's inspection
 protocol: it reads the AccessKit tree, finds a control by its `author_id`, clicks the middle of its
 box, types, presses a key at its place (the area keys read the position), captures the window.
-`App::expect` reads the tree until its condition holds, with no `Settle` between reads: `Settle`
+`App::expect` and `App::expect_eq` read the `Screen` — the reads of each area, plain values taken
+from the tree — until their condition holds, with no `Settle` between reads: `Settle`
 waits for egui to be idle, not for the core, whose answer arrives frames later, and each read
 already renders a frame (up to 300 ms on WARP). A click is a press and a release in two frames:
 in one, a menu opened by it is closed by it. `App::relaunch` asks `--action quit`, waits for the

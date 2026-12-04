@@ -1,6 +1,6 @@
 use egui::accesskit::Node;
 
-use super::App;
+use super::{App, Screen};
 
 /// A JSON snippet explored: its graph, its tree, and what is selected in them. An entry is named by
 /// its path, as `$.owner.team`.
@@ -51,12 +51,6 @@ impl Json<'_> {
         self.expect_selected(path, "the entry is selected");
     }
 
-    /// The tree lists this entry.
-    pub fn expect_listed(&mut self, path: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.all("json-line").into_iter().any(|line| at(line, path)));
-    }
-
     /// Opens every node.
     pub fn open_all(&mut self) {
         self.0.click("json-open-all", "« Open all »");
@@ -84,36 +78,48 @@ impl Json<'_> {
 
     /// The graph draws this many nodes.
     pub fn expect_nodes(&mut self, count: usize, says: &str) {
-        self.0.expect(says, |tree| tree.count("json-node-head") == count);
+        self.0.expect_eq(Screen::graph_nodes, count, says);
     }
 
-    /// This entry is selected, its path said.
-    pub fn expect_selected(&mut self, path: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.text("json-selected-path").as_deref() == Some(path));
-    }
-
-    /// The search counts its matches.
-    pub fn expect_matches(&mut self, count: usize, says: &str) {
-        let count = count.to_string();
-        self.0
-            .expect(says, |tree| tree.text("json-match-count").as_deref() == Some(count.as_str()));
-    }
-
-    /// A container of the tree is folded.
-    pub fn expect_folded_in_the_tree(&mut self, path: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let mut lines = tree.all("json-line").into_iter();
-            lines.any(|line| at(line, path) && line.is_expanded() == Some(false))
-        });
-    }
-
-    /// The code stands beside the graph, or not.
-    pub fn expect_side_by_side(&mut self, beside: bool, says: &str) {
-        self.0.expect(says, |tree| tree.has("side-by-side") == beside);
+    fn expect_selected(&mut self, path: &str, says: &str) {
+        self.0.expect_eq(Screen::json_selected, path, says);
     }
 }
 
 fn at(node: &Node, path: &str) -> bool {
     node.description() == Some(path)
+}
+
+impl Screen {
+    /// How many nodes the graph draws.
+    pub fn graph_nodes(&self) -> usize {
+        self.0.count("json-node-head")
+    }
+
+    /// The path of the entry selected, as `$.owner.team`.
+    pub fn json_selected(&self) -> String {
+        self.0.text("json-selected-path").unwrap_or_default()
+    }
+
+    /// The paths of the tree's lines, top to bottom.
+    pub fn tree_lines(&self) -> Vec<String> {
+        let lines = self.0.all("json-line").into_iter();
+        lines.filter_map(|line| line.description().map(str::to_owned)).collect()
+    }
+
+    /// Whether a container of the tree is folded.
+    pub fn tree_folded(&self, path: &str) -> bool {
+        let mut lines = self.0.all("json-line").into_iter();
+        lines.any(|line| at(line, path) && line.is_expanded() == Some(false))
+    }
+
+    /// How many matches the document's search counts.
+    pub fn json_matches(&self) -> String {
+        self.0.text("json-match-count").unwrap_or_default()
+    }
+
+    /// Whether the code stands beside the graph.
+    pub fn side_by_side(&self) -> bool {
+        self.0.has("side-by-side")
+    }
 }

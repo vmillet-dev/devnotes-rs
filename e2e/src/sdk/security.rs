@@ -1,4 +1,4 @@
-use super::{App, Page};
+use super::{App, Page, Screen};
 
 /// The library's passphrase and its copies, on their pages of the preferences.
 pub struct Security<'a>(pub(super) &'a mut App);
@@ -9,12 +9,12 @@ impl Security<'_> {
         self.0.prefs().open();
         self.0.prefs().go_to(Page::Security);
         self.0.click("setting-change-passphrase", "« Change… »");
-        self.0.expect("the dialog opens", |tree| tree.has("change-passphrase"));
+        self.0.until("the dialog opens", |tree| tree.has("change-passphrase"));
     }
 
     /// Tries the change: the phrase as it is said to be, then the new one, twice.
     pub fn try_change(&mut self, current: &str, next: &str) {
-        self.0.expect("the fields can be typed in", |tree| {
+        self.0.until("the fields can be typed in", |tree| {
             tree.find("change-passphrase-current").is_some_and(|field| !field.is_disabled())
         });
         self.0.fill("change-passphrase-current", "the current phrase", current);
@@ -35,7 +35,7 @@ impl Security<'_> {
             .reach("settings-content", ("backup-restore", "« Restore »"), "settings-cancel");
         self.0.click("backup-restore", "« Restore »");
         self.0
-            .expect("the page says what it would do", |tree| tree.has("backup-confirm"));
+            .until("the page says what it would do", |tree| tree.has("backup-confirm"));
     }
 
     /// Answers no.
@@ -43,7 +43,7 @@ impl Security<'_> {
         self.0
             .reach("settings-content", ("backup-cancel", "« Cancel »"), "settings-cancel");
         self.0.click("backup-cancel", "« Cancel »");
-        self.0.expect("the question goes", |tree| !tree.has("backup-confirm"));
+        self.0.until("the question goes", |tree| !tree.has("backup-confirm"));
     }
 
     /// Answers yes: the gate asks for the phrase of the copy put back.
@@ -51,32 +51,16 @@ impl Security<'_> {
         let yes = ("backup-confirm-restore", "the yes");
         self.0.reach("settings-content", yes, "settings-cancel");
         self.0.click("backup-confirm-restore", "the yes");
-        self.0.gate().expect_phrase_asked("the gate asks for the phrase");
-    }
-
-    /// The change is refused, and says why.
-    pub fn expect_refused(&mut self, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.has("change-passphrase")
-                && tree.text("change-passphrase-problem").is_some_and(|said| !said.is_empty())
-        });
+        self.0.expect(|s| s.gate().asks_the_phrase(), "the gate asks for the phrase");
     }
 
     /// The passphrase is changed, and the session carries on.
     pub fn expect_changed(&mut self, says: &str) {
         self.0
-            .expect(says, |tree| !tree.has("change-passphrase") && tree.has("settings-dialog"));
+            .until(says, |tree| !tree.has("change-passphrase") && tree.has("settings-dialog"));
         self.0.notes().clear_toasts();
         self.0.prefs().close();
-        self.0.expect("the notes are still there", |tree| tree.has("note-card"));
-    }
-
-    /// As many copies are kept, each with when it was taken.
-    pub fn expect_copies(&mut self, count: usize, says: &str) {
-        self.0.expect(says, |tree| {
-            let details = tree.texts("backup-detail");
-            details.len() == count && details.iter().all(|detail| is_stamped(detail))
-        });
+        self.0.until("the notes are still there", |tree| tree.has("note-card"));
     }
 }
 
@@ -84,4 +68,21 @@ impl Security<'_> {
 fn is_stamped(words: &str) -> bool {
     let stamp = words.split_whitespace().next().unwrap_or_default();
     stamp.len() == 19 && stamp.as_bytes()[10] == b'_'
+}
+
+impl Screen {
+    /// What the dialog that changes the passphrase says is wrong; empty while it is closed.
+    pub fn phrase_change_problem(&self) -> String {
+        if !self.0.has("change-passphrase") {
+            return String::new();
+        }
+        self.0.text("change-passphrase-problem").unwrap_or_default()
+    }
+
+    /// The copies of the library, by the instant each says it was taken, « 2026-12-04_09-00-00 »:
+    /// one that says none is left out.
+    pub fn copies(&self) -> Vec<String> {
+        let details = self.0.texts("backup-detail").into_iter();
+        details.filter(|detail| is_stamped(detail)).collect()
+    }
 }

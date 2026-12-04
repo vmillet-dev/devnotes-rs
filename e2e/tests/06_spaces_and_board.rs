@@ -1,7 +1,7 @@
 //! Journey 6, « Spaces, folders and the board »: a space made and chosen, its folders filed into,
 //! dragged and deleted, its board arranged by hand, a folder opened.
 
-use e2e::{App, Sample, Shortcut, step};
+use e2e::{App, Sample, Screen, Shortcut, step};
 
 const SPACE: &str = "Workshop";
 const QUERY: &str = "Slow query";
@@ -29,7 +29,7 @@ fn spaces(app: &mut App) {
     step("the last space cannot be deleted", || {
         let only = app.rail().other_space("");
         app.rail().open_space_panel(&only);
-        app.rail().expect_no_deletion("the panel says why");
+        app.expect(Screen::space_kept, "the panel says why");
         app.rail().close_space_panel(&only);
     });
 
@@ -37,7 +37,10 @@ fn spaces(app: &mut App) {
         app.rail().new_space("Zebra");
         app.rail().rename_space("Zebra", SPACE);
         app.rail().pin_space(SPACE);
-        app.rail().expect_first_space(SPACE, "the pinned one heads the list");
+        app.expect(
+            |s| s.spaces().first().is_some_and(|space| space == SPACE),
+            "the pinned one heads the list",
+        );
     });
 
     step("« All spaces » shows every note, a space its own", || {
@@ -51,7 +54,7 @@ fn spaces(app: &mut App) {
 
     step("the one chosen is remembered", || {
         app.relaunch_and_unlock();
-        app.rail().expect_space_shown(SPACE, "the space left is shown");
+        app.expect_eq(Screen::space_shown, SPACE, "the space left is shown");
         app.notes().expect_cards(2, "its two notes are listed");
     });
 }
@@ -60,8 +63,14 @@ fn folders(app: &mut App) {
     step("a folder is made, and a second one of the same name refused", || {
         app.rail().new_folder("Bases");
         app.rail().ask_folder("Bases");
-        app.rail().expect_folder_refused("a banner says it is taken");
-        app.rail().expect_folders_named("Bases", 1, "one folder has the name");
+        app.expect(Screen::banner, "a banner says it is taken");
+        app.dismiss_banner();
+        app.rail().put_the_field_away();
+        app.expect_eq(
+            |s| s.folders().iter().filter(|folder| *folder == "Bases").count(),
+            1,
+            "one folder has the name",
+        );
     });
 
     step("a sub-folder is made, renamed, and given a colour", || {
@@ -75,28 +84,47 @@ fn folders(app: &mut App) {
         app.selection().tick(QUERY);
         app.selection().tick(DUMP);
         app.selection().move_to("Indexes");
-        app.notes().expect_chip(QUERY, "Bases › Indexes", "the card says its folder");
-        app.notes().expect_chips(2, "both cards wear the chip");
+        app.expect(
+            |s| s.card(QUERY).is_some_and(|card| card.folder.ends_with("Bases › Indexes")),
+            "the card says its folder",
+        );
+        app.expect_eq(
+            |s| s.cards().iter().filter(|card| !card.folder.is_empty()).count(),
+            2,
+            "both cards wear the chip",
+        );
         app.notes().dismiss_undo();
         app.selection().take_out_of_folders();
-        app.notes().expect_chips(0, "no card wears a chip any more");
+        app.expect_eq(
+            |s| s.cards().iter().filter(|card| !card.folder.is_empty()).count(),
+            0,
+            "no card wears a chip any more",
+        );
         app.notes().dismiss_undo();
         app.selection().clear();
     });
 
     step("a note filed from its card wears the folder's chip", || {
         app.notes().file_into(QUERY, "reports");
-        app.notes().expect_chip(QUERY, "Reports", "the card says its folder");
+        app.expect(
+            |s| s.card(QUERY).is_some_and(|card| card.folder.ends_with("Reports")),
+            "the card says its folder",
+        );
         app.notes().dismiss_undo();
     });
 
     step("deleting a folder leaves its notes in its parent", || {
         app.notes().file_into(DUMP, "indexes");
-        app.notes()
-            .expect_chip(DUMP, "Bases › Indexes", "the note is in the sub-folder");
+        app.expect(
+            |s| s.card(DUMP).is_some_and(|card| card.folder.ends_with("Bases › Indexes")),
+            "the note is in the sub-folder",
+        );
         app.notes().dismiss_undo();
         app.rail().delete_folder("Indexes");
-        app.notes().expect_chip(DUMP, "Bases", "the note is in the folder that held it");
+        app.expect(
+            |s| s.card(DUMP).is_some_and(|card| card.folder.ends_with("Bases")),
+            "the note is in the folder that held it",
+        );
         app.notes().expect_cards(2, "both notes stay");
     });
 }
@@ -104,11 +132,11 @@ fn folders(app: &mut App) {
 fn folders_moved(app: &mut App) {
     step("a folder dragged onto another goes inside it, and Alt+← takes it out", || {
         app.rail().drag_folder_onto("Reports", "Bases");
-        app.rail().expect_inside("Reports", "Bases", "it is drawn inside");
+        app.expect(|s| s.folder_inside("Reports", "Bases"), "it is drawn inside");
         app.capture("rail");
         app.notes().dismiss_undo();
         app.rail().move_folder_out("Reports");
-        app.rail().expect_beside("Reports", "Bases", "it is beside it again");
+        app.expect(|s| s.folders_beside("Reports", "Bases"), "it is beside it again");
         app.rail().show_space(SPACE);
     });
 
@@ -139,7 +167,7 @@ fn the_board(app: &mut App) {
     step("on the board, the folders are zones holding their notes", || {
         app.rail().show_space(SPACE);
         app.board().show();
-        app.board().expect_zones(&["Bases", "Reports"], "each folder is a zone");
+        app.expect_eq(Screen::zones, ["Bases", "Reports"], "each folder is a zone");
         app.board().expect_in_zone("Bases", &[DUMP], "its note is in it");
         app.board().expect_in_zone("Reports", &[QUERY], "its note is in it");
         app.capture("board");
@@ -147,12 +175,12 @@ fn the_board(app: &mut App) {
 
     step("a card is dragged out of its zone, into another, and onto a folder of the rail", || {
         app.board().drag_card_out(DUMP);
-        app.board().expect_loose(&[DUMP], "it stands loose on the ground");
+        app.expect_eq(Screen::loose, [DUMP], "it stands loose on the ground");
         app.board().drag_card_into(DUMP, "Reports");
         app.board().expect_in_zone("Bases", &[], "its first zone is empty");
-        app.board().expect_holding("Reports", DUMP, "the other one holds it");
+        app.expect(|s| s.zone_cards("Reports").iter().any(|card| card == DUMP), "the other one holds it");
         app.board().drag_card_out(DUMP);
-        app.board().expect_loose(&[DUMP], "it is loose again");
+        app.expect_eq(Screen::loose, [DUMP], "it is loose again");
         app.board().drag_card_onto_folder(DUMP, "Bases");
         app.board().expect_in_zone("Bases", &[DUMP], "it is filed again");
     });
@@ -160,7 +188,10 @@ fn the_board(app: &mut App) {
     step("« File into » is the keyboard's twin", || {
         app.selection().tick(DUMP);
         app.selection().move_to("Reports");
-        app.board().expect_holding("Reports", DUMP, "the note is in the other zone");
+        app.expect(
+            |s| s.zone_cards("Reports").iter().any(|card| card == DUMP),
+            "the note is in the other zone",
+        );
         app.notes().undo();
         app.board().expect_in_zone("Bases", &[DUMP], "and back");
         app.selection().clear();
@@ -175,55 +206,67 @@ fn the_board(app: &mut App) {
     step("a zone is moved, then widened, and keeps its notes", || {
         let before = app.board().place_of("Bases");
         app.board().move_zone("Bases");
-        app.board()
-            .expect_moved("Bases", before, "the zone is elsewhere, of the same size");
+        app.expect(
+            |s| {
+                s.zone_place("Bases")
+                    .is_some_and(|now| now.moved_from(before) && now.as_wide_as(before))
+            },
+            "the zone is elsewhere, of the same size",
+        );
         let moved = app.board().place_of("Bases");
         app.board().widen_zone("Bases");
-        app.board().expect_wider("Bases", moved, "the zone is wider, where it was");
+        app.expect(
+            |s| {
+                s.zone_place("Bases")
+                    .is_some_and(|now| now.width > moved.width + 100.0 && !now.moved_from(moved))
+            },
+            "the zone is wider, where it was",
+        );
         app.board().expect_in_zone("Bases", &[DUMP], "its note is in it");
     });
 
     step("a folder is drawn on the ground", || {
         app.board().draw_folder("Sketches");
-        app.board()
-            .expect_zones(&["Bases", "Reports", "Sketches"], "it is a zone of the board");
+        app.expect_eq(Screen::zones, ["Bases", "Reports", "Sketches"], "it is a zone of the board");
     });
 
     step("« Align » and the other arrangements are taken back", || {
         app.board().align();
         let aligned = app.board().place_of("Bases");
         app.board().reorganise();
-        app.board()
-            .expect_moved_anywhere("Bases", aligned, "everything is put back in order");
+        app.expect(
+            |s| s.zone_place("Bases").is_some_and(|now| now != aligned),
+            "everything is put back in order",
+        );
         app.notes().expect_undo_offered("the bar offers it back");
         app.notes().undo();
-        app.board().expect_place("Bases", aligned, "the hand's own is back");
+        app.expect_eq(|s| s.zone_place("Bases"), Some(aligned), "the hand's own is back");
     });
 
     step("a search dims what it leaves out", || {
         app.notes().search("pg_dump");
-        app.board().expect_dimmed(QUERY, "the other note is dimmed");
+        app.expect(|s| s.dimmed(QUERY), "the other note is dimmed");
         app.notes().clear_search();
     });
 
     step("a relaunch finds the layout, and the view of each space", || {
         let left = app.board().place_of("Bases");
         app.relaunch_and_unlock();
-        app.board().expect("the board is back");
-        app.board().expect_place("Bases", left, "its zones are as they were");
+        app.expect(Screen::board_shown, "the board is back");
+        app.expect_eq(|s| s.zone_place("Bases"), Some(left), "its zones are as they were");
         let samples = app.rail().other_space(SPACE);
         app.rail().show_space(&samples);
-        app.board().expect_list("the other space is a list");
+        app.expect(Screen::list_shown, "the other space is a list");
         app.rail().show_space(SPACE);
-        app.board().expect("this one is a board again");
+        app.expect(Screen::board_shown, "this one is a board again");
     });
 }
 
 fn a_folder_opened(app: &mut App) {
     step("empty, a folder offers the card a note is made from", || {
         app.board().open_zone("Sketches");
-        app.rail().expect_folder_open("Sketches", "the breadcrumb names it");
-        app.notes().expect_ghost("the card offers a note");
+        app.expect_eq(Screen::folder_open, "Sketches", "the breadcrumb names it");
+        app.expect(Screen::ghost, "the card offers a note");
         app.notes().write_from_the_ghost(INDEX, "CREATE INDEX;");
         app.notes().leave_folder();
         app.board()
@@ -233,30 +276,30 @@ fn a_folder_opened(app: &mut App) {
     step("a folder that holds folders is a board one level down", || {
         app.rail().new_sub_folder("Bases", "Indexes");
         app.board().open_zone("Bases");
-        app.rail().expect_folder_open("Bases", "the breadcrumb names it");
-        app.board().expect_zones(&["Indexes"], "its sub-folder is the one zone");
+        app.expect_eq(Screen::folder_open, "Bases", "the breadcrumb names it");
+        app.expect_eq(Screen::zones, ["Indexes"], "its sub-folder is the one zone");
         app.notes().write_snippet(CACHE, "SELECT ratio;");
-        app.board().expect_loose(&[CACHE, DUMP], "its notes are beside it");
+        app.expect_eq(Screen::loose, [CACHE, DUMP], "its notes are beside it");
     });
 
     step("Esc gives the search back, then leaves the folder", || {
         app.notes().search("ratio");
         app.press(Shortcut::Escape);
-        app.notes().expect_search_empty("the search is given back");
-        app.rail().expect_folder_open("Bases", "the folder is still open");
+        app.expect(|s| s.search().is_empty(), "the search is given back");
+        app.expect_eq(Screen::folder_open, "Bases", "the folder is still open");
         app.press(Shortcut::Escape);
-        app.rail().expect_no_folder_open("the space's board is back");
-        app.board().expect_zone("Bases", "its zones are there");
+        app.expect(|s| s.folder_open().is_empty(), "the space's board is back");
+        app.expect(|s| s.zone_place("Bases").is_some(), "its zones are there");
     });
 }
 
 fn a_space_deleted(app: &mut App) {
     step("deleting a space asks where its notes go, and moves them", || {
         app.rail().open_space_panel(SPACE);
-        app.rail().expect_notes_destination("the panel says where they would go");
+        app.expect(Screen::space_notes_go_somewhere, "the panel says where they would go");
         app.capture("space-panel");
         app.rail().delete_space();
-        app.rail().expect_spaces(1, "one space is left");
+        app.expect_eq(|s| s.spaces().len(), 1, "one space is left");
         app.rail().show_all_spaces();
         app.notes().expect_card(QUERY, "its notes are in the other one");
         app.notes().expect_card(Sample::Welcome, "with those it already had");

@@ -1,6 +1,6 @@
 use egui::accesskit::Node;
 
-use super::App;
+use super::{App, Screen};
 use crate::driver::{Tree, said};
 
 /// The environments requests are sent with: their page, and the menu that chooses one.
@@ -11,13 +11,13 @@ impl Environments<'_> {
     pub fn open(&mut self) {
         self.0.click("http-environment-picker", "the menu of the environments");
         self.0.click("http-environment-manage", "« Manage »");
-        self.0.expect("the environments open", |tree| tree.has("http-environments"));
+        self.0.until("the environments open", |tree| tree.has("http-environments"));
     }
 
     /// Goes back to the requests.
     pub fn leave(&mut self) {
         self.0.click("http-environments-open", "« Environments » in the rail");
-        self.0.expect("the requests are back", |tree| !tree.has("http-environments"));
+        self.0.until("the requests are back", |tree| !tree.has("http-environments"));
     }
 
     /// Makes an environment.
@@ -25,7 +25,7 @@ impl Environments<'_> {
         self.0.click("http-environment-create-open", "« New environment »");
         self.0.fill("http-environment-create-input", "its name", name);
         self.0.click("http-environment-create-submit", "« Create »");
-        self.0.expect("it is shown", |tree| {
+        self.0.until("it is shown", |tree| {
             tree.find("http-environment-name").and_then(Node::value) == Some(name)
         });
     }
@@ -33,7 +33,7 @@ impl Environments<'_> {
     /// Gives the environment shown another colour, counted from 0.
     pub fn choose_colour(&mut self, n: usize) {
         self.0.click_nth("http-environment-colour", n, "a colour");
-        self.0.expect("the colour is chosen", |tree| {
+        self.0.until("the colour is chosen", |tree| {
             let colours = tree.all("http-environment-colour");
             colours
                 .get(n)
@@ -54,7 +54,7 @@ impl Environments<'_> {
         self.add_variable(name, value);
         self.0.click_nth("http-variable-kind", at, "the variable's kind");
         self.0.click("http-variable-kind-2", "« Secret »");
-        self.0.expect("its value is masked", |tree| {
+        self.0.until("its value is masked", |tree| {
             tree.has("http-variable-reveal") && nth_value(tree, at).is_some_and(|held| held != value)
         });
     }
@@ -72,7 +72,7 @@ impl Environments<'_> {
     pub fn protect(&mut self) {
         self.0.click("http-environment-protected", "« Protected »");
         self.0
-            .expect("the page says what it changes", |tree| tree.has("http-environment-protected-note"));
+            .until("the page says what it changes", |tree| tree.has("http-environment-protected-note"));
     }
 
     /// Chooses the environment the requests are sent with, from its menu.
@@ -82,25 +82,25 @@ impl Environments<'_> {
             .click_where("http-environment-option", "the environment in the menu", |option| {
                 said(option).contains(name)
             });
-        self.0.expect("it is the one chosen", |tree| {
+        self.0.until("it is the one chosen", |tree| {
             tree.text("http-environment-picker").is_some_and(|said| said.contains(name))
-        });
-    }
-
-    /// A variable of what is shown has this value, in clear.
-    pub fn expect_value(&mut self, value: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let mut values = tree.all("http-variable-value").into_iter();
-            values.any(|field| field.value() == Some(value))
         });
     }
 
     fn type_value(&mut self, at: usize, value: &str) {
         self.0.fill_nth("http-variable-value", at, "the variable's value", value);
-        self.0.expect("the value is typed", |tree| nth_value(tree, at) == Some(value));
+        self.0.until("the value is typed", |tree| nth_value(tree, at) == Some(value));
     }
 }
 
 fn nth_value(tree: &Tree, at: usize) -> Option<&str> {
     tree.all("http-variable-value").get(at).copied().and_then(Node::value)
+}
+
+impl Screen {
+    /// The values of the variables shown, in clear unless a secret's.
+    pub fn variable_values(&self) -> Vec<String> {
+        let fields = self.0.all("http-variable-value").into_iter();
+        fields.map(|field| field.value().unwrap_or_default().to_owned()).collect()
+    }
 }

@@ -1,4 +1,4 @@
-use super::{App, Shortcut};
+use super::{App, Screen, Shortcut};
 
 /// The form that asks for a snippet's `{{fields}}` before it is copied.
 pub struct Fields<'a>(pub(super) &'a mut App);
@@ -29,20 +29,24 @@ impl Fields<'_> {
         self.expect_closed("the form closes once the snippet is copied");
     }
 
-    /// The form is open, the keyboard in its first field.
-    pub fn expect_open(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.has_focus("placeholder-input"));
-    }
-
-    /// A field holds this value.
-    pub fn expect_value(&mut self, field: usize, value: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            let inputs = tree.all("placeholder-input");
-            inputs.get(field).and_then(|input| input.value()) == Some(value)
-        });
+    pub(super) fn expect_open(&mut self, says: &str) {
+        self.0.expect(Screen::fields_asked, says);
     }
 
     fn expect_closed(&mut self, says: &str) {
-        self.0.expect(says, |tree| !tree.has("placeholder-form-hint"));
+        self.0.until(says, |tree| !tree.has("placeholder-form-hint"));
+    }
+}
+
+impl Screen {
+    /// Whether the form asks for a snippet's fields, the keyboard in its first one.
+    pub fn fields_asked(&self) -> bool {
+        self.0.has_focus("placeholder-input")
+    }
+
+    /// What the form's fields hold, in the text's order.
+    pub fn field_values(&self) -> Vec<String> {
+        let inputs = self.0.all("placeholder-input").into_iter();
+        inputs.map(|input| input.value().unwrap_or_default().to_owned()).collect()
     }
 }

@@ -1,4 +1,4 @@
-use super::{App, Modifiers, Shortcut};
+use super::{App, Modifiers, Screen, Shortcut, figure};
 
 /// The cards ticked together, and the bar that acts on them.
 pub struct Selection<'a>(pub(super) &'a mut App);
@@ -61,18 +61,18 @@ impl Selection<'_> {
     /// Lets the cards go, by the bar's cross.
     pub fn clear(&mut self) {
         self.0.click("selection-clear", "the selection's cross");
-        self.expect_none("the selection is let go");
+        self.0.expect_eq(Screen::ticked, 0, "the selection is let go");
     }
 
     /// As many cards are ticked, and counted.
     pub fn expect(&mut self, count: usize, says: &str) {
-        let count = count.to_string();
-        self.0
-            .expect(says, |tree| tree.text("selection-count").is_some_and(|said| said.contains(&count)));
+        self.0.expect_eq(Screen::ticked, count, says);
     }
+}
 
-    /// No card is ticked.
-    pub fn expect_none(&mut self, says: &str) {
-        self.0.expect(says, |tree| !tree.has("selection-count"));
+impl Screen {
+    /// How many cards the selection's bar counts ticked; 0 when it is not up.
+    pub fn ticked(&self) -> usize {
+        figure(&self.0.text("selection-count").unwrap_or_default())
     }
 }

@@ -1,6 +1,6 @@
 use egui::accesskit::Node;
 
-use super::{App, Shortcut};
+use super::{App, Screen, Shortcut};
 use crate::driver::{Tree, said};
 
 /// The request open: its address, its parts, and what is done with it.
@@ -160,6 +160,11 @@ impl Request<'_> {
         }
     }
 
+    /// Shows how the request authenticates.
+    pub fn show_auth(&mut self) {
+        self.go_to("auth");
+    }
+
     /// Writes a GraphQL query.
     pub fn type_query(&mut self, query: &str) {
         self.go_to("query");
@@ -176,7 +181,7 @@ impl Request<'_> {
         if self.0.tree().has("http-response-clear") {
             self.0.click("http-response-clear", "« Clear »");
             self.0
-                .expect("the last answer is cleared", |tree| tree.has("http-response-idle"));
+                .until("the last answer is cleared", |tree| tree.has("http-response-idle"));
         }
         self.0.press(Shortcut::Send);
     }
@@ -189,14 +194,14 @@ impl Request<'_> {
 
     /// Cancels the send under way.
     pub fn cancel_send(&mut self) {
-        self.0.expect("the send is under way", |tree| tree.has("http-response-sending"));
+        self.0.until("the send is under way", |tree| tree.has("http-response-sending"));
         self.0.click("http-send", "« Cancel »");
     }
 
     /// Saves it, Ctrl+S.
     pub fn save(&mut self) {
         self.0.press(Shortcut::Save);
-        self.0.expect("the request is saved", |tree| tree.is_disabled("http-save"));
+        self.0.until("the request is saved", |tree| tree.is_disabled("http-save"));
     }
 
     /// Saves a draft, Ctrl+S, under a name, in the first place offered.
@@ -204,7 +209,7 @@ impl Request<'_> {
         self.0.press(Shortcut::Save);
         self.0.replace("http-save-name", "the request's name", name);
         self.0.click("http-save-submit", "« Save »");
-        self.0.expect("the request is saved", |tree| {
+        self.0.until("the request is saved", |tree| {
             !tree.has("http-save-dialog") && tree.is_disabled("http-save")
         });
     }
@@ -217,7 +222,7 @@ impl Request<'_> {
     /// Answers no to the question of a protected environment.
     pub fn do_not_send(&mut self) {
         self.0.click("http-protected-cancel", "« Cancel »");
-        self.0.expect("the question goes", |tree| !tree.has("http-protected-confirm"));
+        self.0.until("the question goes", |tree| !tree.has("http-protected-confirm"));
     }
 
     /// Points at a variable the request uses: its card.
@@ -238,117 +243,20 @@ impl Request<'_> {
     /// *Set in…*, on the card of a variable set nowhere.
     pub fn define_variable(&mut self) {
         self.0.click("http-used-variable-define", "« Set in… »");
-        self.0.expect("where it goes is shown", |tree| tree.has("http-environments"));
+        self.0.until("where it goes is shown", |tree| tree.has("http-environments"));
     }
 }
 
 impl Request<'_> {
-    /// The address reads so.
-    pub fn expect_url(&mut self, url: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.find("http-url").and_then(Node::value) == Some(url));
-    }
-
-    /// The parameters are these, whether they are sent or not.
-    pub fn expect_params(&mut self, names: &[&str], says: &str) {
-        self.0.expect(says, |tree| {
-            let mut keys = values(tree, "http-kv-key");
-            // The last row is the one to come.
-            keys.pop();
-            keys == names
-        });
-    }
-
-    /// The first header is this, split into its two cells.
-    pub fn expect_first_header(&mut self, name: &str, value: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            values(tree, "http-kv-key").first().map(String::as_str) == Some(name)
-                && values(tree, "http-kv-value").first().map(String::as_str) == Some(value)
-        });
-    }
-
-    /// The auth is inherited, and says from where.
-    pub fn expect_inherited_from(&mut self, name: &str, says: &str) {
-        self.go_to("auth");
-        self.0
-            .expect(says, |tree| tree.text("http-auth-inherited").is_some_and(|said| said.contains(name)));
-    }
-
-    /// The auth's secret reads so.
-    pub fn expect_secret(&mut self, secret: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.find("http-auth-secret").and_then(Node::value) == Some(secret));
-    }
-
-    /// The auth's secret is masked.
-    pub fn expect_secret_masked(&mut self, secret: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.find("http-auth-secret")
-                .and_then(Node::value)
-                .is_some_and(|held| held != secret)
-        });
-    }
-
-    /// The body is a JSON that reads, and the type it leaves as is said.
-    pub fn expect_json_valid(&mut self, says: &str) {
-        self.0.expect(says, |tree| {
-            let sent_as = tree.text("http-body-type");
-            tree.has("http-body-valid") && sent_as.is_some_and(|said| said.contains("application/json"))
-        });
-    }
-
-    /// The query's variables that have no value are named.
-    pub fn expect_missing_variable(&mut self, name: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.has("http-graphql-missing")
-                && tree.texts("http-graphql-variable").iter().any(|it| it == name)
-        });
-    }
-
-    /// The query lacks no variable.
-    pub fn expect_no_missing_variable(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("http-graphql-variables") && !tree.has("http-graphql-missing"));
-    }
-
-    /// The card pointed at says a variable's value.
-    pub fn expect_variable_value(&mut self, value: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.text("http-used-variable-value").as_deref() == Some(value));
-    }
-
-    /// The card pointed at says where the variable comes from.
-    pub fn expect_variable_from(&mut self, place: &str, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.text("http-used-variable-from").is_some_and(|said| said.contains(place))
-        });
-    }
-
-    /// The card pointed at masks the variable's value.
-    pub fn expect_variable_masked(&mut self, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.text("http-used-variable-value")
-                .is_some_and(|said| !said.is_empty() && said.chars().all(|it| it == '•'))
-        });
-    }
-
-    /// A protected environment asks before it leaves.
-    pub fn expect_asked_before_sending(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("http-protected-confirm") && !tree.has("http-response-status"));
-    }
-
-    /// The script shown is this one.
-    pub fn expect_script(&mut self, code: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.find("http-script-code").and_then(Node::value) == Some(code));
+    fn expect_url(&mut self, url: &str, says: &str) {
+        self.0.expect_eq(|s| s.request().url, url, says);
     }
 
     /// Shows a part of the request, under « … » when the window is too narrow for its tab.
     fn go_to(&mut self, part: &str) {
         let tab = format!("http-section-{part}");
         let says = format!("the part « {part} » of the request");
-        self.0.expect(&says, |tree| tree.has(&tab) || tree.has("http-section-more"));
+        self.0.until(&says, |tree| tree.has(&tab) || tree.has("http-section-more"));
         if self.0.tree().has(&tab) {
             self.0.click(&tab, &says);
         } else {
@@ -363,7 +271,7 @@ impl Request<'_> {
         self.0.press(Shortcut::SelectAll);
         self.0.paste(text);
         self.0
-            .expect(&format!("{name} is typed"), |tree| tree.find(id).and_then(Node::value) == Some(text));
+            .until(&format!("{name} is typed"), |tree| tree.find(id).and_then(Node::value) == Some(text));
     }
 }
 
@@ -371,4 +279,78 @@ impl Request<'_> {
 fn values(tree: &Tree, id: &str) -> Vec<String> {
     let value = |node: &Node| node.value().unwrap_or_default().to_owned();
     tree.all(id).into_iter().map(value).collect()
+}
+
+/// The request open, as its editor shows it. What it does not show is empty, or false.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OpenRequest {
+    /// Its address, as written.
+    pub url: String,
+    /// The names of the table shown — parameters, headers, a form's fields —, the row to come
+    /// left out.
+    pub names: Vec<String>,
+    /// Their values, in the same order.
+    pub values: Vec<String>,
+    /// Where an auth inherited comes from, as the auth's part says it.
+    pub inherited: String,
+    /// The auth's secret, as its field shows it: masked unless shown.
+    pub secret: String,
+    /// The body is a JSON that reads.
+    pub body_valid: bool,
+    /// The type the body leaves as.
+    pub sent_as: String,
+    /// The variables a GraphQL query lacks.
+    pub missing: Vec<String>,
+    /// The GraphQL variables are shown.
+    pub variables_shown: bool,
+    /// The script shown.
+    pub script: String,
+    /// A protected environment asks before the request leaves.
+    pub asked_before_sending: bool,
+}
+
+/// The card of a variable the request uses, under the pointer.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VariableCard {
+    /// Its value, masked for a secret unless shown.
+    pub value: String,
+    /// Where it comes from.
+    pub from: String,
+}
+
+impl Screen {
+    /// The request open; all empty when there is none.
+    pub fn request(&self) -> OpenRequest {
+        let tree = &self.0;
+        let value = |id: &str| tree.find(id).and_then(Node::value).unwrap_or_default().to_owned();
+        let mut names = values(tree, "http-kv-key");
+        let mut values = values(tree, "http-kv-value");
+        names.truncate(names.len().saturating_sub(1));
+        values.truncate(names.len());
+        OpenRequest {
+            url: value("http-url"),
+            names,
+            values,
+            inherited: tree.text("http-auth-inherited").unwrap_or_default(),
+            secret: value("http-auth-secret"),
+            body_valid: tree.has("http-body-valid"),
+            sent_as: tree.text("http-body-type").unwrap_or_default(),
+            missing: if tree.has("http-graphql-missing") {
+                tree.texts("http-graphql-variable")
+            } else {
+                Vec::new()
+            },
+            variables_shown: tree.has("http-graphql-variables"),
+            script: value("http-script-code"),
+            asked_before_sending: tree.has("http-protected-confirm"),
+        }
+    }
+
+    /// The card of the variable pointed at.
+    pub fn variable_card(&self) -> VariableCard {
+        VariableCard {
+            value: self.0.text("http-used-variable-value").unwrap_or_default(),
+            from: self.0.text("http-used-variable-from").unwrap_or_default(),
+        }
+    }
 }

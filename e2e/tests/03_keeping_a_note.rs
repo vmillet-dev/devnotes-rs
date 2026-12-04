@@ -1,7 +1,7 @@
 //! Journey 3, « Keeping, correcting and losing a note »: pinned and dated, its files, its versions,
 //! deleted and taken back.
 
-use e2e::{App, Key, QuickFilter, Sample, Shortcut, step};
+use e2e::{App, Key, QuickFilter, Sample, Screen, Shortcut, step};
 
 const NOTE: &str = "Nightly dump";
 const SAMPLES: usize = 6;
@@ -30,8 +30,14 @@ fn on_top(app: &mut App) {
         app.press(Shortcut::CardKey(Key::P));
         app.press(Shortcut::CardKey(Key::Num4));
         app.notes().clear_search();
-        app.notes()
-            .expect_first_pinned_with_priority(NOTE, "it is the first card, pinned, with its priority");
+        app.expect(
+            |s| {
+                s.cards()
+                    .first()
+                    .is_some_and(|card| card.is(NOTE) && card.pinned && card.prioritised)
+            },
+            "it is the first card, pinned, with its priority",
+        );
         app.notes().open(NOTE);
         app.editor().choose_due_tomorrow();
         app.editor().close();
@@ -58,7 +64,7 @@ fn with_its_files(app: &mut App) {
         app.attachments().expect(2, "the picture is attached");
         app.capture("attachments");
         app.editor().close();
-        app.notes().expect_files_counted(NOTE, "2", "the card counts two files");
+        app.expect(|s| s.card(NOTE).is_some_and(|card| card.files == 2), "the card counts two files");
     });
 
     step("the picture grows in the lightbox, and Esc takes it away", || {
@@ -69,21 +75,25 @@ fn with_its_files(app: &mut App) {
 
     step("two files of one name stay apart", || {
         app.attachments().add("diagram.svg");
-        app.attachments()
-            .expect_named("diagram.svg", 2, "both are listed under the name");
+        app.expect_eq(
+            |s| s.attachments().iter().filter(|file| file.contains("diagram.svg")).count(),
+            2,
+            "both are listed under the name",
+        );
     });
 
     step("a file over 10 MB is refused, and nothing is attached", || {
         app.files().put("dump.sql", &vec![b' '; TOO_HEAVY]);
         app.attachments().add("dump.sql");
-        app.attachments().expect_refused("a banner says it is too heavy");
+        app.expect(Screen::banner, "a banner says it is too heavy");
+        app.dismiss_banner();
         app.attachments().expect(3, "the files are as they were");
     });
 
     step("an attachment is saved elsewhere", || {
         app.attachments().save(0, "elsewhere.svg");
         app.files()
-            .expect("elsewhere.svg", "its bytes are the file's", |bytes| bytes == DIAGRAM);
+            .expect("elsewhere.svg", |bytes| bytes == DIAGRAM, "its bytes are the file's");
     });
 
     step("a removal needs a second click", || {
@@ -104,17 +114,22 @@ fn and_its_versions(app: &mut App) {
         }
         app.notes().open(NOTE);
         app.history().open();
-        app.history().expect_versions(2, "two versions are listed");
+        app.expect_eq(Screen::versions, 2, "two versions are listed");
         app.history().look_at(1);
-        app.history()
-            .expect_change("pg_dump one", "pg_dump three", "going back shows what it would change");
+        app.expect(
+            |s| {
+                s.lines_restored().iter().any(|line| line.contains("pg_dump one"))
+                    && s.lines_dropped().iter().any(|line| line.contains("pg_dump three"))
+            },
+            "going back shows what it would change",
+        );
         app.capture("history");
     });
 
     step("going back drops the later ones", || {
         app.history().go_back();
         app.editor().expect_code("pg_dump one", "the first version is back");
-        app.history().expect_none("no version is left");
+        app.expect(|s| s.editor().open && !s.history_offered(), "no version is left");
         app.editor().close();
     });
 
@@ -125,7 +140,7 @@ fn and_its_versions(app: &mut App) {
         app.editor().close();
         app.notes().open("Runbook");
         app.history().open();
-        app.history().expect_versions(1, "one version is listed");
+        app.expect_eq(Screen::versions, 1, "one version is listed");
         app.editor().close();
     });
 
@@ -135,7 +150,7 @@ fn and_its_versions(app: &mut App) {
         app.todo().add("tell the team");
         app.editor().close();
         app.notes().open("Before the dump");
-        app.history().expect_none("no version is offered");
+        app.expect(|s| s.editor().open && !s.history_offered(), "no version is offered");
         app.editor().close();
     });
 }
@@ -151,7 +166,7 @@ fn deleted_and_taken_back(app: &mut App) {
 
     step("once the bar has gone, Ctrl+Z still does", || {
         app.notes().delete_from_the_keyboard(NOTE);
-        app.notes().expect_undo_gone("the bar had its time");
+        app.expect(|s| s.undo_offer().is_empty(), "the bar had its time");
         app.press(Shortcut::Undo);
         app.notes().clear_search();
         app.notes().expect_card(NOTE, "the note is back");
@@ -186,7 +201,10 @@ fn in_the_trash(app: &mut App) {
     step("a relaunch finds it as left", || {
         app.relaunch_and_unlock();
         app.notes().expect_card(NOTE, "the note restored is there");
-        app.notes().expect_no_card("Runbook", "the one deleted for good is not");
+        app.expect(
+            |s| !s.cards().is_empty() && s.card("Runbook").is_none(),
+            "the one deleted for good is not",
+        );
         app.notes().expect_card(Sample::Welcome, "the others were not touched");
         app.trash().open();
         app.trash().expect(&[], "the trash is still empty");

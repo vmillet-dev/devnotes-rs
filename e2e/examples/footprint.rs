@@ -128,9 +128,9 @@ fn main() {
     let started = Instant::now();
     let mut app = App::launch_on(&profile);
     if new {
-        app.gate().expect_new_phrase_asked("the gate asks for a phrase");
+        app.expect(|s| s.gate().confirmation && !s.unlocked(), "the gate asks for a phrase");
     } else {
-        app.gate().expect_phrase_asked("the gate asks for the phrase");
+        app.expect(|s| s.gate().asks_the_phrase(), "the gate asks for the phrase");
     }
     println!("launch → gate: {} ms", started.elapsed().as_millis());
     println!("| Stage | Working set MiB | Private MiB | Dedicated GPU MiB | Idle CPU |");
@@ -143,7 +143,7 @@ fn main() {
     } else {
         app.gate().unlock(PASSPHRASE);
     }
-    app.notes().expect_some_card("the cards are on the screen");
+    app.expect(|s| !s.cards().is_empty(), "the cards are on the screen");
     println!("unlock → first cards: {} ms", started.elapsed().as_millis());
     report(&app, "unlocked, nothing touched");
 

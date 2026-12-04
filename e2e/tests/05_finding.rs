@@ -1,7 +1,7 @@
 //! Journey 5, « Finding things »: searched, filtered, sorted and grouped, by its tags, and several
 //! notes at once. In a space of its own: the samples are in the machine's language.
 
-use e2e::{App, FilterMenu, GroupBy, Key, Kind, QuickFilter, Shortcut, SortBy, step};
+use e2e::{App, FilterMenu, GroupBy, Key, Kind, QuickFilter, Screen, Shortcut, SortBy, step};
 
 const DEPLOY: &str = "Déploiement";
 const LIST: &str = "Before release";
@@ -59,7 +59,7 @@ fn four_notes(app: &mut App) {
 fn searching(app: &mut App) {
     step("Ctrl+K goes to the search, which reads words without their accents", || {
         app.press(Shortcut::Search);
-        app.notes().expect_keyboard_in_search("the search has the keyboard");
+        app.expect(Screen::search_has_keyboard, "the search has the keyboard");
         app.type_text("deploiement");
         app.notes().expect_cards(1, "one note answers");
         app.notes().expect_card(DEPLOY, "it is the one with the accents");
@@ -72,13 +72,16 @@ fn searching(app: &mut App) {
             ("quokk", DEPLOY, "quokka"),
         ] {
             app.notes().search(word);
-            app.notes().expect_quoting(note, quoted, "the card quotes the words found");
+            app.expect(
+                |s| s.search_quoted() && s.card(note).is_some_and(|card| card.says(quoted)),
+                "the card quotes the words found",
+            );
         }
     });
 
     step("nothing found says so", || {
         app.notes().search("zz nothing is called this");
-        app.notes().expect_nothing_found("the cards give way to a sentence");
+        app.expect(Screen::nothing_found, "the cards give way to a sentence");
         app.notes().clear_search();
         app.notes().expect_cards(4, "every note is back");
     });
@@ -101,10 +104,10 @@ fn filtering(app: &mut App) {
         app.notes().expect_cards(1, "the Note is alone");
         app.filters().tick_kind(Kind::TodoList);
         app.notes().expect_cards(2, "the list joins it");
-        app.filters().expect_menu_counting(FilterMenu::Type, 2, "the menu says two");
+        app.expect(|s| s.filter_menu(FilterMenu::Type).contains('2'), "the menu says two");
         app.capture("filters");
         app.filters().close_menu();
-        app.filters().expect_ticked(2, "the band says two");
+        app.expect_eq(Screen::filters_ticked, 2, "the band says two");
         app.filters().clear();
         app.notes().expect_cards(4, "every note is back");
     });
@@ -121,15 +124,15 @@ fn filtering(app: &mut App) {
         app.filters().close_menu();
         app.filters().open(FilterMenu::Format);
         app.filters().tick_format("SQL");
-        app.notes().expect_nothing_found("none of the two is in that format");
+        app.expect(Screen::nothing_found, "none of the two is in that format");
         app.filters().close_menu();
     });
 
     step("« Clear the filters » removes them with the search", || {
         app.notes().search("alpha");
         app.filters().clear();
-        app.notes().expect_search_empty("the search is empty");
-        app.filters().expect_none("no value is ticked");
+        app.expect(|s| s.search().is_empty(), "the search is empty");
+        app.expect(|s| s.filters_ticked() == 0 && !s.filters_to_clear(), "no value is ticked");
         app.notes().expect_cards(4, "every note is back");
         app.filters().flip_band();
     });
@@ -141,7 +144,7 @@ fn sorting(app: &mut App) {
         app.filters().sort_by(SortBy::Title);
         app.notes()
             .expect_order(&[PLAN, QUERY, LIST, DEPLOY], "the pinned one comes first");
-        app.filters().expect_one_list("the cards are in one list");
+        app.expect(|s| s.sections() <= 1, "the cards are in one list");
         app.filters().flip_pinned_first();
         app.notes()
             .expect_order(&[QUERY, LIST, DEPLOY, PLAN], "the titles alone decide");
@@ -149,17 +152,20 @@ fn sorting(app: &mut App) {
 
     step("sorted by date, by priority and by format", || {
         app.filters().sort_by(SortBy::Priority);
-        app.notes().expect_first(QUERY, "the urgent one comes first");
+        app.expect(|s| s.cards().first().is_some_and(|card| card.is(QUERY)), "the urgent one comes first");
         app.filters().sort_by(SortBy::Format);
-        app.notes().expect_first(QUERY, "the snippets come first");
+        app.expect(|s| s.cards().first().is_some_and(|card| card.is(QUERY)), "the snippets come first");
         app.filters().sort_by(SortBy::Modified);
-        app.notes().expect_first(PLAN, "the last one written comes first");
+        app.expect(
+            |s| s.cards().first().is_some_and(|card| card.is(PLAN)),
+            "the last one written comes first",
+        );
     });
 
     step("grouped by date, priority and format", || {
         for grouping in [GroupBy::Date, GroupBy::Priority, GroupBy::Format] {
             app.filters().group_by(grouping);
-            app.filters().expect_several_groups("the cards are under headings");
+            app.expect(|s| s.sections() > 1, "the cards are under headings");
         }
     });
 
@@ -169,7 +175,7 @@ fn sorting(app: &mut App) {
         app.relaunch_and_unlock();
         app.notes()
             .expect_order(&[QUERY, LIST, DEPLOY, PLAN], "the order is the one chosen");
-        app.filters().expect_one_list("the cards are in one list");
+        app.expect(|s| s.sections() <= 1, "the cards are in one list");
     });
 }
 
@@ -180,36 +186,54 @@ fn by_its_tags(app: &mut App) {
         app.filters().manage_tags();
         app.tags().tick("quokka");
         app.tags().ask_rename("wombat");
-        app.tags().expect_touching(2, "two notes wear it");
+        app.expect(|s| s.tag_question().contains('2'), "two notes wear it");
         app.capture("tags");
         app.tags().give_up();
-        app.tags().expect_listed("quokka", "given up, the tag is as it was");
+        app.expect(
+            |s| s.managed_tags().is_some_and(|tags| tags.iter().any(|tag| tag == "quokka")),
+            "given up, the tag is as it was",
+        );
         app.tags().ask_rename("wombat");
         app.tags().confirm();
-        app.tags().expect_listed("wombat", "the tag has its new name");
-        app.tags().expect_gone("quokka", "the former one is gone");
+        app.expect(
+            |s| s.managed_tags().is_some_and(|tags| tags.iter().any(|tag| tag == "wombat")),
+            "the tag has its new name",
+        );
+        app.expect(
+            |s| s.managed_tags().is_some_and(|tags| !tags.iter().any(|tag| tag == "quokka")),
+            "the former one is gone",
+        );
     });
 
     step("it is corrected in case alone", || {
         app.tags().tick("wombat");
         app.tags().ask_rename("Wombat");
         app.tags().confirm();
-        app.tags().expect_listed("Wombat", "the tag is spelt as it was typed");
+        app.expect(
+            |s| s.managed_tags().is_some_and(|tags| tags.iter().any(|tag| tag == "Wombat")),
+            "the tag is spelt as it was typed",
+        );
     });
 
     step("onto an existing tag, it merges", || {
         app.tags().tick("narwhal");
         app.tags().ask_rename("Wombat");
         app.tags().confirm();
-        app.tags().expect_gone("narwhal", "one tag is left of the two");
+        app.expect(
+            |s| s.managed_tags().is_some_and(|tags| !tags.iter().any(|tag| tag == "narwhal")),
+            "one tag is left of the two",
+        );
     });
 
     step("deleted, it leaves its notes", || {
         app.tags().tick("Wombat");
         app.tags().ask_delete();
-        app.tags().expect_touching(3, "three notes wear it");
+        app.expect(|s| s.tag_question().contains('3'), "three notes wear it");
         app.tags().confirm();
-        app.tags().expect_gone("Wombat", "the tag is gone");
+        app.expect(
+            |s| s.managed_tags().is_some_and(|tags| !tags.iter().any(|tag| tag == "Wombat")),
+            "the tag is gone",
+        );
         app.tags().close();
         app.filters().flip_band();
         app.notes().expect_cards(4, "every note stays");
@@ -248,9 +272,13 @@ fn several_at_once(app: &mut App) {
         tick_two(app);
         app.selection().make_urgent();
         app.notes().expect_undo_offered("the bar says what was done");
-        app.notes().expect_urgent(3, "two cards more wear the priority");
+        app.expect_eq(
+            |s| s.cards().iter().filter(|card| card.prioritised).count(),
+            3,
+            "two cards more wear the priority",
+        );
         app.notes().undo();
-        app.notes().expect_urgent(1, "one does, as before");
+        app.expect_eq(|s| s.cards().iter().filter(|card| card.prioritised).count(), 1, "one does, as before");
         app.selection().clear();
         tick_two(app);
         app.selection().add_tag("batch");
@@ -277,7 +305,7 @@ fn several_at_once(app: &mut App) {
         app.filters().close_menu();
         app.selection().tick(PLAN);
         app.press(Shortcut::Escape);
-        app.selection().expect_none("the selection is let go");
+        app.expect_eq(Screen::ticked, 0, "the selection is let go");
         app.notes().expect_order(&[PLAN], "the filter is still there");
         app.press(Shortcut::Escape);
         app.notes().expect_cards(4, "the filter is gone too");

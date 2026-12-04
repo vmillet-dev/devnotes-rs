@@ -1,4 +1,4 @@
-use super::{App, Shortcut};
+use super::{App, Screen, Shortcut};
 
 /// The *About* menu and what it opens.
 pub struct Help<'a>(pub(super) &'a mut App);
@@ -47,7 +47,7 @@ impl Help<'_> {
     /// *Later*, in the offer of a new version.
     pub fn update_later(&mut self) {
         self.0.click("update-later", "« Later »");
-        self.0.expect("the offer closes", |tree| !tree.has("update-prompt"));
+        self.0.until("the offer closes", |tree| !tree.has("update-prompt"));
     }
 
     /// Ticks *Do not offer version … again*, then *Later*.
@@ -60,19 +60,7 @@ impl Help<'_> {
     pub fn close(&mut self) {
         self.0.press(Shortcut::Escape);
         self.0
-            .expect("the panel closes", |tree| PANELS.iter().all(|panel| !tree.has(panel)));
-    }
-
-    /// The documentation lists its pages, and reads one.
-    pub fn expect_documentation(&mut self, says: &str) {
-        self.0.expect(says, |tree| {
-            let pages = tree.all_starting("docs-page-");
-            let mut listed: Vec<&str> = pages.iter().map(|id| &id["docs-page-".len()..]).collect();
-            listed.sort_unstable();
-            let mut known = DOCUMENTATION;
-            known.sort_unstable();
-            listed == known && tree.text("docs-title").is_some_and(|title| !title.is_empty())
-        });
+            .until("the panel closes", |tree| PANELS.iter().all(|panel| !tree.has(panel)));
     }
 
     /// Each page of the documentation is one of reading: a title, and sections under it. The
@@ -81,40 +69,12 @@ impl Help<'_> {
     pub fn expect_every_page_read(&mut self, says: &str) {
         for page in DOCUMENTATION.into_iter().rev() {
             self.0.click(&format!("docs-page-{page}"), "a page of the documentation");
-            self.0.expect(says, |tree| {
+            self.0.until(says, |tree| {
                 let sections = tree.all_starting("docs-section-").len();
                 let cards = tree.all_starting("docs-card-").len();
                 if page == "overview" { cards == DOCUMENTATION.len() - 1 } else { sections > 1 && cards == 0 }
             });
         }
-    }
-
-    /// The version of the application is said.
-    pub fn expect_version(&mut self, says: &str) {
-        let version = format!("v{}", env!("CARGO_PKG_VERSION"));
-        self.0
-            .expect(says, |tree| tree.text("about-version").as_deref() == Some(version.as_str()));
-    }
-
-    /// The shortcuts are listed, group by group.
-    pub fn expect_shortcuts(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.count("shortcut-group") > 1);
-    }
-
-    /// The changelog is read, release by release.
-    pub fn expect_changelog(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.count("news-version") > 1);
-    }
-
-    /// A new version is offered, its notes with it.
-    pub fn expect_update_offered(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("update-prompt") && tree.has("update-notes"));
-    }
-
-    /// The menu wears its dot: a new version is known.
-    pub fn expect_update_known(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.has("update-dot") && !tree.has("update-prompt"));
     }
 
     fn choose(&mut self, id: &str, name: &str) {
@@ -124,3 +84,44 @@ impl Help<'_> {
 }
 
 const PANELS: [&str; 4] = ["docs-dialog", "about-dialog", "shortcut-group", "news-version"];
+
+impl Screen {
+    /// The pages the documentation lists, by their names.
+    pub fn documentation_pages(&self) -> Vec<String> {
+        let pages = self.0.all_starting("docs-page-").into_iter();
+        pages.map(|id| id["docs-page-".len()..].to_owned()).collect()
+    }
+
+    /// The title of the page of the documentation read.
+    pub fn documentation_title(&self) -> String {
+        self.0.text("docs-title").unwrap_or_default()
+    }
+
+    /// The version the *About* panel says, as « v1.3.0 ».
+    pub fn version_said(&self) -> String {
+        self.0.text("about-version").unwrap_or_default()
+    }
+
+    /// How many groups the keyboard's shortcuts are listed under.
+    pub fn shortcut_groups(&self) -> usize {
+        self.0.count("shortcut-group")
+    }
+
+    /// How many releases the changelog reads.
+    pub fn releases_read(&self) -> usize {
+        self.0.count("news-version")
+    }
+
+    /// Whether a new version is offered, its notes with it.
+    pub fn update_offered(&self) -> bool {
+        self.0.has("update-prompt") && self.0.has("update-notes")
+    }
+
+    /// Whether the *About* menu wears its dot: a new version is known.
+    pub fn update_known(&self) -> bool {
+        self.0.has("update-dot")
+    }
+}
+
+/// The version of the application the journeys drive, as the *About* panel says it.
+pub const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));

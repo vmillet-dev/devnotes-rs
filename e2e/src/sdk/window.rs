@@ -1,6 +1,6 @@
 use egui::accesskit::Node;
 
-use super::App;
+use super::{App, Screen};
 use crate::current_step;
 use crate::driver::{Tree, middle};
 
@@ -88,81 +88,26 @@ impl Window<'_> {
         self.0.seen("the theme's button is drawn", |tree| tree.text("theme-toggle"))
     }
 
-    /// The window wears another theme than the one that offered `word`.
-    pub fn expect_theme_changed(&mut self, word: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.text("theme-toggle").is_some_and(|now| now != word));
-    }
-
-    /// The window wears the theme that offers `word`.
-    pub fn expect_theme(&mut self, word: &str, says: &str) {
-        self.0.expect(says, |tree| tree.text("theme-toggle").as_deref() == Some(word));
-    }
-
     /// The name of the window's control that maximises, which is another once it would restore.
     pub fn maximize_offered(&mut self) -> String {
         self.0
             .seen("the window's controls are drawn", |tree| tree.text("window-maximize"))
     }
 
-    /// The window is maximised: its control no longer offers `word`.
-    pub fn expect_maximized(&mut self, word: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.text("window-maximize").is_some_and(|now| now != word));
-    }
-
-    /// The window is restored: its control offers `word` again.
-    pub fn expect_restored(&mut self, word: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.text("window-maximize").as_deref() == Some(word));
-    }
-
-    /// The window has no control of DevNotes' own: the system draws its three buttons.
-    pub fn expect_system_buttons(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| !tree.has("window-maximize") && !tree.has("window-close"));
-    }
-
     /// This area is on the screen.
     pub fn expect_area(&mut self, area: Area, says: &str) {
-        let id = match area {
-            Area::Notes => "area-notes",
-            Area::Tools => "area-tools",
-            Area::Http => "area-http",
-        };
-        self.0.expect(says, |tree| tree.has(id));
-    }
-
-    /// The side rail is put away: the areas' switch stands in the title bar.
-    pub fn expect_rail_away(&mut self, says: &str) {
-        self.0.expect(says, switch_in_the_bar);
-    }
-
-    /// The side rail is there, the areas' switch in it.
-    pub fn expect_rail(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("area-option-notes") && !switch_in_the_bar(tree));
-    }
-
-    /// The window speaks the language that names the « File » menu so.
-    pub fn expect_file_menu(&mut self, word: &str, says: &str) {
-        self.0.expect(says, |tree| tree.text("file-menu").as_deref() == Some(word));
+        self.0.expect(|s| s.area() == Some(area), says);
     }
 
     /// The window went out of sight once since it was put away, and is back.
     pub fn expect_back(&mut self, says: &str) {
         let before = self.0.put_away;
         let gone = |tree: &Tree| times(tree).is_some_and(|now| now > before);
-        self.0.expect(&format!("{says}: it went out of sight"), gone);
+        self.0.until(&format!("{says}: it went out of sight"), gone);
         self.0
-            .expect(&format!("{says}: it is in sight again"), |tree| tree.has("window-shown"));
+            .until(&format!("{says}: it is in sight again"), |tree| tree.has("window-shown"));
         let since = self.times_put_away() - before;
         assert_eq!(since, 1, "« {} »: {says} — it went out of sight {since} times", current_step());
-    }
-
-    /// The window never left the screen.
-    pub fn expect_in_sight(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.has("window-shown"));
     }
 
     /// How many times the window went out of sight.
@@ -181,4 +126,48 @@ fn switch_in_the_bar(tree: &Tree) -> bool {
     top("area-option-notes")
         .zip(top("theme-toggle"))
         .is_some_and(|(switch, bar)| switch < bar + 20.0)
+}
+
+impl Screen {
+    /// The area on the screen.
+    pub fn area(&self) -> Option<Area> {
+        [(Area::Notes, "area-notes"), (Area::Tools, "area-tools"), (Area::Http, "area-http")]
+            .into_iter()
+            .find_map(|(area, id)| self.0.has(id).then_some(area))
+    }
+
+    /// The word the title bar has for the theme it would switch to, which says the theme on.
+    pub fn theme_offered(&self) -> Option<String> {
+        self.0.text("theme-toggle")
+    }
+
+    /// The name of the window's control that maximises, another once it would restore.
+    pub fn maximize_offered(&self) -> Option<String> {
+        self.0.text("window-maximize")
+    }
+
+    /// Whether the window has controls of DevNotes' own; the system draws them otherwise.
+    pub fn own_window_controls(&self) -> bool {
+        self.0.has("window-maximize") || self.0.has("window-close")
+    }
+
+    /// Whether the side rail is put away: the areas' switch stands in the title bar.
+    pub fn rail_away(&self) -> bool {
+        switch_in_the_bar(&self.0)
+    }
+
+    /// Whether the side rail is there, the areas' switch in it.
+    pub fn rail_shown(&self) -> bool {
+        self.0.has("area-option-notes") && !switch_in_the_bar(&self.0)
+    }
+
+    /// The name of the « File » menu, which says the language of the window.
+    pub fn file_menu(&self) -> String {
+        self.0.text("file-menu").unwrap_or_default()
+    }
+
+    /// Whether the window is in sight.
+    pub fn in_sight(&self) -> bool {
+        self.0.has("window-shown")
+    }
 }

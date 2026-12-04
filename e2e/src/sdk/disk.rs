@@ -34,7 +34,7 @@ impl Disk<'_> {
     /// DevNotes runs is not read.
     pub fn expect_somewhere(&mut self, word: &str, says: &str) {
         let profile = self.0.profile().to_owned();
-        self.0.expect(says, |_| {
+        self.0.until(says, |_| {
             let files = files_under(&profile).unwrap_or_default();
             files
                 .iter()

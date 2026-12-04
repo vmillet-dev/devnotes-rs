@@ -1,6 +1,6 @@
 use egui::accesskit::Node;
 
-use super::App;
+use super::{App, Screen};
 
 /// The manager of the library's tags.
 pub struct Tags<'a>(pub(super) &'a mut App);
@@ -11,7 +11,7 @@ impl Tags<'_> {
         let row = format!("#{tag}");
         self.0
             .click_where("tag-item", "the tag in the list", |item| item.label() == Some(row.as_str()));
-        self.0.expect("its name fills the field", |tree| {
+        self.0.until("its name fills the field", |tree| {
             tree.find("tag-target").and_then(Node::value) == Some(tag)
         });
     }
@@ -32,44 +32,36 @@ impl Tags<'_> {
     /// Goes through with what was asked.
     pub fn confirm(&mut self) {
         self.0.click("tag-confirm-apply", "the button that goes through with it");
-        self.0.expect("it is done", |tree| !tree.has("tag-confirm-apply"));
+        self.0.until("it is done", |tree| !tree.has("tag-confirm-apply"));
     }
 
     /// Gives up what was asked.
     pub fn give_up(&mut self) {
         self.0.click("tag-confirm-cancel", "« Cancel »");
-        self.0
-            .expect("nothing is asked any more", |tree| !tree.has("tag-confirm-apply"));
+        self.0.until("nothing is asked any more", |tree| !tree.has("tag-confirm-apply"));
     }
 
     /// Closes the manager.
     pub fn close(&mut self) {
         self.0.click("tag-manager-close", "the manager's cross");
-        self.0.expect("the manager closes", |tree| !tree.has("tag-manager-close"));
-    }
-
-    /// What was asked says how many notes it would touch.
-    pub fn expect_touching(&mut self, notes: usize, says: &str) {
-        let notes = notes.to_string();
-        self.0
-            .expect(says, |tree| tree.text("tag-confirm-text").is_some_and(|said| said.contains(&notes)));
-    }
-
-    /// The list holds this tag.
-    pub fn expect_listed(&mut self, tag: &str, says: &str) {
-        let row = format!("#{tag}");
-        self.0.expect(says, |tree| tree.texts("tag-item").contains(&row));
-    }
-
-    /// The list does not hold this tag.
-    pub fn expect_gone(&mut self, tag: &str, says: &str) {
-        let row = format!("#{tag}");
-        self.0
-            .expect(says, |tree| tree.has("tag-manager-close") && !tree.texts("tag-item").contains(&row));
+        self.0.until("the manager closes", |tree| !tree.has("tag-manager-close"));
     }
 
     fn expect_asked(&mut self) {
-        self.0
-            .expect("what it would touch is said", |tree| tree.has("tag-confirm-text"));
+        self.0.until("what it would touch is said", |tree| tree.has("tag-confirm-text"));
+    }
+}
+
+impl Screen {
+    /// The library's tags, as the manager lists them, without their « # »; none while it is closed.
+    pub fn managed_tags(&self) -> Option<Vec<String>> {
+        let rows = self.0.texts("tag-item").into_iter();
+        let names = rows.map(|row| row.trim_start_matches('#').to_owned()).collect();
+        self.0.has("tag-manager-close").then_some(names)
+    }
+
+    /// What the manager asks before a rename or a deletion: the notes it touches among it.
+    pub fn tag_question(&self) -> String {
+        self.0.text("tag-confirm-text").unwrap_or_default()
     }
 }

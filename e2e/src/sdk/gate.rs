@@ -1,6 +1,6 @@
 use egui::accesskit::Node;
 
-use super::App;
+use super::{App, Screen};
 use crate::driver::Tree;
 
 /// The gate: a phrase makes the library, then opens it.
@@ -30,7 +30,7 @@ impl Gate<'_> {
     /// Types in the phrase's field, at the end of what it holds. ⚠️ The gate moves down when its
     /// libraries are listed: a click aimed before lands beside the field.
     pub fn type_phrase(&mut self, phrase: &str) {
-        self.0.expect("the gate lists its libraries", |tree| tree.has("vault-library"));
+        self.0.until("the gate lists its libraries", |tree| tree.has("vault-library"));
         self.0.fill("vault-passphrase", "the passphrase's field", phrase);
     }
 
@@ -56,13 +56,13 @@ impl Gate<'_> {
             option.author_id().map(str::to_owned)
         });
         self.0.click(&option, "the library in the menu");
-        self.expect_library(name, "the gate asks for that one");
+        self.0.expect_eq(|s| s.gate().library, name, "the gate asks for that one");
     }
 
     /// *Forgotten your passphrase?*: what it would do is said.
     pub fn forget(&mut self) {
         self.0.click("vault-forgotten", "« Forgotten your passphrase? »");
-        self.0.expect("what would be lost is said", |tree| {
+        self.0.until("what would be lost is said", |tree| {
             tree.has("vault-archive") && !tree.has("vault-passphrase")
         });
     }
@@ -70,7 +70,7 @@ impl Gate<'_> {
     /// Goes back to the phrase, nothing touched.
     pub fn keep_trying(&mut self) {
         self.0.click("vault-keep-trying", "the way back");
-        self.expect_phrase_asked("the phrase is asked again");
+        self.0.expect(|s| s.gate().asks_the_phrase(), "the phrase is asked again");
     }
 
     /// Archives the library whose phrase is forgotten.
@@ -83,65 +83,19 @@ impl Gate<'_> {
         self.0.click("vault-set-aside", "« Set it aside and start fresh »");
     }
 
-    /// The gate asks for the phrase of this library.
-    pub fn expect_library(&mut self, name: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.find("vault-library-switch").and_then(Node::value) == Some(name));
-    }
-
-    /// The gate says the library is damaged, and starts nothing on it.
-    pub fn expect_damaged(&mut self, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.has("vault-damaged") && tree.has("vault-set-aside") && !tree.has("area-switch")
-        });
-    }
-
-    /// The place something was put in is told.
-    pub fn expect_place_told(&mut self, words: &str, says: &str) {
-        self.0
-            .expect(says, |tree| tree.texts("status-toast").iter().any(|said| said.contains(words)));
-    }
-
-    /// The gate asks for a phrase twice: this profile has no library yet.
-    pub fn expect_new_phrase_asked(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("vault-confirmation") && !tree.has("area-switch"));
-    }
-
-    /// The gate asks for the library's phrase, once.
-    pub fn expect_phrase_asked(&mut self, says: &str) {
-        self.0
-            .expect(says, |tree| tree.has("vault-passphrase") && !tree.has("vault-confirmation"));
-    }
-
-    /// The phrases typed cannot be chosen: the button is out of reach.
-    pub fn expect_phrase_refused(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.is_disabled("vault-submit"));
-    }
-
-    /// The gate says the two phrases differ: the button is out of reach.
-    pub fn expect_phrases_differ(&mut self, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.text("vault-problem").is_some_and(|said| !said.is_empty())
-                && tree.is_disabled("vault-submit")
-        });
-    }
-
     /// The gate says the phrase is not the library's, which stays shut.
     pub fn expect_wrong_phrase(&mut self, says: &str) {
-        self.0.expect(says, |tree| {
-            tree.text("vault-problem").is_some_and(|said| !said.is_empty()) && !tree.has("area-notes")
-        });
+        self.0.expect(|s| !s.gate().problem.is_empty() && !s.unlocked(), says);
     }
 
     /// The check for a new version answered, and the gate offers none.
     pub fn expect_no_update(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.has("update-dot"));
-        self.0.expect_at_rest(says, |tree| !tree.has("gate-update"));
+        self.0.until(says, |tree| tree.has("update-dot"));
+        self.0.at_rest(says, |tree| !tree.has("gate-update"));
     }
 
     fn expect_open(&mut self, says: &str) {
-        self.0.expect(says, |tree| tree.has("area-switch"));
+        self.0.expect(Screen::unlocked, says);
     }
 }
 
@@ -150,4 +104,56 @@ fn answered(tree: &Tree) -> bool {
     !tree.has("vault-submit")
         || tree.is_disabled("vault-submit")
         || tree.text("vault-problem").is_some_and(|said| !said.is_empty())
+}
+
+/// The gate, as it stands. What it does not show is empty, or false.
+#[expect(clippy::struct_excessive_bools, reason = "what the screen shows, a fact a field")]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GateView {
+    /// The library it asks the phrase of.
+    pub library: String,
+    /// It asks for a phrase.
+    pub phrase: bool,
+    /// It asks for the phrase twice: the profile has no library yet.
+    pub confirmation: bool,
+    /// What it says is wrong with what was typed.
+    pub problem: String,
+    /// Its button is out of reach.
+    pub refused: bool,
+    /// It says the library is damaged, and offers to set it aside.
+    pub damaged: bool,
+    /// It offers a new version.
+    pub update: bool,
+}
+
+impl GateView {
+    /// It asks for the library's phrase, once.
+    pub fn asks_the_phrase(&self) -> bool {
+        self.phrase && !self.confirmation
+    }
+}
+
+impl Screen {
+    /// The gate; all empty once a library is open.
+    pub fn gate(&self) -> GateView {
+        let tree = &self.0;
+        GateView {
+            library: tree
+                .find("vault-library-switch")
+                .and_then(Node::value)
+                .unwrap_or_default()
+                .to_owned(),
+            phrase: tree.has("vault-passphrase"),
+            confirmation: tree.has("vault-confirmation"),
+            problem: tree.text("vault-problem").unwrap_or_default(),
+            refused: tree.is_disabled("vault-submit"),
+            damaged: tree.has("vault-damaged") && tree.has("vault-set-aside"),
+            update: tree.has("gate-update"),
+        }
+    }
+
+    /// Whether a library is open, past the gate.
+    pub fn unlocked(&self) -> bool {
+        self.0.has("area-switch")
+    }
 }
