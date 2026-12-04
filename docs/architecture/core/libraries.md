@@ -68,7 +68,7 @@ logs carry no URL, header, body nor cookie. An answer's body stays in memory unl
 file » is asked. An archive holds the notes, not the HTTP side.
 
 Two tests read the raw file and hold this split, with a marker in every string written:
-`a_note_is_not_readable_in_the_file_it_was_written_to` (`tests/notes.rs`) and
+`a_note_is_not_readable_in_the_file_it_was_written_to` (`tests/notes/storage.rs`) and
 `nothing_typed_or_answered_is_readable_in_the_file_it_was_written_to` (`tests/http.rs`).
 Journey 14 does the same on the whole profile.
 

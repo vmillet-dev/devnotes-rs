@@ -5,7 +5,8 @@ and how the interface draws it. [Home](../README.md) · [Tools](tools.md)
 
 **In short**
 
-- `explore_json` takes a **text**, a search and an opening, and answers everything to draw.
+- `json::model::explore` takes a **text**, a search and an opening (`JsonQuery`), and answers
+  everything to draw (`JsonView`).
 - JSON, YAML, TOML and XML each have a reader into one tree; everything below is shared.
 - The interface keeps no set of its own: it sends the paths it was given, and Rust decides.
 - Caps keep any document drawable: 256 levels, 2 000 nodes, 20 000 rows.
@@ -43,8 +44,8 @@ parsing.
 
 ## The JSON visualiser's model
 
-`explore_json` (`json/`) takes no lock and runs on `compute`: a document of a few megabytes is not the
-window's thread's to parse.
+`json::model::explore`, asked through `api::json::explore`, takes no lock and runs on `compute`: a
+document of a few megabytes is not the window's thread's to parse.
 
 - **One model, a reader per format** (`json/read.rs`): a reader turns its text into one tree of values
   with spans; entries, opening, caps, layout and search are shared. A new format is a reader and a

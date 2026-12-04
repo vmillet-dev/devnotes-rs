@@ -73,8 +73,8 @@ a cascade with the note.
 | the last `KEEP` (20)     | yes     | ⚠️ a **count**, not a time window: a bound predictable for storage                       |
 | in an export             | **no**  | a bundle would grow by the cap; a note restored elsewhere arrives without its history  |
 
-Both omissions are held by tests (`a_checklist_or_a_drawing_keeps_nothing`,
-`a_bundle_carries_no_history_of_the_bodies_it_holds`).
+The first is held by a test (`a_checklist_or_a_drawing_keeps_nothing`); the second by
+construction: a bundle has no field for a revision.
 
 - **Taken inside `notes::store::update`**, in the same transaction, **before** the row moves
   (`revision::worth_keeping`). ⚠️ `record` skips a body equal to the newest kept one: one session

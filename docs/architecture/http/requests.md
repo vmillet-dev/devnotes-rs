@@ -180,7 +180,7 @@ the interface is told (`SendNotKept`).
   named after the send (`http_history_draft`, without what is written again by itself:
   `send::is_default`).
 - **Listed by local day** (`by_day`), newest first; a row shows the host, then the path that tells
-  it from the next (`history::url_parts`). The list's width is a setting (`historyListWidth`). The
+  it from the next (`history::url_parts`). The list's width is a setting (`httpHistoryListWidth`). The
   history replaces the workspace while open (`http::history`, `state::http::history`), and reads
   again whenever a send ends.
 
