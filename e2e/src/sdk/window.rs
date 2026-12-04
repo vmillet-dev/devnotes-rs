@@ -1,6 +1,7 @@
 use egui::accesskit::Node;
 
 use super::App;
+use crate::current_step;
 use crate::driver::{Tree, middle};
 
 /// The window itself: its title bar and what the system does with it.
@@ -150,10 +151,13 @@ impl Window<'_> {
 
     /// The window went out of sight once since it was put away, and is back.
     pub fn expect_back(&mut self, says: &str) {
-        let once_more = (self.0.put_away + 1).to_string();
-        self.0.expect(says, |tree| {
-            tree.has("window-shown") && tree.text("window-put-away").as_deref() == Some(once_more.as_str())
-        });
+        let before = self.0.put_away;
+        let gone = |tree: &Tree| times(tree).is_some_and(|now| now > before);
+        self.0.expect(&format!("{says}: it went out of sight"), gone);
+        self.0
+            .expect(&format!("{says}: it is in sight again"), |tree| tree.has("window-shown"));
+        let since = self.times_put_away() - before;
+        assert_eq!(since, 1, "« {} »: {says} — it went out of sight {since} times", current_step());
     }
 
     /// The window never left the screen.
@@ -163,9 +167,12 @@ impl Window<'_> {
 
     /// How many times the window went out of sight.
     fn times_put_away(&mut self) -> u32 {
-        let count = self.0.tree().text("window-put-away").and_then(|count| count.parse().ok());
-        count.expect("the e2e flavour counts the window put away")
+        times(&self.0.tree()).expect("the e2e flavour counts the window put away")
     }
+}
+
+fn times(tree: &Tree) -> Option<u32> {
+    tree.text("window-put-away").and_then(|count| count.parse().ok())
 }
 
 /// The areas' switch beside the theme's button, above the notes' header.
