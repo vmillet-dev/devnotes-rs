@@ -134,6 +134,17 @@ fn a_body_is_a_file_by_its_path() {
     assert_eq!(said_by(&harness, "http-body-path").as_deref(), Some("facture.pdf"));
 }
 
+#[test]
+fn the_line_of_the_file_stands_right_under_the_kinds() {
+    let harness = body(FILE);
+    let place = |author_id| {
+        let node = harness.query_by(|node| node.author_id() == Some(author_id));
+        node.expect("it is drawn").rect()
+    };
+    let gap = place("http-body-choose").top() - place(FILE).bottom();
+    assert!((0.0..40.0).contains(&gap), "{gap} points under them");
+}
+
 fn parts_of(harness: &Harness<'_, Bench>) -> Vec<(String, String, bool)> {
     match body_of(harness) {
         RequestBody::Multipart { parts } => {
