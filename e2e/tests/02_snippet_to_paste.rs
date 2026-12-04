@@ -263,8 +263,8 @@ fn from_the_keyboard(app: &mut App) {
     });
 
     step("duplicated from its card's menu, the copy is sent to another space", || {
-        app.notes().new_space("Work");
-        app.notes().show_all_spaces();
+        app.rail().new_space("Work");
+        app.rail().show_all_spaces();
         app.notes().duplicate(JUMP);
         app.editor()
             .expect_code_holding("mosh {{host}}", "the copy is open, with the same code");
@@ -272,7 +272,7 @@ fn from_the_keyboard(app: &mut App) {
         app.editor().close();
         app.notes().expect_card(JUMP, "the first one is still there");
         app.notes().move_to_space("Jump from work", "Work");
-        app.notes().show_space("Work");
+        app.rail().show_space("Work");
         app.notes().expect_card("Jump from work", "the copy is in the other space");
         app.notes().expect_cards(1, "and it alone");
     });

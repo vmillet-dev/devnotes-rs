@@ -148,7 +148,15 @@ impl Rich<'_> {
 
     /// Selects the drawing shown in the Note and gives it a part of the Note's width.
     pub fn size_drawing(&mut self, size: DrawingSize) {
-        self.0.click("rich-embed", "the drawing in the Note");
+        if !self.0.tree().has("rich-embed-resize") {
+            let drawing = |tree: &Tree| tree.find("rich-embed").and_then(Node::bounds);
+            let click = |app: &mut App| {
+                let place = app.place("the drawing in the Note", drawing);
+                app.click_top(place);
+            };
+            self.0
+                .click_until("the drawing in the Note", click, |tree| tree.has("rich-embed-resize"));
+        }
         let id = match size {
             DrawingSize::Quarter => "rich-embed-size-1",
             DrawingSize::Whole => "rich-embed-size-4",

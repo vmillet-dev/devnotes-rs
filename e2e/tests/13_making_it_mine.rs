@@ -171,7 +171,7 @@ fn the_keys(app: &mut App) {
         app.prefs().close();
         app.notes().go_to_first_card();
         app.press(Shortcut::CardKey(Key::J));
-        app.notes().expect_selected(1, "the first card is selected");
+        app.selection().expect(1, "the first card is selected");
         app.press(Shortcut::Escape);
     });
 

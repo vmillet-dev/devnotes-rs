@@ -55,11 +55,13 @@ impl App {
     /// place, and one still moving would be clicked where it no longer is.
     pub(super) fn place(&mut self, name: &str, find: impl Fn(&Tree) -> Option<Rect>) -> Rect {
         let says = format!("{name} is on the screen");
+        let until = Instant::now() + PATIENCE;
         loop {
             let first = self.seen(&says, &find);
             if find(&self.tree()) == Some(first) {
                 return first;
             }
+            assert!(Instant::now() < until, "« {} »: {name} never holds still", current_step());
         }
     }
 
@@ -89,6 +91,24 @@ impl App {
         self.click_at(middle(bounds), PointerButton::Primary);
     }
 
+    /// Clicks a control until it answers: a click is lost when the machine's own pointer moves, or
+    /// the screen does, between its press and its release.
+    pub(super) fn click_until(
+        &mut self,
+        name: &str,
+        click: impl Fn(&mut Self),
+        answered: impl Fn(&Tree) -> bool,
+    ) {
+        let until = Instant::now() + PATIENCE;
+        loop {
+            click(self);
+            if (0..20).any(|_| answered(&self.tree())) {
+                return;
+            }
+            assert!(Instant::now() < until, "« {} »: {name} answers a click", current_step());
+        }
+    }
+
     /// Takes a toast standing over a place off the screen: whether one was.
     fn uncover(&mut self, place: Rect) -> bool {
         let tree = self.tree();
@@ -103,10 +123,11 @@ impl App {
         true
     }
 
-    /// A card by its title's band: a todo list's is mostly the boxes of its items.
-    pub(super) fn click_card(&mut self, card: Rect) {
+    /// A place by its top: a todo list's card is mostly the boxes of its items, and a drawing can end
+    /// under the view.
+    pub(super) fn click_top(&mut self, place: Rect) {
         #[expect(clippy::cast_possible_truncation, reason = "points on a screen")]
-        let band = Pos2::new(middle(card).x, card.y0 as f32 + CARD_BAND);
+        let band = Pos2::new(middle(place).x, place.y0 as f32 + CARD_BAND);
         self.click_at(band, PointerButton::Primary);
     }
 
@@ -119,9 +140,14 @@ impl App {
 
     /// The `n`th `id` clicked with a key held, Ctrl or Shift.
     pub(super) fn click_holding(&mut self, held: Modifiers, id: &str, n: usize, name: &str) {
-        self.driver.apply(vec![Event::ModifiersChanged(held)]);
+        self.hold(held);
         self.click_nth(id, n, name);
-        self.driver.apply(vec![Event::ModifiersChanged(Modifiers::NONE)]);
+        self.hold(Modifiers::NONE);
+    }
+
+    /// Holds a key down, or lets it go.
+    pub(super) fn hold(&mut self, held: Modifiers) {
+        self.driver.apply(vec![Event::ModifiersChanged(held)]);
     }
 
     /// The right button, on a control.
@@ -197,6 +223,18 @@ impl App {
             }
             assert!(Instant::now() < until, "« {} »: {name} never took the keyboard", current_step());
         }
+    }
+
+    /// Takes the keyboard to a control by Tab.
+    pub(super) fn tab_to(&mut self, id: &str, label: &str, name: &str) {
+        for _ in 0..80 {
+            self.press(Shortcut::Tab);
+            let tree = self.tree();
+            if tree.has_focus(id) && tree.focused_says() == label {
+                return;
+            }
+        }
+        panic!("« {} »: Tab never reached {name}", current_step());
     }
 
     /// A key pressed and released at its place on the keyboard.

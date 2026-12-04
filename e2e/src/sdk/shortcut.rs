@@ -34,12 +34,16 @@ pub enum Shortcut {
     Italic,
     /// Alt+↑: moves what has the keyboard up.
     MoveUp,
+    /// Alt+←: moves what has the keyboard out of what it is in.
+    MoveOut,
     /// Del.
     Delete,
     /// Ctrl+Z.
     Undo,
     /// Ctrl+A.
     SelectAll,
+    /// Ctrl+K: the search.
+    Search,
     /// Ctrl+F.
     Find,
     /// Ctrl+Alt+G.
@@ -76,9 +80,11 @@ impl Shortcut {
             Self::NewDrawing => (Key::D, Modifiers::COMMAND | Modifiers::SHIFT),
             Self::Italic => (Key::I, Modifiers::COMMAND),
             Self::MoveUp => (Key::ArrowUp, Modifiers::ALT),
+            Self::MoveOut => (Key::ArrowLeft, Modifiers::ALT),
             Self::Delete => (Key::Delete, Modifiers::NONE),
             Self::Undo => (Key::Z, Modifiers::COMMAND),
             Self::SelectAll => (Key::A, Modifiers::COMMAND),
+            Self::Search => (Key::K, Modifiers::COMMAND),
             Self::Find => (Key::F, Modifiers::COMMAND),
             Self::GoToLine => (Key::G, Modifiers::COMMAND | Modifiers::ALT),
             Self::Format => (Key::F, Modifiers::SHIFT | Modifiers::ALT),
