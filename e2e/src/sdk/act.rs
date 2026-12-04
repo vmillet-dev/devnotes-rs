@@ -91,10 +91,15 @@ impl App {
 
     /// Clicks a control until it answers: a click is lost when the machine's own pointer moves, or
     /// the screen does, between its press and its release.
-    pub(super) fn click_until(&mut self, id: &str, name: &str, answered: impl Fn(&Tree) -> bool) {
+    pub(super) fn click_until(
+        &mut self,
+        name: &str,
+        click: impl Fn(&mut Self),
+        answered: impl Fn(&Tree) -> bool,
+    ) {
         let until = Instant::now() + PATIENCE;
         loop {
-            self.click(id, name);
+            click(self);
             if (0..20).any(|_| answered(&self.tree())) {
                 return;
             }
@@ -116,10 +121,11 @@ impl App {
         true
     }
 
-    /// A card by its title's band: a todo list's is mostly the boxes of its items.
-    pub(super) fn click_card(&mut self, card: Rect) {
+    /// A place by its top: a todo list's card is mostly the boxes of its items, and a drawing can end
+    /// under the view.
+    pub(super) fn click_top(&mut self, place: Rect) {
         #[expect(clippy::cast_possible_truncation, reason = "points on a screen")]
-        let band = Pos2::new(middle(card).x, card.y0 as f32 + CARD_BAND);
+        let band = Pos2::new(middle(place).x, place.y0 as f32 + CARD_BAND);
         self.click_at(band, PointerButton::Primary);
     }
 

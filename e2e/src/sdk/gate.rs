@@ -39,7 +39,11 @@ impl Gate<'_> {
 
     /// Clicks the button that makes or opens the library.
     pub fn submit(&mut self) {
-        self.0.click_until("vault-submit", "the gate's button", answered);
+        self.0.click_until(
+            "the gate's button",
+            |app| app.click("vault-submit", "the gate's button"),
+            answered,
+        );
     }
 
     /// The gate asks for a phrase twice: this profile has no library yet.

@@ -147,7 +147,7 @@ impl Notes<'_> {
     /// Opens a note by its card.
     pub fn open(&mut self, note: impl Named) {
         let card = self.card(note);
-        self.0.click_card(card);
+        self.0.click_top(card);
         self.0.expect("the note opens", |tree| tree.has("editor-title"));
     }
 
@@ -239,7 +239,7 @@ impl Notes<'_> {
     pub(super) fn click_holding(&mut self, held: Modifiers, note: impl Named) {
         let card = self.card(note);
         self.0.hold(held);
-        self.0.click_card(card);
+        self.0.click_top(card);
         self.0.hold(Modifiers::NONE);
     }
 
