@@ -81,10 +81,7 @@ impl CaseTool {
             strip_accents: self.strip_accents,
             per_line: self.per_line,
             title_case_language: self.title_language,
-            slug: SlugOptions {
-                separator: self.separator,
-                lowercase: self.lowercase,
-            },
+            slug: SlugOptions { separator: self.separator, lowercase: self.lowercase },
         })
     }
 
@@ -125,10 +122,7 @@ impl CaseTool {
             return;
         };
         let p = palette(ui.ctx());
-        label(
-            ui,
-            &i18n::translate(language, keys::tools::case::WORDS, &[]),
-        );
+        label(ui, &i18n::translate(language, keys::tools::case::WORDS, &[]));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::splat(gap::SNUG);
             for word in &answer.words {
@@ -152,10 +146,7 @@ impl CaseTool {
         label(ui, &tr(keys::tools::case::SLUG));
         let separators = [
             (SlugSeparator::Dash, tr(keys::tools::case::separators::DASH)),
-            (
-                SlugSeparator::Underscore,
-                tr(keys::tools::case::separators::UNDERSCORE),
-            ),
+            (SlugSeparator::Underscore, tr(keys::tools::case::separators::UNDERSCORE)),
             (SlugSeparator::Dot, tr(keys::tools::case::separators::DOT)),
         ];
         let separators = separators.each_ref().map(|(id, name)| (*id, name.as_str()));
@@ -187,10 +178,7 @@ impl CaseTool {
                     .filter(|conversion| conversion.group == group)
                     .map(|conversion| (shown_name(conversion.case, language), &conversion.value))
                     .collect();
-                let rows: Vec<_> = shown
-                    .iter()
-                    .map(|(name, value)| ResultRow::new(name, value))
-                    .collect();
+                let rows: Vec<_> = shown.iter().map(|(name, value)| ResultRow::new(name, value)).collect();
                 result_rows(ui, &rows, language);
             }
             group_title(ui, &tr(keys::tools::case::FOR_URL));
@@ -235,10 +223,7 @@ impl Tool for CaseTool {
     }
 
     fn result(&self, language: Language) -> Option<ToolResult> {
-        let answer = self
-            .answer
-            .value()
-            .filter(|it| !it.conversions.is_empty())?;
+        let answer = self.answer.value().filter(|it| !it.conversions.is_empty())?;
         let mut rows: Vec<(&str, &str)> = answer
             .conversions
             .iter()
@@ -256,9 +241,7 @@ impl Tool for CaseTool {
         let first = asked.text.trim().lines().next().unwrap_or_default().trim();
         let text: String = first.chars().take(40).collect();
         Some(ToolResult {
-            title: Message::new(keys::tools::case::NOTE_TITLE)
-                .with("text", text)
-                .text(language),
+            title: Message::new(keys::tools::case::NOTE_TITLE).with("text", text).text(language),
             language: NoteLanguage::Txt,
             content: content.join("\n"),
             warning: None,

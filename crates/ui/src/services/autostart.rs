@@ -25,11 +25,7 @@ impl Default for AutostartState {
 
 impl AutostartState {
     pub fn with(system: Arc<dyn Autostart + Send + Sync>) -> Self {
-        Self {
-            system,
-            reading: None,
-            known: None,
-        }
+        Self { system, reading: None, known: None }
     }
 
     pub fn read(&mut self, backend: &Backend) {
@@ -125,10 +121,7 @@ mod tests {
     #[test]
     fn the_preference_follows_what_the_system_holds() {
         let fake = Arc::new(Fake::default());
-        let mut settings = Settings {
-            start_with_system: true,
-            ..Settings::default()
-        };
+        let mut settings = Settings { start_with_system: true, ..Settings::default() };
 
         let (_, _, followed) = launched(&fake, &mut settings);
 
@@ -167,14 +160,42 @@ mod tests {
     fn a_system_that_cannot_be_read_leaves_the_switch_alone() {
         let fake = Arc::new(Fake::default());
         *fake.unreadable.lock().unwrap() = true;
-        let mut settings = Settings {
-            start_with_system: true,
-            ..Settings::default()
-        };
+        let mut settings = Settings { start_with_system: true, ..Settings::default() };
 
         let (_, _, followed) = launched(&fake, &mut settings);
 
         assert!(!followed);
         assert!(settings.start_with_system);
+    }
+
+    #[test]
+    fn a_system_that_could_not_be_read_is_told_nothing_until_the_switch_moves() {
+        let fake = Arc::new(Fake::default());
+        *fake.unreadable.lock().unwrap() = true;
+        let mut settings = Settings::default();
+        let (mut state, backend, _) = launched(&fake, &mut settings);
+
+        state.update(&backend, &mut settings);
+        backend.settle();
+        assert!(fake.writes.lock().unwrap().is_empty());
+
+        settings.start_with_system = true;
+        state.update(&backend, &mut settings);
+        backend.settle();
+        assert_eq!(*fake.writes.lock().unwrap(), [true]);
+    }
+
+    /// Turned off from the system meanwhile, writing the same again would bring the entry back.
+    #[test]
+    fn a_system_that_already_agrees_is_not_written_to() {
+        let fake = Arc::new(Fake::default());
+        let mut settings = Settings::default();
+        let (mut state, backend, _) = launched(&fake, &mut settings);
+        *fake.enabled.lock().unwrap() = true;
+
+        settings.start_with_system = true;
+        state.update(&backend, &mut settings);
+        backend.settle();
+        assert!(fake.writes.lock().unwrap().is_empty());
     }
 }

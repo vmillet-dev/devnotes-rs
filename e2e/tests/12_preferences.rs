@@ -77,26 +77,23 @@ fn preferences() {
     let mut app = App::launch("12_preferences", profile.path());
     app.create_library();
 
-    step(
-        "the theme shows as it is chosen, and Cancel takes it back",
-        || {
-            open(&mut app);
-            app.capture("preferences");
-            app.click(THEME_DARK);
-            app.click("settings-apply");
-            let dark = theme_word(&mut app);
+    step("the theme shows as it is chosen, and Cancel takes it back", || {
+        open(&mut app);
+        app.capture("preferences");
+        app.click(THEME_DARK);
+        app.click("settings-apply");
+        let dark = theme_word(&mut app);
 
-            app.click(THEME_LIGHT);
-            app.eventually("the window previews the light theme", |tree| {
-                tree.text("theme-toggle").is_some_and(|word| word != dark)
-            });
-            app.click("settings-cancel");
-            closed(&mut app);
-            app.eventually("the theme is back", |tree| {
-                tree.text("theme-toggle").as_deref() == Some(dark.as_str())
-            });
-        },
-    );
+        app.click(THEME_LIGHT);
+        app.eventually("the window previews the light theme", |tree| {
+            tree.text("theme-toggle").is_some_and(|word| word != dark)
+        });
+        app.click("settings-cancel");
+        closed(&mut app);
+        app.eventually("the theme is back", |tree| {
+            tree.text("theme-toggle").as_deref() == Some(dark.as_str())
+        });
+    });
 
     step("the language waits for the button", || {
         open(&mut app);
@@ -109,9 +106,7 @@ fn preferences() {
         locale(&mut app, ENGLISH);
         assert_eq!(file_word(&mut app), "Fichier", "nothing before the button");
         app.click("settings-apply");
-        app.eventually("the window speaks English", |tree| {
-            tree.text("file-menu").as_deref() == Some("File")
-        });
+        app.eventually("the window speaks English", |tree| tree.text("file-menu").as_deref() == Some("File"));
         app.click("settings-close");
         closed(&mut app);
     });
@@ -160,10 +155,7 @@ fn preferences() {
     });
 
     let four = card_height(&mut app);
-    step(
-        "five preview lines make every card 160 px rather than 140",
-        || five_lines(&mut app, four),
-    );
+    step("five preview lines make every card 160 px rather than 140", || five_lines(&mut app, four));
 
     let theme = theme_word(&mut app);
     let mut app = app.relaunch();
@@ -171,18 +163,15 @@ fn preferences() {
     app.click("vault-submit");
     app.wait_for("area-notes");
 
-    step(
-        "what was applied is what the next launch opens with",
-        || {
-            assert_eq!(file_word(&mut app), "File");
-            assert_eq!(theme_word(&mut app), theme);
-            still_five_lines(&mut app, four);
-            open(&mut app);
-            app.click(COMFORTABLE);
-            app.click("settings-cancel");
-            closed(&mut app);
-        },
-    );
+    step("what was applied is what the next launch opens with", || {
+        assert_eq!(file_word(&mut app), "File");
+        assert_eq!(theme_word(&mut app), theme);
+        still_five_lines(&mut app, four);
+        open(&mut app);
+        app.click(COMFORTABLE);
+        app.click("settings-cancel");
+        closed(&mut app);
+    });
 
     app.quit();
 }

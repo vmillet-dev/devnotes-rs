@@ -28,14 +28,7 @@ pub fn note_import_into(
     }
     let p = palette(ui.ctx());
     let words = i18n::translate(drawn.language, keys::tools::from_note::OPEN, &[]);
-    let galley = widgets::text(
-        ui,
-        &words,
-        font::CONTROL,
-        400.0,
-        FontFamily::Proportional,
-        p.text_1,
-    );
+    let galley = widgets::text(ui, &words, font::CONTROL, 400.0, FontFamily::Proportional, p.text_1);
     let corner = CornerRadius::same(radius::CONTROL);
     let response = interact(
         ui,
@@ -54,10 +47,7 @@ pub fn note_import_into(
         egui::StrokeKind::Inside,
     );
     let ink = towards(p.text_1, p.text_0, hover);
-    let glyph = Rect::from_center_size(
-        Pos2::new(rect.left() + 16.5, rect.center().y),
-        Vec2::splat(13.0),
-    );
+    let glyph = Rect::from_center_size(Pos2::new(rect.left() + 16.5, rect.center().y), Vec2::splat(13.0));
     icons::paint(ui, glyph, Icon::FileText, ink);
     let at = Pos2::new(rect.left() + 29.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, ink);

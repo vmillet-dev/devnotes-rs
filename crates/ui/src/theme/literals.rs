@@ -37,18 +37,14 @@ fn no_gap_radius_or_text_size_is_written_outside_the_theme() {
         }
     }
 
-    assert!(
-        offenders.is_empty(),
-        "gaps, radii or sizes outside theme::tokens: {offenders:#?}"
-    );
+    assert!(offenders.is_empty(), "gaps, radii or sizes outside theme::tokens: {offenders:#?}");
 }
 
 /// An item spacing, or a gap constant of the interface's (`f32`, a point or more), set to a number
 /// other than zero: a factor (`0.7` em) or a count of QR modules is not a gap.
 fn writes_a_spacing(line: &str) -> bool {
     let line = line.trim();
-    let named_gap =
-        (line.starts_with("const ") || line.contains(" const ")) && line.contains(": f32 =");
+    let named_gap = (line.starts_with("const ") || line.contains(" const ")) && line.contains(": f32 =");
     let named_gap = named_gap
         && ["GAP", "PAD", "MARGIN", "INSET", "SPACING"]
             .iter()
@@ -58,21 +54,13 @@ fn writes_a_spacing(line: &str) -> bool {
         return false;
     }
     let value = line.split('=').nth(1).unwrap_or_default();
-    numbers(value).any(|number| {
-        if named_gap {
-            number >= 1.0
-        } else {
-            number != 0.0
-        }
-    })
+    numbers(value).any(|number| if named_gap { number >= 1.0 } else { number != 0.0 })
 }
 
 /// A text's `(size, weight)` with the size typed: `(12.5, 600.0)`, handed to a helper that
 /// draws text. A call's parenthesis (`vec2(12.0, 400.0)`) is a size on screen, not this.
 fn writes_a_size_and_weight(line: &str) -> bool {
-    const WEIGHTS: [&str; 7] = [
-        "300.0", "400.0", "500.0", "600.0", "650.0", "700.0", "800.0",
-    ];
+    const WEIGHTS: [&str; 7] = ["300.0", "400.0", "500.0", "600.0", "650.0", "700.0", "800.0"];
     line.match_indices('(').any(|(at, _)| {
         let called = line[..at]
             .chars()
@@ -160,21 +148,11 @@ fn the_sweep_sees_a_typed_gap_radius_or_size() {
     assert!(!writes_a_spacing("ui.spacing_mut().item_spacing.y = 0.0;"));
     assert!(!writes_a_spacing("const GAP: f32 = gap::INSET;"));
     assert_eq!(literal_calls("CornerRadius::same(6)").len(), 1);
-    assert_eq!(
-        literal_calls("widgets::text(ui, &words, 12.5, 400.0, family, ink)").len(),
-        1
-    );
-    assert_eq!(
-        literal_calls("widgets::one_line(ui, &words, (12.5, 400.0), ink, 80.0)").len(),
-        1
-    );
+    assert_eq!(literal_calls("widgets::text(ui, &words, 12.5, 400.0, family, ink)").len(), 1);
+    assert_eq!(literal_calls("widgets::one_line(ui, &words, (12.5, 400.0), ink, 80.0)").len(), 1);
     assert!(literal_calls("CornerRadius::same(radius::CONTROL)").is_empty());
-    assert!(writes_a_size_and_weight(
-        "paragraph(ui, &words, (13.0, 600.0), ink);"
-    ));
-    assert!(!writes_a_size_and_weight(
-        "paragraph(ui, &words, (font::READING, 600.0), ink);"
-    ));
+    assert!(writes_a_size_and_weight("paragraph(ui, &words, (13.0, 600.0), ink);"));
+    assert!(!writes_a_size_and_weight("paragraph(ui, &words, (font::READING, 600.0), ink);"));
     assert!(!writes_a_size_and_weight("let size = vec2(12.0, 400.0);"));
     assert!(literal_calls("widgets::text(ui, &words, font::BODY, 400.0, f, ink)").is_empty());
 }

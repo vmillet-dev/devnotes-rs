@@ -21,8 +21,8 @@ use crate::theme::tokens::{font, gap, radius};
 use std::sync::Arc;
 
 use egui::{
-    CornerRadius, FontFamily, FontId, Galley, Rect, Role, Sense, Stroke, StrokeKind, TextEdit, Ui,
-    Vec2, WidgetInfo, pos2,
+    CornerRadius, FontFamily, FontId, Galley, Rect, Role, Sense, Stroke, StrokeKind, TextEdit, Ui, Vec2,
+    WidgetInfo, pos2,
 };
 use engine::http::model::{HttpMethod, RequestAuth, RequestKind};
 use engine::http::scripts::model::ScriptKind;
@@ -114,13 +114,9 @@ fn sections(kind: RequestKind) -> &'static [Section] {
             Section::Tests,
             Section::Settings,
         ],
-        RequestKind::Websocket => &[
-            Section::Message,
-            Section::Headers,
-            Section::Auth,
-            Section::Variables,
-            Section::Protocols,
-        ],
+        RequestKind::Websocket => {
+            &[Section::Message, Section::Headers, Section::Auth, Section::Variables, Section::Protocols]
+        }
     }
 }
 
@@ -147,10 +143,7 @@ pub(crate) struct TextBoxes {
 impl TextBoxes {
     fn of(&mut self, key: &str) -> &mut Self {
         if self.key != key {
-            *self = Self {
-                key: key.to_owned(),
-                ..Self::default()
-            };
+            *self = Self { key: key.to_owned(), ..Self::default() };
         }
         self
     }
@@ -167,19 +160,12 @@ impl EditorView {
     /// The part chosen, or the first when the kind leaves it behind.
     fn section(&self, kind: RequestKind) -> Section {
         let offered = sections(kind);
-        if offered.contains(&self.chosen) {
-            self.chosen
-        } else {
-            offered[0]
-        }
+        if offered.contains(&self.chosen) { self.chosen } else { offered[0] }
     }
 }
 
 fn edit(actions: &mut Actions, tab: &Tab, edit: DraftEdit) {
-    actions.push(Asked::Http(Action::Edit {
-        key: tab.key.clone(),
-        edit,
-    }));
+    actions.push(Asked::Http(Action::Edit { key: tab.key.clone(), edit }));
 }
 
 /// Answers how tall what it holds is: the line under it follows that while left automatic.
@@ -222,9 +208,7 @@ pub(crate) fn show(
                                 above: tab.place.as_ref().and(state.http.inherited()),
                                 allow_inherit: true,
                             };
-                            if let Some(auth) =
-                                auth::show(ui, &field, &mut boxes.revealed, language)
-                            {
+                            if let Some(auth) = auth::show(ui, &field, &mut boxes.revealed, language) {
                                 edit(actions, tab, DraftEdit::Auth(auth));
                             }
                         }
@@ -262,8 +246,7 @@ fn name(ui: &mut Ui, tab: &Tab, actions: &mut Actions, language: i18n::Language)
             .desired_width(f32::INFINITY),
     );
     let label = i18n::translate(language, keys::http::editor::NAME, &[]);
-    ui.ctx()
-        .accesskit_node_builder(response.id, |node| node.set_label(label));
+    ui.ctx().accesskit_node_builder(response.id, |node| node.set_label(label));
     widgets::address(ui, &response, "http-request-name");
     if response.changed() {
         edit(actions, tab, DraftEdit::Name(name));
@@ -284,16 +267,11 @@ fn line(ui: &mut Ui, state: &AppState, tab: &Tab, actions: &mut Actions) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap::INSET;
         if tab.draft.kind == RequestKind::Http {
-            let options: Vec<(HttpMethod, &str)> = HttpMethod::ALL
-                .iter()
-                .map(|method| (*method, method.as_str()))
-                .collect();
+            let options: Vec<(HttpMethod, &str)> =
+                HttpMethod::ALL.iter().map(|method| (*method, method.as_str())).collect();
             let mut method = tab.draft.method;
             let label = tr(keys::http::editor::METHOD);
-            if ChoiceMenu::new(&label, "http-method", &options)
-                .show(ui, &mut method)
-                .changed()
-            {
+            if ChoiceMenu::new(&label, "http-method", &options).show(ui, &mut method).changed() {
                 edit(actions, tab, DraftEdit::Method(method));
             }
         } else {
@@ -301,11 +279,7 @@ fn line(ui: &mut Ui, state: &AppState, tab: &Tab, actions: &mut Actions) {
         }
         let save = tr(keys::http::editor::SAVE);
         let sending = state.http.sends().is_sending(&tab.key);
-        let send = if sending {
-            tr(keys::http::send::CANCEL)
-        } else {
-            tr(keys::http::send::SEND)
-        };
+        let send = if sending { tr(keys::http::send::CANCEL) } else { tr(keys::http::send::SEND) };
         let sends = tab.draft.kind != RequestKind::Websocket;
         let connect = tr(keys::http::socket::DISCONNECT);
         let code = tr(keys::http::code::OPEN);
@@ -313,11 +287,7 @@ fn line(ui: &mut Ui, state: &AppState, tab: &Tab, actions: &mut Actions) {
             let keys = (!sending && !compact).then_some(SEND_KEYS);
             let first = Button::tall_width(ui, if sends { &send } else { &connect }, keys);
             let worded = |label: &str| {
-                if compact {
-                    ICON_WIDTH
-                } else {
-                    Button::tall_width(ui, label, None)
-                }
+                if compact { ICON_WIDTH } else { Button::tall_width(ui, label, None) }
             };
             let code = if sends { worded(&code) + 10.0 } else { 0.0 };
             first + 10.0 + code + worded(&save) + 10.0
@@ -333,11 +303,7 @@ fn line(ui: &mut Ui, state: &AppState, tab: &Tab, actions: &mut Actions) {
                 keys::http::editor::URL_PLACEHOLDER
             }),
         );
-        let field = url::UrlField {
-            label: &label,
-            hint: &hint,
-            scopes: &scopes,
-        };
+        let field = url::UrlField { label: &label, hint: &hint, scopes: &scopes };
         let mut typed = tab.draft.document.url.clone();
         if url::show(ui, &mut typed, &field, room).changed() {
             edit(actions, tab, DraftEdit::Url(typed));
@@ -347,9 +313,7 @@ fn line(ui: &mut Ui, state: &AppState, tab: &Tab, actions: &mut Actions) {
         } else {
             connect_button(ui, state, tab, actions);
         }
-        let mut save_button = Button::new(&save, "http-save")
-            .tall()
-            .enabled(tab.is_dirty());
+        let mut save_button = Button::new(&save, "http-save").tall().enabled(tab.is_dirty());
         if compact {
             save_button = save_button.icon_only(Icon::Save);
         }
@@ -367,12 +331,7 @@ fn connect_button(ui: &mut Ui, state: &AppState, tab: &Tab, actions: &mut Action
         (keys::http::socket::CONNECT, widgets::Kind::Filled)
     };
     let words = i18n::translate(state.language, key, &[]);
-    if Button::new(&words, "http-socket-connect")
-        .kind(kind)
-        .tall()
-        .show(ui)
-        .clicked()
-    {
+    if Button::new(&words, "http-socket-connect").kind(kind).tall().show(ui).clicked() {
         actions.push(Asked::Http(Action::Send(Some(tab.key.clone()))));
     }
 }
@@ -392,11 +351,7 @@ fn send_buttons(ui: &mut Ui, state: &AppState, tab: &Tab, compact: bool, actions
         button = button.keys(SEND_KEYS);
     }
     let pressed = button.show(ui);
-    let pressed = if sending {
-        pressed
-    } else {
-        widgets::tooltip(pressed, &tr(keys::http::send::SEND_HINT))
-    };
+    let pressed = if sending { pressed } else { widgets::tooltip(pressed, &tr(keys::http::send::SEND_HINT)) };
     if pressed.clicked() && sending {
         actions.push(Asked::Http(Action::CancelSend(tab.key.clone())));
     } else if pressed.clicked() {
@@ -405,10 +360,7 @@ fn send_buttons(ui: &mut Ui, state: &AppState, tab: &Tab, compact: bool, actions
     let code = tr(keys::http::code::OPEN);
     let pressed = if compact {
         let label = tr(keys::http::code::OPEN_LABEL);
-        Button::new(&label, "http-code-open")
-            .tall()
-            .icon_only(Icon::Code)
-            .show(ui)
+        Button::new(&label, "http-code-open").tall().icon_only(Icon::Code).show(ui)
     } else {
         let pressed = Button::new(&code, "http-code-open").tall().show(ui);
         widgets::tooltip(pressed, &tr(keys::http::code::OPEN_LABEL))
@@ -427,14 +379,7 @@ fn kind_badge(ui: &mut Ui, kind: RequestKind, language: i18n::Language) {
         RequestKind::Http | RequestKind::Websocket => keys::http::kinds::badge::WEBSOCKET,
     };
     let words = i18n::translate(language, key, &[]);
-    let galley = widgets::text(
-        ui,
-        &words,
-        font::LABEL,
-        700.0,
-        FontFamily::Monospace,
-        p.text_1,
-    );
+    let galley = widgets::text(ui, &words, font::LABEL, 700.0, FontFamily::Monospace, p.text_1);
     let size = Vec2::new(galley.size().x + 24.0, url::HEIGHT);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().rect(
@@ -444,8 +389,7 @@ fn kind_badge(ui: &mut Ui, kind: RequestKind, language: i18n::Language) {
         Stroke::new(1.0, p.line),
         StrokeKind::Inside,
     );
-    ui.painter()
-        .galley(rect.center() - galley.size() / 2.0, galley, p.text_1);
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, p.text_1);
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
     widgets::address(ui, &response, "http-kind-badge");
 }
@@ -454,18 +398,10 @@ fn kind_badge(ui: &mut Ui, kind: RequestKind, language: i18n::Language) {
 fn protected(ui: &mut Ui, state: &AppState, tab: &Tab, actions: &mut Actions) {
     let language = state.language;
     let tr = |key| i18n::translate(language, key, &[]);
-    let name = state
-        .http
-        .environments()
-        .active()
-        .map_or("", |active| active.name.as_str());
+    let name = state.http.environments().active().map_or("", |active| active.name.as_str());
     let (question, go) = if tab.draft.kind == RequestKind::Websocket {
         (
-            i18n::translate(
-                language,
-                keys::http::environments::ASK_CONNECT,
-                &[("name", name.into())],
-            ),
+            i18n::translate(language, keys::http::environments::ASK_CONNECT, &[("name", name.into())]),
             tr(keys::http::environments::CONNECT_ANYWAY),
         )
     } else {
@@ -473,20 +409,13 @@ fn protected(ui: &mut Ui, state: &AppState, tab: &Tab, actions: &mut Actions) {
             i18n::translate(
                 language,
                 keys::http::environments::ASK_SEND,
-                &[
-                    ("name", name.into()),
-                    ("method", tab.draft.method.as_str().into()),
-                ],
+                &[("name", name.into()), ("method", tab.draft.method.as_str().into())],
             ),
             tr(keys::http::environments::SEND_ANYWAY),
         )
     };
     let cancel = tr(keys::http::rail::CANCEL);
-    let ids = (
-        "http-protected-confirm",
-        "http-protected-send",
-        "http-protected-cancel",
-    );
+    let ids = ("http-protected-confirm", "http-protected-send", "http-protected-cancel");
     match protected_question(ui, (&question, &go, &cancel), ids) {
         Some(true) => actions.push(Asked::Http(Action::SendAnyway(tab.key.clone()))),
         Some(false) => actions.push(Asked::Http(Action::StopAsking)),
@@ -510,16 +439,10 @@ pub(super) fn protected_question(
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = gap::INSET;
-                let words = egui::RichText::new(question)
-                    .size(font::BODY)
-                    .color(p.text_0);
+                let words = egui::RichText::new(question).size(font::BODY).color(p.text_0);
                 let said = ui.add(egui::Label::new(words));
                 widgets::address(ui, &said, said_id);
-                if Button::new(go, go_id)
-                    .kind(widgets::Kind::Destructive)
-                    .show(ui)
-                    .clicked()
-                {
+                if Button::new(go, go_id).kind(widgets::Kind::Destructive).show(ui).clicked() {
                     chosen = Some(true);
                 }
                 if Button::new(cancel, cancel_id).show(ui).clicked() {
@@ -536,10 +459,7 @@ fn section_tabs(ui: &mut Ui, state: &AppState, tab: &Tab, view: &mut EditorView)
     let current = view.section(tab.draft.kind);
     let label = i18n::translate(language, keys::http::editor::PARTS, &[]);
     let all = sections(tab.draft.kind);
-    let widths: Vec<f32> = all
-        .iter()
-        .map(|section| tab_width(ui, state, tab, *section))
-        .collect();
+    let widths: Vec<f32> = all.iter().map(|section| tab_width(ui, state, tab, *section)).collect();
     let (shown, hidden) = fitting(all, &widths, current, ui.available_width());
     let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap::TIGHT;
@@ -553,13 +473,9 @@ fn section_tabs(ui: &mut Ui, state: &AppState, tab: &Tab, view: &mut EditorView)
         }
     });
     let rect = row.response.rect;
-    ui.painter().hline(
-        rect.x_range(),
-        rect.bottom() - 0.5,
-        Stroke::new(1.0, p.line_soft),
-    );
-    row.response
-        .widget_info(|| WidgetInfo::labeled(Role::TabList, true, &label));
+    ui.painter()
+        .hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, p.line_soft));
+    row.response.widget_info(|| WidgetInfo::labeled(Role::TabList, true, &label));
 }
 
 /// Room for the « … » that lists the tabs left out, and the gap before it.
@@ -567,12 +483,7 @@ const MORE_WIDTH: f32 = widgets::MIN_TARGET + 8.0;
 
 /// The tabs drawn and the tabs listed under « … »: as many as fit, in their order, the one
 /// chosen always among those drawn.
-fn fitting(
-    all: &[Section],
-    widths: &[f32],
-    current: Section,
-    room: f32,
-) -> (Vec<Section>, Vec<Section>) {
+fn fitting(all: &[Section], widths: &[f32], current: Section, room: f32) -> (Vec<Section>, Vec<Section>) {
     if widths.iter().map(|width| width + 4.0).sum::<f32>() <= room {
         return (all.to_vec(), Vec::new());
     }
@@ -590,26 +501,16 @@ fn fitting(
         shown.pop();
         shown.push(chosen);
     }
-    let (shown, hidden): (Vec<_>, Vec<_>) = all
-        .iter()
-        .enumerate()
-        .partition(|(at, _)| shown.contains(at));
-    let only =
-        |list: Vec<(usize, &Section)>| list.into_iter().map(|(_, section)| *section).collect();
+    let (shown, hidden): (Vec<_>, Vec<_>) = all.iter().enumerate().partition(|(at, _)| shown.contains(at));
+    let only = |list: Vec<(usize, &Section)>| list.into_iter().map(|(_, section)| *section).collect();
     (only(shown), only(hidden))
 }
 
 /// One tab's width: its name, its mark, its padding.
 fn tab_width(ui: &Ui, state: &AppState, tab: &Tab, section: Section) -> f32 {
     let words = i18n::translate(state.language, section.name(), &[]);
-    let galley = widgets::text(
-        ui,
-        &words,
-        font::READING,
-        500.0,
-        FontFamily::Proportional,
-        egui::Color32::WHITE,
-    );
+    let galley =
+        widgets::text(ui, &words, font::READING, 500.0, FontFamily::Proportional, egui::Color32::WHITE);
     let extra = mark(ui, state, tab, section).map_or(0.0, |(galley, _)| galley.size().x + 12.0);
     galley.size().x + 24.0 + extra
 }
@@ -619,18 +520,9 @@ fn section_tab(ui: &mut Ui, state: &AppState, tab: &Tab, section: Section, on: b
     let p = palette(ui.ctx());
     let words = i18n::translate(state.language, section.name(), &[]);
     let ink = if on { p.text_0 } else { p.text_1 };
-    let galley = widgets::text(
-        ui,
-        &words,
-        font::READING,
-        500.0,
-        FontFamily::Proportional,
-        ink,
-    );
+    let galley = widgets::text(ui, &words, font::READING, 500.0, FontFamily::Proportional, ink);
     let mark = mark(ui, state, tab, section);
-    let extra = mark
-        .as_ref()
-        .map_or(0.0, |(galley, _)| galley.size().x + 12.0);
+    let extra = mark.as_ref().map_or(0.0, |(galley, _)| galley.size().x + 12.0);
     let size = Vec2::new(galley.size().x + 24.0 + extra, 34.0);
     let response = interact(
         ui,
@@ -641,11 +533,8 @@ fn section_tab(ui: &mut Ui, state: &AppState, tab: &Tab, section: Section, on: b
         CornerRadius::ZERO,
     );
     let rect = response.rect;
-    ui.painter().galley(
-        pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        ink,
-    );
+    ui.painter()
+        .galley(pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0), galley, ink);
     if let Some((galley, author_id)) = mark {
         let size = galley.size();
         let at = pos2(rect.right() - 12.0 - size.x, rect.center().y - size.y / 2.0);
@@ -657,8 +546,7 @@ fn section_tab(ui: &mut Ui, state: &AppState, tab: &Tab, section: Section, on: b
     }
     if on {
         let edge = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 2.0), rect.max);
-        ui.painter()
-            .rect_filled(edge, CornerRadius::ZERO, p.amber_fill);
+        ui.painter().rect_filled(edge, CornerRadius::ZERO, p.amber_fill);
     }
     response.clicked()
 }
@@ -671,10 +559,7 @@ fn more_tabs(ui: &mut Ui, hidden: &[Section], language: i18n::Language) -> Optio
     let names: Vec<(String, String)> = hidden
         .iter()
         .map(|section| {
-            (
-                i18n::translate(language, section.name(), &[]),
-                format!("http-section-more-{}", section.id()),
-            )
+            (i18n::translate(language, section.name(), &[]), format!("http-section-more-{}", section.id()))
         })
         .collect();
     let items: Vec<widgets::MenuItem<'_>> = names
@@ -684,20 +569,13 @@ fn more_tabs(ui: &mut Ui, hidden: &[Section], language: i18n::Language) -> Optio
     let label = i18n::translate(language, keys::http::editor::MORE_PARTS, &[]);
     let trigger = widgets::IconButton::new(Icon::Ellipsis, &label, "http-section-more").show(ui);
     let picked = widgets::menu(&trigger, &items)?;
-    let at = names
-        .iter()
-        .position(|(_, author_id)| author_id == picked)?;
+    let at = names.iter().position(|(_, author_id)| author_id == picked)?;
     hidden.get(at).copied()
 }
 
 /// What a part's tab says beside its name, seen from the others: how many rows it sends, that
 /// its auth is inherited, that its body is unusual.
-fn mark(
-    ui: &Ui,
-    state: &AppState,
-    tab: &Tab,
-    section: Section,
-) -> Option<(Arc<Galley>, &'static str)> {
+fn mark(ui: &Ui, state: &AppState, tab: &Tab, section: Section) -> Option<(Arc<Galley>, &'static str)> {
     let p = palette(ui.ctx());
     let language = state.language;
     let count = counted(tab, section);
@@ -706,14 +584,9 @@ fn mark(
     } else if section == Section::Auth && tab.draft.document.auth == RequestAuth::Inherit {
         let words = i18n::translate(language, keys::http::auth::INHERITS_SHORT, &[]);
         (words, p.text_2, "http-auth-inherits")
-    } else if section == Section::Body && state.http.body_answer().is_some_and(|said| said.unusual)
-    {
+    } else if section == Section::Body && state.http.body_answer().is_some_and(|said| said.unusual) {
         let method = tab.draft.method.as_str();
-        let words = i18n::translate(
-            language,
-            keys::http::body::UNUSUAL_SHORT,
-            &[("method", method.into())],
-        );
+        let words = i18n::translate(language, keys::http::body::UNUSUAL_SHORT, &[("method", method.into())]);
         (words, p.amber_text, "http-body-unusual-mark")
     } else {
         return None;
@@ -726,9 +599,7 @@ fn mark(
 fn counted(tab: &Tab, section: Section) -> usize {
     let document = &tab.draft.document;
     let sent = |rows: &[engine::http::model::KeyValue]| {
-        rows.iter()
-            .filter(|row| row.enabled && !row.key.is_empty())
-            .count()
+        rows.iter().filter(|row| row.enabled && !row.key.is_empty()).count()
     };
     match section {
         Section::Params => sent(&document.params),
@@ -787,11 +658,7 @@ fn scripts_of(
         request_name: &tab.draft.name,
     };
     let tests = phases == [ScriptKind::Tests];
-    let view = if tests {
-        &mut boxes.tests
-    } else {
-        &mut boxes.scripts
-    };
+    let view = if tests { &mut boxes.tests } else { &mut boxes.scripts };
     let language = state.language;
     let mut removal = None;
     let changed = scripts::show(ui, &field, view, language, |ui, phase| {
@@ -807,24 +674,14 @@ fn scripts_of(
             edit(actions, tab, DraftEdit::Scripts(scripts));
         }
         Some(scripts::Changed::Level(origin)) => {
-            let phase = if tests {
-                ScriptKind::Tests
-            } else {
-                boxes.scripts.phase()
-            };
+            let phase = if tests { ScriptKind::Tests } else { boxes.scripts.phase() };
             actions.push(Asked::Http(Action::OpenLevel { origin, phase }));
         }
         None => {}
     }
 }
 
-fn settings(
-    ui: &mut Ui,
-    state: &AppState,
-    tab: &Tab,
-    boxes: &mut TextBoxes,
-    actions: &mut Actions,
-) {
+fn settings(ui: &mut Ui, state: &AppState, tab: &Tab, boxes: &mut TextBoxes, actions: &mut Actions) {
     let field = transport::TransportField {
         settings: tab.draft.document.transport,
         base: tab
@@ -839,18 +696,9 @@ fn settings(
     }
 }
 
-fn variables(
-    ui: &mut Ui,
-    tab: &Tab,
-    boxes: &mut TextBoxes,
-    actions: &mut Actions,
-    language: i18n::Language,
-) {
+fn variables(ui: &mut Ui, tab: &Tab, boxes: &mut TextBoxes, actions: &mut Actions, language: i18n::Language) {
     let label = i18n::translate(language, keys::http::editor::sections::VARIABLES, &[]);
-    let table = variables_table::Table {
-        kind: "request",
-        label: &label,
-    };
+    let table = variables_table::Table { kind: "request", label: &label };
     let rows = &tab.draft.document.variables;
     match variables_table::show(ui, &table, rows, &mut boxes.secrets_shown, language) {
         Some(variables_table::Changed::Rows(rows)) => {
@@ -867,11 +715,7 @@ fn variables(
 
 fn params(ui: &mut Ui, tab: &Tab, actions: &mut Actions, language: i18n::Language) {
     let label = i18n::translate(language, keys::http::editor::sections::PARAMS, &[]);
-    let table = table::Table {
-        kind: "params",
-        label: &label,
-        headers: false,
-    };
+    let table = table::Table { kind: "params", label: &label, headers: false };
     if let Some(rows) = table::show(ui, &table, &tab.draft.document.params, language) {
         edit(actions, tab, DraftEdit::Params(rows));
     }
@@ -884,11 +728,7 @@ fn headers(ui: &mut Ui, state: &AppState, tab: &Tab, actions: &mut Actions) {
         implied_list(ui, implied, language);
     }
     let label = i18n::translate(language, keys::http::editor::sections::HEADERS, &[]);
-    let table = table::Table {
-        kind: "headers",
-        label: &label,
-        headers: true,
-    };
+    let table = table::Table { kind: "headers", label: &label, headers: true };
     if let Some(rows) = table::show(ui, &table, &tab.draft.document.headers, language) {
         edit(actions, tab, DraftEdit::Headers(rows));
     }
@@ -904,9 +744,8 @@ const IMPLIED_ROW: f32 = 26.0;
 fn implied_list(ui: &mut Ui, implied: &[ImpliedHeader], language: i18n::Language) {
     let p = palette(ui.ctx());
     let title = i18n::translate(language, keys::http::headers::IMPLIED, &[]);
-    let mono = |ui: &Ui, words: &str, ink| {
-        widgets::text(ui, words, font::LABEL, 400.0, FontFamily::Monospace, ink)
-    };
+    let mono =
+        |ui: &Ui, words: &str, ink| widgets::text(ui, words, font::LABEL, 400.0, FontFamily::Monospace, ink);
     let names = implied
         .iter()
         .map(|header| mono(ui, &header.name, p.text_1).size().x)
@@ -920,10 +759,8 @@ fn implied_list(ui: &mut Ui, implied: &[ImpliedHeader], language: i18n::Language
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
             for header in implied {
-                let (row, _) = ui.allocate_exact_size(
-                    Vec2::new(ui.available_width(), IMPLIED_ROW),
-                    Sense::hover(),
-                );
+                let (row, _) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), IMPLIED_ROW), Sense::hover());
                 let inner = row.shrink2(Vec2::new(gap::BLOCKS, 0.0));
                 let middle = inner.center().y;
                 let name = mono(ui, &header.name, p.text_1);
@@ -942,10 +779,8 @@ fn implied_list(ui: &mut Ui, implied: &[ImpliedHeader], language: i18n::Language
                 ui.painter().galley(at, from, p.text_2);
                 let value_left = inner.left() + names + gap::GROUPS;
                 let room = (from_left - gap::GROUPS - value_left).max(1.0);
-                let value = Rect::from_min_max(
-                    pos2(value_left, row.top()),
-                    pos2(value_left + room, row.bottom()),
-                );
+                let value =
+                    Rect::from_min_max(pos2(value_left, row.top()), pos2(value_left + room, row.bottom()));
                 let said = ui.allocate_rect(value, Sense::hover());
                 said.widget_info(|| WidgetInfo::labeled(Role::Label, true, &header.value));
                 widgets::address(ui, &said, "http-implied-value");
@@ -960,8 +795,7 @@ fn implied_list(ui: &mut Ui, implied: &[ImpliedHeader], language: i18n::Language
                 ui.painter().galley(at, shown, p.text_0);
             }
         });
-    list.response
-        .widget_info(|| WidgetInfo::labeled(Role::List, true, &title));
+    list.response.widget_info(|| WidgetInfo::labeled(Role::List, true, &title));
     widgets::address(ui, &list.response, "http-implied-headers");
     ui.add_space(gap::INSET);
 }

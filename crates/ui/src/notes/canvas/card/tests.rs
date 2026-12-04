@@ -61,9 +61,7 @@ fn a_snippet_shows_its_first_lines_its_language_and_its_marks() {
     assert_eq!(label(&harness, "note-card-fields"), "1 field to fill");
     assert!(label(&harness, "note-card-when").starts_with("modified"));
     assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("note-card-tags"))
-            .is_none(),
+        harness.query_by(|node| node.author_id() == Some("note-card-tags")).is_none(),
         "a card shows no tag"
     );
 }
@@ -84,22 +82,13 @@ fn a_card_reads_in_three_bands_top_to_bottom() {
     let rect = |author_id| node(&harness, author_id).rect();
     let (icon, title) = (rect("kind-icon"), rect("note-card-title"));
     let (preview, when) = (rect("note-card-snippet"), rect("note-card-when"));
-    assert!(
-        (icon.center().y - title.center().y).abs() < 1.0,
-        "{icon:?} {title:?}"
-    );
+    assert!((icon.center().y - title.center().y).abs() < 1.0, "{icon:?} {title:?}");
     let format = rect("note-format");
     assert!(icon.right() < format.left() && format.right() < title.left());
-    assert!(
-        (format.center().y - title.center().y).abs() < 1.0,
-        "{format:?}"
-    );
+    assert!((format.center().y - title.center().y).abs() < 1.0, "{format:?}");
     assert!(title.bottom() <= preview.top() && preview.bottom() <= when.top());
     let fields = rect("note-card-fields");
-    assert!(
-        (fields.center().y - when.center().y).abs() < 1.0,
-        "{fields:?}"
-    );
+    assert!((fields.center().y - when.center().y).abs() < 1.0, "{fields:?}");
     assert!(fields.right() <= when.left());
     assert!(card.contains_rect(icon) && card.contains_rect(when));
 }
@@ -116,11 +105,7 @@ fn only_a_snippet_has_a_format() {
     let harness = canvas(backend, profile);
 
     assert_eq!(label(&harness, "kind-icon"), "Note");
-    assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("note-format"))
-            .is_none()
-    );
+    assert!(harness.query_by(|node| node.author_id() == Some("note-format")).is_none());
 }
 
 /// Never « Untitled » on the card: the icon stands alone in its title bar.
@@ -133,11 +118,7 @@ fn an_untitled_card_writes_no_title() {
 
     let harness = canvas(backend, profile);
 
-    assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("note-card-title"))
-            .is_none()
-    );
+    assert!(harness.query_by(|node| node.author_id() == Some("note-card-title")).is_none());
     assert_eq!(label(&harness, "note-card-open"), "Untitled");
 }
 
@@ -152,11 +133,9 @@ fn the_card_follows_the_librarys_preview_lines() {
     });
     let mut harness = canvas(backend, profile);
 
-    for (lines, height) in [
-        (PreviewLines::Three, 120.0),
-        (PreviewLines::Four, 140.0),
-        (PreviewLines::Five, 160.0),
-    ] {
+    for (lines, height) in
+        [(PreviewLines::Three, 120.0), (PreviewLines::Four, 140.0), (PreviewLines::Five, 160.0)]
+    {
         harness.state_mut().state.preview_lines = lines;
         harness.run();
         let card = node(&harness, "note-card").rect().height();
@@ -189,10 +168,7 @@ fn a_note_shows_its_outline() {
 
     let harness = canvas(backend, profile);
 
-    assert_eq!(
-        label(&harness, "note-card-outline"),
-        "Deploy\n• build\n☑ ship"
-    );
+    assert_eq!(label(&harness, "note-card-outline"), "Deploy\n• build\n☑ ship");
     assert_eq!(label(&harness, "kind-icon"), "Note");
 }
 
@@ -201,10 +177,7 @@ fn a_note_shows_its_outline() {
 fn a_task_lists_card_shows_a_bar_filled_to_its_share_done() {
     let (backend, profile) = testing::unlocked();
     let items: Vec<ChecklistItem> = (0..6)
-        .map(|at| ChecklistItem {
-            text: format!("task {at}"),
-            done: at < 5,
-        })
+        .map(|at| ChecklistItem { text: format!("task {at}"), done: at < 5 })
         .collect();
     write(&backend, move |draft| {
         draft.kind = NoteKind::Checklist;
@@ -260,10 +233,7 @@ fn an_empty_task_list_draws_no_bar() {
 #[test]
 fn an_item_ticked_on_its_card_is_written_and_shown_done() {
     let (backend, profile) = testing::unlocked();
-    let items = ["milk", "bread", "eggs"].map(|text| ChecklistItem {
-        text: text.into(),
-        done: false,
-    });
+    let items = ["milk", "bread", "eggs"].map(|text| ChecklistItem { text: text.into(), done: false });
     let id = write(&backend, move |draft| {
         draft.kind = NoteKind::Checklist;
         draft.title = "shopping".into();
@@ -274,11 +244,7 @@ fn an_item_ticked_on_its_card_is_written_and_shown_done() {
     // Four lines: the progress strip, then the three tasks, as many as before the strip.
     let shown = harness.query_all_by(|node| node.author_id() == Some("note-card-item"));
     assert_eq!(shown.count(), 3);
-    assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("note-card-more"))
-            .is_none()
-    );
+    assert!(harness.query_by(|node| node.author_id() == Some("note-card-more")).is_none());
 
     harness
         .get_all_by(|node| node.author_id() == Some("note-card-item"))
@@ -326,8 +292,7 @@ fn a_sheet_with_a_short_date_before_an_accent_is_listed() {
 fn a_priority_is_its_bars_in_the_top_band() {
     let (backend, profile) = testing::unlocked();
     let id = write(&backend, |draft| draft.title = "urgent fix".into());
-    let mut set =
-        backend.db(move |engine| engine::notes::set_priority(engine, &[id], Priority::Urgent));
+    let mut set = backend.db(move |engine| engine::notes::set_priority(engine, &[id], Priority::Urgent));
     backend.settle();
     set.poll().unwrap().unwrap();
 
@@ -335,10 +300,7 @@ fn a_priority_is_its_bars_in_the_top_band() {
 
     assert_eq!(label(&harness, "priority-bars"), "Urgent");
     let bars = node(&harness, "priority-bars").rect();
-    assert!(
-        bars.width() > 20.0,
-        "« Urgent » is written beside its bars: {bars:?}"
-    );
+    assert!(bars.width() > 20.0, "« Urgent » is written beside its bars: {bars:?}");
     let title = node(&harness, "note-card-title").rect();
     assert!((bars.center().y - title.center().y).abs() < 1.0);
     assert!(title.right() <= bars.left());
@@ -386,15 +348,8 @@ fn an_armed_cards_bottom_band_says_both_keys() {
     harness.state_mut().state.selection.arm(&id);
     harness.run();
 
-    assert_eq!(
-        label(&harness, "note-card-arming"),
-        "Del again · Esc to cancel"
-    );
-    assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("note-card-when"))
-            .is_none()
-    );
+    assert_eq!(label(&harness, "note-card-arming"), "Del again · Esc to cancel");
+    assert!(harness.query_by(|node| node.author_id() == Some("note-card-when")).is_none());
 }
 
 #[test]
@@ -413,15 +368,9 @@ fn a_drawing_shows_its_picture_once_decoded() {
         let mut writer = encoder.write_header().unwrap();
         writer.write_image_data(&[200; 4 * 2 * 4]).unwrap();
     }
-    let uri = format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    );
+    let uri = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
     let patch = NotePatch {
-        pictures: Some(engine::notes::drawing::DrawingPictures {
-            thumbnail: uri.clone(),
-            picture: uri,
-        }),
+        pictures: Some(engine::notes::drawing::DrawingPictures { thumbnail: uri.clone(), picture: uri }),
         ..NotePatch::default()
     };
     let mut written = backend.db(move |engine| engine::notes::update_note(engine, &id, &patch));
@@ -433,12 +382,11 @@ fn a_drawing_shows_its_picture_once_decoded() {
     node(&harness, "note-card-drawing");
 }
 
-const SCENE: &str = r#"{"version":1,"scene":{"objects":[{"type":"Rect","left":60,"top":45,"width":100,"height":50}]}}"#;
+const SCENE: &str =
+    r#"{"version":1,"scene":{"objects":[{"type":"Rect","left":60,"top":45,"width":100,"height":50}]}}"#;
 
 fn count(harness: &Harness<'_, Bench>, author_id: &str) -> usize {
-    harness
-        .query_all_by(|node| node.author_id() == Some(author_id))
-        .count()
+    harness.query_all_by(|node| node.author_id() == Some(author_id)).count()
 }
 
 /// As an import leaves them: a scene, and no picture taken of it.
@@ -461,10 +409,7 @@ fn a_drawing_with_no_picture_yet_has_one_taken_once_its_card_is_drawn() {
     assert!(count(&harness, "note-card-drawing") > 5);
     assert_eq!(count(&harness, "note-card-drawing-empty"), 0);
     let backend = &harness.state().backend;
-    let kept = ids
-        .iter()
-        .filter(|id| thumbnail(backend, id).is_some())
-        .count();
+    let kept = ids.iter().filter(|id| thumbnail(backend, id).is_some()).count();
     assert_eq!(
         kept,
         count(&harness, "note-card-drawing"),
@@ -490,16 +435,104 @@ fn a_drawing_with_nothing_on_it_says_so() {
 
 fn stored(backend: &crate::backend::Backend, id: &str) -> engine::notes::model::DisplayNote {
     let id = id.to_owned();
-    engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::get_note(engine, &id)
-    })
-    .unwrap()
+    engine::db::run_here(backend.engine(), move |engine| engine::notes::get_note(engine, &id)).unwrap()
 }
 
 fn thumbnail(backend: &crate::backend::Backend, id: &str) -> Option<String> {
     let id = id.to_owned();
-    engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::drawing_thumbnail(engine, &id)
-    })
-    .unwrap()
+    engine::db::run_here(backend.engine(), move |engine| engine::notes::drawing_thumbnail(engine, &id))
+        .unwrap()
+}
+
+/// A card's corner says when, whatever the footer is of.
+#[test]
+fn the_corner_says_when_the_note_was_created_once_sorted_by_it() {
+    use crate::state::notes_query::{Arrangement, natural_order};
+    use engine::notes::view::SortKey;
+
+    let (backend, profile) = testing::unlocked();
+    write(&backend, |draft| draft.title = "psql".into());
+    let mut harness = canvas(backend, profile);
+    let said = |harness: &Harness<'_, Bench>| label(harness, "note-card-when");
+    assert!(
+        said(&harness).starts_with("Modified") || said(&harness).starts_with("modified"),
+        "{}",
+        said(&harness)
+    );
+    let bench = harness.state_mut();
+    let arrangement =
+        Arrangement { order: natural_order(SortKey::Created), ..bench.state.notes_query.arrangement() };
+    bench.state.apply(
+        crate::action::Action::Notes(crate::notes::Action::Arrange(arrangement)),
+        &egui::Context::default(),
+        &bench.backend,
+    );
+    testing::settle(&mut harness, |bench| &bench.backend);
+
+    assert!(said(&harness).to_lowercase().starts_with("created"), "{}", said(&harness));
+}
+
+/// The one a search found, what is left to do, then the last done.
+#[test]
+fn a_list_shows_what_is_left_to_do_first_and_what_was_found_always() {
+    use engine::notes::view::{SearchField, SearchHit};
+
+    let (backend, _profile) = testing::unlocked();
+    let item = |text: &str, done| ChecklistItem { text: text.to_owned(), done };
+    let id = write(&backend, move |draft| {
+        draft.kind = NoteKind::Checklist;
+        draft.items =
+            vec![item("a", true), item("b", false), item("c", true), item("d", false), item("e", true)];
+    });
+    let mut note =
+        engine::db::run_here(backend.engine(), move |engine| engine::notes::get_note(engine, &id)).unwrap();
+    for (count, seats) in
+        [(1, vec![1]), (2, vec![1, 3]), (3, vec![1, 3, 4]), (4, vec![1, 2, 3, 4]), (9, vec![0, 1, 2, 3, 4])]
+    {
+        assert_eq!(super::body::seats(&note, count), seats, "{count}");
+    }
+    let hit = |field, excerpt: &str| Some(SearchHit { field, excerpt: excerpt.to_owned() });
+    note.search_hit = hit(SearchField::Item, "a");
+    assert_eq!(super::body::seats(&note, 2), [0, 1]);
+    note.search_hit = hit(SearchField::Item, "c…");
+    assert_eq!(super::body::seats(&note, 1), [2]);
+    note.search_hit = hit(SearchField::Body, "a");
+    assert_eq!(super::body::seats(&note, 1), [1], "found elsewhere");
+}
+
+#[test]
+fn a_note_s_lines_are_drawn_with_what_they_are() {
+    let (backend, profile) = testing::unlocked();
+    write(&backend, |draft| {
+        draft.kind = NoteKind::Note;
+        draft.content =
+            "# Titre\n\n- point\n\n1. premier\n\n- [x] fait\n- [ ] reste\n\n```\ncode\n```".into();
+    });
+    let mut harness = canvas(backend, profile);
+    let bench = harness.state_mut();
+    bench.state.preview_lines = engine::folders::board::PreviewLines::Five;
+    testing::settle(&mut harness, |bench| &bench.backend);
+    let outline = label(&harness, "note-card-outline");
+
+    for words in ["Titre", "• point", "1. premier", "☑ fait", "☐ reste"] {
+        assert!(outline.contains(words), "{words}: {outline}");
+    }
+}
+
+#[test]
+fn each_line_of_a_sheet_has_its_result() {
+    let (backend, profile) = testing::unlocked();
+    write(&backend, |draft| {
+        draft.kind = NoteKind::Calc;
+        draft.content = "a = 10 / 4
+b = 4
+total"
+            .into();
+    });
+    let harness = canvas(backend, profile);
+    let painted = testing::painted(&harness);
+
+    for words in ["a = 10 / 4", "2.5", "4", "total", "6.5"] {
+        assert!(painted.contains(&words.to_owned()), "{words}: {painted:?}");
+    }
 }

@@ -38,10 +38,7 @@ pub(super) struct Moving<'a> {
 pub(super) fn picker(ui: &mut Ui, moving: &Moving<'_>, author_id: &str) -> Option<Destination> {
     let label = i18n::translate(moving.language, keys::notes::MOVE_TO, &[]);
     let mut offered = offered(ui, moving);
-    let places: Vec<Place> = offered
-        .iter_mut()
-        .filter_map(|(_, place)| place.take())
-        .collect();
+    let places: Vec<Place> = offered.iter_mut().filter_map(|(_, place)| place.take()).collect();
     let picked = widgets::place_picker(ui, &places, (&label, author_id), moving.language)?;
     let (to, _) = offered.swap_remove(picked);
     (moving.here.as_ref() != Some(&to)).then_some(to)
@@ -87,27 +84,18 @@ fn tree_of(ui: &Ui, moving: &Moving<'_>) -> Vec<Offered> {
         let (to, place) = match row {
             Row::Space { space, .. } => {
                 within.clone_from(&space.name);
-                let place = Place {
-                    strong: true,
-                    ..place(space.name.clone(), Lead::None)
-                };
+                let place = Place { strong: true, ..place(space.name.clone(), Lead::None) };
                 (Destination::Space(space.id.clone()), place)
             }
             Row::Folder { folder, depth, .. } => {
                 let path = lineage.path(&folder.id);
-                let parents = path
-                    .iter()
-                    .filter(|id| **id != folder.id)
-                    .filter_map(name_of);
+                let parents = path.iter().filter(|id| **id != folder.id).filter_map(name_of);
                 let parents = parents.map(|parent| parent.name.as_str());
                 let within: Vec<&str> = std::iter::once(within.as_str()).chain(parents).collect();
                 let place = Place {
                     within: within.join(" › "),
                     depth: depth + 1,
-                    ..place(
-                        folder.name.clone(),
-                        Lead::Dot(super::ui::folder_hue(ui, folder.colour)),
-                    )
+                    ..place(folder.name.clone(), Lead::Dot(super::ui::folder_hue(ui, folder.colour)))
                 };
                 (Destination::Folder(folder.id.clone()), place)
             }
@@ -120,13 +108,5 @@ fn tree_of(ui: &Ui, moving: &Moving<'_>) -> Vec<Offered> {
 }
 
 fn place(name: String, lead: Lead) -> Place {
-    Place {
-        lead,
-        name,
-        within: String::new(),
-        depth: 0,
-        strong: false,
-        here: false,
-        again: false,
-    }
+    Place { lead, name, within: String::new(), depth: 0, strong: false, here: false, again: false }
 }

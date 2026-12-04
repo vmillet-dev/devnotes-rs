@@ -52,12 +52,7 @@ pub(super) fn bind(wanted: &[(Global, String)], described: &[(Global, String)]) 
         kept.push(path);
     }
     let list: Vec<String> = kept.iter().map(|path| notation::gvariant(path)).collect();
-    gsettings(&[
-        "set",
-        LIST,
-        "custom-keybindings",
-        &format!("[{}]", list.join(", ")),
-    ])?;
+    gsettings(&["set", LIST, "custom-keybindings", &format!("[{}]", list.join(", "))])?;
     Ok(())
 }
 

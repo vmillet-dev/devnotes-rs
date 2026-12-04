@@ -16,13 +16,8 @@ use crate::theme::icons::Icon;
 use crate::theme::palette;
 use crate::widgets::{self, Button, IconButton, Kind, MenuItem, TextField};
 
-const LEVELS: [Priority; 5] = [
-    Priority::None,
-    Priority::Low,
-    Priority::Medium,
-    Priority::High,
-    Priority::Urgent,
-];
+const LEVELS: [Priority; 5] =
+    [Priority::None, Priority::Low, Priority::Medium, Priority::High, Priority::Urgent];
 
 const GAP: f32 = gap::CONTROLS;
 const TAG_WIDTH: f32 = 120.0;
@@ -56,11 +51,7 @@ fn shown(state: &AppState) -> Vec<Shown<'_>> {
         return state
             .board
             .cards()
-            .map(|entry| Shown {
-                id: &entry.note.id,
-                pinned: entry.note.pinned,
-                tags: &entry.note.tags,
-            })
+            .map(|entry| Shown { id: &entry.note.id, pinned: entry.note.pinned, tags: &entry.note.tags })
             .collect();
     }
     state
@@ -68,11 +59,7 @@ fn shown(state: &AppState) -> Vec<Shown<'_>> {
         .view()
         .map(|view| {
             view.cards()
-                .map(|card| Shown {
-                    id: &card.id,
-                    pinned: card.pinned,
-                    tags: &card.tags,
-                })
+                .map(|card| Shown { id: &card.id, pinned: card.pinned, tags: &card.tags })
                 .collect()
         })
         .unwrap_or_default()
@@ -108,16 +95,10 @@ pub(super) fn show(
     let language = state.language;
     let tr = |key| i18n::translate(language, key, &[]);
     let cards = shown(state);
-    let ticked: Vec<&Shown<'_>> = cards
-        .iter()
-        .filter(|card| checked.iter().any(|id| id == card.id))
-        .collect();
+    let ticked: Vec<&Shown<'_>> =
+        cards.iter().filter(|card| checked.iter().any(|id| id == card.id)).collect();
     let all_pinned = ticked.iter().all(|card| card.pinned);
-    let pin = tr(if all_pinned {
-        keys::selection::UNPIN
-    } else {
-        keys::selection::PIN
-    });
+    let pin = tr(if all_pinned { keys::selection::UNPIN } else { keys::selection::PIN });
     let kept = kept(ui, state, (view, &pin, checked.len()), room);
     ui.spacing_mut().item_spacing = vec2(GAP, 0.0);
     count(ui, checked.len(), language);
@@ -135,50 +116,31 @@ pub(super) fn show(
     }
     more(ui, state, (view, &ticked, &pin, all_pinned), kept, actions);
     let clear = tr(keys::selection::CLEAR);
-    if IconButton::new(Icon::X, &clear, "selection-clear")
-        .show(ui)
-        .clicked()
-    {
+    if IconButton::new(Icon::X, &clear, "selection-clear").show(ui).clicked() {
         actions.push(Action::Notes(crate::notes::Action::ClearSelection));
     }
 }
 
 /// The count, the trash, « … » and the cross always; then, while they hold, the tag field, the
 /// pin and the move — given up the other way round. A move with no space to go to takes no room.
-fn kept(
-    ui: &Ui,
-    state: &AppState,
-    (view, pin, count): (&SelectionView, &str, usize),
-    room: f32,
-) -> usize {
+fn kept(ui: &Ui, state: &AppState, (view, pin, count): (&SelectionView, &str, usize), room: f32) -> usize {
     let language = state.language;
     let tr = |key| i18n::translate(language, key, &[]);
     let ink = palette(ui.ctx()).text_1;
     let width = |label: &str, size: f32, weight: f32| {
-        widgets::text(ui, label, size, weight, FontFamily::Proportional, ink)
-            .size()
-            .x
+        widgets::text(ui, label, size, weight, FontFamily::Proportional, ink).size().x
     };
     let button = |label: &str| width(label, 12.0, 400.0) + 24.0;
-    let delete =
-        button(&tr(keys::selection::DELETE)).max(button(&tr(keys::selection::DELETE_CONFIRM)));
+    let delete = button(&tr(keys::selection::DELETE)).max(button(&tr(keys::selection::DELETE_CONFIRM)));
     let counted = width(&count_words(count, language), 12.5, 600.0) + 4.0;
     let icons = 2.0 * (widgets::MIN_TARGET + 8.0);
     // While it is asked for, the tag field takes the trash's place.
-    let (tag, delete) = if view.tagging {
-        (0.0, TAG_WIDTH)
-    } else {
-        (TAG_WIDTH, delete)
-    };
+    let (tag, delete) = if view.tagging { (0.0, TAG_WIDTH) } else { (TAG_WIDTH, delete) };
     let mut left = room - counted - icons - delete - 3.0 * GAP;
     let wanted = [
         tag,
         button(pin),
-        if state.spaces.spaces().is_empty() {
-            0.0
-        } else {
-            button(&tr(keys::selection::MOVE_TO))
-        },
+        if state.spaces.spaces().is_empty() { 0.0 } else { button(&tr(keys::selection::MOVE_TO)) },
     ];
     wanted
         .iter()
@@ -228,14 +190,7 @@ fn count_words(count: usize, language: i18n::Language) -> String {
 fn count(ui: &mut Ui, count: usize, language: i18n::Language) {
     let p = palette(ui.ctx());
     let words = count_words(count, language);
-    let galley = widgets::text(
-        ui,
-        &words,
-        font::BODY,
-        600.0,
-        FontFamily::Proportional,
-        p.amber_text,
-    );
+    let galley = widgets::text(ui, &words, font::BODY, 600.0, FontFamily::Proportional, p.amber_text);
     let (rect, response) = ui.allocate_exact_size(galley.size() + vec2(4.0, 0.0), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
     widgets::address(ui, &response, "selection-count");
@@ -243,17 +198,9 @@ fn count(ui: &mut Ui, count: usize, language: i18n::Language) {
 }
 
 /// A tag typed then Enter, onto every ticked note.
-fn tag_field(
-    ui: &mut Ui,
-    view: &mut SelectionView,
-    actions: &mut Actions,
-    language: i18n::Language,
-) {
+fn tag_field(ui: &mut Ui, view: &mut SelectionView, actions: &mut Actions, language: i18n::Language) {
     let tr = |key| i18n::translate(language, key, &[]);
-    let (label, hint) = (
-        tr(keys::selection::ADD_TAG_LABEL),
-        tr(keys::selection::ADD_TAG_PLACEHOLDER),
-    );
+    let (label, hint) = (tr(keys::selection::ADD_TAG_LABEL), tr(keys::selection::ADD_TAG_PLACEHOLDER));
     let field = ui
         .allocate_ui(vec2(TAG_WIDTH, 32.0), |ui| {
             TextField::new(&mut view.tag_draft, &label, "selection-tag")
@@ -278,11 +225,7 @@ fn tag_field(
 
 /// Two clicks: the first arms it.
 fn delete(ui: &mut Ui, view: &mut SelectionView, actions: &mut Actions, language: i18n::Language) {
-    let key = if view.confirm_delete {
-        keys::selection::DELETE_CONFIRM
-    } else {
-        keys::selection::DELETE
-    };
+    let key = if view.confirm_delete { keys::selection::DELETE_CONFIRM } else { keys::selection::DELETE };
     let delete = i18n::translate(language, key, &[]);
     let deleting = Button::new(&delete, "selection-delete")
         .kind(Kind::Destructive)
@@ -305,10 +248,7 @@ fn named<'a>(words: impl Iterator<Item = &'a str>, prefix: &str) -> Vec<(String,
 }
 
 fn entries(named: &[(String, String)]) -> Vec<MenuItem<'_>> {
-    named
-        .iter()
-        .map(|(words, author_id)| MenuItem::new(words, author_id))
-        .collect()
+    named.iter().map(|(words, author_id)| MenuItem::new(words, author_id)).collect()
 }
 
 /// « … »: the priority, the tags to take off, the copy, and what the row had no room for.
@@ -323,10 +263,8 @@ fn more(
     let tr = |key| i18n::translate(language, key, &[]);
     let spaces = state.spaces.spaces();
     let levels: Vec<String> = LEVELS.iter().map(|level| tr(level_key(*level))).collect();
-    let mut carried: Vec<&str> = ticked
-        .iter()
-        .flat_map(|card| card.tags.iter().map(String::as_str))
-        .collect();
+    let mut carried: Vec<&str> =
+        ticked.iter().flat_map(|card| card.tags.iter().map(String::as_str)).collect();
     carried.sort_unstable();
     carried.dedup();
     let priorities = named(levels.iter().map(String::as_str), "selection-more-priority");
@@ -368,11 +306,7 @@ fn more(
     let Some(picked) = widgets::menu(&trigger, &items) else {
         return;
     };
-    let rank = |prefix: &str| {
-        picked
-            .strip_prefix(prefix)
-            .and_then(|rest| rest.parse::<usize>().ok())
-    };
+    let rank = |prefix: &str| picked.strip_prefix(prefix).and_then(|rest| rest.parse::<usize>().ok());
     if picked == "selection-more-move" {
         Popup::open_id(ui.ctx(), places_id);
     } else if let Some(level) = rank("selection-more-priority-").and_then(|at| LEVELS.get(at)) {
@@ -401,6 +335,7 @@ fn level_key(level: Priority) -> i18n::Key {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use egui::Modifiers;
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
@@ -454,11 +389,7 @@ mod tests {
     #[test]
     fn no_bar_until_a_card_is_ticked_then_it_counts_them() {
         let (mut harness, _) = three();
-        assert!(
-            harness
-                .query_by(|node| node.author_id() == Some("selection-count"))
-                .is_none()
-        );
+        assert!(harness.query_by(|node| node.author_id() == Some("selection-count")).is_none());
 
         ctrl_click(&mut harness, "one");
         ctrl_click(&mut harness, "two");
@@ -509,11 +440,7 @@ mod tests {
         assert_eq!(cards(&harness), 3);
         click_id(&mut harness, "selection-delete");
         assert_eq!(cards(&harness), 2);
-        assert!(
-            harness
-                .query_by(|node| node.author_id() == Some("selection-count"))
-                .is_none()
-        );
+        assert!(harness.query_by(|node| node.author_id() == Some("selection-count")).is_none());
     }
 
     #[test]
@@ -535,8 +462,7 @@ mod tests {
             .unwrap();
         harness
             .get_by(|node| {
-                node.author_id() == Some("note-card-open")
-                    && node.label().as_deref() == Some(title.as_str())
+                node.author_id() == Some("note-card-open") && node.label().as_deref() == Some(title.as_str())
             })
             .click_modifiers(Modifiers::SHIFT);
         settle(&mut harness);
@@ -544,11 +470,7 @@ mod tests {
 
         harness.key_press(egui::Key::Escape);
         settle(&mut harness);
-        assert!(
-            harness
-                .query_by(|node| node.author_id() == Some("selection-count"))
-                .is_none()
-        );
+        assert!(harness.query_by(|node| node.author_id() == Some("selection-count")).is_none());
     }
 
     fn card_box(harness: &Harness<'_, Bench>, title: &str) -> egui::accesskit::Rect {
@@ -575,11 +497,7 @@ mod tests {
             .accesskit_node()
             .bounding_box()
             .unwrap();
-        assert!(
-            row.y1 < first,
-            "the row ends at {}, the cards start at {first}",
-            row.y1
-        );
+        assert!(row.y1 < first, "the row ends at {}, the cards start at {first}", row.y1);
     }
 
     #[test]
@@ -592,11 +510,7 @@ mod tests {
         harness.set_size(egui::vec2(640.0, 700.0));
         settle(&mut harness);
         ctrl_click(&mut harness, "one");
-        assert!(
-            harness
-                .query_by(|node| node.author_id() == Some("selection-move"))
-                .is_none()
-        );
+        assert!(harness.query_by(|node| node.author_id() == Some("selection-move")).is_none());
 
         click_id(&mut harness, "selection-more");
         click_id(&mut harness, "selection-more-move");
@@ -604,5 +518,100 @@ mod tests {
         settle(&mut harness);
 
         assert_eq!(stored(&harness, &one).space_id, archive.id);
+    }
+
+    fn more(harness: &mut Harness<'_, Bench>, entry: &str) {
+        click_id(harness, "selection-more");
+        click_id(harness, entry);
+    }
+
+    /// By its sub-menu: the entry opens it, the rank in it is chosen.
+    fn more_of(harness: &mut Harness<'_, Bench>, entry: &str, rank: usize) {
+        click_id(harness, "selection-more");
+        harness.get_by(|node| node.author_id() == Some(entry)).focus();
+        settle(harness);
+        harness.key_press(egui::Key::ArrowRight);
+        settle(harness);
+        click_id(harness, &format!("{entry}-{rank}"));
+    }
+
+    #[test]
+    fn every_ticked_note_takes_the_level_chosen() {
+        let (mut harness, [one, two, three]) = three();
+        ctrl_click(&mut harness, "one");
+        ctrl_click(&mut harness, "two");
+        for (rank, level) in LEVELS.into_iter().enumerate() {
+            more_of(&mut harness, "selection-more-priority", rank);
+            assert_eq!(stored(&harness, &one).priority, level);
+            assert_eq!(stored(&harness, &two).priority, level);
+        }
+        assert_eq!(stored(&harness, &three).priority, Priority::None);
+    }
+
+    /// The tags any of them carries, each once, in their order.
+    #[test]
+    fn a_tag_of_any_ticked_note_can_be_taken_off() {
+        let (mut harness, [one, two, _]) = three();
+        for (id, tags) in [(&one, ["ops", "db"]), (&two, ["ops", "api"])] {
+            let (id, tags) = (id.clone(), tags.map(str::to_owned).to_vec());
+            let patch = engine::notes::model::NotePatch { tags: Some(tags), ..Default::default() };
+            engine::db::run_here(harness.state().backend.engine(), move |engine| {
+                engine::notes::update_note(engine, &id, &patch)
+            })
+            .unwrap();
+        }
+        let bench = harness.state_mut();
+        bench.state.apply(
+            Action::Notes(crate::notes::Action::Reload),
+            &egui::Context::default(),
+            &bench.backend,
+        );
+        settle(&mut harness);
+        ctrl_click(&mut harness, "one");
+        ctrl_click(&mut harness, "two");
+        more_of(&mut harness, "selection-more-untag", 2);
+
+        assert_eq!(stored(&harness, &one).tags, ["db"]);
+        assert_eq!(stored(&harness, &two).tags, ["api"]);
+    }
+
+    #[test]
+    fn with_no_tag_to_take_off_it_is_not_offered() {
+        let (mut harness, _) = three();
+        ctrl_click(&mut harness, "one");
+        click_id(&mut harness, "selection-more");
+
+        let offered = |id: &str| harness.query_by(|node| node.author_id() == Some(id)).is_some();
+        assert!(offered("selection-more-priority") && !offered("selection-more-untag"));
+    }
+
+    #[test]
+    fn the_ticked_notes_are_copied_as_markdown() {
+        let (mut harness, _) = three();
+        ctrl_click(&mut harness, "one");
+        more(&mut harness, "selection-more-copy");
+        crate::notes::bench::until(&mut harness, "it is copied", |harness| {
+            harness.state().state.status.latest().is_some()
+        });
+    }
+
+    /// Narrow, the row keeps the count: the rest is asked for under « … ».
+    #[test]
+    fn narrow_the_tag_and_the_pin_are_asked_for_under_more() {
+        let (mut harness, [one, ..]) = three();
+        harness.set_size(egui::vec2(640.0, 700.0));
+        settle(&mut harness);
+        ctrl_click(&mut harness, "one");
+        more(&mut harness, "selection-more-pin");
+        assert!(stored(&harness, &one).pinned);
+        more(&mut harness, "selection-more-pin");
+        assert!(!stored(&harness, &one).pinned);
+
+        // Narrower still: a rail drawn wide leaves the canvas little.
+        harness.set_size(egui::vec2(500.0, 700.0));
+        settle(&mut harness);
+        more(&mut harness, "selection-more-tag");
+        crate::notes::bench::type_and_enter(&mut harness, "selection-tag", "ops");
+        assert_eq!(stored(&harness, &one).tags, ["ops"]);
     }
 }

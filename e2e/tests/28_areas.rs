@@ -33,36 +33,25 @@ fn reach(app: &mut App, author_id: &str) {
 fn value_of(app: &mut App, author_id: &str) -> String {
     let tree = app.tree();
     let node = tree.find(author_id);
-    node.and_then(egui::accesskit::Node::value)
-        .unwrap_or_default()
-        .to_owned()
+    node.and_then(egui::accesskit::Node::value).unwrap_or_default().to_owned()
 }
 
 fn palette_key_shows(app: &mut App, said: &str) {
     app.eventually(&format!("the palette's field shows {said}"), |tree| {
-        tree.find("shortcut-field-palette")
-            .and_then(egui::accesskit::Node::value)
-            == Some(said)
+        tree.find("shortcut-field-palette").and_then(egui::accesskit::Node::value) == Some(said)
     });
 }
 
 /// AZERTY's Q, where QWERTY's A stands: macOS hears the place, the others the letter.
 fn another_layout(app: &mut App) {
-    step(
-        "a key of another layout is kept as the system will hear it",
-        || {
-            app.click("shortcut-field-palette");
-            app.press_laid_out(Key::Q, Key::A, Modifiers::COMMAND | Modifiers::ALT);
-            let heard = if cfg!(target_os = "macos") {
-                "Ctrl+Alt+A"
-            } else {
-                "Ctrl+Alt+Q"
-            };
-            palette_key_shows(app, heard);
-            app.click("shortcut-reset-palette");
-            palette_key_shows(app, "Ctrl+Alt+P");
-        },
-    );
+    step("a key of another layout is kept as the system will hear it", || {
+        app.click("shortcut-field-palette");
+        app.press_laid_out(Key::Q, Key::A, Modifiers::COMMAND | Modifiers::ALT);
+        let heard = if cfg!(target_os = "macos") { "Ctrl+Alt+A" } else { "Ctrl+Alt+Q" };
+        palette_key_shows(app, heard);
+        app.click("shortcut-reset-palette");
+        palette_key_shows(app, "Ctrl+Alt+P");
+    });
 }
 
 /// The sidebar toggle's box in the area shown, once it holds still.
@@ -79,30 +68,19 @@ fn toggle_box(app: &mut App, author_id: &str) -> (f64, f64, f64, f64) {
 /// The toggle stands at one place in the three areas.
 fn one_toggle_place(app: &mut App) {
     let same = |a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)| {
-        [a.0 - b.0, a.1 - b.1, a.2 - b.2, a.3 - b.3]
-            .iter()
-            .all(|gap| gap.abs() < 0.5)
+        [a.0 - b.0, a.1 - b.1, a.2 - b.2, a.3 - b.3].iter().all(|gap| gap.abs() < 0.5)
     };
-    step(
-        "the sidebar toggle stands at one place in every area",
-        || {
-            let notes = toggle_box(app, "library-rail-toggle");
-            app.click("area-option-tools");
-            let tools = toggle_box(app, "tools-rail-toggle");
-            assert!(
-                same(tools, notes),
-                "{tools:?} in the tools, {notes:?} in the notes"
-            );
-            app.click("area-option-http");
-            let http = toggle_box(app, "http-rail-toggle");
-            assert!(
-                same(http, notes),
-                "{http:?} in HTTP, {notes:?} in the notes"
-            );
-            app.click("area-option-notes");
-            app.wait_for("area-notes");
-        },
-    );
+    step("the sidebar toggle stands at one place in every area", || {
+        let notes = toggle_box(app, "library-rail-toggle");
+        app.click("area-option-tools");
+        let tools = toggle_box(app, "tools-rail-toggle");
+        assert!(same(tools, notes), "{tools:?} in the tools, {notes:?} in the notes");
+        app.click("area-option-http");
+        let http = toggle_box(app, "http-rail-toggle");
+        assert!(same(http, notes), "{http:?} in HTTP, {notes:?} in the notes");
+        app.click("area-option-notes");
+        app.wait_for("area-notes");
+    });
 }
 
 #[test]
@@ -122,19 +100,16 @@ fn areas() {
 
     one_toggle_place(&mut app);
 
-    step(
-        "the keys go there too, and the notes keep their search",
-        || {
-            app.click("search-input");
-            app.type_text("zzz-nothing-matches");
-            app.eventually("nothing matches", |tree| !tree.has("note-card"));
-            tools(&mut app);
-            notes(&mut app);
-            app.eventually("the search is as it was", |tree| !tree.has("note-card"));
-            app.press(Key::Escape, Modifiers::NONE);
-            app.eventually("the search is off", |tree| tree.has("note-card"));
-        },
-    );
+    step("the keys go there too, and the notes keep their search", || {
+        app.click("search-input");
+        app.type_text("zzz-nothing-matches");
+        app.eventually("nothing matches", |tree| !tree.has("note-card"));
+        tools(&mut app);
+        notes(&mut app);
+        app.eventually("the search is as it was", |tree| !tree.has("note-card"));
+        app.press(Key::Escape, Modifiers::NONE);
+        app.eventually("the search is off", |tree| tree.has("note-card"));
+    });
 
     step("what the native side asks comes back to the notes", || {
         tools(&mut app);
@@ -180,23 +155,18 @@ fn areas() {
         assert!(app.has("settings-dialog"));
     });
 
-    step(
-        "a canvas key takes a bare letter, and the canvas answers",
-        || {
-            reach(&mut app, "shortcut-field-canvas.check");
-            app.click("shortcut-field-canvas.check");
-            app.press(Key::J, Modifiers::NONE);
-            app.eventually("the field shows it", |tree| {
-                tree.find("shortcut-field-canvas.check")
-                    .and_then(egui::accesskit::Node::value)
-                    == Some("J")
-            });
-            close_preferences(&mut app);
-            app.press(Key::ArrowDown, Modifiers::NONE);
-            app.press(Key::J, Modifiers::NONE);
-            app.wait_for("selection-count");
-        },
-    );
+    step("a canvas key takes a bare letter, and the canvas answers", || {
+        reach(&mut app, "shortcut-field-canvas.check");
+        app.click("shortcut-field-canvas.check");
+        app.press(Key::J, Modifiers::NONE);
+        app.eventually("the field shows it", |tree| {
+            tree.find("shortcut-field-canvas.check").and_then(egui::accesskit::Node::value) == Some("J")
+        });
+        close_preferences(&mut app);
+        app.press(Key::ArrowDown, Modifiers::NONE);
+        app.press(Key::J, Modifiers::NONE);
+        app.wait_for("selection-count");
+    });
 
     tools(&mut app);
     let mut app = app.relaunch();

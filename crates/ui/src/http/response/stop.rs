@@ -62,22 +62,13 @@ fn where_words(stop: &ScriptStop, language: i18n::Language) -> Option<String> {
     let Some(line) = stop.line else {
         return before.then(|| i18n::translate(language, words::NOT_SENT, &[]));
     };
-    let key = if before {
-        words::LINE_NOT_SENT
-    } else {
-        words::LINE
-    };
+    let key = if before { words::LINE_NOT_SENT } else { words::LINE };
     Some(i18n::translate(language, key, &[("line", line.into())]))
 }
 
 /// `true` on « Open the script »; `openable` is off under the history, whose request may have
 /// changed since.
-pub(super) fn show(
-    ui: &mut Ui,
-    stop: &ScriptStop,
-    openable: bool,
-    language: i18n::Language,
-) -> bool {
+pub(super) fn show(ui: &mut Ui, stop: &ScriptStop, openable: bool, language: i18n::Language) -> bool {
     let p = palette(ui.ctx());
     let title = i18n::translate(
         language,
@@ -91,10 +82,7 @@ pub(super) fn show(
         .inner_margin(gap::margin(gap::GROUPS, gap::INSET))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = gap::SNUG;
-            let words = egui::RichText::new(title)
-                .size(font::READING)
-                .strong()
-                .color(p.text_0);
+            let words = egui::RichText::new(title).size(font::READING).strong().color(p.text_0);
             let said = ui.add(egui::Label::new(words).wrap());
             widgets::address(ui, &said, "http-script-stop");
             let words = egui::RichText::new(message(stop, language))
@@ -155,11 +143,7 @@ mod tests {
     fn each_script_that_stops_is_named_for_whose_it_is() {
         let mut said = Vec::new();
         for kind in [FailureKind::Error, FailureKind::Syntax] {
-            for level in [
-                ScriptLevel::Request,
-                ScriptLevel::Folder,
-                ScriptLevel::Collection,
-            ] {
+            for level in [ScriptLevel::Request, ScriptLevel::Folder, ScriptLevel::Collection] {
                 for script in [ScriptKind::Before, ScriptKind::After, ScriptKind::Tests] {
                     said.push(title_key(&stopped(kind, level, script)).path());
                 }
@@ -195,10 +179,7 @@ mod tests {
     fn before_the_send_it_says_nothing_left() {
         let mut before = stopped(FailureKind::Error, ScriptLevel::Request, ScriptKind::Before);
         let mut after = stopped(FailureKind::Error, ScriptLevel::Request, ScriptKind::After);
-        assert_ne!(
-            where_words(&before, Language::En),
-            where_words(&after, Language::En)
-        );
+        assert_ne!(where_words(&before, Language::En), where_words(&after, Language::En));
 
         before.line = None;
         after.line = None;
@@ -210,9 +191,7 @@ mod tests {
     fn the_script_opens_unless_the_history_shows_it() {
         let stop = || stopped(FailureKind::Error, ScriptLevel::Request, ScriptKind::After);
         let mut harness = drawn(stop(), true);
-        harness
-            .get_by(|node| node.author_id() == Some("http-script-open"))
-            .click();
+        harness.get_by(|node| node.author_id() == Some("http-script-open")).click();
         harness.run();
         assert!(*harness.state());
 

@@ -28,9 +28,7 @@ const KEYS: [(&str, &str); 8] = [
 ];
 
 fn pages(language: &str) -> impl Iterator<Item = &'static Page> {
-    docs_index()
-        .pages()
-        .filter_map(move |entry| docs_page(language, &entry.id))
+    docs_index().pages().filter_map(move |entry| docs_page(language, &entry.id))
 }
 
 fn runs(block: &Block) -> Vec<Inline> {
@@ -38,10 +36,7 @@ fn runs(block: &Block) -> Vec<Inline> {
         Block::Paragraph(text) | Block::Note { text, .. } => text.clone(),
         Block::List { items, .. } => items.concat(),
         Block::Table { rows, .. } => rows.concat().concat(),
-        Block::Shortcuts { rows, .. } => rows
-            .iter()
-            .map(|row| Inline::Keys(row.keys.clone()))
-            .collect(),
+        Block::Shortcuts { rows, .. } => rows.iter().map(|row| Inline::Keys(row.keys.clone())).collect(),
         Block::Heading { .. } | Block::Code { .. } | Block::Pages(_) => Vec::new(),
     }
 }
@@ -88,10 +83,7 @@ fn fits(text: &str, label: &str) -> bool {
 fn a_label_fits_its_text_and_what_its_placeholder_holds() {
     assert!(fits("Tableau", "Tableau"));
     assert!(fits("Quitter {{app}}", "Quitter DevNotes"));
-    assert!(fits(
-        "+ Créer une note « {{query}} »",
-        "+ Créer une note « … »"
-    ));
+    assert!(fits("+ Créer une note « {{query}} »", "+ Créer une note « … »"));
     assert!(!fits("Tableau", "Le tableau"));
     assert!(!fits("Quitter {{app}}", "Quitter"));
     assert!(!fits("{{count}} / {{all}}", "Ranger dans"));
@@ -102,10 +94,7 @@ fn every_label_the_pages_quote_is_the_application_s() {
     let mut stale = Vec::new();
     for (language, json) in LANGUAGES {
         let mut known = BTreeSet::new();
-        texts(
-            &serde_json::from_str(json).expect("the translations"),
-            &mut known,
-        );
+        texts(&serde_json::from_str(json).expect("the translations"), &mut known);
         for page in pages(language) {
             for run in page.body.iter().flat_map(runs) {
                 let Inline::Label(label) = run else { continue };
@@ -116,11 +105,7 @@ fn every_label_the_pages_quote_is_the_application_s() {
             }
         }
     }
-    assert!(
-        stale.is_empty(),
-        "these labels are no text of the application:\n{}",
-        stale.join("\n")
-    );
+    assert!(stale.is_empty(), "these labels are no text of the application:\n{}", stale.join("\n"));
 }
 
 /// Every combination the application answers to, by default, as `Ctrl Alt P`.
@@ -159,18 +144,10 @@ fn every_shortcut_the_pages_quote_is_the_application_s() {
                     .collect();
                 let held = matches!(named[0], "Ctrl" | "Alt" | "Shift" | "Meta");
                 if held && named.len() > 1 && !known.contains(&named.join(" ")) {
-                    stale.push(place(
-                        language,
-                        page,
-                        &format!("<kbd>{}</kbd>", keys.join(" ")),
-                    ));
+                    stale.push(place(language, page, &format!("<kbd>{}</kbd>", keys.join(" "))));
                 }
             }
         }
     }
-    assert!(
-        stale.is_empty(),
-        "these shortcuts are none of the application's:\n{}",
-        stale.join("\n")
-    );
+    assert!(stale.is_empty(), "these shortcuts are none of the application's:\n{}", stale.join("\n"));
 }

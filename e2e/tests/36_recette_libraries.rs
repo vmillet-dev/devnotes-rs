@@ -29,11 +29,7 @@ fn pass_the_gate(app: &mut App) {
 /// The key file of the only library of `profile`.
 fn key_file(profile: &std::path::Path) -> PathBuf {
     let libraries = profile.join("libraries");
-    let library = std::fs::read_dir(libraries)
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap();
+    let library = std::fs::read_dir(libraries).unwrap().next().unwrap().unwrap();
     library.path().join("vault.json")
 }
 
@@ -42,23 +38,16 @@ fn recette_libraries() {
     let profile = tempfile::tempdir().unwrap();
     let mut app = App::launch("36_recette_libraries", profile.path());
 
-    step(
-        "LIB-01 the gate says the floor before anything is typed",
-        || {
-            app.wait_for("vault-minimum");
-            assert!(app.has("vault-confirmation"));
-        },
-    );
+    step("LIB-01 the gate says the floor before anything is typed", || {
+        app.wait_for("vault-minimum");
+        assert!(app.has("vault-confirmation"));
+    });
 
     step("LIB-03 two different phrases are said to differ", || {
         app.fill("vault-passphrase", PASSPHRASE);
         app.fill("vault-confirmation", "correct horse battery stapler");
         app.wait_for("vault-problem");
-        assert!(
-            app.tree()
-                .find("vault-submit")
-                .is_some_and(egui::accesskit::Node::is_disabled)
-        );
+        assert!(app.tree().find("vault-submit").is_some_and(egui::accesskit::Node::is_disabled));
     });
 
     // A field that reveals keeps its role and no value: the picture is what says it.
@@ -112,15 +101,12 @@ fn recette_libraries() {
 
     let mut app = app.relaunch();
 
-    step(
-        "LIB-08 no length rule at the unlock, only a refusal",
-        || {
-            app.fill("vault-passphrase", TOO_SHORT);
-            app.click("vault-submit");
-            app.wait_for("vault-problem");
-            assert!(!app.has("vault-minimum"));
-        },
-    );
+    step("LIB-08 no length rule at the unlock, only a refusal", || {
+        app.fill("vault-passphrase", TOO_SHORT);
+        app.click("vault-submit");
+        app.wait_for("vault-problem");
+        assert!(!app.has("vault-minimum"));
+    });
     app.quit();
 }
 
@@ -143,11 +129,8 @@ fn recette_a_lost_key_file() {
 
     std::fs::rename(&kept, &key).unwrap();
     let mut app = App::launch("36_recette_key_file", profile.path());
-    step(
-        "LIB-20 the file put back, the phrase opens it again",
-        || {
-            pass_the_gate(&mut app);
-        },
-    );
+    step("LIB-20 the file put back, the phrase opens it again", || {
+        pass_the_gate(&mut app);
+    });
     app.quit();
 }

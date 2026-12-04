@@ -20,9 +20,7 @@ fn tag(app: &mut App, positions: &[usize], tag: &str) {
     app.press(Key::Enter, Modifiers::NONE);
     app.click("undo-dismiss");
     app.click("selection-clear");
-    app.eventually("the selection is let go", |tree| {
-        !tree.has("selection-count")
-    });
+    app.eventually("the selection is let go", |tree| !tree.has("selection-count"));
 }
 
 fn listed(tree: &e2e::Tree, tag: &str) -> bool {
@@ -37,10 +35,7 @@ fn tick(app: &mut App, tag: &str) {
 
 fn target(tree: &e2e::Tree) -> String {
     let field = tree.find("tag-target");
-    field
-        .and_then(|node| node.value())
-        .unwrap_or_default()
-        .to_owned()
+    field.and_then(|node| node.value()).unwrap_or_default().to_owned()
 }
 
 /// The ticked tags under `into`, typed over what the field holds, proposed then confirmed.
@@ -57,60 +52,45 @@ fn tag_manager() {
     let profile = tempfile::tempdir().unwrap();
     let mut app = App::launch("14_tag_manager", profile.path());
     app.create_library();
-    app.eventually("the samples are drawn", |tree| {
-        tree.count("note-card") == CARDS
-    });
+    app.eventually("the samples are drawn", |tree| tree.count("note-card") == CARDS);
     tag(&mut app, &[0, 1], "staging");
     tag(&mut app, &[0], "urgent");
     tag(&mut app, &[2], "preprod");
 
-    step(
-        "the tags' menu opens the manager, which lists every tag",
-        || {
-            app.click("facets-toggle");
-            app.click("facet-menu-tag");
-            app.click("tag-manage");
-            app.eventually("the scenario's tags are listed", |tree| {
-                ["staging", "urgent", "preprod"]
-                    .iter()
-                    .all(|tag| listed(tree, tag))
-            });
-            assert!(
-                app.tree()
-                    .find("tag-apply")
-                    .is_some_and(egui::accesskit::Node::is_disabled),
-                "nothing ticked, nothing to apply"
-            );
-        },
-    );
+    step("the tags' menu opens the manager, which lists every tag", || {
+        app.click("facets-toggle");
+        app.click("facet-menu-tag");
+        app.click("tag-manage");
+        app.eventually("the scenario's tags are listed", |tree| {
+            ["staging", "urgent", "preprod"].iter().all(|tag| listed(tree, tag))
+        });
+        assert!(
+            app.tree().find("tag-apply").is_some_and(egui::accesskit::Node::is_disabled),
+            "nothing ticked, nothing to apply"
+        );
+    });
 
-    step(
-        "a rename says what it touches, and cancelling writes nothing",
-        || {
-            tick(&mut app, "staging");
-            app.eventually("its name fills the field, which has the focus", |tree| {
-                target(tree) == "staging" && tree.focused().starts_with("tag-target")
-            });
-            assert!(
-                app.tree()
-                    .find("tag-apply")
-                    .is_some_and(egui::accesskit::Node::is_disabled),
-                "its own name changes nothing"
-            );
-            assert!(app.tree().has("tag-target-reason"));
-            // Selected: what is typed replaces it.
-            app.type_text("recette");
-            app.eventually("edited in place", |tree| target(tree) == "recette");
-            app.click("tag-apply");
-            app.eventually("two notes carry it, and the sentence says so", |tree| {
-                tree.text("tag-confirm-text")
-                    .is_some_and(|said| said.contains('2'))
-            });
-            app.capture("tag-confirm");
-            app.click("tag-confirm-cancel");
-            assert!(listed(&app.tree(), "staging"));
-        },
-    );
+    step("a rename says what it touches, and cancelling writes nothing", || {
+        tick(&mut app, "staging");
+        app.eventually("its name fills the field, which has the focus", |tree| {
+            target(tree) == "staging" && tree.focused().starts_with("tag-target")
+        });
+        assert!(
+            app.tree().find("tag-apply").is_some_and(egui::accesskit::Node::is_disabled),
+            "its own name changes nothing"
+        );
+        assert!(app.tree().has("tag-target-reason"));
+        // Selected: what is typed replaces it.
+        app.type_text("recette");
+        app.eventually("edited in place", |tree| target(tree) == "recette");
+        app.click("tag-apply");
+        app.eventually("two notes carry it, and the sentence says so", |tree| {
+            tree.text("tag-confirm-text").is_some_and(|said| said.contains('2'))
+        });
+        app.capture("tag-confirm");
+        app.click("tag-confirm-cancel");
+        assert!(listed(&app.tree(), "staging"));
+    });
 
     step("confirmed, the rename reaches every note", || {
         app.click("tag-apply");
@@ -140,9 +120,7 @@ fn tag_manager() {
         app.click("tag-confirm-apply");
         app.eventually("urgent is gone", |tree| !listed(tree, "urgent"));
         app.click("tag-manager-close");
-        app.eventually("the manager is closed", |tree| {
-            !tree.has("tag-manager-close")
-        });
+        app.eventually("the manager is closed", |tree| !tree.has("tag-manager-close"));
         // The band takes room from the cards: how many are drawn under it depends on the window.
         app.click("facets-toggle");
         app.eventually("every note stays", |tree| tree.count("note-card") == CARDS);

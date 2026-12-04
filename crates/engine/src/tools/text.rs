@@ -95,15 +95,14 @@ const APOSTROPHES: [char; 2] = ['\'', '’'];
 
 /// French words a title leaves in lower case, the elided `l'` and `d'` included.
 const FRENCH_SMALL_WORDS: [&str; 26] = [
-    "de", "du", "des", "la", "le", "les", "l", "d", "un", "une", "et", "ou", "à", "au", "aux",
-    "en", "sur", "sous", "par", "pour", "dans", "avec", "sans", "ni", "chez", "vers",
+    "de", "du", "des", "la", "le", "les", "l", "d", "un", "une", "et", "ou", "à", "au", "aux", "en", "sur",
+    "sous", "par", "pour", "dans", "avec", "sans", "ni", "chez", "vers",
 ];
 
 /// What elides into the word after it in French: `l'été`, `qu'il`. The word after one of these
 /// takes a capital in a French title; the second half of `aujourd'hui` or `don't` never does.
-const FRENCH_ELISIONS: [&str; 12] = [
-    "l", "d", "j", "m", "n", "s", "t", "c", "qu", "jusqu", "lorsqu", "puisqu",
-];
+const FRENCH_ELISIONS: [&str; 12] =
+    ["l", "d", "j", "m", "n", "s", "t", "c", "qu", "jusqu", "lorsqu", "puisqu"];
 
 /// A word, and the apostrophe that binds it to the one before it, if one does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,15 +126,10 @@ fn words(text: &str) -> Vec<Word<'_>> {
 
     while let Some((index, current)) = chars.next() {
         if !current.is_alphanumeric() {
-            let next_is_word = chars
-                .peek()
-                .is_some_and(|&(_, next)| next.is_alphanumeric());
+            let next_is_word = chars.peek().is_some_and(|&(_, next)| next.is_alphanumeric());
             pending = None;
             if let Some(begun) = start.take() {
-                words.push(Word {
-                    text: &text[begun..index],
-                    bound_by: bond.take(),
-                });
+                words.push(Word { text: &text[begun..index], bound_by: bond.take() });
                 pending = (APOSTROPHES.contains(&current) && next_is_word).then_some(current);
             }
             previous = None;
@@ -145,9 +139,7 @@ fn words(text: &str) -> Vec<Word<'_>> {
         let next_is_lower = chars.peek().is_some_and(|&(_, next)| next.is_lowercase());
         let boundary = current.is_uppercase()
             && previous.is_some_and(|before| {
-                before.is_lowercase()
-                    || before.is_numeric()
-                    || (before.is_uppercase() && next_is_lower)
+                before.is_lowercase() || before.is_numeric() || (before.is_uppercase() && next_is_lower)
             });
         match start {
             None => {
@@ -155,10 +147,7 @@ fn words(text: &str) -> Vec<Word<'_>> {
                 bond = pending.take();
             }
             Some(begun) if boundary => {
-                words.push(Word {
-                    text: &text[begun..index],
-                    bound_by: bond.take(),
-                });
+                words.push(Word { text: &text[begun..index], bound_by: bond.take() });
                 start = Some(index);
             }
             Some(_) => {}
@@ -167,10 +156,7 @@ fn words(text: &str) -> Vec<Word<'_>> {
     }
 
     if let Some(begun) = start {
-        words.push(Word {
-            text: &text[begun..],
-            bound_by: bond,
-        });
+        words.push(Word { text: &text[begun..], bound_by: bond });
     }
     words
 }
@@ -179,10 +165,7 @@ fn words(text: &str) -> Vec<Word<'_>> {
 fn capitalised(word: &str) -> String {
     let mut chars = word.chars();
     chars.next().map_or_else(String::new, |first| {
-        first
-            .to_uppercase()
-            .chain(chars.flat_map(char::to_lowercase))
-            .collect()
+        first.to_uppercase().chain(chars.flat_map(char::to_lowercase)).collect()
     })
 }
 
@@ -222,10 +205,8 @@ fn text_case(words: &[Word<'_>], case: TextCase, language: TitleLanguage) -> Str
     for (at, word) in words.iter().enumerate() {
         let lower = word.text.to_lowercase();
         let small = french && at > 0 && FRENCH_SMALL_WORDS.contains(&lower.as_str());
-        let after_elision = french
-            && previous
-                .as_deref()
-                .is_some_and(|before| FRENCH_ELISIONS.contains(&before));
+        let after_elision =
+            french && previous.as_deref().is_some_and(|before| FRENCH_ELISIONS.contains(&before));
         let part = match case {
             TextCase::Title if word.bound_by.is_some() && at > 0 && !after_elision => lower.clone(),
             TextCase::Title if small => lower.clone(),
@@ -249,16 +230,13 @@ fn in_case(words: &[Word<'_>], case: TextCase, request: &CaseRequest) -> String 
     match case.group() {
         CaseGroup::Text => text_case(words, case, request.title_case_language),
         CaseGroup::Code => {
-            let parts: Vec<String> = words
-                .iter()
-                .map(|word| {
-                    if request.strip_accents {
-                        without_accents(word.text)
-                    } else {
-                        word.text.to_owned()
-                    }
-                })
-                .collect();
+            let parts: Vec<String> =
+                words
+                    .iter()
+                    .map(|word| {
+                        if request.strip_accents { without_accents(word.text) } else { word.text.to_owned() }
+                    })
+                    .collect();
             code_case(&parts, case)
         }
     }
@@ -267,26 +245,15 @@ fn in_case(words: &[Word<'_>], case: TextCase, request: &CaseRequest) -> String 
 /// Every case at once, line by line — a list of identifiers comes back as a list; blank lines at
 /// either end are dropped, those inside kept so each line keeps its place. Nothing for no word.
 pub fn convert_case(request: &CaseRequest) -> CaseAnswer {
-    let lines: Vec<Vec<Word<'_>>> = if request.per_line {
-        request.text.lines().map(words).collect()
-    } else {
-        vec![words(&request.text)]
+    let lines: Vec<Vec<Word<'_>>> =
+        if request.per_line { request.text.lines().map(words).collect() } else { vec![words(&request.text)] };
+    let (Some(first), Some(last)) =
+        (lines.iter().position(|words| !words.is_empty()), lines.iter().rposition(|words| !words.is_empty()))
+    else {
+        return CaseAnswer { conversions: Vec::new(), words: Vec::new(), slug: String::new() };
     };
-    let (Some(first), Some(last)) = (
-        lines.iter().position(|words| !words.is_empty()),
-        lines.iter().rposition(|words| !words.is_empty()),
-    ) else {
-        return CaseAnswer {
-            conversions: Vec::new(),
-            words: Vec::new(),
-            slug: String::new(),
-        };
-    };
-    let texts: Vec<&str> = if request.per_line {
-        request.text.lines().collect()
-    } else {
-        vec![request.text.as_str()]
-    };
+    let texts: Vec<&str> =
+        if request.per_line { request.text.lines().collect() } else { vec![request.text.as_str()] };
     let conversions = CASES
         .into_iter()
         .map(|case| CaseConversion {
@@ -301,10 +268,7 @@ pub fn convert_case(request: &CaseRequest) -> CaseAnswer {
         .collect();
     CaseAnswer {
         conversions,
-        words: lines[first]
-            .iter()
-            .map(|word| word.text.to_owned())
-            .collect(),
+        words: lines[first].iter().map(|word| word.text.to_owned()).collect(),
         slug: texts[first..=last]
             .iter()
             .map(|text| slugify(text, request.slug))
@@ -349,11 +313,7 @@ fn slugify(text: &str, options: SlugOptions) -> String {
                 slug.push(separator);
             }
             apart = false;
-            slug.push(if options.lowercase {
-                character.to_ascii_lowercase()
-            } else {
-                character
-            });
+            slug.push(if options.lowercase { character.to_ascii_lowercase() } else { character });
         } else {
             apart = true;
         }
@@ -475,11 +435,7 @@ pub fn fix_line_breaks(request: &LineBreaksRequest) -> LineBreaksAnswer {
             Some(LineEnding::Cr) => found.cr += 1,
             None => {}
         }
-        let kept = if request.trim_trailing {
-            content.trim_end_matches([' ', '\t'])
-        } else {
-            content
-        };
+        let kept = if request.trim_trailing { content.trim_end_matches([' ', '\t']) } else { content };
         if kept.len() != content.len() {
             trimmed += 1;
         }
@@ -515,13 +471,10 @@ fn settle_final_newline(
     wanted: FinalNewline,
     added: LineEnding,
 ) -> FinalNewlineChange {
-    let ends_with_newline =
-        lines.len() > 1 && lines.last().is_some_and(|(content, _)| content.is_empty());
+    let ends_with_newline = lines.len() > 1 && lines.last().is_some_and(|(content, _)| content.is_empty());
 
     match wanted {
-        FinalNewline::Add
-            if !ends_with_newline && lines.iter().any(|(content, _)| !content.is_empty()) =>
-        {
+        FinalNewline::Add if !ends_with_newline && lines.iter().any(|(content, _)| !content.is_empty()) => {
             if let Some(last) = lines.last_mut() {
                 last.1 = Some(added);
             }
@@ -549,10 +502,7 @@ mod tests {
             strip_accents: false,
             per_line: true,
             title_case_language: TitleLanguage::English,
-            slug: SlugOptions {
-                separator: SlugSeparator::Dash,
-                lowercase: true,
-            },
+            slug: SlugOptions { separator: SlugSeparator::Dash, lowercase: true },
         }
     }
 
@@ -575,14 +525,8 @@ mod tests {
 
     #[test]
     fn words_split_at_separators_steps_and_acronyms() {
-        assert_eq!(
-            texts(&words("fooBar baz_qux-quux")),
-            ["foo", "Bar", "baz", "qux", "quux"]
-        );
-        assert_eq!(
-            texts(&words("HTTPServerError")),
-            ["HTTP", "Server", "Error"]
-        );
+        assert_eq!(texts(&words("fooBar baz_qux-quux")), ["foo", "Bar", "baz", "qux", "quux"]);
+        assert_eq!(texts(&words("HTTPServerError")), ["HTTP", "Server", "Error"]);
         assert_eq!(texts(&words("version2Beta")), ["version2", "Beta"]);
         assert_eq!(texts(&words("  été 2026 ! ")), ["été", "2026"]);
         assert!(words("--- !").is_empty());
@@ -610,10 +554,7 @@ mod tests {
                 TextCase::Lower,
             ]
         );
-        let values: Vec<&str> = all
-            .iter()
-            .map(|conversion| conversion.value.as_str())
-            .collect();
+        let values: Vec<&str> = all.iter().map(|conversion| conversion.value.as_str()).collect();
         assert_eq!(
             values,
             [
@@ -637,37 +578,19 @@ mod tests {
     #[test]
     fn the_new_cases_split_the_hard_words_as_the_others_do() {
         for (text, dot, train, flat) in [
-            (
-                "HTTPResponse",
-                "http.response",
-                "Http-Response",
-                "httpresponse",
-            ),
-            (
-                "parseHTTPResponse",
-                "parse.http.response",
-                "Parse-Http-Response",
-                "parsehttpresponse",
-            ),
+            ("HTTPResponse", "http.response", "Http-Response", "httpresponse"),
+            ("parseHTTPResponse", "parse.http.response", "Parse-Http-Response", "parsehttpresponse"),
             ("utf8Decoder", "utf8.decoder", "Utf8-Decoder", "utf8decoder"),
             ("v2Api", "v2.api", "V2-Api", "v2api"),
             ("élévation", "élévation", "Élévation", "élévation"),
-            (
-                "some_mixed-Case value",
-                "some.mixed.case.value",
-                "Some-Mixed-Case-Value",
-                "somemixedcasevalue",
-            ),
+            ("some_mixed-Case value", "some.mixed.case.value", "Some-Mixed-Case-Value", "somemixedcasevalue"),
         ] {
             assert_eq!(case(text, TextCase::Dot), dot, "{text}");
             assert_eq!(case(text, TextCase::Train), train, "{text}");
             assert_eq!(case(text, TextCase::Flat), flat, "{text}");
         }
         assert_eq!(case("utf8Decoder", TextCase::Path), "utf8/decoder");
-        assert_eq!(
-            case("élévation rapide", TextCase::Upper),
-            "ÉLÉVATION RAPIDE"
-        );
+        assert_eq!(case("élévation rapide", TextCase::Upper), "ÉLÉVATION RAPIDE");
         assert_eq!(case("Straße Nummer", TextCase::Lower), "straße nummer");
     }
 
@@ -768,10 +691,7 @@ fooBar
             let asked = with("le guide de la mer et des îles", |asked| {
                 asked.title_case_language = TitleLanguage::French;
             });
-            assert_eq!(
-                case_of(&asked, TextCase::Title),
-                "Le Guide de la Mer et des Îles"
-            );
+            assert_eq!(case_of(&asked, TextCase::Title), "Le Guide de la Mer et des Îles");
 
             let english = with("le guide de la mer", |_| {});
             assert_eq!(case_of(&english, TextCase::Title), "Le Guide De La Mer");
@@ -811,10 +731,7 @@ fooBar
     fn slug(text: &str, separator: SlugSeparator, lowercase: bool) -> String {
         let mut asked = request(text);
         asked.per_line = false;
-        asked.slug = SlugOptions {
-            separator,
-            lowercase,
-        };
+        asked.slug = SlugOptions { separator, lowercase };
         convert_case(&asked).slug
     }
 
@@ -840,11 +757,7 @@ strasse-nummer"
         asked.strip_accents = true;
         let answer = convert_case(&asked);
         assert_eq!(answer.slug, "privet-strasse");
-        let snake = answer
-            .conversions
-            .iter()
-            .find(|c| c.case == TextCase::Snake)
-            .unwrap();
+        let snake = answer.conversions.iter().find(|c| c.case == TextCase::Snake).unwrap();
         assert_eq!(snake.value, "привет_straße");
     }
 
@@ -856,29 +769,18 @@ strasse-nummer"
     #[test]
     fn a_slug_transliterates_rather_than_drops() {
         assert_eq!(slug("Été 2026 !", SlugSeparator::Dash, true), "ete-2026");
-        assert_eq!(
-            slug("Straße & Œuvre", SlugSeparator::Dash, true),
-            "strasse-oeuvre"
-        );
+        assert_eq!(slug("Straße & Œuvre", SlugSeparator::Dash, true), "strasse-oeuvre");
         assert_eq!(slug("Привет мир", SlugSeparator::Dash, true), "privet-mir");
     }
 
     #[test]
     fn a_slug_takes_its_separator_and_may_keep_its_case() {
-        assert_eq!(
-            slug("  Hello, World  ", SlugSeparator::Underscore, false),
-            "Hello_World"
-        );
+        assert_eq!(slug("  Hello, World  ", SlugSeparator::Underscore, false), "Hello_World");
         assert_eq!(slug("a.b c", SlugSeparator::Dot, true), "a.b.c");
         assert_eq!(slug("!!!", SlugSeparator::Dash, true), "");
     }
 
-    fn fix(
-        text: &str,
-        ending: Option<LineEnding>,
-        trim: bool,
-        last: FinalNewline,
-    ) -> LineBreaksAnswer {
+    fn fix(text: &str, ending: Option<LineEnding>, trim: bool, last: FinalNewline) -> LineBreaksAnswer {
         fix_line_breaks(&LineBreaksRequest {
             text: text.to_owned(),
             ending,
@@ -891,14 +793,7 @@ strasse-nummer"
     fn line_breaks_are_counted_by_kind() {
         let answer = fix("a\r\nb\nc\rd\r\n", None, false, FinalNewline::Keep);
 
-        assert_eq!(
-            answer.found,
-            EndingCounts {
-                lf: 1,
-                crlf: 2,
-                cr: 1
-            }
-        );
+        assert_eq!(answer.found, EndingCounts { lf: 1, crlf: 2, cr: 1 });
         assert_eq!(answer.text, "a\r\nb\nc\rd\r\n");
         assert_eq!((answer.converted, answer.trimmed), (0, 0));
         assert_eq!(answer.final_newline, FinalNewlineChange::Unchanged);
@@ -906,12 +801,7 @@ strasse-nummer"
 
     #[test]
     fn line_breaks_convert_to_one_kind_and_count_what_moved() {
-        let answer = fix(
-            "a\r\nb\nc\r",
-            Some(LineEnding::Lf),
-            false,
-            FinalNewline::Keep,
-        );
+        let answer = fix("a\r\nb\nc\r", Some(LineEnding::Lf), false, FinalNewline::Keep);
 
         assert_eq!(answer.text, "a\nb\nc\n");
         assert_eq!(answer.converted, 2);
@@ -932,10 +822,7 @@ strasse-nummer"
         assert_eq!(answer.text, "a\r\nb\r\n");
         assert_eq!(answer.final_newline, FinalNewlineChange::Added);
         assert_eq!(fix("a", None, false, FinalNewline::Add).text, "a\n");
-        assert_eq!(
-            fix("a\n", None, false, FinalNewline::Add).final_newline,
-            FinalNewlineChange::Unchanged
-        );
+        assert_eq!(fix("a\n", None, false, FinalNewline::Add).final_newline, FinalNewlineChange::Unchanged);
     }
 
     #[test]
@@ -944,10 +831,7 @@ strasse-nummer"
 
         assert_eq!(answer.text, "a\n");
         assert_eq!(answer.final_newline, FinalNewlineChange::Removed);
-        assert_eq!(
-            fix("a", None, false, FinalNewline::Remove).final_newline,
-            FinalNewlineChange::Unchanged
-        );
+        assert_eq!(fix("a", None, false, FinalNewline::Remove).final_newline, FinalNewlineChange::Unchanged);
     }
 
     #[test]
@@ -956,5 +840,87 @@ strasse-nummer"
 
         assert_eq!(answer.text, "");
         assert_eq!(answer.final_newline, FinalNewlineChange::Unchanged);
+    }
+
+    /// An apostrophe after a separator, or before one, binds nothing.
+    #[test]
+    fn an_apostrophe_binds_only_two_words_it_stands_between() {
+        for (text, read) in [
+            ("l'été", "l'été"),
+            ("rock 'n roll", "rock n roll"),
+            ("the dogs' bowl", "the dogs bowl"),
+            ("a - 'b", "a b"),
+            ("a-'b", "a b"),
+            ("'quoted'", "quoted"),
+        ] {
+            assert_eq!(case(text, TextCase::Lower), read, "{text}");
+        }
+    }
+
+    /// An acronym ends before a capitalised word; a capital after a digit starts one.
+    #[test]
+    fn a_capital_starts_a_word_after_a_lower_case_a_digit_or_an_acronym() {
+        for (text, read) in [
+            ("HTTPServer", "http_server"),
+            ("HTTP", "http"),
+            ("v2Beta", "v2_beta"),
+            ("fooBAR", "foo_bar"),
+            ("a1b2", "a1b2"),
+            ("foo Bar", "foo_bar"),
+            ("foo-BAr", "foo_b_ar"),
+        ] {
+            assert_eq!(case(text, TextCase::Snake), read, "{text}");
+        }
+    }
+
+    /// In an English title, `l` is no article; in a French one, the word it elides into takes its
+    /// capital, and the second half of `aujourd'hui` does not.
+    #[test]
+    fn a_title_capitalises_after_an_elision_in_french_alone() {
+        let title = |text: &str, language: TitleLanguage| {
+            let request = CaseRequest { title_case_language: language, ..request(text) };
+            case_of(&request, TextCase::Title)
+        };
+        for (text, english, french) in [
+            ("vers l'été", "Vers L'été", "Vers l'Été"),
+            ("don't stop", "Don't Stop", "Don't Stop"),
+            ("aujourd'hui", "Aujourd'hui", "Aujourd'hui"),
+            ("la fin", "La Fin", "La Fin"),
+            ("la fin de la nuit", "La Fin De La Nuit", "La Fin de la Nuit"),
+        ] {
+            assert_eq!(title(text, TitleLanguage::English), english, "{text}");
+            assert_eq!(title(text, TitleLanguage::French), french, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_text_starting_with_a_separator_has_no_space_before_its_first_word() {
+        assert_eq!(case("'a b", TextCase::Sentence), "A b");
+    }
+
+    /// The text's own habit; a line feed on a tie, or with none.
+    #[test]
+    fn a_newline_added_is_the_text_s_own() {
+        for (text, ending) in [
+            ("a\r\nb\r\nc", "\r\n"),
+            ("a\rb\rc\nd", "\r"),
+            ("a\nb\r\nc", "\n"),
+            ("a\r\nb\rc", "\r\n"),
+            ("a\nb\rc", "\n"),
+            ("a", "\n"),
+        ] {
+            let answer = fix(text, None, false, FinalNewline::Add);
+            assert_eq!(answer.text, format!("{text}{ending}"), "{text:?}");
+            assert_eq!(answer.final_newline, FinalNewlineChange::Added);
+        }
+    }
+
+    #[test]
+    fn a_text_that_ends_with_a_newline_is_given_no_other() {
+        for text in ["a\n", "a\r\nb\r\n", "\n"] {
+            let answer = fix(text, None, false, FinalNewline::Add);
+            assert_eq!((answer.text.as_str(), answer.final_newline), (text, FinalNewlineChange::Unchanged));
+        }
+        assert_eq!(fix("a", None, false, FinalNewline::Remove).final_newline, FinalNewlineChange::Unchanged);
     }
 }

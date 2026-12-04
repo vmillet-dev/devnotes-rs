@@ -25,13 +25,7 @@ enum Kind {
 }
 
 impl Kind {
-    const ALL: [Self; 5] = [
-        Self::Inherit,
-        Self::None,
-        Self::Basic,
-        Self::Bearer,
-        Self::ApiKey,
-    ];
+    const ALL: [Self; 5] = [Self::Inherit, Self::None, Self::Basic, Self::Bearer, Self::ApiKey];
 
     fn of(auth: &RequestAuth) -> Self {
         match auth {
@@ -58,18 +52,11 @@ impl Kind {
         match self {
             Self::Inherit => RequestAuth::Inherit,
             Self::None => RequestAuth::None,
-            Self::Basic => RequestAuth::Basic {
-                username: String::new(),
-                password: String::new(),
-            },
-            Self::Bearer => RequestAuth::Bearer {
-                token: String::new(),
-            },
-            Self::ApiKey => RequestAuth::ApiKey {
-                name: String::new(),
-                value: String::new(),
-                place: KeyPlace::Header,
-            },
+            Self::Basic => RequestAuth::Basic { username: String::new(), password: String::new() },
+            Self::Bearer => RequestAuth::Bearer { token: String::new() },
+            Self::ApiKey => {
+                RequestAuth::ApiKey { name: String::new(), value: String::new(), place: KeyPlace::Header }
+            }
         }
     }
 }
@@ -97,15 +84,10 @@ pub(crate) fn show(
     match auth.clone() {
         RequestAuth::Inherit => inherited(ui, editor.above, language),
         RequestAuth::None => hint(ui, &tr(keys::http::auth::NONE_HINT)),
-        RequestAuth::Basic {
-            mut username,
-            mut password,
-        } => {
+        RequestAuth::Basic { mut username, mut password } => {
             let label = tr(keys::http::auth::USERNAME);
             let typed = field(ui, &label, |ui| {
-                TextField::new(&mut username, &label, "http-auth-username")
-                    .show(ui)
-                    .changed()
+                TextField::new(&mut username, &label, "http-auth-username").show(ui).changed()
             });
             let label = tr(keys::http::auth::secrets::PASSWORD);
             let secret = secret(ui, (&label, &mut password), revealed, language);
@@ -119,11 +101,7 @@ pub(crate) fn show(
                 changed = Some(RequestAuth::Bearer { token });
             }
         }
-        RequestAuth::ApiKey {
-            mut name,
-            mut value,
-            mut place,
-        } => {
+        RequestAuth::ApiKey { mut name, mut value, mut place } => {
             let label = tr(keys::http::auth::KEY_NAME);
             let mut edited = field(ui, &label, |ui| {
                 TextField::new(&mut name, &label, "http-auth-key-name")
@@ -187,20 +165,10 @@ fn kind_line(ui: &mut Ui, editor: &AuthField<'_>, language: i18n::Language) -> O
 
 fn place_line(ui: &mut Ui, place: &mut KeyPlace, language: i18n::Language) -> bool {
     let tr = |key| i18n::translate(language, key, &[]);
-    let (header, query) = (
-        tr(keys::http::auth::places::HEADER),
-        tr(keys::http::auth::places::QUERY),
-    );
-    let options = [
-        (KeyPlace::Header, header.as_str()),
-        (KeyPlace::Query, query.as_str()),
-    ];
+    let (header, query) = (tr(keys::http::auth::places::HEADER), tr(keys::http::auth::places::QUERY));
+    let options = [(KeyPlace::Header, header.as_str()), (KeyPlace::Query, query.as_str())];
     let label = tr(keys::http::auth::PLACE);
-    field(ui, &label, |ui| {
-        ChoiceMenu::new(&label, "http-auth-place", &options)
-            .show(ui, place)
-            .changed()
-    })
+    field(ui, &label, |ui| ChoiceMenu::new(&label, "http-auth-place", &options).show(ui, place).changed())
 }
 
 /// The secret, masked until asked for; `true` when it changed.
@@ -213,18 +181,12 @@ fn secret(
     field(ui, label, |ui| {
         let eye = i18n::translate(
             language,
-            if *revealed {
-                keys::http::auth::HIDE
-            } else {
-                keys::http::auth::SHOW
-            },
+            if *revealed { keys::http::auth::HIDE } else { keys::http::auth::SHOW },
             &[],
         );
         let icon = if *revealed { Icon::EyeOff } else { Icon::Eye };
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let pressed = IconButton::new(icon, &eye, "http-auth-reveal")
-                .pressed(*revealed)
-                .show(ui);
+            let pressed = IconButton::new(icon, &eye, "http-auth-reveal").pressed(*revealed).show(ui);
             if pressed.clicked() {
                 *revealed = !*revealed;
             }
@@ -238,22 +200,20 @@ fn secret(
 }
 
 /// « Bearer {{accessToken}} », the secret masked unless it is a variable.
-fn summary(auth: &RequestAuth) -> String {
+fn summary(auth: &RequestAuth, language: i18n::Language) -> String {
     let secret = |value: &str| {
         let whole = api::http::spans(value)
             .first()
             .is_some_and(|(range, _)| *range == (0..value.len()));
-        if whole {
-            value.to_owned()
-        } else {
-            "••••••".to_owned()
-        }
+        if whole { value.to_owned() } else { "••••••".to_owned() }
     };
     match auth {
         RequestAuth::Basic { username, .. } => format!("Basic {username}"),
         RequestAuth::Bearer { token } => format!("Bearer {}", secret(token)),
         RequestAuth::ApiKey { name, value, .. } => format!("{name}: {}", secret(value)),
-        RequestAuth::Inherit | RequestAuth::None => String::new(),
+        RequestAuth::Inherit | RequestAuth::None => {
+            i18n::translate(language, keys::http::auth::kinds::NONE, &[])
+        }
     }
 }
 
@@ -278,7 +238,7 @@ fn inherited_words(above: &Inherited, language: i18n::Language) -> String {
         _ => keys::http::auth::from::COLLECTION,
     };
     let origin = i18n::translate(language, key, &[("name", from.name.as_str().into())]);
-    format!("{} {origin}", summary(&above.auth))
+    format!("{} {origin}", summary(&above.auth, language))
 }
 
 fn hint(ui: &mut Ui, words: &str) {
@@ -286,3 +246,6 @@ fn hint(ui: &mut Ui, words: &str) {
     let words = egui::RichText::new(words).size(font::LABEL).color(p.text_2);
     ui.add(egui::Label::new(words).wrap());
 }
+
+#[cfg(test)]
+mod tests;

@@ -29,9 +29,7 @@ fn has(harness: &Harness<'_, Bench>, author_id: &str) -> bool {
 }
 
 fn count(harness: &Harness<'_, Bench>, author_id: &str) -> usize {
-    harness
-        .query_all_by(|node| node.author_id() == Some(author_id))
-        .count()
+    harness.query_all_by(|node| node.author_id() == Some(author_id)).count()
 }
 
 fn labels(harness: &Harness<'_, Bench>, author_id: &str) -> Vec<String> {
@@ -78,9 +76,7 @@ fn runner_on(port: u16, path: &str) -> Harness<'static, Bench> {
 
 fn open(harness: &mut Harness<'_, Bench>) {
     choose(harness, "Local", &["http-node-run"]);
-    until(harness, "the order is read", |harness| {
-        count(harness, "http-runner-row") == 2
-    });
+    until(harness, "the order is read", |harness| count(harness, "http-runner-row") == 2);
 }
 
 fn phase(harness: &Harness<'_, Bench>) -> Phase {
@@ -107,11 +103,7 @@ fn result(iteration: u32, name: &str, tests: Vec<TestResult>) -> RunResult {
 }
 
 fn passed(name: &str) -> TestResult {
-    TestResult {
-        name: name.to_owned(),
-        passed: true,
-        ..TestResult::default()
-    }
+    TestResult { name: name.to_owned(), passed: true, ..TestResult::default() }
 }
 
 fn failed(name: &str) -> TestResult {
@@ -125,10 +117,7 @@ fn failed(name: &str) -> TestResult {
 }
 
 fn say(harness: &mut Harness<'_, Bench>, step: RunStep) {
-    let event = RunEvent {
-        id: "1".to_owned(),
-        step,
-    };
+    let event = RunEvent { id: "1".to_owned(), step };
     harness.state_mut().state.http.receive_run(event);
     settle(harness);
 }
@@ -140,9 +129,7 @@ fn ended(harness: &mut Harness<'_, Bench>, result: RunResult) {
 
 fn run(harness: &mut Harness<'_, Bench>) {
     click_id(harness, "http-runner-start-empty");
-    until(harness, "the run is over", |harness| {
-        phase(harness) == Phase::Done
-    });
+    until(harness, "the run is over", |harness| phase(harness) == Phase::Done);
 }
 
 #[test]
@@ -183,10 +170,7 @@ fn an_order_read_before_a_move_does_not_undo_it() {
     let bench = harness.state_mut();
     let dialog = Arc::clone(&bench.state.dialog);
     let target = bench.state.http.runner().target().unwrap().clone();
-    bench
-        .state
-        .http
-        .ask_runner(&bench.backend, &dialog, Asked::Open(target));
+    bench.state.http.ask_runner(&bench.backend, &dialog, Asked::Open(target));
     // Not settled: the order is being read again as the row moves.
     harness.step();
     let bench = harness.state_mut();
@@ -238,9 +222,7 @@ fn a_data_file_gives_an_iteration_a_row_until_it_is_taken_away() {
     std::fs::write(&csv, "customer\ncus_1\ncus_2\n").unwrap();
     harness.state_mut().state.dialog = Arc::new(platform::dialog::Fixed(csv));
     click_id(&mut harness, "http-runner-data-choose");
-    until(&mut harness, "the file is read", |harness| {
-        has(harness, "http-runner-data")
-    });
+    until(&mut harness, "the file is read", |harness| has(harness, "http-runner-data"));
     assert_eq!(harness.state().state.http.runner().runs(), 2);
 
     click_id(&mut harness, "http-runner-data-clear");
@@ -256,9 +238,7 @@ fn a_file_that_is_no_data_is_said_and_nothing_is_chosen() {
     std::fs::write(&prose, "neither a CSV with a header nor a JSON array\n").unwrap();
     harness.state_mut().state.dialog = Arc::new(platform::dialog::Fixed(prose));
     click_id(&mut harness, "http-runner-data-choose");
-    until(&mut harness, "the error is said", |harness| {
-        harness.state().state.errors.notice().is_some()
-    });
+    until(&mut harness, "the error is said", |harness| harness.state().state.errors.notice().is_some());
     assert!(harness.state().state.http.runner().data().is_none());
 }
 
@@ -268,14 +248,7 @@ fn the_report_sums_the_run_up_and_a_failure_opens_on_its_assertion() {
     run(&mut harness);
     ended(&mut harness, result(0, "Login", vec![passed("found")]));
     ended(&mut harness, result(0, "Orders", vec![failed("listed")]));
-    say(
-        &mut harness,
-        RunStep::Finished {
-            cancelled: false,
-            millis: 1_200,
-            capped: false,
-        },
-    );
+    say(&mut harness, RunStep::Finished { cancelled: false, millis: 1_200, capped: false });
 
     assert!(has(&harness, "http-runner-failures"));
     let figures = said_by(&harness, "http-runner-figures").unwrap();
@@ -296,6 +269,19 @@ fn the_report_sums_the_run_up_and_a_failure_opens_on_its_assertion() {
 }
 
 #[test]
+fn a_run_started_again_forgets_the_report_before_it() {
+    let mut harness = runner("/json");
+    run(&mut harness);
+    ended(&mut harness, result(1, "Login", vec![passed("is there")]));
+    let reported = |harness: &Harness<'_, Bench>| harness.state().state.http.runner().results().len();
+    assert_eq!(reported(&harness), 1);
+
+    click_id(&mut harness, "http-runner-start");
+    until(&mut harness, "the next run is over", |harness| phase(harness) == Phase::Done);
+    assert_eq!(reported(&harness), 0);
+}
+
+#[test]
 fn what_kept_a_request_from_its_answer_is_said_under_it() {
     let mut harness = runner("/json");
     run(&mut harness);
@@ -309,11 +295,7 @@ fn what_kept_a_request_from_its_answer_is_said_under_it() {
     };
     ended(&mut harness, refused);
     assert!(has(&harness, "http-runner-why"));
-    let skipped = RunResult {
-        skipped: true,
-        status: None,
-        ..result(0, "Orders", Vec::new())
-    };
+    let skipped = RunResult { skipped: true, status: None, ..result(0, "Orders", Vec::new()) };
     ended(&mut harness, skipped);
     assert!(has(&harness, "http-runner-result-skipped"));
 }
@@ -329,10 +311,7 @@ fn the_iterations_of_a_report_stand_apart() {
     run(&mut harness);
     ended(&mut harness, result(0, "Login", Vec::new()));
     ended(&mut harness, result(1, "Login", Vec::new()));
-    assert_eq!(
-        labels(&harness, "http-runner-iteration"),
-        ["Iteration 1 / 2", "Iteration 2 / 2"]
-    );
+    assert_eq!(labels(&harness, "http-runner-iteration"), ["Iteration 1 / 2", "Iteration 2 / 2"]);
 }
 
 #[test]
@@ -348,11 +327,7 @@ fn a_run_cancelled_says_how_far_it_went() {
     assert_eq!(phase(&harness), Phase::Running);
     harness.state_mut().state.http.receive_run(RunEvent {
         id: "1".to_owned(),
-        step: RunStep::Started {
-            iteration: 0,
-            index: 0,
-            name: "Login".to_owned(),
-        },
+        step: RunStep::Started { iteration: 0, index: 0, name: "Login".to_owned() },
     });
     harness.step();
     harness.step();
@@ -364,36 +339,15 @@ fn a_run_cancelled_says_how_far_it_went() {
         harness.step();
     }
     assert!(testing::slow_arrived(port), "the send reached the server");
-    harness
-        .get_by(|node| node.author_id() == Some("http-runner-cancel"))
-        .click();
+    harness.get_by(|node| node.author_id() == Some("http-runner-cancel")).click();
     harness.step();
     harness.step();
-    until(&mut harness, "the run stops", |harness| {
-        phase(harness) == Phase::Done
-    });
+    until(&mut harness, "the run stops", |harness| phase(harness) == Phase::Done);
     ended(&mut harness, result(0, "Login", Vec::new()));
-    say(
-        &mut harness,
-        RunStep::Finished {
-            cancelled: false,
-            millis: 40,
-            capped: true,
-        },
-    );
+    say(&mut harness, RunStep::Finished { cancelled: false, millis: 40, capped: true });
     let capped = said_by(&harness, "http-runner-capped").unwrap();
-    assert!(
-        capped.contains("1,000") || capped.contains("1000") || capped.contains("1 000"),
-        "{capped}"
-    );
-    say(
-        &mut harness,
-        RunStep::Finished {
-            cancelled: true,
-            millis: 40,
-            capped: false,
-        },
-    );
+    assert!(capped.contains("1,000") || capped.contains("1000") || capped.contains("1 000"), "{capped}");
+    say(&mut harness, RunStep::Finished { cancelled: true, millis: 40, capped: false });
     let said = said_by(&harness, "http-runner-cancelled").unwrap();
     assert_eq!(said, "Cancelled · 1 of 2 requests");
 }
@@ -411,10 +365,7 @@ fn a_kept_answer_reads_under_the_report() {
         panic!("the send is answered");
     };
     let response: SentResponse = response.as_ref().clone();
-    let with_answer = RunResult {
-        response: Some(response),
-        ..result(0, "Login", Vec::new())
-    };
+    let with_answer = RunResult { response: Some(response), ..result(0, "Login", Vec::new()) };
     ended(&mut harness, with_answer);
     click_id(&mut harness, "http-runner-result-passed");
     assert!(has(&harness, "http-response-status"));
@@ -445,9 +396,7 @@ fn a_protected_environment_asks_once_before_the_run() {
 
     click_id(&mut harness, "http-runner-start");
     click_id(&mut harness, "http-runner-protected-go");
-    until(&mut harness, "the run is over", |harness| {
-        phase(harness) == Phase::Done
-    });
+    until(&mut harness, "the run is over", |harness| phase(harness) == Phase::Done);
 }
 
 #[test]
@@ -459,11 +408,7 @@ fn the_console_of_a_run_hears_its_sends_and_the_next_run_forgets_it() {
         at: Utc::now(),
         request: "Login".to_owned(),
         iteration: None,
-        line: ConsoleLine::Log {
-            level: LogLevel::default(),
-            text: "heard".to_owned(),
-            by: None,
-        },
+        line: ConsoleLine::Log { level: LogLevel::default(), text: "heard".to_owned(), by: None },
     };
     harness.state_mut().state.http.receive_console(line);
     settle(&mut harness);
@@ -471,9 +416,7 @@ fn the_console_of_a_run_hears_its_sends_and_the_next_run_forgets_it() {
     assert_eq!(count(&harness, "http-console-line"), 1);
 
     click_id(&mut harness, "http-runner-start-empty");
-    until(&mut harness, "the next run is over", |harness| {
-        phase(harness) == Phase::Done
-    });
+    until(&mut harness, "the next run is over", |harness| phase(harness) == Phase::Done);
     assert_eq!(count(&harness, "http-console-line"), 0);
 }
 
@@ -484,13 +427,58 @@ fn a_summary_counts_what_ran() {
         result(0, "Orders", vec![passed("found")]),
     ];
     let said = RunSummary::of(&results);
-    assert_eq!(
-        said,
-        RunSummary {
-            failures: 1,
-            requests: 2,
-            passed: 2,
-            tests: 3,
+    assert_eq!(said, RunSummary { failures: 1, requests: 2, passed: 2, tests: 3 });
+}
+
+/// Let go a row further, or back: the keys' twin.
+#[test]
+fn a_row_dragged_by_its_grip_lands_where_it_is_let_go() {
+    let mut harness = runner("/json");
+    let grip = |harness: &Harness<'_, Bench>, rank: usize| {
+        harness
+            .query_all_by(|node| node.author_id() == Some("http-runner-row-grip"))
+            .nth(rank)
+            .unwrap()
+            .rect()
+            .center()
+    };
+    let drag = |harness: &mut Harness<'_, Bench>, from: egui::Pos2, to: egui::Pos2| {
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        harness.event(egui::Event::PointerMoved(from));
+        harness.event(button(from, true));
+        harness.step();
+        for part in 1..=4_u8 {
+            harness.event(egui::Event::PointerMoved(from.lerp(to, f32::from(part) / 4.0)));
+            harness.step();
         }
-    );
+        harness.event(button(to, false));
+        settle(harness);
+    };
+    let (first, second) = (grip(&harness, 0), grip(&harness, 1));
+    drag(&mut harness, first, second);
+    assert_eq!(labels(&harness, "http-runner-row"), ["Orders", "Login"]);
+    drag(&mut harness, second, first);
+    assert_eq!(labels(&harness, "http-runner-row"), ["Login", "Orders"]);
+    drag(&mut harness, first, first + egui::vec2(3.0, 2.0));
+    assert_eq!(labels(&harness, "http-runner-row"), ["Login", "Orders"]);
+}
+
+#[test]
+fn alt_and_up_moves_a_row_back() {
+    let mut harness = runner("/json");
+    harness
+        .get_by(|node| {
+            node.author_id() == Some("http-runner-row") && node.label().as_deref() == Some("Orders")
+        })
+        .focus();
+    settle(&mut harness);
+    harness.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
+    settle(&mut harness);
+
+    assert_eq!(labels(&harness, "http-runner-row"), ["Orders", "Login"]);
 }

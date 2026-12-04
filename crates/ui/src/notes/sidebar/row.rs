@@ -3,9 +3,7 @@
 //! tooltip. The ⋯ sits over the end of the name: the name gives it room only when it shows.
 
 use crate::theme::tokens::{gap, radius};
-use egui::{
-    Color32, CornerRadius, Rect, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
-};
+use egui::{Color32, CornerRadius, Rect, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2};
 use engine::folders::model::FolderColour;
 
 use crate::notes::ui::folder_hue;
@@ -84,11 +82,7 @@ pub(super) fn show(
             })
             .inner
         });
-        Drawn {
-            twisty,
-            name: name_response,
-            menu,
-        }
+        Drawn { twisty, name: name_response, menu }
     })
     .inner
 }
@@ -102,8 +96,7 @@ fn level_lines(ui: &Ui, start: egui::Pos2, depth: usize) {
     for level in 0..depth {
         #[expect(clippy::cast_precision_loss, reason = "a few levels")]
         let x = start.x + level as f32 * INDENT + MIN_TARGET / 2.0;
-        ui.painter()
-            .vline(x.round() + 0.5, rows.clone(), Stroke::new(1.0, p.line));
+        ui.painter().vline(x.round() + 0.5, rows.clone(), Stroke::new(1.0, p.line));
     }
 }
 
@@ -135,11 +128,7 @@ fn lead_column(ui: &mut Ui, lead: &Lead) -> Option<Response> {
                 },
                 CornerRadius::same(radius::CONTROL),
             );
-            let ink = if response.hovered() {
-                p.text_0
-            } else {
-                p.text_2
-            };
+            let ink = if response.hovered() { p.text_0 } else { p.text_2 };
             widgets::triangle(ui, response.rect.center(), twisty.open, ink);
             Some(response)
         }
@@ -170,12 +159,8 @@ fn name_button(ui: &mut Ui, width: f32, kept: Option<f32>, name: &Name) -> Respo
     };
     ui.painter().rect_filled(rect, corner, fill);
     if name.lit {
-        ui.painter().rect_stroke(
-            rect,
-            corner,
-            Stroke::new(1.0, p.amber_edge),
-            egui::StrokeKind::Inside,
-        );
+        ui.painter()
+            .rect_stroke(rect, corner, Stroke::new(1.0, p.amber_edge), egui::StrokeKind::Inside);
     }
     let mut left = rect.left() + 8.0;
     let middle = rect.center().y;
@@ -188,11 +173,8 @@ fn name_button(ui: &mut Ui, width: f32, kept: Option<f32>, name: &Name) -> Respo
         }
         Mark::Swatch(colour) => {
             let swatch = Rect::from_center_size(pos2(left + 4.0, middle), Vec2::splat(8.0));
-            ui.painter().rect_filled(
-                swatch,
-                CornerRadius::same(radius::MARK),
-                folder_hue(ui, colour),
-            );
+            ui.painter()
+                .rect_filled(swatch, CornerRadius::same(radius::MARK), folder_hue(ui, colour));
             left += 8.0 + 6.0;
         }
         Mark::Plus => {
@@ -201,11 +183,7 @@ fn name_button(ui: &mut Ui, width: f32, kept: Option<f32>, name: &Name) -> Respo
             left += 12.0 + 6.0;
         }
     }
-    let (size, ink) = if matches!(name.mark, Mark::Plus) {
-        (11.5, p.text_2)
-    } else {
-        (12.5, ink)
-    };
+    let (size, ink) = if matches!(name.mark, Mark::Plus) { (11.5, p.text_2) } else { (12.5, ink) };
     let galley = widgets::one_line(
         ui,
         &name.label,
@@ -214,11 +192,8 @@ fn name_button(ui: &mut Ui, width: f32, kept: Option<f32>, name: &Name) -> Respo
         rect.right() - 8.0 - left - kept.unwrap_or(0.0),
     );
     let cut = galley.elided;
-    ui.painter().galley(
-        pos2(left, middle - galley.size().y / 2.0),
-        galley,
-        Color32::TRANSPARENT,
-    );
+    ui.painter()
+        .galley(pos2(left, middle - galley.size().y / 2.0), galley, Color32::TRANSPARENT);
     if cut {
         return widgets::tooltip(response, &name.label);
     }

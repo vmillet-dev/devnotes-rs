@@ -16,11 +16,7 @@ fn press_the_close_button(harness: &mut Harness<'_, DevNotesApp>) {
 }
 
 fn viewport<'a>(harness: &'a mut Harness<'_, DevNotesApp>) -> &'a mut ViewportInfo {
-    harness
-        .input_mut()
-        .viewports
-        .entry(ViewportId::ROOT)
-        .or_default()
+    harness.input_mut().viewports.entry(ViewportId::ROOT).or_default()
 }
 
 fn hidden_and_held(commands: &[Command]) -> bool {
@@ -54,8 +50,7 @@ fn with_the_preference_off_the_close_button_ends_the_application() {
 #[test]
 fn without_a_tray_the_close_button_hides_the_window_all_the_same() {
     let directory = tempfile::tempdir().unwrap();
-    let mut harness =
-        Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
+    let mut harness = Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
 
     press_the_close_button(&mut harness);
 
@@ -65,8 +60,7 @@ fn without_a_tray_the_close_button_hides_the_window_all_the_same() {
 #[test]
 fn without_a_tray_and_with_the_preference_off_the_close_button_ends_the_application() {
     let directory = tempfile::tempdir().unwrap();
-    let mut harness =
-        Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
+    let mut harness = Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
     harness.state_mut().state.settings.close_to_tray = false;
 
     press_the_close_button(&mut harness);
@@ -85,9 +79,7 @@ fn a_second_launch_s_palette_brings_the_hidden_window_back() {
     let mut harness = Harness::new_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
     press_the_close_button(&mut harness);
 
-    posted.post(Input::Instance(platform::instance::Message::Action(
-        "palette".to_owned(),
-    )));
+    posted.post(Input::Instance(platform::instance::Message::Action("palette".to_owned())));
     harness.step();
 
     assert!(commands(&harness).contains(&Command::Visible(true)));
@@ -168,19 +160,12 @@ fn a_full_screen_is_not_the_size_to_reopen_at() {
     let directory = tempfile::tempdir().unwrap();
     let (mut harness, _, _) = with_a_tray(directory.path());
     let rect = |width| egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 600.0));
-    let placed = ViewportInfo {
-        outer_rect: Some(rect(800.0)),
-        inner_rect: Some(rect(800.0)),
-        ..Default::default()
-    };
+    let placed =
+        ViewportInfo { outer_rect: Some(rect(800.0)), inner_rect: Some(rect(800.0)), ..Default::default() };
     let app = harness.state_mut();
 
     app.remember(&placed);
-    app.remember(&ViewportInfo {
-        fullscreen: Some(true),
-        inner_rect: Some(rect(1_920.0)),
-        ..placed
-    });
+    app.remember(&ViewportInfo { fullscreen: Some(true), inner_rect: Some(rect(1_920.0)), ..placed });
 
     assert!((app.geometry.unwrap().width - 800.0).abs() < f32::EPSILON);
 }
@@ -190,25 +175,16 @@ fn a_full_screen_is_not_the_size_to_reopen_at() {
 fn closed_maximised_it_asks_to_be_maximised_once_shown() {
     let directory = tempfile::tempdir().unwrap();
     let mut startup = startup(directory.path());
-    startup.geometry = Some(platform::window::Geometry {
-        x: 0.0,
-        y: 0.0,
-        width: 800.0,
-        height: 600.0,
-        maximized: true,
-    });
+    startup.geometry =
+        Some(platform::window::Geometry { x: 0.0, y: 0.0, width: 800.0, height: 600.0, maximized: true });
     let mut harness = Harness::new_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
     // The first frame again: the harness draws it while it is built, its commands behind us.
     harness.state_mut().shown = false;
     harness.step();
 
     let commands = commands(&harness);
-    let shown = commands
-        .iter()
-        .position(|asked| *asked == Command::Visible(true));
-    let maximized = commands
-        .iter()
-        .position(|asked| *asked == Command::Maximized(true));
+    let shown = commands.iter().position(|asked| *asked == Command::Visible(true));
+    let maximized = commands.iter().position(|asked| *asked == Command::Maximized(true));
     assert!(shown.is_some() && maximized > shown, "{commands:?}");
 }
 
@@ -219,10 +195,7 @@ fn a_window_that_names_no_place_keeps_its_size() {
     let app = harness.state_mut();
 
     app.remember(&ViewportInfo {
-        inner_rect: Some(egui::Rect::from_min_size(
-            egui::Pos2::ZERO,
-            egui::vec2(800.0, 600.0),
-        )),
+        inner_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))),
         ..Default::default()
     });
 

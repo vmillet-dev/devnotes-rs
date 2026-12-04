@@ -11,7 +11,7 @@ checked, so a release that stops before that leaves nothing to clean up.
 
 1. **Bump the version.** One place holds it (D27): `version` under `[workspace.package]` in
    the root `Cargo.toml`, which every crate inherits. Edit it, then `cargo update --workspace`
-   writes it into `Cargo.lock`; nothing else carries a version (`package.json` has none). The
+   writes it into `Cargo.lock`; nothing else carries a version. The
    bump touches those two files alone. Merge to `main` and wait for CI to go green — the release
    refuses to start on a commit CI has not passed.
 

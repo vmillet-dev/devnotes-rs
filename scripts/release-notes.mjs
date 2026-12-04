@@ -292,8 +292,7 @@ export function splice(markdown, version, release) {
   const first = lines.findIndex((line) => line.startsWith('## '));
   const head = (first === -1 ? lines : lines.slice(0, first)).join('\n').trimEnd();
   const tail = first === -1 ? '' : lines.slice(first).join('\n').trimEnd();
-  // The blank lines are this function's to place, and a file ending on two newlines is
-  // one Prettier would rewrite on the next lint.
+  // The blank lines are this function's to place, and a file ends on one newline.
   const body = release.trimEnd();
   return `${head}\n\n${body}\n${tail ? `\n${tail}\n` : ''}`;
 }

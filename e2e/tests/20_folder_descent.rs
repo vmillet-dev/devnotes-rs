@@ -57,80 +57,61 @@ fn clear(app: &mut App) {
 }
 
 fn seed(app: &mut App) {
-    step(
-        "a space of its own, a folder holding one note, one loose",
-        || {
-            app.click("space-create-open");
-            app.fill("space-create-input", SPACE);
-            app.press(Key::Enter, Modifiers::NONE);
-            app.eventually("the new space is shown", |tree| {
-                tree.texts("space-option").contains(&SPACE.to_owned()) && !tree.has("note-card")
-            });
-            app.click("folder-create-open");
-            app.fill("folder-create-input", "Perf");
-            app.press(Key::Enter, Modifiers::NONE);
-            app.eventually("the folder is listed", |tree| tree.has("folder-option"));
-            app.click_where("folder-option", named("Perf"));
-            app.eventually(
-                "empty, it offers the card to create from, not a search",
-                |tree| {
-                    tree.has("create-ghost")
-                        && !tree.has("canvas-no-results")
-                        && heading(tree).to_uppercase().starts_with("PERF")
-                },
-            );
-            write(app, "create-ghost", INSIDE);
-            app.click_where("space-option", named(SPACE));
-            app.eventually("the space is shown", |tree| crumb(tree).is_none());
-            write(app, "new-note", LOOSE);
-            app.click("view-board");
-            app.wait_for("board-zone");
-        },
-    );
+    step("a space of its own, a folder holding one note, one loose", || {
+        app.click("space-create-open");
+        app.fill("space-create-input", SPACE);
+        app.press(Key::Enter, Modifiers::NONE);
+        app.eventually("the new space is shown", |tree| {
+            tree.texts("space-option").contains(&SPACE.to_owned()) && !tree.has("note-card")
+        });
+        app.click("folder-create-open");
+        app.fill("folder-create-input", "Perf");
+        app.press(Key::Enter, Modifiers::NONE);
+        app.eventually("the folder is listed", |tree| tree.has("folder-option"));
+        app.click_where("folder-option", named("Perf"));
+        app.eventually("empty, it offers the card to create from, not a search", |tree| {
+            tree.has("create-ghost")
+                && !tree.has("canvas-no-results")
+                && heading(tree).to_uppercase().starts_with("PERF")
+        });
+        write(app, "create-ghost", INSIDE);
+        app.click_where("space-option", named(SPACE));
+        app.eventually("the space is shown", |tree| crumb(tree).is_none());
+        write(app, "new-note", LOOSE);
+        app.click("view-board");
+        app.wait_for("board-zone");
+    });
 }
 
 fn inside(app: &mut App) {
-    step(
-        "a zone's title opens its folder, a flat grid of its notes",
-        || {
-            app.click_where("board-zone-open", named("Perf"));
-            app.eventually("the breadcrumb names it, the grid shows its note", |tree| {
-                crumb(tree).as_deref() == Some("Perf")
-                    && !tree.has("board")
-                    && titles(tree) == [INSIDE]
-            });
-            let tree = app.tree();
-            assert!(
-                heading(&tree).to_uppercase().starts_with("PERF"),
-                "{}",
-                heading(&tree)
-            );
-            for gone in ["space-switcher", "view-board", "folder-switcher"] {
-                assert!(!tree.has(gone), "{gone} is put away");
-            }
-            assert!(tree.has("create-ghost"), "a note is made from here");
-            app.capture("folder-open");
-        },
-    );
+    step("a zone's title opens its folder, a flat grid of its notes", || {
+        app.click_where("board-zone-open", named("Perf"));
+        app.eventually("the breadcrumb names it, the grid shows its note", |tree| {
+            crumb(tree).as_deref() == Some("Perf") && !tree.has("board") && titles(tree) == [INSIDE]
+        });
+        let tree = app.tree();
+        assert!(heading(&tree).to_uppercase().starts_with("PERF"), "{}", heading(&tree));
+        for gone in ["space-switcher", "view-board", "folder-switcher"] {
+            assert!(!tree.has(gone), "{gone} is put away");
+        }
+        assert!(tree.has("create-ghost"), "a note is made from here");
+        app.capture("folder-open");
+    });
 
-    step(
-        "a search stays inside the folder, and drops the ghost",
-        || {
-            search(app, "EXPLAIN");
-            // The heading follows the field at once, the ghost the view once the search rests.
-            app.eventually("found inside, the list no longer named after it", |tree| {
-                titles(tree) == [INSIDE]
-                    && !heading(tree).to_uppercase().starts_with("PERF")
-                    && !tree.has("create-ghost")
-            });
-            search(app, "Dump");
-            app.eventually(
-                "a note of the space outside it stays out of reach",
-                |tree| tree.has("canvas-no-results") && crumb(tree).is_some(),
-            );
-            clear(app);
-        },
-    );
+    step("a search stays inside the folder, and drops the ghost", || {
+        search(app, "EXPLAIN");
+        // The heading follows the field at once, the ghost the view once the search rests.
+        app.eventually("found inside, the list no longer named after it", |tree| {
+            titles(tree) == [INSIDE]
+                && !heading(tree).to_uppercase().starts_with("PERF")
+                && !tree.has("create-ghost")
+        });
+        search(app, "Dump");
+        app.eventually("a note of the space outside it stays out of reach", |tree| {
+            tree.has("canvas-no-results") && crumb(tree).is_some()
+        });
+        clear(app);
+    });
 
     step("a note made here arrives filed", || {
         write(app, "new-note", MADE);
@@ -168,9 +149,7 @@ fn leaving(app: &mut App) {
         app.click_where("board-zone-open", named("Performance"));
         app.wait_for("folder-breadcrumb-name");
         app.click("folder-breadcrumb-back");
-        app.eventually("back on the board", |tree| {
-            crumb(tree).is_none() && tree.has("board")
-        });
+        app.eventually("back on the board", |tree| crumb(tree).is_none() && tree.has("board"));
         assert!(
             app.tree()
                 .all("space-option")
@@ -179,21 +158,16 @@ fn leaving(app: &mut App) {
         );
     });
 
-    step(
-        "deleted from inside it, its notes stay on the board",
-        || {
-            app.click_where("board-zone-open", named("Performance"));
-            app.wait_for("folder-breadcrumb-name");
-            app.click("folder-breadcrumb-menu");
-            app.click("folder-delete");
-            app.click("folder-delete");
-            app.eventually("the folder is gone, its notes loose", |tree| {
-                crumb(tree).is_none()
-                    && !tree.has("board-zone")
-                    && tree.count("board-loose-card") == 3
-            });
-        },
-    );
+    step("deleted from inside it, its notes stay on the board", || {
+        app.click_where("board-zone-open", named("Performance"));
+        app.wait_for("folder-breadcrumb-name");
+        app.click("folder-breadcrumb-menu");
+        app.click("folder-delete");
+        app.click("folder-delete");
+        app.eventually("the folder is gone, its notes loose", |tree| {
+            crumb(tree).is_none() && !tree.has("board-zone") && tree.count("board-loose-card") == 3
+        });
+    });
 }
 
 #[test]

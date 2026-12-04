@@ -89,11 +89,7 @@ impl Picker {
     }
 }
 
-pub(super) fn query(
-    search: String,
-    accepts: NoteInput,
-    now: chrono::DateTime<chrono::Utc>,
-) -> NotesQuery {
+pub(super) fn query(search: String, accepts: NoteInput, now: chrono::DateTime<chrono::Utc>) -> NotesQuery {
     NotesQuery {
         space_id: None,
         folder_id: None,
@@ -115,10 +111,7 @@ pub(super) fn query(
 fn picked(note: &DisplayNote) -> PickedNote {
     PickedNote {
         title: note.title.clone(),
-        content: note
-            .copy_text
-            .clone()
-            .unwrap_or_else(|| note.content.clone()),
+        content: note.copy_text.clone().unwrap_or_else(|| note.content.clone()),
         language: (note.kind == NoteKind::Snippet).then_some(note.language),
     }
 }
@@ -128,10 +121,7 @@ pub fn show(ui: &Ui, state: &AppState, picker: &mut Picker) {
         ui,
         (
             "note-picker",
-            (
-                &i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]),
-                "note-picker-cross",
-            ),
+            (&i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]), "note-picker-cross"),
         ),
         |ui| body(ui, state, picker),
     );
@@ -152,12 +142,7 @@ fn body(ui: &mut Ui, state: &AppState, picker: &mut Picker) {
     let title = tr(keys::tools::from_note::TITLE);
     let heading = super::paragraph(ui, &title, (font::TITLE, 600.0), p.text_0);
     address(ui, &heading, "note-picker");
-    let accepted = super::paragraph(
-        ui,
-        &accepted(picker.accepts, language),
-        (font::LABEL, 400.0),
-        p.text_2,
-    );
+    let accepted = super::paragraph(ui, &accepted(picker.accepts, language), (font::LABEL, 400.0), p.text_2);
     address(ui, &accepted, "note-picker-accepted");
     let label = tr(keys::tools::from_note::SEARCH);
     let field = TextField::new(&mut picker.search, &label, "note-picker-search")
@@ -232,11 +217,7 @@ fn accepted(accepts: NoteInput, locale: i18n::Language) -> String {
     if accepts.languages.is_empty() {
         return i18n::translate(locale, keys::tools::from_note::ANY_NOTE, &[]);
     }
-    let names: Vec<&str> = accepts
-        .languages
-        .iter()
-        .map(|it| language::name(*it))
-        .collect();
+    let names: Vec<&str> = accepts.languages.iter().map(|it| language::name(*it)).collect();
     Message::new(keys::tools::from_note::SNIPPETS)
         .with("languages", i18n::format::or_list(&names, locale))
         .text(locale)
@@ -273,21 +254,12 @@ fn option(ui: &mut Ui, state: &AppState, card: &engine::notes::view::Card) -> eg
     row.spacing_mut().item_spacing.x = gap::CONTROLS;
     let badge = kind_mark(&mut row, note.kind, note.language, locale);
     let place = where_of(state, card);
-    let tail = widgets::one_line(
-        &row,
-        &place,
-        (font::CONTROL, 400.0),
-        p.text_2,
-        inner.width() * 0.35,
-    );
+    let tail = widgets::one_line(&row, &place, (font::CONTROL, 400.0), p.text_2, inner.width() * 0.35);
     let room = inner.right() - badge.rect.right() - tail.size().x - 24.0;
     let name = widgets::one_line(&row, &title, (font::READING, 400.0), p.text_0, room);
     let (at, _) = row.allocate_exact_size(name.size(), Sense::hover());
     row.painter().galley(at.min, name, p.text_0);
-    let right = egui::pos2(
-        inner.right() - tail.size().x,
-        rect.center().y - tail.size().y / 2.0,
-    );
+    let right = egui::pos2(inner.right() - tail.size().x, rect.center().y - tail.size().y / 2.0);
     row.painter().galley(right, tail, p.text_2);
     response
 }

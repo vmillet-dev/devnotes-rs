@@ -9,8 +9,8 @@ use engine::http::{
     history::{HistoryDay, HistoryDraft, HistoryEntry},
     model::{
         ContainerSettings, HeaderFault, HttpContents, HttpItem, HttpMethod, HttpPlace, HttpRequest,
-        HttpRequestDraft, HttpRequestPatch, HttpTree, KeyValue, NewPlace, RequestBody,
-        RequestDocument, RequestKind,
+        HttpRequestDraft, HttpRequestPatch, HttpTree, KeyValue, NewPlace, RequestBody, RequestDocument,
+        RequestKind,
     },
     query::{QuerySide, SyncedQuery},
     send::{Exchange, ImpliedHeader, NoteText, SendRequest, SentResponse},
@@ -51,11 +51,7 @@ pub fn run_order(backend: &Backend, item: HttpItem) -> Pending<Vec<http::model::
     backend.db(move |engine| http::http_run_order(engine, &item))
 }
 
-pub fn save_run_order(
-    backend: &Backend,
-    item: HttpItem,
-    order: Vec<http::model::RunEntry>,
-) -> Pending<()> {
+pub fn save_run_order(backend: &Backend, item: HttpItem, order: Vec<http::model::RunEntry>) -> Pending<()> {
     backend.db(move |engine| http::save_http_run_order(engine, &item, order))
 }
 
@@ -87,11 +83,7 @@ pub fn requests(backend: &Backend, ids: Vec<String>) -> Pending<Vec<HttpRequest>
 }
 
 /// The draft written whole: what Rust kept comes back.
-pub fn save_request(
-    backend: &Backend,
-    id: String,
-    patch: HttpRequestPatch,
-) -> Pending<HttpRequest> {
+pub fn save_request(backend: &Backend, id: String, patch: HttpRequestPatch) -> Pending<HttpRequest> {
     backend.db(move |engine| http::save_http_request(engine, &id, &patch))
 }
 
@@ -129,8 +121,7 @@ pub fn create_request(
         method: HttpMethod::Get,
         document: RequestDocument::default(),
     };
-    backend
-        .db(move |engine| http::create_http_request(engine, &draft).map(|created| Some(created.id)))
+    backend.db(move |engine| http::create_http_request(engine, &draft).map(|created| Some(created.id)))
 }
 
 pub fn rename(backend: &Backend, item: HttpItem, name: String) -> Pending<Written> {
@@ -186,13 +177,8 @@ pub fn looks_secret(path: &str) -> bool {
 }
 
 /// What a request placed there inherits, and from where.
-pub fn inherited(
-    backend: &Backend,
-    collection_id: String,
-    folder_id: Option<String>,
-) -> Pending<Inherited> {
-    backend
-        .db(move |engine| http::inherited_http_settings(engine, &collection_id, folder_id.as_ref()))
+pub fn inherited(backend: &Backend, collection_id: String, folder_id: Option<String>) -> Pending<Inherited> {
+    backend.db(move |engine| http::inherited_http_settings(engine, &collection_id, folder_id.as_ref()))
 }
 
 /// Each write of the environments' page answers the set to show once written, if another.
@@ -200,11 +186,7 @@ pub fn create_environment(backend: &Backend, name: String) -> Pending<Option<Str
     backend.db(move |engine| Ok(Some(http::create_http_environment(engine, &name)?.id)))
 }
 
-pub fn save_environment(
-    backend: &Backend,
-    id: String,
-    patch: EnvironmentPatch,
-) -> Pending<Option<String>> {
+pub fn save_environment(backend: &Backend, id: String, patch: EnvironmentPatch) -> Pending<Option<String>> {
     backend.db(move |engine| {
         http::save_http_environment(engine, &id, &patch)?;
         Ok(None)
@@ -218,16 +200,8 @@ pub fn save_globals(backend: &Backend, rows: Vec<Variable>) -> Pending<Option<St
     })
 }
 
-pub fn duplicate_environment(
-    backend: &Backend,
-    id: String,
-    name: String,
-) -> Pending<Option<String>> {
-    backend.db(move |engine| {
-        Ok(Some(
-            http::duplicate_http_environment(engine, &id, &name)?.id,
-        ))
-    })
+pub fn duplicate_environment(backend: &Backend, id: String, name: String) -> Pending<Option<String>> {
+    backend.db(move |engine| Ok(Some(http::duplicate_http_environment(engine, &id, &name)?.id)))
 }
 
 pub fn delete_environment(backend: &Backend, id: String) -> Pending<Option<String>> {
@@ -267,11 +241,7 @@ pub fn settings(backend: &Backend, item: HttpItem) -> Pending<ContainerSettings>
     backend.db(move |engine| http::http_settings(engine, &item))
 }
 
-pub fn save_settings(
-    backend: &Backend,
-    item: HttpItem,
-    settings: ContainerSettings,
-) -> Pending<()> {
+pub fn save_settings(backend: &Backend, item: HttpItem, settings: ContainerSettings) -> Pending<()> {
     backend.db(move |engine| http::save_http_settings(engine, &item, settings))
 }
 
@@ -417,11 +387,7 @@ pub fn response_image(backend: &Backend, id: String) -> Pending<Option<String>> 
 }
 
 /// What a body implies, whether a JSON one reads, whether its method seldom carries one.
-pub fn describe_body(
-    backend: &Backend,
-    body: RequestBody,
-    method: HttpMethod,
-) -> Pending<BodyAnswer> {
+pub fn describe_body(backend: &Backend, body: RequestBody, method: HttpMethod) -> Pending<BodyAnswer> {
     backend.compute(move |_| http::describe_http_body(&body, method))
 }
 
@@ -431,10 +397,7 @@ pub fn describe_graphql(backend: &Backend, document: GraphqlDocument) -> Pending
 }
 
 /// The variables with a `null` for each one the operation declares and they lack.
-pub fn add_graphql_variables(
-    backend: &Backend,
-    document: GraphqlDocument,
-) -> Pending<Option<String>> {
+pub fn add_graphql_variables(backend: &Backend, document: GraphqlDocument) -> Pending<Option<String>> {
     backend.compute(move |_| http::add_graphql_variables(&document).map(Some))
 }
 

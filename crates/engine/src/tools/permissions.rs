@@ -127,18 +127,11 @@ pub enum ModeWarning {
 
 fn warnings(bits: u32) -> Vec<ModeWarning> {
     let rights = |class: Class| (bits >> class.shift()) & 0o7;
-    let (owner, group, others) = (
-        rights(Class::Owner),
-        rights(Class::Group),
-        rights(Class::Others),
-    );
+    let (owner, group, others) = (rights(Class::Owner), rights(Class::Group), rights(Class::Others));
     [
         (others & !group != 0, ModeWarning::OthersOverGroup),
         (group & !owner != 0, ModeWarning::GroupOverOwner),
-        (
-            others & 2 != 0 && bits & STICKY == 0,
-            ModeWarning::WorldWritable,
-        ),
+        (others & 2 != 0 && bits & STICKY == 0, ModeWarning::WorldWritable),
         (
             (bits & SETUID != 0 && owner & 1 == 0) || (bits & SETGID != 0 && group & 1 == 0),
             ModeWarning::SpecialWithoutExecute,
@@ -168,14 +161,8 @@ pub enum ModeReading {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UmaskReading {
     Empty,
-    Read {
-        file: Box<Mode>,
-        directory: Box<Mode>,
-    },
-    Refused {
-        problem: ModeProblem,
-        at: u32,
-    },
+    Read { file: Box<Mode>, directory: Box<Mode> },
+    Refused { problem: ModeProblem, at: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -213,11 +200,7 @@ fn describe_mode(bits: u32) -> Mode {
                 (false, true, _) => 'x',
                 (false, false, _) => '-',
             };
-            [
-                if rights & 4 != 0 { 'r' } else { '-' },
-                if rights & 2 != 0 { 'w' } else { '-' },
-                last,
-            ]
+            [if rights & 4 != 0 { 'r' } else { '-' }, if rights & 2 != 0 { 'w' } else { '-' }, last]
         })
         .collect();
 
@@ -241,11 +224,7 @@ fn describe_mode(bits: u32) -> Mode {
 
     Mode {
         bits,
-        octal: if bits > 0o777 {
-            format!("{bits:04o}")
-        } else {
-            format!("{bits:03o}")
-        },
+        octal: if bits > 0o777 { format!("{bits:04o}") } else { format!("{bits:03o}") },
         symbolic,
         chmod_symbolic,
         classes: CLASSES
@@ -265,10 +244,7 @@ fn describe_mode(bits: u32) -> Mode {
 }
 
 fn octal(text: &str, skipped: usize) -> Result<u32, Located> {
-    let digits = text
-        .strip_prefix("0o")
-        .or_else(|| text.strip_prefix("0O"))
-        .unwrap_or(text);
+    let digits = text.strip_prefix("0o").or_else(|| text.strip_prefix("0O")).unwrap_or(text);
     let lead = skipped + text.len() - digits.len();
     let mut bits = 0u32;
     for (index, digit) in digits.chars().enumerate() {
@@ -316,11 +292,8 @@ fn symbolic(text: &str, skipped: usize) -> Result<(u32, Option<FileType>), Locat
             '-' => {}
             _ => return Err(refused(ModeProblem::Unexpected, at(1))),
         }
-        let (special, lower, upper) = if *class == Class::Others {
-            (STICKY, 't', 'T')
-        } else {
-            (class.special(), 's', 'S')
-        };
+        let (special, lower, upper) =
+            if *class == Class::Others { (STICKY, 't', 'T') } else { (class.special(), 's', 'S') };
         match triple[2] {
             'x' => bits |= 1 << shift,
             '-' => {}
@@ -349,11 +322,9 @@ fn read_mode(text: &str) -> Result<Option<(u32, Option<FileType>)>, Located> {
 pub fn describe(request: &PermissionsRequest) -> PermissionsAnswer {
     let mode = match read_mode(&request.mode) {
         Ok(None) => ModeReading::Empty,
-        Ok(Some((bits, file_type))) => ModeReading::Read {
-            mode: describe_mode(bits),
-            file_type,
-            warnings: warnings(bits),
-        },
+        Ok(Some((bits, file_type))) => {
+            ModeReading::Read { mode: describe_mode(bits), file_type, warnings: warnings(bits) }
+        }
         Err((problem, at)) => ModeReading::Refused { problem, at },
     };
     let umask = match read_mode(&request.umask) {
@@ -372,38 +343,21 @@ mod tests {
     use super::*;
 
     fn mode(text: &str) -> (Mode, Option<FileType>) {
-        match describe(&PermissionsRequest {
-            mode: text.to_owned(),
-            umask: String::new(),
-        })
-        .mode
-        {
-            ModeReading::Read {
-                mode, file_type, ..
-            } => (mode, file_type),
+        match describe(&PermissionsRequest { mode: text.to_owned(), umask: String::new() }).mode {
+            ModeReading::Read { mode, file_type, .. } => (mode, file_type),
             other => panic!("{text} was not read: {other:?}"),
         }
     }
 
     fn refusal(text: &str) -> (ModeProblem, u32) {
-        match describe(&PermissionsRequest {
-            mode: text.to_owned(),
-            umask: String::new(),
-        })
-        .mode
-        {
+        match describe(&PermissionsRequest { mode: text.to_owned(), umask: String::new() }).mode {
             ModeReading::Refused { problem, at } => (problem, at),
             other => panic!("{text} was not refused: {other:?}"),
         }
     }
 
     fn warned(text: &str) -> Vec<ModeWarning> {
-        match describe(&PermissionsRequest {
-            mode: text.to_owned(),
-            umask: String::new(),
-        })
-        .mode
-        {
+        match describe(&PermissionsRequest { mode: text.to_owned(), umask: String::new() }).mode {
             ModeReading::Read { warnings, .. } => warnings,
             other => panic!("{text} was not read: {other:?}"),
         }
@@ -414,41 +368,16 @@ mod tests {
         assert_eq!(warned("501"), [ModeWarning::OthersOverGroup]);
         assert_eq!(
             warned("467"),
-            [
-                ModeWarning::OthersOverGroup,
-                ModeWarning::GroupOverOwner,
-                ModeWarning::WorldWritable
-            ]
+            [ModeWarning::OthersOverGroup, ModeWarning::GroupOverOwner, ModeWarning::WorldWritable]
         );
         assert_eq!(warned("666"), [ModeWarning::WorldWritable]);
-        assert_eq!(
-            warned("4644"),
-            [ModeWarning::SpecialWithoutExecute],
-            "rwSr--r--"
-        );
-        assert_eq!(
-            warned("2745"),
-            [
-                ModeWarning::OthersOverGroup,
-                ModeWarning::SpecialWithoutExecute
-            ]
-        );
+        assert_eq!(warned("4644"), [ModeWarning::SpecialWithoutExecute], "rwSr--r--");
+        assert_eq!(warned("2745"), [ModeWarning::OthersOverGroup, ModeWarning::SpecialWithoutExecute]);
     }
 
     #[test]
     fn the_usual_modes_draw_no_warning() {
-        for usual in [
-            "755",
-            "644",
-            "600",
-            "700",
-            "750",
-            "640",
-            "4755",
-            "2775",
-            "1777",
-            "rwxr-xr-x",
-        ] {
+        for usual in ["755", "644", "600", "700", "750", "640", "4755", "2775", "1777", "rwxr-xr-x"] {
             assert_eq!(warned(usual), [], "{usual}");
         }
     }
@@ -465,13 +394,7 @@ mod tests {
         assert_eq!(octal.chmod_symbolic, "u=rwx,g=rx,o=rx");
         assert_eq!(
             octal.classes[2],
-            ClassRights {
-                class: Class::Others,
-                read: true,
-                write: false,
-                execute: true,
-                special: false,
-            }
+            ClassRights { class: Class::Others, read: true, write: false, execute: true, special: false }
         );
         assert_eq!(mode("0644").0.symbolic, "rw-r--r--");
         assert_eq!(mode("0o600").0.octal, "600");
@@ -519,41 +442,22 @@ mod tests {
 
     #[test]
     fn a_umask_gives_the_mode_of_a_new_file_and_a_new_directory() {
-        let answer = describe(&PermissionsRequest {
-            mode: String::new(),
-            umask: "022".into(),
-        });
+        let answer = describe(&PermissionsRequest { mode: String::new(), umask: "022".into() });
 
         assert_eq!(answer.mode, ModeReading::Empty);
         let UmaskReading::Read { file, directory } = answer.umask else {
             panic!("read");
         };
-        assert_eq!(
-            (file.octal.as_str(), directory.octal.as_str()),
-            ("644", "755")
-        );
-        let UmaskReading::Read { file, directory } = describe(&PermissionsRequest {
-            mode: String::new(),
-            umask: "0077".into(),
-        })
-        .umask
+        assert_eq!((file.octal.as_str(), directory.octal.as_str()), ("644", "755"));
+        let UmaskReading::Read { file, directory } =
+            describe(&PermissionsRequest { mode: String::new(), umask: "0077".into() }).umask
         else {
             panic!("read");
         };
+        assert_eq!((file.symbolic.as_str(), directory.symbolic.as_str()), ("rw-------", "rwx------"));
         assert_eq!(
-            (file.symbolic.as_str(), directory.symbolic.as_str()),
-            ("rw-------", "rwx------")
-        );
-        assert_eq!(
-            describe(&PermissionsRequest {
-                mode: String::new(),
-                umask: "028".into(),
-            })
-            .umask,
-            UmaskReading::Refused {
-                problem: ModeProblem::NotOctal,
-                at: 3
-            }
+            describe(&PermissionsRequest { mode: String::new(), umask: "028".into() }).umask,
+            UmaskReading::Refused { problem: ModeProblem::NotOctal, at: 3 }
         );
     }
 
@@ -569,5 +473,25 @@ mod tests {
         assert_eq!(refusal("rwxr-xr-s"), (ModeProblem::Unexpected, 9));
         assert_eq!(refusal("  drwxr-xrw!"), (ModeProblem::Unexpected, 12));
         assert_eq!(refusal("wrxr-xr-x"), (ModeProblem::Unexpected, 1));
+    }
+
+    /// Four digits only with a special bit.
+    #[test]
+    fn an_octal_mode_is_written_with_its_special_digit_when_it_has_one() {
+        for (text, octal) in
+            [("777", "777"), ("0", "000"), ("1000", "1000"), ("4755", "4755"), ("0644", "644")]
+        {
+            assert_eq!(mode(text).0.octal, octal, "{text}");
+        }
+    }
+
+    /// `ls -l` writes a mark after its ten letters alone.
+    #[test]
+    fn the_mark_after_a_mode_is_passed_over_only_there() {
+        for mark in ['.', '+', '@'] {
+            assert_eq!(mode(&format!("-rw-r--r--{mark}")).0.octal, "644");
+            refusal(&format!("rw-r--r--{mark}"));
+        }
+        refusal("-rw-r--r--x");
     }
 }

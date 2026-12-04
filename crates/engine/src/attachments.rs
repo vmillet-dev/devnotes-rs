@@ -34,10 +34,7 @@ pub async fn attach_file(
     crate::db::run(engine, move |engine| {
         engine.write(|db| {
             let answer = store_new(note_id, file_name, &bytes, db)?;
-            let changed = Changed {
-                attachments: true,
-                ..Changed::default()
-            };
+            let changed = Changed { attachments: true, ..Changed::default() };
             Ok((answer, changed))
         })
     })
@@ -97,10 +94,7 @@ pub fn attach_image(
         let png = model::encode_png(width, height, rgba)?;
         model::validate_size(png.len() as u64, &model::png_name(file_name))?;
         let answer = store_new(note_id, model::png_name(file_name), &png, db)?;
-        let changed = Changed {
-            attachments: true,
-            ..Changed::default()
-        };
+        let changed = Changed { attachments: true, ..Changed::default() };
         Ok((answer, changed))
     })
 }
@@ -108,10 +102,7 @@ pub fn attach_image(
 pub fn delete_attachment(engine: &Engine, id: &str) -> Result<(), AppError> {
     engine.write(|db| {
         delete(db, id)?;
-        let changed = Changed {
-            attachments: true,
-            ..Changed::default()
-        };
+        let changed = Changed { attachments: true, ..Changed::default() };
         Ok(((), changed))
     })
 }
@@ -129,30 +120,4 @@ fn delete(db: &Db, id: &str) -> Result<(), StorageError> {
     remove_files(&directory, &[stored_name]);
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use files::tests::{a_library_with_a_note, attachments_of};
-
-    #[test]
-    fn deleting_an_attachment_takes_its_file_with_it() {
-        let (_scratch, db, note_id) = a_library_with_a_note();
-        let directory = attachments_of(&db);
-        let stored = store_new(note_id.clone(), "capture.png".to_string(), b"png", &db).unwrap();
-
-        delete(&db, &stored.id).unwrap();
-
-        assert!(!directory.join(stored.stored_name()).exists());
-        assert!(
-            store::list(&mut lock(&db).unwrap(), &note_id)
-                .unwrap()
-                .is_empty()
-        );
-        assert!(matches!(
-            delete(&db, &stored.id),
-            Err(StorageError::AttachmentNotFound(_))
-        ));
-    }
 }

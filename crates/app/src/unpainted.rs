@@ -32,12 +32,9 @@ impl egui::Plugin for Unpainted {
 }
 
 fn asks_for_capture(output: &FullOutput) -> bool {
-    output
-        .viewport_output
-        .get(&ViewportId::ROOT)
-        .is_some_and(|root| {
-            root.commands
-                .iter()
-                .any(|command| matches!(command, ViewportCommand::Screenshot(_)))
-        })
+    output.viewport_output.get(&ViewportId::ROOT).is_some_and(|root| {
+        root.commands
+            .iter()
+            .any(|command| matches!(command, ViewportCommand::Screenshot(_)))
+    })
 }

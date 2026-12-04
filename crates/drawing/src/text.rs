@@ -36,10 +36,7 @@ impl Fonts {
             .map_or_else(String::new, |(name, _)| name.clone());
         database.set_sans_serif_family(family.clone());
         Self {
-            faces: files
-                .iter()
-                .filter_map(|file| FontRef::new(file).ok())
-                .collect(),
+            faces: files.iter().filter_map(|file| FontRef::new(file).ok()).collect(),
             database: Arc::new(database),
             family,
         }
@@ -54,9 +51,7 @@ impl Fonts {
     }
 
     fn width(&self, word: &str, font_size: f64) -> f64 {
-        word.chars()
-            .map(|character| self.advance(character) * font_size)
-            .sum()
+        word.chars().map(|character| self.advance(character) * font_size).sum()
     }
 }
 

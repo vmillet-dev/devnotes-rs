@@ -28,9 +28,7 @@ fn a_request(app: &mut App) {
         app.click("http-node-new");
         app.click("http-node-new-http");
         create(app, "Login");
-        app.eventually("the request is listed", |tree| {
-            tree.texts("http-node-name").len() == 2
-        });
+        app.eventually("the request is listed", |tree| tree.texts("http-node-name").len() == 2);
         app.click_where("http-node-name", ends("Login"));
         app.wait_for("http-url");
     });
@@ -39,66 +37,56 @@ fn a_request(app: &mut App) {
 fn picker(app: &mut App) {
     step("the picker offers the globals alone", || {
         app.click("http-environment-picker");
-        app.eventually("one entry, none", |tree| {
-            tree.count("http-environment-option") == 1
-        });
+        app.eventually("one entry, none", |tree| tree.count("http-environment-option") == 1);
         app.press(Key::Escape, Modifiers::NONE);
         app.eventually("it closes", |tree| !tree.has("http-environment-option"));
     });
 }
 
 fn own_parts(app: &mut App) {
-    step(
-        "an inherited auth said, a token and a timeout set, Ctrl+S",
-        || {
-            app.click("http-section-auth");
-            app.wait_for("http-auth-inherited");
-            app.click("http-auth-kind");
-            app.click("http-auth-kind-3");
-            app.fill("http-auth-secret", "s3cret");
-            app.click("http-section-settings");
-            app.fill("http-transport-timeoutMs", "5000");
-            app.press(Key::Enter, Modifiers::NONE);
-            app.eventually("the field is settled", |tree| {
-                tree.find("http-transport-timeoutMs")
-                    .and_then(Node::value)
-                    .is_some_and(|value| value == "5000")
-            });
-            app.press(Key::S, Modifiers::COMMAND);
-        },
-    );
+    step("an inherited auth said, a token and a timeout set, Ctrl+S", || {
+        app.click("http-section-auth");
+        app.wait_for("http-auth-inherited");
+        app.click("http-auth-kind");
+        app.click("http-auth-kind-3");
+        app.fill("http-auth-secret", "s3cret");
+        app.click("http-section-settings");
+        app.fill("http-transport-timeoutMs", "5000");
+        app.press(Key::Enter, Modifiers::NONE);
+        app.eventually("the field is settled", |tree| {
+            tree.find("http-transport-timeoutMs")
+                .and_then(Node::value)
+                .is_some_and(|value| value == "5000")
+        });
+        app.press(Key::S, Modifiers::COMMAND);
+    });
 }
 
 fn an_environment(app: &mut App) {
-    step(
-        "an environment made, a secret typed, used from the picker",
-        || {
-            app.click("http-environment-picker");
-            app.click("http-environment-manage");
-            app.wait_for("http-environments");
-            app.click("http-environment-create-open");
-            app.fill("http-environment-create-input", "Production");
-            app.click("http-environment-create-submit");
-            app.wait_for("http-environment-name");
-            app.click_nth("http-variable-name", 0);
-            app.type_text("apiKey");
-            app.click_nth("http-variable-value", 0);
-            app.type_text("s3cret");
-            app.click_nth("http-variable-kind", 0);
-            app.click("http-variable-kind-2");
-            app.eventually("the value is masked", |tree| {
-                tree.has("http-variable-reveal")
-                    && tree
-                        .find("http-variable-value")
-                        .and_then(Node::value)
-                        .is_some_and(|value| value != "s3cret")
-            });
-            app.click("http-environment-use");
-            app.eventually("it is the active one", |tree| {
-                !tree.has("http-environment-use")
-            });
-        },
-    );
+    step("an environment made, a secret typed, used from the picker", || {
+        app.click("http-environment-picker");
+        app.click("http-environment-manage");
+        app.wait_for("http-environments");
+        app.click("http-environment-create-open");
+        app.fill("http-environment-create-input", "Production");
+        app.click("http-environment-create-submit");
+        app.wait_for("http-environment-name");
+        app.click_nth("http-variable-name", 0);
+        app.type_text("apiKey");
+        app.click_nth("http-variable-value", 0);
+        app.type_text("s3cret");
+        app.click_nth("http-variable-kind", 0);
+        app.click("http-variable-kind-2");
+        app.eventually("the value is masked", |tree| {
+            tree.has("http-variable-reveal")
+                && tree
+                    .find("http-variable-value")
+                    .and_then(Node::value)
+                    .is_some_and(|value| value != "s3cret")
+        });
+        app.click("http-environment-use");
+        app.eventually("it is the active one", |tree| !tree.has("http-environment-use"));
+    });
 }
 
 fn protected(app: &mut App) {
@@ -117,9 +105,7 @@ fn protected(app: &mut App) {
         app.wait_for("http-protected-confirm");
         assert!(!app.has("http-response-status"), "nothing left yet");
         app.click("http-protected-cancel");
-        app.eventually("the question goes", |tree| {
-            !tree.has("http-protected-confirm")
-        });
+        app.eventually("the question goes", |tree| !tree.has("http-protected-confirm"));
         app.click("http-send");
         app.click("http-protected-send");
         app.wait_for("http-response-status");
@@ -129,23 +115,20 @@ fn protected(app: &mut App) {
 /// The active environment's secret, named in the URL: its chip's card says where it comes from,
 /// masks it, and shows it when asked.
 fn pointed_at(app: &mut App) {
-    step(
-        "a variable pointed at says where it is from, and its value",
-        || {
-            app.click("http-url");
-            app.press(Key::A, Modifiers::COMMAND);
-            app.type_text("https://example.test/{{apiKey}}");
-            app.wait_for("http-used-variable");
-            app.hover("http-used-variable");
-            app.eventually("the card masks the secret", |tree| {
-                tree.text("http-used-variable-value").as_deref() == Some("••••••••")
-            });
-            app.click("http-used-variable-reveal");
-            app.eventually("and shows it", |tree| {
-                tree.text("http-used-variable-value").as_deref() == Some("s3cret")
-            });
-        },
-    );
+    step("a variable pointed at says where it is from, and its value", || {
+        app.click("http-url");
+        app.press(Key::A, Modifiers::COMMAND);
+        app.type_text("https://example.test/{{apiKey}}");
+        app.wait_for("http-used-variable");
+        app.hover("http-used-variable");
+        app.eventually("the card masks the secret", |tree| {
+            tree.text("http-used-variable-value").as_deref() == Some("••••••••")
+        });
+        app.click("http-used-variable-reveal");
+        app.eventually("and shows it", |tree| {
+            tree.text("http-used-variable-value").as_deref() == Some("s3cret")
+        });
+    });
 }
 
 fn read_back(app: App) -> App {

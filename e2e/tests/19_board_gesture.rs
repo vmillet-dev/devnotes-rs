@@ -33,10 +33,7 @@ fn point(x: f64, y: f64) -> Pos2 {
 }
 
 fn centre(rect: Rect) -> Pos2 {
-    point(
-        f64::midpoint(rect.x0, rect.x1),
-        f64::midpoint(rect.y0, rect.y1),
-    )
+    point(f64::midpoint(rect.x0, rect.x1), f64::midpoint(rect.y0, rect.y1))
 }
 
 /// The titles drawn inside `zone`.
@@ -47,9 +44,8 @@ fn titles_in(tree: &Tree, zone: &str) -> Vec<String> {
     tree.all("board-zone-card")
         .into_iter()
         .filter(|node| {
-            node.bounds().is_some_and(|card| {
-                card.x0 >= frame.x0 && card.x1 <= frame.x1 && card.y0 >= frame.y0
-            })
+            node.bounds()
+                .is_some_and(|card| card.x0 >= frame.x0 && card.x1 <= frame.x1 && card.y0 >= frame.y0)
         })
         .map(|node| node.label().unwrap_or_default().to_owned())
         .collect()
@@ -58,15 +54,12 @@ fn titles_in(tree: &Tree, zone: &str) -> Vec<String> {
 /// A zone's control, the one in that zone's header.
 fn control_of(tree: &Tree, author_id: &str, zone: &str) -> Option<Rect> {
     let frame = bounds_of(tree, "board-zone", zone)?;
-    tree.all(author_id)
-        .into_iter()
-        .filter_map(Node::bounds)
-        .find(|control| {
-            control.x0 >= frame.x0 - 1.0
-                && control.x1 <= frame.x1 + 1.0
-                && control.y0 >= frame.y0 - 1.0
-                && control.y1 <= frame.y1 + 1.0
-        })
+    tree.all(author_id).into_iter().filter_map(Node::bounds).find(|control| {
+        control.x0 >= frame.x0 - 1.0
+            && control.x1 <= frame.x1 + 1.0
+            && control.y0 >= frame.y0 - 1.0
+            && control.y1 <= frame.y1 + 1.0
+    })
 }
 
 fn write(app: &mut App, title: &str) {
@@ -88,9 +81,7 @@ fn filed(node: &Node) -> bool {
 fn file_into(app: &mut App, name: &str) {
     app.click("selection-move");
     let end = format!(" › {name}");
-    app.click_where("selection-move-place", |node| {
-        node.label().is_some_and(|label| label.ends_with(&end))
-    });
+    app.click_where("selection-move-place", |node| node.label().is_some_and(|label| label.ends_with(&end)));
 }
 
 fn reopen(app: App) -> App {
@@ -102,54 +93,46 @@ fn reopen(app: App) -> App {
 }
 
 fn seed(app: &mut App) {
-    step(
-        "a space of its own: two folders, a note filed, one loose",
-        || {
-            app.click("space-create-open");
-            app.fill("space-create-input", SPACE);
+    step("a space of its own: two folders, a note filed, one loose", || {
+        app.click("space-create-open");
+        app.fill("space-create-input", SPACE);
+        app.press(Key::Enter, Modifiers::NONE);
+        app.eventually("the new space is shown", |tree| {
+            tree.texts("space-option").contains(&SPACE.to_owned()) && !tree.has("note-card")
+        });
+        for name in ["Perf", "Migrations"] {
+            app.click("folder-create-open");
+            app.fill("folder-create-input", name);
             app.press(Key::Enter, Modifiers::NONE);
-            app.eventually("the new space is shown", |tree| {
-                tree.texts("space-option").contains(&SPACE.to_owned()) && !tree.has("note-card")
+            app.eventually("the folder is listed", |tree| {
+                tree.texts("folder-option").contains(&name.to_owned())
             });
-            for name in ["Perf", "Migrations"] {
-                app.click("folder-create-open");
-                app.fill("folder-create-input", name);
-                app.press(Key::Enter, Modifiers::NONE);
-                app.eventually("the folder is listed", |tree| {
-                    tree.texts("folder-option").contains(&name.to_owned())
-                });
-            }
-            app.click_where("folder-option", named("Perf"));
-            app.wait_for("folder-breadcrumb-name");
-            write(app, FILED);
-            app.click_where("space-option", named(SPACE));
-            app.eventually("the space is shown", |tree| {
-                !tree.has("folder-breadcrumb-name")
-            });
-            write(app, LOOSE);
-            app.click("view-board");
-            app.eventually("the board is drawn", |tree| tree.count("board-zone") == 2);
-        },
-    );
+        }
+        app.click_where("folder-option", named("Perf"));
+        app.wait_for("folder-breadcrumb-name");
+        write(app, FILED);
+        app.click_where("space-option", named(SPACE));
+        app.eventually("the space is shown", |tree| !tree.has("folder-breadcrumb-name"));
+        write(app, LOOSE);
+        app.click("view-board");
+        app.eventually("the board is drawn", |tree| tree.count("board-zone") == 2);
+    });
 }
 
 fn cards(app: &mut App) {
-    step(
-        "a card dragged into a zone is filed there, and its place forgotten",
-        || {
-            let tree = app.tree();
-            let card = bounds_of(&tree, "board-loose-card", LOOSE).unwrap();
-            let zone = bounds_of(&tree, "board-zone", "Migrations").unwrap();
-            // The card lands where its corner does: the grab, at its centre, keeps the offset.
-            let into = point(zone.x0 + 150.0, zone.y0 + 120.0);
-            app.drag(centre(card), into, PointerButton::Primary);
-            app.eventually("the card flows in the zone", |tree| {
-                titles_in(tree, "Migrations") == [LOOSE]
-                    && !tree.texts("board-loose-card").contains(&LOOSE.to_owned())
-            });
-            app.capture("board-filed");
-        },
-    );
+    step("a card dragged into a zone is filed there, and its place forgotten", || {
+        let tree = app.tree();
+        let card = bounds_of(&tree, "board-loose-card", LOOSE).unwrap();
+        let zone = bounds_of(&tree, "board-zone", "Migrations").unwrap();
+        // The card lands where its corner does: the grab, at its centre, keeps the offset.
+        let into = point(zone.x0 + 150.0, zone.y0 + 120.0);
+        app.drag(centre(card), into, PointerButton::Primary);
+        app.eventually("the card flows in the zone", |tree| {
+            titles_in(tree, "Migrations") == [LOOSE]
+                && !tree.texts("board-loose-card").contains(&LOOSE.to_owned())
+        });
+        app.capture("board-filed");
+    });
 
     step("dropped on the ground, it comes back out", || {
         let card = bounds_of(&app.tree(), "board-zone-card", LOOSE).unwrap();
@@ -166,54 +149,38 @@ fn cards(app: &mut App) {
         let card = bounds_of(&tree, "board-loose-card", LOOSE).unwrap();
         let row = bounds_of(&tree, "folder-option", "Migrations").unwrap();
         app.drag(centre(card), centre(row), PointerButton::Primary);
-        app.eventually("the card flows in the zone", |tree| {
-            titles_in(tree, "Migrations") == [LOOSE]
-        });
+        app.eventually("the card flows in the zone", |tree| titles_in(tree, "Migrations") == [LOOSE]);
         let card = bounds_of(&app.tree(), "board-zone-card", LOOSE).unwrap();
         let ground = Pos2::new(centre(card).x, centre(card).y + 360.0);
         app.drag(centre(card), ground, PointerButton::Primary);
-        app.eventually("the card is loose again", |tree| {
-            titles_in(tree, "Migrations").is_empty()
-        });
+        app.eventually("the card is loose again", |tree| titles_in(tree, "Migrations").is_empty());
     });
 
-    step(
-        "the keyboard files with no pointer, from the selection bar",
-        || {
-            app.click_where("note-card-check", filed);
-            app.wait_for("selection-count");
-            file_into(app, "Migrations");
-            app.eventually("the note is in the other zone", |tree| {
-                titles_in(tree, "Migrations") == [FILED]
-            });
-            // While the bar offers the filing back, Escape would take it back.
-            app.click("undo-dismiss");
-            app.press(Key::Escape, Modifiers::NONE);
-            app.click_where("note-card-check", filed);
-            file_into(app, "Perf");
-            app.eventually("and back", |tree| titles_in(tree, "Perf") == [FILED]);
-            // While the bar offers the filing back, Escape would take it back.
-            app.click("undo-dismiss");
-            app.press(Key::Escape, Modifiers::NONE);
-            app.eventually("the selection is let go", |tree| {
-                !tree.has("selection-count")
-            });
-        },
-    );
+    step("the keyboard files with no pointer, from the selection bar", || {
+        app.click_where("note-card-check", filed);
+        app.wait_for("selection-count");
+        file_into(app, "Migrations");
+        app.eventually("the note is in the other zone", |tree| titles_in(tree, "Migrations") == [FILED]);
+        // While the bar offers the filing back, Escape would take it back.
+        app.click("undo-dismiss");
+        app.press(Key::Escape, Modifiers::NONE);
+        app.click_where("note-card-check", filed);
+        file_into(app, "Perf");
+        app.eventually("and back", |tree| titles_in(tree, "Perf") == [FILED]);
+        // While the bar offers the filing back, Escape would take it back.
+        app.click("undo-dismiss");
+        app.press(Key::Escape, Modifiers::NONE);
+        app.eventually("the selection is let go", |tree| !tree.has("selection-count"));
+    });
 
     step("a zone's menu ticks every card it holds", || {
-        app.click_where("board-zone-menu", |node| {
-            node.label().is_some_and(|label| label.contains("Perf"))
-        });
+        app.click_where("board-zone-menu", |node| node.label().is_some_and(|label| label.contains("Perf")));
         app.click("folder-select-notes");
         app.eventually("its card is ticked", |tree| {
-            tree.text("selection-count")
-                .is_some_and(|said| said.contains('1'))
+            tree.text("selection-count").is_some_and(|said| said.contains('1'))
         });
         app.press(Key::Escape, Modifiers::NONE);
-        app.eventually("the selection is let go", |tree| {
-            !tree.has("selection-count")
-        });
+        app.eventually("the selection is let go", |tree| !tree.has("selection-count"));
     });
 }
 
@@ -223,119 +190,87 @@ fn zones(app: &mut App) {
         let frame = bounds_of(&tree, "board-zone", "Perf").unwrap();
         for control in ["board-zone-grip", "board-zone-open", "board-zone-menu"] {
             let drawn = control_of(&tree, control, "Perf").unwrap();
-            assert!(
-                drawn.y1 <= frame.y0 + ZONE_HEADER,
-                "{control} overflows the header"
-            );
+            assert!(drawn.y1 <= frame.y0 + ZONE_HEADER, "{control} overflows the header");
         }
     });
 
-    step(
-        "a zone moved by its grip lands on the grid and keeps its notes",
-        || {
-            let tree = app.tree();
-            let before = bounds_of(&tree, "board-zone", "Perf").unwrap();
-            let grip = control_of(&tree, "board-zone-grip", "Perf").unwrap();
-            let to = centre(grip) + egui::vec2(93.0, 141.0);
-            app.drag(centre(grip), to, PointerButton::Primary);
-            app.eventually("the zone moved, its size kept", |tree| {
-                bounds_of(tree, "board-zone", "Perf").is_some_and(|moved| {
-                    (moved.x0 - before.x0).abs() > 0.5
-                        && (moved.width() - before.width()).abs() < 0.5
-                })
-            });
-            assert_eq!(titles_in(&app.tree(), "Perf"), [FILED]);
-        },
-    );
+    step("a zone moved by its grip lands on the grid and keeps its notes", || {
+        let tree = app.tree();
+        let before = bounds_of(&tree, "board-zone", "Perf").unwrap();
+        let grip = control_of(&tree, "board-zone-grip", "Perf").unwrap();
+        let to = centre(grip) + egui::vec2(93.0, 141.0);
+        app.drag(centre(grip), to, PointerButton::Primary);
+        app.eventually("the zone moved, its size kept", |tree| {
+            bounds_of(tree, "board-zone", "Perf").is_some_and(|moved| {
+                (moved.x0 - before.x0).abs() > 0.5 && (moved.width() - before.width()).abs() < 0.5
+            })
+        });
+        assert_eq!(titles_in(&app.tree(), "Perf"), [FILED]);
+    });
 
-    step(
-        "resized by its corner, it captures and releases nothing",
-        || {
-            let tree = app.tree();
-            let before = bounds_of(&tree, "board-zone", "Perf").unwrap();
-            let corner = control_of(&tree, "board-zone-resize", "Perf").unwrap();
-            let to = centre(corner) + egui::vec2(260.0, 120.0);
-            app.drag(centre(corner), to, PointerButton::Primary);
-            app.eventually("the zone is wider, where it was", |tree| {
-                bounds_of(tree, "board-zone", "Perf").is_some_and(|resized| {
-                    resized.width() > before.width() + 100.0 && (resized.x0 - before.x0).abs() < 0.5
-                })
-            });
-            let tree = app.tree();
-            assert_eq!(titles_in(&tree, "Perf"), [FILED]);
-            assert!(tree.texts("board-loose-card").contains(&LOOSE.to_owned()));
-        },
-    );
+    step("resized by its corner, it captures and releases nothing", || {
+        let tree = app.tree();
+        let before = bounds_of(&tree, "board-zone", "Perf").unwrap();
+        let corner = control_of(&tree, "board-zone-resize", "Perf").unwrap();
+        let to = centre(corner) + egui::vec2(260.0, 120.0);
+        app.drag(centre(corner), to, PointerButton::Primary);
+        app.eventually("the zone is wider, where it was", |tree| {
+            bounds_of(tree, "board-zone", "Perf").is_some_and(|resized| {
+                resized.width() > before.width() + 100.0 && (resized.x0 - before.x0).abs() < 0.5
+            })
+        });
+        let tree = app.tree();
+        assert_eq!(titles_in(&tree, "Perf"), [FILED]);
+        assert!(tree.texts("board-loose-card").contains(&LOOSE.to_owned()));
+    });
 
-    step(
-        "a band drawn on the ground becomes the folder named there",
-        || {
-            let ground = app.tree().find("board").and_then(Node::bounds).unwrap();
-            let from = point(ground.x0 + 40.0, ground.y1 - 260.0);
-            app.drag(
-                from,
-                from + egui::vec2(300.0, 220.0),
-                PointerButton::Primary,
-            );
-            app.fill("folder-name-input", "Reporting");
-            app.press(Key::Enter, Modifiers::NONE);
-            app.eventually("the zone is drawn where it was drawn", |tree| {
-                tree.texts("board-zone-open")
-                    .contains(&"Reporting".to_owned())
-            });
-            app.capture("board-drawn-zone");
-        },
-    );
+    step("a band drawn on the ground becomes the folder named there", || {
+        let ground = app.tree().find("board").and_then(Node::bounds).unwrap();
+        let from = point(ground.x0 + 40.0, ground.y1 - 260.0);
+        app.drag(from, from + egui::vec2(300.0, 220.0), PointerButton::Primary);
+        app.fill("folder-name-input", "Reporting");
+        app.press(Key::Enter, Modifiers::NONE);
+        app.eventually("the zone is drawn where it was drawn", |tree| {
+            tree.texts("board-zone-open").contains(&"Reporting".to_owned())
+        });
+        app.capture("board-drawn-zone");
+    });
 }
 
 fn selecting(app: &mut App) {
-    step(
-        "a right-button sweep ticks the cards it crosses, zones included",
-        || {
-            let ground = app.tree().find("board").and_then(Node::bounds).unwrap();
-            let from = point(ground.x0 + 4.0, ground.y0 + 4.0);
-            let to = point(ground.x1 - 40.0, ground.y1 - 60.0);
-            app.drag(from, to, PointerButton::Secondary);
-            app.eventually("both cards are ticked", |tree| {
-                tree.text("selection-count")
-                    .is_some_and(|said| said.contains('2'))
-            });
-            assert!(
-                !app.has("folder-name-input"),
-                "the right button draws no folder"
-            );
-            app.press(Key::Escape, Modifiers::NONE);
-            app.eventually("the selection is let go", |tree| {
-                !tree.has("selection-count")
-            });
-        },
-    );
+    step("a right-button sweep ticks the cards it crosses, zones included", || {
+        let ground = app.tree().find("board").and_then(Node::bounds).unwrap();
+        let from = point(ground.x0 + 4.0, ground.y0 + 4.0);
+        let to = point(ground.x1 - 40.0, ground.y1 - 60.0);
+        app.drag(from, to, PointerButton::Secondary);
+        app.eventually("both cards are ticked", |tree| {
+            tree.text("selection-count").is_some_and(|said| said.contains('2'))
+        });
+        assert!(!app.has("folder-name-input"), "the right button draws no folder");
+        app.press(Key::Escape, Modifiers::NONE);
+        app.eventually("the selection is let go", |tree| !tree.has("selection-count"));
+    });
 }
 
 /// One step: the core writes in order, so the undo of the reorganisation puts back the layout
 /// aligning left — the hand's, if aligning moved no zone.
 fn tidying(app: &mut App) {
-    step(
-        "aligning leaves the zones; reorganising moves them, and its undo puts the hand's back",
-        || {
-            let by_hand = bounds_of(&app.tree(), "board-zone", "Perf").unwrap();
-            app.click("board-tidy");
-            app.click("board-tidy-more");
-            app.click("board-tidy-everything");
-            app.eventually("the zone is back at its seat", |tree| {
-                bounds_of(tree, "board-zone", "Perf")
-                    .is_some_and(|seat| (seat.x0 - by_hand.x0).abs() > 0.5)
-                    && tree.has("undo-restore")
-            });
-            app.capture("board-reorganised");
-            app.click("undo-restore");
-            app.eventually("the hand's layout is back", |tree| {
-                bounds_of(tree, "board-zone", "Perf").is_some_and(|back| {
-                    (back.x0 - by_hand.x0).abs() < 0.5 && (back.y0 - by_hand.y0).abs() < 0.5
-                })
-            });
-        },
-    );
+    step("aligning leaves the zones; reorganising moves them, and its undo puts the hand's back", || {
+        let by_hand = bounds_of(&app.tree(), "board-zone", "Perf").unwrap();
+        app.click("board-tidy");
+        app.click("board-tidy-more");
+        app.click("board-tidy-everything");
+        app.eventually("the zone is back at its seat", |tree| {
+            bounds_of(tree, "board-zone", "Perf").is_some_and(|seat| (seat.x0 - by_hand.x0).abs() > 0.5)
+                && tree.has("undo-restore")
+        });
+        app.capture("board-reorganised");
+        app.click("undo-restore");
+        app.eventually("the hand's layout is back", |tree| {
+            bounds_of(tree, "board-zone", "Perf")
+                .is_some_and(|back| (back.x0 - by_hand.x0).abs() < 0.5 && (back.y0 - by_hand.y0).abs() < 0.5)
+        });
+    });
 }
 
 #[test]

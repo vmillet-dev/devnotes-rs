@@ -14,7 +14,9 @@ const SIZE: egui::Vec2 = egui::vec2(1100.0, 720.0);
 const EMPTY: Pos2 = pos2(700.0, 19.0);
 
 fn window(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
-    let startup = startup(directory);
+    let mut startup = startup(directory);
+    // Its controls are named in the language on screen, the machine's otherwise.
+    startup.preferences.set("devnotes.locale", "en");
     // A frame a sixtieth of a second, as on screen: two clicks a step apart are one double click.
     let mut harness = Harness::builder()
         .with_size(SIZE)
@@ -25,9 +27,7 @@ fn window(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
 }
 
 fn rect_of(harness: &Harness<'_, DevNotesApp>, author_id: &str) -> egui::Rect {
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .rect()
+    harness.get_by(|node| node.author_id() == Some(author_id)).rect()
 }
 
 fn label_of(harness: &Harness<'_, DevNotesApp>, author_id: &str) -> String {
@@ -64,12 +64,7 @@ fn click_at(harness: &mut Harness<'_, DevNotesApp>, author_id: &str) -> Vec<Comm
 }
 
 fn maximized(harness: &mut Harness<'_, DevNotesApp>) {
-    harness
-        .input_mut()
-        .viewports
-        .entry(ViewportId::ROOT)
-        .or_default()
-        .maximized = Some(true);
+    harness.input_mut().viewports.entry(ViewportId::ROOT).or_default().maximized = Some(true);
     settle(harness);
 }
 
@@ -172,12 +167,7 @@ fn a_press_on_an_edge_resizes_from_it_unless_the_window_fills_the_screen() {
     maximized(&mut harness);
     pointer(&mut harness, pos2(1.0, 360.0), &[]);
     let asked = pointer(&mut harness, pos2(1.0, 360.0), &[true]);
-    assert!(
-        !asked
-            .iter()
-            .any(|command| matches!(command, Command::BeginResize(_))),
-        "{asked:?}"
-    );
+    assert!(!asked.iter().any(|command| matches!(command, Command::BeginResize(_))), "{asked:?}");
 }
 
 /// As the system's frame: a dialog open does not hold the window.

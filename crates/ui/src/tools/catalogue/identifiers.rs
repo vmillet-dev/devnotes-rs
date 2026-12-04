@@ -5,9 +5,7 @@ use chrono::{DateTime, Local, Utc};
 use egui::text::LayoutJob;
 use egui::{Key, Modifiers, Role, Sense, TextFormat, Ui, Vec2, WidgetInfo};
 use engine::notes::language::Language as NoteLanguage;
-use engine::tools::identifiers::{
-    IdInspection, IdKind, IdentifiersRequest, NanoAlphabet, RandomPart,
-};
+use engine::tools::identifiers::{IdInspection, IdKind, IdentifiersRequest, NanoAlphabet, RandomPart};
 use i18n::{Language, Message, keys};
 use serde_json::json;
 
@@ -16,8 +14,7 @@ use crate::theme::icons::Icon;
 use crate::theme::palette;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::{
-    CopyValue, ResultRow, card, hint, label, named, number_field, problem, result_rows,
-    section_title,
+    CopyValue, ResultRow, card, hint, label, named, number_field, problem, result_rows, section_title,
 };
 use crate::tools::{Drawn, Tool, ToolResult};
 use crate::widgets::{Button, IconButton, Kind, Segmented, TextField, address, virtual_list};
@@ -71,18 +68,12 @@ pub(super) fn make() -> Box<dyn Tool> {
 }
 
 fn name_of(kind: IdKind) -> &'static str {
-    KINDS
-        .iter()
-        .find(|(it, _)| *it == kind)
-        .map_or("", |(_, name)| name)
+    KINDS.iter().find(|(it, _)| *it == kind).map_or("", |(_, name)| name)
 }
 
 /// The kinds whose letters carry no meaning in their case: hexadecimal and Crockford's base 32.
 fn is_caseless(kind: IdKind) -> bool {
-    matches!(
-        kind,
-        IdKind::UuidV4 | IdKind::UuidV7 | IdKind::Ulid | IdKind::ObjectId
-    )
+    matches!(kind, IdKind::UuidV4 | IdKind::UuidV7 | IdKind::Ulid | IdKind::ObjectId)
 }
 
 fn is_uuid(kind: IdKind) -> bool {
@@ -149,39 +140,21 @@ fn facts(ui: &mut Ui, inspection: &IdInspection, text: &str, language: Language)
     let id = json!(inspection);
     let id = id.get("kind").cloned().unwrap_or_default();
     let recognised = named(language, "tools.identifiers.recognised", &id);
-    let path = format!(
-        "tools.identifiers.formats.{}",
-        id.as_str().unwrap_or_default()
-    );
+    let path = format!("tools.identifiers.formats.{}", id.as_str().unwrap_or_default());
     let characters = u32::try_from(text.trim().chars().count()).unwrap_or(u32::MAX);
-    let format = i18n::Key::find(&path).map_or_else(String::new, |key| {
-        Message::new(key).with("count", characters).text(language)
-    });
+    let format = i18n::Key::find(&path)
+        .map_or_else(String::new, |key| Message::new(key).with("count", characters).text(language));
     let mut rows = vec![(tr(words::FORMAT), format!("{recognised} · {format}"))];
-    if let IdInspection::Uuid {
-        version,
-        variant,
-        nil,
-        ..
-    } = inspection
-    {
-        let shown = if *nil {
-            tr(words::NIL)
-        } else {
-            format!("v{version}")
-        };
+    if let IdInspection::Uuid { version, variant, nil, .. } = inspection {
+        let shown = if *nil { tr(words::NIL) } else { format!("v{version}") };
         rows.push((tr(words::VERSION), shown));
         let shown = named(language, "tools.identifiers.variants", &json!(variant));
         rows.push((tr(words::VARIANT), shown));
     }
     let (created, random): (Option<&str>, Option<&RandomPart>) = match inspection {
-        IdInspection::Uuid {
-            created, random, ..
-        } => (created.as_deref(), random.as_ref()),
+        IdInspection::Uuid { created, random, .. } => (created.as_deref(), random.as_ref()),
         IdInspection::Ulid { created, random }
-        | IdInspection::ObjectId {
-            created, random, ..
-        }
+        | IdInspection::ObjectId { created, random, .. }
         | IdInspection::Ksuid { created, random } => (Some(created), Some(random)),
         IdInspection::CuidV1 { created } => (Some(created), None),
         _ => (None, None),
@@ -203,10 +176,7 @@ fn facts(ui: &mut Ui, inspection: &IdInspection, text: &str, language: Language)
         rows.push((tr(words::COUNTER), counter.to_string()));
     }
     card(ui, "identifiers-facts", |ui| {
-        let lines: Vec<_> = rows
-            .iter()
-            .map(|(name, value)| ResultRow::new(name, value).reading())
-            .collect();
+        let lines: Vec<_> = rows.iter().map(|(name, value)| ResultRow::new(name, value).reading()).collect();
         result_rows(ui, &lines, language);
     });
 }
@@ -235,14 +205,9 @@ impl IdentifiersTool {
         let tr = |key| i18n::translate(language, key, &[]);
         Segmented::new(&KINDS, "identifiers-kind").show(ui, &mut self.kind);
         let id = json!(self.kind);
-        let path = format!(
-            "tools.identifiers.hints.{}",
-            id.as_str().unwrap_or_default()
-        );
+        let path = format!("tools.identifiers.hints.{}", id.as_str().unwrap_or_default());
         let about = i18n::Key::find(&path).map_or_else(String::new, |key| {
-            Message::new(key)
-                .with("name", name_of(self.kind))
-                .text(language)
+            Message::new(key).with("name", name_of(self.kind)).text(language)
         });
         let said = hint(ui, &about);
         address(ui, &said, "identifiers-hint");
@@ -252,19 +217,13 @@ impl IdentifiersTool {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap::CONTROLS;
             let fewer = tr(words::FEWER);
-            if IconButton::new(Icon::Minus, &fewer, "identifiers-fewer")
-                .show(ui)
-                .clicked()
-            {
+            if IconButton::new(Icon::Minus, &fewer, "identifiers-fewer").show(ui).clicked() {
                 self.step(-1);
             }
             let name = tr(words::COUNT);
             number_field(ui, &mut self.count, &name, "identifiers-count");
             let more = tr(words::MORE);
-            if IconButton::new(Icon::Plus, &more, "identifiers-more")
-                .show(ui)
-                .clicked()
-            {
+            if IconButton::new(Icon::Plus, &more, "identifiers-more").show(ui).clicked() {
                 self.step(1);
             }
             if is_caseless(self.kind) {
@@ -296,10 +255,7 @@ impl IdentifiersTool {
         let tr = |key| i18n::translate(language, key, &[]);
         let options = [
             (NanoAlphabet::UrlSafe, tr(words::alphabets::URL_SAFE)),
-            (
-                NanoAlphabet::Alphanumeric,
-                tr(words::alphabets::ALPHANUMERIC),
-            ),
+            (NanoAlphabet::Alphanumeric, tr(words::alphabets::ALPHANUMERIC)),
             (NanoAlphabet::HexLower, tr(words::alphabets::HEX_LOWER)),
             (NanoAlphabet::Digits, tr(words::alphabets::DIGITS)),
         ];
@@ -319,14 +275,9 @@ impl IdentifiersTool {
         let Some(ids) = self.generated.value() else {
             return;
         };
-        let uuid = self
-            .generated
-            .answered()
-            .is_some_and(|(it, _)| is_uuid(it.kind));
+        let uuid = self.generated.answered().is_some_and(|(it, _)| is_uuid(it.kind));
         let count = u32::try_from(ids.len()).unwrap_or(u32::MAX);
-        let counted = Message::new(words::COUNTED)
-            .with("count", count)
-            .text(language);
+        let counted = Message::new(words::COUNTED).with("count", count).text(language);
         let all = ids.join("\n");
         crate::tools::ui::section_head(ui, &counted, |ui| {
             CopyValue::new(&all, &tr(words::ALL), language)
@@ -355,16 +306,12 @@ impl IdentifiersTool {
         match self.inspection.value() {
             Some(IdInspection::Possible { kinds }) => {
                 let names: Vec<&str> = kinds.iter().map(|it| name_of(*it)).collect();
-                let said = Message::new(words::POSSIBLE)
-                    .with("kinds", names.join(" / "))
-                    .text(language);
+                let said = Message::new(words::POSSIBLE).with("kinds", names.join(" / ")).text(language);
                 let said = hint(ui, &said);
                 address(ui, &said, "identifiers-possible");
             }
             Some(IdInspection::OutOfRange { id }) => {
-                let said = Message::new(words::OUT_OF_RANGE)
-                    .with("kind", name_of(*id))
-                    .text(language);
+                let said = Message::new(words::OUT_OF_RANGE).with("kind", name_of(*id)).text(language);
                 problem(ui, &said, "identifiers-out-of-range");
             }
             Some(IdInspection::Unrecognised) => {
@@ -382,12 +329,10 @@ impl IdentifiersTool {
 impl Tool for IdentifiersTool {
     fn update(&mut self, turn: &mut Turn<'_>) {
         let request = self.request();
-        self.generated.update(turn, request, |backend, (asked, _)| {
-            api::tools::generate_identifiers(backend, asked)
-        });
+        self.generated
+            .update(turn, request, |backend, (asked, _)| api::tools::generate_identifiers(backend, asked));
         let read = (!self.checked.trim().is_empty()).then(|| self.checked.clone());
-        self.inspection
-            .update(turn, read, api::tools::inspect_identifier);
+        self.inspection.update(turn, read, api::tools::inspect_identifier);
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -447,10 +392,7 @@ mod tests {
 
     #[test]
     fn an_instant_reads_in_any_language() {
-        assert_eq!(
-            readable("2024-09-25T23:05:01.488Z"),
-            "2024-09-25 23:05:01.488 UTC"
-        );
+        assert_eq!(readable("2024-09-25T23:05:01.488Z"), "2024-09-25 23:05:01.488 UTC");
     }
 
     #[test]

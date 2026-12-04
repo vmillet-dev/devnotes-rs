@@ -31,19 +31,14 @@ fn a_request(app: &mut App, name: &str, url: &str) {
     app.fill("http-url", url);
     app.click("http-section-tests");
     app.wait_for("http-script-code");
-    app.fill(
-        "http-script-code",
-        "test('found', () => { expect(res.status).toBe(200); });",
-    );
+    app.fill("http-script-code", "test('found', () => { expect(res.status).toBe(200); });");
     app.eventually("the test is typed", |tree| {
         tree.find("http-script-code")
             .and_then(Node::value)
             .is_some_and(|text| text.contains("toBe(200)"))
     });
     app.click("http-save");
-    app.eventually("the request is saved", |tree| {
-        tree.find("http-save").is_some_and(Node::is_disabled)
-    });
+    app.eventually("the request is saved", |tree| tree.find("http-save").is_some_and(Node::is_disabled));
 }
 
 fn collection(app: &mut App) {
@@ -62,9 +57,7 @@ fn collection(app: &mut App) {
 fn open_runner(app: &mut App) {
     app.click_where("http-node-menu", ends(API));
     app.click("http-node-run");
-    app.eventually("the order is read", |tree| {
-        tree.count("http-runner-row") == 2
-    });
+    app.eventually("the order is read", |tree| tree.count("http-runner-row") == 2);
 }
 
 fn figures(tree: &Tree) -> String {
@@ -92,17 +85,13 @@ fn over_iterations(app: &mut App) {
         assert_eq!(tree.count("http-runner-result-failed"), 2);
         assert_eq!(tree.count("http-runner-test"), 2);
         app.click("http-runner-filter-failed");
-        app.eventually("only the failed are shown", |tree| {
-            tree.count("http-runner-result-passed") == 0
-        });
+        app.eventually("only the failed are shown", |tree| tree.count("http-runner-result-passed") == 0);
         app.click("http-runner-filter-all");
     });
     step("a run writes no history", || {
         app.click("http-history-open");
         app.wait_for("http-history");
-        app.eventually("nothing is listed", |tree| {
-            tree.count("http-history-item") == 0
-        });
+        app.eventually("nothing is listed", |tree| tree.count("http-history-item") == 0);
     });
 }
 
@@ -166,15 +155,12 @@ fn http_runner() {
         app.wait_for("http-url");
         app.fill("http-url", "/changed");
         app.eventually("the request has changes", |tree| {
-            tree.find("http-save")
-                .is_some_and(|save| !save.is_disabled())
+            tree.find("http-save").is_some_and(|save| !save.is_disabled())
         });
         app.act("quit");
         app.wait_for("http-leave-dialog");
         app.click("http-leave-cancel");
-        app.eventually("the question is gone", |tree| {
-            !tree.has("http-leave-dialog")
-        });
+        app.eventually("the question is gone", |tree| !tree.has("http-leave-dialog"));
         app.act("quit");
         app.wait_for("http-leave-dialog");
         app.click("http-leave-save");

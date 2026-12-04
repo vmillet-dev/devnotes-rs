@@ -10,43 +10,34 @@ const WORDS: [&str; 3] = ["somme", "sommet", "moyenne"];
 /// The editor, completing from `WORDS` from three characters, and saying the length of the
 /// word under the pointer.
 fn screen(text: &str) -> Harness<'static, Editor> {
-    crate::testing::harness()
-        .with_size(egui::vec2(600.0, 300.0))
-        .build_ui_state(
-            |ui, editor: &mut Editor| {
-                let (from, word) = editor.word_at_caret();
-                let items: Vec<String> = if word.chars().count() >= 3 {
-                    WORDS
-                        .iter()
-                        .filter(|candidate| candidate.starts_with(&word) && **candidate != word)
-                        .map(|candidate| (*candidate).to_owned())
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                let hover = |at: usize| Some(format!("position {at}"));
-                EditorView::new(editor, "Feuille", "sheet")
-                    .completion(Some(Completion {
-                        from,
-                        items: &items,
-                    }))
-                    .hover(&hover)
-                    .show(ui);
-            },
-            Editor::new(text),
-        )
+    crate::testing::harness().with_size(egui::vec2(600.0, 300.0)).build_ui_state(
+        |ui, editor: &mut Editor| {
+            let (from, word) = editor.word_at_caret();
+            let items: Vec<String> = if word.chars().count() >= 3 {
+                WORDS
+                    .iter()
+                    .filter(|candidate| candidate.starts_with(&word) && **candidate != word)
+                    .map(|candidate| (*candidate).to_owned())
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let hover = |at: usize| Some(format!("position {at}"));
+            EditorView::new(editor, "Feuille", "sheet")
+                .completion(Some(Completion { from, items: &items }))
+                .hover(&hover)
+                .show(ui);
+        },
+        Editor::new(text),
+    )
 }
 
 fn type_in(harness: &mut Harness<'_, Editor>, words: &str) {
-    harness
-        .get_by(|node| node.author_id() == Some("sheet"))
-        .click();
+    harness.get_by(|node| node.author_id() == Some("sheet")).click();
     harness.run();
     let end = harness.state().buffer.len();
     harness.state_mut().buffer.move_to(end, false);
-    harness
-        .get_by(|node| node.author_id() == Some("sheet"))
-        .type_text(words);
+    harness.get_by(|node| node.author_id() == Some("sheet")).type_text(words);
     harness.run();
     harness.run();
 }
@@ -86,18 +77,10 @@ fn escape_closes_the_list_and_the_text_keeps_the_focus() {
     harness.run();
 
     assert!(listed(&harness).is_empty());
-    assert!(
-        harness
-            .get_by(|node| node.author_id() == Some("sheet"))
-            .is_focused()
-    );
+    assert!(harness.get_by(|node| node.author_id() == Some("sheet")).is_focused());
     harness.key_press(Key::Enter);
     harness.run();
-    assert_eq!(
-        harness.state().text(),
-        "x = moy\n",
-        "Enter is the text's again"
-    );
+    assert_eq!(harness.state().text(), "x = moy\n", "Enter is the text's again");
 }
 
 #[test]
@@ -106,8 +89,7 @@ fn an_entry_clicked_replaces_the_word() {
     type_in(&mut harness, "som");
     harness
         .get_by(|node| {
-            node.author_id() == Some("editor-completion-option")
-                && node.label().as_deref() == Some("somme")
+            node.author_id() == Some("editor-completion-option") && node.label().as_deref() == Some("somme")
         })
         .click();
     harness.run();
@@ -126,9 +108,7 @@ fn the_word_at_the_caret_stops_at_what_is_not_a_letter() {
 #[test]
 fn the_tooltip_says_the_callers_words_for_the_position_hovered() {
     let mut harness = screen("abcdef");
-    harness
-        .ctx
-        .all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
+    harness.ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
     harness.run();
     let node = harness.get_by(|node| node.author_id() == Some("sheet"));
     let bounds = node.accesskit_node().bounding_box().unwrap();
@@ -139,10 +119,7 @@ fn the_tooltip_says_the_callers_words_for_the_position_hovered() {
         harness.step();
     }
     let tip = harness.query_by(|node| node.author_id() == Some("editor-hover"));
-    assert!(tip.is_some_and(|tip| {
-        tip.accesskit_node()
-            .value()
-            .unwrap_or_default()
-            .starts_with("position")
-    }));
+    assert!(
+        tip.is_some_and(|tip| { tip.accesskit_node().value().unwrap_or_default().starts_with("position") })
+    );
 }

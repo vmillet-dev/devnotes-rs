@@ -7,10 +7,7 @@ use crate::error::ValidationError;
 pub(crate) fn readable(raw: &str, what: &str) -> Result<String, ValidationError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(ValidationError::new(
-            "name",
-            format!("a {what} must have a readable name"),
-        ));
+        return Err(ValidationError::new("name", format!("a {what} must have a readable name")));
     }
 
     Ok(trimmed.to_string())
@@ -34,26 +31,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_name_is_trimmed_before_being_stored() {
-        assert_eq!(readable("  Perf  ", "folder").unwrap(), "Perf");
+    fn a_name_is_kept_trimmed() {
+        assert_eq!(readable("  Perf \t", "space"), Ok("Perf".to_string()));
     }
 
     #[test]
-    fn a_blank_name_is_refused_with_its_field() {
-        for blank in ["", "   ", "\t\n"] {
-            assert_eq!(readable(blank, "space").unwrap_err().field, "name");
+    fn a_name_with_nothing_readable_is_refused_as_the_name_field() {
+        for raw in ["", "   ", "\n\t"] {
+            let refused = readable(raw, "folder").unwrap_err();
+
+            assert_eq!(refused.field, "name", "{raw:?}");
         }
     }
 
     #[test]
-    fn a_name_is_taken_whatever_its_case() {
-        assert!(is_taken([("s-1", "Personal")], "PERSONAL", None));
-        assert!(!is_taken([("s-1", "Personal")], "Work", None));
+    fn a_name_is_taken_by_another_whatever_its_case() {
+        let held = [("a", "Work"), ("b", "Ãrchive")];
+
+        assert!(is_taken(held, "WORK", None));
+        assert!(is_taken(held, "ãrchive", None));
+        assert!(!is_taken(held, "Home", None));
+        assert!(!is_taken([], "Work", None));
     }
 
+    /// So a rename can correct its own case.
     #[test]
-    fn a_name_does_not_collide_with_itself() {
-        assert!(!is_taken([("s-1", "personal")], "Personal", Some("s-1")));
-        assert!(is_taken([("s-1", "personal")], "Personal", Some("s-2")));
+    fn a_name_held_by_the_one_being_renamed_is_not_taken() {
+        let held = [("a", "work"), ("b", "Home")];
+
+        assert!(!is_taken(held, "Work", Some("a")));
+        assert!(is_taken(held, "home", Some("a")));
     }
 }

@@ -22,9 +22,7 @@ pub(super) fn read(text: &str) -> Result<Value, usize> {
 /// A name XML takes: a letter or `_` first, then letters, digits, `-`, `_`, `.` or `:`.
 fn is_name(name: &str) -> bool {
     let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|first| first.is_alphabetic() || first == '_')
+    chars.next().is_some_and(|first| first.is_alphabetic() || first == '_')
         && chars.all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
 }
 
@@ -52,18 +50,9 @@ fn scalar(value: &Value) -> Option<String> {
     }
 }
 
-fn element(
-    name: &str,
-    value: &Value,
-    path: &str,
-    depth: usize,
-    out: &mut String,
-) -> Result<(), Blocked> {
+fn element(name: &str, value: &Value, path: &str, depth: usize, out: &mut String) -> Result<(), Blocked> {
     if !is_name(name) {
-        return Err(Blocked {
-            crossing: Crossing::XmlName,
-            path: path.to_owned(),
-        });
+        return Err(Blocked { crossing: Crossing::XmlName, path: path.to_owned() });
     }
     let indent = INDENT.repeat(depth);
 
@@ -92,15 +81,9 @@ fn element(
         let item_path = child(path, key);
         if let Some(attribute) = key.strip_prefix('@') {
             if !is_name(attribute) {
-                return Err(Blocked {
-                    crossing: Crossing::XmlName,
-                    path: item_path,
-                });
+                return Err(Blocked { crossing: Crossing::XmlName, path: item_path });
             }
-            let value = scalar(item).ok_or(Blocked {
-                crossing: Crossing::XmlAttribute,
-                path: item_path,
-            })?;
+            let value = scalar(item).ok_or(Blocked { crossing: Crossing::XmlAttribute, path: item_path })?;
             let _ = write!(attributes, " {attribute}=\"{}\"", escape(&value, true));
         } else if key == "#text" {
             text = scalar(item);
@@ -114,11 +97,7 @@ fn element(
             let _ = writeln!(out, "{indent}<{name}{attributes}/>");
         }
         (true, Some(text)) => {
-            let _ = writeln!(
-                out,
-                "{indent}<{name}{attributes}>{}</{name}>",
-                escape(&text, false)
-            );
+            let _ = writeln!(out, "{indent}<{name}{attributes}>{}</{name}>", escape(&text, false));
         }
         (false, text) => {
             let _ = writeln!(out, "{indent}<{name}{attributes}>");
@@ -140,10 +119,7 @@ pub(super) fn write(value: &Value) -> Result<String, Blocked> {
         _ => None,
     };
     let Some((name, value)) = root.filter(|(_, value)| !value.is_array()) else {
-        return Err(Blocked {
-            crossing: Crossing::XmlRoot,
-            path: "$".to_owned(),
-        });
+        return Err(Blocked { crossing: Crossing::XmlRoot, path: "$".to_owned() });
     };
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     element(name, value, &child("$", name), 0, &mut out)?;
@@ -218,18 +194,9 @@ mod tests {
             other => panic!("{other:?}"),
         };
 
-        assert_eq!(
-            impossible(r#"{"a":1,"b":2}"#),
-            (Crossing::XmlRoot, "$".to_owned())
-        );
-        assert_eq!(
-            impossible(r#"{"a":{"1st":true}}"#),
-            (Crossing::XmlName, "$.a['1st']".to_owned())
-        );
-        assert_eq!(
-            impossible(r#"{"a":{"@b":[1]}}"#),
-            (Crossing::XmlAttribute, "$.a['@b']".to_owned())
-        );
+        assert_eq!(impossible(r#"{"a":1,"b":2}"#), (Crossing::XmlRoot, "$".to_owned()));
+        assert_eq!(impossible(r#"{"a":{"1st":true}}"#), (Crossing::XmlName, "$.a['1st']".to_owned()));
+        assert_eq!(impossible(r#"{"a":{"@b":[1]}}"#), (Crossing::XmlAttribute, "$.a['@b']".to_owned()));
     }
 
     #[test]
@@ -246,5 +213,35 @@ mod tests {
         assert!(read("<a><b></a>").is_err());
         assert!(read("<a></a><b/>").is_err());
         assert!(read("text").is_err());
+    }
+
+    #[test]
+    fn a_name_is_one_xml_takes() {
+        for (name, takes) in [
+            ("a", true),
+            ("_a", true),
+            ("é", true),
+            ("a-b_c.d:e1", true),
+            ("", false),
+            ("1a", false),
+            ("-a", false),
+            ("a b", false),
+            ("a/b", false),
+        ] {
+            assert_eq!(is_name(name), takes, "{name:?}");
+            let written = write(&serde_json::json!({ name: "x" }));
+            assert_eq!(written.is_ok(), takes, "{name:?}");
+        }
+    }
+
+    /// A quote needs escaping inside an attribute alone.
+    #[test]
+    fn what_xml_reserves_is_escaped() {
+        let value = serde_json::json!({ "a": { "@k": "\"<&>", "#text": "\"<&>" } });
+
+        let written = write(&value).ok().unwrap();
+
+        assert!(written.ends_with("<a k=\"&quot;&lt;&amp;&gt;\">\"&lt;&amp;&gt;</a>\n"), "{written}");
+        assert_eq!(read(&written).ok().unwrap(), value);
     }
 }

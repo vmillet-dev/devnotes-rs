@@ -374,13 +374,13 @@ evidence now, not proof; a unit or a custom property is what makes it a styleshe
 
 ### Formatting a snippet with Prettier
 
-"Formater" (Shift+Alt+F) runs Prettier itself — 3.9.10, as `package.json` pins it — on the
+"Formater" (Shift+Alt+F) runs Prettier itself — 3.9.10, as `scripts/prettier.mjs` pins it — on the
 editor's draft, **in QuickJS** (D1): `golden/format` holds its answers, byte for byte.
 `text::format` holds all of it; the editor asks through `FormattingState`, on `compute`.
 
 - **One host, started by the first format and kept** (`text::format::host`): a thread of its
   own with one QuickJS runtime — a runtime is not shared between threads — in which
-  `standalone.js` and nine plugins are evaluated once. `npm run prettier` copies them into
+  `standalone.js` and nine plugins are evaluated once. `node scripts/prettier.mjs` copies them into
   `crates/text/prettier/` after a bump; they are compiled in (2.4 MB). A host that cannot start
   answers every format `Failed`.
 - **Only text crosses**: the draft, the caret and Prettier's options, never code. The answer is
@@ -1389,7 +1389,8 @@ and exporting write a Note as the Markdown it is, where a snippet is fenced.
   a test) and written back byte for byte, as `golden/markdown`
   and `golden/markdown-escape` hold. What the schema does not hold is read as what it shows:
   raw HTML as its text, a footnote as its brackets, a reference link inline, a bare `https://`
-  address as a link to itself. `richtext::escape` is `escapeMarkdownText`, ported rule for rule.
+  address as a link to itself. A cell and a heading hold one line: their breaks are `<br>`.
+  `richtext::escape` is `escapeMarkdownText`, ported rule for rule.
   Undo keeps the document and the selection before each transaction (`History`): a Note is a
   few kilobytes.
 - **Editing is `richtext::edit`'s**, the view `overlays/editor/rich.rs`'s. A caret is a path to a
@@ -2104,7 +2105,7 @@ _and_ in what is being edited, the rest of the draft untouched. The other way, a
 tree again, since the rail shows the name and the method. Renaming a folder or a collection
 bumps `settingsRevision`: its name is in what its requests inherit « from ».
 
-- **The query and its table are kept in step by Rust** (`sync_http_query`, `http/query.rs`):
+- **The query and its table are kept in step by Rust** (`query::sync`, `http/query.rs`):
   the side that was edited wins, nothing is decoded — `{{page}}` and `%20` read back as typed —
   a disabled row stays in the table and out of the URL, and a description follows its key. The
   answer is applied only if nothing was typed meanwhile.
@@ -2131,9 +2132,9 @@ bumps `settingsRevision`: its name is in what its requests inherit « from ».
   The rule is the model's (`http::model::header_fault`): a name is an HTTP token, a value holds
   no line break nor control character, a `{{variable}}` stands for a letter until it is filled,
   and a row switched off is not judged. Three places apply it:
-  - `KeyValueTableComponent` as `headers` asks `check_http_headers` and marks the row, with the
+  - `KeyValueTableComponent` as `headers` asks `model::header_faults` and marks the row, with the
     reason under the table; a parameter or a form field takes any character and is asked
-    nothing. `Nom: valeur` typed in a name is split by `read_http_headers` — what follows the
+    nothing. `Nom: valeur` typed in a name is split by `model::headers_from_text` — what follows the
     first colon goes to the value when there is none, and the caret with it — and several lines
     pasted there fill a row each (the field alone would take them on one line). ⚠️ Every change
     starts from `latest`, what the table last emitted, not from its `rows` input: the input
@@ -2479,7 +2480,7 @@ their kind. Names are compared in Rust, case aside (`duplicateEnvironmentName`);
 named by the front and sits right after its original, secrets included.
 
 - **A variable is a name, a value and a type** — Text, Number, Secret. A table keeps its rows
-  as typed; `check_http_variables` answers each row's fault (a name a `{{…}}` cannot hold,
+  as typed; `environments::variable_faults` answers each row's fault (a name a `{{…}}` cannot hold,
   one set twice in the table, a number that does not read), the table marks it and says why,
   as the headers' table does. A secret's value is a password field, shown one row at a time.
 - **The page is the workspace's, as the history is** (`HttpWorkspaceStore.page`: requests,
@@ -2808,7 +2809,7 @@ its path from the top of the space on hover (`NoteFolder.path`).
 the global `{{field}}` defaults — one pass that `query_notes`, `board_view` and every
 single-note answer run, where there used to be three. `notes::store::decorations` reads the
 counters and the globals; which chips a card keeps is the view's: none for the folder opened,
-whose breadcrumb names it (`NotesQuery::keeps_chip`), none for the zone a card sits in on the
+whose breadcrumb names it (`view::keeps_chip`), none for the zone a card sits in on the
 board (`BoardView::keep_chips_from_below`) — a card from a sub-folder says which. The front end never joins a `folderId` against a list it
 happens to hold. ⚠️ The chip is a **square swatch on a neutral
 pill** — never a coloured pill, which is what a tag is. A note with no folder gets no chip at
@@ -2885,7 +2886,7 @@ visible ground, or every gesture stops at the content's edge on a large window w
 dotted ground beyond it looks exactly the same (#320). **Pan only, no zoom** — a zoom is a second thing to persist
 and to reset, and full-size cards are what makes panning worth having.
 
-⚠️ A card that has never been placed takes `free_slot` — the first seat of that flow nothing
+⚠️ A card that has never been placed takes `free_slot_from` — the first seat of that flow nothing
 is standing on — and never the seat its index in the list would give it. A note created now
 is the most recently updated, so it arrives first and used to be written on top of whichever
 card the board's very first read had put there. "Standing on" is a rectangle test against the
@@ -3306,8 +3307,8 @@ they do **not** travel inside `Note`, which would reload the whole note on every
 
 ### The trash, and undoing a deletion
 
-Deleting is **not** destroying. `delete_note` stamps `deleted_at` and the note leaves the
-canvas; `notes::trash::RETENTION` (30 days) then decides when it really goes. Three
+Deleting is **not** destroying. `delete_notes` stamps `deleted_at` and the notes leave the
+canvas; `notes::trash::RETENTION` (30 days) then decides when they really go. Three
 consequences:
 
 - **Every read filters on `deleted_at IS NULL`** — `fetch`, `find`, the facet queries and
@@ -3431,8 +3432,8 @@ at — the placements the notes left, the `(note, tag)` pairs actually inserted.
 `move_notes_back` and `untag_notes` undo, exactly and nothing wider. It also fixed a count
 that had always overstated itself: `tag_many` used to report every live note in the selection,
 including the ones already carrying the tag, which `INSERT OR IGNORE` had quietly skipped.
-Those notes no longer have `updated_at` refreshed either, for the same reason — nothing about
-them changed.
+None of them has `updated_at` refreshed: moving, filing and tagging a selection is not editing
+it, and « Undo » after any of them leaves a list sorted by modification as it was.
 
 ⚠️ Which notes "already carry the tag" is decided in SQL, before the insert, by the same
 comparison the insert will make: `note_tags.tag` is `COLLATE NOCASE`, and SQLite's `NOCASE`
@@ -3452,7 +3453,7 @@ no date; its undo is the same call the other way over those. The selection bar, 
 the `P` key and the editor all go through it (`NotesStore.setPinned`, a batch of one with its
 undo); only a draft takes its pin as a field. The bar's one button pins what is ticked, or unpins
 it once all of it is pinned. **A tag is taken off** by `remove_tag(ids, tag)`, which answers the
-pairs as stored and moves `updated_at` like tagging; `restore_tags` puts back exactly those.
+pairs as stored and leaves `updated_at` like tagging; `restore_tags` puts back exactly those.
 The bar offers the tags the ticked notes carry (`NoteSelectionStore.checkedTags`).
 
 **On screen, a priority is said three ways**: a pill on the card (`PriorityPillComponent`, in
@@ -3479,7 +3480,7 @@ as a field is decided in `notes::placeholder` and nowhere else: the name is rest
 into a form on every copy. Values arrive parsed on `DisplayNote.placeholders`, and
 `fill_placeholders` — a pure command, no database — does the substitution.
 
-**The code marks them where they are written**, from Rust too: `field_spans` answers each
+**The code marks them where they are written**, from Rust too: `placeholder::spans` answers each
 token's range and its default's, in UTF-16 units — the editor's offsets — from the same `scan`
 that `parse` and `fill` walk. `FieldMarksStore` asks 250 ms after the typing pauses and keeps
 the text an answer was found in; the code field (`code-editor/field-marks.ts`) marks only that
@@ -3838,11 +3839,6 @@ the front has started, and without them `Ctrl+Alt+P` would be dead for the lengt
 render — exactly the second one uses it from another application. They are declared once,
 though: `ShortcutBindings::defaults()` crosses as the `DEFAULT_SHORTCUTS` constant, next to
 `GLOBAL_ACTION_EVENT` and `APP_METADATA`, and the front re-exports it rather than retyping it.
-
-The same treatment closes the other mirror: `notes::placeholder` exports `FIELD_NAME_PATTERN`,
-and `isVariableName` builds its `RegExp` from it. ⚠️ Rust checks characters rather than
-matching a regex, so the pattern and `is_field_name` are held together by one test —
-`the_pattern_and_the_rule_agree` — and by nothing else.
 
 `AutostartService` reads the system **first** and aligns the preference on what it finds:
 turning the entry off from the task manager has to uncheck the box, not see DevNotes put it back.
@@ -4978,19 +4974,19 @@ Detection reads the content and returns one of the languages; without it every n
 
 The service functions, grouped by the feature that owns them (`crates/engine/src/<feature>.rs`):
 
-| Feature       | Functions                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `notes`       | `count_notes_tagged`, `create_note`, `delete_note`, `delete_notes`, `delete_tags`, `empty_trash`, `fill_placeholders`, `get_note`, `list_global_placeholders`, `list_revisions`, `list_tags`, `list_trash`, `move_notes`, `move_notes_back`, `purge_notes`, `query_notes`, `rename_tags`, `restore_notes`, `restore_revision`, `revision_diff`, `seed_samples`, `set_global_placeholders`, `set_placeholder_values`, `tag_notes`, `untag_notes`, `update_note` |
-| `spaces`      | `count_space_contents`, `create_space`, `delete_space`, `list_spaces`, `pin_space`, `rename_space`                                                                                                                                                                                                                                                                                                                                                             |
-| `folders`     | `arrange_board`, `board_view`, `count_folder_contents`, `create_folder`, `delete_folder`, `file_notes`, `file_notes_back`, `list_folders`, `recolour_folder`, `rename_folder`, `save_board_layout`                                                                                                                                                                                                                                                             |
-| `attachments` | `attach_clipboard_image`, `attach_file`, `delete_attachment`, `list_attachments`, `open_attachment`, `read_attachment`, `save_attachment`                                                                                                                                                                                                                                                                                                                      |
-| `transfer`    | `count_export`, `export_is_protected`, `export_notes` (over an `ExportScope`: the library, a space or a selection), `import_notes`, `share_notes`                                                                                                                                                                                                                                                                                                              |
-| `vault`       | `change_passphrase`, `create_vault`, `unlock_vault`, `vault_state`                                                                                                                                                                                                                                                                                                                                                                                             |
-| `libraries`   | `create_library`, `delete_library`, `list_libraries`, `open_library`, `rename_library`                                                                                                                                                                                                                                                                                                                                                                         |
-| `backup`      | `list_backups`, `restore_backup`                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `recovery`    | `archive_locked_library`, `set_aside_damaged_library`                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `changelog`   | `app_changelog`                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `desktop`     | `hold_quit`, `set_global_shortcuts`, `release_global_shortcuts`, `set_window_behavior`, `sync_tray`                                                                                                                                                                                                                                                                                                                                                            |
+| Feature       | Functions                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `notes`       | `count_notes_tagged`, `create_note`, `delete_notes`, `delete_tags`, `empty_trash`, `fill_placeholders`, `get_note`, `list_global_placeholders`, `list_revisions`, `list_tags`, `list_trash`, `move_notes`, `move_notes_back`, `purge_notes`, `query_notes`, `rename_tags`, `restore_notes`, `restore_revision`, `revision_diff`, `seed_samples`, `set_global_placeholders`, `set_placeholder_values`, `tag_notes`, `untag_notes`, `update_note` |
+| `spaces`      | `count_space_contents`, `create_space`, `delete_space`, `list_spaces`, `pin_space`, `rename_space`                                                                                                                                                                                                                                                                                                                                              |
+| `folders`     | `arrange_board`, `board_view`, `count_folder_contents`, `create_folder`, `delete_folder`, `file_notes`, `file_notes_back`, `list_folders`, `recolour_folder`, `rename_folder`, `save_board_layout`                                                                                                                                                                                                                                              |
+| `attachments` | `attach_clipboard_image`, `attach_file`, `delete_attachment`, `list_attachments`, `open_attachment`, `read_attachment`, `save_attachment`                                                                                                                                                                                                                                                                                                       |
+| `transfer`    | `count_export`, `export_is_protected`, `export_notes` (over an `ExportScope`: the library, a space or a selection), `import_notes`, `share_notes`                                                                                                                                                                                                                                                                                               |
+| `vault`       | `change_passphrase`, `create_vault`, `unlock_vault`, `vault_state`                                                                                                                                                                                                                                                                                                                                                                              |
+| `libraries`   | `create_library`, `delete_library`, `list_libraries`, `open_library`, `rename_library`                                                                                                                                                                                                                                                                                                                                                          |
+| `backup`      | `list_backups`, `restore_backup`                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `recovery`    | `archive_locked_library`, `set_aside_damaged_library`                                                                                                                                                                                                                                                                                                                                                                                           |
+| `changelog`   | `app_changelog`                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `desktop`     | `hold_quit`, `set_global_shortcuts`, `release_global_shortcuts`, `set_window_behavior`, `sync_tray`                                                                                                                                                                                                                                                                                                                                             |
 
 The guarantees the interface relies on (persisted value returned, `Err` on an unknown id,
 "absent field means unchanged" for patches) are implemented in each feature, and tested there.
@@ -5166,13 +5162,13 @@ open, but all of them. What is done about it:
 - an index entry wipes its texts when it is dropped (`zeroize`), and so do the folder names
   and global values the index replaces or drops;
 - the index is emptied when another library is opened, when a copy is restored, and when the
-  application exits (`Engine::wipe_index`, from the shell's `RunEvent::Exit`);
+  application exits (`Engine::wipe_index`, queued by `DevNotesApp::on_exit` behind the last write);
 - nothing of it is logged, nor sent in an event (`IndexProgress` carries two counts).
 
 What is not: the copies a view makes are ordinary `String`s, dropped unwiped, as before the
 index — the notes `query_notes` matched and the previews it sent, the note open in the editor.
 Pages of the heap can reach swap, a hibernation image or a crash dump, wiped or not, and a
-process killed outside `RunEvent::Exit` frees its memory without wiping it. The key is in the
+process killed before its exit frees its memory without wiping it. The key is in the
 process's memory for the length of the session. **There is no « lock » action, and the
 migration adds none**: the vault has `vault_state`, `create_vault`, `unlock_vault` and
 `change_passphrase`, nothing that closes a library short of opening another or quitting.
@@ -5321,7 +5317,7 @@ note.
 | exports              | **out** | revisions in the bundle would inflate it by a factor of the cap; a note restored elsewhere arriving without its history is the accepted cost |
 
 ⚠️ Both omissions are held by a test rather than left to be noticed —
-`a_checklist_keeps_nothing_yet` and `a_bundle_carries_no_history_of_the_bodies_it_holds`.
+`a_checklist_or_a_drawing_keeps_nothing` and `a_bundle_carries_no_history_of_the_bodies_it_holds`.
 Half the note kinds get nothing from this first version, and that is said out loud rather
 than shipped silently.
 
@@ -5559,9 +5555,7 @@ Afterwards every command answers `Locked`, and the page reloads to the gate, as 
 another library does: a `VaultStore.load()` over the same stores, all `providedIn: 'root'`,
 carried the replaced library's notes, undo record and open Preferences past the unlock. The
 restored copy needs a passphrase, and asking for it is the only proof the right file is in
-place. Where the replaced files went is said across the reload: Rust keeps it
-(`backup::Restored`, handed once by `take_restored_aside`), since nothing in the page outlives
-the reload on WebKitGTK, and the startup says it once the vault's state is known.
+place. Where the replaced files went is what `restore_backup` answers: the gate says it.
 
 ⚠️ `BackupsState` follows the shape the tag manager and the trash already use: `ask()`
 only **proposes**, `pending()` names which copy, and the confirmation is what writes. A library
@@ -5587,7 +5581,7 @@ and decrypted is time every other command would spend waiting.
 document reads it from disk, so DevNotes writes a decrypted copy under `app_data_dir()/open/`
 and opens that — one click, as before. The copy is `<id>/<its own name>` (`Attachment::opened_copy`):
 the viewer shows the name the user knows, and two of one name do not meet. Those copies are swept on the way out
-(`RunEvent::Exit`) and again at every launch, which is what covers one another application
+(`DevNotesApp::on_exit`) and again at every launch, which is what covers one another application
 still held, and a crash. ⚠️ The profile and **not** the OS temporary directory: that one is
 shared with every account on the machine, where the copy would be readable by all of them
 and a directory somebody else created first would be theirs rather than ours.
@@ -6205,13 +6199,10 @@ compiled in. The body is 14 px. Licences and sources: `crates/ui/assets/README.m
 **Icons** are Lucide's paths (`theme::icons::Icon`), rasterised by resvg into a white alpha mask
 at the size asked × `pixels_per_point`, cached per size in the context's memory, and tinted by
 the colour they are painted in — `currentColor`. The interface draws no emoji of its own any
-more: 📎 🖼 ⏳ are `Paperclip`, `Image`, `Hourglass`.
+more: 📎 ⏳ are `Paperclip`, `Hourglass`.
 
 **Motion** is `theme::motion`: `FAST` (120 ms, what follows the pointer, also egui's own
-`animation_time`), `ENTER` (160 ms, what enters), `TURN` (a spinner's 800 ms), `MARK` (2 s, a
-mark fading). The three entrances (`Rise`, `Lift`, `Fade`) are an opacity and a 4 px offset
-from the first frame an element is drawn after a frame it was not, as a CSS animation runs on an
-element that did not exist a frame ago. **One switch**, `motion::set_reduced`, cuts all of it —
+`animation_time`), `TURN` (a spinner's 800 ms), `MARK` (2 s, a mark fading). **One switch**, `motion::set_reduced`, cuts all of it —
 the system's wish read by `platform::motion` (the registry under Windows, `gsettings` under
 GNOME), as the reference's `prefers-reduced-motion` was: there is no setting of its own. A test sweeps `crates/ui/src` for a duration typed anywhere
 else, as `motion.test.mjs` did.
@@ -6338,8 +6329,8 @@ Two facts shape that, and neither is negotiable:
   out of `ci.yml` — not a taste for tidiness.
 
 The same property has a price worth stating: **the changelog commit is never seen by the CI**.
-`prepare` is therefore its own gate — it runs `npm run test:scripts` and `prettier --check` on
-the file it just wrote, and `scripts/release-notes.mjs` mirrors, in `assertRenderable`, the
+`prepare` is therefore its own gate — it runs the tests of the release
+scripts, and `scripts/release-notes.mjs` mirrors, in `assertRenderable`, the
 three invariants `changelog::tests::the_shipped_file_parses_into_something_to_show` asserts.
 
 **The packages** are built by `.github/workflows/package.yml`, a job a system:
@@ -6701,8 +6692,11 @@ stress budget holds only if it stops keeping the bodies.
 
 `cargo test --workspace --exclude e2e` runs everything but the scenarios.
 `cargo clippy --workspace --all-targets --all-features -- -D warnings` (`--all-features` is what
-compiles the `e2e` flavour) and `cargo fmt --all --check` gate the code; the workspace
-`Cargo.toml` sets `unsafe_code = "forbid"` (D7) and denies `clippy::all` and `clippy::pedantic`.
+compiles the `e2e` flavour) and `cargo fmt --all --check` gate the code; `rustfmt.toml` sets lines
+of 110 columns, filled before they are cut, a chain of calls past 80 cut at each call. A commit that
+only reformats is named in `.git-blame-ignore-revs`, which GitHub's blame leaves out, and a local one
+after `git config blame.ignoreRevsFile .git-blame-ignore-revs`. The workspace `Cargo.toml` sets
+`unsafe_code = "forbid"` (D7) and denies `clippy::all` and `clippy::pedantic`.
 
 Unit tests are inline `#[cfg(test)] mod tests` blocks at the bottom of the file they cover —
 the idiomatic Rust form, and the one that keeps a test next to what it asserts. Shared
@@ -6842,8 +6836,8 @@ scenario fixed), the tray menu, a global accelerator pressed on the machine (a s
 ## The website
 
 The showcase site, devnotes.fr, lives in `website/`: an Angular project of its own, outside the
-Cargo workspace, with its own `package.json` and lockfile (`npm ci` from `website/`). The root
-`package.json` stays the repository's build tool and carries none of it. From `website/`:
+Cargo workspace, with its own `package.json` and lockfile (`npm ci` from `website/`). There is
+none at the root. From `website/`:
 `npm start` serves it on port 4300, `npm run build` writes `website/dist/`, `npm test` runs the
 specs, `npm run lint` ESLint, `npm run test:scripts` the Node tests of the tokens.
 

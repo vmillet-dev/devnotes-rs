@@ -154,30 +154,19 @@ pub(super) fn controls(ui: &mut Ui, view: &mut DrawingView, stage: Rect, languag
     );
     row.spacing_mut().item_spacing.x = gap::LINE;
     let out = tr(keys::drawing::ZOOM_OUT);
-    if IconButton::new(Icon::Minus, &out, "drawing-zoom-out")
-        .show(&mut row)
-        .clicked()
-    {
+    if IconButton::new(Icon::Minus, &out, "drawing-zoom-out").show(&mut row).clicked() {
         zoom(view, stage, 1.0 / STEP);
     }
-    let reset = Button::new(&shown, "drawing-zoom")
-        .kind(Kind::Quiet)
-        .show(&mut row);
+    let reset = Button::new(&shown, "drawing-zoom").kind(Kind::Quiet).show(&mut row);
     if widgets::tooltip(reset, &tr(keys::drawing::ZOOM_RESET)).clicked() {
         whole_size(view, stage);
     }
     let closer = tr(keys::drawing::ZOOM_IN);
-    if IconButton::new(Icon::Plus, &closer, "drawing-zoom-in")
-        .show(&mut row)
-        .clicked()
-    {
+    if IconButton::new(Icon::Plus, &closer, "drawing-zoom-in").show(&mut row).clicked() {
         zoom(view, stage, STEP);
     }
     let whole = tr(keys::drawing::FIT);
-    if IconButton::new(Icon::Maximize, &whole, "drawing-fit")
-        .show(&mut row)
-        .clicked()
-    {
+    if IconButton::new(Icon::Maximize, &whole, "drawing-fit").show(&mut row).clicked() {
         fit(view, stage);
     }
 }

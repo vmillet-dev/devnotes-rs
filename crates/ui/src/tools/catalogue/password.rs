@@ -11,9 +11,7 @@ use serde_json::json;
 use crate::api;
 use crate::theme::palette;
 use crate::tools::live::{Live, Turn};
-use crate::tools::ui::{
-    OutputRow, check, columns, label, named, number_field, problem, section_title,
-};
+use crate::tools::ui::{OutputRow, check, columns, label, named, number_field, problem, section_title};
 use crate::tools::{Drawn, Tool, ToolResult};
 use crate::widgets::{Button, Kind, address};
 
@@ -27,13 +25,8 @@ const SETS: [(CharacterSet, &str, &str); 4] = [
     (CharacterSet::Symbols, "symbols", "!#$"),
 ];
 
-const STRENGTHS: [Strength; 5] = [
-    Strength::VeryWeak,
-    Strength::Weak,
-    Strength::Fair,
-    Strength::Strong,
-    Strength::VeryStrong,
-];
+const STRENGTHS: [Strength; 5] =
+    [Strength::VeryWeak, Strength::Weak, Strength::Fair, Strength::Strong, Strength::VeryStrong];
 
 const LENGTH: (u32, u32) = (8, 64);
 
@@ -96,12 +89,9 @@ impl PasswordTool {
             let p = palette(ui.ctx());
             ui.spacing_mut().slider_width = (ui.available_width() - FIELD_ROOM).max(80.0);
             ui.visuals_mut().selection.bg_fill = p.amber_fill;
-            let slider = egui::Slider::new(&mut length, range)
-                .show_value(false)
-                .trailing_fill(true);
+            let slider = egui::Slider::new(&mut length, range).show_value(false).trailing_fill(true);
             let moved = ui.add(slider);
-            ui.ctx()
-                .accesskit_node_builder(moved.id, |node| node.set_label(name.clone()));
+            ui.ctx().accesskit_node_builder(moved.id, |node| node.set_label(name.clone()));
             if moved.changed() {
                 self.length = length.to_string();
             }
@@ -111,31 +101,17 @@ impl PasswordTool {
         for (at, (_, id, sample)) in SETS.iter().enumerate() {
             let words = named(language, "tools.password.setNames", &json!(id));
             let words = format!("{words}  {sample}");
-            check(
-                ui,
-                &mut self.sets[at],
-                &words,
-                &format!("password-set-{id}"),
-            );
+            check(ui, &mut self.sets[at], &words, &format!("password-set-{id}"));
         }
         let words = format!("{}  l 1 I 0 O |", tr(keys::tools::password::LOOK_ALIKES));
-        check(
-            ui,
-            &mut self.avoid_look_alikes,
-            &words,
-            "password-look-alikes",
-        );
+        check(ui, &mut self.avoid_look_alikes, &words, "password-look-alikes");
         let name = tr(keys::tools::password::COUNT);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap::GROUPS;
             label(ui, &name);
             number_field(ui, &mut self.count, &name, "password-count");
             let words = tr(keys::tools::password::GENERATE);
-            if Button::new(&words, "password-generate")
-                .kind(Kind::Filled)
-                .show(ui)
-                .clicked()
-            {
+            if Button::new(&words, "password-generate").kind(Kind::Filled).show(ui).clicked() {
                 self.draw += 1;
             }
         });
@@ -146,11 +122,7 @@ impl PasswordTool {
         let tr = |key| i18n::translate(language, key, &[]);
         section_title(ui, &tr(keys::tools::password::PASSWORDS));
         match self.answer.value() {
-            Some(PasswordAnswer::Generated {
-                passwords,
-                entropy_bits,
-                strength,
-            }) => {
+            Some(PasswordAnswer::Generated { passwords, entropy_bits, strength }) => {
                 strength_bar(ui, *entropy_bits, *strength, language);
                 for (at, password) in passwords.iter().enumerate() {
                     OutputRow::new(&format!("#{}", at + 1), password).show(ui, language);
@@ -179,11 +151,9 @@ fn strength_bar(ui: &mut Ui, bits: f64, strength: Strength, language: Language) 
     for at in 0..5 {
         #[expect(clippy::cast_precision_loss, reason = "five steps")]
         let left = rect.left() + at as f32 * (step + 4.0);
-        let piece =
-            Rect::from_min_size(egui::pos2(left, rect.top()), Vec2::new(step, rect.height()));
+        let piece = Rect::from_min_size(egui::pos2(left, rect.top()), Vec2::new(step, rect.height()));
         let fill = if at < level { hue } else { p.bg_3 };
-        ui.painter()
-            .rect_filled(piece, CornerRadius::same(radius::MARK), fill);
+        ui.painter().rect_filled(piece, CornerRadius::same(radius::MARK), fill);
     }
     #[expect(clippy::cast_possible_truncation, reason = "a few hundred bits")]
     let bits = bits.round() as i32;
@@ -198,9 +168,8 @@ fn strength_bar(ui: &mut Ui, bits: f64, strength: Strength, language: Language) 
 impl Tool for PasswordTool {
     fn update(&mut self, turn: &mut Turn<'_>) {
         let request = self.request();
-        self.answer.update(turn, request, |backend, (asked, _)| {
-            api::tools::generate_passwords(backend, asked)
-        });
+        self.answer
+            .update(turn, request, |backend, (asked, _)| api::tools::generate_passwords(backend, asked));
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -236,10 +205,7 @@ impl Tool for PasswordTool {
 
     /// Nothing typed to empty: Clear puts the options back as they were.
     fn clear(&mut self) {
-        *self = Self {
-            draw: self.draw,
-            ..Self::default()
-        };
+        *self = Self { draw: self.draw, ..Self::default() };
     }
 
     fn left(&mut self) {

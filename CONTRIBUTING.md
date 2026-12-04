@@ -26,15 +26,15 @@ cargo run -p app -- --profile ../devnotes-profile
 `--profile` keeps the run apart from an installed DevNotes: its libraries, logs and window
 geometry all go in that directory.
 
-Node.js 24 (the version `.nvmrc` pins) is a build tool only, for Prettier over the docs and the
-release scripts: `npm install` before `npm run lint`.
+Node.js 24 runs the release scripts, which have no dependency; nothing is installed at the root.
+The website has its own project in `website/`.
 
 ## What CI checks
 
 Run these before pushing; they are exactly what the pipeline runs.
 
 ```bash
-npm run lint && npm run test:scripts
+node --test "scripts/*.test.mjs"
 ```
 
 ```bash
@@ -48,9 +48,8 @@ type-checks.
 
 | Command                            | What it does                                                |
 | ---------------------------------- | ----------------------------------------------------------- |
-| `npm run lint`                     | Prettier check over the Markdown, JSON and YAML             |
-| `npm run format`                   | Prettier write                                              |
-| `npm run test:scripts`             | `node --test` on the release scripts                        |
+| `node --test "scripts/*.test.mjs"` | The release scripts' tests                                  |
+| `node scripts/prettier.mjs`        | Copies the Prettier compiled in into `crates/text/prettier` |
 | `cargo bench -p engine`            | The core's benchmarks (not in CI; see docs/architecture.md) |
 | `cargo run -p app --example icons` | Redraws `crates/app/icons/` from `devnotes.svg`             |
 

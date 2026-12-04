@@ -32,11 +32,7 @@ pub struct CalcUnit {
 
 /// Exact decimals as text: a float would round them before the front decides how to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum CalcValue {
     Number {
         value: String,
@@ -86,11 +82,7 @@ pub struct SpanPart {
 
 /// Why a line has no result. It stays on its line: the others go on computing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum CalcError {
     /// In UTF-16 units from the start of the line.
     Unreadable {
@@ -222,17 +214,9 @@ pub const CARD_LINES: usize = 4;
 /// 16, not 15,999…. Twenty-five figures stay, past what any display shows.
 fn tidy(decimal: Decimal) -> Decimal {
     let whole = decimal.trunc().abs();
-    let figures = if whole.is_zero() {
-        0
-    } else {
-        u32::try_from(whole.to_string().len()).unwrap_or(28)
-    };
+    let figures = if whole.is_zero() { 0 } else { u32::try_from(whole.to_string().len()).unwrap_or(28) };
     let places = 25_u32.saturating_sub(figures);
-    if decimal.scale() > places {
-        decimal.round_dp(places)
-    } else {
-        decimal
-    }
+    if decimal.scale() > places { decimal.round_dp(places) } else { decimal }
 }
 
 fn text(decimal: Decimal) -> String {
@@ -257,33 +241,30 @@ impl Units {
             .enumerate()
             .flat_map(|(index, unit)| unit.symbols.iter().map(move |symbol| (*symbol, index)))
             .collect();
-        let factors = table
-            .iter()
-            .map(|unit| (unit.id, (unit.factor, unit.dim)))
-            .collect();
-        Self {
-            table,
-            symbols,
-            factors,
-        }
+        let factors = table.iter().map(|unit| (unit.id, (unit.factor, unit.dim))).collect();
+        Self { table, symbols, factors }
     }
 
-    /// A pixel's and an `em`'s size follow the sheet's settings.
-    fn unit(&self, unit: UnitId, css: &Css) -> Option<(Decimal, Dim)> {
+    /// Base units in one, as above over below: a pixel's and an `em`'s size follow the sheet's
+    /// settings.
+    fn unit(&self, unit: UnitId, css: &Css) -> Option<(Decimal, Decimal, Dim)> {
         let &(factor, dim) = self.factors.get(&unit)?;
-        Some((css.factor(unit).unwrap_or(factor), dim))
+        let (above, below) = css.factor(unit).unwrap_or((factor, Decimal::ONE));
+        Some((above, below, dim))
     }
 
     /// Base units in one, as above over below, and what it measures.
     fn factor(&self, shown: Shown, css: &Css) -> Option<(Decimal, Decimal, Dim)> {
         match shown {
-            Shown::One(unit) => self
-                .unit(unit, css)
-                .map(|(factor, dim)| (factor, Decimal::ONE, dim)),
+            Shown::One(unit) => self.unit(unit, css),
             Shown::Per(above, below) => {
-                let (top, top_dim) = self.unit(above, css)?;
-                let (bottom, bottom_dim) = self.unit(below, css)?;
-                Some((top, bottom, top_dim.over(bottom_dim)))
+                let (top, top_below, top_dim) = self.unit(above, css)?;
+                let (bottom, bottom_below, bottom_dim) = self.unit(below, css)?;
+                Some((
+                    top.checked_mul(bottom_below)?,
+                    top_below.checked_mul(bottom)?,
+                    top_dim.over(bottom_dim),
+                ))
             }
         }
     }
@@ -296,11 +277,7 @@ impl Units {
         let amount = quantity.amount.abs();
         let unit = [UnitId::Day, UnitId::Hour, UnitId::Minute, UnitId::Second]
             .into_iter()
-            .find(|unit| {
-                self.factors
-                    .get(unit)
-                    .is_some_and(|(factor, _)| amount >= *factor)
-            })
+            .find(|unit| self.factors.get(unit).is_some_and(|(factor, _)| amount >= *factor))
             .unwrap_or(UnitId::Millisecond);
         Some(Shown::One(unit))
     }
@@ -308,34 +285,22 @@ impl Units {
     fn show(&self, value: &Value, css: &Css) -> Result<CalcValue, CalcError> {
         let quantity = match value {
             Value::Percent { ratio, signed } => {
-                return Ok(CalcValue::Percent {
-                    value: text(ratio * Decimal::ONE_HUNDRED),
-                    signed: *signed,
-                });
+                return Ok(CalcValue::Percent { value: text(ratio * Decimal::ONE_HUNDRED), signed: *signed });
             }
             Value::Date(date) => return Ok(CalcValue::Date { date: *date }),
             Value::Quantity(quantity) => quantity,
         };
         if quantity.dim.is_none() {
-            return Ok(CalcValue::Number {
-                value: text(quantity.amount),
-                unit: None,
-            });
+            return Ok(CalcValue::Number { value: text(quantity.amount), unit: None });
         }
-        let fits = |shown: &Shown| {
-            self.factor(*shown, css)
-                .is_some_and(|(_, _, dim)| dim == quantity.dim)
-        };
+        let fits = |shown: &Shown| self.factor(*shown, css).is_some_and(|(_, _, dim)| dim == quantity.dim);
         let shown = quantity
             .unit
             .filter(fits)
             .or_else(|| self.natural(quantity))
             .ok_or(CalcError::Unsupported)?;
         if quantity.dim.has_temperature() {
-            return Ok(CalcValue::Number {
-                value: text(quantity.amount),
-                unit: Some(shown.calc_unit()),
-            });
+            return Ok(CalcValue::Number { value: text(quantity.amount), unit: Some(shown.calc_unit()) });
         }
         let (above, below, _) = self.factor(shown, css).ok_or(CalcError::Unsupported)?;
         let value = quantity
@@ -350,20 +315,11 @@ impl Units {
         {
             return Ok(span);
         }
-        Ok(CalcValue::Number {
-            value: text(value),
-            unit: Some(shown.calc_unit()),
-        })
+        Ok(CalcValue::Number { value: text(value), unit: Some(shown.calc_unit()) })
     }
 
     /// `45 jours en sem` is `6 sem 3 j`: the whole weeks, and what is left in whole days.
-    fn span(
-        &self,
-        amount: Decimal,
-        value: Decimal,
-        factor: Decimal,
-        unit: UnitId,
-    ) -> Option<CalcValue> {
+    fn span(&self, amount: Decimal, value: Decimal, factor: Decimal, unit: UnitId) -> Option<CalcValue> {
         let smaller = match unit {
             UnitId::Week => UnitId::Day,
             UnitId::Day => UnitId::Hour,
@@ -378,16 +334,7 @@ impl Units {
         let (small, _) = self.factors.get(&smaller)?;
         let rest = (amount - whole * factor).checked_div(*small)?;
         rest.fract().is_zero().then(|| CalcValue::Span {
-            parts: vec![
-                SpanPart {
-                    value: text(whole),
-                    unit,
-                },
-                SpanPart {
-                    value: text(rest),
-                    unit: smaller,
-                },
-            ],
+            parts: vec![SpanPart { value: text(whole), unit }, SpanPart { value: text(rest), unit: smaller }],
         })
     }
 }
@@ -396,32 +343,18 @@ fn spans_of(tokens: &[Token], kinds: &[Option<TokenKind>]) -> Vec<CalcSpan> {
     tokens
         .iter()
         .zip(kinds)
-        .filter_map(|(token, kind)| {
-            kind.map(|kind| CalcSpan {
-                start: token.start,
-                end: token.end,
-                kind,
-            })
-        })
+        .filter_map(|(token, kind)| kind.map(|kind| CalcSpan { start: token.start, end: token.end, kind }))
         .collect()
 }
 
 /// The span of a comment written after an expression, from its `//` to the end.
 fn trailing_comment(line: &str) -> Option<CalcSpan> {
     let at = line.find("//")?;
-    Some(CalcSpan {
-        start: utf16(&line[..at]),
-        end: utf16(line),
-        kind: TokenKind::Comment,
-    })
+    Some(CalcSpan { start: utf16(&line[..at]), end: utf16(line), kind: TokenKind::Comment })
 }
 
 fn row(line: CalcLine, spans: Vec<CalcSpan>) -> CalcRow {
-    CalcRow {
-        line,
-        spans,
-        converting: None,
-    }
+    CalcRow { line, spans, converting: None }
 }
 
 /// What the sheet knows so far, line after line.
@@ -438,11 +371,7 @@ struct Walk {
 }
 
 /// `255 en hex`, `5300 en sci`: a plain number written as the line asked.
-fn notated(
-    value: &Value,
-    shown: CalcValue,
-    notation: Option<Notation>,
-) -> Result<CalcValue, CalcError> {
+fn notated(value: &Value, shown: CalcValue, notation: Option<Notation>) -> Result<CalcValue, CalcError> {
     let (Some(notation), Value::Quantity(quantity)) = (notation, value) else {
         return Ok(shown);
     };
@@ -452,11 +381,7 @@ fn notated(
     Ok(match notation {
         Notation::Base(radix) => {
             let (negative, digits) = maths::digits(quantity.amount, radix)?;
-            CalcValue::Base {
-                digits,
-                radix,
-                negative,
-            }
+            CalcValue::Base { digits, radix, negative }
         }
         Notation::Scientific => {
             let (mantissa, exponent) = maths::scientific(tidy(quantity.amount));
@@ -470,9 +395,7 @@ fn notated(
                 negative,
             }
         }
-        Notation::Multiplier => CalcValue::Multiplier {
-            value: text(quantity.amount),
-        },
+        Notation::Multiplier => CalcValue::Multiplier { value: text(quantity.amount) },
         Notation::Decimal => shown,
     })
 }
@@ -482,9 +405,7 @@ fn label_end(tokens: &[Token]) -> Option<usize> {
     if !matches!(tokens.first()?.tok, Tok::Word(_)) {
         return None;
     }
-    let colon = tokens
-        .iter()
-        .position(|token| token.tok == Tok::Other(':'))?;
+    let colon = tokens.iter().position(|token| token.tok == Tok::Other(':'))?;
     tokens[..colon]
         .iter()
         .all(|token| token.tok != Tok::Symbol('='))
@@ -513,52 +434,22 @@ fn head<'t>(tokens: &'t [Token], spans: &mut Vec<CalcSpan>) -> Result<Head<'t>, 
         None => tokens,
     };
     match tokens {
-        [
-            Token {
-                tok: Tok::Word(word),
-                start,
-                end,
-                ..
-            },
-            Token {
-                tok: Tok::Symbol('='),
-                ..
-            },
-            ..,
-        ] => {
+        [Token { tok: Tok::Word(word), start, end, .. }, Token { tok: Tok::Symbol('='), .. }, ..] => {
             if words::reserved(word) {
-                spans.push(CalcSpan {
-                    start: *start,
-                    end: *end,
-                    kind: TokenKind::Error,
-                });
+                spans.push(CalcSpan { start: *start, end: *end, kind: TokenKind::Error });
                 let error = CalcError::Reserved { word: word.clone() };
                 return Err(row(CalcLine::Error { error }, std::mem::take(spans)));
             }
-            Ok(Head {
-                tokens,
-                name: Some(word.clone()),
-                body: &tokens[2..],
-            })
+            Ok(Head { tokens, name: Some(word.clone()), body: &tokens[2..] })
         }
-        _ => Ok(Head {
-            tokens,
-            name: None,
-            body: tokens,
-        }),
+        _ => Ok(Head { tokens, name: None, body: tokens }),
     }
 }
 
 impl Walk {
     fn line(&mut self, index: u32, line: &str) -> CalcRow {
         let trimmed = line.trim();
-        let whole = |kind| {
-            vec![CalcSpan {
-                start: 0,
-                end: utf16(line),
-                kind,
-            }]
-        };
+        let whole = |kind| vec![CalcSpan { start: 0, end: utf16(line), kind }];
         if trimmed.is_empty() {
             self.block.clear();
             return row(CalcLine::Blank, Vec::new());
@@ -598,17 +489,9 @@ impl Walk {
             spans.push(CalcSpan {
                 start: tokens[0].start,
                 end: tokens[0].end,
-                kind: if setting.is_some() {
-                    TokenKind::Keyword
-                } else {
-                    TokenKind::Name
-                },
+                kind: if setting.is_some() { TokenKind::Keyword } else { TokenKind::Name },
             });
-            spans.push(CalcSpan {
-                start: tokens[1].start,
-                end: tokens[1].end,
-                kind: TokenKind::Operator,
-            });
+            spans.push(CalcSpan { start: tokens[1].start, end: tokens[1].end, kind: TokenKind::Operator });
         }
         spans.extend(spans_of(body, &parser.kinds));
         spans.extend(trailing_comment(line));
@@ -640,13 +523,8 @@ impl Walk {
             Err(error) => {
                 let sentence = name.is_none()
                     && used.is_empty()
-                    && !tokens
-                        .iter()
-                        .any(|token| matches!(token.tok, Tok::Number(_) | Tok::Date(_)))
-                    && matches!(
-                        error,
-                        CalcError::Unreadable { .. } | CalcError::UnknownName { .. }
-                    );
+                    && !tokens.iter().any(|token| matches!(token.tok, Tok::Number(_) | Tok::Date(_)))
+                    && matches!(error, CalcError::Unreadable { .. } | CalcError::UnknownName { .. });
                 if sentence {
                     spans.retain(|span| span.kind == TokenKind::Comment);
                     CalcLine::Text
@@ -655,27 +533,20 @@ impl Walk {
                 }
             }
         };
-        CalcRow {
-            line,
-            spans,
-            converting,
-        }
+        CalcRow { line, spans, converting }
     }
 
     /// `ppi = 326`, `em = 20 px`: the sheet's setting from this line down. A size in pixels
     /// may be written bare.
     fn set(&mut self, setting: CalcWord, value: &Value) -> Result<Value, CalcError> {
-        let pixel = self.css.factor(UnitId::Pixel).ok_or(CalcError::Overflow)?;
+        let (inch, ppi) = self.css.factor(UnitId::Pixel).ok_or(CalcError::Overflow)?;
         let pixels = match value {
             Value::Quantity(quantity) if quantity.dim.is_none() => quantity.amount,
-            Value::Quantity(quantity)
-                if quantity.dim == Dim::LENGTH && setting != CalcWord::Ppi =>
-            {
-                quantity
-                    .amount
-                    .checked_div(pixel)
-                    .ok_or(CalcError::Overflow)?
-            }
+            Value::Quantity(quantity) if quantity.dim == Dim::LENGTH && setting != CalcWord::Ppi => quantity
+                .amount
+                .checked_mul(ppi)
+                .and_then(|product| product.checked_div(inch))
+                .ok_or(CalcError::Overflow)?,
             other => {
                 return Err(CalcError::Mismatch {
                     expected: Dimension::Number,
@@ -702,7 +573,10 @@ impl Walk {
             _ => self.css.rem = pixels,
         }
         Ok(Value::Quantity(Quantity {
-            amount: pixels.checked_mul(pixel).ok_or(CalcError::Overflow)?,
+            amount: pixels
+                .checked_mul(inch)
+                .and_then(|product| product.checked_div(ppi))
+                .ok_or(CalcError::Overflow)?,
             dim: Dim::LENGTH,
             unit: Some(Shown::One(UnitId::Pixel)),
             spans: false,
@@ -719,17 +593,8 @@ impl Walk {
     ) -> CalcLine {
         let dimension = value.dimension();
         // `ppi = 326` sets the sheet: no name, nothing for `total` or `préc` to read.
-        if name
-            .as_deref()
-            .is_some_and(|name| words::setting(name).is_some())
-        {
-            return CalcLine::Value {
-                value: shown,
-                name,
-                aggregate,
-                dimension,
-                places,
-            };
+        if name.as_deref().is_some_and(|name| words::setting(name).is_some()) {
+            return CalcLine::Value { value: shown, name, aggregate, dimension, places };
         }
         if let Some(name) = &name {
             self.current.insert(name.clone(), self.definitions.len());
@@ -745,13 +610,7 @@ impl Walk {
         if !aggregate && let Value::Quantity(quantity) = value {
             self.block.push(quantity);
         }
-        CalcLine::Value {
-            value: shown,
-            name,
-            aggregate,
-            dimension,
-            places,
-        }
+        CalcLine::Value { value: shown, name, aggregate, dimension, places }
     }
 }
 
@@ -777,10 +636,7 @@ pub fn evaluate(sheet: &str, today: NaiveDate) -> CalcSheet {
         })
         .collect();
 
-    CalcSheet {
-        rows,
-        variables: walk.definitions,
-    }
+    CalcSheet { rows, variables: walk.definitions }
 }
 
 /// The last lines that gave something, the way a card shows the end of a sheet.
@@ -791,12 +647,7 @@ pub fn card_lines(sheet: &str, today: NaiveDate) -> Vec<CalcCardLine> {
         .into_iter()
         .zip(&lines)
         .filter_map(|(row, line)| match row.line {
-            CalcLine::Value {
-                value,
-                aggregate,
-                places,
-                ..
-            } => Some(CalcCardLine {
+            CalcLine::Value { value, aggregate, places, .. } => Some(CalcCardLine {
                 expression: lexer::without_comment(line).trim().to_string(),
                 value,
                 aggregate,
@@ -814,403 +665,801 @@ pub fn card_lines(sheet: &str, today: NaiveDate) -> Vec<CalcCardLine> {
 mod tests {
     use super::*;
 
-    /// On a stack overflow the process stops, the whole test binary with it.
-    #[test]
-    fn a_line_nested_past_reason_is_an_error_not_a_crash() {
-        for line in ["(".repeat(5_000) + "1", "-".repeat(50_000) + "1"] {
-            let sheet = evaluate(&line, today());
-            assert_eq!(sheet.rows.len(), 1);
-        }
-        let nested = format!("{}2{}", "(".repeat(100), ")".repeat(100));
-        assert_eq!(value(&nested), number("2", None));
-    }
-
     fn today() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 10, 16).unwrap()
+        NaiveDate::from_ymd_opt(2026, 7, 25).expect("a day")
     }
 
-    fn lines(sheet: &str) -> Vec<CalcLine> {
-        evaluate(sheet, today())
-            .rows
-            .into_iter()
-            .map(|row| row.line)
-            .collect()
-    }
-
-    fn value(line: &str) -> CalcValue {
-        match lines(line).pop() {
-            Some(CalcLine::Value { value, .. }) => value,
-            other => panic!("{line}: {other:?}"),
+    /// A row as one short text: `12.5 Euro`, `25 %`, `error: DivisionByZero`.
+    fn written(line: &CalcLine) -> String {
+        match line {
+            CalcLine::Blank => "blank".into(),
+            CalcLine::Heading { title } => format!("# {title}"),
+            CalcLine::Comment => "comment".into(),
+            CalcLine::Text => "text".into(),
+            CalcLine::Error { error } => format!("error: {error:?}"),
+            CalcLine::Value { value, .. } => value_text(value),
         }
     }
 
-    fn number(value: &str, unit: Option<UnitId>) -> CalcValue {
-        CalcValue::Number {
-            value: value.to_string(),
-            unit: unit.map(|unit| CalcUnit { unit, per: None }),
+    fn unit_text(unit: CalcUnit) -> String {
+        match unit.per {
+            Some(per) => format!("{:?}/{per:?}", unit.unit),
+            None => format!("{:?}", unit.unit),
         }
     }
 
-    fn percent(value: &str, signed: bool) -> CalcValue {
-        CalcValue::Percent {
-            value: value.to_string(),
-            signed,
+    fn value_text(value: &CalcValue) -> String {
+        match value {
+            CalcValue::Number { value, unit: None } => value.clone(),
+            CalcValue::Number { value, unit: Some(unit) } => format!("{value} {}", unit_text(*unit)),
+            CalcValue::Percent { value, signed } => {
+                format!("{}{value} %", if *signed { "change " } else { "" })
+            }
+            CalcValue::Date { date } => date.to_string(),
+            CalcValue::Span { parts } => parts
+                .iter()
+                .map(|part| format!("{} {:?}", part.value, part.unit))
+                .collect::<Vec<_>>()
+                .join(" "),
+            CalcValue::Base { digits, radix, negative } => {
+                format!("{}{digits} base {radix}", if *negative { "-" } else { "" })
+            }
+            CalcValue::Scientific { mantissa, exponent } => format!("{mantissa}e{exponent}"),
+            CalcValue::Fraction { numerator, denominator, negative } => {
+                format!("{}{numerator}/{denominator}", if *negative { "-" } else { "" })
+            }
+            CalcValue::Multiplier { value } => format!("×{value}"),
         }
     }
 
-    fn error(line: &str) -> CalcError {
-        match lines(line).pop() {
-            Some(CalcLine::Error { error }) => error,
-            other => panic!("{line}: {other:?}"),
+    fn lines(sheet: &str) -> Vec<String> {
+        evaluate(sheet, today()).rows.iter().map(|row| written(&row.line)).collect()
+    }
+
+    fn last(sheet: &str) -> String {
+        lines(sheet).pop().expect("a line")
+    }
+
+    /// Each line alone on a sheet, against what it gives.
+    fn check(cases: &[(&str, &str)]) {
+        for (line, expected) in cases {
+            assert_eq!(last(line), *expected, "{line:?}");
         }
     }
 
+    // --- Numbers.
+
     #[test]
-    fn the_five_questions_of_the_percentages_tool() {
-        assert_eq!(value("20 % de 340"), number("68", None));
-        assert_eq!(value("30 sur 120 en %"), percent("25", false));
-        assert_eq!(value("de 80 à 100"), percent("25", true));
-        assert_eq!(value("250 + 20 %"), number("300", None));
-        assert_eq!(value("300 hors 20 %"), number("250", None));
+    fn a_number_takes_a_comma_or_a_point_and_spaces_between_thousands() {
+        check(&[
+            ("42", "42"),
+            ("1,5", "1.5"),
+            ("1.5", "1.5"),
+            ("-3", "-3"),
+            ("1 578,13", "1578.13"),
+            ("1\u{a0}578,13", "1578.13"),
+            ("1\u{202f}578,13", "1578.13"),
+            ("12 345 678", "12345678"),
+        ]);
     }
 
     #[test]
-    fn english_words_read_the_same_whatever_the_language_on_screen() {
-        assert_eq!(value("20 % of 340"), number("68", None));
-        assert_eq!(value("from 80 to 100"), percent("25", true));
-        assert_eq!(value("5 km in m"), number("5000", Some(UnitId::Metre)));
+    fn arithmetic_is_exact_in_decimals() {
+        check(&[
+            ("0,1 + 0,2", "0.3"),
+            ("1 / 3 * 3", "1"),
+            ("10 / 4", "2.5"),
+            ("2 ^ 10", "1024"),
+            ("2 + 3 * 4", "14"),
+            ("(2 + 3) * 4", "20"),
+            ("(2 ^ 3) ^ 2", "64"),
+            ("2 ^ (3 ^ 2)", "512"),
+        ]);
     }
 
     #[test]
-    fn units_convert_within_their_kind() {
-        assert_eq!(
-            value("38 °C en °F"),
-            number("100.4", Some(UnitId::Fahrenheit))
-        );
-        assert_eq!(value("2,5 kg en g"), number("2500", Some(UnitId::Gram)));
-        assert_eq!(
-            value("3 h 20 min en min"),
-            number("200", Some(UnitId::Minute))
-        );
-        assert_eq!(value("1 Go en Mo"), number("1000", Some(UnitId::Megabyte)));
-        let CalcValue::Number { value: miles, .. } = value("5 km en mi") else {
-            panic!()
-        };
-        assert!(miles.starts_with("3.10685"));
+    fn a_chain_of_powers_is_read_from_the_right() {
+        check(&[("2 ^ 3 ^ 2", "512"), ("2 ^ 2 ^ 2 ^ 2", "65536"), ("2 ^ -1 ^ 2", "2")]);
+        assert_eq!(evaluate(&"2 ^ ".repeat(50_000), today()).rows.len(), 1);
     }
 
     #[test]
-    fn a_size_at_a_rate_is_a_duration() {
-        assert_eq!(value("1,44 To à 100 Mo/s"), number("4", Some(UnitId::Hour)));
+    fn a_scale_after_a_number_multiplies_it_m_staying_a_metre() {
+        check(&[
+            ("5 k", "5000"),
+            ("2 M", "2000000"),
+            ("1 Md", "1000000000"),
+            ("1 bn", "1000000000"),
+            ("1 T", "1000000000000"),
+            ("3 mille", "3000"),
+            ("3 thousand", "3000"),
+            ("2 MILLION", "2000000"),
+            ("1 milliard", "1000000000"),
+            ("1 billion", "1000000000"),
+            ("1 trillion", "1000000000000"),
+            ("5 m", "5 Metre"),
+        ]);
     }
 
     #[test]
-    fn the_places_a_line_asks_for_travel_with_its_result() {
-        let places = |sheet: &str| match lines(sheet).pop() {
-            Some(CalcLine::Value { places, .. }) => places,
-            other => panic!("no value: {other:?}"),
-        };
-        assert_eq!(places("pi à 5 chiffres"), Some(5));
-        assert_eq!(places("1,236 km à 2 décimales"), Some(2));
-        assert_eq!(places("pi"), None);
-        assert_eq!(card_lines("pi à 5 chiffres", today())[0].places, Some(5));
+    fn a_base_or_an_exponent_writes_a_number_too() {
+        check(&[("0xFF", "255"), ("0b1010", "10"), ("0o377", "255"), ("5,3e+3", "5300"), ("2e-2", "0.02")]);
+    }
+
+    // --- Operators.
+
+    #[test]
+    fn operators_are_symbols_or_words_in_either_language() {
+        check(&[
+            ("2 plus 3", "5"),
+            ("2 et 3", "5"),
+            ("2 and 3", "5"),
+            ("2 avec 3", "5"),
+            ("2 with 3", "5"),
+            ("5 moins 3", "2"),
+            ("5 minus 3", "2"),
+            ("5 sans 3", "2"),
+            ("5 without 3", "2"),
+            ("2 fois 3", "6"),
+            ("2 times 3", "6"),
+            ("2 multiplié par 3", "6"),
+            ("2 multiplied by 3", "6"),
+            ("2 mul 3", "6"),
+            ("6 divisé par 3", "2"),
+            ("6 divided by 3", "2"),
+            ("6 × 3", "18"),
+            ("6 ÷ 3", "2"),
+        ]);
     }
 
     #[test]
-    fn a_price_per_hour_times_hours_is_euros() {
-        let sheet = "prix = 0,045 €/h\nserveurs = 3\ncoût = prix × 730 h × serveurs";
-        assert_eq!(
-            lines(sheet).pop(),
-            Some(CalcLine::Value {
-                value: number("98.55", Some(UnitId::Euro)),
-                name: Some("coût".into()),
-                aggregate: false,
-                dimension: Dimension::Euro,
-                places: None,
-            })
-        );
-        assert_eq!(
-            value("0,045 €/h"),
-            CalcValue::Number {
-                value: "0.045".into(),
-                unit: Some(CalcUnit {
-                    unit: UnitId::Euro,
-                    per: Some(UnitId::Hour)
-                })
-            }
-        );
+    fn a_remainder_takes_the_divisor_s_sign() {
+        check(&[("7 mod 3", "1"), ("-7 mod 3", "2"), ("7 mod -3", "-2")]);
     }
 
     #[test]
-    fn a_percentage_taken_off_then_added_is_a_share_each_time() {
-        let sheet = "coût = 98,55 €\nremise = 15 %\nttc = coût − remise + 20 %";
-        assert_eq!(
-            match lines(sheet).pop() {
-                Some(CalcLine::Value { value, .. }) => value,
-                _ => panic!(),
-            },
-            number("100.521", Some(UnitId::Euro))
-        );
+    fn a_parenthesis_right_after_a_value_multiplies_it() {
+        check(&[("6 (3)", "18"), ("2 (1 + 1)", "4")]);
     }
 
     #[test]
-    fn dates_move_by_days_weeks_and_months_and_subtract_into_days() {
-        assert_eq!(
-            value("aujourd'hui + 45 jours"),
-            CalcValue::Date {
-                date: NaiveDate::from_ymd_opt(2026, 11, 30).unwrap()
-            }
-        );
-        assert_eq!(
-            value("today + 2 wk"),
-            CalcValue::Date {
-                date: NaiveDate::from_ymd_opt(2026, 10, 30).unwrap()
-            }
-        );
-        assert_eq!(
-            value("31/01/2026 + 1 mois"),
-            CalcValue::Date {
-                date: NaiveDate::from_ymd_opt(2026, 2, 28).unwrap()
-            }
-        );
-        assert_eq!(
-            value("16/10/2026 − 01/01/2026"),
-            number("288", Some(UnitId::Day))
-        );
-        assert_eq!(error("aujourd'hui + 3 h"), CalcError::DateShift);
+    fn bit_operations_take_whole_numbers_below_the_sums() {
+        check(&[
+            ("6 & 3", "2"),
+            ("6 | 3", "7"),
+            ("6 xor 3", "5"),
+            ("1 << 4", "16"),
+            ("256 >> 4", "16"),
+            ("1 + 1 << 2", "8"),
+            ("1,5 & 1", "error: NotWhole"),
+        ]);
     }
 
     #[test]
-    fn a_duration_into_weeks_keeps_the_days_left() {
-        assert_eq!(
-            value("45 jours en sem"),
-            CalcValue::Span {
-                parts: vec![
-                    SpanPart {
-                        value: "6".into(),
-                        unit: UnitId::Week
-                    },
-                    SpanPart {
-                        value: "3".into(),
-                        unit: UnitId::Day
-                    },
-                ]
-            }
-        );
-        let sheet = "livraison = aujourd'hui + 45 jours\nlivraison − aujourd'hui en sem";
-        assert!(matches!(
-            lines(sheet).pop(),
-            Some(CalcLine::Value {
-                value: CalcValue::Span { .. },
-                ..
-            })
-        ));
+    fn a_division_by_zero_is_an_error_of_its_own() {
+        check(&[("1 / 0", "error: DivisionByZero"), ("5 mod 0", "error: DivisionByZero")]);
+    }
+
+    // --- Words around the figures.
+
+    #[test]
+    fn a_label_before_a_colon_is_read_past() {
+        check(&[("Prix : 11 € + 34,45 €", "45.45 Euro")]);
     }
 
     #[test]
-    fn total_and_mean_read_the_block_above_and_a_heading_starts_another() {
-        let sheet =
-            "# Budget\na = 100 €\nb = 26 €\nmensuel = total\nmensuel × 12\n\nc = 3 €\nmoyenne";
-        let found = lines(sheet);
-        assert_eq!(
-            found[3],
-            CalcLine::Value {
-                value: number("126", Some(UnitId::Euro)),
-                name: Some("mensuel".into()),
-                aggregate: true,
-                dimension: Dimension::Euro,
-                places: None,
-            }
-        );
-        assert!(
-            matches!(&found[4], CalcLine::Value { value, .. } if *value == number("1512", Some(UnitId::Euro)))
-        );
-        assert!(
-            matches!(&found[7], CalcLine::Value { value, .. } if *value == number("3", Some(UnitId::Euro)))
-        );
-        assert_eq!(error("total"), CalcError::NothingAbove);
+    fn words_leading_up_to_a_result_and_quoted_text_are_read_past() {
+        check(&[("275 € pour le \"Modèle 227\"", "275 Euro"), ("999 € (pour l'iPhone)", "999 Euro")]);
     }
 
     #[test]
-    fn an_error_stays_on_its_line_and_says_why() {
-        let sheet = "distance = 5 km\ndistance + 3 Go\ndistance en m";
-        let found = lines(sheet);
-        assert_eq!(
-            found[1],
-            CalcLine::Error {
-                error: CalcError::Mismatch {
-                    expected: Dimension::Length,
-                    found: Dimension::Data,
-                    unit: Some(CalcUnit {
-                        unit: UnitId::Gigabyte,
-                        per: None
-                    }),
-                }
-            }
-        );
-        assert!(matches!(found[2], CalcLine::Value { .. }));
-        assert_eq!(error("x + 1"), CalcError::UnknownName { name: "x".into() });
-        assert_eq!(error("4 / 0"), CalcError::DivisionByZero);
+    fn words_alone_after_a_result_are_an_error_not_prose() {
+        assert!(last("5 jours ouvrés").starts_with("error:"));
     }
 
     #[test]
-    fn a_conversion_between_currencies_is_refused_offline() {
-        assert_eq!(error("100 € en $"), CalcError::Currency);
-        assert!(matches!(error("100 € + 3 $"), CalcError::Mismatch { .. }));
-        assert_eq!(value("100 € × 3"), number("300", Some(UnitId::Euro)));
+    fn a_line_with_no_figure_and_no_name_is_a_sentence() {
+        check(&[("Les courses de la semaine", "text")]);
     }
 
     #[test]
-    fn headings_comments_and_sentences_have_no_result_and_no_error() {
+    fn a_comment_line_and_a_heading_compute_nothing() {
+        assert_eq!(lines("// note\n# Budget\n"), ["comment", "# Budget", "blank"]);
+    }
+
+    #[test]
+    fn a_comment_after_an_expression_is_read_past() {
+        check(&[("2 + 2 // 4", "4")]);
+    }
+
+    // --- Names and the lines above.
+
+    #[test]
+    fn a_name_holds_its_result_from_its_line_down() {
         assert_eq!(
-            lines("# Planning\n// une remarque\nLe serveur de recette\n"),
-            [
-                CalcLine::Heading {
-                    title: "Planning".into()
-                },
-                CalcLine::Comment,
-                CalcLine::Text,
-                CalcLine::Blank,
-            ]
+            lines("prix = 120 €\nprix * 2\nprix = 10 €\nprix * 2"),
+            ["120 Euro", "240 Euro", "10 Euro", "20 Euro"]
         );
     }
 
     #[test]
-    fn a_copied_sheet_reads_back_with_its_results_as_comments() {
-        assert_eq!(
-            value("prix = 120 € // 120,00 €"),
-            number("120", Some(UnitId::Euro))
-        );
+    fn a_name_used_before_it_is_given_is_unknown() {
+        assert_eq!(lines("taux * 2\ntaux = 3"), ["error: UnknownName { name: \"taux\" }", "3"]);
     }
 
     #[test]
-    fn a_variable_says_where_it_is_given_and_read() {
-        let sheet = evaluate("a = 2\nb = a × 3\na = 5\na + b", today());
+    fn a_word_of_the_grammar_cannot_be_a_name() {
+        check(&[("en = 5", "error: Reserved { word: \"en\" }")]);
+    }
+
+    #[test]
+    fn a_name_defined_above_hides_a_value_word_from_its_line_down() {
+        assert_eq!(lines("1\n2\ntotal\ntotal = 7\ntotal + 1"), ["1", "2", "3", "7", "8"]);
+    }
+
+    #[test]
+    fn previous_is_the_last_result_above() {
+        assert_eq!(lines("10\nphrase sans chiffre\npréc * 2\nprev + 1"), ["10", "text", "20", "21"]);
+        check(&[("préc", "error: NoPrevious")]);
+    }
+
+    #[test]
+    fn the_variables_say_where_each_name_was_given_and_which_lines_read_it() {
+        let sheet = evaluate("a = 2\nb = a * a\na = 5\na + b", today());
+
         let found: Vec<_> = sheet
             .variables
             .iter()
             .map(|variable| (variable.name.as_str(), variable.line, variable.uses.clone()))
             .collect();
+        assert_eq!(found, [("a", 0, vec![1]), ("b", 1, vec![3]), ("a", 2, vec![3])]);
+        assert_eq!(value_text(&sheet.variables[1].value), "4");
+    }
+
+    // --- Blocks.
+
+    #[test]
+    fn total_and_mean_read_the_quantities_above_in_their_block() {
         assert_eq!(
-            found,
-            [("a", 0, vec![1]), ("b", 1, vec![3]), ("a", 2, vec![3])]
+            lines("10 €\n20 €\ntotal\nmoyenne\n\n5 €\ntotal"),
+            ["10 Euro", "20 Euro", "30 Euro", "15 Euro", "blank", "5 Euro", "5 Euro"]
         );
     }
 
     #[test]
-    fn the_editor_is_told_what_kind_is_being_converted_and_where_the_words_are() {
-        let sheet = evaluate("3 h 20 min en ", today());
-        let row = &sheet.rows[0];
-        assert_eq!(row.converting, Some(Dimension::Time));
-        assert!(matches!(
-            row.line,
-            CalcLine::Error {
-                error: CalcError::Unreadable { .. }
-            }
-        ));
-        let kinds: Vec<_> = row.spans.iter().map(|span| span.kind).collect();
+    fn a_heading_starts_a_block_as_a_blank_line_does() {
+        assert_eq!(lines("10\n# Next\n3\ntotal"), ["10", "# Next", "3", "3"]);
+        assert_eq!(lines("10\n# Next\n3\nsum")[3], "3");
+    }
+
+    #[test]
+    fn a_total_with_nothing_above_in_its_block_is_an_error() {
+        assert_eq!(lines("5\n\ntotal"), ["5", "blank", "error: NothingAbove"]);
+    }
+
+    #[test]
+    fn a_total_is_marked_as_an_aggregate_and_not_added_again() {
+        let sheet = evaluate("1\n2\ntotal\ntotal", today());
+
+        let aggregates: Vec<_> = sheet
+            .rows
+            .iter()
+            .map(|row| matches!(row.line, CalcLine::Value { aggregate: true, .. }))
+            .collect();
+        assert_eq!(aggregates, [false, false, true, true]);
+        assert_eq!(written(&sheet.rows[3].line), "3");
+    }
+
+    // --- Units.
+
+    #[test]
+    fn quantities_of_one_kind_add_up_in_the_unit_written_first() {
+        check(&[
+            ("1 km + 500 m", "1.5 Kilometre"),
+            ("500 g + 1 kg", "1500 Gram"),
+            ("1 Go + 512 Mo", "1.512 Gigabyte"),
+            ("2 € + 3 €", "5 Euro"),
+        ]);
+    }
+
+    #[test]
+    fn quantities_written_side_by_side_add_up() {
+        check(&[("3 h 20 min en min", "200 Minute"), ("1 m 20 cm", "1.2 Metre")]);
+    }
+
+    #[test]
+    fn en_or_a_conversion_word_writes_a_quantity_in_another_unit() {
+        check(&[
+            ("1 km en m", "1000 Metre"),
+            ("1 mile in km", "1.609344 Kilometre"),
+            ("2 h to min", "120 Minute"),
+            ("1 kg as g", "1000 Gram"),
+            ("1 Gio en Mio", "1024 Mebibyte"),
+            ("12 pt en px", "16 Pixel"),
+        ]);
+    }
+
+    #[test]
+    fn a_temperature_is_converted_by_formula() {
+        check(&[
+            ("100 °C en °F", "212 Fahrenheit"),
+            ("32 °F en °C", "0 Celsius"),
+            ("0 °C en K", "273.15 Kelvin"),
+            ("38 °C en °F", "100.4 Fahrenheit"),
+            ("0 K en °C", "-273.15 Celsius"),
+        ]);
+    }
+
+    #[test]
+    fn quantities_of_different_kinds_do_not_mix() {
+        assert!(last("1 km + 3 Go").starts_with("error: Mismatch"));
+        assert!(last("1 € + 1 $").starts_with("error: Mismatch"));
+        assert!(last("1 kg en m").starts_with("error: NotConvertible"));
+    }
+
+    #[test]
+    fn euros_and_dollars_are_never_converted_into_each_other() {
+        check(&[("100 € en $", "error: Currency"), ("100 $ en €", "error: Currency")]);
+    }
+
+    #[test]
+    fn a_quantity_carries_its_dimensions_through_a_product_or_a_quotient() {
+        check(&[
+            ("20 €/h * 3 h", "60 Euro"),
+            ("100 km / 2 h", "50 Kilometre/Hour"),
+            ("1 / 2 s", "0.5 Hertz"),
+            ("60 Hz * 2 s", "120"),
+            ("1 Go / 1 Mo/s en s", "1000 Second"),
+        ]);
+    }
+
+    #[test]
+    fn a_rate_kept_as_a_fraction_reads_back_exactly() {
+        check(&[("0,045 €/h * 1 h", "0.045 Euro")]);
+    }
+
+    #[test]
+    fn a_duration_of_no_unit_written_is_shown_in_the_largest_unit_it_fills() {
+        check(&[
+            ("100 km / 50 km/h", "2 Hour"),
+            ("86400 m / 1 m/s", "1 Day"),
+            ("1 m / 4 m/s", "250 Millisecond"),
+        ]);
+    }
+
+    #[test]
+    fn a_duration_converted_keeps_the_whole_units_and_what_is_left() {
+        check(&[
+            ("45 jours en sem", "6 Week 3 Day"),
+            ("90 min en h", "1 Hour 30 Minute"),
+            ("14 jours en sem", "2 Week"),
+        ]);
+    }
+
+    // --- Screen units.
+
+    #[test]
+    fn a_pixel_an_em_and_a_rem_follow_the_sheet_s_settings_from_their_line_down() {
         assert_eq!(
-            kinds,
+            lines(
+                "3 in en px\nppi = 326\n1 in en px\n2 em en px\nem = 20 px\n2 em en px\nrem = 18\n1 rem en px"
+            ),
+            ["288 Pixel", "326", "326 Pixel", "32 Pixel", "20 Pixel", "40 Pixel", "18 Pixel", "18 Pixel"]
+        );
+    }
+
+    #[test]
+    fn an_inch_is_exactly_its_pixels_both_ways() {
+        let sheet = "1 in en px\n96 px en in\n2,54 cm en px\n20 px en px\nppi = 326\n1 in en px\n326 px en in\nem = 20 px\n1 em en px";
+
+        assert_eq!(
+            lines(sheet),
             [
-                TokenKind::Number,
-                TokenKind::Unit,
-                TokenKind::Number,
-                TokenKind::Unit,
-                TokenKind::Keyword
+                "96 Pixel",
+                "1 Inch",
+                "96 Pixel",
+                "20 Pixel",
+                "326",
+                "326 Pixel",
+                "1 Inch",
+                "20 Pixel",
+                "20 Pixel"
             ]
         );
     }
 
     #[test]
-    fn a_card_shows_the_last_four_lines_that_gave_something() {
-        let sheet = "a = 1\nb = 2\n// c\nc = 3\nd = 4\ne = 5 // 5\nnope +";
-        let card = card_lines(sheet, today());
-        let expressions: Vec<_> = card.iter().map(|line| line.expression.as_str()).collect();
-        assert_eq!(expressions, ["b = 2", "c = 3", "d = 4", "e = 5"]);
+    fn a_setting_is_above_zero_and_no_name_for_total() {
+        assert_eq!(lines("ppi = 0"), ["error: NotPositive"]);
+        assert_eq!(lines("ppi = 200\ntotal"), ["200", "error: NothingAbove"]);
+        assert!(last("ppi = 3 kg").starts_with("error: Mismatch"));
     }
 
     #[test]
-    fn a_syntax_word_is_no_name_and_says_so_on_its_line_alone() {
-        let found = lines("a = 2\nen = 5\nDe = 1\na × 3");
+    fn in_is_an_inch_after_a_number_and_a_conversion_before_a_notation() {
+        check(&[("2 in en cm", "5.08 Centimetre"), ("255 in hex", "FF base 16")]);
+    }
+
+    // --- Functions and constants.
+
+    #[test]
+    fn functions_take_their_argument_with_or_without_parentheses() {
+        check(&[
+            ("sqrt 16", "4"),
+            ("racine(16)", "4"),
+            ("racine 3 (8)", "2"),
+            ("cbrt 27", "3"),
+            ("log 2 (8)", "3"),
+            ("log 1000", "3"),
+            ("abs -3", "3"),
+            ("arrondi(2,5)", "3"),
+            ("round 2,4", "2"),
+            ("plafond 2,1", "3"),
+            ("ceil 2,1", "3"),
+            ("plancher 2,9", "2"),
+            ("floor -2,1", "-3"),
+        ]);
+    }
+
+    #[test]
+    fn a_root_or_a_logarithm_outside_its_domain_is_an_error_of_its_own() {
+        check(&[
+            ("sqrt -4", "error: NegativeRoot"),
+            ("log 0", "error: LogDomain"),
+            ("ln -1", "error: LogDomain"),
+            ("log 1 (8)", "error: LogDomain"),
+        ]);
+    }
+
+    #[test]
+    fn constants_are_named_and_a_name_hides_them() {
+        assert!(last("pi").starts_with("3.14159265358979"));
+        assert!(last("τ").starts_with("6.28318530717958"));
+        assert!(last("e").starts_with("2.71828182845904"));
+        assert!(last("phi").starts_with("1.61803398874989"));
+        assert_eq!(lines("pi = 3\npi * 2"), ["3", "6"]);
+    }
+
+    #[test]
+    fn the_largest_or_smallest_of_numbers_of_one_kind() {
+        check(&[
+            ("le plus grand de 100 et 200", "200"),
+            ("larger of 3 and 9 and 4", "9"),
+            ("le plus petit de 3 et 1", "1"),
+            ("le plus grand de 2 m et 150 cm", "2 Metre"),
+        ]);
+    }
+
+    // --- Rounding.
+
+    #[test]
+    fn a_line_rounds_its_own_value_and_says_its_places() {
+        let sheet = evaluate("1 / 3 à 2 décimales\npréc * 3", today());
+
+        assert_eq!(written(&sheet.rows[0].line), "0.33");
+        assert!(matches!(sheet.rows[0].line, CalcLine::Value { places: Some(2), .. }));
+        assert_eq!(written(&sheet.rows[1].line), "0.99");
+    }
+
+    #[test]
+    fn rounding_words_round_half_away_up_down_or_to_a_step() {
+        check(&[
+            ("2 / 3 to 3 dp", "0.667"),
+            ("1 / 7 à 5 chiffres", "0.14286"),
+            ("2,5 arrondi", "3"),
+            ("-2,5 rounded", "-3"),
+            ("2,1 arrondi supérieur", "3"),
+            ("2,9 arrondi inférieur", "2"),
+            ("1234 au 10 près", "1230"),
+            ("1235 to nearest 10", "1240"),
+            ("1234 au millier près", "1000"),
+            ("1251 à la centaine près", "1300"),
+            ("11 arrondi supérieur au 5 près", "15"),
+        ]);
+    }
+
+    #[test]
+    fn a_quantity_rounds_in_the_unit_it_is_shown_in() {
+        check(&[("1 km / 3 en m à 1 décimale", "333.3 Metre")]);
+    }
+
+    // --- Notations.
+
+    #[test]
+    fn a_plain_number_is_written_in_the_notation_the_line_asks() {
+        check(&[
+            ("255 en hex", "FF base 16"),
+            ("10 en base 2", "1010 base 2"),
+            ("8 en oct", "10 base 8"),
+            ("hex(255)", "FF base 16"),
+            ("bin(5)", "101 base 2"),
+            ("-255 en hex", "-FF base 16"),
+            ("int(0xFF)", "255"),
+            ("5300 en sci", "5.3e3"),
+            ("2 / 10 en fraction", "1/5"),
+            ("-1 / 3 en fraction", "-1/3"),
+            ("20 / 5 en multiple", "×4"),
+            ("20 % en décimal", "0.2"),
+        ]);
+    }
+
+    #[test]
+    fn a_fraction_in_a_base_is_an_error() {
+        check(&[("1,5 en hex", "error: NotWhole")]);
+    }
+
+    // --- Percentages.
+
+    #[test]
+    fn the_five_questions_of_the_percentages_tool_are_lines() {
+        check(&[
+            ("20 % de 340", "68"),
+            ("30 sur 120 en %", "25 %"),
+            ("de 80 à 100", "change 25 %"),
+            ("250 + 20 %", "300"),
+            ("300 hors 20 %", "250"),
+        ]);
+    }
+
+    #[test]
+    fn a_share_is_taken_against_what_the_words_say() {
+        check(&[
+            ("5 % de plus sur 200", "210"),
+            ("5 % de moins sur 200", "190"),
+            ("5% on 200", "210"),
+            ("5% off 200", "190"),
+            ("5 % de combien font 6", "120"),
+            ("5% of what is 6", "120"),
+            ("50 en % de 100", "50 %"),
+            ("70 as a % on 20", "250 %"),
+            ("180 c'est combien de % de moins que 200", "10 %"),
+            ("50 à 75 c'est combien de %", "change 50 %"),
+            ("40 to 90 as %", "change 125 %"),
+        ]);
+    }
+
+    #[test]
+    fn a_percentage_added_to_a_quantity_is_a_share_of_it() {
+        check(&[("100 € + 20 %", "120 Euro"), ("2 h - 50 %", "1 Hour")]);
+    }
+
+    #[test]
+    fn a_proportion_solves_for_its_unknown() {
+        check(&[("6 est à 60 ce que 8 est à combien", "80"), ("6 is to 60 as 8 is to what", "80")]);
+    }
+
+    // --- Finance.
+
+    #[test]
+    fn money_grows_compounded_yearly_unless_the_line_says_otherwise() {
+        check(&[
+            ("1 000 € après 3 ans à 7 %", "1225.043 Euro"),
+            ("$1,000 after 2 years @ 10%", "1210 Dollar"),
+            ("intérêts sur 1 000 € après 2 ans à 10 %", "210 Euro"),
+        ]);
+        assert!(last("1 000 € après 1 an à 12 % composés mensuellement").starts_with("1126.82"));
+    }
+
+    #[test]
+    fn a_return_a_present_value_and_a_loan_are_lines() {
+        check(&[
+            ("500 € investis 1 500 € récupérés", "×3"),
+            ("valeur actuelle de 1 210 € dans 2 ans à 10 %", "1000 Euro"),
+        ]);
+        assert!(last("mensualité de 10 000 € sur 1 an à 12 %").starts_with("888.48"));
+        assert!(last("rendement annuel sur 100 € investis 200 € récupérés en 1 an").starts_with("100"));
+    }
+
+    #[test]
+    fn a_yearly_rate_is_a_percentage() {
+        check(&[("1 000 € après 3 ans à 7", "error: RateExpected")]);
+    }
+
+    // --- Dates.
+
+    #[test]
+    fn today_tomorrow_and_yesterday_are_the_day_given() {
+        check(&[
+            ("aujourd'hui", "2026-07-25"),
+            ("aujourd’hui", "2026-07-25"),
+            ("today", "2026-07-25"),
+            ("demain", "2026-07-26"),
+            ("yesterday", "2026-07-24"),
+        ]);
+    }
+
+    #[test]
+    fn a_date_moves_by_days_and_by_calendar_months_and_years() {
+        check(&[
+            ("aujourd'hui + 10 jours", "2026-08-04"),
+            ("aujourd'hui + 2 sem", "2026-08-08"),
+            ("aujourd'hui + 1 mois", "2026-08-25"),
+            ("aujourd'hui - 12 mois", "2025-07-25"),
+            ("aujourd'hui + 3 h", "error: DateShift"),
+        ]);
+    }
+
+    #[test]
+    fn a_date_moved_by_years_moves_by_calendar_years() {
+        check(&[
+            ("aujourd'hui - 1 an", "2025-07-25"),
+            ("aujourd'hui + 2 ans", "2028-07-25"),
+            ("today - 1 year", "2025-07-25"),
+            ("29/02/2028 + 1 an", "2029-02-28"),
+            ("aujourd'hui + 0,5 an", "2027-01-25"),
+        ]);
+    }
+
+    #[test]
+    fn two_dates_subtract_into_days() {
+        check(&[("demain - hier", "2 Day")]);
+    }
+
+    // --- Errors.
+
+    #[test]
+    fn an_error_stays_on_its_line_and_the_others_go_on() {
+        assert_eq!(lines("1 / 0\n2 + 2"), ["error: DivisionByZero", "4"]);
+    }
+
+    #[test]
+    fn an_unreadable_line_says_where_in_utf_16_units() {
+        check(&[("2 € + * 3", "error: Unreadable { at: 6 }")]);
+    }
+
+    #[test]
+    fn a_result_past_what_a_decimal_holds_overflows() {
+        check(&[("10 ^ 40", "error: Overflow")]);
+    }
+
+    // --- The sheet.
+
+    #[test]
+    fn a_sheet_is_one_row_a_line_windows_endings_included() {
+        assert_eq!(lines("1\r\n2\r\n"), ["1", "2", "blank"]);
+        assert_eq!(lines(""), ["blank"]);
+    }
+
+    #[test]
+    fn a_result_is_tidied_to_25_figures() {
+        check(&[("2 / 3", "0.6666666666666666666666667")]);
+    }
+
+    #[test]
+    fn the_spans_colour_each_token_in_utf_16_units() {
+        let sheet = evaluate("a = 1 km\né = 2 km + a // x", today());
+
+        let spans: Vec<_> = sheet.rows[1]
+            .spans
+            .iter()
+            .map(|span| (span.start, span.end, span.kind))
+            .collect();
         assert_eq!(
-            found[1],
-            CalcLine::Error {
-                error: CalcError::Reserved { word: "en".into() }
-            }
-        );
-        assert_eq!(
-            found[2],
-            CalcLine::Error {
-                error: CalcError::Reserved { word: "De".into() }
-            }
-        );
-        assert!(matches!(&found[3], CalcLine::Value { value, .. } if *value == number("6", None)));
-        let row = &evaluate("en = 5", today()).rows[0];
-        assert_eq!(
-            row.spans,
-            [CalcSpan {
-                start: 0,
-                end: 2,
-                kind: TokenKind::Error
-            }]
+            spans,
+            [
+                (0, 1, TokenKind::Name),
+                (2, 3, TokenKind::Operator),
+                (4, 5, TokenKind::Number),
+                (6, 8, TokenKind::Unit),
+                (9, 10, TokenKind::Operator),
+                (11, 12, TokenKind::Name),
+                (13, 17, TokenKind::Comment),
+            ]
         );
     }
 
     #[test]
-    fn a_name_hides_a_value_word_from_its_line_down() {
-        let found =
-            lines("a = 2\nb = 3\ntotal\ntotal = 10\ntotal + 1\naujourd'hui = 4\naujourd'hui × 2");
-        assert!(
-            matches!(&found[2], CalcLine::Value { value, aggregate: true, .. } if *value == number("5", None))
-        );
-        assert!(matches!(
-            &found[3],
-            CalcLine::Value { name: Some(name), aggregate: false, .. } if name == "total"
-        ));
-        assert!(
-            matches!(&found[4], CalcLine::Value { value, aggregate: false, .. } if *value == number("11", None))
-        );
-        assert!(matches!(&found[6], CalcLine::Value { value, .. } if *value == number("8", None)));
-
-        let found = lines("a = 2\ntotal = total\ntotal");
-        assert!(matches!(
-            &found[1],
-            CalcLine::Value {
-                aggregate: true,
-                ..
-            }
-        ));
-        assert!(
-            matches!(&found[2], CalcLine::Value { value, aggregate: false, .. } if *value == number("2", None))
-        );
-    }
-
-    #[test]
-    fn a_form_of_several_words_wins_over_a_name_of_one() {
-        assert_eq!(
-            cents("mensualité = 100 €\nmensualité de 10 000 € sur 6 ans à 6 %"),
-            number("165.73", Some(UnitId::Euro))
-        );
-        assert_eq!(
-            value("mensualité = 100 €\nmensualité + 1 €"),
-            number("101", Some(UnitId::Euro))
-        );
-        assert_eq!(
-            cents("total = $2\ntotal cost of $10,000 over 6 years at 6%"),
-            number("11932.48", Some(UnitId::Dollar))
-        );
-        assert_eq!(
-            value("racine = 5\nracine carrée(16) + racine"),
-            number("9", None)
-        );
-    }
-
-    #[test]
-    fn each_concept_reads_in_french_and_in_english() {
-        let date = |days: u64| CalcValue::Date {
-            date: today().checked_add_days(chrono::Days::new(days)).unwrap(),
+    fn a_label_and_a_setting_are_coloured_apart_from_names() {
+        let kinds = |line: &str| -> Vec<TokenKind> {
+            evaluate(line, today()).rows[0].spans.iter().map(|span| span.kind).collect()
         };
-        let pairs = [
+
+        assert_eq!(kinds("Prix : 3")[..2], [TokenKind::Comment, TokenKind::Number]);
+        assert_eq!(kinds("ppi = 300")[0], TokenKind::Keyword);
+        assert_eq!(kinds("Une phrase"), []);
+        assert_eq!(kinds("en = 5")[0], TokenKind::Error);
+    }
+
+    #[test]
+    fn after_en_or_a_the_row_says_what_kind_is_being_converted() {
+        let converting = |line: &str| evaluate(line, today()).rows[0].converting;
+
+        assert_eq!(converting("5 km en"), Some(Dimension::Length));
+        assert_eq!(converting("3 h en min"), Some(Dimension::Time));
+        assert_eq!(converting("5 km"), None);
+    }
+
+    #[test]
+    fn a_line_says_the_dimension_of_its_result() {
+        let dimension = |line: &str| match evaluate(line, today()).rows[0].line {
+            CalcLine::Value { dimension, .. } => dimension,
+            _ => panic!("a value"),
+        };
+
+        assert_eq!(dimension("3 km"), Dimension::Length);
+        assert_eq!(dimension("3"), Dimension::Number);
+        assert_eq!(dimension("aujourd'hui"), Dimension::Date);
+        assert_eq!(dimension("20 €/h"), Dimension::Rate);
+    }
+
+    // --- A card.
+
+    #[test]
+    fn a_card_shows_the_last_four_lines_that_gave_something() {
+        let sheet = "1\n2\nnot read\n3\n# h\n4 // four\n5\n1 / 0";
+
+        let shown: Vec<_> = card_lines(sheet, today())
+            .iter()
+            .map(|line| (line.expression.clone(), value_text(&line.value)))
+            .collect();
+
+        assert_eq!(
+            shown,
+            [
+                ("2".to_string(), "2".to_string()),
+                ("3".to_string(), "3".to_string()),
+                ("4".to_string(), "4".to_string()),
+                ("5".to_string(), "5".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_card_line_carries_its_aggregate_and_its_places() {
+        let shown = card_lines("1\n2\ntotal\n1 / 3 à 2 décimales", today());
+
+        let found: Vec<_> = shown.iter().map(|line| (line.aggregate, line.places)).collect();
+        assert_eq!(found, [(false, None), (false, None), (true, None), (false, Some(2))]);
+    }
+
+    #[test]
+    fn a_sheet_with_no_result_gives_a_card_nothing() {
+        assert!(card_lines("", today()).is_empty());
+        assert!(card_lines("des mots", today()).is_empty());
+    }
+
+    // --- Kept from the tests before.
+
+    /// On a stack overflow the process stops, the whole test binary with it.
+    #[test]
+    fn a_line_nested_past_reason_is_an_error_not_a_crash() {
+        for line in ["(".repeat(5_000) + "1", "-".repeat(50_000) + "1"] {
+            assert_eq!(evaluate(&line, today()).rows.len(), 1);
+        }
+        let nested = format!("{}2{}", "(".repeat(100), ")".repeat(100));
+        assert_eq!(last(&nested), "2");
+    }
+
+    #[test]
+    fn a_root_of_any_degree_is_computed_within_a_moment() {
+        let started = std::time::Instant::now();
+
+        assert!(last("racine 4000000000 (2)").starts_with("1.000000000173286795"));
+        assert!(last("racine 10000000000 (2)").starts_with("1.000000000069314"));
+        check(&[
+            ("racine 4000000000 (1)", "1"),
+            ("racine 64 (18446744073709551616)", "2"),
+            ("racine 10000000000 (-2)", "error: NegativeRoot"),
+            ("racine 10000000001 (-1)", "-1"),
+            ("racine 10000000000 (0)", "0"),
+            ("racine 2,5 (8)", "error: Unsupported"),
+        ]);
+        assert!(last("log 1,0000001 (2)").starts_with("6931472.15"));
+        assert!(
+            last("rendement annuel sur 1 € investis 2 € récupérés en 4000000000 ans")
+                .starts_with("0.0000000173286795")
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_sheet_copied_with_its_results_as_comments_computes_the_same() {
+        check(&[("prix = 120 € // 120,00 €", "120 Euro")]);
+    }
+
+    #[test]
+    fn each_concept_reads_alike_in_french_and_in_english() {
+        for (french, english) in [
             ("5 km en m", "5 km in m"),
             ("5 km vers m", "5 km as m"),
             ("1,44 To à 100 Mo/s", "1,44 To at 100 Mo/s"),
@@ -1222,733 +1471,222 @@ mod tests {
             ("a = 1\nb = 3\nsomme", "a = 1\nb = 3\nsum"),
             ("a = 1\nb = 3\nmoyenne", "a = 1\nb = 3\navg"),
             ("demain", "tomorrow"),
-        ];
-        for (french, english) in pairs {
-            assert_eq!(value(french), value(english), "{french} / {english}");
+        ] {
+            assert_eq!(last(french), last(english), "{french} / {english}");
         }
-        assert_eq!(value("demain"), date(1));
-        assert_eq!(value("Aujourd'hui"), date(0));
     }
 
     #[test]
-    fn a_sheet_written_before_the_table_reads_the_same() {
+    fn a_sheet_written_before_the_word_table_reads_the_same() {
         let sheet = "# Budget\nhébergement = 100,521 €\ndomaines = 4,99 €\nmensuel = total\nmensuel × 12\n3 h 20 min en min\n20 % of 340\n100 € en $";
-        let found = lines(sheet);
-        assert_eq!(found.len(), 8);
-        assert_eq!(
-            found[0],
-            CalcLine::Heading {
-                title: "Budget".into()
-            }
-        );
-        assert!(
-            matches!(&found[3], CalcLine::Value { value, aggregate: true, .. } if *value == number("105.511", Some(UnitId::Euro)))
-        );
-        assert!(
-            matches!(&found[4], CalcLine::Value { value, .. } if *value == number("1266.132", Some(UnitId::Euro)))
-        );
-        assert!(
-            matches!(&found[5], CalcLine::Value { value, .. } if *value == number("200", Some(UnitId::Minute)))
-        );
-        assert!(matches!(&found[6], CalcLine::Value { value, .. } if *value == number("68", None)));
-        assert_eq!(
-            found[7],
-            CalcLine::Error {
-                error: CalcError::Currency
-            }
-        );
-    }
 
-    #[test]
-    fn operators_are_written_in_words_in_both_languages() {
-        let cases = [
-            ("10 plus 5", "15"),
-            ("10 et 5", "15"),
-            ("10 and 5", "15"),
-            ("10 avec 5", "15"),
-            ("10 with 5", "15"),
-            ("10 moins 4", "6"),
-            ("10 minus 4", "6"),
-            ("10 subtract 4", "6"),
-            ("200 sans 30", "170"),
-            ("200 without 30", "170"),
-            ("8 fois 9", "72"),
-            ("8 times 9", "72"),
-            ("6 multiplié par 7", "42"),
-            ("6 multiplied by 7", "42"),
-            ("6 mul 7", "42"),
-            ("42 divisé par 6", "7"),
-            ("42 divided by 6", "7"),
-            ("42 divide by 6", "7"),
-            ("17 mod 5", "2"),
-            ("17 modulo 5", "2"),
-            ("-7 mod 3", "2"),
-            ("2 + 3 fois 4", "14"),
-        ];
-        for (line, result) in cases {
-            assert_eq!(value(line), number(result, None), "{line}");
-        }
         assert_eq!(
-            value("17 km mod 5 km"),
-            number("2", Some(UnitId::Kilometre))
-        );
-        assert_eq!(error("5 mod 0"), CalcError::DivisionByZero);
-        assert!(matches!(error("17 km mod 5"), CalcError::Mismatch { .. }));
-        assert_eq!(
-            error("fois = 3"),
-            CalcError::Reserved {
-                word: "fois".into()
-            }
-        );
-    }
-
-    #[test]
-    fn without_subtracts_and_hors_still_takes_a_share_back_off() {
-        assert_eq!(value("300 sans 20 %"), number("240", None));
-        assert_eq!(value("300 without 20 %"), number("240", None));
-        assert_eq!(value("300 hors 20 %"), number("250", None));
-        assert_eq!(value("300 excluding 20 %"), number("250", None));
-    }
-
-    #[test]
-    fn a_parenthesis_after_a_value_multiplies_it() {
-        assert_eq!(value("6 (3)"), number("18", None));
-        assert_eq!(value("2 (3 + 4)"), number("14", None));
-        assert_eq!(value("(1 + 2)(3 + 1)"), number("12", None));
-        assert_eq!(value("a = 4\n3 (a)"), number("12", None));
-    }
-
-    #[test]
-    fn the_previous_result_is_the_last_line_above_that_gave_one() {
-        assert_eq!(value("10 + 5\npréc × 2"), number("30", None));
-        assert_eq!(value("10 + 5\n// double\n\nprev × 2"), number("30", None));
-        assert_eq!(
-            value("a = 3 €\nx +\nprécédent + 1 €"),
-            number("4", Some(UnitId::Euro))
-        );
-        assert_eq!(error("préc + 1"), CalcError::NoPrevious);
-        assert_eq!(value("préc = 2\npréc × 3"), number("6", None));
-    }
-
-    #[test]
-    fn a_label_a_quote_and_a_remark_are_left_out_of_the_computation() {
-        assert_eq!(
-            value("Prix : 11 € + 34,45 €"),
-            number("45.45", Some(UnitId::Euro))
-        );
-        assert_eq!(value("Mensuel : 1200 / 12"), number("100", None));
-        assert_eq!(value("Price HT : ht = 100\nht × 2"), number("200", None));
-        assert_eq!(
-            value("275 € pour le \"Modèle 227\""),
-            number("275", Some(UnitId::Euro))
-        );
-        assert_eq!(value("275 for the « Model 227 »"), number("275", None));
-        assert_eq!(
-            value("\"Loyer\" 800 € + 50 €"),
-            number("850", Some(UnitId::Euro))
-        );
-        assert_eq!(
-            value("999 € (pour l'iPhone, en promo)"),
-            number("999", Some(UnitId::Euro))
-        );
-        assert_eq!(
-            value("999 € (for iPhone) + 1 €"),
-            number("1000", Some(UnitId::Euro))
-        );
-        assert_eq!(value("2 × (3 + 4)"), number("14", None));
-        assert!(matches!(
-            error("5 jours ouvrés"),
-            CalcError::Unreadable { .. }
-        ));
-
-        let row = &evaluate("Prix : 11 € \"x\"", today()).rows[0];
-        let kinds: Vec<_> = row.spans.iter().map(|span| span.kind).collect();
-        assert_eq!(
-            kinds,
+            lines(sheet),
             [
-                TokenKind::Comment,
-                TokenKind::Number,
-                TokenKind::Unit,
-                TokenKind::Comment
+                "# Budget",
+                "100.521 Euro",
+                "4.99 Euro",
+                "105.511 Euro",
+                "1266.132 Euro",
+                "200 Minute",
+                "68",
+                "error: Currency"
             ]
         );
-        assert_eq!((row.spans[0].start, row.spans[0].end), (0, 6));
-        assert_eq!(lines("Prix :"), [CalcLine::Text]);
     }
 
     #[test]
-    fn large_numbers_are_written_with_their_scale() {
-        let cases = [
-            ("2k", "2000"),
-            ("3M", "3000000"),
-            ("1,5 milliard", "1500000000"),
-            ("2 Md", "2000000000"),
-            ("2 bn", "2000000000"),
-            ("1 T", "1000000000000"),
-            ("1 tn", "1000000000000"),
-            ("10 mille", "10000"),
-            ("10 thousand", "10000"),
-            ("2 millions", "2000000"),
-            ("1 billion", "1000000000"),
-            ("1 trillion", "1000000000000"),
-            ("1 mille milliards", "1000000000000"),
-        ];
-        for (line, result) in cases {
-            assert_eq!(value(line), number(result, None), "{line}");
-        }
-        assert_eq!(value("2k €"), number("2000", Some(UnitId::Euro)));
-        assert_eq!(value("3 m"), number("3", Some(UnitId::Metre)));
-        assert_eq!(value("2 K"), number("2", Some(UnitId::Kelvin)));
-        assert_eq!(value("k = 5\n2k"), number("2000", None));
-    }
-
-    #[test]
-    fn thousands_grouped_by_a_space_read_back_as_the_front_writes_them() {
-        assert_eq!(value("5 300"), number("5300", None));
-        assert_eq!(
-            value("1\u{202f}578,13 € + 1 €"),
-            number("1579.13", Some(UnitId::Euro))
+    fn a_form_of_several_words_wins_over_a_name_of_one() {
+        assert!(
+            last("mensualité = 100 €\nmensualité de 10 000 € sur 6 ans à 6 %").starts_with("165.72887893")
         );
-        assert_eq!(
-            value("1\u{a0}578,13 €"),
-            number("1578.13", Some(UnitId::Euro))
-        );
-    }
-
-    fn starts(line: &str, figures: &str) {
-        match value(line) {
-            CalcValue::Number { value, .. } => {
-                assert!(value.starts_with(figures), "{line}: {value}");
-            }
-            other => panic!("{line}: {other:?}"),
-        }
-    }
-
-    fn based(digits: &str, radix: u32) -> CalcValue {
-        CalcValue::Base {
-            digits: digits.into(),
-            radix,
-            negative: false,
-        }
-    }
-
-    #[test]
-    fn a_line_rounds_its_own_value_in_both_languages() {
-        let cases = [
-            ("1/3 à 2 décimales", "0.33"),
-            ("1/3 to 2 dp", "0.33"),
-            ("2/3 à 1 décimale", "0.7"),
-            ("pi à 5 chiffres", "3.14159"),
-            ("pi to 5 digits", "3.14159"),
-            ("5,5 arrondi", "6"),
-            ("5,5 rounded", "6"),
-            ("-5,5 arrondi", "-6"),
-            ("5,5 arrondi inférieur", "5"),
-            ("5,5 rounded down", "5"),
-            ("5,2 arrondi supérieur", "6"),
-            ("5,2 rounded up", "6"),
-            ("37 au 10 près", "40"),
-            ("37 to nearest 10", "40"),
-            ("2100 au millier près", "2000"),
-            ("2100 to nearest thousand", "2000"),
-            ("490 à la centaine près", "500"),
-            ("490 to the nearest hundred", "500"),
-            ("21 arrondi supérieur au 5 près", "25"),
-            ("21 rounded up to nearest 5", "25"),
-        ];
-        for (line, result) in cases {
-            assert_eq!(value(line), number(result, None), "{line}");
-        }
-        assert_eq!(value("x = 1/3 à 2 décimales\nx × 3"), number("0.99", None));
-        assert_eq!(
-            value("1,236 km à 2 décimales"),
-            number("1.24", Some(UnitId::Kilometre))
-        );
-        assert_eq!(value("33,333 % à 1 décimale"), percent("33.3", false));
-        assert_eq!(value("1,44 To à 100 Mo/s"), number("4", Some(UnitId::Hour)));
-    }
-
-    #[test]
-    fn functions_read_with_or_without_parentheses() {
-        let cases = [
-            ("sqrt(16)", "4"),
-            ("sqrt 16", "4"),
-            ("racine 16", "4"),
-            ("racine carrée(16) + 1", "5"),
-            ("cbrt 8", "2"),
-            ("racine cubique(27)", "3"),
-            ("log(100)", "2"),
-            ("log 2 (8)", "3"),
-            ("ln(e)", "1"),
-            ("abs(-42)", "42"),
-            ("valeur absolue(-42)", "42"),
-            ("round(3.7)", "4"),
-            ("round 3.45", "3"),
-            ("arrondi(3,7)", "4"),
-            ("ceil(3.2)", "4"),
-            ("plafond(3,2)", "4"),
-            ("floor(3.9)", "3"),
-            ("plancher(3,9)", "3"),
-        ];
-        for (line, result) in cases {
-            assert_eq!(value(line), number(result, None), "{line}");
-        }
-        starts("racine 2 (8)", "2.82842712474619");
-        starts("root 2 (8)", "2.82842712474619");
-        starts("sqrt 2", "1.41421356237309504880168");
-        starts("pi", "3.14159265358979");
-        starts("π × 2", "6.28318530717958");
-        starts("tau", "6.28318530717958");
-        starts("τ", "6.28318530717958");
-        starts("e", "2.71828182845904");
-        starts("phi", "1.61803398874989");
-        assert_eq!(value("e = 5\ne × 2"), number("10", None));
-        assert_eq!(value("abs(-3 km)"), number("3", Some(UnitId::Kilometre)));
-        assert_eq!(error("sqrt(-4)"), CalcError::NegativeRoot);
-        assert_eq!(error("log(0)"), CalcError::LogDomain);
-        assert_eq!(error("ln(-1)"), CalcError::LogDomain);
-        assert_eq!(value("cbrt -8"), number("-2", None));
-        let found = lines("a = 2\nsqrt(-4)\na × 2");
-        assert!(matches!(&found[2], CalcLine::Value { value, .. } if *value == number("4", None)));
-    }
-
-    #[test]
-    fn a_root_of_any_degree_is_computed_within_a_moment() {
-        let started = std::time::Instant::now();
-        starts("racine 4000000000 (2)", "1.000000000173286795");
-        starts("racine 10000000000 (2)", "1.000000000069314");
-        assert_eq!(value("racine 4000000000 (1)"), number("1", None));
-        assert_eq!(value("racine 64 (18446744073709551616)"), number("2", None));
-        assert_eq!(error("racine 10000000000 (-2)"), CalcError::NegativeRoot);
-        assert_eq!(value("racine 10000000001 (-1)"), number("-1", None));
-        assert_eq!(value("racine 10000000000 (0)"), number("0", None));
-        assert_eq!(error("racine 2,5 (8)"), CalcError::Unsupported);
-        starts("log 1,0000001 (2)", "6931472.15");
-        match value("rendement annuel sur 1 € investis 2 € récupérés en 4000000000 ans") {
-            CalcValue::Percent { value, .. } => {
-                assert!(value.starts_with("0.0000000173286795"), "{value}");
-            }
-            other => panic!("{other:?}"),
-        }
-        assert!(started.elapsed() < std::time::Duration::from_secs(1));
-    }
-
-    #[test]
-    fn numbers_are_read_and_written_in_other_bases() {
-        assert_eq!(value("255 en hex"), based("FF", 16));
-        assert_eq!(value("255 in hex"), based("FF", 16));
-        assert_eq!(value("10 en bin"), based("1010", 2));
-        assert_eq!(value("255 en oct"), based("377", 8));
-        assert_eq!(value("0xFF"), number("255", None));
-        assert_eq!(value("0b1010"), number("10", None));
-        assert_eq!(value("0o377"), number("255", None));
-        assert_eq!(value("0b101101 en base 8"), based("55", 8));
-        assert_eq!(value("0xFF as base 2"), based("11111111", 2));
-        assert_eq!(value("0xFF en base 10"), number("255", None));
-        assert_eq!(value("hex(99)"), based("63", 16));
-        assert_eq!(value("bin(0x73)"), based("1110011", 2));
-        assert_eq!(value("int(0o55)"), number("45", None));
-        assert_eq!(
-            value("-10 en bin"),
-            CalcValue::Base {
-                digits: "1010".into(),
-                radix: 2,
-                negative: true
-            }
-        );
-        assert_eq!(
-            value("5300 en sci"),
-            CalcValue::Scientific {
-                mantissa: "5.3".into(),
-                exponent: 3
-            }
-        );
-        assert_eq!(value("5,3e+3"), number("5300", None));
-        assert_eq!(error("2,5 en hex"), CalcError::NotWhole);
-        assert!(matches!(error("5 km en hex"), CalcError::Mismatch { .. }));
-        assert_eq!(error("255 en base 3"), CalcError::Unsupported);
-    }
-
-    #[test]
-    fn bits_combine_whole_numbers_only() {
-        let cases = [
-            ("5 & 3", "1"),
-            ("5 | 3", "7"),
-            ("5 xor 3", "6"),
-            ("1 << 4", "16"),
-            ("16 >> 2", "4"),
-            ("2 + 3 << 1", "10"),
-            ("0xF0 | 0x0F", "255"),
-        ];
-        for (line, result) in cases {
-            assert_eq!(value(line), number(result, None), "{line}");
-        }
-        assert_eq!(error("1,5 & 1"), CalcError::NotWhole);
-        assert!(matches!(error("1 < 4"), CalcError::Unreadable { .. }));
-    }
-
-    #[test]
-    fn the_larger_or_the_smaller_of_numbers_named_on_a_line() {
-        assert_eq!(value("le plus grand de 100 et 200"), number("200", None));
-        assert_eq!(value("larger of 100 and 200"), number("200", None));
-        assert_eq!(value("le plus petit de 5 et 10"), number("5", None));
-        assert_eq!(value("smaller of 5 and 10"), number("5", None));
-        assert_eq!(value("le plus grand de 1, 5 et 3"), number("5", None));
-        assert_eq!(
-            value("le plus grand de 3 km et 500 m"),
-            number("3", Some(UnitId::Kilometre))
-        );
-        assert!(matches!(
-            error("larger of 3 km and 2 kg"),
-            CalcError::Mismatch { .. }
-        ));
-        assert_eq!(value("le plus grand de 1 et 2 + 3"), number("5", None));
-    }
-
-    #[test]
-    fn screen_units_follow_the_sheet_settings_from_their_line_down() {
-        assert_eq!(value("12 pt en px"), number("16", Some(UnitId::Pixel)));
-        assert_eq!(value("1 rem en px"), number("16", Some(UnitId::Pixel)));
-        assert_eq!(
-            value("em = 20 px\n1,2 em en px"),
-            number("24", Some(UnitId::Pixel))
-        );
-        assert_eq!(
-            value("em = 20\n1,2 em en px"),
-            number("24", Some(UnitId::Pixel))
-        );
-        assert_eq!(
-            value("rem = 18 px\n2 rem en px"),
-            number("36", Some(UnitId::Pixel))
-        );
-        let found = lines("1 cm en px\nppi = 326\n1 cm en px");
-        let figures = |line: &CalcLine| match line {
-            CalcLine::Value {
-                value: CalcValue::Number { value, .. },
-                ..
-            } => value.clone(),
-            other => panic!("{other:?}"),
-        };
-        assert!(figures(&found[0]).starts_with("37.795275590551181"));
-        assert!(figures(&found[2]).starts_with("128.346456692913385"));
-        assert!(matches!(
-            &found[1],
-            CalcLine::Value { name: Some(name), value, .. } if name == "ppi" && *value == number("326", None)
-        ));
-        assert!(evaluate("ppi = 326\nem = 20", today()).variables.is_empty());
-        assert_eq!(error("ppi = 0"), CalcError::NotPositive);
-        assert!(matches!(error("ppi = 5 kg"), CalcError::Mismatch { .. }));
-    }
-
-    #[test]
-    fn a_setting_line_is_no_figure_for_total_or_previous() {
-        starts("ppi = 326\n1 cm en px\ntotal", "128.346456692913385");
-        assert_eq!(
-            value("10 €\n20 €\nem = 20 px\ntotal"),
-            number("30", Some(UnitId::Euro))
-        );
-        assert_eq!(
-            value("10 €\nppi = 326\npréc + 5 €"),
-            number("15", Some(UnitId::Euro))
-        );
-    }
-
-    #[test]
-    fn frequencies_and_the_prefixes_a_developer_reads() {
-        assert_eq!(value("2 MHz en Hz"), number("2000000", Some(UnitId::Hertz)));
-        assert_eq!(
-            value("1 GHz en MHz"),
-            number("1000", Some(UnitId::Megahertz))
-        );
-        assert_eq!(value("1 / 2 s"), number("0.5", Some(UnitId::Hertz)));
-        assert_eq!(value("60 Hz × 2 s"), number("120", None));
-        assert_eq!(
-            value("1 µs en ns"),
-            number("1000", Some(UnitId::Nanosecond))
-        );
-        assert_eq!(
-            value("1 us en ns"),
-            number("1000", Some(UnitId::Nanosecond))
-        );
-        assert_eq!(
-            value("5 nm en µm"),
-            number("0.005", Some(UnitId::Micrometre))
-        );
-        assert_eq!(value("1 EB en PB"), number("1000", Some(UnitId::Petabyte)));
-        assert_eq!(
-            value("1 YiB en ZiB"),
-            number("1024", Some(UnitId::Zebibyte))
-        );
-        assert_eq!(
-            value("1 Pbit en Tbit"),
-            number("1000", Some(UnitId::Terabit))
-        );
-        assert!(matches!(error("2 MHz + 3 s"), CalcError::Mismatch { .. }));
-    }
-
-    fn rounded(line: &str, places: u32) -> CalcValue {
-        match value(line) {
-            CalcValue::Number { value, unit } => CalcValue::Number {
-                value: value
-                    .parse::<Decimal>()
-                    .unwrap()
-                    .round_dp(places)
-                    .normalize()
-                    .to_string(),
-                unit,
-            },
-            CalcValue::Percent { value, signed } => CalcValue::Percent {
-                value: value
-                    .parse::<Decimal>()
-                    .unwrap()
-                    .round_dp(places)
-                    .normalize()
-                    .to_string(),
-                signed,
-            },
-            other => other,
-        }
-    }
-
-    #[test]
-    fn a_share_is_added_or_taken_off_and_the_whole_solved_for() {
-        assert_eq!(value("5 % de plus sur 200"), number("210", None));
-        assert_eq!(value("5% on 200"), number("210", None));
-        assert_eq!(value("5 % de moins sur 200"), number("190", None));
-        assert_eq!(value("5% off 200"), number("190", None));
-        assert_eq!(value("5 % de combien font 6"), number("120", None));
-        assert_eq!(value("5% of what is 6"), number("120", None));
-        assert_eq!(
-            rounded("5 % de plus sur combien font 6", 2),
-            number("5.71", None)
-        );
-        assert_eq!(rounded("5% on what is 6", 2), number("5.71", None));
-        assert_eq!(
-            rounded("5 % de moins sur combien font 6", 2),
-            number("6.32", None)
-        );
-        assert_eq!(rounded("5% off what is 6", 2), number("6.32", None));
-        assert_eq!(
-            value("5 % de combien font 6 €"),
-            number("120", Some(UnitId::Euro))
-        );
-        assert_eq!(error("0 % de combien font 6"), CalcError::DivisionByZero);
-    }
-
-    #[test]
-    fn a_value_as_a_share_of_another_and_a_change_between_two() {
-        assert_eq!(value("50 en % de 100"), percent("50", false));
-        assert_eq!(value("50 as a % of 100"), percent("50", false));
-        assert_eq!(value("70 en % de plus que 20"), percent("250", false));
-        assert_eq!(value("70 as a % on 20"), percent("250", false));
-        assert_eq!(
-            rounded("20 en % de moins que 70", 2),
-            percent("71.43", false)
-        );
-        assert_eq!(rounded("20 as a % off 70", 2), percent("71.43", false));
-        assert_eq!(value("50 à 75 c'est combien de %"), percent("50", true));
-        assert_eq!(value("50 to 75 is what %"), percent("50", true));
-        assert_eq!(value("40 à 90 en %"), percent("125", true));
-        assert_eq!(value("40 to 90 as %"), percent("125", true));
-        assert_eq!(
-            value("180 c'est combien de % de moins que 200"),
-            percent("10", false)
-        );
-        assert_eq!(value("180 is what % off 200"), percent("10", false));
-        assert_eq!(
-            value("180 c'est combien de % de plus que 150"),
-            percent("20", false)
-        );
-        assert_eq!(value("180 is what % on 150"), percent("20", false));
-        assert_eq!(value("20 c'est combien de % de 200"), percent("10", false));
-        assert_eq!(value("20 is what % of 200"), percent("10", false));
-        assert_eq!(value("1,44 To à 100 Mo/s"), number("4", Some(UnitId::Hour)));
-    }
-
-    #[test]
-    fn fractions_multipliers_and_decimals() {
-        let fraction = |numerator: &str, denominator: &str| CalcValue::Fraction {
-            numerator: numerator.into(),
-            denominator: denominator.into(),
-            negative: false,
-        };
-        let times = |value: &str| CalcValue::Multiplier {
-            value: value.into(),
-        };
-        assert_eq!(value("2/10 en fraction"), fraction("1", "5"));
-        assert_eq!(value("2/10 as fraction"), fraction("1", "5"));
-        assert_eq!(value("50 % en fraction"), fraction("1", "2"));
-        assert_eq!(value("0,25 en fraction"), fraction("1", "4"));
-        assert_eq!(value("1/3 en fraction"), fraction("1", "3"));
-        assert_eq!(value("20/5 en multiple"), times("4"));
-        assert_eq!(value("20/5 as multiplier"), times("4"));
-        assert_eq!(value("50 en multiple de 5"), times("10"));
-        assert_eq!(value("50 as x of 5"), times("10"));
-        assert_eq!(value("50 à 75 c'est combien de fois"), times("1.5"));
-        assert_eq!(value("50 to 75 is what x"), times("1.5"));
-        assert_eq!(value("0,35 en %"), percent("35", false));
-        assert_eq!(value("20/200 en %"), percent("10", false));
-        assert_eq!(value("20 % en décimal"), number("0.2", None));
-        assert_eq!(value("20 % as dec"), number("0.2", None));
-        assert_eq!(value("50 % to decimal"), number("0.5", None));
-        assert_eq!(value("1/3 to 2 decimal"), number("0.33", None));
-        assert_eq!(value("x = 4\nx × 2"), number("8", None));
-        assert_eq!(value("a = 50\na as a % of 100"), percent("50", false));
-    }
-
-    #[test]
-    fn a_proportion_solves_for_its_unknown() {
-        assert_eq!(
-            value("6 est à 60 ce que 8 est à combien"),
-            number("80", None)
-        );
-        assert_eq!(value("6 is to 60 as 8 is to what"), number("80", None));
-        assert_eq!(
-            value("5 est à 10 ce que combien est à 80"),
-            number("40", None)
-        );
-        assert_eq!(value("5 is to 10 as what is to 80"), number("40", None));
-        assert_eq!(
-            value("2 h est à 120 km ce que 3 h est à combien"),
-            number("180", Some(UnitId::Kilometre))
-        );
-        assert!(matches!(
-            error("6 est à 60 ce que 8"),
-            CalcError::Unreadable { .. }
-        ));
-    }
-
-    #[test]
-    fn the_five_questions_of_the_percentages_tool_read_as_before() {
-        assert_eq!(value("20 % de 340"), number("68", None));
-        assert_eq!(value("30 sur 120 en %"), percent("25", false));
-        assert_eq!(value("de 80 à 100"), percent("25", true));
-        assert_eq!(value("250 + 20 %"), number("300", None));
-        assert_eq!(value("300 hors 20 %"), number("250", None));
-        assert_eq!(value("20 % of 340"), number("68", None));
-    }
-
-    fn cents(line: &str) -> CalcValue {
-        rounded(line, 2)
-    }
-
-    #[test]
-    fn compound_interest_keeps_the_amount_s_currency() {
-        let euros = |value: &str| number(value, Some(UnitId::Euro));
-        let dollars = |value: &str| number(value, Some(UnitId::Dollar));
-        assert_eq!(cents("1 000 € après 3 ans à 7 %"), euros("1225.04"));
-        assert_eq!(cents("$1,000 after 3 years at 7%"), dollars("1225.04"));
-        assert_eq!(cents("$1,000 after 3 years @ 7%"), dollars("1225.04"));
-        assert_eq!(
-            cents("1 000 € pendant 3 ans à 7 % composés mensuellement"),
-            euros("1232.93")
-        );
-        assert_eq!(
-            cents("$1,000 for 3 years at 7% compounding monthly"),
-            dollars("1232.93")
-        );
-        assert_eq!(
-            cents("1 000 € pendant 3 ans à 7 % composés trimestriellement"),
-            euros("1231.44")
-        );
-        assert_eq!(
-            cents("$1,000 after 3 years at 7% compounded quarterly"),
-            dollars("1231.44")
-        );
-        assert_eq!(
-            cents("intérêts sur 1 000 € après 3 ans à 7 %"),
-            euros("225.04")
-        );
-        assert_eq!(
-            cents("interest on $1,000 after 3 years @ 7%"),
-            dollars("225.04")
-        );
-        assert_eq!(cents("1 000 € après 36 mois à 7 %"), euros("1225.04"));
-        assert_eq!(error("1 000 € après 3 ans à 7"), CalcError::RateExpected);
-        assert!(matches!(
-            error("1 000 € après 3 km à 7 %"),
-            CalcError::Mismatch { .. }
-        ));
+        assert_eq!(last("mensualité = 100 €\nmensualité + 1 €"), "101 Euro");
+        assert!(last("total = $2\ntotal cost of $10,000 over 6 years at 6%").starts_with("11932.479283"));
+        assert_eq!(last("racine = 5\nracine carrée(16) + racine"), "9");
     }
 
     #[test]
     fn a_length_named_above_is_read_after_apres_as_a_number_is() {
-        let euros = |value: &str| number(value, Some(UnitId::Euro));
         let named = "capital = 1 000 €\ndurée = 3 ans\ntaux = 7 %\n";
-        assert_eq!(
-            cents(&format!("{named}capital après durée à taux")),
-            euros("1225.04")
-        );
-        assert_eq!(
-            cents(&format!("{named}capital pendant durée à taux")),
-            euros("1225.04")
-        );
-        assert_eq!(
-            cents("principal = $1,000\nterm = 3 years\nprincipal after term @ 7%"),
-            number("1225.04", Some(UnitId::Dollar))
-        );
-        assert_eq!(
-            value("prix = 275 €\nprix for the \"Model 227\""),
-            number("275", Some(UnitId::Euro))
-        );
+
+        assert!(last(&format!("{named}capital après durée à taux")).starts_with("1225.04"));
+        assert!(last(&format!("{named}capital pendant durée à taux")).starts_with("1225.04"));
+        assert!(last("principal = $1,000\nterm = 3 years\nprincipal after term @ 7%").starts_with("1225.04"));
+        assert_eq!(last("prix = 275 €\nprix for the \"Model 227\""), "275 Euro");
     }
 
     #[test]
-    fn a_return_a_present_value_and_a_loan() {
-        let euros = |value: &str| number(value, Some(UnitId::Euro));
-        let dollars = |value: &str| number(value, Some(UnitId::Dollar));
-        let times = CalcValue::Multiplier { value: "3".into() };
-        assert_eq!(value("500 € investis 1 500 € récupérés"), times);
-        assert_eq!(value("$500 invested $1,500 returned"), times);
-        assert_eq!(
-            cents("rendement annuel sur 1 000 € investis 2 500 € récupérés en 7 ans"),
-            percent("13.99", false)
-        );
-        assert_eq!(
-            cents("annual return on $1,000 invested $2,500 returned after 7 years"),
-            percent("13.99", false)
-        );
-        assert_eq!(
-            cents("valeur actuelle de 1 000 € dans 20 ans à 10 %"),
-            euros("148.64")
-        );
-        assert_eq!(
-            cents("present value of $1,000 after 20 years at 10%"),
-            dollars("148.64")
-        );
-        assert_eq!(
-            cents("mensualité de 10 000 € sur 6 ans à 6 %"),
-            euros("165.73")
-        );
-        assert_eq!(
-            cents("monthly repayment on $10,000 over 6 years at 6%"),
-            dollars("165.73")
-        );
-        assert_eq!(
-            cents("coût total de 10 000 € sur 6 ans à 6 %"),
-            euros("11932.48")
-        );
-        assert_eq!(
-            cents("total repayment on $10,000 over 6 years at 6%"),
-            dollars("11932.48")
-        );
-        assert_eq!(
-            cents("intérêts totaux de 10 000 € sur 6 ans à 6 %"),
-            euros("1932.48")
-        );
-        assert_eq!(
-            cents("total interest on $10,000 over 6 years at 6%"),
-            dollars("1932.48")
-        );
-        assert_eq!(cents("mensualité de 1 200 € sur 1 an à 0 %"), euros("100"));
-        assert_eq!(value("30 sur 120 en %"), percent("25", false));
-        assert_eq!(value("a = 1\nb = 3\ntotal"), number("4", None));
+    fn commas_group_thousands_only_where_no_french_decimal_could_be_meant() {
+        check(&[
+            ("$1,000", "1000 Dollar"),
+            ("$1,000.50", "1000.5 Dollar"),
+            ("1,000,000", "1000000"),
+            ("1,578.13", "1578.13"),
+            ("1,000", "1"),
+            ("0,045", "0.045"),
+            ("1,5 $", "1.5 Dollar"),
+        ]);
     }
 
     #[test]
-    fn powers_parentheses_and_signs() {
-        assert_eq!(value("2 ^ 10"), number("1024", None));
-        assert_eq!(value("(1 + 2) × -3"), number("-9", None));
-        assert_eq!(value("1 / 4"), number("0.25", None));
+    fn a_date_is_read_before_its_digits_are_taken_for_a_division() {
+        check(&[
+            ("16/10/2026", "2026-10-16"),
+            ("2026-10-16", "2026-10-16"),
+            ("16/10", "1.6"),
+            ("16/10/2026 + 1 j", "2026-10-17"),
+        ]);
+    }
+
+    #[test]
+    fn a_short_date_before_a_wide_character_is_cut_on_characters() {
+        for line in [
+            "2026-10-5é",
+            "RDV le 5/11/24 à 10h",
+            "12/01/25 équipe",
+            "3/4/26 – note",
+            "10/10/26 → livraison",
+            "1/2/24€",
+        ] {
+            assert_eq!(evaluate(line, today()).rows.len(), 1, "{line}");
+        }
+    }
+
+    #[test]
+    fn quoted_text_in_any_quotes_is_read_past() {
+        check(&[("275 € « Modèle 227 » \"x\" “y”", "275 Euro")]);
+    }
+
+    #[test]
+    fn frequencies_and_the_prefixes_a_developer_reads() {
+        check(&[
+            ("2 MHz en Hz", "2000000 Hertz"),
+            ("1 GHz en MHz", "1000 Megahertz"),
+            ("1 µs en ns", "1000 Nanosecond"),
+            ("1 us en ns", "1000 Nanosecond"),
+            ("5 nm en µm", "0.005 Micrometre"),
+            ("1 EB en PB", "1000 Petabyte"),
+            ("1 YiB en ZiB", "1024 Zebibyte"),
+            ("1 Pbit en Tbit", "1000 Terabit"),
+        ]);
+        assert!(last("2 MHz + 3 s").starts_with("error: Mismatch"));
+    }
+
+    #[test]
+    fn a_size_at_a_rate_is_a_duration() {
+        check(&[("1,44 To à 100 Mo/s en h", "4 Hour")]);
+    }
+
+    #[test]
+    fn a_scale_is_read_in_its_case_and_a_scale_word_in_any() {
+        check(&[("1 Mille milliards", "1000000000000"), ("5 K", "5 Kelvin"), ("5 k", "5000")]);
+    }
+
+    #[test]
+    fn a_syntax_word_is_reserved_in_any_case_and_a_value_word_is_not() {
+        check(&[
+            ("De = 5", "error: Reserved { word: \"De\" }"),
+            ("total = 5", "5"),
+            ("aujourd'hui = 5", "5"),
+        ]);
+    }
+
+    // --- Branches the list above did not reach.
+
+    #[test]
+    fn a_function_or_a_bit_operation_refuses_a_quantity() {
+        for line in ["3 km & 1", "hex(3 km)", "7 km mod 2"] {
+            assert!(last(line).starts_with("error: Mismatch"), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_remark_in_parentheses_may_hold_punctuation_or_a_quote() {
+        check(&[("999 € (pour l'iPhone !)", "999 Euro"), ("999 € (\"iPhone\")", "999 Euro")]);
+    }
+
+    #[test]
+    fn a_percentage_rounds_as_a_percentage_and_a_date_does_not_round() {
+        check(&[("33,333 % à 1 décimale", "33.3 %"), ("aujourd'hui arrondi", "error: Unsupported")]);
+    }
+
+    #[test]
+    fn a_change_asked_as_a_multiplier_and_a_proportion_s_third_term() {
+        check(&[
+            ("40 to 90 is what x", "×2.25"),
+            ("5 is to 10 as what is to 80", "40"),
+            ("6 est à 60 ce que combien est à combien", "error: Unreadable { at: 39 }"),
+            ("6 est à 60 8 est à combien", "error: Unreadable { at: 11 }"),
+            ("6 est à 60 ce que 8", "error: Unreadable { at: 19 }"),
+        ]);
+    }
+
+    #[test]
+    fn a_number_written_as_a_multiple_of_another_a_base_ten_or_a_percentage() {
+        check(&[
+            ("20 en multiple de 5", "×4"),
+            ("255 en base 10", "255"),
+            ("255 en base 3", "error: Unsupported"),
+            ("0,25 en %", "25 %"),
+            ("20 % en %", "20 %"),
+            ("3 km en %", "error: NotConvertible { from: Length, to: None }"),
+        ]);
+    }
+
+    #[test]
+    fn a_line_ending_on_an_operator_is_unreadable_at_its_end() {
+        check(&[("2 +", "error: Unreadable { at: 3 }")]);
+    }
+
+    #[test]
+    fn a_number_times_a_quantity_keeps_its_unit() {
+        check(&[("2 * 3 km", "6 Kilometre")]);
+    }
+
+    #[test]
+    fn the_largest_or_smallest_of_a_list_by_commas_of_dates_percentages_or_temperatures() {
+        check(&[
+            ("le plus grand de 3, 9, 4", "9"),
+            ("le plus grand de aujourd'hui et demain", "2026-07-26"),
+            ("le plus petit de 20 % et 10 %", "10 %"),
+            ("le plus grand de 0 °C et 30 °F", "0 Celsius"),
+        ]);
+        assert!(last("le plus grand de 2 m et 3 kg").starts_with("error: Mismatch"));
+    }
+
+    #[test]
+    fn a_finance_line_says_what_it_could_not_read() {
+        check(&[
+            ("1 000 € après 3 ans à 7 % composés bizarrement", "error: Unreadable { at: 35 }"),
+            ("valeur actuelle de 1 000 € 20 ans à 10 %", "error: Unreadable { at: 27 }"),
+            ("rendement annuel sur 100 € investis 200 € récupérés en 0 an", "error: DivisionByZero"),
+        ]);
+        assert!(last("1 000 € après 3 kg à 7 %").starts_with("error: Mismatch { expected: Time"));
+    }
+
+    #[test]
+    fn a_loan_s_interest_and_a_loan_at_no_rate() {
+        assert!(last("intérêts totaux de 10 000 € sur 1 an à 12 %").starts_with("661.85464140"));
+        check(&[("mensualité de 1 200 € sur 1 an à 0 %", "100 Euro")]);
+    }
+
+    #[test]
+    fn a_natural_logarithm_is_whole_where_it_is() {
+        check(&[("ln e", "1"), ("ln 1", "0")]);
+    }
+
+    #[test]
+    fn zero_and_a_whole_mantissa_in_scientific_notation() {
+        check(&[("0 en sci", "0e0"), ("5000 en sci", "5e3")]);
+    }
+
+    #[test]
+    fn an_exponent_or_a_base_prefix_followed_by_a_letter_is_not_a_number() {
+        check(&[
+            ("1e3", "1000"),
+            ("1e3x", "error: Unreadable { at: 1 }"),
+            ("2e", "error: Unreadable { at: 1 }"),
+            ("0xFG", "error: Unreadable { at: 1 }"),
+        ]);
     }
 }

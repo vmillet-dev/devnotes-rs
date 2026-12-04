@@ -104,9 +104,7 @@ fn a_request_never_saved_is_asked_its_place_and_refusing_keeps_the_question() {
     ask(&mut harness);
     stand_still(&mut harness);
     click_id(&mut harness, "http-leave-save");
-    until(&mut harness, "its place is asked", |harness| {
-        has(harness, "http-save-dialog")
-    });
+    until(&mut harness, "its place is asked", |harness| has(harness, "http-save-dialog"));
     let last = std::cell::Cell::new(None);
     until(&mut harness, "the dialog rests", |harness| {
         let cancel = harness.get_by(|node| node.author_id() == Some("http-save-cancel"));
@@ -115,9 +113,7 @@ fn a_request_never_saved_is_asked_its_place_and_refusing_keeps_the_question() {
     });
 
     click_id(&mut harness, "http-save-cancel");
-    until(&mut harness, "the question is back", |harness| {
-        has(harness, "http-leave-dialog")
-    });
+    until(&mut harness, "the question is back", |harness| has(harness, "http-leave-dialog"));
     assert!(!released(&harness));
 }
 
@@ -129,4 +125,43 @@ fn a_write_queued_just_before_the_exit_is_written() {
     drop(queued);
     let tree = engine::db::run_here(backend.engine(), engine::http::http_tree).unwrap();
     assert_eq!(tree.collections.len(), 1);
+}
+
+/// Each reason has its own sentence and its own word for going on.
+#[test]
+fn the_question_is_put_by_what_asks_it() {
+    use crate::state::http::leave::Reason;
+
+    let mut words: Vec<String> = [Reason::Quit, Reason::Switch, Reason::Restore, Reason::Update]
+        .into_iter()
+        .map(|reason| {
+            let mut harness = modified();
+            assert!(!harness.state_mut().state.http.ask_leave(reason));
+            settle(&mut harness);
+            let discard = harness.get_by(|node| node.author_id() == Some("http-leave-discard"));
+            discard.accesskit_node().label().unwrap_or_default()
+        })
+        .collect();
+    let count = words.len();
+    words.sort();
+    words.dedup();
+
+    assert_eq!(words.len(), count, "{words:?}");
+}
+
+/// The place of a draft is asked over whatever area is shown.
+#[test]
+fn a_draft_s_place_is_asked_from_another_area() {
+    let mut harness = paiements();
+    click_id(&mut harness, "http-workspace-new-http");
+    let tabs = harness.state_mut().state.http.tabs_mut();
+    let key = tabs.active().unwrap().key.clone();
+    tabs.edit(&key, |draft| {
+        draft.apply(DraftEdit::Url("https://api.test/new".to_owned()));
+    });
+    settle(&mut harness);
+    ask(&mut harness);
+    stand_still(&mut harness);
+    click_id(&mut harness, "http-leave-save");
+    until(&mut harness, "its place is asked", |harness| has(harness, "http-save-dialog"));
 }

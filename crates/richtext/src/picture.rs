@@ -49,9 +49,7 @@ pub(crate) fn written(src: &str, width: Option<u8>) -> String {
     reason = "clamped between the narrowest and the widest"
 )]
 pub fn width_near(percent: f32) -> u8 {
-    let stop = STOPS
-        .into_iter()
-        .find(|stop| (f32::from(*stop) - percent).abs() <= NEAR);
+    let stop = STOPS.into_iter().find(|stop| (f32::from(*stop) - percent).abs() <= NEAR);
     let within = percent.clamp(f32::from(NARROWEST), f32::from(WIDEST));
     stop.unwrap_or_else(|| within.round() as u8)
 }
@@ -59,11 +57,8 @@ pub fn width_near(percent: f32) -> u8 {
 /// A step wider or narrower, on a multiple of the step.
 pub fn width_beside(width: u8, wider: bool) -> u8 {
     const STEP: u8 = 5;
-    let stepped = if wider {
-        (width / STEP + 1) * STEP
-    } else {
-        width.div_ceil(STEP).saturating_sub(1) * STEP
-    };
+    let stepped =
+        if wider { (width / STEP + 1) * STEP } else { width.div_ceil(STEP).saturating_sub(1) * STEP };
     stepped.clamp(NARROWEST, WIDEST)
 }
 
@@ -102,29 +97,24 @@ pub fn beside(document: &Document, path: &[usize], forward: bool) -> Option<Besi
     let here = units.iter().position(|(unit, _)| unit == path)?;
     let mut back = units[..here].iter().rev();
     let mut ahead = units[here + 1..].iter();
-    std::iter::from_fn(|| if forward { ahead.next() } else { back.next() }).find_map(
-        |(unit, leaf)| {
-            if *leaf {
-                let length = tree::leaf(document, unit).map_or(0, |leaf| leaf.len());
-                return Some(Beside::Leaf(Position {
-                    path: unit.clone(),
-                    offset: if forward { 0 } else { length },
-                }));
-            }
-            let image = matches!(tree::block(document, unit), Some(Block::Image { .. }));
-            image.then(|| Beside::Image(unit.clone()))
-        },
-    )
+    std::iter::from_fn(|| if forward { ahead.next() } else { back.next() }).find_map(|(unit, leaf)| {
+        if *leaf {
+            let length = tree::leaf(document, unit).map_or(0, |leaf| leaf.len());
+            return Some(Beside::Leaf(Position {
+                path: unit.clone(),
+                offset: if forward { 0 } else { length },
+            }));
+        }
+        let image = matches!(tree::block(document, unit), Some(Block::Image { .. }));
+        image.then(|| Beside::Image(unit.clone()))
+    })
 }
 
 /// The image gone, the caret in the text before it, or in what is left.
 pub fn remove(document: &mut Document, path: &[usize]) -> Selection {
     let before = match beside(document, path, false) {
         Some(Beside::Leaf(position)) => position,
-        _ => Position {
-            path: path.to_vec(),
-            offset: 0,
-        },
+        _ => Position { path: path.to_vec(), offset: 0 },
     };
     if let Some((blocks, index)) = tree::siblings_mut(document, path) {
         blocks.remove(index);
@@ -142,78 +132,156 @@ mod tests {
 
     #[test]
     fn the_width_is_read_and_written_back() {
-        let mut document = read_note(SIZED);
+        let document = read_note(SIZED);
+
         assert_eq!(width(&document, &[1]), Some(50));
         assert!(matches!(
             &document.blocks[1],
             Block::Image { src, .. } if src == "devnotes:drawing/a1"
         ));
         assert_eq!(write(&document), SIZED);
+    }
+
+    #[test]
+    fn every_width_from_the_narrowest_to_the_widest_is_read() {
+        for (written, width_read) in [(9, None), (10, Some(10)), (100, Some(100)), (101, None)] {
+            let document = read_note(&format!("![a](devnotes:drawing/a1?w={written})"));
+            assert_eq!(width(&document, &[0]), width_read, "{written}");
+        }
+    }
+
+    #[test]
+    fn a_drawing_takes_a_width_and_gives_it_back() {
+        let mut document = read_note(SIZED);
 
         assert!(set_width(&mut document, &[1], Some(75)));
         assert!(!set_width(&mut document, &[1], Some(75)), "as it was");
         assert!(write(&document).contains("devnotes:drawing/a1?w=75)"));
-        set_width(&mut document, &[1], None);
+        assert!(set_width(&mut document, &[1], None));
         assert!(write(&document).contains("devnotes:drawing/a1)"));
-        assert!(!set_width(&mut document, &[0], Some(50)), "a paragraph");
     }
 
     #[test]
-    fn what_is_not_a_width_is_left_as_written_and_the_drawing_still_found() {
+    fn what_is_no_drawing_takes_no_width() {
+        let mut document = read_note("text\n\n![a](https://a.fr/a.png?w=50)");
+
+        for path in [&[0][..], &[1], &[7], &[]] {
+            assert!(!set_width(&mut document, path, Some(50)), "{path:?}");
+            assert_eq!(width(&document, path), None, "{path:?}");
+        }
+        assert!(write(&document).contains("(https://a.fr/a.png?w=50)"));
+    }
+
+    #[test]
+    fn what_is_not_a_width_is_left_as_written() {
         for query in ["w=5", "w=101", "w=large", "x=50", "w=50&x=1", "w="] {
             let written = format!("![a](devnotes:drawing/a1?{query})");
             let document = read_note(&written);
             assert_eq!(width(&document, &[0]), None, "{query}");
             assert_eq!(write(&document), written);
         }
-        assert_eq!(drawing_id("devnotes:drawing/a1?w=large"), Some("a1"));
-        assert_eq!(drawing_id("https://a.fr/a.png"), None);
-        let remote = "![a](https://a.fr/a.png?w=50)";
-        let mut document = read_note(remote);
-        assert_eq!(width(&document, &[0]), None, "a query of its own");
-        assert!(!set_width(&mut document, &[0], Some(50)));
-        assert_eq!(write(&document), remote);
     }
 
     #[test]
-    fn a_drag_stops_on_the_quarters_and_a_step_on_fives() {
-        let stopped = [23.0, 28.0, 51.4, 98.0, 140.0, 2.0, 61.0].map(width_near);
-        assert_eq!(stopped, [25, 25, 50, 100, 100, 10, 61]);
-        assert_eq!(width_beside(50, true), 55);
-        assert_eq!(width_beside(50, false), 45);
-        assert_eq!(width_beside(52, true), 55);
-        assert_eq!(width_beside(52, false), 50);
-        assert_eq!(width_beside(100, true), 100);
-        assert_eq!(width_beside(10, false), 10);
+    fn a_drawing_is_found_whatever_its_query() {
+        for (src, id) in [
+            ("devnotes:drawing/a1", Some("a1")),
+            ("devnotes:drawing/a1?w=large", Some("a1")),
+            ("devnotes:drawing/a1?x=1?w=2", Some("a1")),
+            ("https://a.fr/a.png", None),
+            ("", None),
+        ] {
+            assert_eq!(drawing_id(src), id, "{src}");
+        }
+    }
+
+    #[test]
+    fn a_drag_stops_near_the_quarters() {
+        for (percent, stopped) in [
+            (22.0, 25),
+            (21.9, 22),
+            (28.0, 25),
+            (28.1, 28),
+            (51.4, 50),
+            (72.0, 75),
+            (61.4, 61),
+            (61.5, 62),
+            (98.0, 100),
+            (140.0, 100),
+            (2.0, 10),
+        ] {
+            assert_eq!(width_near(percent), stopped, "{percent}");
+        }
+    }
+
+    #[test]
+    fn a_step_goes_to_the_next_multiple_of_five() {
+        for (width, narrower, wider) in
+            [(50, 45, 55), (52, 50, 55), (49, 45, 50), (100, 95, 100), (10, 10, 15), (12, 10, 15)]
+        {
+            assert_eq!((width_beside(width, false), width_beside(width, true)), (narrower, wider), "{width}");
+        }
+    }
+
+    fn leaf(path: &[usize], offset: usize) -> Beside {
+        let path = path.to_vec();
+        Beside::Leaf(Position { path, offset })
     }
 
     #[test]
     fn the_caret_meets_the_image_then_the_text_past_it() {
         let document = read_note(SIZED);
+
         assert_eq!(beside(&document, &[0], true), Some(Beside::Image(vec![1])));
-        let leaf = |path: usize, offset| {
-            Some(Beside::Leaf(Position {
-                path: vec![path],
-                offset,
-            }))
-        };
-        assert_eq!(beside(&document, &[1], true), leaf(2, 0));
-        assert_eq!(beside(&document, &[1], false), leaf(0, 5));
-        assert_eq!(beside(&document, &[2], true), None);
-        let ruled = read_note("a\n\n---\n\nb");
-        assert_eq!(beside(&ruled, &[0], true), leaf(2, 0));
+        assert_eq!(beside(&document, &[2], false), Some(Beside::Image(vec![1])));
+        assert_eq!(beside(&document, &[1], true), Some(leaf(&[2], 0)));
+        assert_eq!(beside(&document, &[1], false), Some(leaf(&[0], 5)));
     }
 
     #[test]
-    fn removed_it_leaves_the_text_and_never_an_empty_note() {
+    fn past_the_ends_there_is_nothing_to_meet() {
+        let document = read_note(SIZED);
+
+        assert_eq!(beside(&document, &[0], false), None);
+        assert_eq!(beside(&document, &[2], true), None);
+        assert_eq!(beside(&document, &[9], true), None);
+    }
+
+    #[test]
+    fn a_rule_is_stepped_over_and_an_item_gone_into() {
+        let ruled = read_note("ab\n\n---\n\n---\n\n- c");
+        assert_eq!(beside(&ruled, &[0], true), Some(leaf(&[3, 0, 0], 0)));
+        assert_eq!(beside(&ruled, &[3, 0, 0], false), Some(leaf(&[0], 2)));
+    }
+
+    #[test]
+    fn an_image_removed_leaves_the_caret_in_the_text_before_it() {
         let mut document = read_note(SIZED);
         let selection = remove(&mut document, &[1]);
-        assert_eq!(write(&document), "avant\n\naprès");
-        assert_eq!(selection.head.path, [0]);
-        assert_eq!(selection.head.offset, 5);
 
-        let mut alone = read_note("![a](devnotes:drawing/a1)");
-        remove(&mut alone, &[0]);
-        assert_eq!(alone.blocks, [Block::Paragraph(Vec::new())]);
+        assert_eq!(write(&document), "avant\n\naprès");
+        assert_eq!(selection, Selection::caret(Position { path: vec![0], offset: 5 }));
+    }
+
+    #[test]
+    fn an_image_removed_first_leaves_the_caret_in_the_text_after_it() {
+        for markdown in ["![a](b)\n\naprès", "> ![a](b)\n\naprès", "![a](b)\n\n![c](d)\n\naprès"] {
+            let mut document = read_note(markdown);
+            let path = if markdown.starts_with('>') { vec![0, 0] } else { vec![0] };
+            let selection = remove(&mut document, &path);
+            assert_eq!(
+                tree::leaf(&document, &selection.head.path).map(|leaf| leaf.len()),
+                Some(5),
+                "{markdown}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_image_removed_alone_leaves_a_paragraph_to_type_in() {
+        let mut document = read_note("![a](devnotes:drawing/a1)");
+        remove(&mut document, &[0]);
+
+        assert_eq!(document.blocks, [Block::Paragraph(Vec::new())]);
     }
 }

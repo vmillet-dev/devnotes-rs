@@ -49,10 +49,7 @@ pub(super) fn show(ui: &Ui, state: &AppState, view: &mut DialogView, actions: &m
         ui,
         (
             "http-settings-dialog",
-            (
-                &i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]),
-                "http-settings-cross",
-            ),
+            (&i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]), "http-settings-cross"),
         ),
         |ui| {
             body(ui, state, form, view, actions);
@@ -116,10 +113,7 @@ fn body(ui: &mut Ui, state: &AppState, form: &Form, view: &mut DialogView, actio
 fn heading(ui: &mut Ui, words: &str, hint: Option<String>) {
     let p = palette(ui.ctx());
     ui.horizontal(|ui| {
-        let title = egui::RichText::new(words)
-            .size(font::BODY)
-            .strong()
-            .color(p.text_1);
+        let title = egui::RichText::new(words).size(font::BODY).strong().color(p.text_1);
         ui.add(egui::Label::new(title));
         if let Some(hint) = hint {
             let hint = format!("· {hint}");
@@ -141,63 +135,33 @@ fn fields(
     let folder = form.container.item.kind == HttpItemKind::Folder;
     let mut changed = None;
     let variables = tr(keys::http::settings::VARIABLES);
-    heading(
-        ui,
-        &variables,
-        Some(tr(keys::http::settings::VARIABLES_HINT)),
-    );
-    let table = variables_table::Table {
-        kind: "settings",
-        label: &variables,
-    };
+    heading(ui, &variables, Some(tr(keys::http::settings::VARIABLES_HINT)));
+    let table = variables_table::Table { kind: "settings", label: &variables };
     let rows = &settings.variables;
     if let Some(variables_table::Changed::Rows(variables)) =
         variables_table::show(ui, &table, rows, &mut view.secrets_shown, language)
     {
-        changed = Some(ContainerSettings {
-            variables,
-            ..settings.clone()
-        });
+        changed = Some(ContainerSettings { variables, ..settings.clone() });
     }
     heading(ui, &tr(keys::http::editor::sections::AUTH), None);
-    let field = auth::AuthField {
-        auth: &settings.auth,
-        above: form.above.as_ref(),
-        allow_inherit: folder,
-    };
+    let field = auth::AuthField { auth: &settings.auth, above: form.above.as_ref(), allow_inherit: folder };
     if let Some(auth) = auth::show(ui, &field, &mut view.revealed, language) {
-        changed = Some(ContainerSettings {
-            auth,
-            ..settings.clone()
-        });
+        changed = Some(ContainerSettings { auth, ..settings.clone() });
     }
     let headers = tr(keys::http::editor::sections::HEADERS);
     heading(ui, &headers, None);
-    let table = table::Table {
-        kind: "settings-headers",
-        label: &headers,
-        headers: true,
-    };
+    let table = table::Table { kind: "settings-headers", label: &headers, headers: true };
     if let Some(headers) = table::show(ui, &table, &settings.headers, language) {
-        changed = Some(ContainerSettings {
-            headers,
-            ..settings.clone()
-        });
+        changed = Some(ContainerSettings { headers, ..settings.clone() });
     }
     heading(ui, &tr(keys::http::editor::sections::SETTINGS), None);
     let field = transport::TransportField {
         settings: settings.transport,
-        base: form
-            .above
-            .as_ref()
-            .map_or_else(Transport::default, |above| above.transport),
+        base: form.above.as_ref().map_or_else(Transport::default, |above| above.transport),
         above_is_default: !folder,
     };
     if let Some(transport) = transport::show(ui, &field, &mut view.numbers, language) {
-        changed = Some(ContainerSettings {
-            transport,
-            ..settings.clone()
-        });
+        changed = Some(ContainerSettings { transport, ..settings.clone() });
     }
     let owner = form.container.item.id.as_str();
     let scripts_of = |phases: &'static [ScriptKind]| scripts::ScriptsField {
@@ -207,31 +171,17 @@ fn fields(
         above: None,
         request_name: "",
     };
-    heading(
-        ui,
-        &tr(keys::http::editor::sections::SCRIPTS),
-        Some(tr(keys::http::settings::SCRIPTS_HINT)),
-    );
+    heading(ui, &tr(keys::http::editor::sections::SCRIPTS), Some(tr(keys::http::settings::SCRIPTS_HINT)));
     let field = scripts_of(&[ScriptKind::Before, ScriptKind::After]);
     let typed = scripts::show(ui, &field, &mut view.scripts, language, |_, _| {});
     if let Some(scripts::Changed::Scripts(scripts)) = typed {
-        changed = Some(ContainerSettings {
-            scripts,
-            ..settings.clone()
-        });
+        changed = Some(ContainerSettings { scripts, ..settings.clone() });
     }
-    heading(
-        ui,
-        &tr(keys::http::editor::sections::TESTS),
-        Some(tr(keys::http::settings::TESTS_HINT)),
-    );
+    heading(ui, &tr(keys::http::editor::sections::TESTS), Some(tr(keys::http::settings::TESTS_HINT)));
     let field = scripts_of(&[ScriptKind::Tests]);
     let typed = scripts::show(ui, &field, &mut view.tests, language, |_, _| {});
     if let Some(scripts::Changed::Scripts(scripts)) = typed {
-        changed = Some(ContainerSettings {
-            scripts,
-            ..settings.clone()
-        });
+        changed = Some(ContainerSettings { scripts, ..settings.clone() });
     }
     changed
 }

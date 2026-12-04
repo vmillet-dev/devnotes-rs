@@ -11,8 +11,7 @@ fn tick_two(app: &mut App) {
         app.press(key, Modifiers::NONE);
     }
     app.eventually("two cards are ticked", |tree| {
-        tree.text("selection-count")
-            .is_some_and(|said| said.contains('2'))
+        tree.text("selection-count").is_some_and(|said| said.contains('2'))
     });
 }
 
@@ -41,9 +40,7 @@ fn multiple_selection() {
     let profile = tempfile::tempdir().unwrap();
     let mut app = App::launch("13_multiple_selection", profile.path());
     app.create_library();
-    app.eventually("the samples are drawn", |tree| {
-        tree.count("note-card") == CARDS
-    });
+    app.eventually("the samples are drawn", |tree| tree.count("note-card") == CARDS);
 
     step("a card is ticked by its box, which stays put", || {
         ticked_by_its_box(&mut app);
@@ -62,14 +59,10 @@ fn multiple_selection() {
         // While the bar offers the tagging back, Escape would take it back.
         app.click("undo-dismiss");
         app.press(Key::Escape, Modifiers::NONE);
-        app.eventually("the selection is let go", |tree| {
-            !tree.has("selection-count")
-        });
+        app.eventually("the selection is let go", |tree| !tree.has("selection-count"));
         app.click("search-input");
         app.type_text("batchtag");
-        app.eventually("the two tagged notes are found", |tree| {
-            tree.count("note-card") == 2
-        });
+        app.eventually("the two tagged notes are found", |tree| tree.count("note-card") == 2);
     });
 
     step("deleting the selection takes two clicks", || {
@@ -82,9 +75,7 @@ fn multiple_selection() {
             tree.has("canvas-no-results") && !tree.has("selection-count")
         });
         app.click("search-clear");
-        app.eventually("the others are untouched", |tree| {
-            tree.count("note-card") == CARDS - 2
-        });
+        app.eventually("the others are untouched", |tree| tree.count("note-card") == CARDS - 2);
     });
 
     app.quit();

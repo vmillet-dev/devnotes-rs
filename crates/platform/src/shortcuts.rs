@@ -129,10 +129,7 @@ fn take_each<E: std::fmt::Display>(
 
 fn action_of(active: &Active, id: u32) -> Option<Global> {
     let active = active.lock().ok()?;
-    active
-        .iter()
-        .find(|(key, _)| key.id() == id)
-        .map(|(_, action)| *action)
+    active.iter().find(|(key, _)| key.id() == id).map(|(_, action)| *action)
 }
 
 #[cfg(test)]
@@ -140,10 +137,7 @@ mod tests {
     use super::*;
 
     fn wanted() -> Vec<(Global, String)> {
-        vec![
-            (Global::Palette, "Ctrl+Alt+P".to_owned()),
-            (Global::Capture, "Ctrl+Alt+V".to_owned()),
-        ]
+        vec![(Global::Palette, "Ctrl+Alt+P".to_owned()), (Global::Capture, "Ctrl+Alt+V".to_owned())]
     }
 
     #[test]
@@ -152,23 +146,15 @@ mod tests {
         let id = taken[1].0.id();
 
         assert!(unavailable.is_empty());
-        assert_eq!(
-            action_of(&Arc::new(Mutex::new(taken)), id),
-            Some(Global::Capture)
-        );
+        assert_eq!(action_of(&Arc::new(Mutex::new(taken)), id), Some(Global::Capture));
     }
 
     #[test]
     fn a_key_another_application_holds_is_answered_and_the_others_still_taken() {
         let held = HotKey::from_str("Ctrl+Alt+P").unwrap();
 
-        let (taken, unavailable) = take_each(&wanted(), |key| {
-            if key == held {
-                Err("already registered")
-            } else {
-                Ok(())
-            }
-        });
+        let (taken, unavailable) =
+            take_each(&wanted(), |key| if key == held { Err("already registered") } else { Ok(()) });
 
         assert_eq!(unavailable, ["Ctrl+Alt+P"]);
         assert_eq!(taken.len(), 1);
@@ -199,12 +185,33 @@ mod tests {
     }
 
     #[test]
-    fn a_path_with_a_space_or_a_quote_stays_one_word() {
-        assert_eq!(shell_quoted("/usr/bin/devnotes"), "/usr/bin/devnotes");
-        assert_eq!(
-            shell_quoted("/home/a b/Dev'Notes.AppImage"),
-            r"'/home/a b/Dev'\''Notes.AppImage'"
-        );
+    fn a_path_is_one_word_for_a_shell() {
+        for (path, word) in [
+            ("/usr/bin/devnotes", "/usr/bin/devnotes"),
+            ("/a-b_c.d+e:f=g@h%i,j", "/a-b_c.d+e:f=g@h%i,j"),
+            ("/home/a b/DevNotes", "'/home/a b/DevNotes'"),
+            ("/home/Dev'Notes", r"'/home/Dev'\''Notes'"),
+            ("/home/$a", "'/home/$a'"),
+            ("/home/é", "'/home/é'"),
+            ("", "''"),
+        ] {
+            assert_eq!(shell_quoted(path), word, "{path}");
+        }
+    }
+
+    #[test]
+    fn an_id_nobody_took_is_nothing() {
+        let (taken, _) = take_each(&wanted(), |_| Ok::<(), String>(()));
+        let active = Arc::new(Mutex::new(taken));
+
+        assert_eq!(action_of(&active, 0), None);
+        assert_eq!(action_of(&Active::default(), 1), None);
+    }
+
+    #[test]
+    fn where_no_key_is_taken_nothing_is_said_to_be_missing() {
+        assert!(NoShortcuts.set(&wanted()).is_empty());
+        assert_eq!(NoShortcuts.holder(), Holder::Application);
     }
 
     #[test]

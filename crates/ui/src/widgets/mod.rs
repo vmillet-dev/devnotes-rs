@@ -24,22 +24,18 @@ pub mod rich;
 
 pub use badge::{Chip, Kbd, hue_badge, priority_dot, spinner};
 pub use button::{Button, IconButton, Kind, SquareButton};
-pub use dialog::{
-    Cross, DialogStack, Layer, Shown, dialog, dialog_title, framed_dialog, modal_panel,
-};
+pub use dialog::{Cross, DialogStack, Layer, Shown, dialog, dialog_title, framed_dialog, modal_panel};
 pub use empty::{EmptyAction, empty_state};
-pub use field::{Checkbox, SearchField, Searched, TextField, switch};
+pub use field::{Checkbox, SearchField, TextField, switch};
 pub use in_place::{InPlace, ask_in_place};
 pub use layout::{RailWidth, area_room, kept_together, split_handle, tooltip, wrap_before};
 pub use list::{code_viewer, virtual_list};
 pub use menu::{
-    ChoiceMenu, FILTER_FROM, MenuItem, Naming, arrows as menu_arrows, entry as menu_entry,
-    fitted as fitted_menu, frame as menu_frame, icon_entry, line as menu_line, menu,
-    needs as menu_needs, sub_menu,
+    ChoiceMenu, MenuItem, Naming, arrows as menu_arrows, entry as menu_entry, fitted as fitted_menu,
+    frame as menu_frame, icon_entry, line as menu_line, menu, needs as menu_needs, sub_menu,
 };
 pub use picker::{Lead, Place, place_picker};
 pub use release_notes::release_notes;
-pub use rich::{Read, rich_reader};
 pub(crate) use rich::{append_coloured, syntax_of};
 pub use segmented::Segmented;
 pub use split::{SplitButton, SplitKind};
@@ -47,8 +43,7 @@ pub use split::{SplitButton, SplitKind};
 use std::sync::Arc;
 
 use egui::{
-    Color32, CornerRadius, FontFamily, FontId, Galley, Response, RichText, Sense, Ui, Vec2,
-    WidgetInfo,
+    Color32, CornerRadius, FontFamily, FontId, Galley, Response, RichText, Sense, Ui, Vec2, WidgetInfo,
 };
 
 use crate::theme::icons::Icon;
@@ -67,11 +62,7 @@ pub fn interact(
     info: impl Fn() -> WidgetInfo,
     corner: CornerRadius,
 ) -> Response {
-    let size = if sense.senses_click() {
-        size.max(Vec2::splat(MIN_TARGET))
-    } else {
-        size
-    };
+    let size = if sense.senses_click() { size.max(Vec2::splat(MIN_TARGET)) } else { size };
     let (_, response) = ui.allocate_exact_size(size, sense);
     response.widget_info(info);
     address(ui, &response, author_id);
@@ -113,6 +104,14 @@ pub fn grip_pointer(ui: &Ui, response: &Response) {
 /// question, the caret's — and a window without it under xvfb then takes no key at all.
 pub fn takes_keys(ui: &Ui, response: &Response) -> bool {
     ui.memory(|memory| memory.has_focus(response.id))
+}
+
+/// The arrows of the frame are the focused `response`'s: egui would move the focus itself. Not its
+/// event filter, which a focus just asked for does not have until the frame after.
+pub fn keep_arrows(ui: &Ui, response: &Response) {
+    if takes_keys(ui, response) {
+        ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+    }
 }
 
 /// Room at a place already decided — a node on a ground, a pane — under an id that `salt`
@@ -202,13 +201,7 @@ impl Wrapped {
 }
 
 /// `words` at a CSS weight, wrapped at `width`, their arrows painted as `arrowed` paints them.
-pub(crate) fn wrapped(
-    ui: &Ui,
-    words: &str,
-    (size, weight): (f32, f32),
-    ink: Color32,
-    width: f32,
-) -> Wrapped {
+pub(crate) fn wrapped(ui: &Ui, words: &str, (size, weight): (f32, f32), ink: Color32, width: f32) -> Wrapped {
     let mut laid = String::with_capacity(words.len());
     let mut rank = 0;
     let mut arrows = Vec::new();
@@ -252,32 +245,17 @@ pub(crate) fn arrow_of(glyph: char) -> Option<Icon> {
 /// ▾ or ▸, drawn: the glyphs are in none of the embedded faces.
 pub(crate) fn triangle(ui: &Ui, centre: egui::Pos2, open: bool, ink: Color32) {
     let points = if open {
-        vec![
-            centre + egui::vec2(-4.0, -2.0),
-            centre + egui::vec2(4.0, -2.0),
-            centre + egui::vec2(0.0, 3.0),
-        ]
+        vec![centre + egui::vec2(-4.0, -2.0), centre + egui::vec2(4.0, -2.0), centre + egui::vec2(0.0, 3.0)]
     } else {
-        vec![
-            centre + egui::vec2(-2.0, -4.0),
-            centre + egui::vec2(3.0, 0.0),
-            centre + egui::vec2(-2.0, 4.0),
-        ]
+        vec![centre + egui::vec2(-2.0, -4.0), centre + egui::vec2(3.0, 0.0), centre + egui::vec2(-2.0, 4.0)]
     };
-    ui.painter()
-        .add(egui::Shape::convex_polygon(points, ink, egui::Stroke::NONE));
+    ui.painter().add(egui::Shape::convex_polygon(points, ink, egui::Stroke::NONE));
 }
 
 /// Words whose arrows (← ↑ → ↓ ↔, ↵ ⌫) are painted as icons: none of the embedded faces has them,
 /// the emoji face boxes ↔, and the system's are a different hand. Laid out from `left` on the line through `middle`;
 /// answers the width taken, which `at = None` measures without painting.
-pub(crate) fn arrowed(
-    ui: &Ui,
-    at: Option<egui::Pos2>,
-    words: &str,
-    size: f32,
-    ink: Color32,
-) -> f32 {
+pub(crate) fn arrowed(ui: &Ui, at: Option<egui::Pos2>, words: &str, size: f32, ink: Color32) -> f32 {
     let mut width = 0.0;
     let mut rest = words;
     loop {
@@ -290,8 +268,7 @@ pub(crate) fn arrowed(
             let piece_width = galley.size().x;
             if let Some(at) = at {
                 let top = at.y - galley.size().y / 2.0;
-                ui.painter()
-                    .galley(egui::pos2(at.x + width, top), galley, ink);
+                ui.painter().galley(egui::pos2(at.x + width, top), galley, ink);
             }
             width += piece_width;
         }
@@ -299,10 +276,8 @@ pub(crate) fn arrowed(
             return width;
         };
         if let Some(at) = at {
-            let glyph = egui::Rect::from_center_size(
-                egui::pos2(at.x + width + size / 2.0, at.y),
-                Vec2::splat(size),
-            );
+            let glyph =
+                egui::Rect::from_center_size(egui::pos2(at.x + width + size / 2.0, at.y), Vec2::splat(size));
             crate::theme::icons::paint(ui, glyph, icon, ink);
         }
         width += size;
@@ -323,11 +298,7 @@ pub(crate) fn towards(from: Color32, to: Color32, t: f32) -> Color32 {
 
 /// A disabled control is drawn at half strength.
 fn dimmed(colour: Color32, enabled: bool) -> Color32 {
-    if enabled {
-        colour
-    } else {
-        colour.gamma_multiply(0.5)
-    }
+    if enabled { colour } else { colour.gamma_multiply(0.5) }
 }
 
 #[cfg(test)]

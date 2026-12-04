@@ -38,11 +38,7 @@ pub struct Place {
 impl Place {
     /// Its whole path: what a reader hears, and what the filter reads.
     fn path(&self) -> String {
-        if self.within.is_empty() {
-            self.name.clone()
-        } else {
-            format!("{} › {}", self.within, self.name)
-        }
+        if self.within.is_empty() { self.name.clone() } else { format!("{} › {}", self.within, self.name) }
     }
 }
 
@@ -67,29 +63,16 @@ pub fn place_picker(
         })
         .collect();
     let here = places.iter().position(|place| place.here && !place.again);
-    let walked = walk(
-        ui,
-        query_id.with("walked"),
-        &shown,
-        filter.step,
-        here.filter(|_| wanted.is_empty()),
-    );
+    let walked = walk(ui, query_id.with("walked"), &shown, filter.step, here.filter(|_| wanted.is_empty()));
     if shown.is_empty() {
         let none = i18n::translate(language, keys::choice_menu::NO_RESULTS, &[]);
         let ink = palette(ui.ctx()).text_2;
         ui.label(egui::RichText::new(none).size(font::LABEL).color(ink));
     }
     let searched = !wanted.is_empty();
-    let picked = rows(
-        ui,
-        places,
-        &shown,
-        (walked, filter.step != 0, searched),
-        author_id,
-    );
+    let picked = rows(ui, places, &shown, (walked, filter.step != 0, searched), author_id);
     let picked = picked.or(walked.filter(|_| filter.entered));
     if picked.is_some() {
-        ui.data_mut(|data| data.remove::<String>(query_id));
         ui.close();
     }
     picked
@@ -112,10 +95,7 @@ fn rows(
         .show_rows(ui, ROW, shown.len(), |ui, range| {
             let top = ui.cursor().top();
             let mut picked = None;
-            if moved
-                && let Some(at) =
-                    walked.and_then(|walked| shown.iter().position(|one| *one == walked))
-            {
+            if moved && let Some(at) = walked.and_then(|walked| shown.iter().position(|one| *one == walked)) {
                 #[expect(clippy::cast_precision_loss, reason = "a row's rank")]
                 let down = (at as f32 - range.start as f32) * ROW;
                 let min = pos2(ui.cursor().left(), top + down);
@@ -148,8 +128,7 @@ fn row(ui: &mut Ui, place: &Place, author_id: &str, (walked, searched): (bool, b
     let lit = walked || place.here;
     let hover = hovered(ui, &response).max(if lit { 1.0 } else { 0.0 });
     if hover > 0.0 {
-        ui.painter()
-            .rect_filled(response.rect, corner, p.bg_3.gamma_multiply(hover));
+        ui.painter().rect_filled(response.rect, corner, p.bg_3.gamma_multiply(hover));
     }
     if walked {
         walked_ring(ui, response.rect);
@@ -157,11 +136,7 @@ fn row(ui: &mut Ui, place: &Place, author_id: &str, (walked, searched): (bool, b
     let ink = towards(p.text_1, p.text_0, hover);
     let flat = searched || place.again;
     #[expect(clippy::cast_precision_loss, reason = "a level of nesting")]
-    let indent = if flat {
-        0.0
-    } else {
-        place.depth as f32 * INDENT
-    };
+    let indent = if flat { 0.0 } else { place.depth as f32 * INDENT };
     let mut left = response.rect.left() + 8.0 + indent;
     let middle = response.rect.center().y;
     match place.lead {
@@ -173,8 +148,7 @@ fn row(ui: &mut Ui, place: &Place, author_id: &str, (walked, searched): (bool, b
         }
         Lead::Dot(colour) => {
             let dot = Rect::from_center_size(pos2(left + 4.0, middle), Vec2::splat(8.0));
-            ui.painter()
-                .rect_filled(dot, CornerRadius::same(radius::TAG), colour);
+            ui.painter().rect_filled(dot, CornerRadius::same(radius::TAG), colour);
             left += 16.0;
         }
     }
@@ -187,19 +161,9 @@ fn row(ui: &mut Ui, place: &Place, author_id: &str, (walked, searched): (bool, b
     ui.painter().galley(at, name, Color32::TRANSPARENT);
     if flat && !place.within.is_empty() {
         let rest = room - width - gap::CONTROLS;
-        let within = text(
-            ui,
-            &place.within,
-            font::META,
-            400.0,
-            FontFamily::Proportional,
-            p.text_2,
-        );
+        let within = text(ui, &place.within, font::META, 400.0, FontFamily::Proportional, p.text_2);
         if within.size().x <= rest {
-            let at = pos2(
-                response.rect.right() - 8.0 - within.size().x,
-                middle - within.size().y / 2.0,
-            );
+            let at = pos2(response.rect.right() - 8.0 - within.size().x, middle - within.size().y / 2.0);
             ui.painter().galley(at, within, Color32::TRANSPARENT);
         } else {
             cut = true;
@@ -244,17 +208,15 @@ mod tests {
 
     fn harness() -> egui_kittest::Harness<'static, Option<usize>> {
         let places = library();
-        let mut harness = crate::testing::harness()
-            .with_size(egui::vec2(600.0, 500.0))
-            .build_ui_state(
-                move |ui, picked: &mut Option<usize>| {
-                    let language = i18n::Language::En;
-                    if let Some(chosen) = place_picker(ui, &places, ("Move to", "move"), language) {
-                        *picked = Some(chosen);
-                    }
-                },
-                None,
-            );
+        let mut harness = crate::testing::harness().with_size(egui::vec2(600.0, 500.0)).build_ui_state(
+            move |ui, picked: &mut Option<usize>| {
+                let language = i18n::Language::En;
+                if let Some(chosen) = place_picker(ui, &places, ("Move to", "move"), language) {
+                    *picked = Some(chosen);
+                }
+            },
+            None,
+        );
         harness.run();
         harness
     }
@@ -271,10 +233,7 @@ mod tests {
         let harness = harness();
         let rows = rows(&harness);
         assert!(rows.len() < 14, "{} rows drawn", rows.len());
-        let bottom = rows
-            .iter()
-            .map(|(_, rect)| rect.bottom())
-            .fold(0.0, f32::max);
+        let bottom = rows.iter().map(|(_, rect)| rect.bottom()).fold(0.0, f32::max);
         assert!(bottom < 300.0, "{bottom}");
         assert!(rows.iter().all(|(_, rect)| rect.width() <= WIDTH));
     }
@@ -300,12 +259,7 @@ mod tests {
             harness.run();
         }
         let shown: Vec<String> = rows(&harness).into_iter().map(|(label, _)| label).collect();
-        assert!(
-            shown
-                .iter()
-                .any(|label| label.starts_with("Work › Folder 29 ")),
-            "{shown:?}"
-        );
+        assert!(shown.iter().any(|label| label.starts_with("Work › Folder 29 ")), "{shown:?}");
         harness.key_press(Key::Enter);
         harness.run();
         assert_eq!(*harness.state(), Some(30));
@@ -321,5 +275,32 @@ mod tests {
             .click();
         harness.run();
         assert_eq!(*harness.state(), Some(2));
+    }
+
+    #[test]
+    fn what_is_found_nowhere_is_said() {
+        let mut harness = harness();
+        harness
+            .get_by(|node| node.author_id() == Some("move-filter"))
+            .type_text("nowhere");
+        harness.run();
+
+        assert!(rows(&harness).is_empty());
+        let none = i18n::translate(Language::En, keys::choice_menu::NO_RESULTS, &[]);
+        assert!(crate::testing::painted(&harness).contains(&none));
+        harness.key_press(Key::Enter);
+        harness.run();
+        assert_eq!(*harness.state(), None);
+    }
+
+    #[test]
+    fn a_place_is_found_by_what_it_is_in() {
+        let mut harness = harness();
+        harness
+            .get_by(|node| node.author_id() == Some("move-filter"))
+            .type_text("work › folder 299");
+        harness.run();
+
+        assert_eq!(rows(&harness).len(), 1);
     }
 }

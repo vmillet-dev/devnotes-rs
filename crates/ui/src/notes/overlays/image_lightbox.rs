@@ -39,22 +39,15 @@ pub(in crate::notes) fn show(ui: &Ui, state: &AppState, actions: &mut Actions) {
                     ui.label(RichText::new(name).size(font::LABEL).color(p.text_1));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let close = i18n::translate(language, keys::attachments::CLOSE_ZOOM, &[]);
-                        IconButton::new(Icon::X, &close, "lightbox-close")
-                            .show(ui)
-                            .clicked()
+                        IconButton::new(Icon::X, &close, "lightbox-close").show(ui).clicked()
                     })
                     .inner
                 })
                 .inner;
             let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
             paint(ui, rect, texture.id());
-            let label = i18n::translate(
-                language,
-                keys::attachments::PREVIEW,
-                &[("name", name.into())],
-            );
-            ui.ctx()
-                .accesskit_node_builder(response.id, |node| node.set_label(label));
+            let label = i18n::translate(language, keys::attachments::PREVIEW, &[("name", name.into())]);
+            ui.ctx().accesskit_node_builder(response.id, |node| node.set_label(label));
             widgets::address(ui, &response, "lightbox-image");
             closed
         });

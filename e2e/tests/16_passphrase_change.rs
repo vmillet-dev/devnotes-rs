@@ -50,55 +50,43 @@ fn passphrase_change() {
     let file = key_file(profile).expect("the library has its key file");
     let first = std::fs::read(&file).unwrap();
 
-    step(
-        "a change that cannot name the phrase rewrites nothing",
-        || {
-            security(&mut app);
-            fill_change(&mut app, "not the current one");
-            app.eventually("the phrase is refused", |tree| {
-                tree.text("change-passphrase-problem")
-                    .is_some_and(|said| !said.is_empty())
-            });
-            assert_eq!(std::fs::read(&file).unwrap(), first);
-            assert!(app.has("change-passphrase"), "the dialog stays");
-        },
-    );
+    step("a change that cannot name the phrase rewrites nothing", || {
+        security(&mut app);
+        fill_change(&mut app, "not the current one");
+        app.eventually("the phrase is refused", |tree| {
+            tree.text("change-passphrase-problem").is_some_and(|said| !said.is_empty())
+        });
+        assert_eq!(std::fs::read(&file).unwrap(), first);
+        assert!(app.has("change-passphrase"), "the dialog stays");
+    });
 
-    step(
-        "the right phrase rewraps the key and leaves the notes",
-        || {
-            app.eventually("the fields are free again", |tree| {
-                tree.find("change-passphrase-current")
-                    .is_some_and(|field| !field.is_disabled())
-            });
-            fill_change(&mut app, PASSPHRASE);
-            app.eventually("the dialog closed", |tree| !tree.has("change-passphrase"));
-            // It stands over the dialog's buttons in a small window.
-            app.wait_for("status-toast");
-            app.click("status-dismiss");
-            app.eventually("the report is dismissed", |tree| !tree.has("status-toast"));
-            assert_ne!(std::fs::read(&file).unwrap(), first);
-            app.click("settings-close");
-            app.eventually("the panel closed", |tree| !tree.has("settings-dialog"));
-            assert!(app.has("note-card"), "the session carries on");
-        },
-    );
+    step("the right phrase rewraps the key and leaves the notes", || {
+        app.eventually("the fields are free again", |tree| {
+            tree.find("change-passphrase-current").is_some_and(|field| !field.is_disabled())
+        });
+        fill_change(&mut app, PASSPHRASE);
+        app.eventually("the dialog closed", |tree| !tree.has("change-passphrase"));
+        // It stands over the dialog's buttons in a small window.
+        app.wait_for("status-toast");
+        app.click("status-dismiss");
+        app.eventually("the report is dismissed", |tree| !tree.has("status-toast"));
+        assert_ne!(std::fs::read(&file).unwrap(), first);
+        app.click("settings-close");
+        app.eventually("the panel closed", |tree| !tree.has("settings-dialog"));
+        assert!(app.has("note-card"), "the session carries on");
+    });
 
     let mut app = app.relaunch();
-    step(
-        "the new phrase opens the library, and the old one no longer",
-        || {
-            app.fill("vault-passphrase", PASSPHRASE);
-            app.click("vault-submit");
-            app.eventually("the old phrase is refused", |tree| {
-                tree.text("vault-problem")
-                    .is_some_and(|said| !said.is_empty())
-            });
-            app.fill("vault-passphrase", NEXT);
-            app.click("vault-submit");
-            app.wait_for("area-notes");
-        },
-    );
+    step("the new phrase opens the library, and the old one no longer", || {
+        app.fill("vault-passphrase", PASSPHRASE);
+        app.click("vault-submit");
+        app.eventually("the old phrase is refused", |tree| {
+            tree.text("vault-problem").is_some_and(|said| !said.is_empty())
+        });
+        app.fill("vault-passphrase", NEXT);
+        app.click("vault-submit");
+        app.wait_for("area-notes");
+    });
 
     app.quit();
 }

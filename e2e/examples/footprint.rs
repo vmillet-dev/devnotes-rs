@@ -41,10 +41,7 @@ fn read(id: u32) -> Reading {
         .output()
         .expect("powershell answers");
     let text = String::from_utf8_lossy(&output.stdout).replace(',', ".");
-    let numbers: Vec<f64> = text
-        .split_whitespace()
-        .map(|word| word.parse().expect("a number"))
-        .collect();
+    let numbers: Vec<f64> = text.split_whitespace().map(|word| word.parse().expect("a number")).collect();
     Reading {
         working_set: numbers[0] / 1_048_576.0,
         private: numbers[1] / 1_048_576.0,
@@ -100,10 +97,7 @@ fn video(_id: u32) -> Option<f64> {
 }
 
 /// A line of the table, after the rest and the idle average.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "an average over a duration, not a wait for a condition"
-)]
+#[expect(clippy::disallowed_methods, reason = "an average over a duration, not a wait for a condition")]
 fn report(app: &App, stage: &str) {
     let id = app.id();
     std::thread::sleep(REST);
@@ -112,10 +106,7 @@ fn report(app: &App, stage: &str) {
     let after = read(id);
     let cores = 100.0 * (after.cpu_seconds - before.cpu_seconds) / IDLE.as_secs_f64();
     let dedicated = video(id).map_or("n/a".to_owned(), |video| format!("{video:.0}"));
-    println!(
-        "| {stage} | {:.0} | {:.0} | {dedicated} | {cores:.2} % |",
-        after.working_set, after.private
-    );
+    println!("| {stage} | {:.0} | {:.0} | {dedicated} | {cores:.2} % |", after.working_set, after.private);
 }
 
 fn browse(app: &mut App) {

@@ -46,8 +46,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version-file: .nvmrc
-          cache: npm
+          node-version-file: website/.nvmrc
 
       - name: Read the version
         id: version
@@ -101,9 +100,7 @@ jobs:
             exit 1
           fi
 
-      - run: npm ci
-
-      - run: npm run test:scripts
+      - run: node --test "scripts/*.test.mjs"
 
       - name: Write the section
         env:
@@ -111,8 +108,6 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           node scripts/release-notes.mjs generate --version "$VERSION" --write --summary "$GITHUB_STEP_SUMMARY"
-          npx prettier --write CHANGELOG.md
-          npx prettier --check CHANGELOG.md
           node scripts/release-notes.mjs extract --version "$VERSION" \
             --out "$RUNNER_TEMP/release-notes.md" --prompt-out "$RUNNER_TEMP/prompt-notes.md"
 

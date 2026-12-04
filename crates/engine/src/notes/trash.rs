@@ -24,10 +24,6 @@ pub fn purge_at(deleted_at: DateTime<Utc>) -> DateTime<Utc> {
     deleted_at + RETENTION
 }
 
-pub fn is_expired(deleted_at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
-    deleted_at <= expiry_cutoff(now)
-}
-
 /// A note deleted at or before this instant has outlived `RETENTION` by `now`.
 pub fn expiry_cutoff(now: DateTime<Utc>) -> DateTime<Utc> {
     now - RETENTION
@@ -37,19 +33,9 @@ pub fn expiry_cutoff(now: DateTime<Utc>) -> DateTime<Utc> {
 pub const PREVIEW_LINES: usize = 2;
 
 pub fn trashed(mut note: Note, deleted_at: DateTime<Utc>) -> TrashedNote {
-    let preview = note
-        .readable_body()
-        .lines()
-        .take(PREVIEW_LINES)
-        .collect::<Vec<_>>()
-        .join("\n");
+    let preview = note.readable_body().lines().take(PREVIEW_LINES).collect::<Vec<_>>().join("\n");
     note.content.clear();
-    TrashedNote {
-        note,
-        preview,
-        deleted_at,
-        purge_at: purge_at(deleted_at),
-    }
+    TrashedNote { note, preview, deleted_at, purge_at: purge_at(deleted_at) }
 }
 
 /// The attachment file names are collected before the `DELETE`, which cascades the records
@@ -92,7 +78,41 @@ pub fn sweep_at_startup(db: &Db) {
 mod tests {
     use super::*;
     use crate::attachments::model::Attachment;
-    use crate::notes::fixtures::{at, note};
+    use crate::notes::fixtures::{NOW, at, note};
+    use crate::notes::kind::NoteKind;
+
+    #[test]
+    fn a_trashed_note_is_purged_thirty_days_after_it_was_trashed() {
+        assert_eq!(purge_at(at(NOW)), at("2026-08-24T09:00:00.000Z"));
+    }
+
+    #[test]
+    fn a_note_expires_once_thirty_days_have_passed_to_the_millisecond() {
+        assert_eq!(expiry_cutoff(at(NOW)), at("2026-06-25T09:00:00.000Z"));
+    }
+
+    #[test]
+    fn a_trash_row_shows_the_first_two_lines_of_what_the_note_shows() {
+        let prose = Note { kind: NoteKind::Note, content: "# Plan\n\n- **ship**\n- tell".into(), ..note() };
+
+        let row = trashed(prose, at(NOW));
+
+        assert_eq!(row.preview, "Plan\n• ship");
+        assert!(row.note.content.is_empty());
+        assert_eq!(row.deleted_at, at(NOW));
+        assert_eq!(row.purge_at, purge_at(at(NOW)));
+    }
+
+    #[test]
+    fn a_drawing_s_trash_row_shows_its_words_not_its_scene() {
+        let drawing = Note {
+            kind: NoteKind::Drawing,
+            content: r#"{"scene":{"objects":[{"text":"Gateway"}]}}"#.into(),
+            ..note()
+        };
+
+        assert_eq!(trashed(drawing, at(NOW)).preview, "Gateway");
+    }
 
     /// A note trashed long ago, with an attachment whose file sits in the library.
     fn a_trashed_note_with_a_file() -> (tempfile::TempDir, Db, String, std::path::PathBuf) {
@@ -100,15 +120,12 @@ mod tests {
         let mut library = crate::db::open_in_memory()
             .unwrap()
             .with_directory(scratch.path().to_path_buf());
-        let space_id = crate::spaces::store::create(&mut library, "Perso")
-            .unwrap()
-            .id;
-        let note = Note { space_id, ..note() };
-        store::insert_imported(&mut library, &note).unwrap();
-
+        let space_id = crate::spaces::store::create(&mut library, "Perso").unwrap().id;
+        let trashed = Note { space_id, ..note() };
+        store::insert_imported(&mut library, &trashed).unwrap();
         let attachment = Attachment {
             id: "a-1".to_string(),
-            note_id: note.id.clone(),
+            note_id: trashed.id.clone(),
             file_name: "capture.png".to_string(),
             mime_type: "image/png".to_string(),
             byte_size: 3,
@@ -120,9 +137,9 @@ mod tests {
         std::fs::write(&file, b"png").unwrap();
         let (db, vault) = library.split();
         attachments::store::create(db, vault, &attachment).unwrap();
-        store::trash::trash(&mut library, &note.id, at("2020-01-01T00:00:00.000Z")).unwrap();
+        crate::notes::fixtures::trash(&mut library, &trashed.id, at("2020-01-01T00:00:00.000Z"));
 
-        (scratch, std::sync::Mutex::new(Some(library)), note.id, file)
+        (scratch, std::sync::Mutex::new(Some(library)), trashed.id, file)
     }
 
     #[test]
@@ -130,8 +147,8 @@ mod tests {
         let (_scratch, db, id, file) = a_trashed_note_with_a_file();
 
         assert_eq!(purge(&db, &[id]).unwrap(), 1);
-
         assert!(!file.exists());
+        assert_eq!(purge(&db, &[]).unwrap(), 0);
     }
 
     #[test]
@@ -141,26 +158,16 @@ mod tests {
         sweep_at_startup(&db);
 
         assert!(!file.exists());
-        assert!(
-            store::trash::list_trashed(&mut crate::db::lock(&db).unwrap())
-                .unwrap()
-                .is_empty()
-        );
+        let mut connection = crate::db::lock(&db).unwrap();
+        assert!(store::trash::list_trashed(&mut connection).unwrap().is_empty());
     }
 
     #[test]
-    fn a_note_deleted_today_expires_thirty_days_later() {
-        assert_eq!(
-            purge_at(at("2026-07-25T09:00:00.000Z")),
-            at("2026-08-24T09:00:00.000Z")
-        );
-    }
+    fn the_startup_sweep_without_a_library_open_is_never_fatal() {
+        let locked: Db = std::sync::Mutex::new(None);
 
-    #[test]
-    fn the_last_day_still_belongs_to_the_user() {
-        let deleted = at("2026-07-25T09:00:00.000Z");
+        sweep_at_startup(&locked);
 
-        assert!(!is_expired(deleted, at("2026-08-24T08:59:59.999Z")));
-        assert!(is_expired(deleted, at("2026-08-24T09:00:00.000Z")));
+        assert!(locked.lock().unwrap().is_none());
     }
 }

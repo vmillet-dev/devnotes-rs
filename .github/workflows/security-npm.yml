@@ -9,8 +9,6 @@ on:
   pull_request:
     branches: [main, 'dev/**']
     paths:
-      - 'package.json'
-      - 'package-lock.json'
       - 'crates/engine/sandbox/**'
       - 'website/package.json'
       - 'website/package-lock.json'
@@ -29,25 +27,20 @@ permissions:
 
 jobs:
   npm-audit:
-    # The root keeps its name: it may be a required check. The site's lockfile is audited alike.
-    name: npm advisories${{ matrix.directory == '.' && '' || ' (website)' }}
+    name: npm advisories
     runs-on: ubuntu-22.04
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        directory: ['.', 'website']
     defaults:
       run:
-        working-directory: ${{ matrix.directory }}
+        working-directory: website
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version-file: .nvmrc
+          node-version-file: website/.nvmrc
           cache: npm
-          cache-dependency-path: ${{ matrix.directory }}/package-lock.json
+          cache-dependency-path: website/package-lock.json
 
       - run: npm ci
 
@@ -148,7 +141,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version-file: .nvmrc
+          node-version-file: website/.nvmrc
           cache: npm
           cache-dependency-path: crates/engine/sandbox/package-lock.json
 

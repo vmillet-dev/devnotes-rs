@@ -45,10 +45,7 @@ impl Parser {
 
 /// Prettier's own options, as the library's settings make them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "Prettier's own switches, one for one"
-)]
+#[expect(clippy::struct_excessive_bools, reason = "Prettier's own switches, one for one")]
 pub struct Options {
     pub print_width: u32,
     pub tab_width: u32,
@@ -106,10 +103,7 @@ pub fn format(request: &Request) -> Answer {
     };
     // A snippet ends where it was written to end; Prettier's closing newline is a file's.
     if !request.text.ends_with('\n') {
-        let kept = text
-            .strip_suffix("\r\n")
-            .or_else(|| text.strip_suffix('\n'))
-            .map(str::len);
+        let kept = text.strip_suffix("\r\n").or_else(|| text.strip_suffix('\n')).map(str::len);
         if let Some(kept) = kept {
             text.truncate(kept);
         }

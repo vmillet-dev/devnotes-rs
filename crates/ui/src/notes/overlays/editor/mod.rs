@@ -81,13 +81,11 @@ impl EditorView {
             source: note.source.clone(),
             body: body::text_of(note),
             checklist: checklist::ChecklistView::of(&note.items),
-            code: (note.kind == NoteKind::Snippet)
-                .then(|| code::CodeView::of(&note.content, note.language)),
+            code: (note.kind == NoteKind::Snippet).then(|| code::CodeView::of(&note.content, note.language)),
             exploring: json_view::Exploring::of(note),
             rich: (note.kind == NoteKind::Note).then(|| rich::RichEditor::of(&note.content)),
             sheet: (note.kind == NoteKind::Calc).then(|| calc::CalcView::of(&note.content)),
-            drawing: (note.kind == NoteKind::Drawing)
-                .then(|| drawing::DrawingView::open(&note.content)),
+            drawing: (note.kind == NoteKind::Drawing).then(|| drawing::DrawingView::open(&note.content)),
             fields: fields::FieldsView::of(note),
             format: format::FormatView::default(),
             removing: None,
@@ -171,14 +169,7 @@ pub(crate) fn show(
             .layout(Layout::top_down(Align::Min)),
     );
     panel_ui.set_clip_rect(room.intersect(ui.clip_rect()));
-    let closed = panel(
-        &mut panel_ui,
-        state,
-        (open.session, note),
-        editing,
-        layout,
-        actions,
-    );
+    let closed = panel(&mut panel_ui, state, (open.session, note), editing, layout, actions);
     // After the panel: what in it answers Escape (a search bar, a drawing's tool) took it.
     let escaped = !overlaid
         && !typing
@@ -202,8 +193,7 @@ pub(crate) fn show(
 fn empty_panel(ui: &Ui, room: Rect) {
     let p = palette(ui.ctx());
     ui.painter().rect_filled(room, CornerRadius::ZERO, p.bg_1);
-    ui.painter()
-        .vline(room.left(), room.y_range(), Stroke::new(1.0, p.line));
+    ui.painter().vline(room.left(), room.y_range(), Stroke::new(1.0, p.line));
 }
 
 /// The editor's column: toolbar, header, body, footer. `true` once the close button is clicked.
@@ -242,19 +232,11 @@ fn panel(
         egui::pos2(whole.left(), ui.cursor().top()),
         egui::pos2(whole.right(), whole.bottom() - footer_height - history),
     );
-    let mut body_ui =
-        ui.new_child(UiBuilder::new().max_rect(body_rect.shrink2(Vec2::new(20.0, 14.0))));
+    let mut body_ui = ui.new_child(UiBuilder::new().max_rect(body_rect.shrink2(Vec2::new(20.0, 14.0))));
     // In a small window the bands leave it little: what does not fit stops at its edge.
     body_ui.set_clip_rect(body_ui.clip_rect().intersect(body_rect));
     let previewing = editing.fields.previewing;
-    let left = body(
-        &mut body_ui,
-        state,
-        (session, note),
-        (editing, layout),
-        previewing,
-        actions,
-    );
+    let left = body(&mut body_ui, state, (session, note), (editing, layout), previewing, actions);
     if left {
         save(session, note, editing, actions);
     }
@@ -329,9 +311,7 @@ fn body(
     } else if note.kind == NoteKind::Checklist {
         egui::ScrollArea::vertical()
             .auto_shrink(false)
-            .show(ui, |ui| {
-                checklist::show(ui, &mut editing.checklist, state.language, expanded)
-            })
+            .show(ui, |ui| checklist::show(ui, &mut editing.checklist, state.language, expanded))
             .inner
     } else {
         body::show(ui, state, note, &mut editing.body)
@@ -369,8 +349,7 @@ fn under_body(
         let mut history_ui = ui.new_child(UiBuilder::new().max_rect(history_rect));
         revisions::show(&mut history_ui, state, actions);
     }
-    let footer_rect =
-        Rect::from_min_max(egui::pos2(whole.left(), history_rect.bottom()), whole.max);
+    let footer_rect = Rect::from_min_max(egui::pos2(whole.left(), history_rect.bottom()), whole.max);
     let mut footer_ui = ui.new_child(UiBuilder::new().max_rect(footer_rect));
     footer(&mut footer_ui, state, note, editing);
 }
@@ -392,10 +371,7 @@ fn rich_body(
         actions.push(editor(Editing::Convert {
             session,
             into: NoteKind::Snippet,
-            edit: Edit {
-                body: Some(Body::Content(code)),
-                ..Edit::default()
-            },
+            edit: Edit { body: Some(Body::Content(code)), ..Edit::default() },
         }));
     }
     // Written only on a frame that changed it: the whole Note, a few ms past a few thousand lines.
@@ -411,12 +387,7 @@ fn rich_body(
 }
 
 /// A strip of the editor, a soft line under it.
-pub(super) fn band<R>(
-    ui: &mut Ui,
-    margin: Margin,
-    ruled: bool,
-    content: impl FnOnce(&mut Ui) -> R,
-) -> R {
+pub(super) fn band<R>(ui: &mut Ui, margin: Margin, ruled: bool, content: impl FnOnce(&mut Ui) -> R) -> R {
     let p = palette(ui.ctx());
     let shown = egui::Frame::new().inner_margin(margin).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -424,8 +395,7 @@ pub(super) fn band<R>(
     });
     if ruled {
         let rect = shown.response.rect;
-        ui.painter()
-            .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line_soft));
+        ui.painter().hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line_soft));
     }
     shown.inner
 }
@@ -514,10 +484,7 @@ fn compact_toolbar(
 fn close_button(ui: &mut Ui, state: &AppState) -> bool {
     let close = i18n::translate(state.language, keys::editor::CLOSE, &[]);
     let keys = i18n::translate(state.language, keys::editor::CLOSE_KEYS, &[]);
-    IconButton::new(Icon::X, &close, "editor-close")
-        .keys(&keys)
-        .show(ui)
-        .clicked()
+    IconButton::new(Icon::X, &close, "editor-close").keys(&keys).show(ui).clicked()
 }
 
 fn expand_button(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
@@ -560,9 +527,7 @@ fn fold_button(
             .show(ui)
             .clicked()
     } else {
-        IconButton::new(icon, &words, "editor-fold-header")
-            .show(ui)
-            .clicked()
+        IconButton::new(icon, &words, "editor-fold-header").show(ui).clicked()
     };
     if clicked {
         if !folded {
@@ -616,10 +581,7 @@ fn title(
             .margin(Margin::ZERO)
             .hint_text(untitled)
             .text_color(p.text_0)
-            .font(egui::FontId::new(
-                font::HEADING,
-                egui::FontFamily::Proportional,
-            ))
+            .font(egui::FontId::new(font::HEADING, egui::FontFamily::Proportional))
             .desired_width(ui.available_width().max(120.0)),
     );
     ui.ctx()
@@ -634,13 +596,7 @@ fn title(
 }
 
 /// The Note full screen, a section a slide: what is on screen, not what is stored.
-fn present(
-    ui: &mut Ui,
-    state: &AppState,
-    editing: &EditorView,
-    labelled: bool,
-    actions: &mut Actions,
-) {
+fn present(ui: &mut Ui, state: &AppState, editing: &EditorView, labelled: bool, actions: &mut Actions) {
     let words = i18n::translate(state.language, keys::editor::PRESENT, &[]);
     let hint = i18n::translate(state.language, keys::editor::PRESENT_LABEL, &[]);
     let clicked = if labelled {
@@ -651,37 +607,19 @@ fn present(
     } else {
         IconButton::new(Icon::Play, &words, "editor-present").show(ui)
     };
-    let clicked = if labelled {
-        widgets::tooltip(clicked, &hint)
-    } else {
-        clicked
-    };
+    let clicked = if labelled { widgets::tooltip(clicked, &hint) } else { clicked };
     if clicked.clicked() {
-        actions.push(editor(Editing::Present {
-            title: editing.title.clone(),
-            markdown: editing.body.clone(),
-        }));
+        actions
+            .push(editor(Editing::Present { title: editing.title.clone(), markdown: editing.body.clone() }));
     }
 }
 
 fn pin(ui: &mut Ui, state: &AppState, note: &DisplayNote, labelled: bool, actions: &mut Actions) {
-    let key = if note.pinned {
-        keys::editor::PINNED
-    } else {
-        keys::editor::PIN
-    };
+    let key = if note.pinned { keys::editor::PINNED } else { keys::editor::PIN };
     let words = i18n::translate(state.language, key, &[]);
     let clicked = if labelled {
-        let kind = if note.pinned {
-            Kind::Filled
-        } else {
-            Kind::Outline
-        };
-        Button::new(&words, "editor-pin")
-            .kind(kind)
-            .icon(Icon::Pin)
-            .show(ui)
-            .clicked()
+        let kind = if note.pinned { Kind::Filled } else { Kind::Outline };
+        Button::new(&words, "editor-pin").kind(kind).icon(Icon::Pin).show(ui).clicked()
     } else {
         IconButton::new(Icon::Pin, &words, "editor-pin")
             .pressed(note.pinned)
@@ -708,10 +646,7 @@ fn priority(ui: &mut Ui, state: &AppState, note: &DisplayNote, actions: &mut Act
             (level, name)
         })
         .collect();
-    let options: Vec<(Priority, &str)> = names
-        .iter()
-        .map(|(level, name)| (*level, name.as_str()))
-        .collect();
+    let options: Vec<(Priority, &str)> = names.iter().map(|(level, name)| (*level, name.as_str())).collect();
     let mut chosen = note.priority;
     let label = tr(keys::notes::PRIORITY_LABEL);
     if ChoiceMenu::new(&label, "editor-priority", &options)
@@ -728,10 +663,7 @@ fn language_menu(ui: &mut Ui, state: &AppState, note: &DisplayNote, actions: &mu
         .into_iter()
         .map(|language| (language, crate::notes::language::label(language)))
         .collect();
-    let hints: Vec<&str> = Language::ALL
-        .into_iter()
-        .map(crate::notes::language::hint)
-        .collect();
+    let hints: Vec<&str> = Language::ALL.into_iter().map(crate::notes::language::hint).collect();
     let mut chosen = note.language;
     let label = i18n::translate(state.language, keys::editor::LANGUAGE_LABEL, &[]);
     if ChoiceMenu::new(&label, "editor-language", &options)
@@ -742,10 +674,7 @@ fn language_menu(ui: &mut Ui, state: &AppState, note: &DisplayNote, actions: &mu
     {
         actions.push(editor(Editing::Save {
             session: state.editor.opened().map_or(0, |open| open.session),
-            edit: Edit {
-                language: Some(chosen),
-                ..Edit::default()
-            },
+            edit: Edit { language: Some(chosen), ..Edit::default() },
         }));
     }
 }
@@ -784,19 +713,9 @@ fn copy(
     }
 }
 
-fn delete(
-    ui: &mut Ui,
-    state: &AppState,
-    editing: &mut EditorView,
-    labelled: bool,
-    actions: &mut Actions,
-) {
+fn delete(ui: &mut Ui, state: &AppState, editing: &mut EditorView, labelled: bool, actions: &mut Actions) {
     let confirming = editing.confirming_delete;
-    let key = if confirming {
-        keys::editor::DELETE_CONFIRM
-    } else {
-        keys::editor::DELETE
-    };
+    let key = if confirming { keys::editor::DELETE_CONFIRM } else { keys::editor::DELETE };
     let words = i18n::translate(state.language, key, &[]);
     let clicked = if labelled || confirming {
         Button::new(&words, "editor-delete")
@@ -824,50 +743,23 @@ fn delete(
 fn footer(ui: &mut Ui, state: &AppState, note: &DisplayNote, editing: &EditorView) {
     let p = palette(ui.ctx());
     let rect = ui.max_rect();
-    ui.painter()
-        .hline(rect.x_range(), rect.top(), Stroke::new(1.0, p.line_soft));
+    ui.painter().hline(rect.x_range(), rect.top(), Stroke::new(1.0, p.line_soft));
     let language = state.language;
-    let shapes = editing
-        .drawing
-        .as_ref()
-        .map_or(0, drawing::DrawingView::shapes);
-    let counted = body::stats(
-        note,
-        &editing.body,
-        &editing.checklist.items,
-        shapes,
-        language,
-    );
+    let shapes = editing.drawing.as_ref().map_or(0, drawing::DrawingView::shapes);
+    let counted = body::stats(note, &editing.body, &editing.checklist.items, shapes, language);
     let modified = (!note.id.is_empty()).then(|| {
         let (said, _) = crate::services::time::relative(note.updated_at, state.clock.as_ref());
-        format!(
-            "{} {}",
-            i18n::translate(language, keys::editor::MODIFIED_PREFIX, &[]),
-            said.text(language)
-        )
+        format!("{} {}", i18n::translate(language, keys::editor::MODIFIED_PREFIX, &[]), said.text(language))
     });
     let mut inner = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(Vec2::new(20.0, 0.0))));
     inner.horizontal_centered(|ui| {
-        let galley = widgets::text(
-            ui,
-            &counted,
-            font::META,
-            400.0,
-            egui::FontFamily::Monospace,
-            p.text_2,
-        );
+        let galley = widgets::text(ui, &counted, font::META, 400.0, egui::FontFamily::Monospace, p.text_2);
         let response = ui.label(galley);
         widgets::address(ui, &response, "editor-stats");
         if let Some(modified) = modified {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let galley = widgets::text(
-                    ui,
-                    &modified,
-                    font::META,
-                    400.0,
-                    egui::FontFamily::Monospace,
-                    p.text_2,
-                );
+                let galley =
+                    widgets::text(ui, &modified, font::META, 400.0, egui::FontFamily::Monospace, p.text_2);
                 ui.label(galley);
             });
         }
@@ -876,10 +768,7 @@ fn footer(ui: &mut Ui, state: &AppState, note: &DisplayNote, editing: &EditorVie
 
 /// The fields as they are, written: on blur, before a copy, a fold or a conversion.
 pub(super) fn save(session: u64, note: &DisplayNote, editing: &EditorView, actions: &mut Actions) {
-    actions.push(editor(Editing::Save {
-        session,
-        edit: editing.edit(note),
-    }));
+    actions.push(editor(Editing::Save { session, edit: editing.edit(note) }));
 }
 
 /// ⚠️ The one closing path, and it writes the drafts first: Escape, the backdrop and the close
@@ -895,12 +784,7 @@ fn close(session: u64, note: &DisplayNote, editing: &mut EditorView, actions: &m
 fn arrivals(ui: &Ui, actions: &mut Actions) {
     use crate::state::attachments::Asked;
     let (dropped, pasted) = ui.input(|input| {
-        let dropped: Vec<_> = input
-            .raw
-            .dropped_files
-            .iter()
-            .map(|file| file.path().to_path_buf())
-            .collect();
+        let dropped: Vec<_> = input.raw.dropped_files.iter().map(|file| file.path().to_path_buf()).collect();
         let pasted: Vec<_> = input
             .events
             .iter()
@@ -934,13 +818,7 @@ fn pictures(ui: &Ui, session: u64, editing: &mut EditorView, actions: &mut Actio
 
 /// A drawing that came by import has its scene and no picture: it takes them on being left,
 /// and no date moves.
-fn missing_pictures(
-    ui: &Ui,
-    session: u64,
-    note: &DisplayNote,
-    editing: &EditorView,
-    actions: &mut Actions,
-) {
+fn missing_pictures(ui: &Ui, session: u64, note: &DisplayNote, editing: &EditorView, actions: &mut Actions) {
     let drawn = editing.drawing.as_ref();
     let content = drawn.and_then(drawing::DrawingView::content_if_drawn);
     if let Some(content) = content.filter(|_| !note.id.is_empty()) {

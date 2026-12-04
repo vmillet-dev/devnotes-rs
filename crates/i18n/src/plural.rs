@@ -74,12 +74,7 @@ fn matching_brace(source: &str, start: usize) -> Option<usize> {
 /// singular where the sentence wants « aucune note ».
 fn choose(branches: &str, count: Option<f64>, language: Language) -> String {
     let cases = parse_branches(branches);
-    let pick = |selector: &str| {
-        cases
-            .iter()
-            .find(|(case, _)| *case == selector)
-            .map(|(_, text)| *text)
-    };
+    let pick = |selector: &str| cases.iter().find(|(case, _)| *case == selector).map(|(_, text)| *text);
     let exact = count.map(|count| format!("={}", number(count)));
     let category = count.map_or("other", |count| category(count, language));
     let chosen = exact
@@ -158,14 +153,10 @@ mod tests {
 
     #[test]
     fn text_around_and_between_blocks_is_kept() {
-        let source =
-            "Il reste {a, plural, one {# fichier} other {# fichiers}} sur {b, plural, other {#}}.";
+        let source = "Il reste {a, plural, one {# fichier} other {# fichiers}} sur {b, plural, other {#}}.";
         let params = [("a", Value::Number(2.0)), ("b", Value::Number(9.0))];
 
-        assert_eq!(
-            expand(source, &params, Language::Fr),
-            "Il reste 2 fichiers sur 9."
-        );
+        assert_eq!(expand(source, &params, Language::Fr), "Il reste 2 fichiers sur 9.");
     }
 
     #[test]
@@ -182,10 +173,7 @@ mod tests {
 
     #[test]
     fn a_plain_brace_is_not_a_block() {
-        assert_eq!(
-            of("{ not, a block }", 1.0, Language::En),
-            "{ not, a block }"
-        );
+        assert_eq!(of("{ not, a block }", 1.0, Language::En), "{ not, a block }");
     }
 
     /// A count with no branch of its own takes `other`: without it, the sentence has a hole.
@@ -200,10 +188,7 @@ mod tests {
                     break;
                 };
                 let cases = parse_branches(&template[branches_from..closing]);
-                if !cases
-                    .iter()
-                    .any(|(case, text)| *case == "other" && !text.is_empty())
-                {
+                if !cases.iter().any(|(case, text)| *case == "other" && !text.is_empty()) {
                     broken.push(format!("{path} has no other: {template}"));
                 }
                 from = closing + 1;
@@ -211,5 +196,60 @@ mod tests {
         }
 
         assert!(broken.is_empty(), "{broken:#?}");
+    }
+
+    #[test]
+    fn each_language_has_its_categories() {
+        for (count, english, french) in [
+            (0.0, "other", "one"),
+            (1.0, "one", "one"),
+            (-1.0, "one", "one"),
+            (1.5, "other", "one"),
+            (1.999, "other", "one"),
+            (2.0, "other", "other"),
+            (999_999.0, "other", "other"),
+            (1_000_000.0, "other", "many"),
+            (1_000_000.5, "other", "other"),
+            (1_500_000.0, "other", "other"),
+            (2_000_000.0, "other", "many"),
+        ] {
+            assert_eq!(category(count, Language::En), english, "{count}");
+            assert_eq!(category(count, Language::Fr), french, "{count}");
+        }
+    }
+
+    #[test]
+    fn a_name_may_hold_figures_and_an_underscore_and_nothing_else() {
+        let read = |source: &str, name: &str| expand(source, &[(name, Value::Number(3.0))], Language::En);
+
+        for name in ["a", "a_b", "_", "n2"] {
+            assert_eq!(read(&format!("{{{name}, plural, other {{#}}}}"), name), "3");
+        }
+        for source in ["{, plural, other {#}}", "{a-b, plural, other {#}}", "{a b, plural, other {#}}"] {
+            assert_eq!(read(source, "a"), source);
+        }
+    }
+
+    /// `select`, a block with no branch after its kind, a brace that opens nothing.
+    #[test]
+    fn what_is_no_plural_is_left_as_written() {
+        for source in
+            ["{a, select, other {#}}", "{a, plural}", "{a}", "{", "a } b", "{a, plurals, other {#}}"]
+        {
+            assert_eq!(of(source, 1.0, Language::En), source);
+        }
+    }
+
+    #[test]
+    fn a_block_is_found_after_braces_that_are_none() {
+        assert_eq!(of("{x} {{y}} {count,plural,other{#}} {z}", 4.0, Language::En), "{x} {{y}} 4 {z}");
+    }
+
+    /// Braces inside a branch are its text; a branch without a selector is none.
+    #[test]
+    fn a_branch_holds_what_its_braces_enclose() {
+        assert_eq!(of("{count, plural, other {# of {{total}}}}", 2.0, Language::En), "2 of {{total}}");
+        assert_eq!(of("{count, plural, {lost} other {#}}", 2.0, Language::En), "2");
+        assert_eq!(of("{count, plural, one {#}}", 2.0, Language::En), "");
     }
 }

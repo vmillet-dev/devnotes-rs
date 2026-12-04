@@ -22,12 +22,7 @@ pub struct Shielded {
     swaps: Vec<Swap>,
 }
 
-impl Shielded {
-    /// What each `{{…}}` became, in order.
-    pub fn stand_ins(&self) -> impl Iterator<Item = &str> {
-        self.swaps.iter().map(|swap| swap.stand_in.as_str())
-    }
-}
+impl Shielded {}
 
 /// Every `{{…}}` becomes an identifier of its own length, which every language a formatter
 /// reads accepts where a value goes. `None` when no marker is free, which only a text written
@@ -40,10 +35,7 @@ pub fn shield_fields(text: &str, cursor: usize) -> Option<Shielded> {
     let mut rest = 0;
     let len = |s: &str| s.chars().count();
     while let Some(start) = text[rest..].find(OPEN).map(|at| rest + at) {
-        let Some(end) = text[start + OPEN.len()..]
-            .find(CLOSE)
-            .map(|at| start + OPEN.len() + at)
-        else {
+        let Some(end) = text[start + OPEN.len()..].find(CLOSE).map(|at| start + OPEN.len() + at) else {
             break;
         };
         let original = &text[start..end + CLOSE.len()];
@@ -58,28 +50,16 @@ pub fn shield_fields(text: &str, cursor: usize) -> Option<Shielded> {
             };
         }
         shielded.push_str(&stand_in);
-        swaps.push(Swap {
-            original: original.to_owned(),
-            stand_in,
-        });
+        swaps.push(Swap { original: original.to_owned(), stand_in });
         rest = start + original.len();
     }
     shielded.push_str(&text[rest..]);
-    Some(Shielded {
-        text: shielded,
-        cursor: shielded_cursor,
-        marker,
-        swaps,
-    })
+    Some(Shielded { text: shielded, cursor: shielded_cursor, marker, swaps })
 }
 
 /// The fields back, in order. `None` when one is missing, moved past another or copied: the text
 /// is then not the one that was typed, and nothing of it may be applied.
-pub fn unshield_fields(
-    formatted: &str,
-    cursor: usize,
-    shielded: &Shielded,
-) -> Option<(String, usize)> {
+pub fn unshield_fields(formatted: &str, cursor: usize, shielded: &Shielded) -> Option<(String, usize)> {
     let mut text = String::new();
     let mut restored = cursor;
     let mut from = 0;
@@ -118,6 +98,11 @@ fn stand_in_for(marker: &str, index: usize, length: usize) -> String {
 mod tests {
     use super::*;
 
+    /// What each `{{…}}` became, in order.
+    fn stand_ins(shielded: &Shielded) -> Vec<&str> {
+        shielded.swaps.iter().map(|swap| swap.stand_in.as_str()).collect()
+    }
+
     #[test]
     fn every_field_becomes_an_identifier_of_its_own_length() {
         let text = "host = {{db_host}}; port = {{ port = 5432 }}";
@@ -125,15 +110,11 @@ mod tests {
 
         assert!(!shielded.text.contains("{{"));
         assert_eq!(shielded.text.len(), text.len());
-        let originals: Vec<_> = shielded
-            .swaps
-            .iter()
-            .map(|swap| swap.original.as_str())
-            .collect();
+        let originals: Vec<_> = shielded.swaps.iter().map(|swap| swap.original.as_str()).collect();
         assert_eq!(originals, ["{{db_host}}", "{{ port = 5432 }}"]);
         assert!(
-            shielded
-                .stand_ins()
+            stand_ins(&shielded)
+                .iter()
                 .all(|stand_in| stand_in.chars().all(|c| c.is_ascii_alphanumeric()))
         );
     }
@@ -171,7 +152,7 @@ mod tests {
     #[test]
     fn the_fields_come_back_with_the_cursor() {
         let shielded = shield_fields("a({{x}},{{y}})", 0).unwrap();
-        let ins: Vec<_> = shielded.stand_ins().collect();
+        let ins: Vec<_> = stand_ins(&shielded);
         let formatted = format!("a(\n  {},\n  {},\n);\n", ins[0], ins[1]);
         let expected = "a(\n  {{x}},\n  {{y}},\n);\n";
 
@@ -183,12 +164,41 @@ mod tests {
     #[test]
     fn a_field_lost_copied_or_moved_is_refused() {
         let shielded = shield_fields("{{x}} {{y}}", 0).unwrap();
-        let ins: Vec<_> = shielded.stand_ins().map(str::to_owned).collect();
-        assert!(unshield_fields(&ins[0], 0, &shielded).is_none());
+        let ins: Vec<_> = stand_ins(&shielded);
+        assert!(unshield_fields(ins[0], 0, &shielded).is_none());
         assert!(unshield_fields(&format!("{} {}", ins[1], ins[0]), 0, &shielded).is_none());
 
         let one = shield_fields("{{x}}", 0).unwrap();
-        let stand_in = one.stand_ins().next().unwrap().to_owned();
+        let stand_in = stand_ins(&one).remove(0);
         assert!(unshield_fields(&format!("{stand_in} {stand_in}"), 0, &one).is_none());
+    }
+
+    /// At its edges a caret stays outside the field; inside, it goes to its start.
+    #[test]
+    fn a_caret_at_the_edge_of_a_field_stays_at_that_edge() {
+        let shielded = |cursor: usize| shield_fields("ab {{field}} cd", cursor).unwrap().cursor;
+
+        assert_eq!([2, 3, 4, 11, 12, 13].map(shielded), [2, 3, 3, 3, 12, 13]);
+    }
+
+    /// Two letters, one of each: one letter twice would be found inside itself.
+    #[test]
+    fn the_marker_is_two_letters_that_differ() {
+        for text in ["{{a}}", "qz {{a}}", "qz qj qk qv qw {{a}}"] {
+            let marker = shield_fields(text, 0).unwrap().marker;
+            let letters: Vec<char> = marker.chars().collect();
+            assert!(letters.len() == 2 && letters[0] != letters[1] && !text.contains(&marker), "{marker}");
+        }
+    }
+
+    /// Each field's own length, before and after the caret.
+    #[test]
+    fn the_caret_comes_back_past_fields_that_were_lengthened() {
+        let text = "{{}}-{{}} end";
+        for cursor in [4, 5, 9, 13] {
+            let shielded = shield_fields(text, cursor).unwrap();
+            let back = unshield_fields(&shielded.text, shielded.cursor, &shielded);
+            assert_eq!(back, Some((text.to_owned(), cursor)), "{cursor}");
+        }
     }
 }

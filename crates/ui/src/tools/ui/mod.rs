@@ -17,8 +17,8 @@ pub use text_table::{TextColumn, text_table};
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::{
-    Color32, CornerRadius, FontFamily, FontId, Id, Key, Margin, Modifiers, Response, Role, Sense,
-    Stroke, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
+    Color32, CornerRadius, FontFamily, FontId, Id, Key, Margin, Modifiers, Response, Role, Sense, Stroke,
+    TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
 };
 
 use super::Drawn;
@@ -37,12 +37,7 @@ const RESULTS_SHARE: f32 = 1.15;
 pub type Part<T> = fn(&mut T, &mut Ui, &mut Drawn<'_>);
 
 /// What goes in on the left, what comes out on the right, each scrolling on its own.
-pub fn columns<T>(
-    ui: &mut Ui,
-    tool: &mut T,
-    drawn: &mut Drawn<'_>,
-    (left, right): (Part<T>, Part<T>),
-) {
+pub fn columns<T>(ui: &mut Ui, tool: &mut T, drawn: &mut Drawn<'_>, (left, right): (Part<T>, Part<T>)) {
     if ui.ctx().content_rect().width() < NARROW {
         egui::ScrollArea::vertical()
             .id_salt("tool-column")
@@ -61,12 +56,10 @@ pub fn columns<T>(
     let second = rest.with_min_x(first.right() + COLUMN_GAP);
     for (rect, salt, part) in [(first, "tool-input", left), (second, "tool-output", right)] {
         let mut column = ui.new_child(UiBuilder::new().id_salt(salt).max_rect(rect));
-        egui::ScrollArea::vertical()
-            .auto_shrink(false)
-            .show(&mut column, |ui| {
-                ui.spacing_mut().item_spacing.y = gap::INSET;
-                part(tool, ui, drawn);
-            });
+        egui::ScrollArea::vertical().auto_shrink(false).show(&mut column, |ui| {
+            ui.spacing_mut().item_spacing.y = gap::INSET;
+            part(tool, ui, drawn);
+        });
     }
 }
 
@@ -74,14 +67,7 @@ pub fn columns<T>(
 pub fn section_title(ui: &mut Ui, words: &str) {
     let p = palette(ui.ctx());
     let shown = words.to_uppercase();
-    let galley = widgets::text(
-        ui,
-        &shown,
-        font::META,
-        700.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let galley = widgets::text(ui, &shown, font::META, 700.0, FontFamily::Proportional, p.text_2);
     let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Heading, true, words));
     ui.painter().galley(rect.min, galley, p.text_2);
@@ -185,14 +171,7 @@ pub fn named(language: i18n::Language, prefix: &str, value: &serde_json::Value) 
 /// A checkbox and its label, in the accent.
 pub fn check(ui: &mut Ui, value: &mut bool, words: &str, author_id: &str) -> Response {
     let p = palette(ui.ctx());
-    let label = widgets::text(
-        ui,
-        words,
-        font::LABEL,
-        400.0,
-        FontFamily::Proportional,
-        p.text_1,
-    );
+    let label = widgets::text(ui, words, font::LABEL, 400.0, FontFamily::Proportional, p.text_1);
     let on = *value;
     let response = widgets::interact(
         ui,
@@ -206,23 +185,14 @@ pub fn check(ui: &mut Ui, value: &mut bool, words: &str, author_id: &str) -> Res
         *value = !*value;
     }
     let rect = response.rect;
-    let tick = egui::Rect::from_min_size(
-        egui::pos2(rect.left(), rect.center().y - 7.0),
-        Vec2::splat(14.0),
-    );
+    let tick = egui::Rect::from_min_size(egui::pos2(rect.left(), rect.center().y - 7.0), Vec2::splat(14.0));
     let corner = CornerRadius::same(radius::TAG);
     if *value {
         ui.painter().rect_filled(tick, corner, p.amber_fill);
-        crate::theme::icons::paint(
-            ui,
-            tick.shrink(1.5),
-            crate::theme::icons::Icon::Check,
-            p.amber_ink,
-        );
+        crate::theme::icons::paint(ui, tick.shrink(1.5), crate::theme::icons::Icon::Check, p.amber_ink);
     } else {
         let edge = Stroke::new(1.0, p.line);
-        ui.painter()
-            .rect(tick, corner, p.bg_1, edge, egui::StrokeKind::Inside);
+        ui.painter().rect(tick, corner, p.bg_1, edge, egui::StrokeKind::Inside);
     }
     let at = egui::pos2(tick.right() + 7.0, rect.center().y - label.size().y / 2.0);
     ui.painter().galley(at, label, p.text_1);
@@ -233,38 +203,19 @@ pub fn check(ui: &mut Ui, value: &mut bool, words: &str, author_id: &str) -> Res
 pub fn switch(ui: &mut Ui, value: &mut bool, words: &str, author_id: &str) -> Response {
     let p = palette(ui.ctx());
     let response = widgets::switch(ui, words, author_id, value, true);
-    ui.label(widgets::text(
-        ui,
-        words,
-        font::LABEL,
-        400.0,
-        FontFamily::Proportional,
-        p.text_1,
-    ));
+    ui.label(widgets::text(ui, words, font::LABEL, 400.0, FontFamily::Proportional, p.text_1));
     response
 }
 
 /// A state, at a glance: its words on a tint of its hue.
 pub fn pill(ui: &mut Ui, words: &str, hue: Color32) -> Response {
     let p = palette(ui.ctx());
-    let shown = widgets::text(
-        ui,
-        words,
-        font::CONTROL,
-        600.0,
-        FontFamily::Proportional,
-        p.text_1,
-    );
-    let (rect, response) =
-        ui.allocate_exact_size(shown.size() + Vec2::new(16.0, 6.0), Sense::hover());
+    let shown = widgets::text(ui, words, font::CONTROL, 600.0, FontFamily::Proportional, p.text_1);
+    let (rect, response) = ui.allocate_exact_size(shown.size() + Vec2::new(16.0, 6.0), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, words));
-    ui.painter().rect_filled(
-        rect,
-        CornerRadius::same(radius::MENU),
-        hue.gamma_multiply(0.18),
-    );
     ui.painter()
-        .galley(rect.center() - shown.size() / 2.0, shown, p.text_1);
+        .rect_filled(rect, CornerRadius::same(radius::MENU), hue.gamma_multiply(0.18));
+    ui.painter().galley(rect.center() - shown.size() / 2.0, shown, p.text_1);
     response
 }
 
@@ -272,9 +223,7 @@ pub fn pill(ui: &mut Ui, words: &str, hue: Color32) -> Response {
 pub fn number_field(ui: &mut Ui, value: &mut String, name: &str, author_id: &str) -> Response {
     ui.scope(|ui| {
         ui.set_max_width(72.0);
-        widgets::TextField::new(value, name, author_id)
-            .compact()
-            .show(ui)
+        widgets::TextField::new(value, name, author_id).compact().show(ui)
     })
     .inner
 }
@@ -322,10 +271,7 @@ pub fn card<R>(ui: &mut Ui, author_id: &str, rows: impl FnOnce(&mut Ui) -> R) ->
         .fill(p.bg_1)
         .stroke(Stroke::new(1.0, p.line_soft))
         .corner_radius(CornerRadius::same(radius::CARD))
-        .inner_margin(Margin {
-            bottom: 4,
-            ..Margin::ZERO
-        })
+        .inner_margin(Margin { bottom: 4, ..Margin::ZERO })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing = Vec2::ZERO;
@@ -362,10 +308,7 @@ pub(super) fn walk(ui: &Ui, results: &[Id], field: &Response) {
     let Some(at) = focused.and_then(|id| results.iter().position(|it| *it == id)) else {
         return;
     };
-    let filter = egui::EventFilter {
-        vertical_arrows: true,
-        ..egui::EventFilter::default()
-    };
+    let filter = egui::EventFilter { vertical_arrows: true, ..egui::EventFilter::default() };
     ui.memory_mut(|memory| memory.set_focus_lock_filter(results[at], filter));
     if pressed(Key::ArrowDown)
         && let Some(id) = results.get(at + 1)

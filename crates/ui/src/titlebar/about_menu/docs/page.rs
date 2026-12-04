@@ -2,8 +2,8 @@
 
 use egui::text::LayoutJob;
 use egui::{
-    Align, Color32, CornerRadius, FontFamily, FontId, Layout, Role, Sense, Stroke, StrokeKind,
-    TextFormat, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Align, Color32, CornerRadius, FontFamily, FontId, Layout, Role, Sense, Stroke, StrokeKind, TextFormat,
+    Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use engine::docs::model::{Block, Inline, Page, Shortcut, Target, Tone};
 use i18n::keys;
@@ -50,11 +50,7 @@ fn title(ui: &mut Ui, state: &AppState, page: &Page) {
     let p = palette(ui.ctx());
     heading(ui, &page.title, font::DISPLAY, "docs-title");
     ui.add_space(gap::CONTROLS);
-    let style = Style {
-        size: font::SUBTITLE,
-        weight: 400.0,
-        colour: p.text_1,
-    };
+    let style = Style { size: font::SUBTITLE, weight: 400.0, colour: p.text_1 };
     let summary = [Inline::Text(page.summary.clone())];
     let width = ui.available_width();
     let laid = lay(ui, &summary, style, width, &state.settings.bindings);
@@ -73,22 +69,13 @@ fn heading(ui: &mut Ui, words: &str, size: f32, author_id: &str) -> egui::Respon
     response
 }
 
-fn draw(
-    ui: &mut Ui,
-    state: &AppState,
-    block: &'static Block,
-    section: &mut Option<String>,
-) -> Option<Go> {
+fn draw(ui: &mut Ui, state: &AppState, block: &'static Block, section: &mut Option<String>) -> Option<Go> {
     let p = palette(ui.ctx());
     let bindings = &state.settings.bindings;
     match block {
         Block::Paragraph(runs) => go(paragraph(ui, runs, Style::body(p), bindings)),
         Block::Heading { level, id, text } => {
-            let size = if *level == 2 {
-                font::HEADING
-            } else {
-                font::SUBTITLE
-            };
+            let size = if *level == 2 { font::HEADING } else { font::SUBTITLE };
             let response = heading(ui, text, size, "docs-section");
             if section.as_deref() == Some(id) {
                 let seen = response.rect.expand2(vec2(0.0, gap::PANEL));
@@ -99,11 +86,7 @@ fn draw(
         }
         Block::List { ordered, items } => list(ui, state, *ordered, items),
         Block::Note { tone, text } => note(ui, state, *tone, text),
-        Block::Code {
-            title,
-            language,
-            text,
-        } => code(ui, state, title, language, text),
+        Block::Code { title, language, text } => code(ui, state, title, language, text),
         Block::Shortcuts { title, rows } => {
             framed(ui, title, |ui| shortcuts(ui, state, rows));
             None
@@ -142,8 +125,7 @@ fn list(ui: &mut Ui, state: &AppState, ordered: bool, items: &[Vec<Inline>]) -> 
             let number = format!("{}.", at + 1);
             let font = FontId::proportional(style.size);
             let place = pos2(rect.left() + MARK - gap::SNUG, line);
-            ui.painter()
-                .text(place, egui::Align2::RIGHT_CENTER, number, font, p.text_2);
+            ui.painter().text(place, egui::Align2::RIGHT_CENTER, number, font, p.text_2);
         } else {
             let centre = pos2(rect.left() + MARK / 2.0, line);
             ui.painter().circle_filled(centre, 2.5, p.text_2);
@@ -172,10 +154,7 @@ fn note(ui: &mut Ui, state: &AppState, tone: Tone, runs: &[Inline]) -> Option<Go
             let (mark, said) = ui.allocate_exact_size(Vec2::splat(font::HEADING), Sense::hover());
             said.widget_info(|| WidgetInfo::labeled(Role::Image, true, &name));
             crate::theme::icons::paint(ui, mark, icon, hue);
-            let style = Style {
-                colour: p.text_0,
-                ..Style::body(p)
-            };
+            let style = Style { colour: p.text_0, ..Style::body(p) };
             paragraph(ui, runs, style, &state.settings.bindings)
         })
         .inner
@@ -199,14 +178,7 @@ fn framed(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
 
 fn caption(ui: &mut Ui, title: &str) {
     let ink = palette(ui.ctx()).text_0;
-    let words = widgets::text(
-        ui,
-        title,
-        font::READING,
-        600.0,
-        FontFamily::Proportional,
-        ink,
-    );
+    let words = widgets::text(ui, title, font::READING, 600.0, FontFamily::Proportional, ink);
     let size = vec2(ui.available_width(), words.size().y + 2.0 * CELL.y);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Caption, true, title));
@@ -247,15 +219,8 @@ fn shortcuts(ui: &mut Ui, state: &AppState, rows: &[Shortcut]) {
 fn table(ui: &mut Ui, state: &AppState, head: &[String], rows: &[Vec<Vec<Inline>>]) -> Option<Go> {
     let p = palette(ui.ctx());
     let bindings = &state.settings.bindings;
-    let titles: Vec<_> = head
-        .iter()
-        .map(|title| vec![Inline::Text(title.clone())])
-        .collect();
-    let named = Style {
-        size: font::LABEL,
-        weight: 600.0,
-        colour: p.text_2,
-    };
+    let titles: Vec<_> = head.iter().map(|title| vec![Inline::Text(title.clone())]).collect();
+    let named = Style { size: font::LABEL, weight: 600.0, colour: p.text_2 };
     let natural = |cells: &[Vec<Inline>], style| -> Vec<f32> {
         cells
             .iter()
@@ -289,9 +254,7 @@ fn columns(wanted: &[f32], room: f32) -> Vec<f32> {
     let mut over = widths.iter().sum::<f32>() - inside;
     while over > 0.5 {
         let widest = widths.iter().copied().fold(0.0, f32::max);
-        let wide: Vec<_> = (0..widths.len())
-            .filter(|at| widths[*at] > widest - 0.5)
-            .collect();
+        let wide: Vec<_> = (0..widths.len()).filter(|at| widths[*at] > widest - 0.5).collect();
         let next = widths
             .iter()
             .copied()
@@ -317,13 +280,7 @@ fn count(columns: usize) -> f32 {
     columns as f32
 }
 
-fn line(
-    ui: &mut Ui,
-    state: &AppState,
-    cells: &[Vec<Inline>],
-    style: Style,
-    widths: &[f32],
-) -> Option<Go> {
+fn line(ui: &mut Ui, state: &AppState, cells: &[Vec<Inline>], style: Style, widths: &[f32]) -> Option<Go> {
     let laid: Vec<_> = cells
         .iter()
         .zip(widths)
@@ -347,18 +304,14 @@ fn code(ui: &mut Ui, state: &AppState, title: &str, language: &str, source: &str
     let mut asked = None;
     framed(ui, title, |ui| {
         let top = ui.max_rect().right_top() + vec2(-CELL.x, gap::SNUG);
-        let bar =
-            egui::Rect::from_min_max(pos2(ui.max_rect().left(), top.y), top + vec2(0.0, 24.0));
+        let bar = egui::Rect::from_min_max(pos2(ui.max_rect().left(), top.y), top + vec2(0.0, 24.0));
         let mut end = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(bar)
                 .layout(Layout::right_to_left(Align::Center)),
         );
         let label = i18n::translate(state.language, keys::docs::COPY, &[]);
-        if IconButton::new(Icon::Copy, &label, "docs-copy")
-            .show(&mut end)
-            .clicked()
-        {
+        if IconButton::new(Icon::Copy, &label, "docs-copy").show(&mut end).clicked() {
             asked = Some(Go::Copy(source.to_owned()));
         }
         if !language.is_empty() {
@@ -431,30 +384,18 @@ fn card(ui: &mut Ui, state: &AppState, id: &'static str, width: f32) -> bool {
         corner,
     );
     let rect = response.rect;
-    let edge = if response.hovered() {
-        p.line
-    } else {
-        p.line_soft
-    };
-    ui.painter().rect(
-        rect,
-        corner,
-        p.bg_2,
-        Stroke::new(gap::HAIRLINE, edge),
-        StrokeKind::Inside,
-    );
-    let square = egui::Rect::from_min_size(
-        rect.min + vec2(gap::GROUPS, gap::GROUPS + 4.0),
-        Vec2::splat(SQUARE),
-    );
+    let edge = if response.hovered() { p.line } else { p.line_soft };
+    ui.painter()
+        .rect(rect, corner, p.bg_2, Stroke::new(gap::HAIRLINE, edge), StrokeKind::Inside);
+    let square =
+        egui::Rect::from_min_size(rect.min + vec2(gap::GROUPS, gap::GROUPS + 4.0), Vec2::splat(SQUARE));
     ui.painter()
         .rect_filled(square, CornerRadius::same(radius::MARK), swatch(p, id));
     let left = square.right() + gap::CONTROLS;
     let inside = rect.right() - left - gap::GROUPS;
     let name = widgets::one_line(ui, &page.title, (font::READING, 600.0), p.text_0, inside);
     let under = rect.top() + gap::GROUPS + name.size().y + gap::TIGHT;
-    ui.painter()
-        .galley(pos2(left, rect.top() + gap::GROUPS), name, p.text_0);
+    ui.painter().galley(pos2(left, rect.top() + gap::GROUPS), name, p.text_0);
     about(ui, &page.summary, (pos2(left, under), inside), p.text_1);
     response.clicked()
 }
@@ -472,27 +413,17 @@ fn about(ui: &Ui, words: &str, (at, width): (egui::Pos2, f32), ink: Color32) {
 fn pager(ui: &mut Ui, state: &AppState, page: &Page) -> Option<Go> {
     let entries: Vec<_> = help::docs_index().pages().collect();
     let at = entries.iter().position(|entry| entry.id == page.id)?;
-    let name = |at: usize| {
-        entries
-            .get(at)
-            .map(|entry| entry.name.of(state.language.code()))
-    };
+    let name = |at: usize| entries.get(at).map(|entry| entry.name.of(state.language.code()));
     let mut asked = None;
     ui.horizontal(|ui| {
         if let Some((before, label)) = at.checked_sub(1).and_then(|at| Some((at, name(at)?)))
-            && Button::new(label, "docs-previous")
-                .icon(Icon::ArrowLeft)
-                .show(ui)
-                .clicked()
+            && Button::new(label, "docs-previous").icon(Icon::ArrowLeft).show(ui).clicked()
         {
             asked = Some(Go::Page(entries[before].id.as_str(), None));
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if let Some(label) = name(at + 1)
-                && Button::new(label, "docs-next")
-                    .icon(Icon::ArrowRight)
-                    .show(ui)
-                    .clicked()
+                && Button::new(label, "docs-next").icon(Icon::ArrowRight).show(ui).clicked()
             {
                 asked = Some(Go::Page(entries[at + 1].id.as_str(), None));
             }

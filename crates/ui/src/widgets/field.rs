@@ -3,8 +3,8 @@
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::{
-    Color32, CornerRadius, FontFamily, FontId, Margin, Rect, Response, Role, Sense, Stroke,
-    StrokeKind, TextEdit, Ui, Vec2, WidgetInfo,
+    Color32, CornerRadius, FontFamily, FontId, Margin, Rect, Response, Role, Sense, Stroke, StrokeKind,
+    TextEdit, Ui, Vec2, WidgetInfo,
 };
 
 use super::{address, interact};
@@ -12,10 +12,7 @@ use crate::theme::icons::{self, Icon};
 use crate::theme::palette;
 
 /// The reference's `.input`: 9 × 11, an 8 px corner on `bg-1`, red when the value is refused.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each is its own display choice"
-)]
+#[expect(clippy::struct_excessive_bools, reason = "each is its own display choice")]
 pub struct TextField<'a> {
     value: &'a mut String,
     name: &'a str,
@@ -84,11 +81,7 @@ impl<'a> TextField<'a> {
         } else {
             (14.0, 8, gap::margin(gap::INSET, gap::CONTROLS))
         };
-        let family = if self.mono {
-            FontFamily::Monospace
-        } else {
-            FontFamily::Proportional
-        };
+        let family = if self.mono { FontFamily::Monospace } else { FontFamily::Proportional };
         let frame = egui::Frame::new()
             .fill(p.bg_1)
             .stroke(Stroke::new(1.0, edge))
@@ -101,9 +94,7 @@ impl<'a> TextField<'a> {
                         .frame(egui::Frame::new())
                         .margin(Margin::ZERO)
                         .password(self.password)
-                        .hint_text(
-                            egui::RichText::new(self.hint).font(FontId::new(size, family.clone())),
-                        )
+                        .hint_text(egui::RichText::new(self.hint).font(FontId::new(size, family.clone())))
                         .text_color(p.text_0)
                         .font(FontId::new(size, family))
                         .desired_width(f32::INFINITY),
@@ -131,11 +122,7 @@ fn forget_undo(ctx: &egui::Context, id: egui::Id) {
 /// click.
 pub fn switch(ui: &mut Ui, label: &str, author_id: &str, on: &mut bool, enabled: bool) -> Response {
     let p = palette(ui.ctx());
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
     let mut response = interact(
         ui,
         Vec2::new(34.0, 24.0),
@@ -149,11 +136,8 @@ pub fn switch(ui: &mut Ui, label: &str, author_id: &str, on: &mut bool, enabled:
         response.mark_changed();
     }
     let track = Rect::from_center_size(response.rect.center(), Vec2::new(34.0, 18.0));
-    let (fill, knob) = if *on {
-        (p.amber_fill.gamma_multiply(0.35), p.amber_text)
-    } else {
-        (p.bg_3, p.text_2)
-    };
+    let (fill, knob) =
+        if *on { (p.amber_fill.gamma_multiply(0.35), p.amber_text) } else { (p.bg_3, p.text_2) };
     let (fill, knob) = (super::dimmed(fill, enabled), super::dimmed(knob, enabled));
     ui.painter().rect(
         track,
@@ -162,13 +146,8 @@ pub fn switch(ui: &mut Ui, label: &str, author_id: &str, on: &mut bool, enabled:
         Stroke::new(1.0, p.line_soft),
         StrokeKind::Inside,
     );
-    let x = if *on {
-        track.right() - 9.0
-    } else {
-        track.left() + 9.0
-    };
-    ui.painter()
-        .circle_filled(egui::pos2(x, track.center().y), 6.0, knob);
+    let x = if *on { track.right() - 9.0 } else { track.left() + 9.0 };
+    ui.painter().circle_filled(egui::pos2(x, track.center().y), 6.0, knob);
     response
 }
 
@@ -293,19 +272,11 @@ impl<'a> SearchField<'a> {
                     if let Some((label, author_id)) = self.clear
                         && !self.value.is_empty()
                     {
-                        cleared = super::IconButton::new(Icon::X, label, author_id)
-                            .show(ui)
-                            .clicked();
+                        cleared = super::IconButton::new(Icon::X, label, author_id).show(ui).clicked();
                     }
                     if let Some(matched) = self.matched {
-                        let galley = super::text(
-                            ui,
-                            matched,
-                            font::META,
-                            400.0,
-                            FontFamily::Proportional,
-                            p.text_2,
-                        );
+                        let galley =
+                            super::text(ui, matched, font::META, 400.0, FontFamily::Proportional, p.text_2);
                         let (rect, count) = ui.allocate_exact_size(galley.size(), Sense::hover());
                         count.widget_info(|| WidgetInfo::labeled(Role::Label, true, matched));
                         address(ui, &count, self.matched_id);
@@ -313,10 +284,7 @@ impl<'a> SearchField<'a> {
                     } else if let Some(key) = self.key {
                         super::Kbd(key).show(ui);
                     }
-                    Searched {
-                        field: response,
-                        cleared,
-                    }
+                    Searched { field: response, cleared }
                 })
                 .inner
             })
@@ -326,25 +294,14 @@ impl<'a> SearchField<'a> {
     /// Room for what follows the field: the cross, then the count or the key.
     fn trailing_width(&self, ui: &Ui) -> f32 {
         let gap = ui.spacing().item_spacing.x;
-        let cross = if self.clear.is_some() && !self.value.is_empty() {
-            super::MIN_TARGET + gap
-        } else {
-            0.0
-        };
+        let cross =
+            if self.clear.is_some() && !self.value.is_empty() { super::MIN_TARGET + gap } else { 0.0 };
         let words = self.matched.or(self.key).unwrap_or_default();
-        let family = if self.matched.is_some() {
-            FontFamily::Proportional
-        } else {
-            FontFamily::Monospace
-        };
+        let family = if self.matched.is_some() { FontFamily::Proportional } else { FontFamily::Monospace };
         let after = if words.is_empty() {
             0.0
         } else {
-            super::text(ui, words, font::META, 400.0, family, Color32::WHITE)
-                .size()
-                .x
-                + gap
-                + gap
+            super::text(ui, words, font::META, 400.0, family, Color32::WHITE).size().x + gap + gap
         };
         cross + after
     }
@@ -366,12 +323,7 @@ pub struct Checkbox<'a> {
 
 impl<'a> Checkbox<'a> {
     pub fn new(checked: &'a mut bool, label: &'a str, author_id: &'a str) -> Self {
-        Self {
-            checked,
-            label,
-            author_id,
-            enabled: true,
-        }
+        Self { checked, label, author_id, enabled: true }
     }
 
     #[must_use]
@@ -385,11 +337,7 @@ impl<'a> Checkbox<'a> {
         let mut response = interact(
             ui,
             Vec2::splat(super::MIN_TARGET),
-            if enabled {
-                Sense::click()
-            } else {
-                Sense::hover()
-            },
+            if enabled { Sense::click() } else { Sense::hover() },
             self.author_id,
             || WidgetInfo::selected(Role::CheckBox, enabled, checked, label),
             CornerRadius::same(radius::TAG),
@@ -400,11 +348,8 @@ impl<'a> Checkbox<'a> {
         }
         let p = palette(ui.ctx());
         let tick = Rect::from_center_size(response.rect.center(), Vec2::splat(16.0));
-        let (fill, edge) = if *self.checked {
-            (p.amber_fill, p.amber_edge)
-        } else {
-            (Color32::TRANSPARENT, p.line)
-        };
+        let (fill, edge) =
+            if *self.checked { (p.amber_fill, p.amber_edge) } else { (Color32::TRANSPARENT, p.line) };
         ui.painter().rect(
             tick,
             CornerRadius::same(radius::TAG),

@@ -32,13 +32,9 @@ fn note_left(tree: &Tree) -> f64 {
 fn sidebar_folded_under_an_expanded_note(app: &mut App) {
     let left = note_left(&app.tree());
     app.click("library-rail-toggle");
-    app.eventually("the note took the sidebar's room", |tree| {
-        note_left(tree) < left - 100.0
-    });
+    app.eventually("the note took the sidebar's room", |tree| note_left(tree) < left - 100.0);
     app.click("library-rail-toggle");
-    app.eventually("and gave it back", |tree| {
-        (note_left(tree) - left).abs() < 1.0
-    });
+    app.eventually("and gave it back", |tree| (note_left(tree) - left).abs() < 1.0);
 }
 
 #[test]
@@ -50,31 +46,26 @@ fn note_fullscreen() {
     // Room for the details beside the body.
     app.resize(1_440, 900);
 
-    step(
-        "a snippet expanded: its fields over the code, filled under it, details beside",
-        || {
-            app.click("new-note-kind");
-            app.click("new-note-snippet");
-            app.fill("editor-title", "Connexion");
-            app.click("editor-body");
-            app.paste("psql -h {{host}} -p {{port=5432}}");
-            app.click("editor-title");
-            app.wait_for("placeholder-input");
-            app.click("editor-fullscreen");
-            app.eventually("the column and the filled text", |tree| {
-                !tree.has("note-card") && tree.has("editor-space") && tree.has("editor-filled")
-            });
-            app.click_nth("placeholder-input", 0);
-            app.type_text("db.internal");
-            app.click("editor-title");
-            app.eventually("one field of two filled", |tree| {
-                tree.find("placeholder-panel-toggle")
-                    .and_then(|toggle| toggle.value())
-                    == Some("1/2")
-            });
-            app.capture("snippet");
-        },
-    );
+    step("a snippet expanded: its fields over the code, filled under it, details beside", || {
+        app.click("new-note-kind");
+        app.click("new-note-snippet");
+        app.fill("editor-title", "Connexion");
+        app.click("editor-body");
+        app.paste("psql -h {{host}} -p {{port=5432}}");
+        app.click("editor-title");
+        app.wait_for("placeholder-input");
+        app.click("editor-fullscreen");
+        app.eventually("the column and the filled text", |tree| {
+            !tree.has("note-card") && tree.has("editor-space") && tree.has("editor-filled")
+        });
+        app.click_nth("placeholder-input", 0);
+        app.type_text("db.internal");
+        app.click("editor-title");
+        app.eventually("one field of two filled", |tree| {
+            tree.find("placeholder-panel-toggle").and_then(|toggle| toggle.value()) == Some("1/2")
+        });
+        app.capture("snippet");
+    });
 
     step("the details are put away, then shown again", || {
         app.click("editor-details");
@@ -99,36 +90,27 @@ fn note_fullscreen() {
         let all = app.tree().count("checklist-text");
         app.click_nth("checklist-check", 0);
         app.click("checklist-shown-2");
-        app.eventually("the task done, alone", |tree| {
-            tree.count("checklist-text") == 1
-        });
+        app.eventually("the task done, alone", |tree| tree.count("checklist-text") == 1);
         app.capture("tasks");
         app.click("checklist-shown-0");
-        app.eventually("every task again", |tree| {
-            tree.count("checklist-text") == all
-        });
+        app.eventually("every task again", |tree| tree.count("checklist-text") == all);
         close(&mut app);
     });
 
-    step(
-        "a title typed is written when J opens the next note",
-        || {
-            app.click_nth("note-card-open", 0);
-            app.wait_for("editor-position");
-            app.click("editor-title");
-            app.press(Key::A, Modifiers::COMMAND);
-            app.type_text(RENAMED);
-            // The title takes the keys: Escape gives it up first.
-            app.press(Key::Escape, Modifiers::NONE);
-            app.press(Key::J, Modifiers::NONE);
-            app.eventually("the next note open", |tree| {
-                tree.has("editor-title") && open_title(tree) != RENAMED
-            });
-            // Stepped to, the note leaves the keys to J and K.
-            app.press(Key::K, Modifiers::NONE);
-            app.eventually("the draft written", |tree| open_title(tree) == RENAMED);
-        },
-    );
+    step("a title typed is written when J opens the next note", || {
+        app.click_nth("note-card-open", 0);
+        app.wait_for("editor-position");
+        app.click("editor-title");
+        app.press(Key::A, Modifiers::COMMAND);
+        app.type_text(RENAMED);
+        // The title takes the keys: Escape gives it up first.
+        app.press(Key::Escape, Modifiers::NONE);
+        app.press(Key::J, Modifiers::NONE);
+        app.eventually("the next note open", |tree| tree.has("editor-title") && open_title(tree) != RENAMED);
+        // Stepped to, the note leaves the keys to J and K.
+        app.press(Key::K, Modifiers::NONE);
+        app.eventually("the draft written", |tree| open_title(tree) == RENAMED);
+    });
 
     app.quit();
 }

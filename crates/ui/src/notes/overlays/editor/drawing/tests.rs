@@ -19,10 +19,8 @@ fn opened(content: &str) -> (Harness, String) {
         ..NotePatch::default()
     };
     let at = id.clone();
-    engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::update_note(engine, &at, &patch)
-    })
-    .unwrap();
+    engine::db::run_here(backend.engine(), move |engine| engine::notes::update_note(engine, &at, &patch))
+        .unwrap();
     let mut harness = expanded_area(backend, profile);
     harness.state_mut().state.editor.open(id.clone());
     settle(&mut harness);
@@ -31,10 +29,8 @@ fn opened(content: &str) -> (Harness, String) {
 
 fn stored(harness: &Harness, id: &str) -> DisplayNote {
     let id = id.to_owned();
-    engine::db::run_here(harness.state().backend.engine(), move |engine| {
-        engine::notes::get_note(engine, &id)
-    })
-    .unwrap()
+    engine::db::run_here(harness.state().backend.engine(), move |engine| engine::notes::get_note(engine, &id))
+        .unwrap()
 }
 
 fn thumbnail(harness: &Harness, id: &str) -> Option<String> {
@@ -108,11 +104,7 @@ fn a_tool_draws_on_the_stage_and_the_close_writes_it_with_its_pictures() {
     close(&mut harness);
 
     let note = stored(&harness, &id);
-    assert!(
-        note.content.contains(r#""type":"Rect""#),
-        "{}",
-        note.content
-    );
+    assert!(note.content.contains(r#""type":"Rect""#), "{}", note.content);
     assert!(note.content.contains(r#""hue":"ink""#));
     assert!(thumbnail(&harness, &id).is_some());
 }
@@ -167,7 +159,8 @@ fn opened_and_closed_nothing_moves() {
 
 #[test]
 fn a_drawing_with_no_picture_takes_them_on_being_left_and_no_date_moves() {
-    let scene = r#"{"version":1,"scene":{"objects":[{"type":"Rect","left":60,"top":45,"width":100,"height":50}]}}"#;
+    let scene =
+        r#"{"version":1,"scene":{"objects":[{"type":"Rect","left":60,"top":45,"width":100,"height":50}]}}"#;
     let (mut harness, id) = opened(scene);
     let before = stored(&harness, &id).updated_at;
 
@@ -203,17 +196,12 @@ fn the_tools_answer_to_their_letters_and_escape_drops_tool_then_selection_then_s
 }
 
 fn pressed(harness: &Harness, id: &str) -> bool {
-    harness
-        .get_by(|node| node.author_id() == Some(id))
-        .accesskit_node()
-        .toggled()
+    harness.get_by(|node| node.author_id() == Some(id)).accesskit_node().toggled()
         == Some(egui::accesskit::Toggled::True)
 }
 
 fn is_open(harness: &Harness) -> bool {
-    harness
-        .query_by(|node| node.author_id() == Some("editor-title"))
-        .is_some()
+    harness.query_by(|node| node.author_id() == Some("editor-title")).is_some()
 }
 
 /// A window without the system's focus still answers the keys it is sent: a test's has none.
@@ -268,9 +256,7 @@ fn a_text_is_typed_where_clicked_and_stored() {
     let at = point(&harness, 60.0, 60.0);
     drag(&mut harness, at, at);
 
-    harness
-        .get_by(|node| node.author_id() == Some("drawing-text"))
-        .type_text("API");
+    harness.get_by(|node| node.author_id() == Some("drawing-text")).type_text("API");
     harness.run_steps(3);
     close(&mut harness);
 
@@ -293,14 +279,7 @@ fn a_new_drawing_left_empty_is_never_written() {
 }
 
 fn cards(harness: &Harness) -> usize {
-    harness
-        .state()
-        .state
-        .notes_query
-        .view()
-        .unwrap()
-        .cards()
-        .count()
+    harness.state().state.notes_query.view().unwrap().cards().count()
 }
 
 #[test]
@@ -416,10 +395,7 @@ fn nothing_drawn_has_nothing_to_export() {
 fn a_file_is_named_after_the_title_with_what_no_system_refuses() {
     use i18n::Language;
 
-    assert_eq!(
-        file_name("Archi: v2/final?", Language::En),
-        "Archi- v2-final-"
-    );
+    assert_eq!(file_name("Archi: v2/final?", Language::En), "Archi- v2-final-");
     assert_eq!(file_name("  sketch\u{7} ", Language::En), "sketch");
     assert_eq!(file_name("   ", Language::En), "Drawing");
     assert_eq!(file_name("", Language::Fr), "Dessin");
@@ -614,11 +590,7 @@ fn an_arrow_selected_is_moved_by_its_ends() {
     // Back on the middle of that side: the point is the one it keeps.
     drag(&mut harness, away, start);
     assert!(bound(&mut harness));
-    assert!(
-        stored(&harness, &id)
-            .content
-            .contains(r#""fromAnchor":"right""#)
-    );
+    assert!(stored(&harness, &id).content.contains(r#""fromAnchor":"right""#));
 }
 
 /// The toolbar of a panel: nothing over anything else.
@@ -630,12 +602,7 @@ fn in_a_narrow_panel_the_exports_take_a_line_of_their_own() {
     settle(&mut harness);
 
     let rect = |id: &str| harness.get_by(|node| node.author_id() == Some(id)).rect();
-    let tools = [
-        "drawing-tool-select",
-        "drawing-hue-purple",
-        "drawing-undo",
-        "drawing-delete",
-    ];
+    let tools = ["drawing-tool-select", "drawing-hue-purple", "drawing-undo", "drawing-delete"];
     for export in ["drawing-export-png", "drawing-export-svg"] {
         for tool in tools {
             assert!(!rect(export).intersects(rect(tool)), "{export} over {tool}");

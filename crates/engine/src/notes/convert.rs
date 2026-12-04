@@ -36,12 +36,9 @@ pub fn convert(note: &Note, into: NoteKind) -> NoteBody {
         (_, NoteKind::Checklist | NoteKind::Drawing) => String::new(),
         (NoteKind::Drawing, _) => drawing::words(&note.content),
         (NoteKind::Checklist, NoteKind::Note) => checklist::to_markdown(&note.items),
-        (NoteKind::Checklist, _) => note
-            .items
-            .iter()
-            .map(|item| item.text.as_str())
-            .collect::<Vec<_>>()
-            .join("\n"),
+        (NoteKind::Checklist, _) => {
+            note.items.iter().map(|item| item.text.as_str()).collect::<Vec<_>>().join("\n")
+        }
         _ => note.content.clone(),
     };
     let items = match (note.kind, into) {
@@ -50,18 +47,9 @@ pub fn convert(note: &Note, into: NoteKind) -> NoteBody {
         (_, NoteKind::Checklist) => items_of(&note.content),
         _ => Vec::new(),
     };
-    let language = if into.has_language() {
-        language::from_content(&content)
-    } else {
-        Language::default()
-    };
+    let language = if into.has_language() { language::from_content(&content) } else { Language::default() };
 
-    NoteBody {
-        kind: into,
-        language,
-        content,
-        items,
-    }
+    NoteBody { kind: into, language, content, items }
 }
 
 /// One item per line that is not blank: a list's marker dropped, a task's box read as done.
@@ -71,41 +59,39 @@ pub fn items_of(text: &str) -> Vec<ChecklistItem> {
         .map(|line| {
             let line = without_marker(line.trim());
             let (done, text) = without_box(line);
-            ChecklistItem {
-                text: text.to_string(),
-                done,
-            }
+            ChecklistItem { text: text.to_string(), done }
         })
         .collect();
 
     checklist::normalize_items(&items)
 }
 
+/// What follows `mark` at the start of `line`, when a space or the end of the line closes it:
+/// `-a` is a word, `-` alone an empty item.
+fn after<'a>(line: &'a str, mark: &str) -> Option<&'a str> {
+    let rest = line.strip_prefix(mark)?;
+    (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim_start())
+}
+
 fn without_marker(line: &str) -> &str {
-    if let Some(rest) = line
-        .strip_prefix("- ")
-        .or_else(|| line.strip_prefix("* "))
-        .or_else(|| line.strip_prefix("+ "))
-    {
-        return rest.trim_start();
+    if let Some(rest) = ["-", "*", "+"].iter().find_map(|mark| after(line, mark)) {
+        return rest;
     }
 
     let digits = line.len() - line.trim_start_matches(|c: char| c.is_ascii_digit()).len();
     if digits > 0
-        && let Some(rest) = line[digits..]
-            .strip_prefix(". ")
-            .or_else(|| line[digits..].strip_prefix(") "))
+        && let Some(rest) = after(&line[digits..], ".").or_else(|| after(&line[digits..], ")"))
     {
-        return rest.trim_start();
+        return rest;
     }
 
     line
 }
 
 fn without_box(line: &str) -> (bool, &str) {
-    for (mark, done) in [("[ ] ", false), ("[x] ", true), ("[X] ", true)] {
-        if let Some(rest) = line.strip_prefix(mark) {
-            return (done, rest.trim_start());
+    for (mark, done) in [("[ ]", false), ("[x]", true), ("[X]", true)] {
+        if let Some(rest) = after(line, mark) {
+            return (done, rest);
         }
     }
 
@@ -122,162 +108,186 @@ pub struct NoteConversion {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
-    use chrono::Utc;
-
     use super::*;
-    use crate::notes::model::NoteLifecycle;
-    use crate::notes::priority::Priority;
+    use crate::notes::fixtures;
 
-    fn note_of(kind: NoteKind, content: &str) -> Note {
-        Note {
-            id: "note".to_string(),
-            space_id: "space".to_string(),
-            folder_id: None,
-            title: String::new(),
-            language: Language::default(),
-            content: content.to_string(),
-            source: String::new(),
-            tags: Vec::new(),
-            pinned: false,
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
-            lifecycle: NoteLifecycle::Permanent,
-            kind,
-            priority: Priority::None,
-            items: Vec::new(),
-            placeholder_values: BTreeMap::new(),
-        }
-    }
+    const PYTHON: &str = "#!/usr/bin/env python\nprint(1)";
 
     fn item(text: &str, done: bool) -> ChecklistItem {
-        ChecklistItem {
-            text: text.to_string(),
-            done,
+        ChecklistItem { text: text.into(), done }
+    }
+
+    fn note(kind: NoteKind, content: &str) -> Note {
+        Note { kind, content: content.into(), ..fixtures::note() }
+    }
+
+    fn checklist(items: Vec<ChecklistItem>) -> Note {
+        Note { kind: NoteKind::Checklist, content: String::new(), items, ..fixtures::note() }
+    }
+
+    fn scene(texts: &[&str]) -> String {
+        let objects: Vec<_> = texts
+            .iter()
+            .map(|text| serde_json::json!({ "type": "textbox", "text": text }))
+            .collect();
+        serde_json::json!({ "scene": { "objects": objects } }).to_string()
+    }
+
+    #[test]
+    fn text_kinds_keep_the_text_as_it_is() {
+        for from in [NoteKind::Snippet, NoteKind::Note, NoteKind::Calc] {
+            for into in [NoteKind::Snippet, NoteKind::Note, NoteKind::Calc] {
+                let body = convert(&note(from, "a\n**b**"), into);
+
+                assert_eq!(body.content, "a\n**b**", "{from} → {into}");
+                assert!(body.items.is_empty());
+                assert_eq!(body.kind, into);
+            }
         }
     }
 
-    fn checklist(items: &[ChecklistItem]) -> Note {
-        let mut note = note_of(NoteKind::Checklist, "");
-        note.items = items.to_vec();
-        note
+    #[test]
+    fn only_a_snippet_reads_its_text_for_a_language() {
+        for (into, language) in [
+            (NoteKind::Snippet, Language::Py),
+            (NoteKind::Note, Language::Txt),
+            (NoteKind::Calc, Language::Txt),
+            (NoteKind::Checklist, Language::Txt),
+        ] {
+            assert_eq!(convert(&note(NoteKind::Note, PYTHON), into).language, language, "{into}");
+        }
     }
 
     #[test]
-    fn a_sheet_keeps_its_text_both_ways_and_reads_for_no_language() {
-        let sheet = "prix = 120 €\nprix × 3";
+    fn a_text_becomes_one_item_per_line_that_is_not_blank() {
+        let body =
+            convert(&note(NoteKind::Note, "- [ ] write\n\n  - [x] ship  \n plain"), NoteKind::Checklist);
 
-        let as_calc = convert(&note_of(NoteKind::Snippet, sheet), NoteKind::Calc);
-        let back = convert(&note_of(NoteKind::Calc, sheet), NoteKind::Note);
-        let lines = convert(
-            &checklist(&[ChecklistItem {
-                text: "2 + 2".into(),
-                done: false,
-            }]),
-            NoteKind::Calc,
+        assert_eq!(body.content, "");
+        assert_eq!(body.items, [item("write", false), item("ship", true), item("plain", false)]);
+    }
+
+    #[test]
+    fn a_todo_list_becomes_a_task_list_in_a_note() {
+        let body = convert(&checklist(vec![item("write", true), item("ship", false)]), NoteKind::Note);
+
+        assert_eq!(body.content, "- [x] write\n- [ ] ship");
+        assert!(body.items.is_empty());
+    }
+
+    #[test]
+    fn a_todo_list_becomes_its_texts_one_a_line_elsewhere() {
+        for into in [NoteKind::Snippet, NoteKind::Calc] {
+            let body = convert(&checklist(vec![item("2 + 2", true), item("3 * 3", false)]), into);
+
+            assert_eq!(body.content, "2 + 2\n3 * 3", "{into}");
+            assert!(body.items.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_todo_list_kept_a_todo_list_keeps_its_items_and_their_state() {
+        let items = vec![item("write", true), item("ship", false)];
+
+        let body = convert(&checklist(items.clone()), NoteKind::Checklist);
+
+        assert_eq!(body.items, items);
+        assert_eq!(body.content, "");
+    }
+
+    #[test]
+    fn a_drawing_gives_its_words_to_a_text_and_to_a_todo_list() {
+        let drawing = note(NoteKind::Drawing, &scene(&["Login", "Logout"]));
+
+        assert_eq!(convert(&drawing, NoteKind::Note).content, "Login\nLogout");
+        assert_eq!(
+            convert(&drawing, NoteKind::Checklist).items,
+            [item("Login", false), item("Logout", false)]
         );
+    }
+
+    #[test]
+    fn a_drawing_kept_a_drawing_keeps_its_scene() {
+        let content = scene(&["Login"]);
+
+        let body = convert(&note(NoteKind::Drawing, &content), NoteKind::Drawing);
+
+        assert_eq!(body.content, content);
+    }
+
+    #[test]
+    fn nothing_written_becomes_a_drawing() {
+        let sources = [note(NoteKind::Snippet, PYTHON), checklist(vec![item("a", false)])];
+
+        for source in sources {
+            let body = convert(&source, NoteKind::Drawing);
+
+            assert_eq!(body.content, "");
+            assert!(body.items.is_empty());
+        }
+    }
+
+    #[test]
+    fn the_body_before_a_conversion_is_the_note_s_own() {
+        let source = checklist(vec![item("a", true)]);
 
         assert_eq!(
-            (as_calc.content.as_str(), as_calc.language),
-            (sheet, Language::default())
-        );
-        assert_eq!(back.content, sheet);
-        assert_eq!(lines.content, "2 + 2");
-    }
-
-    /// Not offered from the menu: what Rust answers stays coherent all the same.
-    #[test]
-    fn a_drawing_gives_its_words_and_is_made_empty() {
-        let scene = r#"{"scene":{"objects":[{"text":"API"},{"text":"DB"}]}}"#;
-
-        let as_note = convert(&note_of(NoteKind::Drawing, scene), NoteKind::Note);
-        let as_list = convert(&note_of(NoteKind::Drawing, scene), NoteKind::Checklist);
-        let drawn = convert(&note_of(NoteKind::Note, "words"), NoteKind::Drawing);
-        let kept = convert(&note_of(NoteKind::Drawing, scene), NoteKind::Drawing);
-
-        assert_eq!(as_note.content, "API\nDB");
-        assert_eq!(
-            as_list
-                .items
-                .iter()
-                .map(|item| item.text.as_str())
-                .collect::<Vec<_>>(),
-            ["API", "DB"]
-        );
-        assert_eq!(drawn.content, "");
-        assert_eq!(kept.content, scene);
-    }
-
-    #[test]
-    fn a_snippet_and_a_note_keep_their_text_as_it_is() {
-        let code = "fn main() {\n    println!(\"hi\");\n}";
-
-        let as_note = convert(&note_of(NoteKind::Snippet, code), NoteKind::Note);
-        let as_snippet = convert(&note_of(NoteKind::Note, code), NoteKind::Snippet);
-
-        assert_eq!(as_note.content, code);
-        assert_eq!(as_note.language, Language::default());
-        assert_eq!(as_snippet.content, code);
-        assert_eq!(as_snippet.language, language::from_content(code));
-    }
-
-    #[test]
-    fn a_todo_list_becomes_a_task_list_in_a_note_and_lines_in_a_snippet() {
-        let list = checklist(&[item("Freeze", true), item("Deploy", false)]);
-
-        let as_note = convert(&list, NoteKind::Note);
-        let as_snippet = convert(&list, NoteKind::Snippet);
-
-        assert_eq!(as_note.content, "- [x] Freeze\n- [ ] Deploy");
-        assert!(as_note.items.is_empty());
-        assert_eq!(as_snippet.content, "Freeze\nDeploy");
-    }
-
-    #[test]
-    fn a_text_becomes_one_item_per_line_its_markers_dropped_and_its_boxes_read() {
-        let text = "Release\n\n- Freeze the merges\n* [x] Back the database up\n+ [ ] Ship\n12. Watch\n3) Tell\n  [X] Close   ";
-
-        let list = convert(&note_of(NoteKind::Note, text), NoteKind::Checklist);
-
-        assert_eq!(list.content, "");
-        assert_eq!(list.language, Language::default());
-        assert_eq!(
-            list.items,
-            [
-                item("Release", false),
-                item("Freeze the merges", false),
-                item("Back the database up", true),
-                item("Ship", false),
-                item("Watch", false),
-                item("Tell", false),
-                item("Close", true),
-            ]
+            NoteBody::of(&source),
+            NoteBody {
+                kind: NoteKind::Checklist,
+                language: Language::Txt,
+                content: String::new(),
+                items: vec![item("a", true)],
+            }
         );
     }
 
     #[test]
-    fn a_number_alone_or_a_word_after_a_dash_is_text_not_a_marker() {
-        assert_eq!(
-            items_of("2026 budget\n-dash\n1.5 litres"),
-            [
-                item("2026 budget", false),
-                item("-dash", false),
-                item("1.5 litres", false)
-            ]
-        );
+    fn a_list_marker_is_dropped_from_an_item() {
+        let items = items_of("- a\n* b\n+ c\n1. d\n12) e\n-   f");
+
+        let texts: Vec<_> = items.iter().map(|item| item.text.as_str()).collect();
+        assert_eq!(texts, ["a", "b", "c", "d", "e", "f"]);
     }
 
     #[test]
-    fn a_task_list_goes_round_a_note_and_back_unchanged() {
-        let items = [item("One", true), item("Two", false)];
+    fn a_task_box_is_read_as_the_item_s_state() {
+        let items = items_of("[ ] a\n[x] b\n[X] c\n- [x]   d");
 
-        let as_note = convert(&checklist(&items), NoteKind::Note);
-        let back = convert(
-            &note_of(NoteKind::Note, &as_note.content),
-            NoteKind::Checklist,
-        );
+        assert_eq!(items, [item("a", false), item("b", true), item("c", true), item("d", true)]);
+    }
+
+    #[test]
+    fn what_only_looks_like_a_marker_is_kept_as_written() {
+        let items = items_of("-a\n2024 report\n1.5 kg\n[x]done\n(1) first");
+
+        let texts: Vec<_> = items.iter().map(|item| item.text.as_str()).collect();
+        assert_eq!(texts, ["-a", "2024 report", "1.5 kg", "[x]done", "(1) first"]);
+        assert!(items.iter().all(|item| !item.done));
+    }
+
+    #[test]
+    fn a_todo_list_goes_round_a_note_and_back_unchanged() {
+        let items = vec![item("One", true), item("Two", false)];
+
+        let as_note = convert(&checklist(items.clone()), NoteKind::Note);
+        let back = convert(&note(NoteKind::Note, &as_note.content), NoteKind::Checklist);
 
         assert_eq!(back.items, items);
+    }
+
+    #[test]
+    fn a_text_with_nothing_written_gives_no_item() {
+        for text in ["", "\n \n\t"] {
+            assert!(items_of(text).is_empty(), "{text:?}");
+        }
+    }
+
+    /// The rich editor writes an empty task as `- [ ] `.
+    #[test]
+    fn a_line_with_only_a_marker_or_a_box_gives_no_item() {
+        let items = items_of("- [ ] \n- [x]\n-\n*  \n+\n1.\n2)\n[ ]\n[X]\nkept");
+
+        assert_eq!(items, [item("kept", false)]);
     }
 }

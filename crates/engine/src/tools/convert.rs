@@ -68,11 +68,7 @@ fn position(text: &str, offset: usize) -> (u32, u32) {
     }
     let before = &text[..end];
     let line = before.matches('\n').count() + 1;
-    let column = before
-        .rsplit('\n')
-        .next()
-        .map_or(0, |last| last.chars().count())
-        + 1;
+    let column = before.rsplit('\n').next().map_or(0, |last| last.chars().count()) + 1;
     (saturating_u32(line), saturating_u32(column))
 }
 
@@ -95,12 +91,9 @@ fn from_toml(value: toml::Value) -> Value {
         toml::Value::Boolean(flag) => Value::Bool(flag),
         toml::Value::Datetime(instant) => Value::String(instant.to_string()),
         toml::Value::Array(items) => Value::Array(items.into_iter().map(from_toml).collect()),
-        toml::Value::Table(table) => Value::Object(
-            table
-                .into_iter()
-                .map(|(key, value)| (key, from_toml(value)))
-                .collect(),
-        ),
+        toml::Value::Table(table) => {
+            Value::Object(table.into_iter().map(|(key, value)| (key, from_toml(value))).collect())
+        }
     }
 }
 
@@ -108,16 +101,12 @@ fn from_toml(value: toml::Value) -> Value {
 fn to_toml(value: &Value, path: &str, dropped: &mut Vec<String>) -> Result<toml::Value, Blocked> {
     Ok(match value {
         Value::Null => {
-            return Err(Blocked {
-                crossing: Crossing::TomlNull,
-                path: path.to_owned(),
-            });
+            return Err(Blocked { crossing: Crossing::TomlNull, path: path.to_owned() });
         }
         Value::Bool(flag) => toml::Value::Boolean(*flag),
-        Value::Number(number) => number.as_i64().map_or_else(
-            || toml::Value::Float(number.as_f64().unwrap_or(0.0)),
-            toml::Value::Integer,
-        ),
+        Value::Number(number) => number
+            .as_i64()
+            .map_or_else(|| toml::Value::Float(number.as_f64().unwrap_or(0.0)), toml::Value::Integer),
         Value::String(text) => toml::Value::String(text.clone()),
         Value::Array(items) => toml::Value::Array(
             items
@@ -210,9 +199,9 @@ fn to_yaml(value: &Value) -> Yaml {
         // The emitter writes `Yaml::Null` as `~`, and a `Real` as it is given.
         Value::Null => Yaml::Real("null".to_owned()),
         Value::Bool(flag) => Yaml::Boolean(*flag),
-        Value::Number(number) => number
-            .as_i64()
-            .map_or_else(|| Yaml::Real(number.to_string()), Yaml::Integer),
+        Value::Number(number) => {
+            number.as_i64().map_or_else(|| Yaml::Real(number.to_string()), Yaml::Integer)
+        }
         Value::String(text) => Yaml::String(text.clone()),
         Value::Array(items) => Yaml::Array(items.iter().map(to_yaml).collect()),
         Value::Object(map) => {
@@ -250,10 +239,7 @@ fn yaml(text: &str) -> Result<Value, (u32, u32)> {
         .map(|documents| documents.into_iter().next().map_or(Value::Null, from_yaml))
         .map_err(|error| {
             let marker = error.marker();
-            (
-                saturating_u32(marker.line()),
-                saturating_u32(marker.col() + 1),
-            )
+            (saturating_u32(marker.line()), saturating_u32(marker.col() + 1))
         })
 }
 
@@ -269,10 +255,7 @@ fn is_toml_header(line: &str) -> bool {
 fn is_toml_pair(line: &str) -> bool {
     line.split_once('=').is_some_and(|(key, _)| {
         let key = key.trim();
-        !key.is_empty()
-            && key
-                .chars()
-                .all(|c| c.is_alphanumeric() || "_-.\"' ".contains(c))
+        !key.is_empty() && key.chars().all(|c| c.is_alphanumeric() || "_-.\"' ".contains(c))
     })
 }
 
@@ -313,15 +296,10 @@ pub(crate) fn detect(text: &str) -> DataFormat {
 fn write(value: &Value, format: DataFormat) -> Result<(String, Vec<String>), Blocked> {
     let whole = |text: String| (text, Vec::new());
     match format {
-        DataFormat::Json => Ok(whole(
-            serde_json::to_string_pretty(value).unwrap_or_default(),
-        )),
+        DataFormat::Json => Ok(whole(serde_json::to_string_pretty(value).unwrap_or_default())),
         DataFormat::Toml => {
             if !value.is_object() {
-                return Err(Blocked {
-                    crossing: Crossing::TomlRoot,
-                    path: "$".to_owned(),
-                });
+                return Err(Blocked { crossing: Crossing::TomlRoot, path: "$".to_owned() });
             }
             let mut dropped = Vec::new();
             let table = to_toml(value, "$", &mut dropped)?;
@@ -331,9 +309,7 @@ fn write(value: &Value, format: DataFormat) -> Result<(String, Vec<String>), Blo
             let mut out = String::new();
             // The emitter writes to a `String`, which cannot fail.
             let _ = YamlEmitter::new(&mut out).dump(&to_yaml(value));
-            Ok(whole(
-                out.strip_prefix("---\n").unwrap_or(&out).to_owned() + "\n",
-            ))
+            Ok(whole(out.strip_prefix("---\n").unwrap_or(&out).to_owned() + "\n"))
         }
         DataFormat::Xml => xml::write(value).map(whole),
     }
@@ -356,11 +332,7 @@ mod tests {
     #[test]
     fn a_member_s_path_is_written_as_the_explorer_writes_it() {
         for key in ["name", "é", "a b", "$ref", "it's"] {
-            assert_eq!(
-                child("$", key),
-                crate::json::model::member_path("$", key),
-                "{key}"
-            );
+            assert_eq!(child("$", key), crate::json::model::member_path("$", key), "{key}");
         }
     }
 
@@ -380,8 +352,7 @@ mod tests {
         }
         let (done, finished) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            done.send(read_value(&text, DataFormat::Yaml).is_err())
-                .unwrap();
+            done.send(read_value(&text, DataFormat::Yaml).is_err()).unwrap();
         });
 
         let refused = finished.recv_timeout(std::time::Duration::from_secs(5));
@@ -391,22 +362,14 @@ mod tests {
     use super::*;
 
     fn converted(text: &str, from: DataFormat, to: DataFormat) -> String {
-        match convert(&ConvertRequest {
-            text: text.to_owned(),
-            from,
-            to,
-        }) {
+        match convert(&ConvertRequest { text: text.to_owned(), from, to }) {
             ConvertAnswer::Converted { text, .. } => text,
             other => panic!("{other:?}"),
         }
     }
 
     fn answer(text: &str, from: DataFormat, to: DataFormat) -> ConvertAnswer {
-        convert(&ConvertRequest {
-            text: text.to_owned(),
-            from,
-            to,
-        })
+        convert(&ConvertRequest { text: text.to_owned(), from, to })
     }
 
     const SERVICE: &str = r#"{"service":"billing","replicas":2,"ratio":0.5,"tags":["a","b"],"database":{"host":"db","pool":10}}"#;
@@ -424,11 +387,7 @@ mod tests {
 
     #[test]
     fn yaml_writes_a_null_as_a_null_and_reads_it_back() {
-        let text = converted(
-            r#"{"debug":null,"list":[null,"~"]}"#,
-            DataFormat::Json,
-            DataFormat::Yaml,
-        );
+        let text = converted(r#"{"debug":null,"list":[null,"~"]}"#, DataFormat::Json, DataFormat::Yaml);
         assert!(text.contains("debug: null"), "{text}");
         assert!(text.contains("- null"), "{text}");
         let back = read_value(&text, DataFormat::Yaml).unwrap();
@@ -440,21 +399,15 @@ mod tests {
     #[test]
     fn toml_leaves_out_a_key_holding_null_and_names_it() {
         assert_eq!(
-            answer(
-                r#"{"name":"Dupont","telephone":null}"#,
-                DataFormat::Json,
-                DataFormat::Toml
-            ),
+            answer(r#"{"name":"Dupont","telephone":null}"#, DataFormat::Json, DataFormat::Toml),
             ConvertAnswer::Converted {
                 text: "name = \"Dupont\"\n".to_owned(),
                 dropped: vec!["$.telephone".to_owned()]
             }
         );
-        let ConvertAnswer::Converted { text, dropped } = answer(
-            r#"{"a":{"b key":null,"c":1},"d":null}"#,
-            DataFormat::Json,
-            DataFormat::Toml,
-        ) else {
+        let ConvertAnswer::Converted { text, dropped } =
+            answer(r#"{"a":{"b key":null,"c":1},"d":null}"#, DataFormat::Json, DataFormat::Toml)
+        else {
             panic!()
         };
         assert_eq!(dropped, ["$.a['b key']", "$.d"]);
@@ -464,22 +417,12 @@ mod tests {
     #[test]
     fn toml_refuses_a_null_in_a_list_and_says_where() {
         assert_eq!(
-            answer(
-                r#"{"replicas":[1,null,3]}"#,
-                DataFormat::Json,
-                DataFormat::Toml
-            ),
-            ConvertAnswer::Impossible {
-                crossing: Crossing::TomlNull,
-                path: "$.replicas[1]".to_owned()
-            }
+            answer(r#"{"replicas":[1,null,3]}"#, DataFormat::Json, DataFormat::Toml),
+            ConvertAnswer::Impossible { crossing: Crossing::TomlNull, path: "$.replicas[1]".to_owned() }
         );
         assert_eq!(
             answer("[1,2]", DataFormat::Json, DataFormat::Toml),
-            ConvertAnswer::Impossible {
-                crossing: Crossing::TomlRoot,
-                path: "$".to_owned()
-            }
+            ConvertAnswer::Impossible { crossing: Crossing::TomlRoot, path: "$".to_owned() }
         );
     }
 
@@ -506,8 +449,7 @@ mod tests {
     #[test]
     fn a_merge_key_lends_its_mapping_s_keys_and_the_own_keys_win() {
         let yaml = "base: &base\n  host: db.internal\n  port: 5432\nother: &other\n  port: 6432\n  tls: true\nprimaire:\n  <<: *base\n  role: rw\nreplica:\n  <<: [*other, *base]\n  host: replica.internal\nodd:\n  <<: 3\n";
-        let json: Value =
-            serde_json::from_str(&converted(yaml, DataFormat::Yaml, DataFormat::Json)).unwrap();
+        let json: Value = serde_json::from_str(&converted(yaml, DataFormat::Yaml, DataFormat::Json)).unwrap();
 
         assert_eq!(
             json["primaire"],
@@ -524,10 +466,7 @@ mod tests {
     fn a_text_that_does_not_parse_says_where() {
         assert_eq!(
             answer("{\n  \"a\": 1,,\n}", DataFormat::Json, DataFormat::Yaml),
-            ConvertAnswer::Unreadable {
-                line: 2,
-                column: 10
-            }
+            ConvertAnswer::Unreadable { line: 2, column: 10 }
         );
         assert!(matches!(
             answer("a = \n", DataFormat::Toml, DataFormat::Json),
@@ -541,7 +480,62 @@ mod tests {
 
     #[test]
     fn a_position_counts_characters_not_bytes() {
-        // Byte 8 is the `x`, after two characters of three and two bytes on its line.
-        assert_eq!(position("é\né€x", 8), (2, 3));
+        // Byte 8 is the `x`, after two characters of three and two bytes on its line; 9 is past
+        // it, 6 inside the euro sign.
+        for (offset, at) in [(0, (1, 1)), (2, (1, 2)), (3, (2, 1)), (8, (2, 3)), (6, (2, 2)), (99, (2, 4))] {
+            assert_eq!(position("é\né€x", offset), at, "{offset}");
+        }
+    }
+
+    #[test]
+    fn a_yaml_refusal_says_its_column_from_one() {
+        assert_eq!(read_value("a: 1\nb: *nowhere\n", DataFormat::Yaml), Err((2, 4)));
+    }
+
+    /// A list of mappings lends; an empty one, or one holding anything else, is a value.
+    #[test]
+    fn a_merge_key_that_lends_nothing_stays_an_ordinary_key() {
+        for (yaml, read) in [
+            ("a:\n  <<: []\n", serde_json::json!({ "a": { "<<": [] } })),
+            ("a:\n  <<: [{b: 1}, 2]\n", serde_json::json!({ "a": { "<<": [{ "b": 1 }, 2] } })),
+            ("a:\n  <<: [{b: 1}]\n", serde_json::json!({ "a": { "b": 1 } })),
+        ] {
+            assert_eq!(read_value(yaml, DataFormat::Yaml), Ok(read), "{yaml}");
+        }
+    }
+
+    /// The narrowest that fits: what parses as JSON is JSON, though YAML takes it too.
+    #[test]
+    fn a_format_is_known_by_the_shape_of_what_was_written() {
+        use DataFormat::{Json, Toml, Xml, Yaml};
+        for (text, format) in [
+            ("  <a/>", Xml),
+            ("\n{\"a\": 1}", Json),
+            ("{ broken", Json),
+            ("[1, 2]", Json),
+            ("[\"a\"]", Json),
+            ("[broken", Json),
+            ("[a, b]\n", Json),
+            ("[]", Json),
+            ("[server]\nport = 1", Toml),
+            ("[[products]] # a list\nname = 'x'", Toml),
+            ("[server", Json),
+            ("[a]b", Json),
+            ("42", Json),
+            ("\"a string\"", Json),
+            ("# a comment\n\n[server]\nport = 1", Toml),
+            ("title = \"x\"", Toml),
+            ("a.b-c_d = 1", Toml),
+            ("\"a key\" = 1", Toml),
+            ("# note\nname: x", Yaml),
+            ("= 1", Yaml),
+            ("a(b) = 1", Yaml),
+            ("f: x = 1", Yaml),
+            ("- a\n- b", Yaml),
+            ("plain text", Yaml),
+            ("", Yaml),
+        ] {
+            assert_eq!(detect(text), format, "{text:?}");
+        }
     }
 }

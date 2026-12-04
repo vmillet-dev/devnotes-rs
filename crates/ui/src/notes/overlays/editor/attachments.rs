@@ -45,19 +45,12 @@ pub(super) fn show(
             item(ui, state, attachment, confirming, actions);
         }
         if attachments.list().is_empty() {
-            let hint = i18n::translate(
-                language,
-                keys::attachments::DROP_HINT,
-                &[("limit", MAX_MEGABYTES.into())],
-            );
+            let hint =
+                i18n::translate(language, keys::attachments::DROP_HINT, &[("limit", MAX_MEGABYTES.into())]);
             let response = ui.label(RichText::new(hint).size(font::META).color(p.text_2));
             widgets::address(ui, &response, "attachment-empty");
         }
-        let key = if attachments.is_busy() {
-            keys::attachments::ADDING
-        } else {
-            keys::attachments::ADD
-        };
+        let key = if attachments.is_busy() { keys::attachments::ADDING } else { keys::attachments::ADD };
         let words = i18n::translate(language, key, &[]);
         let add = Button::new(&words, "attachment-add").enabled(!attachments.is_busy());
         if add.kind(Kind::Outline).show(ui).clicked() {
@@ -107,10 +100,7 @@ fn item(
                     }
                 }
                 let words = tr(keys::attachments::SAVE);
-                if IconButton::new(Icon::ArrowDown, &words, "attachment-save")
-                    .show(ui)
-                    .clicked()
-                {
+                if IconButton::new(Icon::ArrowDown, &words, "attachment-save").show(ui).clicked() {
                     ask(actions, Asked::Save(id.clone()));
                 }
                 let armed = confirming.as_deref() == Some(id.as_str());
@@ -163,8 +153,7 @@ fn name_button(ui: &mut Ui, state: &AppState, attachment: &Attachment) -> egui::
             keys::attachments::OPEN,
             &[("name", attachment.file_name.as_str().into())],
         );
-        ui.ctx()
-            .accesskit_node_builder(response.id, |node| node.set_label(label));
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_label(label));
         widgets::address(ui, &response, "attachment-open");
         response
     })
@@ -186,8 +175,7 @@ fn preview(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
         paint(ui, rect, texture.id());
         let label = zoom_label(language, &attachment.file_name);
-        ui.ctx()
-            .accesskit_node_builder(response.id, |node| node.set_label(label));
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_label(label));
         widgets::address(ui, &response, "attachment-zoom");
         if response.on_hover_cursor(egui::CursorIcon::ZoomIn).clicked() {
             ask(actions, Asked::Zoom(true));
@@ -208,9 +196,7 @@ fn zoom_label(language: Language, name: &str) -> String {
 }
 
 pub(in crate::notes::overlays) fn paint(ui: &Ui, rect: Rect, texture: egui::TextureId) {
-    egui::Image::new((texture, rect.size()))
-        .corner_radius(6)
-        .paint_at(ui, rect);
+    egui::Image::new((texture, rect.size())).corner_radius(6).paint_at(ui, rect);
 }
 
 /// As big as it is, or as fits: never enlarged.

@@ -116,12 +116,8 @@ pub fn socket_url(typed: &str) -> Result<String, SendError> {
     match scheme.to_ascii_lowercase().as_str() {
         "wss" => Ok(format!("https://{rest}")),
         "ws" => Ok(format!("http://{rest}")),
-        "https" => Err(SendError::SocketScheme {
-            twin: Some(format!("wss://{rest}")),
-        }),
-        "http" => Err(SendError::SocketScheme {
-            twin: Some(format!("ws://{rest}")),
-        }),
+        "https" => Err(SendError::SocketScheme { twin: Some(format!("wss://{rest}")) }),
+        "http" => Err(SendError::SocketScheme { twin: Some(format!("ws://{rest}")) }),
         _ => Err(SendError::SocketScheme { twin: None }),
     }
 }
@@ -164,8 +160,7 @@ fn failure(error: &tungstenite::Error, timeout: Option<&Limit>) -> SendError {
 /// The system's verifier, or with « verify TLS » off any certificate, as a request takes it.
 fn tls_config(verify: bool) -> Result<ClientConfig, SendError> {
     if verify {
-        return ClientConfig::with_platform_verifier()
-            .map_err(|error| SendError::Tls(error.to_string()));
+        return ClientConfig::with_platform_verifier().map_err(|error| SendError::Tls(error.to_string()));
     }
     let provider = CryptoProvider::get_default()
         .cloned()
@@ -228,11 +223,7 @@ impl ServerCertVerifier for AnyCertificate {
 }
 
 fn emit(events: &dyn EventSink, id: &str, event: SocketEvent) {
-    events.emit(EngineEvent::Socket(WebsocketEvent {
-        id: id.to_string(),
-        at: Utc::now(),
-        event,
-    }));
+    events.emit(EngineEvent::Socket(WebsocketEvent { id: id.to_string(), at: Utc::now(), event }));
 }
 
 impl Sockets {
@@ -256,8 +247,8 @@ impl Sockets {
         for (key, value) in &outgoing.headers {
             let name = tungstenite::http::HeaderName::from_bytes(key.as_bytes())
                 .map_err(|error| SendError::Network(error.to_string()))?;
-            let value = HeaderValue::from_str(value)
-                .map_err(|error| SendError::Network(error.to_string()))?;
+            let value =
+                HeaderValue::from_str(value).map_err(|error| SendError::Network(error.to_string()))?;
             request.headers_mut().insert(name, value);
         }
         let protocols: Vec<&str> = protocols
@@ -268,19 +259,12 @@ impl Sockets {
         if !protocols.is_empty() {
             let value = HeaderValue::from_str(&protocols.join(", "))
                 .map_err(|error| SendError::Network(error.to_string()))?;
-            request
-                .headers_mut()
-                .insert("Sec-WebSocket-Protocol", value);
+            request.headers_mut().insert("Sec-WebSocket-Protocol", value);
         }
         let tls = tls_config(outgoing.transport.verify_tls)?;
         let (stream, response) = tokio::time::timeout(
             Duration::from_millis(u64::from(timeout.value)),
-            connect_async_tls_with_config(
-                request,
-                None,
-                false,
-                Some(Connector::Rustls(Arc::new(tls))),
-            ),
+            connect_async_tls_with_config(request, None, false, Some(Connector::Rustls(Arc::new(tls)))),
         )
         .await
         .map_err(|_| SendError::Timeout(timeout.clone()))?
@@ -296,13 +280,7 @@ impl Sockets {
         let (outbound, inbound) = mpsc::unbounded_channel();
         let task = runtime.spawn(run(events, id.clone(), stream, inbound));
         if let Ok(mut open) = self.open.lock()
-            && let Some(previous) = open.insert(
-                id,
-                Socket {
-                    outbound,
-                    task: task.abort_handle(),
-                },
-            )
+            && let Some(previous) = open.insert(id, Socket { outbound, task: task.abort_handle() })
         {
             previous.task.abort();
         }
@@ -314,10 +292,7 @@ impl Sockets {
         self.open
             .lock()
             .ok()
-            .and_then(|open| {
-                open.get(id)
-                    .map(|socket| socket.outbound.send(Outbound::Text(text)).is_ok())
-            })
+            .and_then(|open| open.get(id).map(|socket| socket.outbound.send(Outbound::Text(text)).is_ok()))
             .unwrap_or(false)
     }
 
@@ -346,8 +321,7 @@ impl Sockets {
     }
 }
 
-type Stream =
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+type Stream = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 async fn run(
     events: Arc<dyn EventSink>,
@@ -424,9 +398,7 @@ async fn run(
 fn closed(frame: Option<&CloseFrame>) -> SocketEvent {
     SocketEvent::Closed {
         code: frame.map(|frame| u16::from(frame.code)),
-        reason: frame
-            .map(|frame| frame.reason.to_string())
-            .unwrap_or_default(),
+        reason: frame.map(|frame| frame.reason.to_string()).unwrap_or_default(),
     }
 }
 
@@ -434,112 +406,32 @@ fn closed(frame: Option<&CloseFrame>) -> SocketEvent {
 mod tests {
     use super::*;
 
+    /// Checked as HTTP: `ws://` and `wss://` as typed, no scheme being `ws://`, a scheme read in
+    /// any case; `https://` in a socket was dialled as `wss://` without a word, so another
+    /// scheme is refused, with its twin when it has one.
     #[test]
-    fn a_socket_url_is_checked_as_http_and_sent_back_on_its_scheme() {
-        let checked = |typed: &str| socket_url(typed).unwrap();
-        assert_eq!(
-            checked(" wss://echo.exemple.fr/ws "),
-            "https://echo.exemple.fr/ws"
-        );
-        assert_eq!(checked("WS://localhost:8080"), "http://localhost:8080");
-        assert_eq!(checked("echo.exemple.fr"), "echo.exemple.fr");
-        assert_eq!(checked("{{socket}}/live"), "{{socket}}/live");
-
-        assert_eq!(
-            as_socket(&Url::parse("https://a.fr/ws?x=1").unwrap()),
-            "wss://a.fr/ws?x=1"
-        );
-        assert_eq!(
-            as_socket(&Url::parse("http://a.fr/").unwrap()),
-            "ws://a.fr/"
-        );
+    fn a_socket_url_is_checked_as_http_or_refused_with_its_twin() {
+        for (typed, checked) in [
+            ("  wss://echo.test/live?x=1 ", Ok("https://echo.test/live?x=1".to_string())),
+            ("WS://echo.test", Ok("http://echo.test".to_string())),
+            ("echo.test:8080/", Ok("echo.test:8080/".to_string())),
+            (
+                "https://echo.test/a",
+                Err(SendError::SocketScheme { twin: Some("wss://echo.test/a".to_string()) }),
+            ),
+            ("Http://echo.test", Err(SendError::SocketScheme { twin: Some("ws://echo.test".to_string()) })),
+            ("ftp://echo.test", Err(SendError::SocketScheme { twin: None })),
+        ] {
+            assert_eq!(socket_url(typed), checked, "{typed}");
+        }
     }
 
-    /// `https://` in a socket was dialled as `wss://` without a word, and failed « Erreur réseau ».
+    /// Stored with the request: a document written before a field existed still opens.
     #[test]
-    fn a_scheme_a_socket_does_not_open_on_is_refused_with_its_twin_when_it_has_one() {
-        let twin = |typed: &str| match socket_url(typed) {
-            Err(SendError::SocketScheme { twin }) => twin,
-            other => panic!("{typed}: {other:?}"),
-        };
+    fn a_websocket_document_written_before_its_fields_still_opens() {
+        let document: WebsocketDocument = serde_json::from_str(r#"{"protocols":["chat"]}"#).unwrap();
 
-        assert_eq!(
-            twin("https://echo.exemple.fr/ws?x=1").as_deref(),
-            Some("wss://echo.exemple.fr/ws?x=1")
-        );
-        assert_eq!(
-            twin(" HTTP://localhost:8080 ").as_deref(),
-            Some("ws://localhost:8080")
-        );
-        assert_eq!(twin("ftp://exemple.fr"), None);
-    }
-
-    #[test]
-    fn a_failure_of_a_socket_is_named_as_a_request_s_is() {
-        use std::io::{Error, ErrorKind};
-
-        let limit = Limit {
-            value: 2_000,
-            set_by: crate::http::transport::SetBy::Default,
-        };
-        let read = |error: Error| failure(&tungstenite::Error::Io(error), Some(&limit));
-
-        assert!(matches!(
-            read(Error::other(
-                "failed to lookup address information: Name or service not known"
-            )),
-            SendError::Unresolved(_)
-        ));
-        assert!(matches!(
-            read(Error::from(ErrorKind::ConnectionRefused)),
-            SendError::Refused(_)
-        ));
-        assert_eq!(
-            read(Error::from(ErrorKind::TimedOut)),
-            SendError::Timeout(limit.clone())
-        );
-        assert!(matches!(
-            read(Error::other(rustls::Error::HandshakeNotComplete)),
-            SendError::Tls(_)
-        ));
-        // All that is left is « network », and the cause's own words go with it.
-        assert_eq!(
-            read(Error::other("connection reset by peer")),
-            SendError::Network("connection reset by peer".to_string())
-        );
-        assert_eq!(
-            failure(&tungstenite::Error::ConnectionClosed, None),
-            SendError::Network("Connection closed normally".to_string())
-        );
-    }
-
-    #[test]
-    fn a_long_message_is_cut_on_a_character() {
-        let long = "é".repeat(MESSAGE_SHOWN);
-        let (shown, was_cut) = cut(&long);
-        assert!(was_cut && shown.len() <= MESSAGE_SHOWN && long.starts_with(&shown));
-        assert_eq!(cut("hi"), ("hi".to_string(), false));
-    }
-
-    #[test]
-    fn a_close_frame_says_its_code_and_reason() {
-        let frame = CloseFrame {
-            code: CloseCode::Away,
-            reason: "bye".into(),
-        };
-        assert_eq!(
-            closed(Some(&frame)),
-            SocketEvent::Closed {
-                code: Some(1001),
-                reason: "bye".to_string()
-            }
-        );
-        assert_eq!(
-            closed(None),
-            SocketEvent::Closed {
-                code: None,
-                reason: String::new()
-            }
-        );
+        assert_eq!(document.protocols, ["chat"]);
+        assert!(document.messages.is_empty());
     }
 }

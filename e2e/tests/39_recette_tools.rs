@@ -11,13 +11,7 @@ const PIXEL: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAA
 const SCHEMA: &str = r#"{"type":"object","required":["id","email","age","role"],"properties":{"id":{"type":"string","format":"uuid"},"email":{"type":"string","format":"email"},"age":{"type":"integer","minimum":18,"maximum":99},"role":{"enum":["admin","lecteur","redacteur"]}}}"#;
 
 /// One line of the sheet: the tool, its field, what is typed, and what must be read.
-type Case = (
-    &'static str,
-    &'static str,
-    &'static str,
-    &'static str,
-    &'static [&'static str],
-);
+type Case = (&'static str, &'static str, &'static str, &'static str, &'static [&'static str]);
 
 const CASES: &[Case] = &[
     (
@@ -82,55 +76,13 @@ const CASES: &[Case] = &[
         r#"{"service":"billing","replicas":2,"tags":["api","web"],"debug":null}"#,
         &["service: billing", "replicas: 2", "debug: null"],
     ),
-    (
-        "ENC-19",
-        "colour",
-        "colour-input",
-        "#1e90ff",
-        &["#1e90ff", "30 144 255", "209.6", "oklch("],
-    ),
-    (
-        "GEN-18",
-        "qr",
-        "qr-url",
-        "https://devnotes.fr",
-        &["Récupérable"],
-    ),
-    (
-        "TPS-01",
-        "dates",
-        "dates-input",
-        "1790000000",
-        &["2026-09-21T14:13:20Z", "secondes", "lundi"],
-    ),
-    (
-        "TPS-18",
-        "cron",
-        "cron-input",
-        "*/15 9-18 * * MON-FRI",
-        &["15 minutes", "lundi", "vendredi"],
-    ),
-    (
-        "CMP-01",
-        "sizes",
-        "sizes-input",
-        "1,5 Go",
-        &["1 500 000 000", "1,397", "1 430,51", "12"],
-    ),
-    (
-        "CMP-07",
-        "permissions",
-        "permissions-octal",
-        "755",
-        &["rwxr-xr-x", "chmod"],
-    ),
-    (
-        "CMP-13",
-        "checks",
-        "checks-input",
-        "4111 1111 1111 1111",
-        &["Valide", "Visa"],
-    ),
+    ("ENC-19", "colour", "colour-input", "#1e90ff", &["#1e90ff", "30 144 255", "209.6", "oklch("]),
+    ("GEN-18", "qr", "qr-url", "https://devnotes.fr", &["Récupérable"]),
+    ("TPS-01", "dates", "dates-input", "1790000000", &["2026-09-21T14:13:20Z", "secondes", "lundi"]),
+    ("TPS-18", "cron", "cron-input", "*/15 9-18 * * MON-FRI", &["15 minutes", "lundi", "vendredi"]),
+    ("CMP-01", "sizes", "sizes-input", "1,5 Go", &["1 500 000 000", "1,397", "1 430,51", "12"]),
+    ("CMP-07", "permissions", "permissions-octal", "755", &["rwxr-xr-x", "chmod"]),
+    ("CMP-13", "checks", "checks-input", "4111 1111 1111 1111", &["Valide", "Visa"]),
     (
         "CMP-13",
         "checks",
@@ -138,20 +90,8 @@ const CASES: &[Case] = &[
         "4111 1111 1111 1112",
         &["Invalide", "Le dernier chiffre devrait être 1."],
     ),
-    (
-        "CMP-13",
-        "checks",
-        "checks-input",
-        "378282246310005",
-        &["Valide", "American Express"],
-    ),
-    (
-        "CMP-13",
-        "checks",
-        "checks-input",
-        "5555 5555 5555 4444",
-        &["Valide", "Mastercard"],
-    ),
+    ("CMP-13", "checks", "checks-input", "378282246310005", &["Valide", "American Express"]),
+    ("CMP-13", "checks", "checks-input", "5555 5555 5555 4444", &["Valide", "Mastercard"]),
     (
         "CMP-14",
         "checks",
@@ -244,11 +184,7 @@ fn recette_tools_of_several_gestures() {
 
     step("TXT-07 mixed endings are read and put right", || {
         open_tool(&mut app, "line-breaks");
-        retype(
-            &mut app,
-            "line-breaks-input",
-            "un\r\ndeux  \ntrois\rquatre ",
-        );
+        retype(&mut app, "line-breaks-input", "un\r\ndeux  \ntrois\rquatre ");
         app.wait_for("line-breaks-found");
         app.capture("TXT-06");
         app.click("line-breaks-trim");
@@ -273,11 +209,7 @@ fn recette_tools_of_several_gestures() {
 
     step("TXT-14 two documents compared as data", || {
         app.click("diff-mode-1");
-        retype(
-            &mut app,
-            "structured-diff-a",
-            r#"{"total":126,"client":{"ville":"Lyon"},"remise":null}"#,
-        );
+        retype(&mut app, "structured-diff-a", r#"{"total":126,"client":{"ville":"Lyon"},"remise":null}"#);
         retype(
             &mut app,
             "structured-diff-b",
@@ -301,10 +233,7 @@ fn recette_crypto() {
         retype(&mut app, "hash-input", "DevNotes");
         app.click("hash-hmac");
         retype(&mut app, "hash-key", "secret");
-        reads(
-            &mut app,
-            &["4b86bba0e71ff3bea4180fc0ee8abc4d7f5939927d5f1a1acee89b837e47ec7a"],
-        );
+        reads(&mut app, &["4b86bba0e71ff3bea4180fc0ee8abc4d7f5939927d5f1a1acee89b837e47ec7a"]);
         app.click("hash-encoding-1");
         reads(&mut app, &["S4a7oOcf876kGA/A7oq8TX9ZOZJ9Xxoazuibg35H7Ho="]);
         app.capture("CRY-03");
@@ -316,9 +245,7 @@ fn recette_crypto() {
         app.capture("CRY-08");
         let first = app.tree().texts("output-value");
         app.click("password-generate");
-        app.eventually("others are drawn", |tree| {
-            tree.texts("output-value") != first
-        });
+        app.eventually("others are drawn", |tree| tree.texts("output-value") != first);
     });
 
     step("CRY-11 identifiers of each kind", || {
@@ -330,10 +257,7 @@ fn recette_crypto() {
     step("CRY-12 identifiers read back", || {
         for (id, words) in [
             ("01ARZ3NDEKTSV4RRFFQ69G5FAV", &["ULID", "2016"][..]),
-            (
-                "550e8400-e29b-41d4-a716-446655440000",
-                &["UUID", "RFC 9562"],
-            ),
+            ("550e8400-e29b-41d4-a716-446655440000", &["UUID", "RFC 9562"]),
             ("507f1f77bcf86cd799439011", &["ObjectId", "2012"]),
             ("00000000-0000-0000-0000-000000000000", &["UUID nul"]),
             ("bonjour", &["Aucun identifiant connu"]),
@@ -370,19 +294,7 @@ fn recette_encoders() {
             "url-parser-input",
             "https://ada:pwd@api.exemple.fr:8443/v1/factures?statut=payée&page=2#total",
         );
-        reads(
-            &mut app,
-            &[
-                "https",
-                "ada",
-                "pwd",
-                "api.exemple.fr",
-                "8443",
-                "/v1/factures",
-                "payée",
-                "total",
-            ],
-        );
+        reads(&mut app, &["https", "ada", "pwd", "api.exemple.fr", "8443", "/v1/factures", "payée", "total"]);
         app.capture("ENC-04");
     });
 
@@ -404,20 +316,17 @@ fn recette_encoders() {
         app.capture("ENC-11");
     });
 
-    step(
-        "ENC-19 what is no colour, ENC-20 a contrast put right",
-        || {
-            open_tool(&mut app, "colour");
-            retype(&mut app, "colour-input", "pas-une-couleur");
-            app.wait_for("colour-invalid");
-            retype(&mut app, "colour-input", "#777777");
-            retype(&mut app, "colour-against", "#ffffff");
-            reads(&mut app, &["4,48"]);
-            app.click("colour-fix");
-            reads(&mut app, &["4,5"]);
-            app.capture("ENC-20");
-        },
-    );
+    step("ENC-19 what is no colour, ENC-20 a contrast put right", || {
+        open_tool(&mut app, "colour");
+        retype(&mut app, "colour-input", "pas-une-couleur");
+        app.wait_for("colour-invalid");
+        retype(&mut app, "colour-input", "#777777");
+        retype(&mut app, "colour-against", "#ffffff");
+        reads(&mut app, &["4,48"]);
+        app.click("colour-fix");
+        reads(&mut app, &["4,5"]);
+        app.capture("ENC-20");
+    });
 
     app.quit();
 }
@@ -437,10 +346,7 @@ fn recette_the_rest() {
 
     step("GEN-16 lorem ipsum, opening on its words", || {
         open_tool(&mut app, "lorem");
-        reads(
-            &mut app,
-            &["Lorem ipsum dolor sit amet, consectetur adipiscing elit"],
-        );
+        reads(&mut app, &["Lorem ipsum dolor sit amet, consectetur adipiscing elit"]);
         let first = app.tree().text("lorem-output");
         app.click("lorem-again");
         app.eventually("another text", |tree| tree.text("lorem-output") != first);
@@ -504,15 +410,12 @@ fn recette_the_home() {
         app.capture("OUT-01");
     });
 
-    step(
-        "OUT-02 a category found by its name, without its accents",
-        || {
-            app.fill("tools-search", "generateur");
-            for tool in ["json-generator", "identity", "lorem", "qr"] {
-                app.wait_for(&format!("tools-entry-{tool}"));
-            }
-        },
-    );
+    step("OUT-02 a category found by its name, without its accents", || {
+        app.fill("tools-search", "generateur");
+        for tool in ["json-generator", "identity", "lorem", "qr"] {
+            app.wait_for(&format!("tools-entry-{tool}"));
+        }
+    });
 
     step("OUT-03 a reference found, opened by Enter", || {
         app.press(Key::A, Modifiers::COMMAND);

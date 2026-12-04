@@ -21,8 +21,7 @@ impl AppState {
             Menu::ExportAll => self.transfer.export(backend, ExportScope::Library),
             Menu::ExportSpace => {
                 if let Some(space_id) = self.spaces.active_space().map(str::to_owned) {
-                    self.transfer
-                        .export(backend, ExportScope::Space { space_id });
+                    self.transfer.export(backend, ExportScope::Space { space_id });
                 }
             }
             Menu::ExportSelection => {
@@ -46,8 +45,7 @@ impl AppState {
             Menu::OpenLibraries => {
                 self.libraries.load(backend);
                 let opener = self.titlebar_view.file_anchor;
-                self.dialogs
-                    .open(Layer::Settings, crate::titlebar::libraries::id(), opener);
+                self.dialogs.open(Layer::Settings, crate::titlebar::libraries::id(), opener);
             }
             Menu::Libraries(asked) => self.apply_libraries(asked, ctx, backend),
             Menu::OpenPreferences => {
@@ -55,8 +53,7 @@ impl AppState {
                 self.security.load_variables(backend);
                 self.backups.load(backend);
                 let opener = self.titlebar_view.file_anchor;
-                self.dialogs
-                    .open(Layer::Settings, crate::titlebar::preferences::id(), opener);
+                self.dialogs.open(Layer::Settings, crate::titlebar::preferences::id(), opener);
             }
             Menu::Preferences(asked) => self.apply_preferences(asked, ctx, backend),
             Menu::OpenHelp(panel) => {
@@ -65,8 +62,7 @@ impl AppState {
                 }
                 self.titlebar_view.show_help(panel);
                 let opener = self.titlebar_view.about_anchor();
-                self.dialogs
-                    .open(Layer::App, crate::titlebar::about_menu::id(), opener);
+                self.dialogs.open(Layer::App, crate::titlebar::about_menu::id(), opener);
             }
             Menu::CloseHelp => {
                 self.titlebar_view.close_help();
@@ -81,22 +77,14 @@ impl AppState {
         }
     }
 
-    pub(super) fn apply_update(
-        &mut self,
-        asked: crate::banners::update_prompt::Ask,
-        backend: &Backend,
-    ) {
+    pub(super) fn apply_update(&mut self, asked: crate::banners::update_prompt::Ask, backend: &Backend) {
         use crate::banners::update_prompt::Ask;
         match asked {
             Ask::Check => self.updates.check(backend, false),
             Ask::Reopen => self.updates.reopen(),
             Ask::ForgetCheck => self.updates.forget_check(),
             Ask::Install => {
-                self.ask_switch(
-                    libraries::Goal::Install,
-                    http::leave::Reason::Update,
-                    backend,
-                );
+                self.ask_switch(libraries::Goal::Install, http::leave::Reason::Update, backend);
             }
             Ask::Later { skip } => {
                 if self.updates.dismiss(skip, &mut self.settings) {
@@ -150,8 +138,7 @@ impl AppState {
             Ask::KeepPassphrase => {
                 self.titlebar_view.take_phrases();
                 self.security.clear_refusal();
-                self.dialogs
-                    .close(ctx, crate::titlebar::preferences::change_id());
+                self.dialogs.close(ctx, crate::titlebar::preferences::change_id());
             }
         }
     }
@@ -167,10 +154,7 @@ impl AppState {
         if let Some(lines) = self.titlebar_view.adopt_preview_lines(self.preview_lines) {
             self.set_preview_lines(lines, backend);
         }
-        if let Some(rows) = self
-            .titlebar_view
-            .adopt_variables(self.security.variables())
-        {
+        if let Some(rows) = self.titlebar_view.adopt_variables(self.security.variables()) {
             self.security.save_variables(backend, rows);
             self.revision.bump();
         }
@@ -228,8 +212,7 @@ impl AppState {
         match goal {
             libraries::Goal::Open(id) => self.gate.leave_for(api::libraries::open(backend, id)),
             libraries::Goal::Create(name) => {
-                self.gate
-                    .leave_for(api::libraries::create_and_open(backend, name));
+                self.gate.leave_for(api::libraries::create_and_open(backend, name));
             }
             libraries::Goal::Restore(id) => {
                 self.gate.leave_for_copy(api::backups::restore(backend, id));
@@ -315,8 +298,7 @@ impl AppState {
             Chosen::Create(title) => {
                 if let Some(place) = self.new_place() {
                     let kind = engine::notes::kind::NoteKind::Snippet;
-                    self.editor
-                        .draft_titled(backend, (kind, place.0, place.1), title);
+                    self.editor.draft_titled(backend, (kind, place.0, place.1), title);
                 }
             }
         }

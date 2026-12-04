@@ -12,8 +12,7 @@ use std::path::PathBuf;
 use crate::Engine;
 use crate::error::{AppError, StorageError};
 use registry::{
-    LibraryEntry, Registry, create_in, delete_in, open_directory_in, point_at, registry_in,
-    rename_in,
+    LibraryEntry, Registry, create_in, delete_in, open_directory_in, point_at, registry_in, rename_in,
 };
 
 /// The directory of the library the registry points at, for what runs while none is open:

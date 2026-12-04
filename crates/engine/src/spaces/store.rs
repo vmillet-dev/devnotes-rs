@@ -38,11 +38,7 @@ struct SpaceRow {
 
 impl SpaceRow {
     fn open(self, vault: &Vault) -> Result<Space, StorageError> {
-        Ok(Space {
-            name: vault.open(&self.name)?,
-            id: self.id,
-            pinned: self.pinned,
-        })
+        Ok(Space { name: vault.open(&self.name)?, id: self.id, pinned: self.pinned })
     }
 }
 
@@ -63,10 +59,7 @@ pub fn list(connection: &mut Library) -> Result<Vec<Space>, StorageError> {
 }
 
 /// For a caller already inside a transaction, which holds the two halves apart.
-pub(crate) fn list_in(
-    connection: &mut SqliteConnection,
-    vault: &Vault,
-) -> Result<Vec<Space>, StorageError> {
+pub(crate) fn list_in(connection: &mut SqliteConnection, vault: &Vault) -> Result<Vec<Space>, StorageError> {
     let mut spaces = all(connection, vault)?;
     in_display_order(&mut spaces);
 
@@ -113,9 +106,7 @@ fn ensure_unique_name(
     except_id: Option<&str>,
 ) -> Result<(), StorageError> {
     let spaces = all(connection, vault)?;
-    let held = spaces
-        .iter()
-        .map(|space| (space.id.as_str(), space.name.as_str()));
+    let held = spaces.iter().map(|space| (space.id.as_str(), space.name.as_str()));
 
     if name::is_taken(held, name, except_id) {
         return Err(StorageError::DuplicateSpaceName(name.to_string()));
@@ -138,17 +129,10 @@ pub(crate) fn create_in(
 ) -> Result<Space, StorageError> {
     ensure_unique_name(connection, vault, name, None)?;
 
-    let space = Space {
-        id: Uuid::new_v4().to_string(),
-        name: name.to_string(),
-        pinned: false,
-    };
+    let space = Space { id: Uuid::new_v4().to_string(), name: name.to_string(), pinned: false };
 
     diesel::insert_into(spaces::table)
-        .values((
-            spaces::id.eq(&space.id),
-            spaces::name.eq(vault.seal(&space.name)?),
-        ))
+        .values((spaces::id.eq(&space.id), spaces::name.eq(vault.seal(&space.name)?)))
         .execute(connection)?;
 
     Ok(space)
@@ -186,10 +170,7 @@ pub fn contents(connection: &mut Library, id: &str) -> Result<SpaceContents, Sto
         .count()
         .get_result::<i64>(connection)?;
 
-    Ok(SpaceContents {
-        notes: count(notes),
-        folders: count(folders),
-    })
+    Ok(SpaceContents { notes: count(notes), folders: count(folders) })
 }
 
 /// Answers how many live notes it moved; `trashed_at`, they are trashed on the way.
@@ -204,9 +185,7 @@ pub fn delete(
             return Err(StorageError::SpaceNotFound(target_id.to_string()));
         }
 
-        let live = notes::table
-            .filter(notes::space_id.eq(id))
-            .filter(notes::deleted_at.is_null());
+        let live = notes::table.filter(notes::space_id.eq(id)).filter(notes::deleted_at.is_null());
         // Before the move: after it, the refuge's own notes would be among them.
         let moved = match trashed_at {
             Some(at) => diesel::update(live)

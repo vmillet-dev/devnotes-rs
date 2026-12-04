@@ -22,9 +22,7 @@ mod native {
     use std::cell::RefCell;
 
     use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-    use tray_icon::{
-        Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
-    };
+    use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
     use super::super::{Asked, Labels, NoTray, Picture, Tray, asked_by, entries};
     use super::Listener;
@@ -148,10 +146,7 @@ mod native {
         }
 
         fn tool_tip(&self) -> ksni::ToolTip {
-            ksni::ToolTip {
-                title: self.labels.tooltip.clone(),
-                ..ksni::ToolTip::default()
-            }
+            ksni::ToolTip { title: self.labels.tooltip.clone(), ..ksni::ToolTip::default() }
         }
 
         fn activate(&mut self, _x: i32, _y: i32) {
@@ -217,11 +212,7 @@ mod native {
     }
 
     pub(super) fn start(picture: Picture, labels: &Labels, on_asked: Listener) -> Box<dyn Tray> {
-        let Picture {
-            rgba,
-            width,
-            height,
-        } = picture;
+        let Picture { rgba, width, height } = picture;
         let exists = Arc::new(AtomicBool::new(false));
         let item = Item {
             icon: ksni::Icon {

@@ -16,10 +16,7 @@ pub fn normalize_items(items: &[ChecklistItem]) -> Vec<ChecklistItem> {
         .iter()
         .filter_map(|item| {
             let text = item.text.trim();
-            (!text.is_empty()).then(|| ChecklistItem {
-                text: text.to_string(),
-                done: item.done,
-            })
+            (!text.is_empty()).then(|| ChecklistItem { text: text.to_string(), done: item.done })
         })
         .collect()
 }
@@ -38,49 +35,44 @@ mod tests {
     use super::*;
 
     fn item(text: &str, done: bool) -> ChecklistItem {
-        ChecklistItem {
-            text: text.to_string(),
-            done,
-        }
+        ChecklistItem { text: text.into(), done }
     }
 
     #[test]
-    fn normalizing_trims_and_drops_the_blank_rows() {
-        let items = normalize_items(&[
-            item("  Ship it  ", true),
-            item("   ", false),
-            item("", true),
-        ]);
+    fn an_item_is_kept_trimmed_with_its_state() {
+        let items = normalize_items(&[item("  Ship it\t", true), item("Write it up", false)]);
 
-        assert_eq!(items, [item("Ship it", true)]);
+        assert_eq!(items, [item("Ship it", true), item("Write it up", false)]);
     }
 
     #[test]
-    fn two_identical_tasks_are_two_tasks() {
-        let items = normalize_items(&[item("Call back", false), item("Call back", false)]);
+    fn a_blank_item_is_dropped() {
+        let items = normalize_items(&[item("", false), item(" \t ", true), item("kept", false)]);
 
-        assert_eq!(items.len(), 2);
+        assert_eq!(items, [item("kept", false)]);
     }
 
     #[test]
-    fn normalizing_keeps_the_order_it_was_given() {
-        let items = normalize_items(&[item("b", false), item("a", false), item("c", false)]);
+    fn two_identical_items_are_two_items_in_their_order() {
+        let items = normalize_items(&[item("b", false), item("a", false), item("b", false)]);
 
-        assert_eq!(
-            items.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(),
-            ["b", "a", "c"]
-        );
+        assert_eq!(items, [item("b", false), item("a", false), item("b", false)]);
     }
 
     #[test]
-    fn markdown_marks_the_ticked_boxes() {
+    fn an_empty_list_stays_empty() {
+        assert!(normalize_items(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_list_is_written_as_markdown_tasks_one_a_line() {
         let markdown = to_markdown(&[item("Ship it", true), item("Write it up", false)]);
 
         assert_eq!(markdown, "- [x] Ship it\n- [ ] Write it up");
     }
 
     #[test]
-    fn an_empty_list_renders_to_nothing_at_all() {
+    fn an_empty_list_is_written_as_nothing() {
         assert_eq!(to_markdown(&[]), "");
     }
 }

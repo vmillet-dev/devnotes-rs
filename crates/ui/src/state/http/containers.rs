@@ -23,10 +23,7 @@ pub struct Container {
 impl Container {
     pub fn of(row: &RailRow) -> Self {
         Self {
-            item: HttpItem {
-                kind: row.kind,
-                id: row.id.clone(),
-            },
+            item: HttpItem { kind: row.kind, id: row.id.clone() },
             name: row.name.clone(),
             collection_id: row.collection_id.clone(),
             folder_id: row.folder_id.clone(),

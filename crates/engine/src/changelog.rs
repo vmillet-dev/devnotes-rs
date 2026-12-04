@@ -33,11 +33,7 @@ mod tests {
 
         assert!(!releases.is_empty(), "the file describes no release");
         for release in &releases {
-            assert!(
-                !release.sections.is_empty(),
-                "release {} carries no entry",
-                release.version
-            );
+            assert!(!release.sections.is_empty(), "release {} carries no entry", release.version);
             for section in &release.sections {
                 assert!(
                     !section.items.is_empty(),
@@ -68,36 +64,25 @@ mod tests {
             spans.iter().any(|span| span.kind == SpanKind::Code),
             "no entry in the file carries code any more"
         );
-        assert!(
-            !spans.iter().any(|span| span.text.contains("**")),
-            "a marker reached the panel as text"
-        );
+        assert!(!spans.iter().any(|span| span.text.contains("**")), "a marker reached the panel as text");
     }
 
     /// What `release.yml` hands the updater is the newest section of this very file.
     #[test]
     fn the_newest_section_reads_the_same_alone_as_in_the_file() {
         let start = CHANGELOG.find("\n## ").expect("a release heading") + 1;
-        let body_start = CHANGELOG[start..]
-            .find('\n')
-            .map_or(CHANGELOG.len(), |at| start + at + 1);
+        let body_start = CHANGELOG[start..].find('\n').map_or(CHANGELOG.len(), |at| start + at + 1);
         let body_end = CHANGELOG[body_start..]
             .find("\n## ")
             .map_or(CHANGELOG.len(), |at| body_start + at);
 
-        assert_eq!(
-            release_notes(&CHANGELOG[body_start..body_end]),
-            app_changelog().remove(0).sections
-        );
+        assert_eq!(release_notes(&CHANGELOG[body_start..body_end]), app_changelog().remove(0).sections);
     }
 
     #[test]
     fn the_shipped_file_shows_neither_the_site_nor_its_pages() {
         for heading in model::NOT_IN_THE_APP {
-            assert!(
-                CHANGELOG.contains(&format!("### {heading}\n")),
-                "{heading} is in no release"
-            );
+            assert!(CHANGELOG.contains(&format!("### {heading}\n")), "{heading} is in no release");
         }
         let shown: Vec<_> = app_changelog()
             .into_iter()
@@ -105,27 +90,17 @@ mod tests {
             .map(|section| section.title)
             .collect();
 
-        assert!(
-            !shown
-                .iter()
-                .any(|title| model::NOT_IN_THE_APP.contains(&title.as_str()))
-        );
+        assert!(!shown.iter().any(|title| model::NOT_IN_THE_APP.contains(&title.as_str())));
     }
 
     /// Written by the script, recognised here: a heading renamed on one side alone would reach
     /// the panel.
     #[test]
     fn the_headings_left_out_are_the_ones_the_release_script_writes() {
-        let script = include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../scripts/release-notes.mjs"
-        ));
+        let script = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/release-notes.mjs"));
 
         for heading in model::NOT_IN_THE_APP {
-            assert!(
-                script.contains(&format!("heading: '{heading}'")),
-                "{heading}"
-            );
+            assert!(script.contains(&format!("heading: '{heading}'")), "{heading}");
         }
     }
 

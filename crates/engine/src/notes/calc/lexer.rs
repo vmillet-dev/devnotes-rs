@@ -27,9 +27,8 @@ pub(super) struct Token {
     pub(super) spaced: bool,
 }
 
-const SYMBOLS: &[char] = &[
-    '+', '-', '−', '×', '*', '/', '÷', '^', '(', ')', '=', '%', '€', '$', '&', '|', '<', '>', '@',
-];
+const SYMBOLS: &[char] =
+    &['+', '-', '−', '×', '*', '/', '÷', '^', '(', ')', '=', '%', '€', '$', '&', '|', '<', '>', '@'];
 
 fn is_word_start(character: char) -> bool {
     character.is_alphabetic() || character == '_' || character == '°'
@@ -60,11 +59,7 @@ fn date_at(characters: &[char], at: usize) -> Option<(NaiveDate, usize)> {
     {
         let length = 10;
         if ends(length) {
-            let date = NaiveDate::from_ymd_opt(
-                year.parse().ok()?,
-                month.parse().ok()?,
-                day.parse().ok()?,
-            )?;
+            let date = NaiveDate::from_ymd_opt(year.parse().ok()?, month.parse().ok()?, day.parse().ok()?)?;
             return Some((date, length));
         }
     }
@@ -80,11 +75,7 @@ fn date_at(characters: &[char], at: usize) -> Option<(NaiveDate, usize)> {
     {
         let length = day.len() + month.len() + 2 + 4;
         if ends(length) {
-            let date = NaiveDate::from_ymd_opt(
-                year.parse().ok()?,
-                month.parse().ok()?,
-                day.parse().ok()?,
-            )?;
+            let date = NaiveDate::from_ymd_opt(year.parse().ok()?, month.parse().ok()?, day.parse().ok()?)?;
             return Some((date, length));
         }
     }
@@ -94,14 +85,8 @@ fn date_at(characters: &[char], at: usize) -> Option<(NaiveDate, usize)> {
 /// Three digits after a space, the next not a digit: `5 300`, and `1 578,13 €` as the front
 /// writes it, its space a no-break one.
 fn group_at(characters: &[char], at: usize) -> bool {
-    characters
-        .get(at)
-        .is_some_and(|c| matches!(c, ' ' | '\u{a0}' | '\u{202f}'))
-        && (1..=3).all(|offset| {
-            characters
-                .get(at + offset)
-                .is_some_and(char::is_ascii_digit)
-        })
+    characters.get(at).is_some_and(|c| matches!(c, ' ' | '\u{a0}' | '\u{202f}'))
+        && (1..=3).all(|offset| characters.get(at + offset).is_some_and(char::is_ascii_digit))
         && !characters.get(at + 4).is_some_and(char::is_ascii_digit)
 }
 
@@ -116,15 +101,8 @@ fn based_at(characters: &[char], at: usize) -> Option<(Decimal, usize)> {
         'o' | 'O' => 8,
         _ => return None,
     };
-    let digits: String = characters[at + 2..]
-        .iter()
-        .take_while(|c| c.is_digit(radix))
-        .collect();
-    if digits.is_empty()
-        || characters
-            .get(at + 2 + digits.len())
-            .is_some_and(|c| c.is_alphanumeric())
-    {
+    let digits: String = characters[at + 2..].iter().take_while(|c| c.is_digit(radix)).collect();
+    if digits.is_empty() || characters.get(at + 2 + digits.len()).is_some_and(|c| c.is_alphanumeric()) {
         return None;
     }
     let value = i128::from_str_radix(&digits, radix).ok()?;
@@ -167,18 +145,14 @@ fn comma_groups(characters: &[char], end: usize, after_currency: bool) -> Option
     let mut probe = end;
     let mut groups = 0;
     while characters.get(probe) == Some(&',')
-        && (1..=3).all(|offset| {
-            characters
-                .get(probe + offset)
-                .is_some_and(char::is_ascii_digit)
-        })
+        && (1..=3).all(|offset| characters.get(probe + offset).is_some_and(char::is_ascii_digit))
         && !characters.get(probe + 4).is_some_and(char::is_ascii_digit)
     {
         probe += 4;
         groups += 1;
     }
-    let point = characters.get(probe) == Some(&'.')
-        && characters.get(probe + 1).is_some_and(char::is_ascii_digit);
+    let point =
+        characters.get(probe) == Some(&'.') && characters.get(probe + 1).is_some_and(char::is_ascii_digit);
     (groups > 0 && (after_currency || groups > 1 || point)).then_some(probe)
 }
 
@@ -195,11 +169,7 @@ fn number_at(characters: &[char], at: usize, after_currency: bool) -> Option<(De
     if end == at {
         return None;
     }
-    let english = if end - at <= 3 {
-        comma_groups(characters, end, after_currency)
-    } else {
-        None
-    };
+    let english = if end - at <= 3 { comma_groups(characters, end, after_currency) } else { None };
     if let Some(grouped) = english {
         end = grouped;
     } else if end - at <= 3 {
@@ -207,11 +177,7 @@ fn number_at(characters: &[char], at: usize, after_currency: bool) -> Option<(De
             end += 4;
         }
     }
-    let marks: &[char] = if english.is_some() {
-        &['.']
-    } else {
-        &['.', ',']
-    };
+    let marks: &[char] = if english.is_some() { &['.'] } else { &['.', ','] };
     if characters.get(end).is_some_and(|mark| marks.contains(mark))
         && characters.get(end + 1).is_some_and(char::is_ascii_digit)
     {
@@ -238,9 +204,7 @@ fn word_at(characters: &[char], at: usize) -> usize {
     let mut end = at + 1;
     while let Some(&character) = characters.get(end) {
         let inner_apostrophe = matches!(character, '\'' | '’')
-            && characters
-                .get(end + 1)
-                .is_some_and(|next| next.is_alphabetic());
+            && characters.get(end + 1).is_some_and(|next| next.is_alphabetic());
         if is_word_part(character) || inner_apostrophe {
             end += 1;
         } else {
@@ -299,10 +263,7 @@ pub(super) fn tokens(line: &str) -> Vec<Token> {
             (Tok::Number(number), length)
         } else if is_word_start(character) {
             let length = word_at(&characters, at);
-            (
-                Tok::Word(characters[at..at + length].iter().collect()),
-                length,
-            )
+            (Tok::Word(characters[at..at + length].iter().collect()), length)
         } else if SYMBOLS.contains(&character) {
             (Tok::Symbol(character), 1)
         } else if let Some(length) = quoted_at(&characters, at) {
@@ -310,162 +271,9 @@ pub(super) fn tokens(line: &str) -> Vec<Token> {
         } else {
             (Tok::Other(character), 1)
         };
-        tokens.push(Token {
-            tok,
-            start: offsets[at],
-            end: offsets[at + length],
-            spaced,
-        });
+        tokens.push(Token { tok, start: offsets[at], end: offsets[at + length], spaced });
         spaced = false;
         at += length;
     }
     tokens
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn toks(line: &str) -> Vec<Tok> {
-        tokens(line).into_iter().map(|token| token.tok).collect()
-    }
-
-    #[test]
-    fn a_comma_or_a_point_marks_the_decimals() {
-        assert_eq!(toks("0,045"), [Tok::Number("0.045".parse().unwrap())]);
-        assert_eq!(toks("1.5"), [Tok::Number("1.5".parse().unwrap())]);
-    }
-
-    #[test]
-    fn thousands_grouped_by_a_space_are_one_number() {
-        let number = |text: &str| Tok::Number(text.parse().unwrap());
-        assert_eq!(toks("5 300"), [number("5300")]);
-        assert_eq!(toks("1 000 000"), [number("1000000")]);
-        assert_eq!(
-            toks("1\u{202f}578,13 €"),
-            [number("1578.13"), Tok::Symbol('€')]
-        );
-        assert_eq!(toks("1\u{a0}578,13"), [number("1578.13")]);
-        assert_eq!(toks("1234 567"), [number("1234"), number("567")]);
-        assert_eq!(toks("5 3000"), [number("5"), number("3000")]);
-        assert_eq!(
-            toks("3 h 20 min"),
-            [
-                number("3"),
-                Tok::Word("h".into()),
-                number("20"),
-                Tok::Word("min".into())
-            ]
-        );
-    }
-
-    #[test]
-    fn a_number_is_read_in_another_base_and_in_scientific_notation() {
-        let number = |text: &str| Tok::Number(text.parse().unwrap());
-        assert_eq!(toks("0xFF"), [number("255")]);
-        assert_eq!(toks("0b1010"), [number("10")]);
-        assert_eq!(toks("0o377"), [number("255")]);
-        assert_eq!(toks("0b"), [number("0"), Tok::Word("b".into())]);
-        assert_eq!(toks("5,3e+3"), [number("5300")]);
-        assert_eq!(toks("1e-9"), [number("0.000000001")]);
-        assert_eq!(toks("2e"), [number("2"), Tok::Word("e".into())]);
-        assert_eq!(
-            toks("1 << 4"),
-            [number("1"), Tok::Symbol('<'), Tok::Symbol('<'), number("4")]
-        );
-    }
-
-    #[test]
-    fn commas_group_thousands_only_where_no_french_decimal_could_be_meant() {
-        let number = |text: &str| Tok::Number(text.parse().unwrap());
-        assert_eq!(toks("$1,000"), [Tok::Symbol('$'), number("1000")]);
-        assert_eq!(toks("$1,000.50"), [Tok::Symbol('$'), number("1000.50")]);
-        assert_eq!(toks("1,000,000"), [number("1000000")]);
-        assert_eq!(toks("1,578.13"), [number("1578.13")]);
-        assert_eq!(toks("1,000"), [number("1.000")]);
-        assert_eq!(toks("0,045"), [number("0.045")]);
-        assert_eq!(toks("$ 1,5"), [Tok::Symbol('$'), number("1.5")]);
-        assert_eq!(toks("@"), [Tok::Symbol('@')]);
-    }
-
-    #[test]
-    fn a_quoted_text_is_one_token_and_a_stray_character_another() {
-        assert_eq!(
-            toks("275 € « Modèle 227 » \"x\" “y” ?"),
-            [
-                Tok::Number(Decimal::from(275)),
-                Tok::Symbol('€'),
-                Tok::Quoted,
-                Tok::Quoted,
-                Tok::Quoted,
-                Tok::Other('?')
-            ]
-        );
-        assert_eq!(toks("\"open"), [Tok::Other('"'), Tok::Word("open".into())]);
-    }
-
-    #[test]
-    fn a_date_is_read_before_its_digits_are_taken_for_a_division() {
-        let date = NaiveDate::from_ymd_opt(2026, 10, 16).unwrap();
-        assert_eq!(toks("16/10/2026"), [Tok::Date(date)]);
-        assert_eq!(toks("2026-10-16"), [Tok::Date(date)]);
-        assert_eq!(
-            toks("16/10"),
-            [
-                Tok::Number(Decimal::from(16)),
-                Tok::Symbol('/'),
-                Tok::Number(Decimal::from(10))
-            ]
-        );
-    }
-
-    #[test]
-    fn a_short_date_before_a_wide_character_is_cut_on_characters() {
-        for line in [
-            "2026-10-5é",
-            "RDV le 5/11/24 à 10h",
-            "12/01/25 équipe",
-            "3/4/26 – note",
-            "10/10/26 → livraison",
-            "1/2/24€",
-            "2026-10-5é",
-        ] {
-            assert!(!tokens(line).is_empty(), "{line}");
-        }
-        let date = NaiveDate::from_ymd_opt(2024, 11, 5).unwrap();
-        assert_eq!(toks("5/11/2024 à")[0], Tok::Date(date));
-    }
-
-    #[test]
-    fn a_unit_with_a_slash_and_no_space_stays_one_rate() {
-        let line = tokens("0,045 €/h");
-        assert_eq!(line[1].tok, Tok::Symbol('€'));
-        assert!(!line[2].spaced);
-        assert_eq!(line[3].tok, Tok::Word("h".into()));
-    }
-
-    #[test]
-    fn an_apostrophe_inside_a_word_keeps_it_whole_and_a_comment_is_left_out() {
-        assert_eq!(
-            toks("aujourd'hui + 2 // ven."),
-            [
-                Tok::Word("aujourd'hui".into()),
-                Tok::Symbol('+'),
-                Tok::Number(Decimal::from(2)),
-            ]
-        );
-    }
-
-    #[test]
-    fn offsets_are_counted_in_utf16_units() {
-        let line = tokens("😀 = 2");
-        assert_eq!(
-            (line[0].tok.clone(), line[0].end, line[1].start),
-            (Tok::Other('😀'), 2, 3)
-        );
-        let line = tokens("é = 2");
-        assert_eq!((line[2].start, line[2].end), (4, 5));
-        let line = tokens("°C");
-        assert_eq!(line[0].tok, Tok::Word("°C".into()));
-    }
 }

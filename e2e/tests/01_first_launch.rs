@@ -10,14 +10,11 @@ fn first_launch() {
     // Typed in two goes: the start alone is under the floor of twelve characters.
     let (start, rest) = PASSPHRASE.split_at(7);
 
-    step(
-        "a blank profile opens on the gate, asking the phrase twice",
-        || {
-            app.wait_for("vault-confirmation");
-            assert!(!app.has("area-switch"));
-            app.capture("gate-create");
-        },
-    );
+    step("a blank profile opens on the gate, asking the phrase twice", || {
+        app.wait_for("vault-confirmation");
+        assert!(!app.has("area-switch"));
+        app.capture("gate-create");
+    });
 
     // Only Linux is launched from a terminal often enough for its lines to be read as faults.
     // Mesa's pair about DRI3 is Xvfb's, which has none: no desktop's X server lacks it.
@@ -36,34 +33,25 @@ fn first_launch() {
         app.fill("vault-passphrase", start);
         app.fill("vault-confirmation", start);
         app.eventually("the submit is disabled", |tree| {
-            tree.find("vault-submit")
-                .is_some_and(egui::accesskit::Node::is_disabled)
+            tree.find("vault-submit").is_some_and(egui::accesskit::Node::is_disabled)
         });
     });
 
-    step(
-        "a long enough phrase, twice, creates the library and opens it",
-        || {
-            app.fill("vault-passphrase", rest);
-            app.fill("vault-confirmation", rest);
-            app.click("vault-submit");
-            app.wait_for("area-notes");
-            assert!(app.has("area-switch"));
-        },
-    );
+    step("a long enough phrase, twice, creates the library and opens it", || {
+        app.fill("vault-passphrase", rest);
+        app.fill("vault-confirmation", rest);
+        app.click("vault-submit");
+        app.wait_for("area-notes");
+        assert!(app.has("area-switch"));
+    });
 
     // Nothing compares a seeded word: the samples are in the system's language.
-    step(
-        "a new library opens on its six samples, one left out of the folders",
-        || {
-            app.eventually("the six cards are drawn", |tree| {
-                tree.count("note-card") == 6
-            });
-            assert_eq!(app.tree().count("note-card-folder"), 5);
-            assert!(!app.has("error-banner"));
-            app.capture("first-launch-samples");
-        },
-    );
+    step("a new library opens on its six samples, one left out of the folders", || {
+        app.eventually("the six cards are drawn", |tree| tree.count("note-card") == 6);
+        assert_eq!(app.tree().count("note-card-folder"), 5);
+        assert!(!app.has("error-banner"));
+        app.capture("first-launch-samples");
+    });
 
     let mut app = app.relaunch();
 
@@ -76,24 +64,18 @@ fn first_launch() {
         app.fill("vault-passphrase", "not the phrase");
         app.click("vault-submit");
         app.eventually("the problem line speaks", |tree| {
-            tree.text("vault-problem")
-                .is_some_and(|said| !said.is_empty())
+            tree.text("vault-problem").is_some_and(|said| !said.is_empty())
         });
         assert!(!app.has("area-notes"));
         app.capture("gate-wrong");
     });
 
-    step(
-        "the phrase chosen opens the library, its samples seeded once",
-        || {
-            app.fill("vault-passphrase", PASSPHRASE);
-            app.click("vault-submit");
-            app.wait_for("area-notes");
-            app.eventually("the six cards are drawn", |tree| {
-                tree.count("note-card") == 6
-            });
-        },
-    );
+    step("the phrase chosen opens the library, its samples seeded once", || {
+        app.fill("vault-passphrase", PASSPHRASE);
+        app.click("vault-submit");
+        app.wait_for("area-notes");
+        app.eventually("the six cards are drawn", |tree| tree.count("note-card") == 6);
+    });
 
     app.quit();
 }

@@ -199,17 +199,12 @@ pub struct View {
 }
 
 pub fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Actions) {
-    let region = widgets::area_room(
-        ui,
-        "area-http",
-        &i18n::translate(state.language, i18n::keys::areas::HTTP, &[]),
-    );
+    let region =
+        widgets::area_room(ui, "area-http", &i18n::translate(state.language, i18n::keys::areas::HTTP, &[]));
     let rail = (state.settings.rail_shown, state.settings.rail_width);
-    let rest = view
-        .rail_width
-        .beside(ui, region, rail, "http-rail-edge", |ui| {
-            rail::show(ui, state, &mut view.rail, actions);
-        });
+    let rest = view.rail_width.beside(ui, region, rail, "http-rail-edge", |ui| {
+        rail::show(ui, state, &mut view.rail, actions);
+    });
     match state.http.page() {
         Page::Environments => {
             let mut page = ui.new_child(UiBuilder::new().max_rect(rest));
@@ -243,20 +238,13 @@ pub fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Action
 pub(super) fn page(ui: &mut Ui, region: Rect) -> (Ui, Rect) {
     use crate::theme::tokens::{BAR_HEIGHT, BAR_INSET};
     let p = palette(ui.ctx());
-    ui.painter()
-        .rect_filled(region, egui::CornerRadius::ZERO, p.bg_0);
+    ui.painter().rect_filled(region, egui::CornerRadius::ZERO, p.bg_0);
     let head = Rect::from_min_size(region.min, egui::Vec2::new(region.width(), BAR_HEIGHT));
     let inset = head.shrink2(egui::Vec2::new(BAR_INSET, 0.0));
     let top = ui.new_child(egui::UiBuilder::new().max_rect(inset));
-    ui.painter().hline(
-        region.x_range(),
-        head.bottom() - 0.5,
-        egui::Stroke::new(1.0, p.line_soft),
-    );
-    (
-        top,
-        Rect::from_min_max(egui::pos2(region.left(), head.bottom()), region.max),
-    )
+    ui.painter()
+        .hline(region.x_range(), head.bottom() - 0.5, egui::Stroke::new(1.0, p.line_soft));
+    (top, Rect::from_min_max(egui::pos2(region.left(), head.bottom()), region.max))
 }
 
 pub(crate) fn modal<T>(
@@ -313,17 +301,10 @@ fn split(
     actions: &mut Actions,
 ) {
     let total = region.height();
-    let share = view
-        .dragged_share
-        .unwrap_or(state.settings.http_request_share);
-    let wanted = if share > 0 {
-        total * f32::from(share) / 1000.0
-    } else {
-        view.editor_height.min(total * 0.6)
-    };
-    let upper = wanted
-        .max(FLOORS.0)
-        .min((total - FLOORS.1 - HANDLE).max(FLOORS.0));
+    let share = view.dragged_share.unwrap_or(state.settings.http_request_share);
+    let wanted =
+        if share > 0 { total * f32::from(share) / 1000.0 } else { view.editor_height.min(total * 0.6) };
+    let upper = wanted.max(FLOORS.0).min((total - FLOORS.1 - HANDLE).max(FLOORS.0));
     let top = Rect::from_min_size(region.min, Vec2::new(region.width(), upper));
     let line = Rect::from_min_size(top.left_bottom(), Vec2::new(region.width(), HANDLE));
     let bottom = Rect::from_min_max(line.left_bottom(), region.max);
@@ -346,6 +327,7 @@ fn split(
         actions.push(Asked::Http(Action::SetShare(0)));
     }
     if widgets::takes_keys(ui, &handle) {
+        widgets::keep_arrows(ui, &handle);
         for (key, step) in [(egui::Key::ArrowUp, -16.0), (egui::Key::ArrowDown, 16.0)] {
             if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key)) {
                 actions.push(Asked::Http(Action::SetShare(share_at(upper + step, total))));
@@ -369,10 +351,7 @@ fn split(
     response::show(&mut answer, state, (tab, &mut view.response), actions);
     let mut lines = ui.new_child(UiBuilder::new().max_rect(below));
     lines.set_clip_rect(below);
-    let of = console::Of {
-        key: &tab.key,
-        name: &tab.draft.name,
-    };
+    let of = console::Of { key: &tab.key, name: &tab.draft.name };
     console::show(&mut lines, state, (of, &mut view.console), actions);
 }
 
@@ -380,11 +359,7 @@ fn split(
 fn share_at(upper: f32, total: f32) -> u16 {
     let (min, max) = crate::services::settings::HTTP_SHARE;
     let tenths = (upper / total.max(1.0) * 1000.0).round();
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "clamped"
-    )]
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped")]
     let tenths = tenths.clamp(f32::from(min), f32::from(max)) as u16;
     tenths
 }

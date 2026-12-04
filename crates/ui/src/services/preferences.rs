@@ -2,7 +2,7 @@
 //! string. Two of them: the application's, in the profile, and the open library's, in its directory,
 //! for `devnotes.notes.*`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 
@@ -40,12 +40,10 @@ impl Preferences {
         self.0.get(key).and_then(Value::as_str)
     }
 
-    /// How many keys of `other` say something else here.
+    /// How many keys the two do not say alike, one of them alone having it included.
     pub fn differences(&self, other: &Self) -> u32 {
-        let differing = other
-            .0
-            .iter()
-            .filter(|(key, value)| self.0.get(*key) != Some(*value));
+        let keys: BTreeSet<&String> = self.0.keys().chain(other.0.keys()).collect();
+        let differing = keys.into_iter().filter(|key| self.0.get(*key) != other.0.get(*key));
         u32::try_from(differing.count()).unwrap_or(u32::MAX)
     }
 
@@ -54,8 +52,7 @@ impl Preferences {
     }
 
     pub fn set(&mut self, key: &str, value: &str) {
-        self.0
-            .insert(key.to_string(), Value::String(value.to_string()));
+        self.0.insert(key.to_string(), Value::String(value.to_string()));
     }
 }
 
@@ -67,11 +64,8 @@ mod tests {
     fn a_key_this_version_does_not_know_survives_a_write() {
         let directory = tempfile::tempdir().unwrap();
         let file = directory.path().join("preferences.json");
-        std::fs::write(
-            &file,
-            r#"{ "devnotes.theme": "dark", "devnotes.later": { "kept": [1, 2] } }"#,
-        )
-        .unwrap();
+        std::fs::write(&file, r#"{ "devnotes.theme": "dark", "devnotes.later": { "kept": [1, 2] } }"#)
+            .unwrap();
 
         let mut preferences = Preferences::read(&file);
         preferences.set("devnotes.theme", "light");
@@ -92,5 +86,49 @@ mod tests {
 
         std::fs::write(&file, "{ half").unwrap();
         assert_eq!(Preferences::read(&file), Preferences::default());
+    }
+
+    #[test]
+    fn only_a_text_is_the_value_of_a_key() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("preferences.json");
+        std::fs::write(&file, r#"{ "a": "x", "b": 3, "c": null, "d": true }"#).unwrap();
+        let preferences = Preferences::read(&file);
+
+        assert_eq!(
+            ["a", "b", "c", "d", "e"].map(|key| preferences.get(key)),
+            [Some("x"), None, None, None, None]
+        );
+    }
+
+    #[test]
+    fn what_two_files_say_otherwise_is_counted() {
+        let of = |pairs: &[(&str, &str)]| {
+            let mut preferences = Preferences::default();
+            for (key, value) in pairs {
+                preferences.set(key, value);
+            }
+            preferences
+        };
+        let here = of(&[("a", "1"), ("b", "2")]);
+
+        assert_eq!(here.differences(&here), 0);
+        assert_eq!(here.differences(&of(&[("a", "1"), ("b", "x")])), 1);
+        assert_eq!(here.differences(&of(&[("a", "1"), ("b", "2"), ("c", "3")])), 1);
+    }
+
+    #[test]
+    fn a_key_removed_is_written_no_more() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("nested").join("preferences.json");
+        let mut preferences = Preferences::default();
+        preferences.set("a", "1");
+        preferences.set("b", "2");
+        preferences.remove("a");
+        preferences.write(&file).unwrap();
+
+        let mut expected = Preferences::default();
+        expected.set("b", "2");
+        assert_eq!(Preferences::read(&file), expected);
     }
 }

@@ -28,10 +28,7 @@ pub(super) fn show(ui: &Ui, state: &AppState, actions: &mut Actions) {
         ui,
         (
             "http-cookies-dialog",
-            (
-                &i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]),
-                "http-cookies-close",
-            ),
+            (&i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]), "http-cookies-close"),
         ),
         |ui| {
             body(ui, state, actions);
@@ -84,19 +81,11 @@ fn head(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
             ui.spacing_mut().item_spacing.x = gap::CONTROLS;
             let cookies = state.http.cookies();
             let question = cookies.confirming().map(|count| {
-                i18n::translate(
-                    language,
-                    keys::http::cookies::CONFIRM,
-                    &[("count", count.into())],
-                )
+                i18n::translate(language, keys::http::cookies::CONFIRM, &[("count", count.into())])
             });
             let stored = cookies.domains().is_some_and(|it| !it.is_empty());
-            let words = (
-                &*tr(keys::http::cookies::CLEAR),
-                &*tr(keys::http::rail::CANCEL),
-            );
-            let pressed =
-                widgets::ask_in_place(ui, words, question.as_deref(), stored, "http-cookies-clear");
+            let words = (&*tr(keys::http::cookies::CLEAR), &*tr(keys::http::rail::CANCEL));
+            let pressed = widgets::ask_in_place(ui, words, question.as_deref(), stored, "http-cookies-clear");
             match pressed {
                 Some(InPlace::Ask) => ask(actions, Ask::AskClear),
                 Some(InPlace::Cancel) => ask(actions, Ask::CancelClear),
@@ -119,14 +108,8 @@ fn section(ui: &mut Ui, domain: &CookieDomain, language: i18n::Language, actions
         let said = ui.add(egui::Label::new(name));
         widgets::address(ui, &said, "http-cookies-domain");
         let count = u32::try_from(domain.cookies.len()).unwrap_or(u32::MAX);
-        let count = i18n::translate(
-            language,
-            keys::http::cookies::COUNT,
-            &[("count", count.into())],
-        );
-        ui.add(egui::Label::new(
-            egui::RichText::new(count).size(font::LABEL).color(p.text_2),
-        ));
+        let count = i18n::translate(language, keys::http::cookies::COUNT, &[("count", count.into())]);
+        ui.add(egui::Label::new(egui::RichText::new(count).size(font::LABEL).color(p.text_2)));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let word = tr(keys::http::cookies::REMOVE_DOMAIN);
             if Button::new(&word, "http-cookies-domain-remove")
@@ -149,10 +132,7 @@ fn section(ui: &mut Ui, domain: &CookieDomain, language: i18n::Language, actions
                 keys::http::cookies::EXPIRES,
                 keys::http::cookies::FLAGS,
             ] {
-                let words = egui::RichText::new(tr(key))
-                    .size(font::CONTROL)
-                    .strong()
-                    .color(p.text_2);
+                let words = egui::RichText::new(tr(key)).size(font::CONTROL).strong().color(p.text_2);
                 ui.add(egui::Label::new(words));
             }
             ui.end_row();
@@ -165,10 +145,7 @@ fn section(ui: &mut Ui, domain: &CookieDomain, language: i18n::Language, actions
 
 fn mono(ui: &mut Ui, words: &str, author_id: Option<&str>) {
     let p = palette(ui.ctx());
-    let words = egui::RichText::new(words)
-        .monospace()
-        .size(font::LABEL)
-        .color(p.text_0);
+    let words = egui::RichText::new(words).monospace().size(font::LABEL).color(p.text_0);
     let shown = ui.add(egui::Label::new(words).truncate());
     if let Some(author_id) = author_id {
         widgets::address(ui, &shown, author_id);
@@ -184,23 +161,13 @@ fn row(ui: &mut Ui, stored: &StoredCookie, language: i18n::Language, actions: &m
         mono(ui, &cookie.value, None);
     });
     mono(ui, &cookie.path, None);
-    let expiry = egui::RichText::new(expiry(cookie, language))
-        .size(font::LABEL)
-        .color(p.text_1);
+    let expiry = egui::RichText::new(expiry(cookie, language)).size(font::LABEL).color(p.text_1);
     ui.add(egui::Label::new(expiry));
-    let flags = egui::RichText::new(flags(cookie, language))
-        .size(font::CONTROL)
-        .color(p.text_2);
+    let flags = egui::RichText::new(flags(cookie, language)).size(font::CONTROL).color(p.text_2);
     ui.add(egui::Label::new(flags));
-    let label = i18n::translate(
-        language,
-        keys::http::cookies::REMOVE_ONE,
-        &[("name", cookie.name.as_str().into())],
-    );
-    if IconButton::new(Icon::X, &label, "http-cookie-remove")
-        .show(ui)
-        .clicked()
-    {
+    let label =
+        i18n::translate(language, keys::http::cookies::REMOVE_ONE, &[("name", cookie.name.as_str().into())]);
+    if IconButton::new(Icon::X, &label, "http-cookie-remove").show(ui).clicked() {
         ask(actions, Ask::Remove(stored.id.clone()));
     }
     ui.end_row();
@@ -225,11 +192,10 @@ fn flags(cookie: &JarCookie, language: i18n::Language) -> String {
         flags.push(format!("SameSite={same_site}"));
     }
     if cookie.host_only {
-        flags.push(i18n::translate(
-            language,
-            keys::http::cookies::HOST_ONLY,
-            &[],
-        ));
+        flags.push(i18n::translate(language, keys::http::cookies::HOST_ONLY, &[]));
     }
     flags.join(" · ")
 }
+
+#[cfg(test)]
+mod tests;

@@ -54,12 +54,7 @@ impl Backend {
             .enable_all()
             .build()?;
         let engine = Arc::new(Engine::new(paths, events, runtime.handle().clone()));
-        Ok(Self {
-            engine,
-            runtime,
-            waker,
-            in_flight: Arc::default(),
-        })
+        Ok(Self { engine, runtime, waker, in_flight: Arc::default() })
     }
 
     pub fn engine(&self) -> &Arc<Engine> {
@@ -74,8 +69,7 @@ impl Backend {
         let (pending, answer) = self.pending();
         // Queued here, on the caller's thread: a task would reach the queue in its own time.
         let answered = engine::db::submit(&self.engine, timed(job));
-        self.runtime
-            .spawn(async move { answer.send(answered.await) });
+        self.runtime.spawn(async move { answer.send(answered.await) });
         pending
     }
 
@@ -114,13 +108,7 @@ impl Backend {
             waker: self.waker.clone(),
             in_flight: Arc::clone(&self.in_flight),
         };
-        (
-            Pending {
-                receiver,
-                answered: false,
-            },
-            answer,
-        )
+        (Pending { receiver, answered: false }, answer)
     }
 
     /// The one wait the UI thread is allowed (D19): at the exit, the window already gone, until
@@ -128,19 +116,14 @@ impl Backend {
     /// `false` when it had not finished.
     pub fn drain(&self, limit: std::time::Duration) -> bool {
         let done = engine::db::submit(&self.engine, |_| Ok(()));
-        self.runtime
-            .block_on(async { tokio::time::timeout(limit, done).await })
-            .is_ok()
+        self.runtime.block_on(async { tokio::time::timeout(limit, done).await }).is_ok()
     }
 
     /// Work the core goes on with after answering — the index filling behind an unlock —
     /// counted until it ends like an answer, so that waiting for the core waits for it too.
     pub fn background(&self) -> Background {
         self.in_flight.add();
-        Background {
-            waker: self.waker.clone(),
-            in_flight: Arc::clone(&self.in_flight),
-        }
+        Background { waker: self.waker.clone(), in_flight: Arc::clone(&self.in_flight) }
     }
 
     /// Tests only: waits until everything launched has answered or ended. A condition, never a
@@ -153,9 +136,7 @@ impl Backend {
     /// Tests only: how many jobs were ever launched, answered or not.
     #[cfg(test)]
     pub fn launched(&self) -> usize {
-        self.in_flight
-            .launched
-            .load(std::sync::atomic::Ordering::SeqCst)
+        self.in_flight.launched.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
 
@@ -245,8 +226,7 @@ struct InFlight {
 
 impl InFlight {
     fn add(&self) {
-        self.launched
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.launched.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if let Ok(mut count) = self.count.lock() {
             *count += 1;
         }
@@ -337,5 +317,80 @@ mod tests {
 
         drop(pendings);
         assert_eq!(*order.lock().unwrap(), (0..20).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_job_that_fails_is_its_error_whatever_the_queue() {
+        let (backend, _profile) = testing::backend();
+        let failed = || AppError::from(StorageError::WrongPassphrase);
+
+        let mut answers = [
+            backend.db(move |_| Err::<(), _>(failed())),
+            backend.compute(move |_| Err(failed())),
+            backend.spawn(move |_| async move { Err(failed()) }),
+        ];
+        backend.settle();
+        for answer in &mut answers {
+            assert_eq!(answer.poll().unwrap().unwrap_err().code, ErrorCode::WrongPassphrase);
+        }
+    }
+
+    #[test]
+    fn work_begun_behind_an_answer_is_waited_for_until_it_ends() {
+        let (backend, _profile) = testing::backend();
+        let launched = backend.launched();
+        let background = backend.background();
+        assert_eq!(backend.launched(), launched + 1);
+        let ended = Arc::new(Mutex::new(false));
+        let flag = Arc::clone(&ended);
+        let _begun = backend.spawn(move |_| async move {
+            background.run(async move {
+                for _ in 0..1_000 {
+                    tokio::task::yield_now().await;
+                }
+                *flag.lock().unwrap() = true;
+            });
+            Ok(())
+        });
+
+        backend.settle();
+        assert!(*ended.lock().unwrap());
+    }
+
+    /// Never begun, it still lets go: nothing would be waited for for good.
+    #[test]
+    fn work_never_begun_lets_go_and_wakes_the_window() {
+        let (backend, _profile) = testing::backend();
+        let ctx = egui::Context::default();
+        backend.waker.fill(&ctx);
+
+        drop(backend.background());
+        backend.settle();
+        assert!(ctx.has_requested_repaint());
+    }
+
+    #[test]
+    fn an_answer_not_there_yet_is_nothing() {
+        let (backend, _profile) = testing::backend();
+
+        let (mut pending, answer) = backend.pending::<u8>();
+        assert!(pending.poll().is_none());
+        answer.send(Ok(7));
+        assert_eq!(pending.poll().unwrap().unwrap(), 7);
+        assert!(pending.poll().is_none());
+    }
+
+    #[test]
+    fn the_exit_does_not_wait_past_its_limit() {
+        let (backend, _profile) = testing::backend();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let _busy = backend.db(move |_| {
+            let _ = held.recv();
+            Ok(())
+        });
+
+        assert!(!backend.drain(std::time::Duration::ZERO));
+        drop(release);
+        backend.settle();
     }
 }

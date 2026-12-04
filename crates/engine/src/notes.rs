@@ -25,7 +25,6 @@ use crate::error::{AppError, StorageError};
 use crate::folders;
 use crate::index::Changed;
 use crate::spaces::model::SpaceDraft;
-use language::Language;
 use model::{DisplayNote, NoteDraft, NotePatch, SampleNote, TagUsage};
 use priority::Priority;
 use revision::{DiffLine, Revision};
@@ -57,10 +56,7 @@ pub fn query_notes(engine: &Engine, query: &NotesQuery) -> Result<NotesView, App
 
 /// The path the index replaced, kept as its oracle: SQL, every body opened, `view::build`.
 #[cfg(test)]
-pub(crate) fn query_notes_from_database(
-    engine: &Engine,
-    query: &NotesQuery,
-) -> Result<NotesView, AppError> {
+pub(crate) fn query_notes_from_database(engine: &Engine, query: &NotesQuery) -> Result<NotesView, AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
     let (notes, facets) = store::fetch(&mut connection, query)?;
@@ -104,11 +100,7 @@ pub fn list_drawings(engine: &Engine) -> Result<Vec<drawing::DrawingRef>, AppErr
     Ok(pictures::drawings(connection, vault)?)
 }
 
-fn picture_of(
-    engine: &Engine,
-    id: &str,
-    which: pictures::Which,
-) -> Result<Option<String>, AppError> {
+fn picture_of(engine: &Engine, id: &str, which: pictures::Which) -> Result<Option<String>, AppError> {
     let mut connection = lock(&engine.db)?;
     let (connection, vault) = connection.split();
     Ok(pictures::read(connection, vault, id, which)?)
@@ -125,27 +117,10 @@ pub fn create_note(engine: &Engine, draft: NoteDraft) -> Result<DisplayNote, App
     })
 }
 
-/// What a paste into an empty Note is. Asked by the front end before it writes: typing keeps
-/// a Note prose, and only a paste of code turns it into a snippet with a language.
-pub fn detect_language(content: &str) -> Language {
-    language::from_content(content)
-}
-
 /// A Note cut into slides, with the mind map of its headings: what « Présenter » shows. The
 /// draft is sent rather than the stored body, so what is presented is what is on screen.
 pub fn present_note(markdown: &str) -> Result<model::Presentation, AppError> {
     Ok(markdown::present(markdown))
-}
-
-/// A Calcul note's sheet, every line computed, as it is typed: no lock, and nothing stored.
-/// `today` is the local day of the window, as the notes' sections reckon it.
-pub fn evaluate_calc(sheet: &str, today: chrono::NaiveDate) -> Result<calc::CalcSheet, AppError> {
-    Ok(calc::evaluate(sheet, today))
-}
-
-/// Where the fields of a text lie, for the code field to mark them: what a field is stays here.
-pub fn field_spans(content: &str) -> Vec<placeholder::FieldSpan> {
-    placeholder::spans(content)
 }
 
 /// A copy to start another note from, attachments included and history left behind. The
@@ -156,10 +131,7 @@ pub fn duplicate_note(engine: &Engine, id: &str, title: String) -> Result<Displa
         let note = duplicate::duplicate(&mut connection, id, title, Utc::now())?;
 
         let answer = display(&mut connection, note)?;
-        let changed = Changed {
-            attachments: true,
-            ..Changed::notes([answer.note.id.clone()])
-        };
+        let changed = Changed { attachments: true, ..Changed::notes([answer.note.id.clone()]) };
         Ok((answer, changed))
     })
 }
@@ -191,20 +163,11 @@ pub fn seed_samples(
 pub fn update_note(engine: &Engine, id: &str, patch: &NotePatch) -> Result<DisplayNote, AppError> {
     engine.write(|db| {
         // Read before anything is locked: two PNGs, or the patch is refused.
-        let drawn = patch
-            .pictures
-            .as_ref()
-            .map(drawing::DrawingPictures::decoded)
-            .transpose()?;
+        let drawn = patch.pictures.as_ref().map(drawing::DrawingPictures::decoded).transpose()?;
         // `Some(None)`: the pictures are taken away, the drawing having been emptied.
         let mut connection = lock(db)?;
-        let note = store::update_drawn(
-            &mut connection,
-            id,
-            patch,
-            drawn.as_ref().map(Option::as_ref),
-            Utc::now(),
-        )?;
+        let note =
+            store::update_drawn(&mut connection, id, patch, drawn.as_ref().map(Option::as_ref), Utc::now())?;
 
         let answer = display(&mut connection, note)?;
         let changed = Changed::notes([id.to_owned()]);
@@ -222,10 +185,7 @@ pub fn convert_note(
         let mut connection = lock(db)?;
         let (note, previous) = store::convert(&mut connection, id, into, Utc::now())?;
 
-        let answer = convert::NoteConversion {
-            note: display(&mut connection, note)?,
-            previous,
-        };
+        let answer = convert::NoteConversion { note: display(&mut connection, note)?, previous };
         let changed = Changed::notes([id.to_owned()]);
         Ok((answer, changed))
     })
@@ -244,17 +204,12 @@ pub fn list_revisions(engine: &Engine, id: &str) -> Result<Vec<Revision>, AppErr
 }
 
 /// What going back to a kept body would change, line by line, against the current text.
-pub fn revision_diff(
-    engine: &Engine,
-    id: &str,
-    revision_id: String,
-) -> Result<Vec<DiffLine>, AppError> {
+pub fn revision_diff(engine: &Engine, id: &str, revision_id: String) -> Result<Vec<DiffLine>, AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
     let (connection, vault) = connection.split();
 
-    let Some((current, version)) = store::revisions::compare(connection, vault, id, &revision_id)?
-    else {
+    let Some((current, version)) = store::revisions::compare(connection, vault, id, &revision_id)? else {
         return Err(StorageError::RevisionNotFound(revision_id).into());
     };
 
@@ -264,11 +219,7 @@ pub fn revision_diff(
 /// Goes back to a kept body, dropping it and every body kept after it from the history.
 ///
 /// Leaves `updated_at` alone: putting something back is not editing it.
-pub fn restore_revision(
-    engine: &Engine,
-    id: &str,
-    revision_id: &str,
-) -> Result<DisplayNote, AppError> {
+pub fn restore_revision(engine: &Engine, id: &str, revision_id: &str) -> Result<DisplayNote, AppError> {
     engine.write(|db| {
         let mut connection = lock(db)?;
         let note = store::restore_revision(&mut connection, id, revision_id)?;
@@ -279,18 +230,7 @@ pub fn restore_revision(
     })
 }
 
-/// Moves to the trash: the note comes back through [`restore_notes`] for
-/// [`trash::RETENTION`].
-pub fn delete_note(engine: &Engine, id: &str) -> Result<(), AppError> {
-    engine.write(|db| {
-        let mut connection = lock(db)?;
-
-        store::trash::trash(&mut connection, id, Utc::now())?;
-        let changed = Changed::notes([id.to_owned()]);
-        Ok(((), changed))
-    })
-}
-
+/// Moves to the trash: the notes come back through [`restore_notes`] for [`trash::RETENTION`].
 pub fn delete_notes(engine: &Engine, ids: &[String]) -> Result<u32, AppError> {
     engine.write(|db| {
         let mut connection = lock(db)?;
@@ -354,10 +294,7 @@ fn trash_matching(
 
 pub fn purge_notes(engine: &Engine, ids: &[String]) -> Result<u32, AppError> {
     engine.write(|db| {
-        let changed = Changed {
-            attachments: true,
-            ..Changed::notes(ids.to_vec())
-        };
+        let changed = Changed { attachments: true, ..Changed::notes(ids.to_vec()) };
         Ok((count(trash::purge(db, ids)?), changed))
     })
 }
@@ -370,10 +307,7 @@ pub fn empty_trash(engine: &Engine) -> Result<u32, AppError> {
         };
 
         let answer = count(trash::purge(db, &ids)?);
-        let changed = Changed {
-            attachments: true,
-            ..Changed::default()
-        };
+        let changed = Changed { attachments: true, ..Changed::default() };
         Ok((answer, changed))
     })
 }
@@ -393,10 +327,7 @@ pub fn move_notes(
 }
 
 /// The undo of [`move_notes`]: each note goes back to the space it left.
-pub fn move_notes_back(
-    engine: &Engine,
-    placements: &[model::NotePlacement],
-) -> Result<u32, AppError> {
+pub fn move_notes_back(engine: &Engine, placements: &[model::NotePlacement]) -> Result<u32, AppError> {
     engine.write(|db| {
         let mut connection = lock(db)?;
 
@@ -407,11 +338,7 @@ pub fn move_notes_back(
 }
 
 /// Normalized here as everywhere else, or a typed `#urgent` would not join `urgent`.
-pub fn tag_notes(
-    engine: &Engine,
-    ids: &[String],
-    tags: &[String],
-) -> Result<Vec<model::NoteTag>, AppError> {
+pub fn tag_notes(engine: &Engine, ids: &[String], tags: &[String]) -> Result<Vec<model::NoteTag>, AppError> {
     engine.write(|db| {
         let normalized = model::normalize_tags(tags);
 
@@ -435,11 +362,7 @@ pub fn untag_notes(engine: &Engine, pairs: &[model::NoteTag]) -> Result<u32, App
 }
 
 /// Answers the pairs it took off: normalized like every tag, so `#Urgent` finds `urgent`.
-pub fn remove_tag(
-    engine: &Engine,
-    ids: &[String],
-    tag: String,
-) -> Result<Vec<model::NoteTag>, AppError> {
+pub fn remove_tag(engine: &Engine, ids: &[String], tag: String) -> Result<Vec<model::NoteTag>, AppError> {
     engine.write(|db| {
         let Some(tag) = model::normalize_tags(&[tag]).into_iter().next() else {
             return Ok((Vec::new(), Changed::default()));
@@ -491,10 +414,7 @@ pub fn set_priority(
 }
 
 /// The undo of [`set_priority`]: each note gets back the priority it had.
-pub fn restore_priorities(
-    engine: &Engine,
-    previous: &[model::NotePriority],
-) -> Result<u32, AppError> {
+pub fn restore_priorities(engine: &Engine, previous: &[model::NotePriority]) -> Result<u32, AppError> {
     engine.write(|db| {
         let mut connection = lock(db)?;
 
@@ -511,10 +431,7 @@ pub fn count_notes_tagged(engine: &Engine, tags: &[String]) -> Result<u32, AppEr
 
     let mut connection = lock(db)?;
 
-    Ok(count(store::count_notes_tagged(
-        &mut connection,
-        &normalized,
-    )?))
+    Ok(count(store::count_notes_tagged(&mut connection, &normalized)?))
 }
 
 pub fn list_tags(engine: &Engine) -> Result<Vec<TagUsage>, AppError> {
@@ -526,10 +443,7 @@ pub fn list_tags(engine: &Engine) -> Result<Vec<TagUsage>, AppError> {
         .facets(None)
         .tags
         .into_iter()
-        .map(|facet| TagUsage {
-            tag: facet.value,
-            note_count: facet.count,
-        })
+        .map(|facet| TagUsage { tag: facet.value, note_count: facet.count })
         .collect())
 }
 
@@ -590,10 +504,7 @@ pub fn fill_placeholders(
     let mut connection = lock(db)?;
     let globals = store::global_placeholder_values(&mut connection)?;
 
-    Ok(placeholder::fill(
-        content,
-        &placeholder::resolve(&globals, values),
-    ))
+    Ok(placeholder::fill(content, &placeholder::resolve(&globals, values)))
 }
 
 pub fn list_global_placeholders(engine: &Engine) -> Result<BTreeMap<String, String>, AppError> {
@@ -615,10 +526,7 @@ pub fn set_global_placeholders(
         store::replace_global_placeholder_values(&mut connection, &retained)?;
 
         let answer = retained;
-        let changed = Changed {
-            globals: true,
-            ..Changed::default()
-        };
+        let changed = Changed { globals: true, ..Changed::default() };
         Ok((answer, changed))
     })
 }
@@ -643,12 +551,17 @@ pub(crate) mod fixtures {
     use super::language::Language;
     use super::model::{Note, NoteLifecycle};
     use super::priority::Priority;
-    use crate::db::iso8601;
+    use crate::db::{Library, iso8601};
 
     pub(crate) const NOW: &str = "2026-07-25T09:00:00.000Z";
 
     pub(crate) fn at(iso: &str) -> DateTime<Utc> {
         iso8601::parse(iso).expect("tests write valid instants")
+    }
+
+    pub(crate) fn trash(library: &mut Library, id: &str, now: DateTime<Utc>) {
+        let ids = [id.to_string()];
+        assert_eq!(super::store::trash::trash_many(library, &ids, now).unwrap(), 1);
     }
 
     pub(crate) fn note() -> Note {

@@ -63,10 +63,7 @@ mod tests {
 
     #[test]
     fn a_split_statement_marks_its_lines_and_nothing_after() {
-        assert_eq!(
-            changed_lines("keep\nf(a, b)\nend", "keep\nf(\n  a,\n  b,\n)\nend"),
-            [1, 2, 3, 4]
-        );
+        assert_eq!(changed_lines("keep\nf(a, b)\nend", "keep\nf(\n  a,\n  b,\n)\nend"), [1, 2, 3, 4]);
     }
 
     #[test]
@@ -78,9 +75,21 @@ mod tests {
     fn texts_too_long_to_compare_mark_every_new_line() {
         let before: Vec<String> = (0..2100).map(|n| format!("old {n}")).collect();
         let after: Vec<String> = (0..2100).map(|n| format!("new {n}")).collect();
-        assert_eq!(
-            changed_lines(&before.join("\n"), &after.join("\n")).len(),
-            2100
-        );
+        assert_eq!(changed_lines(&before.join("\n"), &after.join("\n")).len(), 2100);
+    }
+
+    #[test]
+    fn lines_added_at_either_end_are_marked() {
+        assert_eq!(changed_lines("a\nb", "x\na\nb"), [0]);
+        assert_eq!(changed_lines("a\nb", "a\nb\nx"), [2]);
+        assert_eq!(changed_lines("", "a\nb"), [0, 1]);
+        assert_eq!(changed_lines("a\na", "a\na\na"), [2]);
+    }
+
+    /// The longest run of lines kept: the fewest marked.
+    #[test]
+    fn a_line_moved_is_the_only_one_marked() {
+        assert_eq!(changed_lines("a\nb\nc\nd", "b\nc\nd\na"), [3]);
+        assert_eq!(changed_lines("a\nb\nc\nd\ne", "e\na\nb\nx\nd"), [0, 3]);
     }
 }

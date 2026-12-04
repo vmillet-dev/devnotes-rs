@@ -26,10 +26,7 @@ impl Default for Draft {
 
 impl Draft {
     pub(super) fn named(name: &str) -> Self {
-        Self {
-            name: name.to_owned(),
-            focus: true,
-        }
+        Self { name: name.to_owned(), focus: true }
     }
 }
 
@@ -54,19 +51,12 @@ pub(super) fn name_form(ui: &mut Ui, draft: &mut Draft, words: &Words, ids: (&st
 }
 
 /// The field and its button on the row itself, in place of its name.
-pub(super) fn inline_form(
-    ui: &mut Ui,
-    draft: &mut Draft,
-    words: &Words,
-    ids: (&str, &str),
-) -> Typed {
+pub(super) fn inline_form(ui: &mut Ui, draft: &mut Draft, words: &Words, ids: (&str, &str)) -> Typed {
     let button = Button::width(ui, &words.submit);
     ui.spacing_mut().item_spacing.x = gap::TIGHT;
     let room = ui.available_width() - button - 4.0;
     let field = ui
-        .allocate_ui(egui::vec2(room.max(48.0), ui.available_height()), |ui| {
-            field(ui, draft, words, ids.0)
-        })
+        .allocate_ui(egui::vec2(room.max(48.0), ui.available_height()), |ui| field(ui, draft, words, ids.0))
         .inner;
     let clicked = Button::new(&words.submit, ids.1).show(ui).clicked();
     settle(ui, draft, &field, clicked)
@@ -93,11 +83,7 @@ fn settle(ui: &Ui, draft: &Draft, field: &egui::Response, clicked: bool) -> Type
         return Typed::Typing;
     }
     let name = draft.name.trim();
-    if name.is_empty() {
-        Typed::Dropped
-    } else {
-        Typed::Name(name.to_owned())
-    }
+    if name.is_empty() { Typed::Dropped } else { Typed::Name(name.to_owned()) }
 }
 
 /// « Delete “Auth”? », what goes with it counted by Rust, and its two buttons — red at rest.
@@ -113,28 +99,16 @@ pub(super) fn confirm_delete(
         .stroke(Stroke::new(1.0, p.line))
         .corner_radius(CornerRadius::same(radius::MENU))
         .inner_margin(gap::margin(gap::INSET, gap::CONTROLS))
-        .outer_margin(Margin {
-            left: 4,
-            right: 4,
-            top: 4,
-            bottom: 6,
-        });
+        .outer_margin(Margin { left: 4, right: 4, top: 4, bottom: 6 });
     let response = frame
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = gap::CONTROLS;
-            let question = i18n::translate(
-                language,
-                keys::http::rail::CONFIRM,
-                &[("name", row.name.as_str().into())],
-            );
-            let label = egui::RichText::new(&question)
-                .size(font::LABEL)
-                .color(p.text_0);
+            let question =
+                i18n::translate(language, keys::http::rail::CONFIRM, &[("name", row.name.as_str().into())]);
+            let label = egui::RichText::new(&question).size(font::LABEL).color(p.text_0);
             ui.add(egui::Label::new(label).wrap());
             if contents.folders + contents.requests > 0 {
-                let count = egui::RichText::new(noun(contents, language))
-                    .size(font::LABEL)
-                    .color(p.text_2);
+                let count = egui::RichText::new(noun(contents, language)).size(font::LABEL).color(p.text_2);
                 let response = ui.add(egui::Label::new(count).wrap());
                 crate::widgets::address(ui, &response, "http-delete-count");
             }
@@ -149,30 +123,18 @@ pub(super) fn confirm_delete(
                     .show(ui)
                     .clicked()
                 {
-                    let item = HttpItem {
-                        kind: row.kind,
-                        id: row.id.clone(),
-                    };
-                    push(
-                        actions,
-                        Action::Write(crate::state::http::Write::Delete(item)),
-                    );
+                    let item = HttpItem { kind: row.kind, id: row.id.clone() };
+                    push(actions, Action::Write(crate::state::http::Write::Delete(item)));
                 }
                 let cancel = i18n::translate(language, keys::http::rail::CANCEL, &[]);
-                if Button::new(&cancel, "http-delete-cancel")
-                    .show(ui)
-                    .clicked()
-                {
+                if Button::new(&cancel, "http-delete-cancel").show(ui).clicked() {
                     push(actions, Action::CancelDelete);
                 }
             });
         })
         .response;
-    let question = i18n::translate(
-        language,
-        keys::http::rail::CONFIRM,
-        &[("name", row.name.as_str().into())],
-    );
+    let question =
+        i18n::translate(language, keys::http::rail::CONFIRM, &[("name", row.name.as_str().into())]);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::AlertDialog, true, &question));
     crate::widgets::address(ui, &response, "http-delete-confirm");
 }
@@ -204,12 +166,9 @@ fn lost(ui: &mut Ui, row: &RailRow, unsaved: &[String], language: i18n::Language
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = gap::TIGHT;
                     // The dot a modified tab wears, drawn: no embedded face has it.
-                    let (dot, _) =
-                        ui.allocate_exact_size(egui::vec2(6.0, 12.0), egui::Sense::hover());
+                    let (dot, _) = ui.allocate_exact_size(egui::vec2(6.0, 12.0), egui::Sense::hover());
                     ui.painter().circle_filled(dot.center(), 3.0, p.amber_text);
-                    let line = egui::RichText::new(name)
-                        .size(font::CONTROL)
-                        .color(p.text_0);
+                    let line = egui::RichText::new(name).size(font::CONTROL).color(p.text_0);
                     let said = ui.add(egui::Label::new(line).truncate());
                     crate::widgets::address(ui, &said, "http-delete-unsaved-name");
                 });
@@ -232,9 +191,9 @@ fn noun(contents: HttpContents, language: i18n::Language) -> String {
     i18n::translate(
         language,
         key,
-        &[
-            ("folders", contents.folders.into()),
-            ("requests", contents.requests.into()),
-        ],
+        &[("folders", contents.folders.into()), ("requests", contents.requests.into())],
     )
 }
+
+#[cfg(test)]
+mod tests;

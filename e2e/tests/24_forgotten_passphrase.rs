@@ -22,14 +22,11 @@ fn forgotten_passphrase() {
         assert!(!app.has("vault-passphrase"));
     });
 
-    step(
-        "it goes back to the field without touching anything",
-        || {
-            app.click("vault-keep-trying");
-            app.wait_for("vault-passphrase");
-            assert!(!app.has("vault-archive"));
-        },
-    );
+    step("it goes back to the field without touching anything", || {
+        app.click("vault-keep-trying");
+        app.wait_for("vault-passphrase");
+        assert!(!app.has("vault-archive"));
+    });
 
     step("it archives and comes back asking for a new phrase", || {
         app.click("vault-forgotten");

@@ -19,12 +19,8 @@ pub enum Indentation {
 }
 
 impl Indentation {
-    pub const ALL: [Indentation; 4] = [
-        Indentation::Editor,
-        Indentation::Two,
-        Indentation::Four,
-        Indentation::Tab,
-    ];
+    pub const ALL: [Indentation; 4] =
+        [Indentation::Editor, Indentation::Two, Indentation::Four, Indentation::Tab];
 
     fn id(self) -> &'static str {
         match self {
@@ -37,10 +33,7 @@ impl Indentation {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "the switches as the reference stored them"
-)]
+#[expect(clippy::struct_excessive_bools, reason = "the switches as the reference stored them")]
 pub struct PrettierSettings {
     pub print_width: u32,
     pub indentation: Indentation,
@@ -67,12 +60,10 @@ impl PrettierSettings {
     /// Trusted no further than it reads: what the file does not name stays default.
     pub fn read(stored: Option<&str>) -> Self {
         let fallback = Self::default();
-        let Some(Value::Object(value)) = stored.and_then(|text| serde_json::from_str(text).ok())
-        else {
+        let Some(Value::Object(value)) = stored.and_then(|text| serde_json::from_str(text).ok()) else {
             return fallback;
         };
-        let flag =
-            |key: &str, default: bool| value.get(key).and_then(Value::as_bool).unwrap_or(default);
+        let flag = |key: &str, default: bool| value.get(key).and_then(Value::as_bool).unwrap_or(default);
         let indentation = value.get("indentation").and_then(Value::as_str);
         Self {
             print_width: value
@@ -118,11 +109,7 @@ impl PrettierSettings {
         let tabs = indent == "\t";
         Options {
             print_width: self.print_width,
-            tab_width: if tabs {
-                TAB_WIDTH
-            } else {
-                u32::try_from(indent.len()).unwrap_or(2)
-            },
+            tab_width: if tabs { TAB_WIDTH } else { u32::try_from(indent.len()).unwrap_or(2) },
             use_tabs: tabs,
             single_quote: self.single_quote,
             semi: self.semicolons,
@@ -138,11 +125,7 @@ pub fn clamp_width(value: f64) -> Option<u32> {
     }
     let (min, max) = WIDTH_RANGE;
     let clamped = value.round().clamp(f64::from(min), f64::from(max));
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "clamped to a few hundred"
-    )]
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped to a few hundred")]
     let width = clamped as u32;
     Some(width)
 }
@@ -160,10 +143,7 @@ mod tests {
         assert_eq!(read.indentation, Indentation::Tab);
         assert!(!read.single_quote);
         assert!(read.semicolons, "not a boolean: the default");
-        assert_eq!(
-            PrettierSettings::read(Some("{")),
-            PrettierSettings::default()
-        );
+        assert_eq!(PrettierSettings::read(Some("{")), PrettierSettings::default());
         assert_eq!(PrettierSettings::read(Some(&read.written())), read);
     }
 
@@ -171,14 +151,42 @@ mod tests {
     fn the_editor_s_level_is_the_language_s_and_a_tab_counts_four() {
         let settings = PrettierSettings::default();
         assert_eq!(settings.options("    ").tab_width, 4);
-        let tabs = PrettierSettings {
-            indentation: Indentation::Tab,
-            ..settings
-        }
-        .options("  ");
+        let tabs = PrettierSettings { indentation: Indentation::Tab, ..settings }.options("  ");
         assert!(tabs.use_tabs);
         assert_eq!(tabs.tab_width, 4);
         assert_eq!(clamp_width(12.4), Some(40));
         assert_eq!(clamp_width(f64::NAN), None);
+    }
+
+    #[test]
+    fn what_is_written_reads_back_the_same() {
+        for indentation in Indentation::ALL {
+            for single_quote in [true, false] {
+                let settings = PrettierSettings {
+                    print_width: 88,
+                    indentation,
+                    single_quote,
+                    semicolons: single_quote,
+                    trailing_commas: !single_quote,
+                    format_on_save: single_quote,
+                };
+                assert_eq!(PrettierSettings::read(Some(&settings.written())), settings);
+            }
+        }
+    }
+
+    #[test]
+    fn each_indentation_is_what_prettier_is_asked() {
+        for (indentation, editor, (width, tabs)) in [
+            (Indentation::Editor, "   ", (3, false)),
+            (Indentation::Editor, "\t", (TAB_WIDTH, true)),
+            (Indentation::Two, "    ", (2, false)),
+            (Indentation::Four, "  ", (4, false)),
+            (Indentation::Tab, "  ", (TAB_WIDTH, true)),
+        ] {
+            let settings = PrettierSettings { indentation, ..PrettierSettings::default() };
+            let options = settings.options(editor);
+            assert_eq!((options.tab_width, options.use_tabs), (width, tabs), "{indentation:?}");
+        }
     }
 }

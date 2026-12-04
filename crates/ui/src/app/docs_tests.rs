@@ -28,17 +28,13 @@ fn title(harness: &Harness<'_, DevNotesApp>) -> String {
 
 fn search(harness: &mut Harness<'_, DevNotesApp>, words: &str) {
     click(harness, "docs-search");
-    harness
-        .get_by(|node| node.author_id() == Some("docs-search"))
-        .type_text(words);
+    harness.get_by(|node| node.author_id() == Some("docs-search")).type_text(words);
     settle(harness);
 }
 
 /// Scrolled to, then clicked: what is out of sight is under the window's edge, or past it.
 fn reach(harness: &mut Harness<'_, DevNotesApp>, author_id: &str) {
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .scroll_to_me();
+    harness.get_by(|node| node.author_id() == Some(author_id)).scroll_to_me();
     settle(harness);
     click(harness, author_id);
 }
@@ -149,10 +145,7 @@ fn an_address_elsewhere_opens_the_browser() {
 
     assert_eq!(
         *opened.0.lock().unwrap(),
-        [
-            PathBuf::from("https://devnotes.fr/en/docs"),
-            PathBuf::from("https://devnotes.fr/en/download"),
-        ]
+        [PathBuf::from("https://devnotes.fr/en/docs"), PathBuf::from("https://devnotes.fr/en/download"),]
     );
 }
 

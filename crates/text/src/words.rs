@@ -21,11 +21,7 @@ pub fn count_words(markdown: &str) -> usize {
 /// What a word is made of, for every editor: 0 a space, 1 punctuation, 2 a word character
 /// (a letter, a digit, `_`). A run of one class is one word.
 pub(crate) fn class(c: char) -> u8 {
-    if c.is_alphanumeric() || c == '_' {
-        2
-    } else {
-        u8::from(!c.is_whitespace())
-    }
+    if c.is_alphanumeric() || c == '_' { 2 } else { u8::from(!c.is_whitespace()) }
 }
 
 /// What a double click on the `char` at `at` takes: the run of word characters, punctuation or
@@ -59,19 +55,10 @@ mod tests {
 
     #[test]
     fn counts_the_words_and_none_of_the_markdown_around_them() {
-        assert_eq!(
-            count_words("## Standup\n\n- **Ship** it and `tag`\n> quoted _here_"),
-            7
-        );
-        assert_eq!(
-            count_words("See [the runbook](https://example.com/run-book)."),
-            3
-        );
+        assert_eq!(count_words("## Standup\n\n- **Ship** it and `tag`\n> quoted _here_"), 7);
+        assert_eq!(count_words("See [the runbook](https://example.com/run-book)."), 3);
         assert_eq!(count_words("- [x] ship it\n- [ ] tag it\n&#9;indented"), 5);
-        assert_eq!(
-            count_words("| Host | Port |\n| --- | --- |\n| db | 5432 |"),
-            4
-        );
+        assert_eq!(count_words("| Host | Port |\n| --- | --- |\n| db | 5432 |"), 4);
     }
 
     #[test]
@@ -81,14 +68,8 @@ mod tests {
 
     fn word(text: &str, offset: usize) -> &str {
         let range = word_around(text, offset);
-        let start = text
-            .char_indices()
-            .nth(range.start)
-            .map_or(text.len(), |(at, _)| at);
-        let end = text
-            .char_indices()
-            .nth(range.end)
-            .map_or(text.len(), |(at, _)| at);
+        let start = text.char_indices().nth(range.start).map_or(text.len(), |(at, _)| at);
+        let end = text.char_indices().nth(range.end).map_or(text.len(), |(at, _)| at);
         &text[start..end]
     }
 
@@ -114,5 +95,26 @@ mod tests {
     fn says_zero_for_an_empty_note() {
         assert_eq!(count_words(""), 0);
         assert_eq!(count_words("  \n\n  "), 0);
+    }
+
+    /// On a blank line there is nothing to take.
+    #[test]
+    fn a_double_click_past_a_line_takes_its_last_run_and_nothing_of_a_blank_one() {
+        for (text, at, taken) in [
+            ("ab\n\ncd", 2, "ab"),
+            ("ab\n\ncd", 3, ""),
+            ("ab\n\ncd", 4, "cd"),
+            ("\n", 0, ""),
+            ("\n", 1, ""),
+            ("a \nb", 2, " "),
+        ] {
+            assert_eq!(word(text, at), taken, "{text:?} {at}");
+        }
+    }
+
+    #[test]
+    fn a_number_and_a_word_of_any_script_are_words() {
+        assert_eq!(count_words("3 été Привет 日本 a-b l'a 'x'"), 7);
+        assert_eq!(count_words("-- * __ !"), 0);
     }
 }

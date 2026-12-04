@@ -3,9 +3,7 @@
 //! edge, clear of its footer and costing it no room.
 
 use crate::theme::tokens::{gap, radius};
-use egui::{
-    CornerRadius, Id, Popup, PopupCloseBehavior, Rect, RectAlign, Response, Stroke, Ui, Vec2, pos2,
-};
+use egui::{CornerRadius, Id, Popup, PopupCloseBehavior, Rect, RectAlign, Response, Stroke, Ui, Vec2, pos2};
 use engine::notes::kind::NoteKind;
 use engine::notes::model::DisplayNote;
 use engine::notes::priority::Priority;
@@ -19,13 +17,8 @@ use crate::theme::icons::Icon;
 use crate::theme::palette;
 use crate::widgets::{self, IconButton, MIN_TARGET};
 
-const LEVELS: [Priority; 5] = [
-    Priority::None,
-    Priority::Low,
-    Priority::Medium,
-    Priority::High,
-    Priority::Urgent,
-];
+const LEVELS: [Priority; 5] =
+    [Priority::None, Priority::Low, Priority::Medium, Priority::High, Priority::Urgent];
 
 fn push(actions: &mut Actions, action: Asked) {
     actions.push(Action::Notes(action));
@@ -59,11 +52,7 @@ pub(super) fn show(
     let p = palette(&ctx);
     let language = context.language;
     let tr = |key| i18n::translate(language, key, &[]);
-    let title = if note.title.is_empty() {
-        tr(keys::notes::UNTITLED)
-    } else {
-        note.title.clone()
-    };
+    let title = if note.title.is_empty() { tr(keys::notes::UNTITLED) } else { note.title.clone() };
     // ⚠️ In the card's own layer, drawn after its click surface: a pill in an area above it
     // lost its clicks to that surface.
     let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(pill).id_salt(here));
@@ -81,11 +70,7 @@ pub(super) fn show(
                 } else {
                     (Icon::Zap, keys::placeholders::TITLE, "note-card-fill")
                 };
-                if copies
-                    && IconButton::new(icon, &tr(key), author_id)
-                        .show(ui)
-                        .clicked()
-                {
+                if copies && IconButton::new(icon, &tr(key), author_id).show(ui).clicked() {
                     push(actions, Asked::Copy(note.id.clone()));
                 }
                 let label = i18n::translate(
@@ -104,24 +89,14 @@ pub(super) fn show(
     ctx.data_mut(|data| data.insert_temp(here, (drawn, open)));
 }
 
-fn menu(
-    ui: &Ui,
-    trigger: &Response,
-    note: &DisplayNote,
-    context: &Context<'_>,
-    actions: &mut Actions,
-) {
+fn menu(ui: &Ui, trigger: &Response, note: &DisplayNote, context: &Context<'_>, actions: &mut Actions) {
     let language = context.language;
     let tr = |key| i18n::translate(language, key, &[]);
     let armed_id = trigger.id.with("armed");
-    let armed = ui
-        .data(|data| data.get_temp::<bool>(armed_id))
-        .unwrap_or(false);
+    let armed = ui.data(|data| data.get_temp::<bool>(armed_id)).unwrap_or(false);
     // The places take the entries' room: the menu keeps its size whatever the folders are.
     let moving_id = trigger.id.with("moving");
-    let moving = ui
-        .data(|data| data.get_temp::<bool>(moving_id))
-        .unwrap_or(false);
+    let moving = ui.data(|data| data.get_temp::<bool>(moving_id)).unwrap_or(false);
     let shown = Popup::menu(trigger)
         .frame(widgets::menu_frame(ui.ctx()))
         .align(RectAlign::BOTTOM_END)
@@ -141,14 +116,9 @@ fn menu(
                     ui.data_mut(|data| data.insert_temp(moving_id, true));
                 }
                 widgets::menu_line(ui);
-                let delete = tr(if armed {
-                    keys::editor::DELETE_CONFIRM
-                } else {
-                    keys::editor::DELETE
-                });
+                let delete = tr(if armed { keys::editor::DELETE_CONFIRM } else { keys::editor::DELETE });
                 let about = (Icon::Trash, None);
-                let deleted =
-                    widgets::icon_entry(ui, about, &delete, "note-card-delete", (true, false));
+                let deleted = widgets::icon_entry(ui, about, &delete, "note-card-delete", (true, false));
                 if deleted.clicked() {
                     if armed {
                         push(actions, Asked::Delete(id));
@@ -194,50 +164,22 @@ fn first_entries(ui: &mut Ui, note: &DisplayNote, language: i18n::Language, acti
     let id = note.id.clone();
     let plain = (false, false);
     let open = (Icon::ArrowUpRight, None);
-    if widgets::icon_entry(
-        ui,
-        open,
-        &tr(keys::notes::OPEN_NOTE),
-        "note-card-open-menu",
-        plain,
-    )
-    .clicked()
-    {
+    if widgets::icon_entry(ui, open, &tr(keys::notes::OPEN_NOTE), "note-card-open-menu", plain).clicked() {
         push(actions, Asked::OpenNote(id.clone()));
         ui.close();
     }
     // What the entry does, not the state the note is in.
-    let pin = tr(if note.pinned {
-        keys::selection::UNPIN
-    } else {
-        keys::editor::PIN
-    });
+    let pin = tr(if note.pinned { keys::selection::UNPIN } else { keys::editor::PIN });
     let p = palette(ui.ctx());
-    let mark = if note.pinned {
-        (Icon::PinFilled, Some(p.red))
-    } else {
-        (Icon::Pin, None)
-    };
+    let mark = if note.pinned { (Icon::PinFilled, Some(p.red)) } else { (Icon::Pin, None) };
     if widgets::icon_entry(ui, mark, &pin, "note-card-pin-toggle", plain).clicked() {
-        push(
-            actions,
-            Asked::Pin {
-                id: id.clone(),
-                pinned: !note.pinned,
-            },
-        );
+        push(actions, Asked::Pin { id: id.clone(), pinned: !note.pinned });
         ui.close();
     }
     priority(ui, note, language, actions);
     if note.kind != NoteKind::Drawing
-        && widgets::icon_entry(
-            ui,
-            (Icon::Copy, None),
-            &tr(keys::notes::COPY),
-            "note-card-copy-menu",
-            plain,
-        )
-        .clicked()
+        && widgets::icon_entry(ui, (Icon::Copy, None), &tr(keys::notes::COPY), "note-card-copy-menu", plain)
+            .clicked()
     {
         push(actions, Asked::Copy(id.clone()));
         ui.close();
@@ -254,19 +196,9 @@ fn first_entries(ui: &mut Ui, note: &DisplayNote, language: i18n::Language, acti
         let copy = if note.title.is_empty() {
             String::new()
         } else {
-            i18n::translate(
-                language,
-                keys::notes::COPY_TITLE,
-                &[("title", note.title.as_str().into())],
-            )
+            i18n::translate(language, keys::notes::COPY_TITLE, &[("title", note.title.as_str().into())])
         };
-        push(
-            actions,
-            Asked::Duplicate {
-                id: id.clone(),
-                title: copy,
-            },
-        );
+        push(actions, Asked::Duplicate { id: id.clone(), title: copy });
         ui.close();
     }
 }
@@ -283,8 +215,7 @@ fn priority(ui: &mut Ui, note: &DisplayNote, language: i18n::Language, actions: 
         for level in LEVELS {
             let name = i18n::translate(language, level_key(level), &[]);
             let on = level == note.priority;
-            let entry =
-                widgets::menu_entry(ui, &name, "note-card-priority-level", false, on, false);
+            let entry = widgets::menu_entry(ui, &name, "note-card-priority-level", false, on, false);
             ids.push(entry.id);
             if entry.clicked() {
                 picked = Some(level);
@@ -297,13 +228,7 @@ fn priority(ui: &mut Ui, note: &DisplayNote, language: i18n::Language, actions: 
         return;
     };
     if level != note.priority {
-        push(
-            actions,
-            Asked::Prioritise {
-                id: note.id.clone(),
-                priority: level,
-            },
-        );
+        push(actions, Asked::Prioritise { id: note.id.clone(), priority: level });
     }
     ui.close();
 }
@@ -338,9 +263,7 @@ mod tests {
 
     /// The pill shows under the pointer: the menu opens from it.
     fn open_menu(harness: &mut Harness<'_, Bench>) {
-        harness
-            .get_by(|node| node.author_id() == Some("note-card-open"))
-            .hover();
+        harness.get_by(|node| node.author_id() == Some("note-card-open")).hover();
         settle(harness);
         click_id(harness, "note-card-menu");
     }
@@ -428,10 +351,7 @@ mod tests {
         click_id(&mut harness, "note-card-move");
         click(&mut harness, "note-card-move-place", "Work › Scripts");
         let moved = stored(&harness, &id);
-        assert_eq!(
-            (moved.space_id.clone(), moved.folder_id.clone()),
-            (work.id, Some(scripts.id))
-        );
+        assert_eq!((moved.space_id.clone(), moved.folder_id.clone()), (work.id, Some(scripts.id)));
 
         let offered = |harness: &Harness<'_, Bench>| -> Vec<String> {
             harness
@@ -443,10 +363,7 @@ mod tests {
         click_id(&mut harness, "note-card-move");
         let first = offered(&harness);
         assert_eq!(first[0], "No folder");
-        assert_eq!(
-            first[1], "Work",
-            "its own space first, the place it is in not again"
-        );
+        assert_eq!(first[1], "Work", "its own space first, the place it is in not again");
         click(&mut harness, "note-card-move-place", "No folder");
         assert_eq!(stored(&harness, &id).folder_id, None);
 
@@ -469,12 +386,7 @@ mod tests {
         testing::note(&backend, "psql");
         let spaces = engine::db::run_here(backend.engine(), engine::spaces::list_spaces).unwrap();
         for at in 0..300 {
-            folder(
-                &backend,
-                &spaces[0],
-                None,
-                &format!("A folder of a long name, number {at}"),
-            );
+            folder(&backend, &spaces[0], None, &format!("A folder of a long name, number {at}"));
         }
         let mut harness = area(backend, profile);
 
@@ -517,13 +429,50 @@ mod tests {
         testing::note(&backend, "psql");
         let mut harness = area(backend, profile);
 
-        harness
-            .get_by(|node| node.author_id() == Some("note-card-open"))
-            .hover();
+        harness.get_by(|node| node.author_id() == Some("note-card-open")).hover();
         settle(&mut harness);
         click_id(&mut harness, "note-card-copy");
 
         let (_, said) = harness.state().state.status.latest().unwrap();
         assert_eq!(said.key, i18n::keys::notes::COPIED_NOTE);
+    }
+
+    #[test]
+    fn the_menu_opens_the_note_and_copies_it() {
+        let (backend, profile) = testing::unlocked();
+        testing::note(&backend, "psql");
+        let mut harness = area(backend, profile);
+        open_menu(&mut harness);
+        click_id(&mut harness, "note-card-copy-menu");
+        crate::notes::bench::until(&mut harness, "it is copied", |harness| {
+            harness.state().state.status.latest().is_some()
+        });
+
+        open_menu(&mut harness);
+        click_id(&mut harness, "note-card-open-menu");
+        assert!(harness.state().state.editor.is_open());
+    }
+
+    /// A copy of a note with no title has none either, and its options still say whose they are.
+    #[test]
+    fn a_note_with_no_title_is_duplicated_without_one() {
+        let (backend, profile) = testing::unlocked();
+        let id = testing::note(&backend, "psql").id.clone();
+        let patch = engine::notes::model::NotePatch {
+            title: Some(String::new()),
+            content: Some("select 1".to_owned()),
+            ..Default::default()
+        };
+        engine::db::run_here(backend.engine(), move |engine| engine::notes::update_note(engine, &id, &patch))
+            .unwrap();
+        let mut harness = area(backend, profile);
+        open_menu(&mut harness);
+        let menu = harness.get_by(|node| node.author_id() == Some("note-card-menu"));
+        assert!(menu.accesskit_node().label().unwrap_or_default().contains("Untitled"));
+        click_id(&mut harness, "note-card-duplicate");
+
+        let view = harness.state().state.notes_query.view().unwrap();
+        let titles: Vec<&str> = view.cards().map(|card| card.title.as_str()).collect();
+        assert_eq!(titles, ["", ""]);
     }
 }

@@ -314,16 +314,9 @@ pub enum Trash {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BoardGesture {
     /// `folder`: the zone under the card, `None` the ground, which files it in the board's root.
-    DropCard {
-        note_id: String,
-        folder: Option<String>,
-        at: engine::folders::board::BoardPoint,
-    },
+    DropCard { note_id: String, folder: Option<String>, at: engine::folders::board::BoardPoint },
     /// Moved or resized: a frame, either way.
-    MoveZone {
-        folder_id: String,
-        frame: engine::folders::board::BoardFrame,
-    },
+    MoveZone { folder_id: String, frame: engine::folders::board::BoardFrame },
     /// A band on the empty ground, which asks for a name.
     DrawZone(engine::folders::board::BoardFrame),
     /// The cards a right-button sweep went over, ticked.
@@ -332,10 +325,7 @@ pub enum BoardGesture {
     SelectFolder(String),
     /// Let go of over a row of the rail: filed there at any depth, `None` the top of the space.
     /// Offered back: it may land out of sight.
-    FileOnRail {
-        note_id: String,
-        folder: Option<String>,
-    },
+    FileOnRail { note_id: String, folder: Option<String> },
 }
 
 /// What the selection bar does to every ticked note at once.
@@ -382,24 +372,16 @@ pub fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Action
         &i18n::translate(state.language, i18n::keys::areas::NOTES, &[]),
     );
     let rail = (state.settings.rail_shown, state.settings.rail_width);
-    let rest = view
-        .rail_width
-        .beside(ui, region, rail, "library-rail-edge", |ui| {
-            sidebar::show(ui, state, &mut view.sidebar, actions);
-        });
+    let rest = view.rail_width.beside(ui, region, rail, "library-rail-edge", |ui| {
+        sidebar::show(ui, state, &mut view.sidebar, actions);
+    });
     // Above the cards and the note, beside each other or the note alone: it never moves.
     let below = header_above(ui, rest, state, view, actions);
     let (cards, editor) = beside_the_cards(below, state, view.panel_width);
     if let Some(cards) = cards {
         show_cards(ui, cards, state, view, actions);
     }
-    overlays::editor::show(
-        ui,
-        editor,
-        state,
-        (&mut view.editor, &mut view.explorer_layout),
-        actions,
-    );
+    overlays::editor::show(ui, editor, state, (&mut view.editor, &mut view.explorer_layout), actions);
     if let (Some(_), Some(editor)) = (cards, editor) {
         panel_edge(ui, editor, view, actions);
     }
@@ -424,11 +406,7 @@ const CARDS_MIN: f32 = 2.0 * 220.0 + 12.0 + 2.0 * 24.0;
 
 /// Where the cards and the note open go: side by side, or the note over the whole area once
 /// expanded or when the window is too narrow for both.
-fn beside_the_cards(
-    rest: Rect,
-    state: &AppState,
-    moving: Option<f32>,
-) -> (Option<Rect>, Option<Rect>) {
+fn beside_the_cards(rest: Rect, state: &AppState, moving: Option<f32>) -> (Option<Rect>, Option<Rect>) {
     // Open, read or still being read: the panel keeps its place while the next note is read.
     let editing = state.editor.is_open();
     if !editing {
@@ -465,48 +443,24 @@ fn panel_edge(ui: &mut Ui, editor: Rect, view: &mut View, actions: &mut Actions)
     let resting = !ui.input(|input| input.pointer.any_down());
     if let Some(width) = view.panel_width.filter(|_| resting) {
         view.panel_width = None;
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a width on screen"
-        )]
-        actions.push(Asked::App(AppAction::SetEditorPanelWidth(
-            width.round() as u16
-        )));
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a width on screen")]
+        actions.push(Asked::App(AppAction::SetEditorPanelWidth(width.round() as u16)));
     }
 }
 
 fn show_cards(ui: &mut Ui, room: Rect, state: &AppState, view: &mut View, actions: &mut Actions) {
     let mut canvas_ui = ui.new_child(UiBuilder::new().max_rect(room));
     // A card dragged on the board can be let go of over a row of the rail, which lights.
-    view.canvas.rail = if state.settings.rail_shown {
-        view.sidebar.rows().to_vec()
-    } else {
-        Vec::new()
-    };
+    view.canvas.rail = if state.settings.rail_shown { view.sidebar.rows().to_vec() } else { Vec::new() };
     canvas::show(&mut canvas_ui, state, &mut view.canvas, actions);
     view.sidebar.card_over = view.canvas.over_rail.take();
 }
 
 /// The header at the top of `room`: what is left under it.
-fn header_above(
-    ui: &mut Ui,
-    room: Rect,
-    state: &AppState,
-    view: &mut View,
-    actions: &mut Actions,
-) -> Rect {
+fn header_above(ui: &mut Ui, room: Rect, state: &AppState, view: &mut View, actions: &mut Actions) -> Rect {
     let mut header_ui = ui.new_child(UiBuilder::new().max_rect(room));
-    header::show(
-        &mut header_ui,
-        state,
-        (&mut view.header, &mut view.focus_search),
-        actions,
-    );
-    Rect::from_min_max(
-        egui::pos2(room.left(), header_ui.min_rect().bottom()),
-        room.max,
-    )
+    header::show(&mut header_ui, state, (&mut view.header, &mut view.focus_search), actions);
+    Rect::from_min_max(egui::pos2(room.left(), header_ui.min_rect().bottom()), room.max)
 }
 
 /// « Snippets », the heading of a kind's section.

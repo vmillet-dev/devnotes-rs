@@ -26,9 +26,7 @@ fn open(app: &mut App, title: &str) {
         tree.count("note-card") == 1 && tree.texts("note-card").contains(&title.to_owned())
     });
     app.press(Key::ArrowDown, Modifiers::NONE);
-    app.eventually("the card has the focus", |tree| {
-        tree.focused().starts_with("note-card-open")
-    });
+    app.eventually("the card has the focus", |tree| tree.focused().starts_with("note-card-open"));
     app.press(Key::Enter, Modifiers::NONE);
     app.wait_for("editor-title");
 }
@@ -109,18 +107,15 @@ fn note_history() {
         app.capture("revision-preview");
     });
 
-    step(
-        "going back puts the body in the editor, nothing newer kept",
-        || {
-            app.click("revision-restore");
-            app.eventually("the oldest body back", |tree| code(tree) == "select 1");
-            app.eventually("nothing newer kept", |tree| !tree.has("revisions-toggle"));
-            close(&mut app);
-            open(&mut app, TITLE);
-            app.eventually("still the oldest body", |tree| code(tree) == "select 1");
-            close(&mut app);
-        },
-    );
+    step("going back puts the body in the editor, nothing newer kept", || {
+        app.click("revision-restore");
+        app.eventually("the oldest body back", |tree| code(tree) == "select 1");
+        app.eventually("nothing newer kept", |tree| !tree.has("revisions-toggle"));
+        close(&mut app);
+        open(&mut app, TITLE);
+        app.eventually("still the oldest body", |tree| code(tree) == "select 1");
+        close(&mut app);
+    });
 
     step("a todo list keeps no history", || {
         todo_list_keeps_none(&mut app);

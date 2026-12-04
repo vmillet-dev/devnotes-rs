@@ -33,6 +33,14 @@ mod apply_http;
 mod apply_notes;
 mod apply_tools;
 mod apply_window;
+#[cfg(test)]
+pub(crate) mod held;
+#[cfg(test)]
+mod notes_tests;
+#[cfg(test)]
+mod refused_tests;
+#[cfg(test)]
+mod window_tests;
 pub use query::QueryCell;
 
 use engine::folders::board::PreviewLines;
@@ -294,10 +302,7 @@ impl AppState {
         let offered = self.updates.offered().is_some() && self.gate.is_open();
         let prompt = crate::banners::update_prompt::id();
         self.dialogs.follow(ctx, Layer::Update, prompt, offered);
-        if self
-            .gate
-            .update(backend, &mut self.status, &mut self.errors)
-        {
+        if self.gate.update(backend, &mut self.status, &mut self.errors) {
             if self.gate.is_open() {
                 self.updates.put_away();
             }
@@ -311,8 +316,7 @@ impl AppState {
         }
         self.adopt_library_preferences(backend);
         self.adopt_seeding(backend);
-        if self.gate.is_open() && self.library_preferences_read.is_none() && self.seeding.is_none()
-        {
+        if self.gate.is_open() && self.library_preferences_read.is_none() && self.seeding.is_none() {
             self.update_library(ctx, backend);
         }
     }
@@ -332,28 +336,19 @@ impl AppState {
             self.undo.record(done, time);
         }
         self.undo.update(&mut self.revision, &mut self.errors);
-        if let Some(arranged) = self
-            .board
-            .write(ctx, backend, &mut self.revision, &mut self.errors)
-        {
+        if let Some(arranged) = self.board.write(ctx, backend, &mut self.revision, &mut self.errors) {
             self.undo.record(arranged, time);
         }
-        self.trash
-            .update(ctx, backend, &mut self.revision, &mut self.errors);
-        self.tags
-            .update(backend, &mut self.revision, &mut self.errors);
+        self.trash.update(ctx, backend, &mut self.revision, &mut self.errors);
+        self.tags.update(backend, &mut self.revision, &mut self.errors);
         let filled = self.fill.update(&mut self.revision, &mut self.errors);
         for (text, said) in filled.copied {
             self.copy_out(ctx, backend, text, said);
         }
         let pinned_first = self.settings.show_pinned_first;
-        self.palette.update(
-            ctx,
-            backend,
-            (self.clock.now(), pinned_first, self.revision),
-        );
-        self.editor
-            .adopt(backend, &mut self.revision, &mut self.errors);
+        self.palette
+            .update(ctx, backend, (self.clock.now(), pinned_first, self.revision));
+        self.editor.adopt(backend, &mut self.revision, &mut self.errors);
         self.editor.update(backend, self.revision, &mut self.errors);
         self.exports.update(&mut self.status, &mut self.errors);
         if self.attachments.wants_row() {
@@ -364,17 +359,11 @@ impl AppState {
             errors: &mut self.errors,
             revision: &mut self.revision,
         };
-        self.attachments.update(
-            ctx,
-            backend,
-            self.editor.open_id(),
-            &self.opener,
-            &mut reports,
-        );
+        self.attachments
+            .update(ctx, backend, self.editor.open_id(), &self.opener, &mut reports);
         self.explored.update(backend);
         for saved in self.formatting.update() {
-            self.editor
-                .save_body(backend, saved.session, saved.id, saved.body);
+            self.editor.save_body(backend, saved.session, saved.id, saved.body);
         }
         self.presentation.update(ctx, &mut self.errors);
         for (note, sheet) in self.calc.update(&mut self.errors) {
@@ -408,8 +397,7 @@ impl AppState {
         let now = self.clock.now();
         let folder = self.active_folder().map(str::to_owned);
         let place = (self.spaces.active_space(), folder.as_deref());
-        self.notes_query
-            .update(ctx, backend, now, place, self.revision);
+        self.notes_query.update(ctx, backend, now, place, self.revision);
         if let Some(place) = self.board_place() {
             let asked = (place, self.notes_query.criteria(), self.preview_lines);
             self.board.update(backend, now, asked, self.revision);
@@ -418,8 +406,7 @@ impl AppState {
 
     /// What the bar's menus set going.
     fn update_menus(&mut self, ctx: &egui::Context, backend: &Backend) {
-        self.libraries
-            .update(backend, &mut self.status, &mut self.errors);
+        self.libraries.update(backend, &mut self.status, &mut self.errors);
         self.security.update(&mut self.status, &mut self.errors);
         self.backups.update(&mut self.errors);
         if self.security.take_changed() {
@@ -437,8 +424,7 @@ impl AppState {
             revision: &mut self.revision,
         };
         let now = self.clock.now();
-        self.transfer
-            .update(ctx, backend, &self.dialog, now, &mut reports);
+        self.transfer.update(ctx, backend, &self.dialog, now, &mut reports);
         let asking = self.transfer.prompt().is_some();
         let prompt = crate::gate::prompt::id();
         self.dialogs.follow(ctx, Layer::Passphrase, prompt, asking);
@@ -455,50 +441,25 @@ impl AppState {
             (Layer::App, "folder-name-prompt", self.folders.naming()),
             (Layer::Fields, "placeholder-form", self.fill.is_open()),
             (Layer::Palette, "palette", self.palette.is_open()),
-            (
-                Layer::Zoom,
-                "image-lightbox",
-                self.attachments.zoomed().is_some(),
-            ),
-            (
-                Layer::Presentation,
-                "presentation",
-                self.presentation.shown().is_some(),
-            ),
-            (
-                Layer::App,
-                "http-close-dialog",
-                http.tabs().closing().is_some(),
-            ),
+            (Layer::Zoom, "image-lightbox", self.attachments.zoomed().is_some()),
+            (Layer::Presentation, "presentation", self.presentation.shown().is_some()),
+            (Layer::App, "http-close-dialog", http.tabs().closing().is_some()),
             (Layer::App, "http-code-dialog", http.code().key().is_some()),
-            (
-                Layer::App,
-                "http-settings-dialog",
-                http.container().is_some(),
-            ),
+            (Layer::App, "http-settings-dialog", http.container().is_some()),
             (Layer::App, "http-cookies-dialog", http.cookies().is_open()),
             (Layer::App, "http-leave-dialog", http.leave().is_asking()),
             (Layer::App, "save-as-note", http.kept().asked().is_some()),
-            (
-                Layer::App,
-                "http-save-dialog",
-                http.tabs().asking_place().is_some(),
-            ),
+            (Layer::App, "http-save-dialog", http.tabs().asking_place().is_some()),
             (Layer::App, "note-picker", self.tools_view.is_picking()),
         ];
         for (layer, name, open) in modals {
-            self.dialogs
-                .follow(ctx, layer, egui::Id::unique(name), open);
+            self.dialogs.follow(ctx, layer, egui::Id::unique(name), open);
         }
     }
 
     /// The open library's preferences; a library that was never seeded is seeded now.
     fn adopt_library_preferences(&mut self, backend: &Backend) {
-        let Some(answer) = self
-            .library_preferences_read
-            .as_mut()
-            .and_then(Pending::poll)
-        else {
+        let Some(answer) = self.library_preferences_read.as_mut().and_then(Pending::poll) else {
             return;
         };
         self.library_preferences_read = None;
@@ -521,9 +482,7 @@ impl AppState {
                     .unwrap_or_default();
                 self.library_preferences = preferences;
             }
-            Err(error) => self
-                .errors
-                .report(i18n::keys::errors::LIBRARY_ACTION_FAILED, &error),
+            Err(error) => self.errors.report(i18n::keys::errors::LIBRARY_ACTION_FAILED, &error),
         }
     }
 
@@ -538,10 +497,7 @@ impl AppState {
             Ok(seeded) => {
                 let mark = if seeded { "true" } else { "skipped" };
                 self.library_preferences.set(samples::SEEDED_KEY, mark);
-                drop(api::preferences::write_library(
-                    backend,
-                    self.library_preferences.clone(),
-                ));
+                drop(api::preferences::write_library(backend, self.library_preferences.clone()));
                 self.revision.bump();
             }
             // Silent: the canvas says its own failures, and samples nobody asked for are not
@@ -711,10 +667,7 @@ impl AppState {
         self.settings.write(&mut self.preferences);
         self.tools.write(&mut self.preferences);
         // A write that fails says so in the log (`api::preferences`); nothing on screen waits for it.
-        drop(api::preferences::write_application(
-            backend,
-            self.preferences.clone(),
-        ));
+        drop(api::preferences::write_application(backend, self.preferences.clone()));
     }
 
     /// What reloading the page did in the reference: another library is open, so nothing of
@@ -725,10 +678,7 @@ impl AppState {
         self.prettier = crate::notes::prettier::PrettierSettings::default();
         self.preview_lines = PreviewLines::default();
         // A library left for the gate has nothing to read until it is unlocked.
-        self.library_preferences_read = self
-            .gate
-            .is_open()
-            .then(|| api::preferences::library(backend));
+        self.library_preferences_read = self.gate.is_open().then(|| api::preferences::library(backend));
         self.seeding = None;
         self.presentation.close(ctx);
         self.caches = LibraryCaches::default();
@@ -785,13 +735,10 @@ mod tests {
     fn a_library_switch_reopens_its_preferences_and_keeps_the_settings() {
         let (backend, _profile) = testing::unlocked();
         let directory =
-            engine::db::run_here(backend.engine(), engine::libraries::open_library_directory)
-                .unwrap();
+            engine::db::run_here(backend.engine(), engine::libraries::open_library_directory).unwrap();
         let mut library = Preferences::default();
         library.set("devnotes.notes.arrangement", "board");
-        library
-            .write(&directory.join(engine::layout::PREFERENCES))
-            .unwrap();
+        library.write(&directory.join(engine::layout::PREFERENCES)).unwrap();
         let ctx = egui::Context::default();
         let mut state = AppState::new(compact(), true);
         state.apply_look(&ctx);
@@ -806,10 +753,7 @@ mod tests {
         backend.settle();
         state.update(&ctx, &backend);
 
-        assert_eq!(
-            state.library_preferences.get("devnotes.notes.arrangement"),
-            Some("board")
-        );
+        assert_eq!(state.library_preferences.get("devnotes.notes.arrangement"), Some("board"));
         assert_eq!(state.settings.density, Density::Compact);
         assert_eq!(ctx.data(|data| data.get_temp::<String>(typed)), None);
         assert_eq!(theme::spacing(&ctx), &theme::tokens::COMPACT);
@@ -822,8 +766,7 @@ mod tests {
     fn the_preview_lines_are_the_librarys() {
         let (backend, _profile) = testing::unlocked();
         let directory =
-            engine::db::run_here(backend.engine(), engine::libraries::open_library_directory)
-                .unwrap();
+            engine::db::run_here(backend.engine(), engine::libraries::open_library_directory).unwrap();
         let file = directory.join(engine::layout::PREFERENCES);
         let mut library = Preferences::read(&file);
         library.set(PREVIEW_LINES_KEY, "5");
@@ -851,11 +794,7 @@ mod tests {
         let mut state = AppState::new(compact(), false);
 
         state.apply(Action::App(AppAction::ShowArea(Area::Http)), &ctx, &backend);
-        state.apply(
-            Action::App(AppAction::SetAppearance(Appearance::Light)),
-            &ctx,
-            &backend,
-        );
+        state.apply(Action::App(AppAction::SetAppearance(Appearance::Light)), &ctx, &backend);
         backend.settle();
 
         let written = Preferences::read(&profile.path().join(engine::layout::PREFERENCES));

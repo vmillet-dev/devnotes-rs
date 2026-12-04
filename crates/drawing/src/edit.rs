@@ -103,10 +103,7 @@ impl Frame {
     /// A point of the frame's own plane, in the scene's.
     fn on_scene(&self, x: f64, y: f64) -> Point {
         let (sin, cos) = self.angle.to_radians().sin_cos();
-        Point {
-            x: self.centre.x + x * cos - y * sin,
-            y: self.centre.y + x * sin + y * cos,
-        }
+        Point { x: self.centre.x + x * cos - y * sin, y: self.centre.y + x * sin + y * cos }
     }
 
     fn on_frame(&self, at: Point) -> (f64, f64) {
@@ -117,11 +114,7 @@ impl Frame {
 
     pub fn grip(&self, grip: Grip) -> Point {
         let (x, y) = grip.place();
-        let reach = if grip == Grip::Rotate {
-            self.reach
-        } else {
-            0.0
-        };
+        let reach = if grip == Grip::Rotate { self.reach } else { 0.0 };
         self.on_scene(x * self.width / 2.0, y * self.height / 2.0 - reach)
     }
 
@@ -136,13 +129,7 @@ impl Frame {
     }
 
     pub fn corners(&self) -> [Point; 4] {
-        [
-            Grip::TopLeft,
-            Grip::TopRight,
-            Grip::BottomRight,
-            Grip::BottomLeft,
-        ]
-        .map(|corner| self.grip(corner))
+        [Grip::TopLeft, Grip::TopRight, Grip::BottomRight, Grip::BottomLeft].map(|corner| self.grip(corner))
     }
 }
 
@@ -328,10 +315,6 @@ impl Editor {
         self.drawing.objects.len()
     }
 
-    pub fn selected(&self) -> &[usize] {
-        &self.selected
-    }
-
     pub fn can_undo(&self) -> bool {
         self.at > 0
     }
@@ -416,10 +399,7 @@ impl Editor {
         let mut step = 1.0;
         while step <= steps {
             let part = step / steps;
-            let at = Point {
-                x: from.x + (to.x - from.x) * part,
-                y: from.y + (to.y - from.y) * part,
-            };
+            let at = Point { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part };
             let come_onto = |object: &Object| object.contains(at) && !object.contains(last);
             let gone: Vec<usize> = (0..self.drawing.objects.len())
                 .filter(|&index| come_onto(&self.drawing.objects[index]))
@@ -498,17 +478,13 @@ impl Editor {
         let reach = GRIP_REACH / self.scale;
         let near = |end: Point| (end.x - at.x).abs() <= reach && (end.y - at.y).abs() <= reach;
         let ends = self.arrow_ends()?;
-        ends.into_iter()
-            .find(|(_, place)| near(*place))
-            .map(|(end, _)| end)
+        ends.into_iter().find(|(_, place)| near(*place)).map(|(end, _)| end)
     }
 
     /// Asked while the arrow tool is in hand or an end is dragged.
     pub fn attaching(&self, at: Point) -> Option<Attaching> {
         let kept = match &self.gesture {
-            Some(Gesture::MovingEnd { index, end, .. }) => {
-                end.other_bound(&self.drawing.objects[*index])
-            }
+            Some(Gesture::MovingEnd { index, end, .. }) => end.other_bound(&self.drawing.objects[*index]),
             Some(Gesture::Arrow { held, .. }) => held.as_ref().map(|hold| hold.id.as_str()),
             None if self.tool == Tool::Arrow => None,
             _ => return None,
@@ -588,10 +564,7 @@ impl Editor {
 
     /// The topmost object under a point.
     fn object_at(&self, at: Point) -> Option<usize> {
-        self.drawing
-            .objects
-            .iter()
-            .rposition(|object| object.contains(at))
+        self.drawing.objects.iter().rposition(|object| object.contains(at))
     }
 
     /// A pointer pressed. `adding` is Shift: an object joins the selection or leaves it.
@@ -634,11 +607,7 @@ impl Editor {
             && let Some(end) = self.end_at(at)
             && let [index] = self.selected[..]
         {
-            self.gesture = Some(Gesture::MovingEnd {
-                index,
-                end,
-                from: at,
-            });
+            self.gesture = Some(Gesture::MovingEnd { index, end, from: at });
             return;
         }
         if let Some(grip) = self.grip_at(at).filter(|_| !adding)
@@ -646,17 +615,9 @@ impl Editor {
         {
             let before = self.selection();
             self.gesture = Some(if grip == Grip::Rotate {
-                Gesture::Rotating {
-                    frame,
-                    from: bearing(frame.centre, at),
-                    before,
-                }
+                Gesture::Rotating { frame, from: bearing(frame.centre, at), before }
             } else {
-                Gesture::Scaling {
-                    grip,
-                    frame,
-                    before,
-                }
+                Gesture::Scaling { grip, frame, before }
             });
             return;
         }
@@ -679,11 +640,7 @@ impl Editor {
             self.selected = vec![index];
         }
         let before = self.selection();
-        self.gesture = Some(Gesture::Moving {
-            from: at,
-            before,
-            reselected,
-        });
+        self.gesture = Some(Gesture::Moving { from: at, before, reselected });
     }
 
     fn selection(&self) -> Selected {
@@ -720,16 +677,8 @@ impl Editor {
                     move_to(self, before, *from, to);
                 }
             }
-            Gesture::Scaling {
-                grip,
-                frame,
-                before,
-            } => scale_to(self, before, *grip, *frame, to),
-            Gesture::Rotating {
-                frame,
-                from,
-                before,
-            } => {
+            Gesture::Scaling { grip, frame, before } => scale_to(self, before, *grip, *frame, to),
+            Gesture::Rotating { frame, from, before } => {
                 rotate_to(self, before, *frame, bearing(frame.centre, to) - *from);
             }
             Gesture::Marquee { to: end, .. } => *end = to,
@@ -747,16 +696,7 @@ impl Editor {
                 let least = CLICKED / self.scale;
                 let clicked = dragged.width < least && dragged.height < least;
                 let (width, height) = CLICK_SIZE;
-                let bounds = if clicked {
-                    Box {
-                        left: from.x,
-                        top: from.y,
-                        width,
-                        height,
-                    }
-                } else {
-                    dragged
-                };
+                let bounds = if clicked { Box { left: from.x, top: from.y, width, height } } else { dragged };
                 self.reshape_last(tool, bounds);
                 self.finish();
             }
@@ -766,9 +706,7 @@ impl Editor {
                     return;
                 };
                 let kept = held.map(|hold| hold.id);
-                let hold = self
-                    .hold_at(at)
-                    .filter(|hold| Some(&hold.id) != kept.as_ref());
+                let hold = self.hold_at(at).filter(|hold| Some(&hold.id) != kept.as_ref());
                 End::To.hold(&mut arrow, hold.as_ref());
                 self.drawing.objects.push(arrow);
                 let last = self.drawing.objects.len() - 1;
@@ -780,16 +718,12 @@ impl Editor {
             Some(Gesture::MovingEnd { from, .. }) if from == at => {}
             Some(Gesture::MovingEnd { index, end, .. }) => {
                 let kept = end.other_bound(&self.drawing.objects[index]);
-                let hold = self
-                    .hold_at(at)
-                    .filter(|hold| Some(hold.id.as_str()) != kept);
+                let hold = self.hold_at(at).filter(|hold| Some(hold.id.as_str()) != kept);
                 self.move_end(index, end, hold.as_ref(), at);
                 self.keep();
             }
             Some(Gesture::Marquee { from, to }) => self.select_within(drag_box(from, to)),
-            Some(Gesture::Moving {
-                from, reselected, ..
-            }) => {
+            Some(Gesture::Moving { from, reselected, .. }) => {
                 if from != at {
                     self.settle();
                 } else if reselected {
@@ -828,21 +762,15 @@ impl Editor {
         self.revision += 1;
     }
 
-    /// A text left empty was a click: it goes, and the history never knew it.
+    /// A text left empty goes. Just clicked, the history never knew it; typed before, it is a
+    /// deletion like another.
     pub fn leave_text(&mut self) {
         let Some(index) = self.editing.take() else {
             return;
         };
-        if self.drawing.objects[index]
-            .text()
-            .unwrap_or_default()
-            .trim()
-            .is_empty()
-        {
+        if self.drawing.objects[index].text().unwrap_or_default().trim().is_empty() {
             self.drawing.objects.remove(index);
             self.selected.clear();
-            self.revision += 1;
-            return;
         }
         self.keep();
     }
@@ -882,10 +810,7 @@ impl Editor {
         text.put("fontFamily", TEXT_FONT);
         text.put_number("strokeWidth", 0.0);
         text.set_size(TEXT_WIDTH, text_height(1, TEXT_SIZE, text.line_height()));
-        text.set_centre(Point {
-            x: at.x + TEXT_WIDTH / 2.0,
-            y: at.y,
-        });
+        text.set_centre(Point { x: at.x + TEXT_WIDTH / 2.0, y: at.y });
         self.drawing.objects.push(text);
         self.tool = Tool::Select;
         self.kept.clear();
@@ -919,18 +844,13 @@ impl Editor {
     }
 
     fn select_within(&mut self, marquee: Box) {
-        let touched = self
-            .drawing
-            .objects
-            .iter()
-            .enumerate()
-            .filter(|(_, object)| {
-                let bounds = object.bounds();
-                bounds.left < marquee.left + marquee.width
-                    && marquee.left < bounds.left + bounds.width
-                    && bounds.top < marquee.top + marquee.height
-                    && marquee.top < bounds.top + bounds.height
-            });
+        let touched = self.drawing.objects.iter().enumerate().filter(|(_, object)| {
+            let bounds = object.bounds();
+            bounds.left < marquee.left + marquee.width
+                && marquee.left < bounds.left + bounds.width
+                && bounds.top < marquee.top + marquee.height
+                && marquee.top < bounds.top + bounds.height
+        });
         let touched: Vec<usize> = touched.map(|(index, _)| index).collect();
         if marquee.width > 0.0 || marquee.height > 0.0 {
             for index in touched {
@@ -946,12 +866,10 @@ impl Editor {
     /// it: a shape does, under the text or the arrow over it.
     fn holder_at(&self, at: Point) -> Option<(usize, Option<Side>)> {
         let objects = self.drawing.objects.iter().enumerate().rev();
-        objects
-            .filter(|(_, object)| holds_arrows(object))
-            .find_map(|(index, object)| {
-                let side = self.side_at(object, at);
-                (side.is_some() || object.contains(at)).then_some((index, side))
-            })
+        objects.filter(|(_, object)| holds_arrows(object)).find_map(|(index, object)| {
+            let side = self.side_at(object, at);
+            (side.is_some() || object.contains(at)).then_some((index, side))
+        })
     }
 
     fn side_at(&self, object: &Object, at: Point) -> Option<Side> {
@@ -993,10 +911,7 @@ impl Editor {
         let arrow = &self.drawing.objects[index];
         let from = self.held_by(arrow, End::From);
         let to = self.held_by(arrow, End::To);
-        set_arrow(
-            &mut self.drawing.objects[index],
-            bound_ends(drawn, from.as_ref(), to.as_ref()),
-        );
+        set_arrow(&mut self.drawing.objects[index], bound_ends(drawn, from.as_ref(), to.as_ref()));
     }
 
     /// The arrows bound to anything take their place from it.
@@ -1061,10 +976,7 @@ fn move_to(editor: &mut Editor, before: &Selected, from: Point, to: Point) {
     for (index, object) in before {
         let centre = object.centre();
         let moved = &mut editor.drawing.objects[*index];
-        moved.set_centre(Point {
-            x: centre.x + dx,
-            y: centre.y + dy,
-        });
+        moved.set_centre(Point { x: centre.x + dx, y: centre.y + dy });
         if let Some([x1, y1, x2, y2]) = object.ends() {
             moved.set_ends([x1 + dx, y1 + dy, x2 + dx, y2 + dy]);
         }
@@ -1078,11 +990,7 @@ fn scale_to(editor: &mut Editor, before: &Selected, grip: Grip, frame: Frame, to
     // From the handle's opposite, which stays where it is.
     let anchor = (-place_x * frame.width / 2.0, -place_y * frame.height / 2.0);
     let along = |place: f64, size: f64, at: f64, from: f64| {
-        if place == 0.0 {
-            1.0
-        } else {
-            ((at - from) * place / size).max(LEAST_SCALE)
-        }
+        if place == 0.0 { 1.0 } else { ((at - from) * place / size).max(LEAST_SCALE) }
     };
     let mut scale_x = along(place_x, frame.width, x, anchor.0);
     let mut scale_y = along(place_y, frame.height, y, anchor.1);
@@ -1093,20 +1001,13 @@ fn scale_to(editor: &mut Editor, before: &Selected, grip: Grip, frame: Frame, to
     }
     for (index, object) in before {
         let (cx, cy) = frame.on_frame(object.centre());
-        let centre = frame.on_scene(
-            anchor.0 + (cx - anchor.0) * scale_x,
-            anchor.1 + (cy - anchor.1) * scale_y,
-        );
+        let centre =
+            frame.on_scene(anchor.0 + (cx - anchor.0) * scale_x, anchor.1 + (cy - anchor.1) * scale_y);
         let scaled = &mut editor.drawing.objects[*index];
         scaled.set_centre(centre);
         if object.kind() == Kind::Textbox && place_y == 0.0 {
             let width = (object.width() * scale_x).max(TEXT_MIN_WIDTH);
-            let lines = wrap(
-                object.text().unwrap_or_default(),
-                width,
-                object.font_size(),
-                &editor.fonts,
-            );
+            let lines = wrap(object.text().unwrap_or_default(), width, object.font_size(), &editor.fonts);
             let height = text_height(lines.len(), object.font_size(), object.line_height());
             scaled.set_size(width, height);
         } else {
@@ -1117,14 +1018,8 @@ fn scale_to(editor: &mut Editor, before: &Selected, grip: Grip, frame: Frame, to
 }
 
 fn rotate_to(editor: &mut Editor, before: &Selected, frame: Frame, degrees: f64) {
-    let turned = Frame {
-        angle: degrees,
-        ..frame
-    };
-    let still = Frame {
-        angle: 0.0,
-        ..frame
-    };
+    let turned = Frame { angle: degrees, ..frame };
+    let still = Frame { angle: 0.0, ..frame };
     for (index, object) in before {
         let (x, y) = still.on_frame(object.centre());
         let rotated = &mut editor.drawing.objects[*index];

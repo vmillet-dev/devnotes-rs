@@ -35,10 +35,7 @@ fn binary() -> PathBuf {
         return PathBuf::from(path);
     }
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let binary = workspace.join(format!(
-        "target/e2e/debug/devnotes{}",
-        std::env::consts::EXE_SUFFIX
-    ));
+    let binary = workspace.join(format!("target/e2e/debug/devnotes{}", std::env::consts::EXE_SUFFIX));
     assert!(
         binary.exists(),
         "no e2e flavour at {}: cargo build -p app --features e2e --target-dir target/e2e",
@@ -50,10 +47,8 @@ fn binary() -> PathBuf {
 /// Captures and what a failed scenario leaves behind, unless `DEVNOTES_E2E_OUTPUT` says
 /// otherwise.
 fn output() -> PathBuf {
-    std::env::var_os("DEVNOTES_E2E_OUTPUT").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/e2e/scenarios"),
-        PathBuf::from,
-    )
+    std::env::var_os("DEVNOTES_E2E_OUTPUT")
+        .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/e2e/scenarios"), PathBuf::from)
 }
 
 /// One step of a scenario, named in the output so that a failure says where it stopped.
@@ -78,11 +73,7 @@ impl Tree {
 
     /// The control that has the focus, as a failure names it.
     pub fn focused(&self) -> String {
-        let node = self
-            .nodes
-            .iter()
-            .find(|(id, _)| Some(*id) == self.focus)
-            .map(|(_, node)| node);
+        let node = self.nodes.iter().find(|(id, _)| Some(*id) == self.focus).map(|(_, node)| node);
         match node {
             Some(node) => format!(
                 "{} ({:?} {:?})",
@@ -187,28 +178,17 @@ impl App {
     }
 
     fn start(scenario: &'static str, profile: &Path, mut command: Command) -> Self {
-        let alone = ONE_WINDOW
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let alone = ONE_WINDOW.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let port = free_port();
         let mut child = command
             .arg("--profile")
             .arg(profile)
-            .env(
-                egui_inspection::INSPECTION_ENV_VAR,
-                format!("127.0.0.1:{port}"),
-            )
+            .env(egui_inspection::INSPECTION_ENV_VAR, format!("127.0.0.1:{port}"))
             .stdout(Stdio::null())
             .spawn()
             .expect("the e2e flavour starts");
         let stream = connect(port, &mut child);
-        App {
-            scenario,
-            profile: profile.to_path_buf(),
-            child,
-            stream,
-            _alone: alone,
-        }
+        App { scenario, profile: profile.to_path_buf(), child, stream, _alone: alone }
     }
 
     /// The process, for what is read from outside it.
@@ -263,14 +243,8 @@ impl App {
         if let Some(action) = action {
             command.arg("--action").arg(action);
         }
-        let status = command
-            .stdout(Stdio::null())
-            .status()
-            .expect("the second launch runs");
-        assert!(
-            status.success(),
-            "the second launch could not hand over {action:?}"
-        );
+        let status = command.stdout(Stdio::null()).status().expect("the second launch runs");
+        assert!(status.success(), "the second launch could not hand over {action:?}");
     }
 
     /// Closes the window as `Quit` does, waits for the process to end, and launches it again on
@@ -322,14 +296,8 @@ impl App {
     pub fn tree(&mut self) -> Tree {
         match self.ask(&Request::GetTree) {
             Response::Tree { accesskit, .. } => match accesskit {
-                Some(TreeUpdate { nodes, focus, .. }) => Tree {
-                    nodes,
-                    focus: Some(focus),
-                },
-                None => Tree {
-                    nodes: Vec::new(),
-                    focus: None,
-                },
+                Some(TreeUpdate { nodes, focus, .. }) => Tree { nodes, focus: Some(focus) },
+                None => Tree { nodes: Vec::new(), focus: None },
             },
             other => panic!("a tree was asked, {other:?} came back"),
         }
@@ -377,12 +345,7 @@ impl App {
     }
 
     /// As `click_where`, with another button: the middle one closes a tab.
-    pub fn click_with(
-        &mut self,
-        author_id: &str,
-        button: PointerButton,
-        which: impl Fn(&Node) -> bool,
-    ) {
+    pub fn click_with(&mut self, author_id: &str, button: PointerButton, which: impl Fn(&Node) -> bool) {
         let until = Instant::now() + PATIENCE;
         let mut last = None;
         let bounds = loop {
@@ -404,16 +367,9 @@ impl App {
             );
         };
         #[expect(clippy::cast_possible_truncation, reason = "points on a screen")]
-        let pos = Pos2::new(
-            f64::midpoint(bounds.x0, bounds.x1) as f32,
-            f64::midpoint(bounds.y0, bounds.y1) as f32,
-        );
-        let press = |pressed| Event::PointerButton {
-            pos,
-            button,
-            pressed,
-            modifiers: Modifiers::NONE,
-        };
+        let pos =
+            Pos2::new(f64::midpoint(bounds.x0, bounds.x1) as f32, f64::midpoint(bounds.y0, bounds.y1) as f32);
+        let press = |pressed| Event::PointerButton { pos, button, pressed, modifiers: Modifiers::NONE };
         self.apply(vec![Event::PointerMoved(pos)]);
         self.apply(vec![press(true)]);
         self.apply(vec![press(false)]);
@@ -480,12 +436,7 @@ impl App {
     /// A press at `from` and a release at `to`, in points on the window, the pointer moved
     /// half way between: what a gesture needs to tell a drag from a click.
     pub fn drag(&mut self, from: Pos2, to: Pos2, button: PointerButton) {
-        let press = |pos, pressed| Event::PointerButton {
-            pos,
-            button,
-            pressed,
-            modifiers: Modifiers::NONE,
-        };
+        let press = |pos, pressed| Event::PointerButton { pos, button, pressed, modifiers: Modifiers::NONE };
         self.apply(vec![Event::PointerMoved(from)]);
         self.apply(vec![press(from, true)]);
         self.apply(vec![Event::PointerMoved(from + (to - from) / 2.0)]);
@@ -501,9 +452,7 @@ impl App {
 
     /// The pointer over the `n`th `author_id` in reading order, counting from 0.
     pub fn hover_nth(&mut self, author_id: &str, n: usize) {
-        self.eventually(&format!("{author_id} #{n} is shown"), |tree| {
-            tree.count(author_id) > n
-        });
+        self.eventually(&format!("{author_id} #{n} is shown"), |tree| tree.count(author_id) > n);
         let tree = self.tree();
         let bounds = tree
             .all(author_id)
@@ -511,19 +460,15 @@ impl App {
             .and_then(|node| node.bounds())
             .unwrap_or_else(|| panic!("{author_id} has no place on screen"));
         #[expect(clippy::cast_possible_truncation, reason = "points on a screen")]
-        let pos = Pos2::new(
-            f64::midpoint(bounds.x0, bounds.x1) as f32,
-            f64::midpoint(bounds.y0, bounds.y1) as f32,
-        );
+        let pos =
+            Pos2::new(f64::midpoint(bounds.x0, bounds.x1) as f32, f64::midpoint(bounds.y0, bounds.y1) as f32);
         self.apply(vec![Event::PointerMoved(pos)]);
     }
 
     /// Clicks the `n`th `author_id` from the top, counting from 0: a choice among several whose
     /// words are the system's language.
     pub fn click_nth(&mut self, author_id: &str, n: usize) {
-        self.eventually(&format!("{author_id} #{n} is shown"), |tree| {
-            tree.count(author_id) > n
-        });
+        self.eventually(&format!("{author_id} #{n} is shown"), |tree| tree.count(author_id) > n);
         let tree = self.tree();
         let target = tree.all(author_id)[n];
         let label = target.label().map(str::to_owned);
@@ -561,10 +506,8 @@ impl App {
             return false;
         };
         #[expect(clippy::cast_possible_truncation, reason = "points on a screen")]
-        let pos = Pos2::new(
-            f64::midpoint(bounds.x0, bounds.x1) as f32,
-            f64::midpoint(bounds.y0, bounds.y1) as f32,
-        );
+        let pos =
+            Pos2::new(f64::midpoint(bounds.x0, bounds.x1) as f32, f64::midpoint(bounds.y0, bounds.y1) as f32);
         self.apply(vec![
             Event::PointerMoved(pos),
             Event::MouseWheel {
@@ -619,9 +562,7 @@ impl App {
     pub fn at_rest(&mut self, author_id: &str) {
         let place = |app: &mut Self| {
             let tree = app.tree();
-            tree.find(author_id)
-                .and_then(Node::bounds)
-                .map(|bounds| (bounds.x0, bounds.y0))
+            tree.find(author_id).and_then(Node::bounds).map(|bounds| (bounds.x0, bounds.y0))
         };
         let until = Instant::now() + PATIENCE;
         let mut last = place(self);
@@ -643,10 +584,8 @@ impl App {
             return;
         };
         #[expect(clippy::cast_possible_truncation, reason = "points on a screen")]
-        let pos = Pos2::new(
-            f64::midpoint(bounds.x0, bounds.x1) as f32,
-            f64::midpoint(bounds.y0, bounds.y1) as f32,
-        );
+        let pos =
+            Pos2::new(f64::midpoint(bounds.x0, bounds.x1) as f32, f64::midpoint(bounds.y0, bounds.y1) as f32);
         self.apply(vec![
             Event::PointerMoved(pos),
             Event::MouseWheel {
@@ -707,13 +646,8 @@ impl App {
     /// A key of another layout than QWERTY: `typed` printed on it, standing where `at` does on
     /// QWERTY (AZERTY's Q is at A).
     pub fn press_laid_out(&mut self, typed: Key, at: Key, modifiers: Modifiers) {
-        let event = |pressed| Event::Key {
-            key: typed,
-            physical_key: Some(at),
-            pressed,
-            repeat: false,
-            modifiers,
-        };
+        let event =
+            |pressed| Event::Key { key: typed, physical_key: Some(at), pressed, repeat: false, modifiers };
         self.apply(vec![event(true)]);
         self.apply(vec![event(false)]);
     }
@@ -726,9 +660,7 @@ impl App {
 
     /// The window as it stands, as `<output>/<scenario>/<name>.png`.
     pub fn capture(&mut self, name: &str) -> PathBuf {
-        let png = match self.ask(&Request::GetScreenshot {
-            pixels_per_point: Some(1.0),
-        }) {
+        let png = match self.ask(&Request::GetScreenshot { pixels_per_point: Some(1.0) }) {
             Response::Screenshot(png) => png,
             other => panic!("a capture was asked, {other:?} came back"),
         };
@@ -760,9 +692,7 @@ impl Drop for App {
         if std::thread::panicking() {
             let directory = output().join(self.scenario);
             let _ = std::fs::create_dir_all(&directory);
-            let screen = Request::GetScreenshot {
-                pixels_per_point: Some(1.0),
-            };
+            let screen = Request::GetScreenshot { pixels_per_point: Some(1.0) };
             if let Ok(Response::Screenshot(png)) = exchange(&mut self.stream, &screen) {
                 let _ = std::fs::write(directory.join("failure.png"), png.bytes);
             }
@@ -807,10 +737,7 @@ fn connect(port: u16, child: &mut Child) -> TcpStream {
             assert_eq!(version, protocol::PROTOCOL_VERSION, "another protocol");
             return stream;
         }
-        assert!(
-            Instant::now() < until,
-            "the application never opened its port"
-        );
+        assert!(Instant::now() < until, "the application never opened its port");
         std::thread::yield_now();
     }
 }

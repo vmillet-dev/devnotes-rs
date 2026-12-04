@@ -8,34 +8,18 @@ use std::sync::{Arc, LazyLock};
 use egui::{FontData, FontDefinitions, FontFamily, FontId, TextStyle};
 
 const FACES: [(&str, &[u8]); 5] = [
-    (
-        "inter-latin",
-        include_bytes!("../../assets/fonts/inter-latin-wght-normal.ttf"),
-    ),
-    (
-        "inter-latin-ext",
-        include_bytes!("../../assets/fonts/inter-latin-ext-wght-normal.ttf"),
-    ),
-    (
-        "jetbrains-mono-latin",
-        include_bytes!("../../assets/fonts/jetbrains-mono-latin-wght-normal.ttf"),
-    ),
+    ("inter-latin", include_bytes!("../../assets/fonts/inter-latin-wght-normal.ttf")),
+    ("inter-latin-ext", include_bytes!("../../assets/fonts/inter-latin-ext-wght-normal.ttf")),
+    ("jetbrains-mono-latin", include_bytes!("../../assets/fonts/jetbrains-mono-latin-wght-normal.ttf")),
     (
         "jetbrains-mono-latin-ext",
         include_bytes!("../../assets/fonts/jetbrains-mono-latin-ext-wght-normal.ttf"),
     ),
-    (
-        "noto-emoji",
-        include_bytes!("../../assets/fonts/NotoEmoji-wght.ttf"),
-    ),
+    ("noto-emoji", include_bytes!("../../assets/fonts/NotoEmoji-wght.ttf")),
 ];
 
 const SANS: [&str; 3] = ["inter-latin", "inter-latin-ext", "noto-emoji"];
-const MONO: [&str; 3] = [
-    "jetbrains-mono-latin",
-    "jetbrains-mono-latin-ext",
-    "noto-emoji",
-];
+const MONO: [&str; 3] = ["jetbrains-mono-latin", "jetbrains-mono-latin-ext", "noto-emoji"];
 
 /// The body's size: every other size of the reference is written against it.
 pub const BASE: f32 = 14.0;
@@ -61,12 +45,8 @@ pub fn definitions() -> FontDefinitions {
             .insert(name.to_string(), FontData::from_static(bytes).into());
     }
     let family = |names: [&str; 3]| names.iter().map(ToString::to_string).collect();
-    definitions
-        .families
-        .insert(FontFamily::Proportional, family(SANS));
-    definitions
-        .families
-        .insert(FontFamily::Monospace, family(MONO));
+    definitions.families.insert(FontFamily::Proportional, family(SANS));
+    definitions.families.insert(FontFamily::Monospace, family(MONO));
     definitions
 }
 

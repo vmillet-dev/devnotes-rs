@@ -31,22 +31,15 @@ pub fn empty_state(
         .sum::<f32>()
         - gap::CONTROLS;
     let height = galley.size().y
-        + if actions.is_empty() {
-            0.0
-        } else {
-            gap::GROUPS + super::MIN_TARGET + gap::CONTROLS
-        };
+        + if actions.is_empty() { 0.0 } else { gap::GROUPS + super::MIN_TARGET + gap::CONTROLS };
     let top = if room.height().is_finite() && room.height() < 4_000.0 {
         (room.center().y - height / 2.0).max(room.top())
     } else {
         room.top() + gap::PAGE
     };
     let column_rect = Rect::from_min_max(pos2(room.left(), top), pos2(room.right(), top + height));
-    let mut column = ui.new_child(
-        UiBuilder::new()
-            .max_rect(column_rect)
-            .layout(Layout::top_down(Align::Center)),
-    );
+    let mut column =
+        ui.new_child(UiBuilder::new().max_rect(column_rect).layout(Layout::top_down(Align::Center)));
     column.spacing_mut().item_spacing.y = gap::GROUPS;
     let (rect, said) = column.allocate_exact_size(galley.size(), Sense::hover());
     said.widget_info(|| WidgetInfo::labeled(Role::Label, true, words));
@@ -56,24 +49,15 @@ pub fn empty_state(
         ui.allocate_rect(column_rect, Sense::hover());
         return None;
     }
-    let (row_rect, _) = column.allocate_exact_size(
-        Vec2::new(row.max(0.0), super::MIN_TARGET + gap::CONTROLS),
-        Sense::hover(),
-    );
-    let mut buttons = column.new_child(
-        UiBuilder::new()
-            .max_rect(row_rect)
-            .layout(Layout::left_to_right(Align::Center)),
-    );
+    let (row_rect, _) = column
+        .allocate_exact_size(Vec2::new(row.max(0.0), super::MIN_TARGET + gap::CONTROLS), Sense::hover());
+    let mut buttons =
+        column.new_child(UiBuilder::new().max_rect(row_rect).layout(Layout::left_to_right(Align::Center)));
     buttons.spacing_mut().item_spacing.x = gap::CONTROLS;
     let mut clicked = None;
     for (rank, action) in actions.iter().enumerate() {
         let button = Button::new(action.label, action.author_id);
-        let button = if action.primary {
-            button.kind(Kind::Filled)
-        } else {
-            button
-        };
+        let button = if action.primary { button.kind(Kind::Filled) } else { button };
         if button.show(&mut buttons).clicked() {
             clicked = Some(rank);
         }

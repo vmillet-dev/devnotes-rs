@@ -208,7 +208,7 @@ describe('groupEntries', () => {
 });
 
 describe('renderSections', () => {
-  it('emits the exact bytes Prettier leaves alone', () => {
+  it('puts a blank line around each heading and ends on one newline', () => {
     const rendered = renderSections([
       { heading: '✨ Added', items: ['a', 'b'] },
       { heading: '🐛 Fixed', items: ['c'] },

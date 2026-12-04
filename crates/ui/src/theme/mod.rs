@@ -91,10 +91,7 @@ fn style(palette: &Palette, theme: Theme) -> Style {
         ..Style::default()
     };
     // 9 px, a rounded handle on no rail.
-    style.spacing.scroll = ScrollStyle {
-        bar_width: 9.0,
-        ..ScrollStyle::solid()
-    };
+    style.spacing.scroll = ScrollStyle { bar_width: 9.0, ..ScrollStyle::solid() };
     style
 }
 
@@ -122,36 +119,11 @@ fn visuals(palette: &Palette, theme: Theme) -> Visuals {
 
     let widgets = &mut visuals.widgets;
     for (state, fill, edge, text) in [
-        (
-            &mut widgets.noninteractive,
-            palette.bg_1,
-            palette.line_soft,
-            palette.text_1,
-        ),
-        (
-            &mut widgets.inactive,
-            palette.bg_2,
-            palette.line,
-            palette.text_0,
-        ),
-        (
-            &mut widgets.hovered,
-            palette.bg_3,
-            palette.amber_dim,
-            palette.text_0,
-        ),
-        (
-            &mut widgets.active,
-            palette.bg_3,
-            palette.amber_edge,
-            palette.text_0,
-        ),
-        (
-            &mut widgets.open,
-            palette.bg_2,
-            palette.line,
-            palette.text_0,
-        ),
+        (&mut widgets.noninteractive, palette.bg_1, palette.line_soft, palette.text_1),
+        (&mut widgets.inactive, palette.bg_2, palette.line, palette.text_0),
+        (&mut widgets.hovered, palette.bg_3, palette.amber_dim, palette.text_0),
+        (&mut widgets.active, palette.bg_3, palette.amber_edge, palette.text_0),
+        (&mut widgets.open, palette.bg_2, palette.line, palette.text_0),
     ] {
         state.bg_fill = fill;
         state.weak_bg_fill = fill;

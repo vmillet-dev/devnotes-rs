@@ -21,10 +21,7 @@ fn values(tree: &Tree, author_id: &str) -> Vec<String> {
 }
 
 fn url_of(tree: &Tree) -> String {
-    tree.find("http-url")
-        .and_then(Node::value)
-        .unwrap_or_default()
-        .to_owned()
+    tree.find("http-url").and_then(Node::value).unwrap_or_default().to_owned()
 }
 
 fn set_url(app: &mut App, url: &str) {
@@ -82,9 +79,7 @@ fn recette_composing() {
         app.click("http-rail-empty-create");
         app.fill("http-create-input", COLLECTION);
         app.press(Key::Enter, Modifiers::NONE);
-        app.eventually("it is listed", |tree| {
-            tree.texts("http-node-name") == [COLLECTION]
-        });
+        app.eventually("it is listed", |tree| tree.texts("http-node-name") == [COLLECTION]);
     });
 
     step("HRQ-02 saved: a name is asked, and a place", || {
@@ -101,23 +96,18 @@ fn recette_composing() {
         app.fill("http-save-name", "Lire une facture");
         app.click("http-save-submit");
         app.eventually("it is in the rail", |tree| {
-            tree.texts("http-node-name")
-                .iter()
-                .any(|it| it.ends_with("Lire une facture"))
+            tree.texts("http-node-name").iter().any(|it| it.ends_with("Lire une facture"))
         });
     });
 
-    step(
-        "HRQ-04 a saved request changed asks before it closes",
-        || {
-            set_url(&mut app, "https://exemple.fr/autre");
-            app.capture("hrq-04-dot");
-            app.click_nth("http-tab-close", 0);
-            app.wait_for("http-close-modified");
-            app.click("http-close-cancel");
-            app.eventually("the dialog closed", |tree| !tree.has("http-close-dialog"));
-        },
-    );
+    step("HRQ-04 a saved request changed asks before it closes", || {
+        set_url(&mut app, "https://exemple.fr/autre");
+        app.capture("hrq-04-dot");
+        app.click_nth("http-tab-close", 0);
+        app.wait_for("http-close-modified");
+        app.click("http-close-cancel");
+        app.eventually("the dialog closed", |tree| !tree.has("http-close-dialog"));
+    });
 
     step("HRQ-05 the URL and its table agree", || {
         set_url(&mut app, "https://exemple.fr/get?page=2&q=café");
@@ -132,38 +122,31 @@ fn recette_composing() {
         app.type_text("limit");
         app.click_nth("http-kv-value", 2);
         app.type_text("10");
-        app.eventually("limit joins the URL", |tree| {
-            url_of(tree).contains("limit=10")
-        });
+        app.eventually("limit joins the URL", |tree| url_of(tree).contains("limit=10"));
         append_to_url(&mut app, "&x={{page}}");
-        app.eventually("a variable stays as written", |tree| {
-            url_of(tree).contains("{{page}}")
-        });
+        app.eventually("a variable stays as written", |tree| url_of(tree).contains("{{page}}"));
     });
 
-    step(
-        "HRQ-06 headers pasted are as many rows, typed ones split",
-        || {
-            app.click("http-section-headers");
-            app.wait_for("http-implied-headers");
-            app.click_nth("http-kv-key", 0);
-            app.paste("Accept: application/json\nX-Trace: abc\nX-Tenant: recette");
-            app.eventually("three rows", |tree| {
-                values(tree, "http-kv-key").starts_with(&[
-                    "Accept".to_owned(),
-                    "X-Trace".to_owned(),
-                    "X-Tenant".to_owned(),
-                ])
-            });
-            let last = app.tree().count("http-kv-key") - 1;
-            app.click_nth("http-kv-key", last);
-            app.type_text("X-Recette: 1");
-            app.eventually("key and value apart", |tree| {
-                values(tree, "http-kv-key").contains(&"X-Recette".to_owned())
-                    && values(tree, "http-kv-value").contains(&"1".to_owned())
-            });
-        },
-    );
+    step("HRQ-06 headers pasted are as many rows, typed ones split", || {
+        app.click("http-section-headers");
+        app.wait_for("http-implied-headers");
+        app.click_nth("http-kv-key", 0);
+        app.paste("Accept: application/json\nX-Trace: abc\nX-Tenant: recette");
+        app.eventually("three rows", |tree| {
+            values(tree, "http-kv-key").starts_with(&[
+                "Accept".to_owned(),
+                "X-Trace".to_owned(),
+                "X-Tenant".to_owned(),
+            ])
+        });
+        let last = app.tree().count("http-kv-key") - 1;
+        app.click_nth("http-kv-key", last);
+        app.type_text("X-Recette: 1");
+        app.eventually("key and value apart", |tree| {
+            values(tree, "http-kv-key").contains(&"X-Recette".to_owned())
+                && values(tree, "http-kv-value").contains(&"1".to_owned())
+        });
+    });
 
     what_goes_with_it(&mut app);
     app.quit_discarding();
@@ -184,20 +167,15 @@ fn what_goes_with_it(app: &mut App) {
         app.capture("hrq-09");
     });
 
-    step(
-        "HRL-06 a folder deleted says which change goes with it",
-        || {
-            app.click_where("http-node-menu", |node| {
-                node.label().is_some_and(|it| it.ends_with(COLLECTION))
-            });
-            app.click("http-node-delete");
-            app.wait_for("http-delete-unsaved");
-            app.capture("hrl-06");
-            app.click("http-delete-cancel");
-            app.eventually("nothing went", |tree| !tree.has("http-delete-unsaved"));
-            assert_eq!(app.tree().count("http-node-name"), 2);
-        },
-    );
+    step("HRL-06 a folder deleted says which change goes with it", || {
+        app.click_where("http-node-menu", |node| node.label().is_some_and(|it| it.ends_with(COLLECTION)));
+        app.click("http-node-delete");
+        app.wait_for("http-delete-unsaved");
+        app.capture("hrl-06");
+        app.click("http-delete-cancel");
+        app.eventually("nothing went", |tree| !tree.has("http-delete-unsaved"));
+        assert_eq!(app.tree().count("http-node-name"), 2);
+    });
 }
 
 fn append_to_url(app: &mut App, words: &str) {
@@ -272,11 +250,7 @@ fn recette_sending() {
         app.click("http-method");
         app.click("http-method-0");
         send(&mut app, &at("/json"));
-        for view in [
-            "http-response-view-0",
-            "http-response-view-1",
-            "http-response-view-3",
-        ] {
+        for view in ["http-response-view-0", "http-response-view-1", "http-response-view-3"] {
             app.click(view);
             app.capture(view);
         }

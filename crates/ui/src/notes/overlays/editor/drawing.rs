@@ -11,8 +11,8 @@ use crate::theme::tokens::{font, gap};
 use drawing::{Attaching, Editor, Fill, Format, Frame, Grip, Hue, Mark, Point, Tool};
 use egui::epaint::{PathShape, PathStroke, TextShape};
 use egui::{
-    Align, Color32, CornerRadius, CursorIcon, Key, Layout, Modifiers, Pos2, Rect, Response, Sense,
-    Shape, Stroke, StrokeKind, Ui, Vec2,
+    Align, Color32, CornerRadius, CursorIcon, Key, Layout, Modifiers, Pos2, Rect, Response, Sense, Shape,
+    Stroke, StrokeKind, Ui, Vec2,
 };
 use i18n::{Language, keys};
 
@@ -33,49 +33,13 @@ const HUE_TINT: u8 = 36;
 const ASCENT: f32 = 0.97;
 
 const TOOLS: [(Tool, Icon, i18n::Key, &str, Key); 8] = [
-    (
-        Tool::Select,
-        Icon::MousePointer,
-        keys::drawing::SELECT,
-        "select",
-        Key::V,
-    ),
-    (
-        Tool::Rectangle,
-        Icon::Square,
-        keys::drawing::RECTANGLE,
-        "rectangle",
-        Key::R,
-    ),
-    (
-        Tool::Ellipse,
-        Icon::Circle,
-        keys::drawing::ELLIPSE,
-        "ellipse",
-        Key::O,
-    ),
-    (
-        Tool::Diamond,
-        Icon::Diamond,
-        keys::drawing::DIAMOND,
-        "diamond",
-        Key::D,
-    ),
-    (
-        Tool::Arrow,
-        Icon::ArrowRight,
-        keys::drawing::ARROW,
-        "arrow",
-        Key::A,
-    ),
+    (Tool::Select, Icon::MousePointer, keys::drawing::SELECT, "select", Key::V),
+    (Tool::Rectangle, Icon::Square, keys::drawing::RECTANGLE, "rectangle", Key::R),
+    (Tool::Ellipse, Icon::Circle, keys::drawing::ELLIPSE, "ellipse", Key::O),
+    (Tool::Diamond, Icon::Diamond, keys::drawing::DIAMOND, "diamond", Key::D),
+    (Tool::Arrow, Icon::ArrowRight, keys::drawing::ARROW, "arrow", Key::A),
     (Tool::Pen, Icon::Pencil, keys::drawing::PEN, "pen", Key::P),
-    (
-        Tool::Eraser,
-        Icon::Eraser,
-        keys::drawing::ERASER,
-        "eraser",
-        Key::E,
-    ),
+    (Tool::Eraser, Icon::Eraser, keys::drawing::ERASER, "eraser", Key::E),
     (Tool::Text, Icon::Type, keys::drawing::TEXT, "text", Key::T),
 ];
 
@@ -172,13 +136,7 @@ fn file_name(title: &str, language: Language) -> String {
     let printable: String = title
         .chars()
         .filter(|character| *character >= ' ')
-        .map(|character| {
-            if r#"\/:*?"<>|"#.contains(character) {
-                '-'
-            } else {
-                character
-            }
-        })
+        .map(|character| if r#"\/:*?"<>|"#.contains(character) { '-' } else { character })
         .collect();
     let name = printable.trim();
     if name.is_empty() {
@@ -249,10 +207,7 @@ pub(super) fn show(
         return on_stage(&mut stage_ui, view, (title, language));
     }
     let export = toolbar(ui, view, language, !expanded);
-    Shown {
-        export,
-        ..on_stage(ui, view, (title, language))
-    }
+    Shown { export, ..on_stage(ui, view, (title, language)) }
 }
 
 fn on_stage(ui: &mut Ui, view: &mut DrawingView, (title, language): (&str, Language)) -> Shown {
@@ -271,11 +226,7 @@ fn on_stage(ui: &mut Ui, view: &mut DrawingView, (title, language): (&str, Langu
     let holds = has_keys(ui, &stage) || view.typing.is_some();
     let left = view.held_keys && !holds;
     view.held_keys = holds;
-    Shown {
-        save: pause_over(ui, view) || left,
-        left,
-        export: None,
-    }
+    Shown { save: pause_over(ui, view) || left, left, export: None }
 }
 
 fn pause_over(ui: &Ui, view: &mut DrawingView) -> bool {
@@ -289,8 +240,7 @@ fn pause_over(ui: &Ui, view: &mut DrawingView) -> bool {
         return false;
     };
     if now < due {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_secs_f64(due - now));
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(due - now));
         return false;
     }
     view.save_at = None;
@@ -298,12 +248,7 @@ fn pause_over(ui: &Ui, view: &mut DrawingView) -> bool {
 }
 
 /// The tools in a row; `exports`, the two buttons at its end.
-fn toolbar(
-    ui: &mut Ui,
-    view: &mut DrawingView,
-    language: Language,
-    exports: bool,
-) -> Option<Format> {
+fn toolbar(ui: &mut Ui, view: &mut DrawingView, language: Language, exports: bool) -> Option<Format> {
     let p = palette(ui.ctx());
     let mut export = None;
     let row = ui.horizontal_wrapped(|ui| {
@@ -317,9 +262,7 @@ fn toolbar(
         widgets::wrap_before(ui, room);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let drawn = view.editor.shapes() > 0;
-            export = ui
-                .add_enabled_ui(drawn, |ui| self::exports(ui, language))
-                .inner;
+            export = ui.add_enabled_ui(drawn, |ui| self::exports(ui, language)).inner;
         });
     });
     ui.painter().hline(
@@ -336,16 +279,12 @@ fn palette_column(ui: &mut Ui, view: &mut DrawingView, language: Language) -> Re
     let p = palette(ui.ctx());
     let whole = ui.max_rect();
     let column = Rect::from_min_size(whole.min, Vec2::new(PALETTE_WIDTH, whole.height()));
-    let mut column_ui = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(column)
-            .layout(Layout::top_down(Align::Center)),
-    );
+    let mut column_ui =
+        ui.new_child(egui::UiBuilder::new().max_rect(column).layout(Layout::top_down(Align::Center)));
     column_ui.spacing_mut().item_spacing.y = gap::TIGHT;
     tools(&mut column_ui, view, language, 10.0);
     let edge = whole.left() + PALETTE_WIDTH + 8.0;
-    ui.painter()
-        .vline(edge, whole.y_range(), Stroke::new(1.0, p.line_soft));
+    ui.painter().vline(edge, whole.y_range(), Stroke::new(1.0, p.line_soft));
     ui.advance_cursor_after_rect(whole);
     Rect::from_min_max(egui::pos2(edge + 8.0, whole.top()), whole.max)
 }
@@ -420,9 +359,7 @@ fn swatch(ui: &mut Ui, view: &mut DrawingView, hue: Hue, language: Language) {
     crate::widgets::pointer(ui, &response);
     let on = view.editor.hue() == hue;
     let name = i18n::translate(language, colour_key(hue), &[]);
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name.clone())
-    });
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name.clone()));
     widgets::address(ui, &response, &format!("drawing-hue-{}", hue.name()));
     let painter = ui.painter();
     painter.circle_filled(rect.center(), 8.0, stroke(p, hue));
@@ -495,12 +432,8 @@ fn keys_of(ui: &Ui, view: &mut DrawingView, stage: &Response) {
     if view.typing.is_some() || !(has_keys(ui, stage) || view.held_keys) {
         return;
     }
-    let pressed = |modifiers, key| {
-        ui.ctx()
-            .input_mut(|input| input.consume_key(modifiers, key))
-    };
-    if pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || pressed(Modifiers::COMMAND, Key::Y)
-    {
+    let pressed = |modifiers, key| ui.ctx().input_mut(|input| input.consume_key(modifiers, key));
+    if pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || pressed(Modifiers::COMMAND, Key::Y) {
         view.editor.redo();
     } else if pressed(Modifiers::COMMAND, Key::Z) {
         view.editor.undo();
@@ -543,14 +476,8 @@ fn paint(ui: &Ui, view: &mut DrawingView, stage: Rect, language: Language) {
     let painter = ui.painter_at(stage);
     if view.editor.shapes() == 0 && view.editor.pen_line().is_none() {
         let words = i18n::translate(language, keys::drawing::EMPTY, &[]);
-        let galley = widgets::text(
-            ui,
-            &words,
-            font::READING,
-            400.0,
-            egui::FontFamily::Proportional,
-            p.text_2,
-        );
+        let galley =
+            widgets::text(ui, &words, font::READING, 400.0, egui::FontFamily::Proportional, p.text_2);
         let at = stage.center() - galley.size() / 2.0;
         painter.galley(at, galley, p.text_2);
     }
@@ -561,10 +488,7 @@ fn paint(ui: &Ui, view: &mut DrawingView, stage: Rect, language: Language) {
         let at = |at: &Point| view.camera.screen_at(stage, *at);
         let line: Vec<Pos2> = points.iter().map(at).collect();
         let width = view.camera.length(drawing::edit::PEN_WIDTH);
-        painter.add(Shape::line(
-            line,
-            Stroke::new(width, stroke(p, view.editor.hue())),
-        ));
+        painter.add(Shape::line(line, Stroke::new(width, stroke(p, view.editor.hue()))));
     }
     if view.editor.tool() == Tool::Eraser
         && let Some(at) = ui.input(|input| input.pointer.hover_pos())
@@ -573,10 +497,7 @@ fn paint(ui: &Ui, view: &mut DrawingView, stage: Rect, language: Language) {
     {
         // What a press would take away.
         let corners = frame.corners().map(|at| view.camera.screen_at(stage, at));
-        painter.add(Shape::closed_line(
-            corners.to_vec(),
-            Stroke::new(2.0, p.red),
-        ));
+        painter.add(Shape::closed_line(corners.to_vec(), Stroke::new(2.0, p.red)));
     }
     if let Some(at) = ui.input(|input| input.pointer.latest_pos())
         && stage.contains(at)
@@ -587,12 +508,7 @@ fn paint(ui: &Ui, view: &mut DrawingView, stage: Rect, language: Language) {
     if let Some(ends) = view.editor.arrow_ends() {
         for (_, at) in ends {
             let centre = view.camera.screen_at(stage, at);
-            painter.circle(
-                centre,
-                GRIP_SIZE / 2.0,
-                p.amber_edge,
-                Stroke::new(1.0, p.bg_1),
-            );
+            painter.circle(centre, GRIP_SIZE / 2.0, p.amber_edge, Stroke::new(1.0, p.bg_1));
         }
     }
     if let Some(frame) = view.editor.frame() {
@@ -609,21 +525,9 @@ fn paint(ui: &Ui, view: &mut DrawingView, stage: Rect, language: Language) {
     }
 }
 
-fn paint_mark(
-    ui: &Ui,
-    painter: &egui::Painter,
-    p: &Palette,
-    (stage, camera): (Rect, Camera),
-    mark: &Mark,
-) {
+fn paint_mark(ui: &Ui, painter: &egui::Painter, p: &Palette, (stage, camera): (Rect, Camera), mark: &Mark) {
     match mark {
-        Mark::Line {
-            points,
-            closed,
-            fill,
-            hue,
-            width,
-        } => {
+        Mark::Line { points, closed, fill, hue, width } => {
             let colour = stroke(p, *hue);
             let at = |at: &Point| camera.screen_at(stage, *at);
             let line: Vec<Pos2> = points.iter().map(at).collect();
@@ -639,25 +543,12 @@ fn paint_mark(
                 PathShape::line(line, edge)
             });
         }
-        Mark::Words {
-            text,
-            at,
-            angle,
-            size,
-            hue,
-        } => {
+        Mark::Words { text, at, angle, size, hue } => {
             let colour = stroke(p, *hue);
             #[expect(clippy::cast_possible_truncation, reason = "an angle on the screen")]
             let turned = angle.to_radians() as f32;
             let size = camera.length(*size);
-            let galley = widgets::text(
-                ui,
-                text,
-                size,
-                400.0,
-                egui::FontFamily::Proportional,
-                colour,
-            );
+            let galley = widgets::text(ui, text, size, 400.0, egui::FontFamily::Proportional, colour);
             let above = egui::emath::Rot2::from_angle(turned) * Vec2::new(0.0, -ASCENT * size);
             let shape = TextShape::new(camera.screen_at(stage, *at) + above, galley, colour);
             painter.add(shape.with_angle(turned));
@@ -666,12 +557,7 @@ fn paint_mark(
 }
 
 /// What the end of the arrow would hold on to, and the points it can be held by.
-fn paint_attaching(
-    painter: &egui::Painter,
-    p: &Palette,
-    (stage, camera): (Rect, Camera),
-    held: &Attaching,
-) {
+fn paint_attaching(painter: &egui::Painter, p: &Palette, (stage, camera): (Rect, Camera), held: &Attaching) {
     let edge = Stroke::new(2.0, p.amber_edge);
     let corners = held.frame.corners().map(|at| camera.screen_at(stage, at));
     painter.add(Shape::closed_line(corners.to_vec(), edge));
@@ -687,24 +573,12 @@ fn paint_attaching(
     }
 }
 
-fn paint_frame(
-    painter: &egui::Painter,
-    p: &Palette,
-    (stage, camera): (Rect, Camera),
-    frame: &Frame,
-) {
+fn paint_frame(painter: &egui::Painter, p: &Palette, (stage, camera): (Rect, Camera), frame: &Frame) {
     let edge = Stroke::new(1.0, p.amber_edge);
-    let corners: Vec<Pos2> = frame
-        .corners()
-        .iter()
-        .map(|at| camera.screen_at(stage, *at))
-        .collect();
+    let corners: Vec<Pos2> = frame.corners().iter().map(|at| camera.screen_at(stage, *at)).collect();
     painter.add(Shape::closed_line(corners, edge));
     painter.line_segment(
-        [
-            camera.screen_at(stage, frame.grip(Grip::Top)),
-            camera.screen_at(stage, frame.grip(Grip::Rotate)),
-        ],
+        [camera.screen_at(stage, frame.grip(Grip::Top)), camera.screen_at(stage, frame.grip(Grip::Rotate))],
         edge,
     );
     for grip in Grip::ALL {
@@ -729,10 +603,10 @@ fn typing(ui: &mut Ui, view: &mut DrawingView, stage: Rect) {
     let place = view.camera.rect(stage, &object.bounds());
     let font_size = view.camera.length(object.font_size());
     let colour = stroke(p, object.hue());
-    let mut field = view.typing.take().unwrap_or_else(|| Typing {
-        words: object.text().unwrap_or_default().to_owned(),
-        settling: true,
-    });
+    let mut field = view
+        .typing
+        .take()
+        .unwrap_or_else(|| Typing { words: object.text().unwrap_or_default().to_owned(), settling: true });
     let mut on_stage = ui.new_child(egui::UiBuilder::new().max_rect(place));
     on_stage.set_clip_rect(stage.intersect(ui.clip_rect()));
     let response = on_stage.put(

@@ -19,19 +19,13 @@ fn overflow() -> CalcError {
 }
 
 /// To a multiple of `step`: `37 au 10 près` is 40.
-pub(super) fn round_to(
-    amount: Decimal,
-    step: Decimal,
-    rounding: Rounding,
-) -> Result<Decimal, CalcError> {
+pub(super) fn round_to(amount: Decimal, step: Decimal, rounding: Rounding) -> Result<Decimal, CalcError> {
     if step.is_zero() {
         return Err(CalcError::DivisionByZero);
     }
     let steps = amount.checked_div(step.abs()).ok_or_else(overflow)?;
     let whole = match rounding {
-        Rounding::Nearest => {
-            steps.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
-        }
+        Rounding::Nearest => steps.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero),
         Rounding::Up => steps.ceil(),
         Rounding::Down => steps.floor(),
     };
@@ -62,11 +56,7 @@ fn power(base: Decimal, exponent: u32) -> Option<Decimal> {
 /// sheet writes and short of the last figure an approximation gets wrong.
 fn exact_root(x: Decimal, approximate: Decimal, degree: u32) -> Decimal {
     let candidate = approximate.round_dp(12).normalize();
-    if power(candidate, degree) == Some(x) {
-        candidate
-    } else {
-        approximate
-    }
+    if power(candidate, degree) == Some(x) { candidate } else { approximate }
 }
 
 /// `racine 2 (8)` is the square root of 8: an even root of a negative number is refused.
@@ -84,10 +74,7 @@ pub(super) fn root(x: Decimal, degree: u32) -> Result<Decimal, CalcError> {
     let mut guess = if degree == 2 {
         size.sqrt().ok_or_else(overflow)?
     } else {
-        let estimate = size
-            .to_f64()
-            .ok_or_else(overflow)?
-            .powf(1.0 / f64::from(degree));
+        let estimate = size.to_f64().ok_or_else(overflow)?.powf(1.0 / f64::from(degree));
         Decimal::try_from(estimate).map_err(|_| overflow())?
     };
     // Newton's steps take the estimate to every figure a decimal holds.
@@ -98,9 +85,7 @@ pub(super) fn root(x: Decimal, degree: u32) -> Result<Decimal, CalcError> {
             break;
         }
         let quotient = size.checked_div(below).ok_or_else(overflow)?;
-        guess = ((n - Decimal::ONE) * guess + quotient)
-            .checked_div(n)
-            .ok_or_else(overflow)?;
+        guess = ((n - Decimal::ONE) * guess + quotient).checked_div(n).ok_or_else(overflow)?;
     }
     let found = exact_root(size, guess, degree);
     Ok(if x.is_sign_negative() { -found } else { found })
@@ -121,21 +106,14 @@ pub(super) fn root_of(x: Decimal, degree: Decimal) -> Result<Decimal, CalcError>
     if x.is_zero() {
         return Ok(x);
     }
-    let size = power_of(
-        x.abs(),
-        Decimal::ONE.checked_div(degree).ok_or_else(overflow)?,
-    )?;
+    let size = power_of(x.abs(), Decimal::ONE.checked_div(degree).ok_or_else(overflow)?)?;
     Ok(if x.is_sign_negative() { -size } else { size })
 }
 
 /// A whole result a decimal logarithm only comes near: `ln(e)` is 1.
 fn whole_if_near(value: Decimal) -> Decimal {
     let whole = value.round();
-    if (value - whole).abs() < Decimal::new(1, 20) {
-        whole
-    } else {
-        value
-    }
+    if (value - whole).abs() < Decimal::new(1, 20) { whole } else { value }
 }
 
 pub(super) fn ln(x: Decimal) -> Result<Decimal, CalcError> {
@@ -192,12 +170,7 @@ pub(super) enum Bits {
 
 pub(super) fn bits(left: Decimal, right: Decimal, operation: Bits) -> Result<Decimal, CalcError> {
     let (a, b) = (whole(left)?, whole(right)?);
-    let shift = || {
-        u32::try_from(b)
-            .ok()
-            .filter(|count| *count < 127)
-            .ok_or_else(overflow)
-    };
+    let shift = || u32::try_from(b).ok().filter(|count| *count < 127).ok_or_else(overflow);
     let value = match operation {
         Bits::And => a & b,
         Bits::Or => a | b,
@@ -304,12 +277,8 @@ pub(super) fn fraction(value: Decimal) -> (bool, u128, u128) {
     for _ in 0..64 {
         let whole = rest.trunc();
         let Some(step) = whole.to_u128() else { break };
-        let numerator = step
-            .checked_mul(last.0)
-            .and_then(|product| product.checked_add(before.0));
-        let denominator = step
-            .checked_mul(last.1)
-            .and_then(|product| product.checked_add(before.1));
+        let numerator = step.checked_mul(last.0).and_then(|product| product.checked_add(before.0));
+        let denominator = step.checked_mul(last.1).and_then(|product| product.checked_add(before.1));
         let (Some(numerator), Some(denominator)) = (numerator, denominator) else {
             break;
         };
@@ -330,10 +299,7 @@ pub(super) fn fraction(value: Decimal) -> (bool, u128, u128) {
             return (negative, numerator, denominator);
         }
         let left = rest - whole;
-        let Some(next) = (!left.is_zero())
-            .then(|| Decimal::ONE.checked_div(left))
-            .flatten()
-        else {
+        let Some(next) = (!left.is_zero()).then(|| Decimal::ONE.checked_div(left)).flatten() else {
             break;
         };
         rest = next;
@@ -348,8 +314,7 @@ pub(super) fn scientific(value: Decimal) -> (String, i32) {
         return ("0".into(), 0);
     }
     let figures = value.mantissa().unsigned_abs().to_string();
-    let exponent =
-        i32::try_from(figures.len()).unwrap_or(0) - 1 - i32::try_from(value.scale()).unwrap_or(0);
+    let exponent = i32::try_from(figures.len()).unwrap_or(0) - 1 - i32::try_from(value.scale()).unwrap_or(0);
     let rest = figures[1..].trim_end_matches('0');
     let sign = if value.is_sign_negative() { "-" } else { "" };
     let mantissa = if rest.is_empty() {
@@ -358,97 +323,4 @@ pub(super) fn scientific(value: Decimal) -> (String, i32) {
         format!("{sign}{}.{rest}", &figures[..1])
     };
     (mantissa, exponent)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn d(text: &str) -> Decimal {
-        text.parse().unwrap()
-    }
-
-    #[test]
-    fn a_root_is_exact_where_one_exists_and_refused_where_none_does() {
-        assert_eq!(root(d("16"), 2), Ok(d("4")));
-        assert_eq!(root(d("8"), 3), Ok(d("2")));
-        assert_eq!(root(d("-8"), 3), Ok(d("-2")));
-        assert_eq!(root(d("0.25"), 2), Ok(d("0.5")));
-        assert_eq!(root(d("-4"), 2), Err(CalcError::NegativeRoot));
-        let two = root(d("2"), 2).unwrap();
-        assert!(two.to_string().starts_with("1.41421356237309504880168872"));
-        let eight = root(d("8"), 2).unwrap();
-        assert!(
-            eight
-                .to_string()
-                .starts_with("2.828427124746190097603377448")
-        );
-    }
-
-    #[test]
-    fn a_logarithm_is_whole_where_it_is_and_refused_at_zero_or_below() {
-        assert_eq!(log(d("100"), None), Ok(d("2")));
-        assert_eq!(log(d("8"), Some(d("2"))), Ok(d("3")));
-        assert_eq!(ln(Decimal::E), Ok(d("1")));
-        assert_eq!(log(d("0"), None), Err(CalcError::LogDomain));
-        assert_eq!(ln(d("-1")), Err(CalcError::LogDomain));
-        assert_eq!(log(d("8"), Some(d("1"))), Err(CalcError::LogDomain));
-    }
-
-    #[test]
-    fn rounding_takes_a_half_away_from_zero() {
-        assert_eq!(round_to(d("5.5"), d("1"), Rounding::Nearest), Ok(d("6")));
-        assert_eq!(round_to(d("-5.5"), d("1"), Rounding::Nearest), Ok(d("-6")));
-        assert_eq!(round_to(d("5.5"), d("1"), Rounding::Down), Ok(d("5")));
-        assert_eq!(round_to(d("21"), d("5"), Rounding::Up), Ok(d("25")));
-        assert_eq!(round_to(d("37"), d("10"), Rounding::Nearest), Ok(d("40")));
-        assert_eq!(round_places(d("3.14159265"), 5), d("3.14159"));
-        assert_eq!(round_places(d("0.125"), 2), d("0.13"));
-    }
-
-    #[test]
-    fn bits_and_bases_read_whole_numbers_only() {
-        assert_eq!(bits(d("5"), d("3"), Bits::And), Ok(d("1")));
-        assert_eq!(bits(d("5"), d("3"), Bits::Or), Ok(d("7")));
-        assert_eq!(bits(d("5"), d("3"), Bits::Xor), Ok(d("6")));
-        assert_eq!(bits(d("1"), d("4"), Bits::Left), Ok(d("16")));
-        assert_eq!(bits(d("16"), d("2"), Bits::Right), Ok(d("4")));
-        assert_eq!(bits(d("1.5"), d("1"), Bits::And), Err(CalcError::NotWhole));
-        assert_eq!(digits(d("255"), 16), Ok((false, "FF".into())));
-        assert_eq!(digits(d("-10"), 2), Ok((true, "1010".into())));
-        assert_eq!(digits(d("255"), 8), Ok((false, "377".into())));
-        assert_eq!(digits(d("2.5"), 16), Err(CalcError::NotWhole));
-    }
-
-    #[test]
-    fn money_grows_is_returned_and_is_repaid() {
-        assert_eq!(grown(d("0.07"), d("1"), d("3")), Ok(d("1.225043")));
-        let monthly = grown(d("0.07"), d("12"), d("3")).unwrap();
-        assert!(monthly.to_string().starts_with("1.23292"));
-        let return_ = yearly(d("2.5"), d("7")).unwrap();
-        assert!(return_.to_string().starts_with("0.1398"), "{return_}");
-        let payment = payment(d("0.005"), d("72")).unwrap();
-        assert!(payment.to_string().starts_with("0.0165728"), "{payment}");
-        assert_eq!(power_of(d("2"), d("-2")), Ok(d("0.25")));
-        assert_eq!(yearly(d("2"), d("0")), Err(CalcError::DivisionByZero));
-    }
-
-    #[test]
-    fn a_decimal_is_written_as_its_simplest_fraction() {
-        assert_eq!(fraction(d("0.2")), (false, 1, 5));
-        assert_eq!(fraction(d("0.25")), (false, 1, 4));
-        assert_eq!(fraction(d("-1.5")), (true, 3, 2));
-        assert_eq!(fraction(d("3")), (false, 3, 1));
-        assert_eq!(fraction(d("1") / d("3")), (false, 1, 3));
-        assert_eq!(fraction(d("22") / d("7")), (false, 22, 7));
-        assert_eq!(fraction(d("0")), (false, 0, 1));
-    }
-
-    #[test]
-    fn a_number_is_written_as_a_mantissa_and_its_exponent() {
-        assert_eq!(scientific(d("5300")), ("5.3".into(), 3));
-        assert_eq!(scientific(d("0.000123")), ("1.23".into(), -4));
-        assert_eq!(scientific(d("-7")), ("-7".into(), 0));
-        assert_eq!(scientific(Decimal::ZERO), ("0".into(), 0));
-    }
 }

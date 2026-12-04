@@ -43,13 +43,9 @@ fn chip(ui: &mut Ui, state: &AppState, known: &UsedVariable, actions: &mut Actio
         CornerRadius::same(radius::CONTROL),
     );
     let rect = response.rect;
-    ui.painter().rect_filled(
-        rect,
-        CornerRadius::same(radius::CONTROL),
-        hue.gamma_multiply(0.16),
-    );
     ui.painter()
-        .galley(rect.center() - galley.size() / 2.0, galley, hue);
+        .rect_filled(rect, CornerRadius::same(radius::CONTROL), hue.gamma_multiply(0.16));
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, hue);
     card(ui, &response, state, known, actions);
     if response.clicked() && known.resolved.is_none() {
         actions.push(Asked::Http(Action::Define(known.name.clone())));
@@ -62,9 +58,7 @@ fn card(ui: &Ui, chip: &Response, state: &AppState, known: &UsedVariable, action
     let card_id = chip.id.with("card");
     let drawn: Option<egui::Rect> = ui.data(|data| data.get_temp(card_id));
     let pointer = ui.ctx().pointer_hover_pos();
-    let kept = drawn
-        .zip(pointer)
-        .is_some_and(|(rect, at)| rect.contains(at));
+    let kept = drawn.zip(pointer).is_some_and(|(rect, at)| rect.contains(at));
     let open = chip.hovered() || chip.has_focus() || kept;
     let shown = Popup::from_response(chip)
         .id(card_id)
@@ -97,10 +91,7 @@ fn resolved(ui: &mut Ui, state: &AppState, found: &ScopedVariable, card_id: Id) 
     let secret = found.kind == VariableKind::Secret;
     let mut from = from_words(language, found);
     if secret {
-        from = format!(
-            "{from} · {}",
-            i18n::translate(language, keys::http::variables::used::SECRET, &[])
-        );
+        from = format!("{from} · {}", i18n::translate(language, keys::http::variables::used::SECRET, &[]));
     }
     head(ui, &found.name, &from, p.text_2);
     let revealed_id = card_id.with("revealed");
@@ -114,10 +105,7 @@ fn resolved(ui: &mut Ui, state: &AppState, found: &ScopedVariable, card_id: Id) 
         } else {
             (found.value.clone(), FontFamily::Monospace)
         };
-        let value = egui::RichText::new(&words)
-            .family(family)
-            .size(font::LABEL)
-            .color(p.text_0);
+        let value = egui::RichText::new(&words).family(family).size(font::LABEL).color(p.text_0);
         let shown = ui.add(egui::Label::new(value).wrap());
         widgets::address(ui, &shown, "http-used-variable-value");
         if secret {
@@ -127,10 +115,7 @@ fn resolved(ui: &mut Ui, state: &AppState, found: &ScopedVariable, card_id: Id) 
                 keys::http::variables::used::REVEAL
             };
             let label = i18n::translate(language, key, &[]);
-            if Button::new(&label, "http-used-variable-reveal")
-                .show(ui)
-                .clicked()
-            {
+            if Button::new(&label, "http-used-variable-reveal").show(ui).clicked() {
                 ui.data_mut(|data| data.insert_temp(revealed_id, !revealed));
             }
         }
@@ -139,9 +124,7 @@ fn resolved(ui: &mut Ui, state: &AppState, found: &ScopedVariable, card_id: Id) 
         let hidden: Vec<String> = found
             .shadows
             .iter()
-            .filter_map(|scope| {
-                i18n::Key::find(&format!("http.variables.used.scopes.{}", scope.as_str()))
-            })
+            .filter_map(|scope| i18n::Key::find(&format!("http.variables.used.scopes.{}", scope.as_str())))
             .map(|key| i18n::translate(language, key, &[]))
             .collect();
         let words = format!(
@@ -158,10 +141,7 @@ fn unset(ui: &mut Ui, state: &AppState, name: &str, actions: &mut Actions) {
     let none = i18n::translate(state.language, keys::http::variables::used::NONE, &[]);
     head(ui, name, &none, p.red);
     let define = define_words(state);
-    if Button::new(&define, "http-used-variable-define")
-        .show(ui)
-        .clicked()
-    {
+    if Button::new(&define, "http-used-variable-define").show(ui).clicked() {
         actions.push(Asked::Http(Action::Define(name.to_owned())));
     }
 }
@@ -170,10 +150,7 @@ fn unset(ui: &mut Ui, state: &AppState, name: &str, actions: &mut Actions) {
 fn head(ui: &mut Ui, name: &str, from: &str, ink: egui::Color32) {
     let p = palette(ui.ctx());
     ui.horizontal(|ui| {
-        let name = egui::RichText::new(name)
-            .monospace()
-            .size(font::LABEL)
-            .color(p.text_0);
+        let name = egui::RichText::new(name).monospace().size(font::LABEL).color(p.text_0);
         ui.label(name);
         let from = ui.label(egui::RichText::new(from).size(font::META).color(ink));
         widgets::address(ui, &from, "http-used-variable-from");
@@ -182,16 +159,9 @@ fn head(ui: &mut Ui, name: &str, from: &str, ink: egui::Color32) {
 
 /// « collection API Paiements », « globales »…
 fn from_words(language: i18n::Language, found: &ScopedVariable) -> String {
-    let key = i18n::Key::find(&format!(
-        "http.variables.used.from.{}",
-        found.scope.as_str()
-    ));
+    let key = i18n::Key::find(&format!("http.variables.used.from.{}", found.scope.as_str()));
     key.map_or_else(String::new, |key| {
-        i18n::translate(
-            language,
-            key,
-            &[("name", found.from.clone().unwrap_or_default().into())],
-        )
+        i18n::translate(language, key, &[("name", found.from.clone().unwrap_or_default().into())])
     })
 }
 
@@ -203,10 +173,6 @@ fn define_words(state: &AppState) -> String {
             keys::http::variables::used::DEFINE,
             &[("name", active.name.as_str().into())],
         ),
-        None => i18n::translate(
-            state.language,
-            keys::http::variables::used::DEFINE_GLOBALS,
-            &[],
-        ),
+        None => i18n::translate(state.language, keys::http::variables::used::DEFINE_GLOBALS, &[]),
     }
 }

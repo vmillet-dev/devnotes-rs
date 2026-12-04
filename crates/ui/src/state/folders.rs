@@ -73,10 +73,7 @@ impl FoldersState {
     }
 
     pub fn remember(&self, preferences: &mut Preferences) {
-        preferences.set(
-            ACTIVE_FOLDER_KEY,
-            self.chosen.as_deref().unwrap_or_default(),
-        );
+        preferences.set(ACTIVE_FOLDER_KEY, self.chosen.as_deref().unwrap_or_default());
     }
 
     /// Once a frame, with the library open.
@@ -92,22 +89,13 @@ impl FoldersState {
         self.writes.retain_mut(|writing| {
             let answer = match &mut writing.write {
                 Write::Folder(pending) => pending.poll().map(|answer| answer.map(|_| None)),
-                Write::Deleted {
-                    pending,
-                    folder,
-                    parent,
-                    held,
-                } => pending.poll().map(|answer| {
+                Write::Deleted { pending, folder, parent, held } => pending.poll().map(|answer| {
                     answer.map(|notes| {
                         said.push(deleted(*held, notes));
                         Some((folder.clone(), parent.clone()))
                     })
                 }),
-                Write::Moved {
-                    pending,
-                    name,
-                    into,
-                } => pending.poll().map(|answer| {
+                Write::Moved { pending, name, into } => pending.poll().map(|answer| {
                     answer.map(|was| {
                         answered.done.push(Reversible::FolderMove {
                             was,
@@ -151,8 +139,7 @@ impl FoldersState {
         }
         if let Some(id) = &self.counted {
             self.contents.want((id.clone(), *revision));
-            self.contents
-                .update(|(id, _)| api::folders::contents(backend, id));
+            self.contents.update(|(id, _)| api::folders::contents(backend, id));
         }
         answered
     }
@@ -180,9 +167,7 @@ impl FoldersState {
 
     /// Whether `id` holds folders: its board is then a board, and not a flat grid.
     pub fn has_children(&self, id: &str) -> bool {
-        self.list()
-            .iter()
-            .any(|folder| folder.parent_id.as_deref() == Some(id))
+        self.list().iter().any(|folder| folder.parent_id.as_deref() == Some(id))
     }
 
     /// Opened, in its own space: answers that space, which the caller shows.
@@ -210,13 +195,7 @@ impl FoldersState {
         self.naming = false;
     }
 
-    pub fn create(
-        &mut self,
-        backend: &Backend,
-        space_id: String,
-        parent_id: Option<String>,
-        name: &str,
-    ) {
+    pub fn create(&mut self, backend: &Backend, space_id: String, parent_id: Option<String>, name: &str) {
         let Some(name) = trimmed(name) else { return };
         let failed = Message::new(keys::errors::FOLDER_CREATE_FAILED).with("name", name.as_str());
         let pending = api::folders::create(backend, space_id, parent_id, name);
@@ -225,18 +204,12 @@ impl FoldersState {
 
     pub fn rename(&mut self, backend: &Backend, id: String, name: &str) {
         let Some(name) = trimmed(name) else { return };
-        let unchanged = self
-            .list()
-            .iter()
-            .any(|folder| folder.id == id && folder.name == name);
+        let unchanged = self.list().iter().any(|folder| folder.id == id && folder.name == name);
         if unchanged {
             return;
         }
         let failed = Message::new(keys::errors::FOLDER_RENAME_FAILED).with("name", name.as_str());
-        self.push(
-            Write::Folder(api::folders::rename(backend, id, name)),
-            failed,
-        );
+        self.push(Write::Folder(api::folders::rename(backend, id, name)), failed);
     }
 
     pub fn recolour(&mut self, backend: &Backend, id: String, colour: FolderColour) {
@@ -266,9 +239,7 @@ impl FoldersState {
     }
 
     pub fn contents(&self, id: &str) -> Option<&FolderContents> {
-        (self.counted.as_deref() == Some(id))
-            .then(|| self.contents.value())
-            .flatten()
+        (self.counted.as_deref() == Some(id)).then(|| self.contents.value()).flatten()
     }
 
     /// Under `parent_id` of `space_id`, or at its top for `None`, with everything it holds;
@@ -282,11 +253,8 @@ impl FoldersState {
         (name, into): (String, Option<String>),
     ) {
         let failed = Message::new(keys::errors::FOLDER_MOVE_FAILED);
-        let write = Write::Moved {
-            pending: api::folders::move_to(backend, id, (space_id, parent_id)),
-            name,
-            into,
-        };
+        let write =
+            Write::Moved { pending: api::folders::move_to(backend, id, (space_id, parent_id)), name, into };
         self.push(write, failed);
     }
 

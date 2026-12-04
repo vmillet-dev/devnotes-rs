@@ -17,17 +17,12 @@ fn stored(profile: &Path) -> serde_json::Map<String, Value> {
 }
 
 fn says(profile: &Path, key: &str) -> Option<String> {
-    stored(profile)
-        .get(key)
-        .and_then(Value::as_str)
-        .map(str::to_owned)
+    stored(profile).get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
 /// Read again through the window: a write answers frames later, on the core's queue.
 fn settled(app: &mut App, profile: &Path, key: &str, want: &str) {
-    app.eventually(&format!("{key} reaches the file"), |_| {
-        says(profile, key).as_deref() == Some(want)
-    });
+    app.eventually(&format!("{key} reaches the file"), |_| says(profile, key).as_deref() == Some(want));
 }
 
 fn open(app: &mut App) {
@@ -55,11 +50,7 @@ fn preferences_on_disk() {
         app.click(THEME_LIGHT);
         // The window has drawn the choice, and with it any write it would have asked for.
         app.wait_for("settings-apply");
-        assert_eq!(
-            says(profile, "devnotes.theme").as_deref(),
-            Some("dark"),
-            "a preview is not a write"
-        );
+        assert_eq!(says(profile, "devnotes.theme").as_deref(), Some("dark"), "a preview is not a write");
         app.click("settings-close");
         settled(&mut app, profile, "devnotes.theme", "light");
     });

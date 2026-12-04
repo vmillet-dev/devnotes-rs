@@ -115,10 +115,7 @@ impl ToolResult {
         let (Some(first), Some(second)) = (&first, &second) else {
             return first.or(second);
         };
-        Some(Self {
-            content: format!("{}\n\n{}", first.content, second.content),
-            ..first.clone()
-        })
+        Some(Self { content: format!("{}\n\n{}", first.content, second.content), ..first.clone() })
     }
 }
 
@@ -164,10 +161,7 @@ impl View {
 
     /// The tool on screen, its session made the first time it is opened.
     fn session(&mut self, entry: &'static ToolEntry) -> &mut dyn Tool {
-        self.sessions
-            .entry(entry.id)
-            .or_insert_with(entry.make)
-            .as_mut()
+        self.sessions.entry(entry.id).or_insert_with(entry.make).as_mut()
     }
 
     pub fn update(&mut self, entry: &'static ToolEntry, turn: &mut Turn<'_>) {
@@ -202,17 +196,12 @@ impl View {
 }
 
 pub fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Actions) {
-    let region = widgets::area_room(
-        ui,
-        "area-tools",
-        &i18n::translate(state.language, i18n::keys::areas::TOOLS, &[]),
-    );
+    let region =
+        widgets::area_room(ui, "area-tools", &i18n::translate(state.language, i18n::keys::areas::TOOLS, &[]));
     let rail = (state.settings.rail_shown, state.settings.rail_width);
-    let rest = view
-        .rail_width
-        .beside(ui, region, rail, "tools-rail-edge", |ui| {
-            rail::show(ui, state, actions);
-        });
+    let rest = view.rail_width.beside(ui, region, rail, "tools-rail-edge", |ui| {
+        rail::show(ui, state, actions);
+    });
     let mut page = ui.new_child(UiBuilder::new().max_rect(rest));
     page.set_clip_rect(rest);
     if let Some(entry) = state.tools.open_tool() {
@@ -248,8 +237,7 @@ fn bar(ui: &mut Ui, rest: Rect, state: &AppState, actions: &mut Actions) -> (Ui,
     use crate::theme::tokens::{BAR_HEIGHT, BAR_INSET};
     let p = palette(ui.ctx());
     let (bar, body) = rest.split_top_bottom_at_y(rest.top() + BAR_HEIGHT);
-    ui.painter()
-        .hline(bar.x_range(), bar.bottom() - 0.5, (1.0, p.line_soft));
+    ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, (1.0, p.line_soft));
     let inner = bar.shrink2(Vec2::new(BAR_INSET, 0.0));
     let mut row = ui.new_child(
         UiBuilder::new()
@@ -259,12 +247,7 @@ fn bar(ui: &mut Ui, rest: Rect, state: &AppState, actions: &mut Actions) -> (Ui,
     row.spacing_mut().item_spacing.x = gap::GROUPS;
     let toggle = i18n::translate(state.language, keys::sidebar::TOGGLE, &[]);
     if widgets::SquareButton::new(Icon::Sidebar, &toggle, "tools-rail-toggle")
-        .keys(
-            state
-                .settings
-                .bindings
-                .of(crate::services::shortcuts::RAIL_ACTION),
-        )
+        .keys(state.settings.bindings.of(crate::services::shortcuts::RAIL_ACTION))
         .pressed(state.settings.rail_shown)
         .show(&mut row)
         .clicked()
@@ -286,11 +269,7 @@ fn star(ui: &mut Ui, on: bool, label: &str, author_id: &str, hint: &str) -> Resp
         corner,
     );
     let p = palette(ui.ctx());
-    let ink = if on {
-        p.amber_text
-    } else {
-        towards(p.text_2, p.text_0, hovered(ui, &response))
-    };
+    let ink = if on { p.amber_text } else { towards(p.text_2, p.text_0, hovered(ui, &response)) };
     let glyph = Rect::from_center_size(response.rect.center(), Vec2::splat(15.0));
     let icon = if on { Icon::StarFilled } else { Icon::Star };
     icons::paint(ui, glyph, icon, ink);
@@ -298,11 +277,7 @@ fn star(ui: &mut Ui, on: bool, label: &str, author_id: &str, hint: &str) -> Resp
 }
 
 fn star_hint(language: Language, on: bool) -> String {
-    let key = if on {
-        keys::tools::favourites::REMOVE
-    } else {
-        keys::tools::favourites::ADD
-    };
+    let key = if on { keys::tools::favourites::REMOVE } else { keys::tools::favourites::ADD };
     i18n::translate(language, key, &[])
 }
 

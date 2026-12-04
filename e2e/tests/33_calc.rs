@@ -40,27 +40,21 @@ fn calc() {
         app.wait_for("calc-counts");
     });
 
-    step(
-        "each line is computed, and an error stays on its line",
-        || {
-            app.click("editor-body");
-            app.paste(SHEET);
-            app.eventually("the results computed", |tree| {
-                let results = results(tree);
-                results.contains(&"10551".to_owned()) && results.contains(&"200".to_owned())
-            });
-            app.eventually("two lines refused, on their lines", |tree| {
-                tree.count("calc-failure") == 2
-            });
-            app.capture("sheet");
-        },
-    );
+    step("each line is computed, and an error stays on its line", || {
+        app.click("editor-body");
+        app.paste(SHEET);
+        app.eventually("the results computed", |tree| {
+            let results = results(tree);
+            results.contains(&"10551".to_owned()) && results.contains(&"200".to_owned())
+        });
+        app.eventually("two lines refused, on their lines", |tree| tree.count("calc-failure") == 2);
+        app.capture("sheet");
+    });
 
     step("a result picked is summed in the footer", || {
         app.click_nth("calc-result", 0);
         app.eventually("the sum said", |tree| {
-            tree.text("calc-summary")
-                .is_some_and(|said| digits(&said).contains("10052"))
+            tree.text("calc-summary").is_some_and(|said| digits(&said).contains("10052"))
         });
         app.capture("picked");
     });
@@ -71,26 +65,19 @@ fn calc() {
         app.capture("card");
     });
 
-    step(
-        "a short date before an accent leaves the sheet listed",
-        || {
-            app.click("new-note-kind");
-            app.click("new-note-calc");
-            app.fill("editor-title", "Agenda");
-            app.click("editor-body");
-            app.paste("RDV le 5/11/24 à 10h\n2 + 2");
-            app.eventually("the line computed", |tree| {
-                results(tree).contains(&"4".to_owned())
-            });
-            app.click("editor-close");
-            app.eventually("the card listed", |tree| {
-                tree.texts("note-card-title")
-                    .iter()
-                    .any(|title| title == "Agenda")
-            });
-            app.capture("short-date");
-        },
-    );
+    step("a short date before an accent leaves the sheet listed", || {
+        app.click("new-note-kind");
+        app.click("new-note-calc");
+        app.fill("editor-title", "Agenda");
+        app.click("editor-body");
+        app.paste("RDV le 5/11/24 à 10h\n2 + 2");
+        app.eventually("the line computed", |tree| results(tree).contains(&"4".to_owned()));
+        app.click("editor-close");
+        app.eventually("the card listed", |tree| {
+            tree.texts("note-card-title").iter().any(|title| title == "Agenda")
+        });
+        app.capture("short-date");
+    });
 
     app.quit();
 }

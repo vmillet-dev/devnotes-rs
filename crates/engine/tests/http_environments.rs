@@ -10,12 +10,7 @@ mod common;
 use common::{t0, t1};
 
 fn variable(name: &str, value: &str, kind: VariableKind) -> Variable {
-    Variable {
-        name: name.to_string(),
-        value: value.to_string(),
-        kind,
-        ..Variable::default()
-    }
+    Variable { name: name.to_string(), value: value.to_string(), kind, ..Variable::default() }
 }
 
 fn names(library: &mut Library) -> Vec<String> {
@@ -59,17 +54,10 @@ fn a_name_is_held_once_whatever_its_case() {
         store::create(&mut library, "LOCAL", t0()),
         Err(StorageError::DuplicateEnvironmentName(_))
     ));
-    let renaming = |name: &str| EnvironmentPatch {
-        name: Some(name.to_string()),
-        ..EnvironmentPatch::default()
-    };
+    let renaming =
+        |name: &str| EnvironmentPatch { name: Some(name.to_string()), ..EnvironmentPatch::default() };
     assert!(matches!(
-        store::save(
-            &mut library,
-            &local.id,
-            &renaming("staging"),
-            Some("staging")
-        ),
+        store::save(&mut library, &local.id, &renaming("staging"), Some("staging")),
         Err(StorageError::DuplicateEnvironmentName(_))
     ));
     // Its own name in another case is no collision.
@@ -89,10 +77,7 @@ fn a_patch_writes_what_it_names_and_keeps_the_rest() {
     store::save(
         &mut library,
         &production.id,
-        &EnvironmentPatch {
-            variables: Some(variables.clone()),
-            ..EnvironmentPatch::default()
-        },
+        &EnvironmentPatch { variables: Some(variables.clone()), ..EnvironmentPatch::default() },
         None,
     )
     .unwrap();
@@ -119,24 +104,11 @@ fn the_globals_are_one_set_written_whole() {
     let mut library = open_in_memory().unwrap();
     store::create(&mut library, "Local", t0()).unwrap();
 
-    store::save_globals(
-        &mut library,
-        &[variable("tenant", "acme", VariableKind::Text)],
-        t0(),
-    )
-    .unwrap();
-    store::save_globals(
-        &mut library,
-        &[variable("tenant", "globex", VariableKind::Text)],
-        t1(),
-    )
-    .unwrap();
+    store::save_globals(&mut library, &[variable("tenant", "acme", VariableKind::Text)], t0()).unwrap();
+    store::save_globals(&mut library, &[variable("tenant", "globex", VariableKind::Text)], t1()).unwrap();
 
     let all = store::list(&mut library).unwrap();
-    assert_eq!(
-        all.globals,
-        [variable("tenant", "globex", VariableKind::Text)]
-    );
+    assert_eq!(all.globals, [variable("tenant", "globex", VariableKind::Text)]);
     // Not an environment: it is neither listed nor found as one.
     assert_eq!(names(&mut library), ["Local"]);
 }
@@ -161,10 +133,7 @@ fn a_copy_sits_right_after_its_original_with_its_secrets() {
 
     let copy = store::duplicate(&mut library, &local.id, "Local (copie)", t1()).unwrap();
 
-    assert_eq!(
-        names(&mut library),
-        ["Local", "Local (copie)", "Production"]
-    );
+    assert_eq!(names(&mut library), ["Local", "Local (copie)", "Production"]);
     assert_eq!(copy.variables, secret);
     assert!(copy.protected);
     assert!(matches!(
@@ -178,23 +147,12 @@ fn a_deletion_takes_that_environment_alone() {
     let mut library = open_in_memory().unwrap();
     let local = store::create(&mut library, "Local", t0()).unwrap();
     store::create(&mut library, "Staging", t0()).unwrap();
-    store::save_globals(
-        &mut library,
-        &[variable("a", "1", VariableKind::Text)],
-        t0(),
-    )
-    .unwrap();
+    store::save_globals(&mut library, &[variable("a", "1", VariableKind::Text)], t0()).unwrap();
 
     store::delete(&mut library, &local.id).unwrap();
 
     assert_eq!(names(&mut library), ["Staging"]);
     assert_eq!(store::list(&mut library).unwrap().globals.len(), 1);
-    assert!(matches!(
-        store::delete(&mut library, &local.id),
-        Err(StorageError::HttpEnvironmentNotFound(_))
-    ));
-    assert!(matches!(
-        store::get(&mut library, &local.id),
-        Err(StorageError::HttpEnvironmentNotFound(_))
-    ));
+    assert!(matches!(store::delete(&mut library, &local.id), Err(StorageError::HttpEnvironmentNotFound(_))));
+    assert!(matches!(store::get(&mut library, &local.id), Err(StorageError::HttpEnvironmentNotFound(_))));
 }

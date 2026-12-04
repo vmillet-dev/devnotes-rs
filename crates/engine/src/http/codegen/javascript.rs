@@ -8,10 +8,7 @@ use super::{CodeBody, CodeRequest};
 #[must_use]
 pub fn string(text: &str) -> String {
     if text.contains('\n') {
-        let escaped = text
-            .replace('\\', "\\\\")
-            .replace('`', "\\`")
-            .replace("${", "\\${");
+        let escaped = text.replace('\\', "\\\\").replace('`', "\\`").replace("${", "\\${");
         return format!("`{escaped}`");
     }
     let escaped = text
@@ -30,11 +27,7 @@ pub fn key(name: &str) -> String {
         .next()
         .is_some_and(|first| first.is_ascii_alphabetic() || first == '_' || first == '$')
         && chars.all(|next| next.is_ascii_alphanumeric() || next == '_' || next == '$');
-    if identifier {
-        name.to_string()
-    } else {
-        string(name)
-    }
+    if identifier { name.to_string() } else { string(name) }
 }
 
 /// `{ a: 'b', 'c-d': e }` laid out a key a line at `indent`, the values already written.
@@ -62,10 +55,7 @@ pub fn headers(request: &CodeRequest) -> Vec<(String, String)> {
     if let Some((user, password)) = &request.basic {
         headers.push((
             "Authorization".to_string(),
-            format!(
-                "`Basic ${{btoa({})}}`",
-                string(&format!("{user}:{password}"))
-            ),
+            format!("`Basic ${{btoa({})}}`", string(&format!("{user}:{password}"))),
         ));
     }
     headers
@@ -104,11 +94,7 @@ pub fn form_data(body: &CodeBody) -> Vec<String> {
                 string(&file_name(&part.value))
             ));
         } else {
-            lines.push(format!(
-                "form.append({}, {});",
-                string(&part.name),
-                string(&part.value)
-            ));
+            lines.push(format!("form.append({}, {});", string(&part.name), string(&part.value)));
         }
     }
     lines
@@ -121,10 +107,8 @@ pub fn body(body: &CodeBody, indent: &str) -> Option<String> {
         CodeBody::None => None,
         CodeBody::Text(text) => Some(string(text)),
         CodeBody::Form(fields) => {
-            let entries: Vec<(String, String)> = fields
-                .iter()
-                .map(|(name, value)| (name.clone(), string(value)))
-                .collect();
+            let entries: Vec<(String, String)> =
+                fields.iter().map(|(name, value)| (name.clone(), string(value))).collect();
             Some(format!("new URLSearchParams({})", object(&entries, indent)))
         }
         CodeBody::Multipart(_) => Some("form".to_string()),
@@ -140,10 +124,7 @@ mod tests {
     fn a_string_is_quoted_for_a_line_and_a_template_for_several() {
         assert_eq!(string("O'Brien"), r"'O\'Brien'");
         assert_eq!(string("a\\b"), r"'a\\b'");
-        assert_eq!(
-            string("{\n  \"a\": `${x}`\n}"),
-            "`{\n  \"a\": \\`\\${x}\\`\n}`"
-        );
+        assert_eq!(string("{\n  \"a\": `${x}`\n}"), "`{\n  \"a\": \\`\\${x}\\`\n}`");
     }
 
     #[test]

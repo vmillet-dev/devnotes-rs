@@ -47,91 +47,31 @@ const GROUPS: [&[Entry]; 4] = {
     use keys::editor::rich as words;
     [
         &[
-            (
-                Tool::Heading(1),
-                "rich-h1",
-                Face::Text("H1"),
-                words::HEADING1,
-            ),
-            (
-                Tool::Heading(2),
-                "rich-h2",
-                Face::Text("H2"),
-                words::HEADING2,
-            ),
-            (
-                Tool::Heading(3),
-                "rich-h3",
-                Face::Text("H3"),
-                words::HEADING3,
-            ),
+            (Tool::Heading(1), "rich-h1", Face::Text("H1"), words::HEADING1),
+            (Tool::Heading(2), "rich-h2", Face::Text("H2"), words::HEADING2),
+            (Tool::Heading(3), "rich-h3", Face::Text("H3"), words::HEADING3),
         ],
         &[
-            (
-                Tool::Mark(|| Mark::Bold),
-                "rich-bold",
-                Face::Icon(Icon::Bold),
-                words::BOLD,
-            ),
-            (
-                Tool::Mark(|| Mark::Italic),
-                "rich-italic",
-                Face::Icon(Icon::Italic),
-                words::ITALIC,
-            ),
-            (
-                Tool::Mark(|| Mark::Strike),
-                "rich-strike",
-                Face::Icon(Icon::Strike),
-                words::STRIKE,
-            ),
-            (
-                Tool::Mark(|| Mark::Code),
-                "rich-code",
-                Face::Icon(Icon::Code),
-                words::CODE,
-            ),
+            (Tool::Mark(|| Mark::Bold), "rich-bold", Face::Icon(Icon::Bold), words::BOLD),
+            (Tool::Mark(|| Mark::Italic), "rich-italic", Face::Icon(Icon::Italic), words::ITALIC),
+            (Tool::Mark(|| Mark::Strike), "rich-strike", Face::Icon(Icon::Strike), words::STRIKE),
+            (Tool::Mark(|| Mark::Code), "rich-code", Face::Icon(Icon::Code), words::CODE),
             (Tool::Link, "rich-link", Face::Icon(Icon::Link), words::LINK),
         ],
         &[
-            (
-                Tool::List(ListKind::Bullet),
-                "rich-bullet",
-                Face::Icon(Icon::ListBullet),
-                words::BULLET_LIST,
-            ),
+            (Tool::List(ListKind::Bullet), "rich-bullet", Face::Icon(Icon::ListBullet), words::BULLET_LIST),
             (
                 Tool::List(ListKind::Ordered { start: 1 }),
                 "rich-ordered",
                 Face::Icon(Icon::ListOrdered),
                 words::ORDERED_LIST,
             ),
-            (
-                Tool::List(ListKind::Task),
-                "rich-tasks",
-                Face::Icon(Icon::ListTasks),
-                words::TASK_LIST,
-            ),
-            (
-                Tool::Quote,
-                "rich-quote",
-                Face::Icon(Icon::Quote),
-                words::QUOTE,
-            ),
+            (Tool::List(ListKind::Task), "rich-tasks", Face::Icon(Icon::ListTasks), words::TASK_LIST),
+            (Tool::Quote, "rich-quote", Face::Icon(Icon::Quote), words::QUOTE),
         ],
         &[
-            (
-                Tool::CodeBlock,
-                "rich-codeBlock",
-                Face::Text("{ }"),
-                words::CODE_BLOCK,
-            ),
-            (
-                Tool::Table,
-                "rich-table",
-                Face::Icon(Icon::Table),
-                words::TABLE,
-            ),
+            (Tool::CodeBlock, "rich-codeBlock", Face::Text("{ }"), words::CODE_BLOCK),
+            (Tool::Table, "rich-table", Face::Icon(Icon::Table), words::TABLE),
         ],
     ]
 };
@@ -143,21 +83,12 @@ const TABLE_TOOLS: [(Tool, &str, i18n::Key); 5] = {
         (Tool::RowAfter, "rich-rowAfter", words::ADD_ROW),
         (Tool::ColumnAfter, "rich-columnAfter", words::ADD_COLUMN),
         (Tool::DeleteRow, "rich-deleteRow", words::DELETE_ROW),
-        (
-            Tool::DeleteColumn,
-            "rich-deleteColumn",
-            words::DELETE_COLUMN,
-        ),
+        (Tool::DeleteColumn, "rich-deleteColumn", words::DELETE_COLUMN),
         (Tool::DeleteTable, "rich-deleteTable", words::DELETE_TABLE),
     ]
 };
 
-pub(super) fn show(
-    ui: &mut Ui,
-    view: &mut RichEditor,
-    drawings: &[DrawingRef],
-    language: Language,
-) {
+pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, drawings: &[DrawingRef], language: Language) {
     let tr = |key| i18n::translate(language, key, &[]);
     let mut inner = ui.new_child(
         UiBuilder::new()
@@ -184,20 +115,12 @@ pub(super) fn show(
     drawing_menu(&mut inner, view, drawings, language);
     if let Some(fence) = code_language(view) {
         inner.add_space(gap::INSET);
-        language_menu(
-            &mut inner,
-            view,
-            &fence,
-            (&tr(keys::editor::rich::CODE_LANGUAGE), language),
-        );
+        language_menu(&mut inner, view, &fence, (&tr(keys::editor::rich::CODE_LANGUAGE), language));
     }
     if table::cell_of(&view.document, &view.selection.head.path).is_some() {
         inner.add_space(gap::INSET);
         for (tool, author_id, key) in TABLE_TOOLS {
-            let clicked = Button::new(&tr(key), author_id)
-                .kind(Kind::Quiet)
-                .show(&mut inner)
-                .clicked();
+            let clicked = Button::new(&tr(key), author_id).kind(Kind::Quiet).show(&mut inner).clicked();
             if clicked {
                 run(view, tool);
                 view.refocus = true;
@@ -208,18 +131,11 @@ pub(super) fn show(
 
 fn button(ui: &mut Ui, face: Face, name: &str, author_id: &str, on: bool) -> bool {
     match face {
-        Face::Icon(icon) => IconButton::new(icon, name, author_id)
-            .pressed(on)
-            .show(ui)
-            .clicked(),
+        Face::Icon(icon) => IconButton::new(icon, name, author_id).pressed(on).show(ui).clicked(),
         Face::Text(text) => {
-            let response = Button::new(text, author_id)
-                .kind(Kind::Quiet)
-                .armed(on)
-                .show(ui);
+            let response = Button::new(text, author_id).kind(Kind::Quiet).armed(on).show(ui);
             let name = name.to_owned();
-            ui.ctx()
-                .accesskit_node_builder(response.id, |node| node.set_label(name));
+            ui.ctx().accesskit_node_builder(response.id, |node| node.set_label(name));
             response.clicked()
         }
     }
@@ -259,12 +175,8 @@ fn drawing_menu(ui: &mut Ui, view: &mut RichEditor, drawings: &[DrawingRef], lan
         src: format!("{DRAWING_SOURCE}{}", drawing.id),
         width: None,
     };
-    let pasted = Document {
-        blocks: vec![image],
-    };
-    view.change(Step::Other, |document, selection| {
-        edit::insert_document(document, selection, pasted)
-    });
+    let pasted = Document { blocks: vec![image] };
+    view.change(Step::Other, |document, selection| edit::insert_document(document, selection, pasted));
     view.refocus = true;
 }
 
@@ -275,10 +187,7 @@ fn language_menu(ui: &mut Ui, view: &mut RichEditor, fence: &str, words: (&str, 
         .into_iter()
         .map(|code| (code, crate::notes::language::label(code)))
         .collect();
-    let hints: Vec<&str> = Code::ALL
-        .into_iter()
-        .map(crate::notes::language::hint)
-        .collect();
+    let hints: Vec<&str> = Code::ALL.into_iter().map(crate::notes::language::hint).collect();
     let mut chosen = fence.parse::<Code>().unwrap_or(Code::Txt);
     if ChoiceMenu::new(label, "rich-code-language", &options)
         .hints(&hints)
@@ -321,12 +230,9 @@ fn active(view: &RichEditor, tool: Tool) -> bool {
                 matches!(block, Block::List { kind: at, .. }
                     if std::mem::discriminant(&at) == std::mem::discriminant(&kind))
             }),
-        Tool::Quote => matches!(
-            head.path
-                .first()
-                .and_then(|top| view.document.blocks.get(*top)),
-            Some(Block::Quote(_))
-        ),
+        Tool::Quote => {
+            matches!(head.path.first().and_then(|top| view.document.blocks.get(*top)), Some(Block::Quote(_)))
+        }
         Tool::CodeBlock => code_language(view).is_some(),
         _ => false,
     }
@@ -342,14 +248,11 @@ pub(super) fn run(view: &mut RichEditor, tool: Tool) {
         Tool::Mark(mark) => view.toggle(&mark()),
         Tool::Link => {
             let text = edit::selected_text(&view.document, &view.selection);
-            view.link = Some(LinkForm {
-                text,
-                address: view.marks_here().link.unwrap_or_default(),
-            });
+            view.link = Some(LinkForm { text, address: view.marks_here().link.unwrap_or_default() });
         }
-        Tool::List(kind) => view.change(Step::Other, |document, selection| {
-            edit::toggle_list(document, selection, kind)
-        }),
+        Tool::List(kind) => {
+            view.change(Step::Other, |document, selection| edit::toggle_list(document, selection, kind));
+        }
         Tool::Quote => view.change(Step::Other, edit::toggle_quote),
         Tool::CodeBlock => view.change(Step::Other, edit::toggle_code_block),
         Tool::Table => view.change(Step::Other, table::insert),
@@ -378,9 +281,7 @@ pub(super) fn link_form(ui: &mut Ui, view: &mut RichEditor, language: Language) 
     let address_name = tr(words::LINK_ADDRESS);
     inner.scope(|ui| {
         ui.set_width(200.0);
-        TextField::new(&mut form.text, &text_name, "rich-link-text")
-            .compact()
-            .show(ui);
+        TextField::new(&mut form.text, &text_name, "rich-link-text").compact().show(ui);
     });
     let address = TextField::new(&mut form.address, &address_name, "rich-link-address")
         .compact()
@@ -400,20 +301,10 @@ pub(super) fn link_form(ui: &mut Ui, view: &mut RichEditor, language: Language) 
     view.refocus = true;
     let href = Some(address.trim().to_owned()).filter(|href| !href.is_empty());
     if view.selection.is_empty() && !text.is_empty() {
-        let marks = Marks {
-            link: href,
-            ..Marks::default()
-        };
-        view.change(Step::Other, |document, selection| {
-            edit::insert_text(document, selection, &text, &marks)
-        });
+        let marks = Marks { link: href, ..Marks::default() };
+        view.change(Step::Other, |document, selection| edit::insert_text(document, selection, &text, &marks));
     } else {
         view.record(Step::Other);
-        edit::set_mark(
-            &mut view.document,
-            &view.selection,
-            &Mark::Link(href.clone()),
-            href.is_some(),
-        );
+        edit::set_mark(&mut view.document, &view.selection, &Mark::Link(href.clone()), href.is_some());
     }
 }

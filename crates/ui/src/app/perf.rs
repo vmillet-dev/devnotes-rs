@@ -100,10 +100,7 @@ fn resident() -> f64 {
         .args(["-NoProfile", "-Command", &script])
         .output()
         .unwrap();
-    let bytes: f64 = String::from_utf8_lossy(&output.stdout)
-        .trim()
-        .parse()
-        .unwrap();
+    let bytes: f64 = String::from_utf8_lossy(&output.stdout).trim().parse().unwrap();
     bytes / 1_048_576.0
 }
 
@@ -155,10 +152,7 @@ fn frame(window: &mut Window) -> Duration {
 }
 
 fn has(window: &Window, author_id: &str) -> bool {
-    window
-        .query_all_by(|node| node.author_id() == Some(author_id))
-        .next()
-        .is_some()
+    window.query_all_by(|node| node.author_id() == Some(author_id)).next().is_some()
 }
 
 /// Frames until `holds`, however long the core takes: what it took since `started`.
@@ -171,9 +165,7 @@ fn until(window: &mut Window, started: Instant, holds: impl Fn(&Window) -> bool)
 }
 
 fn click(window: &mut Window, author_id: &str) {
-    window
-        .get_by(|node| node.author_id() == Some(author_id))
-        .click();
+    window.get_by(|node| node.author_id() == Some(author_id)).click();
 }
 
 fn act(window: &mut Window, action: Action) {
@@ -192,20 +184,9 @@ fn unlock(window: &mut Window) {
     settle(window);
     let started = Instant::now();
     click(window, "vault-submit");
-    once(
-        "unlock → past the gate",
-        until(window, started, |w| has(w, "area-notes")),
-    );
-    once(
-        "unlock → first cards",
-        until(window, started, |w| has(w, "note-card-open")),
-    );
-    once(
-        "unlock → index whole",
-        until(window, started, |w| {
-            w.state().state.gate.index == IndexFill::Ready
-        }),
-    );
+    once("unlock → past the gate", until(window, started, |w| has(w, "area-notes")));
+    once("unlock → first cards", until(window, started, |w| has(w, "note-card-open")));
+    once("unlock → index whole", until(window, started, |w| w.state().state.gate.index == IndexFill::Ready));
     settle(window);
 }
 
@@ -285,9 +266,7 @@ fn typing_in_search(window: &mut Window) {
 /// The click that opens the card titled `title`, and when it ended.
 fn press_card(window: &mut Window, title: &str) -> Instant {
     let rect = window
-        .get_by(|node| {
-            node.author_id() == Some("note-card-open") && node.label().as_deref() == Some(title)
-        })
+        .get_by(|node| node.author_id() == Some("note-card-open") && node.label().as_deref() == Some(title))
         .rect();
     let pos = rect.min + vec2(60.0, 14.0);
     window.event(Event::PointerMoved(pos));
@@ -328,17 +307,12 @@ fn open_ten_notes(window: &mut Window) {
 /// `lines` of Rust, a snippet of its own, opened and typed into, then thrown away.
 fn large_snippet(window: &mut Window, title: &str, lines: usize) {
     let engine = window.state().backend().engine();
-    let space_id = run_here(engine, engine::spaces::list_spaces).unwrap()[0]
-        .id
-        .clone();
+    let space_id = run_here(engine, engine::spaces::list_spaces).unwrap()[0].id.clone();
     let line = "    let étape = migration::run(&mut connection)?; // déploiement du service\n";
     let mut draft = crate::testing::snippet(space_id, title.to_owned());
     draft.language = engine::notes::language::Language::Rs;
     draft.content = line.repeat(lines);
-    let made = run_here(engine, move |engine| {
-        engine::notes::create_note(engine, draft)
-    })
-    .unwrap();
+    let made = run_here(engine, move |engine| engine::notes::create_note(engine, draft)).unwrap();
     let ctx = window.ctx.clone();
     let app = window.state_mut();
     app.state.notes_query.type_search(&ctx, title.to_owned());
@@ -350,10 +324,7 @@ fn large_snippet(window: &mut Window, title: &str, lines: usize) {
     let drawn = until(window, started, |w| has(w, "editor-body"));
     once(&format!("{title}: body drawn"), drawn);
     settle(window);
-    once(
-        &format!("{title}: coloured, window at rest"),
-        started.elapsed(),
-    );
+    once(&format!("{title}: coloured, window at rest"), started.elapsed());
     click(window, "editor-body");
     settle(window);
     let mut typed = Samples::default();
@@ -364,18 +335,13 @@ fn large_snippet(window: &mut Window, title: &str, lines: usize) {
     typed.report(&format!("{title}: a key typed"));
     close_editor(window);
     let id = made.id.clone();
-    let kept = run_here(window.state().backend().engine(), move |engine| {
-        engine::notes::get_note(engine, &id)
-    })
-    .unwrap();
-    assert_eq!(
-        kept.content.len(),
-        made.content.len() + 60,
-        "every key landed"
-    );
+    let kept =
+        run_here(window.state().backend().engine(), move |engine| engine::notes::get_note(engine, &id))
+            .unwrap();
+    assert_eq!(kept.content.len(), made.content.len() + 60, "every key landed");
     window.state_mut().state.notes_query.clear_search();
     run_here(window.state().backend().engine(), |engine| {
-        engine::notes::delete_note(engine, &made.id)
+        engine::notes::delete_notes(engine, std::slice::from_ref(&made.id))
     })
     .unwrap();
     settle(window);
@@ -388,10 +354,7 @@ fn board(window: &mut Window) {
         .into_iter()
         .find(|space| space.name == "Espace 0")
         .expect("the reference's first space");
-    act(
-        window,
-        Action::Notes(crate::notes::Action::ChooseSpace(Some(space.id))),
-    );
+    act(window, Action::Notes(crate::notes::Action::ChooseSpace(Some(space.id))));
     let started = Instant::now();
     click(window, "view-board");
     window.step();
@@ -408,10 +371,7 @@ fn board(window: &mut Window) {
     eprintln!("TRACE board after {:?}", card_titles(window).first());
     click(window, "view-list");
     settle(window);
-    act(
-        window,
-        Action::Notes(crate::notes::Action::ChooseSpace(None)),
-    );
+    act(window, Action::Notes(crate::notes::Action::ChooseSpace(None)));
 }
 
 fn engine_time<T>(window: &Window, job: impl FnOnce(&engine::Engine) -> T) -> Duration {
@@ -423,10 +383,7 @@ fn engine_time<T>(window: &Window, job: impl FnOnce(&engine::Engine) -> T) -> Du
 fn http(window: &mut Window) {
     let started = Instant::now();
     click(window, "area-option-http");
-    once(
-        "HTTP rail loaded",
-        until(window, started, |w| has(w, "http-node-name")),
-    );
+    once("HTTP rail loaded", until(window, started, |w| has(w, "http-node-name")));
     settle(window);
     assert_eq!(window.state().state.settings.area, Area::Http);
     let mut unfolded = Samples::default();
@@ -445,10 +402,7 @@ fn http(window: &mut Window) {
             .filter_map(|n| n.accesskit_node().label())
             .collect::<Vec<_>>()
     };
-    eprintln!(
-        "TRACE rows before {:?}",
-        rows(window).iter().take(3).collect::<Vec<_>>()
-    );
+    eprintln!("TRACE rows before {:?}", rows(window).iter().take(3).collect::<Vec<_>>());
     wheel(window, pos2(120.0, 500.0), 300).report("HTTP rail scrolled");
     eprintln!(
         "TRACE rows after {} {:?}",
@@ -457,16 +411,16 @@ fn http(window: &mut Window) {
     );
     let mut found = Samples::default();
     for term in ["états", "Lister", "ressources 19", "zzzz", "GET"] {
-        found.0.push(engine_time(window, |engine| {
-            engine::http::search_http_requests(engine, term)
-        }));
+        found
+            .0
+            .push(engine_time(window, |engine| engine::http::search_http_requests(engine, term)));
     }
     found.report("requests searched");
     let mut history = Samples::default();
     for _ in 0..5 {
-        history.0.push(engine_time(window, |engine| {
-            engine::http::http_history(engine, -120)
-        }));
+        history
+            .0
+            .push(engine_time(window, |engine| engine::http::http_history(engine, -120)));
     }
     history.report("HTTP history, first page");
     click(window, "area-option-notes");

@@ -66,13 +66,9 @@ fn query_by_corpus_size(c: &mut Criterion) {
 
             // The same query stopped before the view is built: the gap between the two is
             // what the view costs, and what a LIMIT could not take away.
-            group.bench_with_input(
-                BenchmarkId::new(format!("{name}, read only"), size),
-                &size,
-                |b, _| {
-                    b.iter(|| black_box(read_only(&mut corpus, &request)));
-                },
-            );
+            group.bench_with_input(BenchmarkId::new(format!("{name}, read only"), size), &size, |b, _| {
+                b.iter(|| black_box(read_only(&mut corpus, &request)));
+            });
         }
     }
 

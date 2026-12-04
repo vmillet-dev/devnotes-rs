@@ -45,9 +45,7 @@ fn secret(app: &mut App) {
         app.click_nth("http-variable-value", 0);
         app.type_text("invoices");
         app.click("http-environment-use");
-        app.eventually("it is the active one", |tree| {
-            !tree.has("http-environment-use")
-        });
+        app.eventually("it is the active one", |tree| !tree.has("http-environment-use"));
         app.click("http-environments-open");
         app.wait_for("http-url");
     });
@@ -57,9 +55,7 @@ fn generated(app: &mut App) {
     step("cURL from the active environment, then as written", || {
         app.click("http-code-open");
         app.wait_for("http-code-dialog");
-        app.eventually("the URL is resolved", |tree| {
-            code(tree).contains("https://api.exemple.fr/invoices")
-        });
+        app.eventually("the URL is resolved", |tree| code(tree).contains("https://api.exemple.fr/invoices"));
         app.click("http-code-resolve");
         app.eventually("the URL is as written", |tree| {
             code(tree).contains("https://api.exemple.fr/{{path}}")

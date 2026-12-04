@@ -41,10 +41,8 @@ pub async fn export_notes(
         return Ok(ExportReport::nothing(passphrase.is_some()));
     }
 
-    let written = off_thread(move || {
-        file::write(&path, &exported, &directory, &vault, passphrase.as_deref())
-    })
-    .await?;
+    let written =
+        off_thread(move || file::write(&path, &exported, &directory, &vault, passphrase.as_deref())).await?;
     Ok(written?)
 }
 

@@ -56,11 +56,8 @@ pub(super) fn show(
     #[expect(clippy::cast_possible_truncation, reason = "a few points")]
     let grid = s.grid.round() as i8;
     let language = state.language;
-    let switchers = if switchers_shown(state) {
-        switchers::natural_widths(ui, state).to_vec()
-    } else {
-        Vec::new()
-    };
+    let switchers =
+        if switchers_shown(state) { switchers::natural_widths(ui, state).to_vec() } else { Vec::new() };
     let new_note = new_note::width(ui, language);
     let width = ui.available_width() - 2.0 * BAR_INSET;
     let plan = layout::plan(width, view.fixed, &switchers, new_note);
@@ -80,33 +77,19 @@ pub(super) fn show(
     #[expect(clippy::cast_possible_truncation, reason = "a few points")]
     let (inset, above) = (BAR_INSET as i8, ((BAR_HEIGHT - BAR_TOGGLE) / 2.0) as i8);
     let shown = egui::Frame::new()
-        .inner_margin(Margin {
-            left: inset,
-            right: inset,
-            top: above,
-            bottom: grid,
-        })
+        .inner_margin(Margin { left: inset, right: inset, top: above, bottom: grid })
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing = Vec2::new(GAP, gap::CONTROLS);
             let facets = (open, pressed);
             if plan.two_rows {
                 let _ = row(ui, |ui| {
-                    fixed.place = group(ui, |ui| {
-                        where_one_is(ui, state, view, plan.switcher, actions)
-                    });
+                    fixed.place = group(ui, |ui| where_one_is(ui, state, view, plan.switcher, actions));
                     new_note_at_end(ui, state, new_note, actions);
                 });
                 if ticked.is_empty() {
                     view.look_height = row(ui, |ui| {
                         fixed.look = group(ui, |ui| {
-                            how_one_looks(
-                                ui,
-                                state,
-                                (plan.search, facets),
-                                view,
-                                focus_search,
-                                actions,
-                            )
+                            how_one_looks(ui, state, (plan.search, facets), view, focus_search, actions)
                         });
                     });
                 } else {
@@ -114,18 +97,9 @@ pub(super) fn show(
                 }
             } else if ticked.is_empty() {
                 view.look_height = row(ui, |ui| {
-                    fixed.place = group(ui, |ui| {
-                        where_one_is(ui, state, view, plan.switcher, actions)
-                    });
+                    fixed.place = group(ui, |ui| where_one_is(ui, state, view, plan.switcher, actions));
                     fixed.look = group(ui, |ui| {
-                        how_one_looks(
-                            ui,
-                            state,
-                            (plan.search, facets),
-                            view,
-                            focus_search,
-                            actions,
-                        )
+                        how_one_looks(ui, state, (plan.search, facets), view, focus_search, actions)
                     });
                     new_note_at_end(ui, state, new_note, actions);
                 });
@@ -142,8 +116,7 @@ pub(super) fn show(
     }
     let rect = shown.response.rect;
     let p = palette(ui.ctx());
-    ui.painter()
-        .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line_soft));
+    ui.painter().hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line_soft));
     if open {
         ui.add_space(gap::HAIRLINE);
         ui.scope(|ui| {
@@ -164,10 +137,7 @@ fn switchers_shown(state: &AppState) -> bool {
 fn row(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> f32 {
     let size = Vec2::new(ui.available_width(), ROW_HEIGHT);
     let layout = egui::Layout::left_to_right(egui::Align::Center);
-    ui.allocate_ui_with_layout(size, layout, draw)
-        .response
-        .rect
-        .height()
+    ui.allocate_ui_with_layout(size, layout, draw).response.rect.height()
 }
 
 /// A group of controls side by side; answers the width of what in it does not narrow.
@@ -214,16 +184,11 @@ fn how_one_looks(
         (NoteFilter::Untriaged, keys::filters::UNTRIAGED),
     ]
     .map(|(filter, key)| (filter, i18n::translate(language, key, &[])));
-    let filters: Vec<(NoteFilter, &str)> = filters
-        .iter()
-        .map(|(filter, label)| (*filter, label.as_str()))
-        .collect();
+    let filters: Vec<(NoteFilter, &str)> =
+        filters.iter().map(|(filter, label)| (*filter, label.as_str())).collect();
     search(ui, state, width, focus_search, actions);
     let mut chosen = state.notes_query.filter();
-    if Segmented::new(&filters, "quick-filter")
-        .show(ui, &mut chosen)
-        .changed()
-    {
+    if Segmented::new(&filters, "quick-filter").show(ui, &mut chosen).changed() {
         push(actions, crate::notes::Action::SetFilter(chosen));
     }
     sort::show(ui, state, actions);
@@ -239,22 +204,11 @@ fn facets_toggle(ui: &mut Ui, open: bool, pressed: usize, language: i18n::Langua
     let label = i18n::translate(language, keys::filters::FACETS_LABEL, &[]);
     let enabled = !(open && pressed > 0);
     let count = (pressed > 0).then(|| {
-        widgets::text(
-            ui,
-            &pressed.to_string(),
-            font::CAPTION,
-            600.0,
-            FontFamily::Proportional,
-            p.amber_text,
-        )
+        widgets::text(ui, &pressed.to_string(), font::CAPTION, 600.0, FontFamily::Proportional, p.amber_text)
     });
     let counted = count.as_ref().map_or(0.0, |galley| galley.size().x + 4.0);
     let corner = CornerRadius::same(radius::CONTROL);
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
     let response = interact(
         ui,
         Vec2::new(14.0 + 16.0 + counted, 32.0),
@@ -267,11 +221,7 @@ fn facets_toggle(ui: &mut Ui, open: bool, pressed: usize, language: i18n::Langua
         },
         corner,
     );
-    let hover = if enabled {
-        widgets::hovered(ui, &response)
-    } else {
-        0.0
-    };
+    let hover = if enabled { widgets::hovered(ui, &response) } else { 0.0 };
     let lit = if open { 1.0 } else { hover };
     let rect = response.rect;
     ui.painter().rect(
@@ -281,14 +231,9 @@ fn facets_toggle(ui: &mut Ui, open: bool, pressed: usize, language: i18n::Langua
         Stroke::new(1.0, widgets::towards(p.line_soft, p.amber_dim, lit)),
         StrokeKind::Inside,
     );
-    let ink = if open {
-        p.amber_text
-    } else {
-        widgets::towards(p.text_1, p.text_0, hover)
-    };
+    let ink = if open { p.amber_text } else { widgets::towards(p.text_1, p.text_0, hover) };
     let left = rect.center().x - f32::midpoint(16.0, counted);
-    let glyph =
-        egui::Rect::from_min_size(egui::pos2(left, rect.center().y - 8.0), Vec2::splat(16.0));
+    let glyph = egui::Rect::from_min_size(egui::pos2(left, rect.center().y - 8.0), Vec2::splat(16.0));
     crate::theme::icons::paint(ui, glyph, Icon::Filter, ink);
     if let Some(count) = count {
         let rect_count = egui::Rect::from_min_size(
@@ -318,12 +263,7 @@ fn where_one_is(
     let label = i18n::translate(state.language, keys::sidebar::TOGGLE, &[]);
     let shown = state.settings.rail_shown;
     if widgets::SquareButton::new(Icon::Sidebar, &label, "library-rail-toggle")
-        .keys(
-            state
-                .settings
-                .bindings
-                .of(crate::services::shortcuts::RAIL_ACTION),
-        )
+        .keys(state.settings.bindings.of(crate::services::shortcuts::RAIL_ACTION))
         .pressed(shown)
         .show(ui)
         .clicked()
@@ -332,13 +272,8 @@ fn where_one_is(
     }
     // Away from the filters and the primary action: a view on the notes, not a filter.
     let trash = i18n::translate(state.language, keys::notes::TRASH, &[]);
-    if widgets::SquareButton::new(Icon::Trash, &trash, "trash-open")
-        .show(ui)
-        .clicked()
-    {
-        actions.push(Action::Notes(crate::notes::Action::Trash(
-            crate::notes::Trash::Open,
-        )));
+    if widgets::SquareButton::new(Icon::Trash, &trash, "trash-open").show(ui).clicked() {
+        actions.push(Action::Notes(crate::notes::Action::Trash(crate::notes::Trash::Open)));
     }
     let open = state.active_folder().and_then(|id| state.folders.find(id));
     if let Some(folder) = open {
@@ -360,36 +295,18 @@ fn push(actions: &mut Actions, action: crate::notes::Action) {
     actions.push(Action::Notes(action));
 }
 
-fn search(
-    ui: &mut Ui,
-    state: &AppState,
-    width: f32,
-    focus_search: &mut bool,
-    actions: &mut Actions,
-) {
+fn search(ui: &mut Ui, state: &AppState, width: f32, focus_search: &mut bool, actions: &mut Actions) {
     let language = state.language;
     let tr = |key| i18n::translate(language, key, &[]);
     let query = &state.notes_query;
     let mut typed = query.typed().to_owned();
     // Zero results is the answer that matters most: said, never left quiet. The board's own
     // count while it shows: it dims what the list would drop.
-    let matched = if state.board_place().is_some() {
-        state.board.matched()
-    } else {
-        query.matched()
-    };
-    let matched = matched.map(|count| {
-        i18n::translate(
-            language,
-            keys::notes::SEARCH_MATCHED,
-            &[("count", count.into())],
-        )
-    });
-    let (label, hint, clear) = (
-        tr(keys::notes::SEARCH_LABEL),
-        tr(keys::notes::SEARCH_PLACEHOLDER),
-        tr(keys::notes::CLEAR_SEARCH),
-    );
+    let matched = if state.board_place().is_some() { state.board.matched() } else { query.matched() };
+    let matched = matched
+        .map(|count| i18n::translate(language, keys::notes::SEARCH_MATCHED, &[("count", count.into())]));
+    let (label, hint, clear) =
+        (tr(keys::notes::SEARCH_LABEL), tr(keys::notes::SEARCH_PLACEHOLDER), tr(keys::notes::CLEAR_SEARCH));
     let key = "Ctrl+K";
     let searched = SearchField::new(&mut typed, &label, "search-input")
         .hint(&hint)
@@ -403,8 +320,7 @@ fn search(
         field.request_focus();
     }
     // Down from the field to what it found: the first card.
-    if widgets::takes_keys(ui, &field) && ui.input(|input| input.key_pressed(egui::Key::ArrowDown))
-    {
+    if widgets::takes_keys(ui, &field) && ui.input(|input| input.key_pressed(egui::Key::ArrowDown)) {
         push(
             actions,
             crate::notes::Action::Canvas(crate::notes::canvas::shortcuts::CanvasKey::Move(
@@ -435,20 +351,8 @@ fn view_switch(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
         ui.horizontal(|ui| {
             let space = state.spaces.active_space();
             let on_board = state.board_place().is_some();
-            let list = option(
-                ui,
-                &tr(keys::board::LIST_VIEW),
-                "view-list",
-                !on_board,
-                true,
-            );
-            let board = option(
-                ui,
-                &tr(keys::board::BOARD_VIEW),
-                "view-board",
-                on_board,
-                space.is_some(),
-            );
+            let list = option(ui, &tr(keys::board::LIST_VIEW), "view-list", !on_board, true);
+            let board = option(ui, &tr(keys::board::BOARD_VIEW), "view-board", on_board, space.is_some());
             if space.is_none() {
                 widgets::tooltip(board.clone(), &tr(keys::board::NEEDS_ASPACE));
             }
@@ -466,20 +370,9 @@ fn view_switch(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
 
 fn option(ui: &mut Ui, label: &str, author_id: &str, on: bool, enabled: bool) -> Response {
     let p = palette(ui.ctx());
-    let galley = widgets::text(
-        ui,
-        label,
-        font::LABEL,
-        400.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let galley = widgets::text(ui, label, font::LABEL, 400.0, FontFamily::Proportional, p.text_2);
     let corner = CornerRadius::same(radius::CONTROL);
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
     let response = interact(
         ui,
         galley.size() + Vec2::new(24.0, 10.0),
@@ -499,21 +392,10 @@ fn option(ui: &mut Ui, label: &str, author_id: &str, on: bool, enabled: bool) ->
     } else {
         (Color32::TRANSPARENT, p.text_2)
     };
-    let ink = if enabled {
-        ink
-    } else {
-        ink.gamma_multiply(0.45)
-    };
-    ui.painter().rect(
-        response.rect,
-        corner,
-        fill,
-        Stroke::NONE,
-        StrokeKind::Inside,
-    );
+    let ink = if enabled { ink } else { ink.gamma_multiply(0.45) };
+    ui.painter().rect(response.rect, corner, fill, Stroke::NONE, StrokeKind::Inside);
     let galley = widgets::text(ui, label, font::LABEL, 400.0, FontFamily::Proportional, ink);
-    ui.painter()
-        .galley(response.rect.center() - galley.size() / 2.0, galley, ink);
+    ui.painter().galley(response.rect.center() - galley.size() / 2.0, galley, ink);
     response
 }
 

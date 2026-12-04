@@ -27,12 +27,7 @@ struct Element {
 }
 
 impl Element {
-    fn open(
-        tag: &BytesStart<'_>,
-        start: usize,
-        end: usize,
-        positions: &Positions<'_>,
-    ) -> Result<Self, ()> {
+    fn open(tag: &BytesStart<'_>, start: usize, end: usize, positions: &Positions<'_>) -> Result<Self, ()> {
         let mut element = Self {
             name: tag.name().as_ref().to_owned(),
             start,
@@ -52,22 +47,14 @@ impl Element {
             let (from, to) = match &attribute.value {
                 Cow::Borrowed(raw) => {
                     let from = (raw.as_ptr() as usize).wrapping_sub(source.as_ptr() as usize);
-                    if from <= source.len() {
-                        (from, from + raw.len())
-                    } else {
-                        (start, end)
-                    }
+                    if from <= source.len() { (from, from + raw.len()) } else { (start, end) }
                 }
                 Cow::Owned(_) => (start, end),
             };
             let key = format!("@{}", attribute.key.as_ref());
-            element.members.push((
-                key,
-                Node {
-                    value: Value::String(value),
-                    span: positions.span(from, to),
-                },
-            ));
+            element
+                .members
+                .push((key, Node { value: Value::String(value), span: positions.span(from, to) }));
         }
         Ok(element)
     }
@@ -93,21 +80,12 @@ impl Element {
         self.empty = false;
         match self.members.iter_mut().find(|(key, _)| *key == name) {
             Some((_, existing)) => {
-                let span = Span {
-                    start: existing.span.start,
-                    end: node.span.end,
-                };
+                let span = Span { start: existing.span.start, end: node.span.end };
                 if let Value::Array(items) = &mut existing.value {
                     items.push(node);
                 } else {
                     let first = std::mem::replace(&mut existing.value, Value::Null);
-                    existing.value = Value::Array(vec![
-                        Node {
-                            value: first,
-                            span: existing.span,
-                        },
-                        node,
-                    ]);
+                    existing.value = Value::Array(vec![Node { value: first, span: existing.span }, node]);
                 }
                 existing.span = span;
             }
@@ -120,35 +98,19 @@ impl Element {
     fn close(mut self, end: usize, positions: &Positions<'_>) -> (String, Node) {
         let text = self.text.trim().to_owned();
         let whole = positions.span(self.start, end);
-        let written = self
-            .text_at
-            .map_or(whole, |(from, to)| positions.span(from, to));
+        let written = self.text_at.map_or(whole, |(from, to)| positions.span(from, to));
         let node = if self.members.is_empty() {
             if text.is_empty() && self.empty {
-                Node {
-                    value: Value::Null,
-                    span: whole,
-                }
+                Node { value: Value::Null, span: whole }
             } else {
-                Node {
-                    value: Value::String(text),
-                    span: written,
-                }
+                Node { value: Value::String(text), span: written }
             }
         } else {
             if !text.is_empty() {
-                self.members.push((
-                    "#text".to_owned(),
-                    Node {
-                        value: Value::String(text),
-                        span: written,
-                    },
-                ));
+                self.members
+                    .push(("#text".to_owned(), Node { value: Value::String(text), span: written }));
             }
-            Node {
-                value: Value::Object(self.members),
-                span: whole,
-            }
+            Node { value: Value::Object(self.members), span: whole }
         };
         (self.name, node)
     }
@@ -157,11 +119,7 @@ impl Element {
 /// A character reference, or one of XML's five entities: without a DTD, no other is defined.
 fn resolve(reference: &BytesRef<'_>) -> Option<String> {
     if reference.is_char_ref() {
-        return reference
-            .resolve_char_ref()
-            .ok()
-            .flatten()
-            .map(String::from);
+        return reference.resolve_char_ref().ok().flatten().map(String::from);
     }
     resolve_predefined_entity(reference).map(str::to_owned)
 }
@@ -174,10 +132,7 @@ pub(crate) struct Refusal {
 
 impl Refusal {
     fn malformed(at: usize) -> Self {
-        Self {
-            at,
-            reason: JsonErrorReason::Malformed,
-        }
+        Self { at, reason: JsonErrorReason::Malformed }
     }
 }
 
@@ -191,17 +146,12 @@ pub(crate) fn document(text: &str) -> Result<Node, Refusal> {
 
     loop {
         let before = at(&reader);
-        let event = reader
-            .read_event()
-            .map_err(|_| Refusal::malformed(at(&reader)))?;
+        let event = reader.read_event().map_err(|_| Refusal::malformed(at(&reader)))?;
         let after = at(&reader);
         match event {
             Event::Start(tag) => {
                 if open.len() >= MAX_DEPTH {
-                    return Err(Refusal {
-                        at: before,
-                        reason: JsonErrorReason::TooDeep,
-                    });
+                    return Err(Refusal { at: before, reason: JsonErrorReason::TooDeep });
                 }
                 let element = Element::open(&tag, before, after, &positions)
                     .map_err(|()| Refusal::malformed(before))?;
@@ -211,14 +161,12 @@ pub(crate) fn document(text: &str) -> Result<Node, Refusal> {
                 let element = Element::open(&tag, before, after, &positions)
                     .map_err(|()| Refusal::malformed(before))?;
                 let (name, node) = element.close(after, &positions);
-                attach(&mut open, &mut root, name, node)
-                    .map_err(|()| Refusal::malformed(before))?;
+                attach(&mut open, &mut root, name, node).map_err(|()| Refusal::malformed(before))?;
             }
             Event::End(_) => {
                 let element = open.pop().ok_or_else(|| Refusal::malformed(before))?;
                 let (name, node) = element.close(after, &positions);
-                attach(&mut open, &mut root, name, node)
-                    .map_err(|()| Refusal::malformed(before))?;
+                attach(&mut open, &mut root, name, node).map_err(|()| Refusal::malformed(before))?;
             }
             Event::Text(raw) => {
                 let content = raw.xml10_content();
@@ -261,10 +209,7 @@ pub(crate) fn document(text: &str) -> Result<Node, Refusal> {
         return Err(Refusal::malformed(text.len()));
     }
     let (name, node) = root.ok_or_else(|| Refusal::malformed(0))?;
-    Ok(Node {
-        value: Value::Object(vec![(name, node)]),
-        span: positions.span(0, text.len()),
-    })
+    Ok(Node { value: Value::Object(vec![(name, node)]), span: positions.span(0, text.len()) })
 }
 
 fn attach(
@@ -288,10 +233,7 @@ fn attach(
 
 pub(crate) fn read(text: &str) -> Result<Read, JsonError> {
     document(text)
-        .map(|root| Read {
-            root,
-            notices: Vec::new(),
-        })
+        .map(|root| Read { root, notices: Vec::new() })
         .map_err(|refusal| Positions::new(text).error(refusal.reason, refusal.at))
 }
 
@@ -299,10 +241,7 @@ pub(crate) fn read(text: &str) -> Result<Read, JsonError> {
 pub(crate) fn to_value(node: &Node) -> serde_json::Value {
     match &node.value {
         Value::Object(members) => serde_json::Value::Object(
-            members
-                .iter()
-                .map(|(key, child)| (key.clone(), to_value(child)))
-                .collect(),
+            members.iter().map(|(key, child)| (key.clone(), to_value(child))).collect(),
         ),
         Value::Array(items) => serde_json::Value::Array(items.iter().map(to_value).collect()),
         Value::String(text) | Value::Number(text) | Value::Datetime(text) => {
@@ -316,129 +255,152 @@ pub(crate) fn to_value(node: &Node) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::json::testing::{array, keys, members, slice};
 
     const ORDER: &str = "<?xml version=\"1.0\"?>\n<!DOCTYPE order>\n<!-- a comment -->\n<shop:order xmlns:shop=\"urn:shop\" id=\"42\">\n  <line sku=\"A\">Pro · mensuel</line>\n  <line sku=\"B\">Stockage</line>\n  <note>payée &amp; <b>vite</b> livrée</note>\n  <raw><![CDATA[a < b]]></raw>\n  <empty/>\n</shop:order>\n";
 
-    fn members(node: &Node) -> &[(String, Node)] {
-        let Value::Object(members) = &node.value else {
-            panic!("an object, not {:?}", node.value);
-        };
-        members
+    fn root(text: &str) -> Node {
+        read(text).expect("a readable document").root
     }
 
-    fn slice(text: &str, node: &Node) -> String {
-        let units: Vec<u16> = text.encode_utf16().collect();
-        String::from_utf16(&units[node.span.start as usize..node.span.end as usize]).unwrap()
+    /// The one root of a document.
+    fn top(text: &str) -> Node {
+        members(&root(text))[0].1.clone()
     }
 
-    fn order() -> Node {
-        let root = document(ORDER).ok().expect("a readable document");
-        members(&root)[0].1.clone()
+    fn json(text: &str) -> serde_json::Value {
+        to_value(&root(text))
     }
 
     #[test]
-    fn follows_the_converters_convention_prefixes_included() {
-        let root = document(ORDER).ok().unwrap();
-        assert_eq!(members(&root)[0].0, "shop:order");
+    fn a_document_is_an_object_of_its_one_root_prefix_included() {
+        let root = root(ORDER);
 
-        let order = order();
-        assert_eq!(
-            members(&order)
-                .iter()
-                .map(|(key, _)| key.as_str())
-                .collect::<Vec<_>>(),
-            ["@xmlns:shop", "@id", "line", "note", "raw", "empty"]
-        );
-        let Value::Array(lines) = &members(&order)[2].1.value else {
-            panic!("repeated siblings as a list");
-        };
-        assert_eq!(members(&lines[1])[1].0, "#text");
-        assert_eq!(
-            members(&lines[1])[1].1.value,
-            Value::String("Stockage".into())
-        );
-        assert_eq!(members(&order)[5].1.value, Value::Null);
+        assert_eq!(keys(&root), ["shop:order"]);
+        assert_eq!(slice(ORDER, &root), ORDER);
+        let expected = ["@xmlns:shop", "@id", "line", "note", "raw", "empty"];
+        assert_eq!(keys(&members(&root)[0].1), expected);
+    }
+
+    /// What the converter and the diff read too.
+    #[test]
+    fn an_element_reads_by_what_it_holds() {
+        for (text, read) in [
+            ("<a/>", serde_json::json!(null)),
+            ("<a></a>", serde_json::json!(null)),
+            ("<a>  \n </a>", serde_json::json!(null)),
+            ("<a>x</a>", serde_json::json!("x")),
+            ("<a> x y </a>", serde_json::json!("x y")),
+            ("<a x=\"1\"/>", serde_json::json!({ "@x": "1" })),
+            ("<a x=\"1\">t</a>", serde_json::json!({ "@x": "1", "#text": "t" })),
+            ("<a><b>1</b></a>", serde_json::json!({ "b": "1" })),
+            ("<a>t<b/>u</a>", serde_json::json!({ "b": null, "#text": "tu" })),
+            ("<a><b>1</b><c/><b>2</b><b>3</b></a>", serde_json::json!({ "b": ["1", "2", "3"], "c": null })),
+            ("<a><b><![CDATA[]]></b></a>", serde_json::json!({ "b": "" })),
+            ("<a>x<![CDATA[ <b> ]]>y</a>", serde_json::json!("x <b> y")),
+            ("<a><!-- c -->x<?p i?></a>", serde_json::json!("x")),
+        ] {
+            assert_eq!(json(text), serde_json::json!({ "a": read }), "{text}");
+        }
     }
 
     #[test]
-    fn keeps_mixed_content_and_cdata_as_text() {
-        let order = order();
+    fn references_are_resolved_in_a_text_and_in_an_attribute() {
+        let read = json("<a k=\"1 &lt; 2 &#233;\">&amp;&lt;&gt;&quot;&apos;&#x1F600;&#65;</a>");
+
+        assert_eq!(read, serde_json::json!({ "a": { "@k": "1 < 2 é", "#text": "&<>\"'😀A" } }));
+    }
+
+    #[test]
+    fn mixed_content_keeps_its_text_beside_its_children() {
+        let order = top(ORDER);
         let note = members(&members(&order)[3].1);
 
-        assert_eq!(note[0].0, "b");
-        assert_eq!(note[1].0, "#text");
-        assert_eq!(note[1].1.value, Value::String("payée &  livrée".into()));
-        assert_eq!(members(&order)[4].1.value, Value::String("a < b".into()));
+        assert_eq!((note[0].0.as_str(), note[1].0.as_str()), ("b", "#text"));
+        assert_eq!(note[1].1.value, Value::String("payée &  livrée".to_string()));
     }
 
+    /// A text-only element on its text, an attribute on its value, a list from its first to its
+    /// last.
     #[test]
-    fn places_each_value_where_it_was_written() {
-        let order = order();
+    fn every_value_is_where_it_was_written() {
+        let order = top(ORDER);
         let top = members(&order);
+        let lines = array(&top[2].1);
 
         assert_eq!(slice(ORDER, &top[1].1), "42");
-        let Value::Array(lines) = &top[2].1.value else {
-            panic!("a list");
-        };
-        assert_eq!(
-            slice(ORDER, &lines[0]),
-            "<line sku=\"A\">Pro · mensuel</line>"
-        );
+        assert_eq!(slice(ORDER, &lines[0]), "<line sku=\"A\">Pro · mensuel</line>");
         assert_eq!(slice(ORDER, &members(&lines[0])[1].1), "Pro · mensuel");
-        assert_eq!(
-            slice(ORDER, &top[2].1),
-            "<line sku=\"A\">Pro · mensuel</line>\n  <line sku=\"B\">Stockage</line>"
-        );
+        let both = "<line sku=\"A\">Pro · mensuel</line>\n  <line sku=\"B\">Stockage</line>";
+        assert_eq!(slice(ORDER, &top[2].1), both);
+        assert_eq!(slice(ORDER, &members(&top[3].1)[1].1), "payée &amp; <b>vite</b> livrée");
         assert_eq!(slice(ORDER, &top[4].1), "a < b");
         assert_eq!(slice(ORDER, &top[5].1), "<empty/>");
     }
 
     #[test]
-    fn counts_offsets_in_utf16_over_wide_characters() {
+    fn a_text_with_blanks_around_it_is_placed_without_them() {
+        let text = "<a>\n  <b> x &amp; y  </b><c k='e&#233;'> <![CDATA[z]]>w</c></a>";
+        let a = top(text);
+        let inner = members(&a);
+
+        assert_eq!(slice(text, &inner[0].1), "x &amp; y");
+        assert_eq!(slice(text, &members(&inner[1].1)[0].1), "e&#233;");
+        assert_eq!(slice(text, &members(&inner[1].1)[1].1), "z]]>w");
+    }
+
+    #[test]
+    fn offsets_count_in_utf16_over_wide_characters() {
         let text = "<r><c>🦀</c><d k=\"é\">x</d></r>";
-        let root = document(text).ok().unwrap();
-        let r = members(&members(&root)[0].1);
+        let r = top(text);
+        let inner = members(&r);
 
-        assert_eq!((r[0].1.span.start, r[0].1.span.end), (6, 8));
-        assert_eq!(slice(text, &members(&r[1].1)[0].1), "é");
+        assert_eq!((inner[0].1.span.start, inner[0].1.span.end), (6, 8));
+        assert_eq!(slice(text, &members(&inner[1].1)[0].1), "é");
     }
 
     #[test]
-    fn says_where_an_unreadable_document_breaks() {
-        let error = read("<a>\n  <b></a>").expect_err("a mismatched end tag");
-        assert_eq!(error.reason, JsonErrorReason::Malformed);
-        assert_eq!(error.line, 2);
-
-        assert!(read("<a></a><b/>").is_err());
-        assert!(read("text").is_err());
-        assert!(read("<a>&nbsp;</a>").is_err());
-        assert_eq!(
-            read("<a>").expect_err("unclosed").reason,
-            JsonErrorReason::Malformed
-        );
+    fn an_unreadable_document_says_where_it_breaks() {
+        for (text, line) in [
+            ("<a>\n  <b></a>", 2),
+            ("<a></a>\n<b/>", 2),
+            ("<a></a>\n<b></b>", 2),
+            ("text", 1),
+            ("<a/>\ntext", 1),
+            ("\n&amp;", 2),
+            ("</a>", 1),
+            ("<a>", 1),
+            ("<a>&nbsp;</a>", 1),
+            ("<a>&#xZZ;</a>", 1),
+            ("<a b></a>", 1),
+            ("<a b=\"&nope;\"/>", 1),
+            ("<!-- nothing -->", 1),
+            ("", 1),
+        ] {
+            let error = read(text).expect_err(text);
+            assert_eq!((error.reason, error.line), (JsonErrorReason::Malformed, line), "{text}");
+        }
     }
 
     #[test]
-    fn refuses_a_nesting_deeper_than_it_can_walk() {
-        let deep = format!("{}{}", "<a>".repeat(300), "</a>".repeat(300));
+    fn a_nesting_deeper_than_can_be_walked_is_refused() {
+        let nested = |depth: usize| format!("{}{}", "<a>".repeat(depth), "</a>".repeat(depth));
 
-        assert_eq!(
-            read(&deep).expect_err("too deep").reason,
-            JsonErrorReason::TooDeep
-        );
+        assert!(read(&nested(MAX_DEPTH)).is_ok());
+        assert_eq!(read(&nested(MAX_DEPTH + 1)).expect_err("too deep").reason, JsonErrorReason::TooDeep);
     }
 
+    /// A tree of another format goes through the same conversion.
     #[test]
-    fn hands_the_converter_the_same_value() {
-        let value = to_value(
-            &document("<a x=\"1\"><b>2</b><b>3</b><c/></a>")
-                .ok()
-                .unwrap(),
-        );
+    fn a_number_a_date_and_a_boolean_are_handed_as_values() {
+        let node = |value: Value| Node { value, span: Span { start: 0, end: 0 } };
+        let list = Value::Array(vec![
+            node(Value::Number("1".to_string())),
+            node(Value::Datetime("1979-05-27".to_string())),
+            node(Value::Bool(true)),
+            node(Value::Null),
+        ]);
 
-        assert_eq!(
-            value,
-            serde_json::json!({ "a": { "@x": "1", "b": ["2", "3"], "c": null } })
-        );
+        assert_eq!(to_value(&node(list)), serde_json::json!(["1", "1979-05-27", true, null]));
     }
 }

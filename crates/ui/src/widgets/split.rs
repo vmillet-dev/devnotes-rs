@@ -2,8 +2,8 @@
 //! in two by a hairline.
 
 use egui::{
-    Align, Color32, CornerRadius, FontFamily, FontId, Layout, Popup, Pos2, Rect, Response, Role,
-    Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo,
+    Align, Color32, CornerRadius, FontFamily, FontId, Layout, Popup, Pos2, Rect, Response, Role, Sense,
+    Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo,
 };
 
 use super::{interact, text};
@@ -58,15 +58,7 @@ const ICON: f32 = 14.0;
 impl<'a> SplitButton<'a> {
     /// Each half as its label and its `author_id`.
     pub fn new(main: (&'a str, &'a str), more: (&'a str, &'a str), kind: SplitKind) -> Self {
-        Self {
-            main,
-            more,
-            kind,
-            icon: None,
-            keys: None,
-            named: true,
-            enabled: true,
-        }
+        Self { main, more, kind, icon: None, keys: None, named: true, enabled: true }
     }
 
     #[must_use]
@@ -109,18 +101,7 @@ impl<'a> SplitButton<'a> {
         let (whole, _) = ui.allocate_exact_size(size, Sense::hover());
         let (left, right) = whole.split_left_right_at_x(whole.right() - measures.arrow);
         let round = CornerRadius::same(measures.corner);
-        let corners = [
-            CornerRadius {
-                ne: 0,
-                se: 0,
-                ..round
-            },
-            CornerRadius {
-                nw: 0,
-                sw: 0,
-                ..round
-            },
-        ];
+        let corners = [CornerRadius { ne: 0, se: 0, ..round }, CornerRadius { nw: 0, sw: 0, ..round }];
         let main = half(ui, left, self.main, (self.enabled, corners[0]));
         let more = half(ui, right, self.more, (true, corners[1]));
         let opened = Popup::is_id_open(ui.ctx(), Popup::default_response_id(&more));
@@ -170,15 +151,9 @@ impl<'a> SplitButton<'a> {
         let (size, weight) = self.measures().label;
         let family = FontFamily::Proportional;
         let icon = self.icon.map(|_| ICON);
-        let label = self
-            .named
-            .then(|| text(ui, self.main.0, size, weight, family, Color32::WHITE));
+        let label = self.named.then(|| text(ui, self.main.0, size, weight, family, Color32::WHITE));
         let keys = self.shown_keys().map(|keys| keys_text(ui, keys));
-        let parts = [
-            icon,
-            label.map(|galley| galley.size().x),
-            keys.map(|galley| galley.size().x),
-        ];
+        let parts = [icon, label.map(|galley| galley.size().x), keys.map(|galley| galley.size().x)];
         let parts: Vec<f32> = parts.into_iter().flatten().collect();
         let between = parts.len().saturating_sub(1);
         #[expect(clippy::cast_precision_loss, reason = "three parts at most")]
@@ -195,8 +170,7 @@ impl<'a> SplitButton<'a> {
         let mut left = rect.center().x - self.content_width(ui) / 2.0;
         let middle = rect.center().y;
         if let Some(icon) = self.icon {
-            let glyph =
-                Rect::from_min_size(Pos2::new(left, middle - ICON / 2.0), Vec2::splat(ICON));
+            let glyph = Rect::from_min_size(Pos2::new(left, middle - ICON / 2.0), Vec2::splat(ICON));
             icons::paint(ui, glyph, icon, ink);
             left += ICON + BETWEEN;
         }
@@ -219,40 +193,29 @@ impl<'a> SplitButton<'a> {
         let p = palette(ui.ctx());
         match self.kind {
             SplitKind::Primary => Colours {
-                fill: p
-                    .amber_fill
-                    .gamma_multiply(if hovered { 1.08 } else { 1.0 }),
+                fill: p.amber_fill.gamma_multiply(if hovered { 1.08 } else { 1.0 }),
                 edge: Color32::TRANSPARENT,
                 ink: p.amber_ink,
             },
-            SplitKind::Neutral => Colours {
-                fill: p.bg_2,
-                edge: if hovered { p.amber_dim } else { p.line_soft },
-                ink: p.text_1,
-            },
+            SplitKind::Neutral => {
+                Colours { fill: p.bg_2, edge: if hovered { p.amber_dim } else { p.line_soft }, ink: p.text_1 }
+            }
             SplitKind::Tint if hovered || opened => Colours {
                 fill: p.amber_fill.gamma_multiply(0.2),
                 edge: p.amber_edge,
                 ink: if hovered { p.text_0 } else { p.amber_text },
             },
-            SplitKind::Tint if enabled => Colours {
-                fill: p.amber_fill.gamma_multiply(0.12),
-                edge: p.amber_dim,
-                ink: p.amber_text,
-            },
-            SplitKind::Tint => Colours {
-                fill: Color32::TRANSPARENT,
-                edge: p.line_soft,
-                ink: p.text_2,
-            },
+            SplitKind::Tint if enabled => {
+                Colours { fill: p.amber_fill.gamma_multiply(0.12), edge: p.amber_dim, ink: p.amber_text }
+            }
+            SplitKind::Tint => Colours { fill: Color32::TRANSPARENT, edge: p.line_soft, ink: p.text_2 },
         }
     }
 }
 
 fn keys_text(ui: &Ui, keys: &str) -> std::sync::Arc<egui::Galley> {
     let font = FontId::monospace(font::BADGE);
-    ui.painter()
-        .layout_no_wrap(keys.to_owned(), font, palette(ui.ctx()).text_2)
+    ui.painter().layout_no_wrap(keys.to_owned(), font, palette(ui.ctx()).text_2)
 }
 
 fn half(
@@ -261,16 +224,8 @@ fn half(
     (label, author_id): (&str, &str),
     (enabled, corner): (bool, CornerRadius),
 ) -> Response {
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let mut place = ui.new_child(
-        UiBuilder::new()
-            .max_rect(rect)
-            .layout(Layout::left_to_right(Align::Min)),
-    );
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let mut place = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Min)));
     let info = || WidgetInfo::labeled(Role::Button, enabled, label);
     interact(&mut place, rect.size(), sense, author_id, info, corner)
 }

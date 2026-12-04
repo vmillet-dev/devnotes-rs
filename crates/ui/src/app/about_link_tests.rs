@@ -28,10 +28,7 @@ fn the_repository_opens_in_the_browser_from_the_about_card() {
     click(&mut harness, "about-about");
     click(&mut harness, "about-repository");
 
-    assert_eq!(
-        *opened.0.lock().unwrap(),
-        [PathBuf::from(METADATA.repository)]
-    );
+    assert_eq!(*opened.0.lock().unwrap(), [PathBuf::from(METADATA.repository)]);
     assert!(METADATA.repository.starts_with("https://"));
 }
 

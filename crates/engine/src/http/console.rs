@@ -28,14 +28,8 @@ pub struct ConsoleOrigin {
 impl ConsoleOrigin {
     #[must_use]
     pub fn of(id: Option<&str>, scripts: &[Script]) -> Option<Self> {
-        let script = scripts
-            .iter()
-            .find(|script| Some(script.id.as_str()) == id)?;
-        Some(Self {
-            kind: script.kind,
-            level: script.level,
-            name: script.name.clone(),
-        })
+        let script = scripts.iter().find(|script| Some(script.id.as_str()) == id)?;
+        Some(Self { kind: script.kind, level: script.level, name: script.name.clone() })
     }
 }
 
@@ -126,18 +120,9 @@ pub fn secret_segments(text: &str) -> Vec<(String, bool)> {
 /// A request as the console shows it: each secret in force written as its name, an auth or a
 /// cookie header masked as the history masks it.
 #[must_use]
-pub fn out(
-    exchange: &Exchange,
-    secrets: &[(String, String)],
-    by: Option<ConsoleOrigin>,
-) -> ConsoleLine {
+pub fn out(exchange: &Exchange, secrets: &[(String, String)], by: Option<ConsoleOrigin>) -> ConsoleLine {
     let shown = history::shown(exchange, secrets);
-    ConsoleLine::Out {
-        method: shown.method.to_string(),
-        url: shown.url,
-        headers: shown.headers,
-        by,
-    }
+    ConsoleLine::Out { method: shown.method.to_string(), url: shown.url, headers: shown.headers, by }
 }
 
 #[must_use]
@@ -153,11 +138,7 @@ pub fn answered(response: &SentResponse, by: Option<ConsoleOrigin>) -> ConsoleLi
 
 #[must_use]
 pub fn failed(error: AppError, by: Option<ConsoleOrigin>) -> ConsoleLine {
-    ConsoleLine::Failed {
-        code: error.code,
-        params: error.params,
-        by,
-    }
+    ConsoleLine::Failed { code: error.code, params: error.params, by }
 }
 
 /// What a phase leaves in the console, in the order it happened: its logs and its sends, then
@@ -205,12 +186,7 @@ pub fn phase(
             .map(|test| (now, tested(test, scripts, secrets))),
     );
     if let Some(failure) = &outcome.failure {
-        lines.push((
-            now,
-            ConsoleLine::Stopped {
-                stop: ScriptStop::of(failure, scripts),
-            },
-        ));
+        lines.push((now, ConsoleLine::Stopped { stop: ScriptStop::of(failure, scripts) }));
     }
     lines
 }
@@ -234,124 +210,197 @@ mod tests {
     use crate::http::send::{SendError, SentBody};
 
     fn script(id: &str, kind: ScriptKind, level: ScriptLevel, name: &str) -> Script {
-        Script {
-            id: id.to_string(),
-            kind,
-            level,
-            name: name.to_string(),
-            ..Script::default()
+        Script { id: id.to_string(), kind, level, name: name.to_string(), ..Script::default() }
+    }
+
+    fn scripts() -> [Script; 2] {
+        [
+            script("s1", ScriptKind::Before, ScriptLevel::Collection, "API"),
+            script("s2", ScriptKind::Tests, ScriptLevel::Request, "Pay"),
+        ]
+    }
+
+    fn origin(script: &Script) -> ConsoleOrigin {
+        ConsoleOrigin { kind: script.kind, level: script.level, name: script.name.clone() }
+    }
+
+    fn header(key: &str, value: &str) -> KeyValue {
+        KeyValue { key: key.to_string(), value: value.to_string(), ..KeyValue::default() }
+    }
+
+    fn exchange(url: &str, headers: Vec<KeyValue>) -> Exchange {
+        Exchange { method: HttpMethod::Delete, url: url.to_string(), headers, body: SentBody::None }
+    }
+
+    fn secrets() -> [(String, String); 1] {
+        [("token".to_string(), "s3cr3t".to_string())]
+    }
+
+    /// Seconds after an instant.
+    fn at(seconds: i64) -> DateTime<Utc> {
+        DateTime::from_timestamp(1_760_000_000 + seconds, 0).unwrap()
+    }
+
+    fn log(text: &str, script: &str, seconds: i64) -> LogEntry {
+        LogEntry {
+            level: LogLevel::Warn,
+            text: text.to_string(),
+            script: Some(script.to_string()),
+            at: Some(at(seconds)),
         }
     }
 
-    fn exchange(url: &str, headers: &[(&str, &str)]) -> Exchange {
-        Exchange {
-            method: HttpMethod::Get,
-            url: url.to_string(),
-            headers: headers
-                .iter()
-                .map(|(key, value)| KeyValue {
-                    key: (*key).to_string(),
-                    value: (*value).to_string(),
-                    ..KeyValue::default()
-                })
-                .collect(),
-            body: SentBody::None,
+    fn sent(answer: Result<SentResponse, SendError>) -> ScriptSend {
+        ScriptSend {
+            script: Some("s1".to_string()),
+            exchange: exchange("https://auth/s3cr3t", Vec::new()),
+            started: at(1),
+            ended: at(3),
+            answer,
         }
+    }
+
+    fn lines(logs: Vec<LogEntry>, sends: Vec<ScriptSend>, outcome: &Outcome) -> Vec<ConsoleLine> {
+        phase(logs, sends, outcome, &scripts(), &secrets())
+            .into_iter()
+            .map(|(_, line)| line)
+            .collect()
     }
 
     #[test]
     fn a_request_leaves_with_its_secrets_written_as_their_names_and_its_auth_masked() {
-        let secrets = [("token".to_string(), "s3cr3t".to_string())];
-        let ConsoleLine::Out { url, headers, .. } = out(
-            &exchange(
-                "https://api.exemple.fr/me?key=s3cr3t",
-                &[("Authorization", "Bearer s3cr3t"), ("X-Trace", "s3cr3t-1")],
-            ),
-            &secrets,
-            None,
-        ) else {
-            panic!("not a request");
+        let headers = vec![header("Authorization", "Bearer s3cr3t"), header("X-Trace", "s3cr3t-1")];
+
+        let line = out(&exchange("https://shop.test/me?key=s3cr3t", headers), &secrets(), None);
+
+        let expected = ConsoleLine::Out {
+            method: "DELETE".to_string(),
+            url: "https://shop.test/me?key={{token}}".to_string(),
+            headers: vec![header("Authorization", "Bearer ••••••••"), header("X-Trace", "{{token}}-1")],
+            by: None,
         };
-        assert_eq!(url, "https://api.exemple.fr/me?key={{token}}");
-        assert_eq!(headers[0].value, "Bearer ••••••••");
-        assert_eq!(headers[1].value, "{{token}}-1");
+        assert_eq!(line, expected);
     }
 
     #[test]
-    fn a_phase_says_its_logs_and_sends_in_order_then_its_failed_tests_and_its_stop() {
-        let scripts = [
-            script("s1", ScriptKind::Before, ScriptLevel::Collection, "API"),
-            script("s2", ScriptKind::Tests, ScriptLevel::Request, "Payer"),
-        ];
-        let at = |seconds: i64| DateTime::from_timestamp(1_760_000_000 + seconds, 0).unwrap();
-        let logs = vec![LogEntry {
-            level: LogLevel::Log,
-            text: "token s3cr3t".to_string(),
-            script: Some("s1".to_string()),
-            at: Some(at(2)),
-        }];
-        let sends = vec![ScriptSend {
-            script: Some("s1".to_string()),
-            exchange: exchange("https://auth/login", &[]),
-            started: at(1),
-            ended: at(3),
-            answer: Err(SendError::Refused("down".to_string())),
-        }];
-        let outcome = Outcome {
-            tests: vec![
-                TestResult {
-                    name: "passes".to_string(),
-                    passed: true,
-                    ..TestResult::default()
-                },
-                TestResult {
-                    name: "currency".to_string(),
-                    expected: Some("\"eur\"".to_string()),
-                    actual: Some("\"usd\"".to_string()),
-                    script: Some("s2".to_string()),
-                    ..TestResult::default()
-                },
-            ],
-            failure: Some(ScriptFailure {
-                kind: FailureKind::Error,
-                script: Some("s1".to_string()),
-                line: Some(4),
-                message: "boom".to_string(),
-            }),
-            ..Outcome::default()
+    fn what_came_back_is_its_status_its_time_and_its_size() {
+        let response: SentResponse = serde_json::from_value(serde_json::json!({
+            "status": 201, "reason": "Created", "millis": 12, "size": 34, "url": "", "headers": [],
+            "body": "", "binary": false, "cut": false, "incomplete": false, "redirects": [],
+            "language": "json", "pretty": null, "cookies": [], "graphql": null,
+            "exchange": { "method": "GET", "url": "", "headers": [], "body": { "kind": "none" } },
+        }))
+        .unwrap();
+
+        let expected = ConsoleLine::In {
+            status: 201,
+            reason: "Created".to_string(),
+            millis: 12,
+            size: 34,
+            by: Some(origin(&scripts()[0])),
         };
-        let secrets = [("token".to_string(), "s3cr3t".to_string())];
+        assert_eq!(answered(&response, Some(origin(&scripts()[0]))), expected);
+        assert_eq!(lines(Vec::new(), vec![sent(Ok(response))], &Outcome::default())[1], expected);
+    }
 
-        let lines = phase(logs, sends, &outcome, &scripts, &secrets);
+    /// The order it happened in: a script's send around what it logged meanwhile.
+    #[test]
+    fn a_phase_says_its_logs_and_its_sends_in_the_order_they_came() {
+        let logs = vec![log("s3cr3t between", "s1", 2), log("last", "gone", 4)];
 
-        let kinds: Vec<&str> = lines
+        let said = lines(logs, vec![sent(Err(SendError::Refused("down".to_string())))], &Outcome::default());
+
+        let by = Some(origin(&scripts()[0]));
+        let expected = [
+            ConsoleLine::Out {
+                method: "DELETE".to_string(),
+                url: "https://auth/{{token}}".to_string(),
+                headers: Vec::new(),
+                by: by.clone(),
+            },
+            ConsoleLine::Log { level: LogLevel::Warn, text: "{{token}} between".to_string(), by: by.clone() },
+            ConsoleLine::Failed { code: ErrorCode::HttpRefused, params: BTreeMap::new(), by },
+            ConsoleLine::Log { level: LogLevel::Warn, text: "last".to_string(), by: None },
+        ];
+        assert_eq!(said, expected);
+    }
+
+    #[test]
+    fn logs_of_one_instant_keep_their_order() {
+        let said = lines(
+            vec![log("a", "s1", 1), log("b", "s1", 1), log("c", "s1", 0)],
+            Vec::new(),
+            &Outcome::default(),
+        );
+
+        let texts: Vec<_> = said
             .iter()
-            .map(|(_, line)| match line {
-                ConsoleLine::Out { .. } => "out",
-                ConsoleLine::In { .. } => "in",
-                ConsoleLine::Failed { .. } => "failed",
-                ConsoleLine::Log { .. } => "log",
-                ConsoleLine::Test { .. } => "test",
-                ConsoleLine::Stopped { .. } => "stopped",
-                ConsoleLine::Missed { .. } => "missed",
+            .map(|line| match line {
+                ConsoleLine::Log { text, .. } => text.as_str(),
+                _ => "",
             })
             .collect();
-        assert_eq!(kinds, ["out", "log", "failed", "test", "stopped"]);
-        let ConsoleLine::Log { text, by, .. } = &lines[1].1 else {
-            panic!("not a log");
+        assert_eq!(texts, ["c", "a", "b"]);
+    }
+
+    /// After what the phase logged: the tests that failed, then what stopped it.
+    #[test]
+    fn a_phase_ends_on_its_failed_tests_and_what_stopped_it() {
+        let test = |name: &str| TestResult {
+            name: name.to_string(),
+            script: Some("s2".to_string()),
+            ..TestResult::default()
         };
-        assert_eq!(text, "token {{token}}");
-        assert_eq!(
-            by.as_ref().map(|by| by.level),
-            Some(ScriptLevel::Collection)
-        );
-        let ConsoleLine::Failed { code, .. } = &lines[2].1 else {
-            panic!("not a failure");
+        let failed = TestResult {
+            expected: Some("\"s3cr3t\"".to_string()),
+            actual: Some("\"usd\"".to_string()),
+            message: Some("not s3cr3t".to_string()),
+            ..test("currency s3cr3t")
         };
-        assert_eq!(*code, ErrorCode::HttpRefused);
-        let ConsoleLine::Test { by, .. } = &lines[3].1 else {
-            panic!("not a test");
+        let failure = ScriptFailure {
+            kind: FailureKind::Error,
+            script: Some("s1".to_string()),
+            line: Some(4),
+            message: "boom".to_string(),
         };
-        assert_eq!(by.as_ref().map(|by| by.kind), Some(ScriptKind::Tests));
+        let outcome = Outcome {
+            tests: vec![
+                TestResult { passed: true, ..test("passes") },
+                TestResult { skipped: true, ..test("later") },
+                failed,
+            ],
+            failure: Some(failure.clone()),
+            ..Outcome::default()
+        };
+
+        let said = lines(vec![log("first", "s1", 0)], Vec::new(), &outcome);
+
+        let expected = ConsoleLine::Test {
+            name: "currency {{token}}".to_string(),
+            expected: Some("\"{{token}}\"".to_string()),
+            actual: Some("\"usd\"".to_string()),
+            message: Some("not {{token}}".to_string()),
+            by: Some(origin(&scripts()[1])),
+        };
+        assert_eq!(said.len(), 3);
+        assert_eq!(said[1], expected);
+        assert_eq!(said[2], ConsoleLine::Stopped { stop: ScriptStop::of(&failure, &scripts()) });
+    }
+
+    #[test]
+    fn a_text_is_cut_where_a_secret_is_written_as_its_name() {
+        for (text, parts) in [
+            ("", vec![]),
+            ("plain", vec![("plain", false)]),
+            ("{{token}}", vec![("{{token}}", true)]),
+            ("a {{b}} c {{d}}", vec![("a ", false), ("{{b}}", true), (" c ", false), ("{{d}}", true)]),
+            ("open {{b", vec![("open {{b", false)]),
+            ("{{}} x", vec![("{{", false), ("}} x", false)]),
+            ("{{a{{b}}", vec![("{{", false), ("a", false), ("{{b}}", true)]),
+        ] {
+            let cut = secret_segments(text);
+            let cut: Vec<(&str, bool)> = cut.iter().map(|(part, secret)| (part.as_str(), *secret)).collect();
+            assert_eq!(cut, parts, "{text}");
+        }
     }
 }

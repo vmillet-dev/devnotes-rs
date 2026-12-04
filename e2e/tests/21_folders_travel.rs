@@ -18,10 +18,7 @@ fn named(name: &str) -> impl Fn(&Node) -> bool + '_ {
 }
 
 fn folders_named(tree: &Tree, name: &str) -> usize {
-    tree.texts("folder-option")
-        .iter()
-        .filter(|row| *row == name)
-        .count()
+    tree.texts("folder-option").iter().filter(|row| *row == name).count()
 }
 
 fn write(app: &mut App, title: &str) {
@@ -36,9 +33,7 @@ fn make_folder(app: &mut App, name: &str) {
     app.click("folder-create-open");
     app.fill("folder-create-input", name);
     app.press(Key::Enter, Modifiers::NONE);
-    app.eventually("the folder is listed", |tree| {
-        folders_named(tree, name) == 1
-    });
+    app.eventually("the folder is listed", |tree| folders_named(tree, name) == 1);
 }
 
 fn menu(app: &mut App, entry: &str) {
@@ -89,16 +84,13 @@ fn folders_travel() {
         menu(&mut app, "import");
         report(&mut app);
         app.click_where("space-option", named(SPACE));
-        app.eventually("the two notes are drawn", |tree| {
-            tree.count("note-card") == 2
-        });
+        app.eventually("the two notes are drawn", |tree| tree.count("note-card") == 2);
         let tree = app.tree();
         assert_eq!(folders_named(&tree, CITED), 1);
         assert_eq!(folders_named(&tree, UNCITED), 0, "cited by nobody");
         app.click_where("folder-option", named(CITED));
         app.eventually("the folder holds its note", |tree| {
-            tree.count("note-card") == 1
-                && tree.texts("note-card-title").contains(&FILED.to_owned())
+            tree.count("note-card") == 1 && tree.texts("note-card-title").contains(&FILED.to_owned())
         });
     });
 
