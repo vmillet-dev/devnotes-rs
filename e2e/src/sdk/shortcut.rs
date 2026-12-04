@@ -34,8 +34,18 @@ pub enum Shortcut {
     Italic,
     /// Alt+↑: moves what has the keyboard up.
     MoveUp,
+    /// Alt+↓: moves what has the keyboard down.
+    MoveDown,
+    /// Alt+→: moves what has the keyboard into what is above it.
+    MoveIn,
     /// Alt+←: moves what has the keyboard out of what it is in.
     MoveOut,
+    /// Space.
+    Space,
+    /// Ctrl+Enter: sends the request open.
+    Send,
+    /// Ctrl+S: saves the request open.
+    Save,
     /// Del.
     Delete,
     /// Ctrl+Z.
@@ -84,6 +94,11 @@ impl Shortcut {
             Self::NewDrawing => (Key::D, Modifiers::COMMAND | Modifiers::SHIFT),
             Self::Italic => (Key::I, Modifiers::COMMAND),
             Self::MoveUp => (Key::ArrowUp, Modifiers::ALT),
+            Self::MoveDown => (Key::ArrowDown, Modifiers::ALT),
+            Self::MoveIn => (Key::ArrowRight, Modifiers::ALT),
+            Self::Space => (Key::Space, Modifiers::NONE),
+            Self::Send => (Key::Enter, Modifiers::COMMAND),
+            Self::Save => (Key::S, Modifiers::COMMAND),
             Self::MoveOut => (Key::ArrowLeft, Modifiers::ALT),
             Self::Delete => (Key::Delete, Modifiers::NONE),
             Self::Undo => (Key::Z, Modifiers::COMMAND),

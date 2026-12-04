@@ -156,6 +156,12 @@ impl App {
         self.click_at(middle(bounds), PointerButton::Secondary);
     }
 
+    /// The middle button, on the `n`th `id` in reading order, counting from 0.
+    pub(super) fn middle_click_nth(&mut self, id: &str, n: usize, name: &str) {
+        let bounds = self.place(name, |tree| tree.all(id).get(n).and_then(|node| node.bounds()));
+        self.click_at(middle(bounds), PointerButton::Middle);
+    }
+
     /// A press and a release elsewhere, the pointer moved half way between: what a gesture needs to
     /// tell a drag from a click.
     pub(super) fn drag(&mut self, from: Pos2, to: Pos2) {
@@ -203,6 +209,12 @@ impl App {
         self.type_text(text);
     }
 
+    /// As `fill`, the `n`th field wearing `id`, in reading order, counting from 0.
+    pub(super) fn fill_nth(&mut self, id: &str, n: usize, name: &str, text: &str) {
+        self.take_nth_keyboard(id, n, name);
+        self.type_text(text);
+    }
+
     /// Types over what a field holds. ⚠️ Not by a second click, which selects a word only within
     /// the double click's delay: the machine's speed.
     pub(super) fn replace(&mut self, id: &str, name: &str, text: &str) {
@@ -215,10 +227,14 @@ impl App {
     /// click can land in a frame that drops it; the next comes a few frames later — two at once
     /// would be a double click.
     pub(super) fn take_keyboard(&mut self, id: &str, name: &str) {
+        self.take_nth_keyboard(id, 0, name);
+    }
+
+    fn take_nth_keyboard(&mut self, id: &str, n: usize, name: &str) {
         let until = Instant::now() + PATIENCE;
         loop {
-            self.click(id, name);
-            if (0..5).any(|_| self.tree().has_focus(id)) {
+            self.click_nth(id, n, name);
+            if (0..5).any(|_| self.tree().nth_has_focus(id, n)) {
                 return;
             }
             assert!(Instant::now() < until, "« {} »: {name} never took the keyboard", current_step());

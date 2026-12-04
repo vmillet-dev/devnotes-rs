@@ -27,6 +27,7 @@ impl Window<'_> {
 
     /// Makes the window wide enough for a note beside its cards, or over them with its details.
     pub fn widen(&mut self) {
+        self.0.wide = true;
         self.0.driver.resize(1_440, 900);
     }
 

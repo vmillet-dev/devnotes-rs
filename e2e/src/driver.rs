@@ -133,6 +133,12 @@ impl Tree {
         self.focused().is_some_and(|node| node.author_id() == Some(id))
     }
 
+    /// Whether the `n`th control wearing `id` has the keyboard, in reading order.
+    pub(crate) fn nth_has_focus(&self, id: &str, n: usize) -> bool {
+        let nth = self.all(id).get(n).copied();
+        nth.zip(self.focused()).is_some_and(|(nth, focused)| std::ptr::eq(nth, focused))
+    }
+
     /// What the control that has the keyboard says.
     pub(crate) fn focused_says(&self) -> String {
         self.focused().map(said).unwrap_or_default()
