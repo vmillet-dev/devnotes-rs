@@ -24,7 +24,7 @@ mod titlebar;
 mod tools;
 mod widgets;
 
-pub use app::{Desktop, DevNotesApp, Startup};
+pub use app::{App, Desktop, Startup};
 pub use inputs::{Inbox, Input, channel};
 pub use services::errors::ErrorNotifier;
 pub use services::global_keys::described as global_keys;

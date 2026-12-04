@@ -6,11 +6,11 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use engine::http::model::{HttpMethod, RequestKind};
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{click, open_library, present, settle};
 
 /// A request open in the HTTP area, its URL changed and not saved.
-fn an_unsaved_request(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
+fn an_unsaved_request(directory: &std::path::Path) -> Harness<'static, App> {
     let mut harness = open_library(directory);
     let backend = harness.state().backend();
     let api = crate::http::tests::collection(backend, "API");
@@ -34,7 +34,7 @@ fn an_unsaved_request(directory: &std::path::Path) -> Harness<'static, DevNotesA
     harness
 }
 
-fn unsaved(harness: &Harness<'_, DevNotesApp>) -> bool {
+fn unsaved(harness: &Harness<'_, App>) -> bool {
     harness
         .state()
         .state
@@ -57,7 +57,7 @@ fn ctrl_s_under_the_cookie_jar_saves_nothing_underneath() {
     assert!(unsaved(&harness), "the request under the jar was saved");
 }
 
-fn focused(harness: &Harness<'_, DevNotesApp>) -> Option<String> {
+fn focused(harness: &Harness<'_, App>) -> Option<String> {
     harness
         .query_all_by(|node| node.is_focused() && node.author_id().is_some())
         .find_map(|node| node.accesskit_node().author_id().map(str::to_owned))

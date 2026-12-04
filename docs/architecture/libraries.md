@@ -104,7 +104,7 @@ open, but all of them. What is done about it:
 - an index entry wipes its texts when it is dropped (`zeroize`), and so do the folder names
   and global values the index replaces or drops;
 - the index is emptied when another library is opened, when a copy is restored, and when the
-  application exits (`Engine::wipe_index`, queued by `DevNotesApp::on_exit` behind the last write);
+  application exits (`Engine::wipe_index`, queued by `App::on_exit` behind the last write);
 - nothing of it is logged, nor sent in an event (`IndexProgress` carries two counts).
 
 What is not: the copies a view makes are ordinary `String`s, dropped unwiped, as before the
@@ -473,7 +473,7 @@ and decrypted is time every other command would spend waiting.
 document reads it from disk, so DevNotes writes a decrypted copy under `app_data_dir()/open/`
 and opens that — one click, as before. The copy is `<id>/<its own name>` (`Attachment::opened_copy`):
 the viewer shows the name the user knows, and two of one name do not meet. Those copies are swept on the way out
-(`DevNotesApp::on_exit`) and again at every launch, which is what covers one another application
+(`App::on_exit`) and again at every launch, which is what covers one another application
 still held, and a crash. ⚠️ The profile and **not** the OS temporary directory: that one is
 shared with every account on the machine, where the copy would be readable by all of them
 and a directory somebody else created first would be theirs rather than ours.

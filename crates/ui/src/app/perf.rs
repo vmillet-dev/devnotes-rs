@@ -16,14 +16,14 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use engine::db::run_here;
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::startup;
 use crate::action::Action;
 use crate::gate::IndexFill;
 use crate::state::Area;
 use crate::testing::PASSPHRASE;
 
-type Window = Harness<'static, DevNotesApp>;
+type Window = Harness<'static, App>;
 
 /// The reference screen, 1 920 × 1 080, less the window's frame.
 const SIZE: (f32, f32) = (1904.0, 1041.0);
@@ -127,7 +127,7 @@ fn launch(profile: &Path) -> Window {
         .with_size(vec2(SIZE.0, SIZE.1))
         .with_step_dt(FRAME)
         .with_max_steps(100_000)
-        .build_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+        .build_eframe(|cc| App::new(cc, startup).unwrap());
     window
         .ctx
         .set_missing_glyph_policy(egui::epaint::text::MissingGlyphPolicy::Tofu);

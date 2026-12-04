@@ -4,18 +4,18 @@ use egui::{ViewportCommand as Command, ViewportEvent, ViewportId, ViewportInfo};
 use egui_kittest::Harness;
 use platform::tray;
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{commands, startup, startup_with, with_a_tray};
 use crate::action::{Action, GlobalAction};
 use crate::inputs::Input;
 use crate::state::out_of_sight;
 
-fn press_the_close_button(harness: &mut Harness<'_, DevNotesApp>) {
+fn press_the_close_button(harness: &mut Harness<'_, App>) {
     viewport(harness).events.push(ViewportEvent::Close);
     harness.step();
 }
 
-fn viewport<'a>(harness: &'a mut Harness<'_, DevNotesApp>) -> &'a mut ViewportInfo {
+fn viewport<'a>(harness: &'a mut Harness<'_, App>) -> &'a mut ViewportInfo {
     harness.input_mut().viewports.entry(ViewportId::ROOT).or_default()
 }
 
@@ -50,7 +50,7 @@ fn with_the_preference_off_the_close_button_ends_the_application() {
 #[test]
 fn without_a_tray_the_close_button_hides_the_window_all_the_same() {
     let directory = tempfile::tempdir().unwrap();
-    let mut harness = Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
+    let mut harness = Harness::new_eframe(|cc| App::new(cc, startup(directory.path())).unwrap());
 
     press_the_close_button(&mut harness);
 
@@ -60,7 +60,7 @@ fn without_a_tray_the_close_button_hides_the_window_all_the_same() {
 #[test]
 fn without_a_tray_and_with_the_preference_off_the_close_button_ends_the_application() {
     let directory = tempfile::tempdir().unwrap();
-    let mut harness = Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
+    let mut harness = Harness::new_eframe(|cc| App::new(cc, startup(directory.path())).unwrap());
     harness.state_mut().state.settings.close_to_tray = false;
 
     press_the_close_button(&mut harness);
@@ -76,7 +76,7 @@ fn a_second_launch_s_palette_brings_the_hidden_window_back() {
     let (inbox, waker, receiver) = crate::inputs::channel();
     let posted = inbox.clone();
     let startup = startup_with(directory.path(), (inbox, waker, receiver));
-    let mut harness = Harness::new_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+    let mut harness = Harness::new_eframe(|cc| App::new(cc, startup).unwrap());
     press_the_close_button(&mut harness);
 
     posted.post(Input::Instance(platform::instance::Message::Action("palette".to_owned())));
@@ -91,7 +91,7 @@ fn without_a_tray_a_second_launch_brings_the_hidden_window_back() {
     let (inbox, waker, receiver) = crate::inputs::channel();
     let posted = inbox.clone();
     let startup = startup_with(directory.path(), (inbox, waker, receiver));
-    let mut harness = Harness::new_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+    let mut harness = Harness::new_eframe(|cc| App::new(cc, startup).unwrap());
     press_the_close_button(&mut harness);
 
     posted.post(Input::Instance(platform::instance::Message::Reveal));
@@ -177,7 +177,7 @@ fn closed_maximised_it_asks_to_be_maximised_once_shown() {
     let mut startup = startup(directory.path());
     startup.geometry =
         Some(platform::window::Geometry { x: 0.0, y: 0.0, width: 800.0, height: 600.0, maximized: true });
-    let mut harness = Harness::new_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+    let mut harness = Harness::new_eframe(|cc| App::new(cc, startup).unwrap());
     // The first frame again: the harness draws it while it is built, its commands behind us.
     harness.state_mut().shown = false;
     harness.step();

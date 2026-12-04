@@ -7,12 +7,12 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use i18n::Language;
 
-use super::DevNotesApp;
+use super::App;
 use super::about_link_tests::Opened;
 use super::tests::{click, count, open_library, present, settle};
 use crate::api::help;
 
-fn open(directory: &std::path::Path, language: Language) -> Harness<'static, DevNotesApp> {
+fn open(directory: &std::path::Path, language: Language) -> Harness<'static, App> {
     let mut harness = open_library(directory);
     harness.state_mut().state.language = language;
     click(&mut harness, "about-open");
@@ -21,27 +21,27 @@ fn open(directory: &std::path::Path, language: Language) -> Harness<'static, Dev
     harness
 }
 
-fn title(harness: &Harness<'_, DevNotesApp>) -> String {
+fn title(harness: &Harness<'_, App>) -> String {
     let node = harness.get_by(|node| node.author_id() == Some("docs-title"));
     node.accesskit_node().label().unwrap_or_default()
 }
 
-fn search(harness: &mut Harness<'_, DevNotesApp>, words: &str) {
+fn search(harness: &mut Harness<'_, App>, words: &str) {
     click(harness, "docs-search");
     harness.get_by(|node| node.author_id() == Some("docs-search")).type_text(words);
     settle(harness);
 }
 
 /// Scrolled to, then clicked: what is out of sight is under the window's edge, or past it.
-fn reach(harness: &mut Harness<'_, DevNotesApp>, author_id: &str) {
+fn reach(harness: &mut Harness<'_, App>, author_id: &str) {
     harness.get_by(|node| node.author_id() == Some(author_id)).scroll_to_me();
     settle(harness);
     click(harness, author_id);
 }
 
 /// The first of several nodes of one address.
-fn click_first(harness: &mut Harness<'_, DevNotesApp>, author_id: &str) {
-    let first = |harness: &Harness<'_, DevNotesApp>, scroll: bool| {
+fn click_first(harness: &mut Harness<'_, App>, author_id: &str) {
+    let first = |harness: &Harness<'_, App>, scroll: bool| {
         let node = harness
             .get_all_by(|node| node.author_id() == Some(author_id))
             .next()
@@ -118,7 +118,7 @@ fn a_section_of_the_page_is_reached_from_the_list() {
     let directory = tempfile::tempdir().unwrap();
     let mut harness = open(directory.path(), Language::Fr);
     reach(&mut harness, "docs-page-safety");
-    let place = |harness: &Harness<'_, DevNotesApp>| {
+    let place = |harness: &Harness<'_, App>| {
         harness
             .get_all_by(|node| node.author_id() == Some("docs-section"))
             .find(|node| node.accesskit_node().label().as_deref() == Some("La corbeille et Ctrl Z"))

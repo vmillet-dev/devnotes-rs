@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use egui_kittest::Harness;
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{commands, open_library, settle};
 use crate::state::out_of_sight;
 
@@ -18,7 +18,7 @@ impl platform::notify::Notifier for Toasts {
     }
 }
 
-fn copied_from_the_palette(harness: &mut Harness<'_, DevNotesApp>, from_elsewhere: bool) -> Arc<Toasts> {
+fn copied_from_the_palette(harness: &mut Harness<'_, App>, from_elsewhere: bool) -> Arc<Toasts> {
     let toasts = Arc::new(Toasts::default());
     let ctx = harness.ctx.clone();
     let app = harness.state_mut();

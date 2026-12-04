@@ -3,15 +3,15 @@
 
 use egui_kittest::Harness;
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{click, count, open_library, present, settle, type_into};
 
-fn libraries_panel(harness: &mut Harness<'_, DevNotesApp>) {
+fn libraries_panel(harness: &mut Harness<'_, App>) {
     click(harness, "file-menu");
     click(harness, "file-libraries");
 }
 
-fn first_launch_gate(harness: &mut Harness<'_, DevNotesApp>) {
+fn first_launch_gate(harness: &mut Harness<'_, App>) {
     type_into(harness, "vault-passphrase", crate::testing::PASSPHRASE);
     type_into(harness, "vault-confirmation", crate::testing::PASSPHRASE);
     click(harness, "vault-submit");
@@ -19,7 +19,7 @@ fn first_launch_gate(harness: &mut Harness<'_, DevNotesApp>) {
 }
 
 /// A second library, made from the panel and passed through the gate.
-fn with_two_libraries(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
+fn with_two_libraries(directory: &std::path::Path) -> Harness<'static, App> {
     let mut harness = open_library(directory);
     libraries_panel(&mut harness);
     type_into(&mut harness, "library-new-name", "Boulot");

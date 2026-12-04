@@ -5,23 +5,23 @@ use std::sync::Arc;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{click, open_library, present, settle, type_into};
 
 const PHRASE: &str = "an export passphrase";
 
-fn export(harness: &mut Harness<'_, DevNotesApp>) {
+fn export(harness: &mut Harness<'_, App>) {
     click(harness, "file-menu");
     click(harness, "file-option-exportAll");
     settle(harness);
 }
 
-fn can_submit(harness: &Harness<'_, DevNotesApp>) -> bool {
+fn can_submit(harness: &Harness<'_, App>) -> bool {
     let submit = harness.get_by(|node| node.author_id() == Some("passphrase-prompt-submit"));
     !submit.accesskit_node().is_disabled()
 }
 
-fn asking(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
+fn asking(directory: &std::path::Path) -> Harness<'static, App> {
     let mut harness = open_library(directory);
     let file = directory.join("library.devnotes");
     harness.state_mut().state.dialog = Arc::new(platform::dialog::Fixed(file));

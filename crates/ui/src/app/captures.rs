@@ -7,7 +7,7 @@ use std::path::Path;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::startup;
 use crate::services::time::fake::FakeClock;
 use crate::testing::PASSPHRASE;
@@ -15,18 +15,18 @@ use engine::http::model::{HttpMethod, RequestKind};
 
 const SIZE: egui::Vec2 = egui::vec2(1100.0, 720.0);
 
-fn launch(profile: &Path) -> Harness<'static, DevNotesApp> {
+fn launch(profile: &Path) -> Harness<'static, App> {
     launch_at(profile, SIZE)
 }
 
-fn launch_at(profile: &Path, size: egui::Vec2) -> Harness<'static, DevNotesApp> {
+fn launch_at(profile: &Path, size: egui::Vec2) -> Harness<'static, App> {
     // Loaded before the first frame, as the window has them a moment after: the captures show
     // the colours.
     text::highlight::warm();
     let startup = startup(profile);
     let mut harness = Harness::builder()
         .with_size(size)
-        .build_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+        .build_eframe(|cc| App::new(cc, startup).unwrap());
     harness.state_mut().state.clock = Box::new(FakeClock::at("2026-11-03T09:30:00Z"));
     // The window finds the arrows in the system's fonts, which a bench has not.
     harness
@@ -36,38 +36,38 @@ fn launch_at(profile: &Path, size: egui::Vec2) -> Harness<'static, DevNotesApp> 
     harness
 }
 
-fn settle(harness: &mut Harness<'_, DevNotesApp>) {
+fn settle(harness: &mut Harness<'_, App>) {
     super::tests::settle(harness);
 }
 
-fn click(harness: &mut Harness<'_, DevNotesApp>, author_id: &str) {
+fn click(harness: &mut Harness<'_, App>, author_id: &str) {
     harness.get_by(|node| node.author_id() == Some(author_id)).click();
     settle(harness);
 }
 
-fn type_into(harness: &mut Harness<'_, DevNotesApp>, author_id: &str, words: &str) {
+fn type_into(harness: &mut Harness<'_, App>, author_id: &str, words: &str) {
     click(harness, author_id);
     harness.get_by(|node| node.author_id() == Some(author_id)).type_text(words);
     settle(harness);
 }
 
 /// The band of filters open: « Manage » is at the foot of the tags' menu.
-fn manage_tags(harness: &mut Harness<'_, DevNotesApp>) {
+fn manage_tags(harness: &mut Harness<'_, App>) {
     click(harness, "facet-menu-tag");
     click(harness, "tag-manage");
 }
 
 /// Draws the window as it stands, then again in the other theme, and gives the first one back.
-fn capture(harness: &mut Harness<'_, DevNotesApp>, name: &str) {
+fn capture(harness: &mut Harness<'_, App>, name: &str) {
     shoot(harness, name, true);
 }
 
 /// As `capture`, the pointer still pressed where it is: what a drag shows on its way.
-fn capture_holding(harness: &mut Harness<'_, DevNotesApp>, name: &str) {
+fn capture_holding(harness: &mut Harness<'_, App>, name: &str) {
     shoot(harness, name, false);
 }
 
-fn shoot(harness: &mut Harness<'_, DevNotesApp>, name: &str, pointer_gone: bool) {
+fn shoot(harness: &mut Harness<'_, App>, name: &str, pointer_gone: bool) {
     let directory = std::env::var_os("DEVNOTES_CAPTURES");
     for _ in 0..2 {
         let theme = match harness.ctx.theme() {
@@ -257,7 +257,7 @@ fn the_update_prompt() {
 }
 
 /// A library holding `API Paiements`, the HTTP area shown.
-fn http_area(profile: &Path) -> Harness<'static, DevNotesApp> {
+fn http_area(profile: &Path) -> Harness<'static, App> {
     let mut harness = launch(profile);
     type_into(&mut harness, "vault-passphrase", PASSPHRASE);
     type_into(&mut harness, "vault-confirmation", PASSPHRASE);
@@ -918,7 +918,7 @@ fn the_board_of_the_samples() {
 
 /// A press at `from`, then the pointer moved by `by` in steps and held there: where it is.
 fn drag_to(
-    harness: &mut Harness<'_, DevNotesApp>,
+    harness: &mut Harness<'_, App>,
     from: egui::Pos2,
     button: egui::PointerButton,
     by: egui::Vec2,
@@ -936,7 +936,7 @@ fn drag_to(
     from + by
 }
 
-fn release(harness: &mut Harness<'_, DevNotesApp>, at: egui::Pos2, button: egui::PointerButton) {
+fn release(harness: &mut Harness<'_, App>, at: egui::Pos2, button: egui::PointerButton) {
     harness.event(egui::Event::PointerButton {
         pos: at,
         button,
@@ -947,7 +947,7 @@ fn release(harness: &mut Harness<'_, DevNotesApp>, at: egui::Pos2, button: egui:
 }
 
 /// The window as it stands, the pointer still held: a gesture under way, in one theme.
-fn holding(harness: &mut Harness<'_, DevNotesApp>, name: &str) {
+fn holding(harness: &mut Harness<'_, App>, name: &str) {
     let image = harness.render().expect("a software adapter draws the window");
     if let Some(directory) = std::env::var_os("DEVNOTES_CAPTURES") {
         std::fs::create_dir_all(&directory).unwrap();
@@ -956,7 +956,7 @@ fn holding(harness: &mut Harness<'_, DevNotesApp>, name: &str) {
 }
 
 /// The Dessin of `kinds`, as it opens and with a shape selected.
-fn drawing_editor(harness: &mut Harness<'_, DevNotesApp>) {
+fn drawing_editor(harness: &mut Harness<'_, App>) {
     harness
         .get_by(|node| {
             node.author_id() == Some("note-card-open") && node.label().as_deref() == Some("Sketch")
@@ -1237,7 +1237,7 @@ const WIDE_SCENE: &str = r#"{"version":1,"scene":{"objects":[
 ]}}"#;
 
 /// The window, a drawing of that scene open in it.
-fn with_a_drawing(profile: &std::path::Path, scene: &str) -> Harness<'static, DevNotesApp> {
+fn with_a_drawing(profile: &std::path::Path, scene: &str) -> Harness<'static, App> {
     let mut harness = launch_at(profile, egui::vec2(1440.0, 900.0));
     type_into(&mut harness, "vault-passphrase", PASSPHRASE);
     type_into(&mut harness, "vault-confirmation", PASSPHRASE);
@@ -1582,7 +1582,7 @@ fn an_http_tab_dragged_along_the_strip() {
             .click();
         settle(&mut harness);
     }
-    let tab = |harness: &Harness<'_, DevNotesApp>, name: &str| {
+    let tab = |harness: &Harness<'_, App>, name: &str| {
         harness
             .get_by(|node| {
                 node.author_id() == Some("http-tab-open")
@@ -1648,7 +1648,7 @@ fn a_folder_dropped_onto_another_space() {
     .unwrap();
     harness.state_mut().state.revision.bump();
     settle(&mut harness);
-    let at = |harness: &Harness<'_, DevNotesApp>, author_id: &str, name: &str| {
+    let at = |harness: &Harness<'_, App>, author_id: &str, name: &str| {
         harness
             .get_by(|node| node.author_id() == Some(author_id) && node.label().as_deref() == Some(name))
             .rect()
@@ -1686,12 +1686,11 @@ fn a_drawing_in_a_note() {
     type_into(&mut harness, "vault-confirmation", PASSPHRASE);
     click(&mut harness, "vault-submit");
     settle(&mut harness);
-    let id = |harness: &Harness<'_, DevNotesApp>, title| {
-        crate::testing::note(&harness.state().backend, title).id.clone()
-    };
+    let id =
+        |harness: &Harness<'_, App>, title| crate::testing::note(&harness.state().backend, title).id.clone();
     let scene = id(&harness, "Architecture");
     let note = id(&harness, "Bienvenue dans DevNotes");
-    let rewrite = |harness: &mut Harness<'_, DevNotesApp>, id: &str, kind, content: String| {
+    let rewrite = |harness: &mut Harness<'_, App>, id: &str, kind, content: String| {
         let patch = NotePatch { kind: Some(kind), content: Some(content), ..NotePatch::default() };
         let engine = harness.state().backend.engine().clone();
         let id = id.to_owned();
@@ -1894,7 +1893,7 @@ fn deleting_a_space_and_a_folder() {
     crate::notes::bench::space(backend, "Archives");
     harness.state_mut().state.revision.bump();
     settle(&mut harness);
-    let options = |harness: &mut Harness<'static, DevNotesApp>, author_id: &str, name: &str| {
+    let options = |harness: &mut Harness<'static, App>, author_id: &str, name: &str| {
         harness
             .get_by(|node| {
                 node.author_id() == Some(author_id) && node.label().is_some_and(|label| label.ends_with(name))
