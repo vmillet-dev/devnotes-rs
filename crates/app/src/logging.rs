@@ -84,7 +84,7 @@ fn start_as(directory: &Path, build: Build) -> Option<LoggerHandle> {
     };
     let file = FileSpec::default()
         .directory(directory)
-        .basename("devnotes")
+        .basename(brand::SLUG)
         .suppress_timestamp();
     let handle = FileLogWriter::builder(file)
         .append()
@@ -98,7 +98,7 @@ fn start_as(directory: &Path, build: Build) -> Option<LoggerHandle> {
                 .format_for_stderr(line)
                 .start()
         })
-        .inspect_err(|error| eprintln!("devnotes: no log file: {error}"))
+        .inspect_err(|error| eprintln!("{}: no log file: {error}", brand::SLUG))
         .ok()?;
     if unreadable {
         log::warn!("{LEVELS} is no log specification: the levels of the build apply");

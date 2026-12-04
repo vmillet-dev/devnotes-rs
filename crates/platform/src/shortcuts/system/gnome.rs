@@ -12,7 +12,7 @@ const LIST: &str = "org.gnome.settings-daemon.plugins.media-keys";
 const ENTRY: &str = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding";
 const BASE: &str = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/";
 /// Ours, among the person's: rewritten or removed with the preference, theirs left alone.
-const OURS: &str = "devnotes-";
+const OURS: &str = concat!(brand::slug!(), "-");
 
 /// A GNOME session whose settings take custom shortcuts.
 pub(super) fn offered() -> bool {
@@ -44,7 +44,7 @@ pub(super) fn bind(wanted: &[(Global, String)], described: &[(Global, String)]) 
             .iter()
             .find(|(named, _)| *named == global)
             .map_or(global.name(), |(_, words)| words.as_str());
-        let name = format!("DevNotes — {words}");
+        let name = format!("{} — {words}", brand::NAME);
         gsettings(&["set", &entry, "name", &notation::gvariant(&name)])?;
         let command = super::super::command(global);
         gsettings(&["set", &entry, "command", &notation::gvariant(&command)])?;

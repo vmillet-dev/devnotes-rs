@@ -55,7 +55,7 @@ pub(super) fn page(ui: &mut Ui, state: &AppState, settings: &mut Settings, view:
                 held_elsewhere(ui, state, action, settings);
             });
         }
-        note(ui, &tr(said));
+        note(ui, &i18n::translate(language, said, &[("binary", brand::SLUG.into())]));
         if scope == Scope::Global && holder == Holder::Nobody {
             commands(ui);
         }

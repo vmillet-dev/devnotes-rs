@@ -74,6 +74,7 @@ e2e = ["eframe/inspection", "platform/e2e", "ui/e2e"]
 profiling = ["dep:profiling", "dep:puffin", "dep:puffin_http", "profiling/profile-with-puffin"]
 
 [dependencies]
+brand.workspace = true
 engine.workspace = true
 platform.workspace = true
 ui.workspace = true

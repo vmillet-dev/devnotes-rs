@@ -14,6 +14,7 @@ publish = false
 e2e = []
 
 [dependencies]
+brand.workspace = true
 engine.workspace = true
 text.workspace = true
 richtext.workspace = true

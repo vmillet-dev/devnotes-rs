@@ -7,7 +7,7 @@ use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 
 use super::{Autostart, NoAutostart};
 
-const ENTRY: &str = "devnotes";
+const ENTRY: &str = brand::SLUG;
 
 struct System(AutoLaunch);
 

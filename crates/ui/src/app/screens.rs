@@ -50,9 +50,9 @@ fn output() -> Option<PathBuf> {
 
 fn preferences(compact: bool) -> Preferences {
     let mut preferences = Preferences::default();
-    preferences.set("devnotes.locale", "en");
+    preferences.set("locale", "en");
     if compact {
-        preferences.set("devnotes.density", "compact");
+        preferences.set("density", "compact");
     }
     preferences
 }

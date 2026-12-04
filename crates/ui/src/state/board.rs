@@ -25,7 +25,7 @@ use crate::services::preferences::Preferences;
 
 /// One key per space, not one map: arranging one space must not move the switch on the others.
 fn view_key(space_id: &str) -> String {
-    format!("devnotes.notes.view.{space_id}")
+    format!("notes.view.{space_id}")
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -455,7 +455,7 @@ mod tests {
 
         assert_eq!(Mode::read(&preferences, "a"), Mode::Board);
         assert_eq!(Mode::read(&preferences, "b"), Mode::List);
-        preferences.set("devnotes.notes.view.b", "grid");
+        preferences.set("notes.view.b", "grid");
         assert_eq!(Mode::read(&preferences, "b"), Mode::List);
     }
 

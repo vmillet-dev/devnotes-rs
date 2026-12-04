@@ -9,7 +9,7 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 /// Spelled once, so the sidecars below cannot drift from it.
 macro_rules! database {
     () => {
-        "devnotes.sqlite3"
+        concat!(brand::slug!(), ".sqlite3")
     };
 }
 
@@ -70,14 +70,16 @@ pub(crate) fn parse_stamp(name: &str) -> Option<DateTime<Utc>> {
 mod tests {
     use super::*;
 
-    /// ⚠️ Each name is where an installed copy looks: spelled out here, a rename fails a test
-    /// before it sends anyone's application looking for files under a new name.
+    /// ⚠️ Each name is where an installed copy looks: spelled out here, a change other than of
+    /// the slug (D36) fails a test before it sends anyone's application looking for new files.
     #[test]
     fn every_name_on_disk_is_spelled_as_installed_copies_wrote_it() {
+        let database = format!("{}.sqlite3", brand::SLUG);
+        assert_eq!(
+            [DATABASE, DATABASE_SIDECARS[0], DATABASE_SIDECARS[1]],
+            [database.clone(), format!("{database}-wal"), format!("{database}-shm")]
+        );
         let names = [
-            (DATABASE, "devnotes.sqlite3"),
-            (DATABASE_SIDECARS[0], "devnotes.sqlite3-wal"),
-            (DATABASE_SIDECARS[1], "devnotes.sqlite3-shm"),
             (KEY_FILE, "vault.json"),
             (ATTACHMENTS, "attachments"),
             (BACKUPS, "backups"),

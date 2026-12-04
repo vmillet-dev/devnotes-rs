@@ -180,8 +180,8 @@ fn rail_content(ui: &mut Ui, state: &AppState, id: &str, view: &mut View) -> Opt
 
 fn site_of(language: Language) -> &'static str {
     match language {
-        Language::Fr => "https://devnotes.fr/docs",
-        Language::En => "https://devnotes.fr/en/docs",
+        Language::Fr => concat!(brand::site!(), "/docs"),
+        Language::En => concat!(brand::site!(), "/en/docs"),
     }
 }
 

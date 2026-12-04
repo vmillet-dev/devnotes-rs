@@ -1,10 +1,16 @@
 //! A Note read in and written back (`golden/markdown`), and typed text as it is stored
 //! (`golden/markdown-escape`): byte for byte.
 
+use richtext::picture::DRAWING_SOURCE;
 use serde_json::Value;
 
 fn cases(json: &str) -> Vec<Value> {
     serde_json::from_str(json).unwrap()
+}
+
+/// A drawing's address is the application's: the cases name it `{{drawing}}`.
+fn filled(case: &Value, side: &str) -> String {
+    case[side].as_str().unwrap().replace("{{drawing}}", DRAWING_SOURCE)
 }
 
 #[test]
@@ -12,9 +18,9 @@ fn markdown_is_read_and_written_back_as_stored() {
     let differing: Vec<String> = cases(include_str!("../../../golden/markdown/cases.json"))
         .iter()
         .filter_map(|case| {
-            let input = case["input"].as_str().unwrap();
-            let written = richtext::write(&richtext::read(input));
-            let expected = case["output"].as_str().unwrap();
+            let input = filled(case, "input");
+            let written = richtext::write(&richtext::read(&input));
+            let expected = filled(case, "output");
             (written != expected).then(|| format!("{input:?}\n  gave {written:?}\n  want {expected:?}"))
         })
         .collect();
