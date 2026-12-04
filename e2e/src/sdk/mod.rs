@@ -18,6 +18,7 @@ mod help;
 mod history;
 mod http;
 mod json;
+mod libraries;
 mod notes;
 mod palette;
 mod prefs;
@@ -26,6 +27,7 @@ mod request;
 mod response;
 mod rich;
 mod runner;
+mod security;
 mod selection;
 mod sends;
 mod shortcut;
@@ -33,6 +35,7 @@ mod socket;
 mod tags;
 mod todo;
 mod tools;
+mod transfer;
 mod trash;
 mod tray;
 mod window;
@@ -54,6 +57,7 @@ pub use help::Help;
 pub use history::History;
 pub use http::Http;
 pub use json::{Json, JsonView};
+pub use libraries::Libraries;
 pub use notes::{Kind, Named, Notes, QuickFilter, Sample};
 pub use palette::Palette;
 pub use prefs::{CardKey, DefaultKind, Density, Indent, Language, Page, Prefs, Switch, Theme};
@@ -62,6 +66,7 @@ pub use request::{Auth, Body, Method, Request, Script};
 pub use response::{BodyView, Part, Response};
 pub use rich::{DrawingSize, Presentation, Rich, RichTool};
 pub use runner::Runner;
+pub use security::Security;
 pub use selection::Selection;
 pub use sends::Sends;
 pub use shortcut::Shortcut;
@@ -69,6 +74,7 @@ pub use socket::Socket;
 pub use tags::Tags;
 pub use todo::Todo;
 pub use tools::{Copied, Given, Tools};
+pub use transfer::{Export, Transfer};
 pub use trash::Trash;
 pub use tray::{Tray, TrayEntry};
 pub use window::{Area, Window};
@@ -140,12 +146,24 @@ impl App {
         Self::open(journey)
     }
 
-    fn launch(journey: &'static str, mut set: Vec<(&'static str, OsString)>) -> Self {
-        let room = TempDir::new().expect("a directory of the journey's own");
+    /// DevNotes launched on a profile that outlives it, for a measure: the gate on the screen.
+    pub fn launch_on(profile: &Path) -> Self {
+        Self::start("measure", room(), profile.to_owned(), Vec::new())
+    }
+
+    fn launch(journey: &'static str, set: Vec<(&'static str, OsString)>) -> Self {
+        let room = room();
         let profile = room.path().join("profile");
-        for directory in [&profile, &room.path().join("files")] {
-            std::fs::create_dir(directory).expect("the journey's directories are made");
-        }
+        std::fs::create_dir(&profile).expect("the journey's profile is made");
+        Self::start(journey, room, profile, set)
+    }
+
+    fn start(
+        journey: &'static str,
+        room: TempDir,
+        profile: PathBuf,
+        mut set: Vec<(&'static str, OsString)>,
+    ) -> Self {
         set.push((platform::dialog::E2E_DIALOG, files::answer(room.path()).into()));
         let driver = Driver::launch(journey, profile, terminal(room.path()), set);
         App {
@@ -310,6 +328,21 @@ impl App {
         format!("ws://127.0.0.1:{}", server::serve_socket())
     }
 
+    /// The libraries of the profile.
+    pub fn libraries(&mut self) -> Libraries<'_> {
+        Libraries(self)
+    }
+
+    /// What leaves the library and what comes in.
+    pub fn transfer(&mut self) -> Transfer<'_> {
+        Transfer(self)
+    }
+
+    /// The library's passphrase and its copies.
+    pub fn security(&mut self) -> Security<'_> {
+        Security(self)
+    }
+
     /// The preferences.
     pub fn prefs(&mut self) -> Prefs<'_> {
         Prefs(self)
@@ -403,6 +436,14 @@ impl App {
         self.gate().unlock(PASSPHRASE);
     }
 
+    /// Quits, has the library's database damaged while DevNotes is closed, and starts it again.
+    pub fn relaunch_damaged(&mut self) {
+        self.driver.hand_over(Some("quit"));
+        self.driver.ended();
+        files::damage_library(self.profile());
+        self.driver.start_again();
+    }
+
     /// *File → Quit*, clicked again as it asks, and DevNotes ends.
     pub fn quit_from_the_menu(mut self) {
         self.click("file-menu", "the « File » menu");
@@ -424,6 +465,11 @@ impl App {
     /// The window as it stands, kept beside the journey's other captures.
     pub fn capture(&mut self, name: &str) {
         self.driver.capture(name);
+    }
+
+    /// The number the system knows the running process by.
+    pub fn process(&self) -> u32 {
+        self.driver.process()
     }
 
     /// DevNotes was launched without a line in the terminal. Said of Linux alone, where it is
@@ -458,6 +504,13 @@ impl App {
     fn profile(&self) -> &Path {
         self.driver.profile()
     }
+}
+
+/// A directory of the journey's own, the person's files in it.
+fn room() -> TempDir {
+    let room = TempDir::new().expect("a directory of the journey's own");
+    std::fs::create_dir(room.path().join("files")).expect("the person's directory is made");
+    room
 }
 
 fn terminal(room: &Path) -> PathBuf {

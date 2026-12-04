@@ -157,7 +157,7 @@ fn what_is_left(mut app: App) {
         app.http().open("Login");
         app.request().add_to_url("/changed");
         app.http().ask_to_quit();
-        app.http().cancel_quitting();
+        app.http().cancel_leaving();
         app.http().ask_to_quit();
         app.http().save_and_quit();
     });

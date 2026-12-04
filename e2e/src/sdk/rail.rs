@@ -187,6 +187,19 @@ impl Rail<'_> {
         self.0.expect(says, |tree| is_shown(tree, name));
     }
 
+    /// No space goes by this name.
+    pub fn expect_no_space(&mut self, name: &str, says: &str) {
+        self.0.expect(says, |tree| {
+            tree.has("space-option") && !tree.texts("space-option").iter().any(|row| row == name)
+        });
+    }
+
+    /// One space goes by this name.
+    pub fn expect_one_space(&mut self, name: &str, says: &str) {
+        self.0
+            .expect(says, |tree| tree.texts("space-option").iter().filter(|row| *row == name).count() == 1);
+    }
+
     /// As many spaces are listed.
     pub fn expect_spaces(&mut self, count: usize, says: &str) {
         self.0.expect(says, |tree| tree.count("space-option") == count);

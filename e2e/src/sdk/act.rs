@@ -308,7 +308,7 @@ impl App {
     }
 
     /// The wheel over `within`, in points: down is negative.
-    fn wheel(&mut self, within: &str, points: f32) {
+    pub(super) fn wheel(&mut self, within: &str, points: f32) {
         let Some(bounds) = self.tree().find(within).and_then(Node::bounds) else {
             return;
         };

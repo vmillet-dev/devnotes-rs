@@ -1,3 +1,5 @@
+use egui::accesskit::Node;
+
 use super::App;
 use crate::driver::Tree;
 
@@ -44,6 +46,60 @@ impl Gate<'_> {
             |app| app.click("vault-submit", "the gate's button"),
             answered,
         );
+    }
+
+    /// Has the gate open another library of the profile.
+    pub fn choose_library(&mut self, name: &str) {
+        self.0.click("vault-library-switch", "the menu of the libraries");
+        let option = self.0.seen("the library in the menu", |tree| {
+            let option = tree.named("vault-library-switch-", name)?;
+            option.author_id().map(str::to_owned)
+        });
+        self.0.click(&option, "the library in the menu");
+        self.expect_library(name, "the gate asks for that one");
+    }
+
+    /// *Forgotten your passphrase?*: what it would do is said.
+    pub fn forget(&mut self) {
+        self.0.click("vault-forgotten", "« Forgotten your passphrase? »");
+        self.0.expect("what would be lost is said", |tree| {
+            tree.has("vault-archive") && !tree.has("vault-passphrase")
+        });
+    }
+
+    /// Goes back to the phrase, nothing touched.
+    pub fn keep_trying(&mut self) {
+        self.0.click("vault-keep-trying", "the way back");
+        self.expect_phrase_asked("the phrase is asked again");
+    }
+
+    /// Archives the library whose phrase is forgotten.
+    pub fn archive(&mut self) {
+        self.0.click("vault-archive-confirm", "the button that archives it");
+    }
+
+    /// Sets the damaged library aside.
+    pub fn set_aside(&mut self) {
+        self.0.click("vault-set-aside", "« Set it aside and start fresh »");
+    }
+
+    /// The gate asks for the phrase of this library.
+    pub fn expect_library(&mut self, name: &str, says: &str) {
+        self.0
+            .expect(says, |tree| tree.find("vault-library-switch").and_then(Node::value) == Some(name));
+    }
+
+    /// The gate says the library is damaged, and starts nothing on it.
+    pub fn expect_damaged(&mut self, says: &str) {
+        self.0.expect(says, |tree| {
+            tree.has("vault-damaged") && tree.has("vault-set-aside") && !tree.has("area-switch")
+        });
+    }
+
+    /// The place something was put in is told.
+    pub fn expect_place_told(&mut self, words: &str, says: &str) {
+        self.0
+            .expect(says, |tree| tree.texts("status-toast").iter().any(|said| said.contains(words)));
     }
 
     /// The gate asks for a phrase twice: this profile has no library yet.

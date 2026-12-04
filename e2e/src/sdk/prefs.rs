@@ -16,6 +16,8 @@ pub enum Page {
     General,
     Variables,
     Shortcuts,
+    Security,
+    Copies,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +88,8 @@ impl Prefs<'_> {
             Page::General => self.0.click("settings-page-general", "the « General » page"),
             Page::Variables => self.0.click("settings-page-variables", "the « Variables » page"),
             Page::Shortcuts => self.0.click("settings-page-shortcuts", "the « Shortcuts » page"),
+            Page::Security => self.0.click("settings-page-security", "the « Security » page"),
+            Page::Copies => self.0.click("settings-page-backups", "the « Copies » page"),
         }
     }
 

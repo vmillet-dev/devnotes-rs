@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use e2e::old::{App, PASSPHRASE};
+use e2e::{App, Area, PASSPHRASE};
 
 /// Long enough for the window's last repaints and the backup of the day to end.
 const REST: Duration = Duration::from_secs(10);
@@ -99,7 +99,7 @@ fn video(_id: u32) -> Option<f64> {
 /// A line of the table, after the rest and the idle average.
 #[expect(clippy::disallowed_methods, reason = "an average over a duration, not a wait for a condition")]
 fn report(app: &App, stage: &str) {
-    let id = app.id();
+    let id = app.process();
     std::thread::sleep(REST);
     let before = read(id);
     std::thread::sleep(IDLE);
@@ -111,16 +111,13 @@ fn report(app: &App, stage: &str) {
 
 fn browse(app: &mut App) {
     for _ in 0..5 {
-        app.click_nth("note-card-open", 0);
-        app.wait_for("editor-close");
-        app.click("editor-close");
-        app.eventually("the editor closes", |tree| !tree.has("editor-close"));
+        app.notes().open_first();
+        app.editor().close();
     }
-    app.click("area-option-http");
-    app.wait_for("http-rail-title");
-    app.click("area-option-tools");
-    app.click("area-option-notes");
-    app.wait_for("note-card-open");
+    for area in [Area::Http, Area::Tools, Area::Notes] {
+        app.window().go_to(area);
+        app.window().expect_area(area, "the area is on the screen");
+    }
 }
 
 fn main() {
@@ -129,8 +126,12 @@ fn main() {
     let new = arguments.next().is_some();
 
     let started = Instant::now();
-    let mut app = App::launch("footprint", &profile);
-    app.wait_for("vault-passphrase");
+    let mut app = App::launch_on(&profile);
+    if new {
+        app.gate().expect_new_phrase_asked("the gate asks for a phrase");
+    } else {
+        app.gate().expect_phrase_asked("the gate asks for the phrase");
+    }
     println!("launch → gate: {} ms", started.elapsed().as_millis());
     println!("| Stage | Working set MiB | Private MiB | Dedicated GPU MiB | Idle CPU |");
     println!("| --- | --- | --- | --- | --- |");
@@ -138,12 +139,11 @@ fn main() {
 
     let started = Instant::now();
     if new {
-        app.create_library();
+        app.gate().create_library(PASSPHRASE);
     } else {
-        app.fill("vault-passphrase", PASSPHRASE);
-        app.click("vault-submit");
+        app.gate().unlock(PASSPHRASE);
     }
-    app.wait_for("note-card-open");
+    app.notes().expect_some_card("the cards are on the screen");
     println!("unlock → first cards: {} ms", started.elapsed().as_millis());
     report(&app, "unlocked, nothing touched");
 
@@ -151,7 +151,7 @@ fn main() {
     report(&app, "after opening notes and every area");
 
     for _ in 0..NOTCHES {
-        app.wheel("canvas");
+        app.notes().scroll_down();
     }
     report(&app, "after scrolling the canvas");
     app.quit();

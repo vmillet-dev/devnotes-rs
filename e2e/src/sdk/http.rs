@@ -175,12 +175,11 @@ impl Http<'_> {
     /// Quits: DevNotes asks what becomes of the requests left with changes.
     pub fn ask_to_quit(&mut self) {
         self.0.driver.hand_over(Some("quit"));
-        self.0
-            .expect("DevNotes asks about the changes", |tree| tree.has("http-leave-dialog"));
+        self.expect_asked_about_changes(1, "DevNotes asks about the changes");
     }
 
     /// Stays, the changes as they are.
-    pub fn cancel_quitting(&mut self) {
+    pub fn cancel_leaving(&mut self) {
         self.0.click("http-leave-cancel", "« Cancel »");
         self.0.expect("the question goes", |tree| !tree.has("http-leave-dialog"));
     }
@@ -189,6 +188,17 @@ impl Http<'_> {
     pub fn save_and_quit(&mut self) {
         self.0.click("http-leave-save", "the button that saves");
         self.0.ended();
+    }
+
+    /// Leaves without the changes.
+    pub fn leave_without_saving(&mut self) {
+        self.0.click("http-leave-discard", "the button that does not save");
+    }
+
+    /// DevNotes asks what becomes of as many requests with changes.
+    pub fn expect_asked_about_changes(&mut self, count: usize, says: &str) {
+        self.0
+            .expect(says, |tree| tree.has("http-leave-dialog") && tree.count("http-leave-name") == count);
     }
 
     /// The rail lists these, top to bottom, a request after its method.
