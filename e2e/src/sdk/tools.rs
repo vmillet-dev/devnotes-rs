@@ -114,9 +114,9 @@ impl Tools<'_> {
     /// An answer is copied as it should.
     pub fn expect_copied(&mut self, copied: Copied, says: &str) {
         match copied {
-            Copied::Shown(name) => self.expect_copied_as_shown(name, says),
+            Copied::Shown(name) => self.expect_copied_as_shown(name),
             Copied::Raw(name, raw) => {
-                self.expect_copied_as_shown(name, says);
+                self.expect_copied_as_shown(name);
                 let named = format!(" {name},");
                 self.0.click_where("copy-raw", "the answer's « Raw »", |button| {
                     said(button).contains(&named)
@@ -244,12 +244,14 @@ impl Tools<'_> {
     }
 
     /// Copies an answer: every line of what is copied is on the screen.
-    fn expect_copied_as_shown(&mut self, name: &str, says: &str) {
-        self.copy(name);
-        let tree = self.0.tree();
-        self.0
-            .clipboard()
-            .expect_that(says, |held| !held.is_empty() && held.lines().all(|line| tree.mentions(line)));
+    /// Copied again while the clipboard holds another answer than the one shown: one still on
+    /// its way lands after the first click.
+    fn expect_copied_as_shown(&mut self, name: &str) {
+        let answered = |tree: &crate::driver::Tree| {
+            let held = clipboard::held();
+            !held.is_empty() && held.lines().all(|line| tree.mentions(line))
+        };
+        self.0.click_until("the answer's copy", |app| Tools(app).copy(name), answered);
     }
 
     fn copy(&mut self, name: &str) {
