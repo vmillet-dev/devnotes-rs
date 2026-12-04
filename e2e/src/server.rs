@@ -1,7 +1,8 @@
 //! A server on this machine for the scenarios' sends, as the reference's suite had: `/json`
 //! answers a small JSON and sets a cookie, `/slow` the same after two seconds, `/echo` what it
-//! was sent, `/redirect/N` N redirects then `/json`, `/bytes` what is no text, `/png` a picture,
-//! anything else is a 404. Each connection is answered once, then closed.
+//! was sent, `/redirect/N` N redirects then `/json`, `/large` more than an answer shows, `/bytes`
+//! what is no text, `/png` a picture, anything else is a 404. Each connection is answered once,
+//! then closed.
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -146,6 +147,9 @@ fn reply(path: &str, head: &str, sent: &[u8]) -> Reply {
     }
     if path.starts_with("/bytes") {
         return plain("200 OK", "application/octet-stream", &[0xff; 2048]);
+    }
+    if path.starts_with("/large") {
+        return plain("200 OK", "text/plain", &vec![b'x'; 2 * 1024 * 1024]);
     }
     if path.starts_with("/png") {
         return plain("200 OK", "image/png", PIXEL);

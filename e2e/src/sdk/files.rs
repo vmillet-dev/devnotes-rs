@@ -18,6 +18,12 @@ impl Files<'_> {
         self.put(name, server::PIXEL);
     }
 
+    /// Puts a file among the person's own: its path, as a script writes it.
+    pub fn put_apart(&mut self, name: &str, bytes: &[u8]) -> String {
+        self.put(name, bytes);
+        self.path(name).display().to_string().replace('\\', "/")
+    }
+
     /// Answers this file to the dialogs from now on: the one to read, or the one to write.
     pub fn answer(&mut self, name: &str) {
         let path = self.path(name).display().to_string();

@@ -45,6 +45,18 @@ impl Json<'_> {
         self.0.click_where("json-line", "the line of the tree", |node| at(node, path));
     }
 
+    /// Selects an entry of the tree.
+    pub fn select_in_the_tree(&mut self, path: &str) {
+        self.flip_in_the_tree(path);
+        self.expect_selected(path, "the entry is selected");
+    }
+
+    /// The tree lists this entry.
+    pub fn expect_listed(&mut self, path: &str, says: &str) {
+        self.0
+            .expect(says, |tree| tree.all("json-line").into_iter().any(|line| at(line, path)));
+    }
+
     /// Opens every node.
     pub fn open_all(&mut self) {
         self.0.click("json-open-all", "« Open all »");

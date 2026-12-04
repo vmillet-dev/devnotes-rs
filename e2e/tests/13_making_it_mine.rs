@@ -206,7 +206,7 @@ fn the_areas(app: &mut App) {
         app.tools().expect_tool_open("the tool is as it was");
         app.press(Shortcut::HttpArea);
         app.http().expect_tabs(1, "the draft is as it was");
-        app.http().close_tab_discarding();
+        app.http().close_last_tab_discarding();
     });
 
     step("the switch of the areas leads there too", || {

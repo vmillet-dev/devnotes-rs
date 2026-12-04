@@ -6,8 +6,10 @@ mod attachments;
 mod board;
 mod calc;
 mod clipboard;
+mod code;
 mod drawing;
 mod editor;
+mod environments;
 mod fields;
 mod files;
 mod filters;
@@ -20,9 +22,14 @@ mod notes;
 mod palette;
 mod prefs;
 mod rail;
+mod request;
+mod response;
 mod rich;
+mod runner;
 mod selection;
+mod sends;
 mod shortcut;
+mod socket;
 mod tags;
 mod todo;
 mod tools;
@@ -34,9 +41,11 @@ pub use attachments::Attachments;
 pub use board::{Board, Place};
 pub use calc::Calc;
 pub use clipboard::Clipboard;
+pub use code::Code;
 pub use drawing::{Drawing, Spot, Tool};
 pub use editor::Editor;
 pub use egui::Key;
+pub use environments::Environments;
 pub use fields::Fields;
 pub use files::Files;
 pub use filters::{FilterMenu, Filters, GroupBy, SortBy};
@@ -49,9 +58,14 @@ pub use notes::{Kind, Named, Notes, QuickFilter, Sample};
 pub use palette::Palette;
 pub use prefs::{CardKey, DefaultKind, Density, Indent, Language, Page, Prefs, Switch, Theme};
 pub use rail::Rail;
+pub use request::{Auth, Body, Method, Request, Script};
+pub use response::{BodyView, Part, Response};
 pub use rich::{DrawingSize, Presentation, Rich, RichTool};
+pub use runner::Runner;
 pub use selection::Selection;
+pub use sends::Sends;
 pub use shortcut::Shortcut;
+pub use socket::Socket;
 pub use tags::Tags;
 pub use todo::Todo;
 pub use tools::{Copied, Given, Tools};
@@ -245,6 +259,51 @@ impl App {
     /// The HTTP area.
     pub fn http(&mut self) -> Http<'_> {
         Http(self)
+    }
+
+    /// The request open.
+    pub fn request(&mut self) -> Request<'_> {
+        Request(self)
+    }
+
+    /// The answer under the request open.
+    pub fn response(&mut self) -> Response<'_> {
+        Response(self)
+    }
+
+    /// The WebSocket open.
+    pub fn socket(&mut self) -> Socket<'_> {
+        Socket(self)
+    }
+
+    /// The environments requests are sent with.
+    pub fn environments(&mut self) -> Environments<'_> {
+        Environments(self)
+    }
+
+    /// The request open, written as code.
+    pub fn code(&mut self) -> Code<'_> {
+        Code(self)
+    }
+
+    /// The history of what was sent.
+    pub fn sends(&mut self) -> Sends<'_> {
+        Sends(self)
+    }
+
+    /// A collection's run.
+    pub fn runner(&mut self) -> Runner<'_> {
+        Runner(self)
+    }
+
+    /// A server on this machine that answers the journey's requests: its address.
+    pub fn serve_api(&mut self) -> String {
+        format!("http://127.0.0.1:{}", server::serve())
+    }
+
+    /// A WebSocket server on this machine that sends each text back: its address.
+    pub fn serve_socket(&mut self) -> String {
+        format!("ws://127.0.0.1:{}", server::serve_socket())
     }
 
     /// The preferences.
