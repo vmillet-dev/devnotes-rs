@@ -7,8 +7,8 @@ DevNotes is licensed under the [GNU GPL v3.0](LICENSE). Opening a pull request m
 to have your contribution distributed under those terms.
 
 DevNotes is Rust alone: an egui window over a core, in one process. The decisions taken for it
-are in [docs/architecture.md](docs/architecture.md), "Decisions". It was an Angular + Tauri
-application until 1.0.0, which stays whole, sources and scenarios, at the `angular-reference`
+are in [docs/architecture/decisions.md](docs/architecture/decisions.md). It was an Angular +
+Tauri application until 1.0.0, which stays whole, sources and scenarios, at the `angular-reference`
 tag.
 
 ## Getting set up
@@ -115,12 +115,12 @@ a third time, never for one step. A control without an `author_id` gets one thro
 
 ## The scripts
 
-| Command                            | What it does                                                |
-| ---------------------------------- | ----------------------------------------------------------- |
-| `node --test "scripts/*.test.mjs"` | The release scripts' tests                                  |
-| `node scripts/prettier.mjs`        | Copies the Prettier compiled in into `crates/text/prettier` |
-| `cargo bench -p engine`            | The core's benchmarks (not in CI; see docs/architecture.md) |
-| `cargo run -p app --example icons` | Redraws `crates/app/icons/` from `devnotes.svg`             |
+| Command                            | What it does                                                                 |
+| ---------------------------------- | ---------------------------------------------------------------------------- |
+| `node --test "scripts/*.test.mjs"` | The release scripts' tests, and the architecture wiki's references and links |
+| `node scripts/prettier.mjs`        | Copies the Prettier compiled in into `crates/text/prettier`                  |
+| `cargo bench -p engine`            | The core's benchmarks (not in CI; see `docs/architecture/testing.md`)        |
+| `cargo run -p app --example icons` | Redraws `crates/app/icons/` from `devnotes.svg`                              |
 
 ## The layout
 
@@ -152,8 +152,8 @@ A change a user sees updates `docs/content/` in both languages, in the same pull
 
 Everything is filed by **subject**, not by technical nature. Each feature owns its model, its
 SQL and the service functions that expose it. Deleting `crates/engine/src/notes/` deletes the
-feature. [docs/architecture.md](docs/architecture.md) is the detailed reference — read it before
-a structural change, and keep it in step when you make one.
+feature. [docs/architecture/](docs/architecture/README.md) is the detailed reference, a page an area
+— read the one a structural change touches before making it, and keep it in step.
 
 ## Things that are not guesswork
 

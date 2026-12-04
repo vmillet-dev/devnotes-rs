@@ -9,4 +9,4 @@ description: Use when a DevNotes operation feels slow (query_notes, search, boar
 2. Known facts: one lock serialises commands, and `query_notes` holds it for ~90 % of its cost; lists send previews (`PREVIEW_LINES`); side tables are read by bound ids up to 500, else by subquery; decrypting sealed fields dominates.
 3. Fix at the owning layer (the core for data; a `QueryCell` compared by value, one call in flight; virtualise past ~100 rows; cache a costly `LayoutJob`; nothing costly in the frame).
 4. Keep `autobenches = false`, `bench = false` and no `Drop` on `Corpus` (load-bearing).
-5. Report before/after numbers on the same machine; update the table in `docs/architecture.md` → "Benchmarks" only for durable changes.
+5. Report before/after numbers on the same machine; update the table in `docs/architecture/testing.md` → "Benchmarks" only for durable changes.

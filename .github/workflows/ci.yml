@@ -99,7 +99,7 @@ jobs:
 
       - *stop-the-run
 
-  # The showcase site (docs/architecture.md → "The website"): its own project and lockfile. The
+  # The showcase site (docs/architecture/website.md → "The website"): its own project and lockfile. The
   # build fetches the latest release and asks GitHub for every download link.
   website:
     name: Website
