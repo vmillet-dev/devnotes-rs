@@ -1,7 +1,10 @@
 use egui::accesskit::Node;
 
 use super::{App, Screen};
-use crate::driver::Tree;
+use std::time::Instant;
+
+use crate::current_step;
+use crate::driver::{PATIENCE, Tree};
 
 /// The gate: a phrase makes the library, then opens it.
 pub struct Gate<'a>(pub(super) &'a mut App);
@@ -39,10 +42,17 @@ impl Gate<'_> {
         self.0.fill("vault-confirmation", "the confirmation's field", phrase);
     }
 
-    /// Clicks the button that makes or opens the library.
+    /// Clicks the button that makes or opens the library, again while nothing answers: under macOS
+    /// the first click after a relaunch can reach a window not yet ready for it.
     pub fn submit(&mut self) {
-        self.0.click("vault-submit", "the gate's button");
-        self.0.until("the gate answers its button", answered);
+        let until = Instant::now() + PATIENCE;
+        loop {
+            self.0.click("vault-submit", "the gate's button");
+            if (0..20).any(|_| answered(&self.0.tree())) {
+                return;
+            }
+            assert!(Instant::now() < until, "« {} »: the gate never answers its button", current_step());
+        }
     }
 
     /// Has the gate open another library of the profile.
