@@ -368,7 +368,8 @@ takes a press of any length for a click (`app::pointer`): the system's pointer m
 the two, or a frame of a busy runner outlasting egui's 0.8 s, would make the click a drag. `App::relaunch` asks `--action quit`, waits for the
 process to end its queue drained, and starts it again on the same profile. The journeys' requests
 go to a server of the suite's own (`server.rs`), never to the network. A failed journey leaves its
-last screen and the application's log in `target/e2e/scenarios/<journey>/`, beside its captures.
+last screen and the application's log, from `debug` up (→ "The three outputs"), in
+`target/e2e/scenarios/<journey>/`, beside its captures.
 
 | Journey                           | What is walked                                                              |
 | --------------------------------- | --------------------------------------------------------------------------- |
