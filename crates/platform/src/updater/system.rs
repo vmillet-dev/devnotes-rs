@@ -12,6 +12,7 @@ use cargo_packager_updater::{Config, Error, Update, UpdaterBuilder};
 use super::{AvailableUpdate, DownloadError, NoUpdater, Updater};
 
 /// Where the releases are, and who signs them.
+#[derive(Clone, Copy)]
 pub struct Source<'a> {
     /// The running version.
     pub version: &'a str,

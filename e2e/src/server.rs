@@ -19,6 +19,45 @@ pub fn serve() -> u16 {
     port
 }
 
+/// A server publishing a version far ahead of this one, with its notes; the address of its
+/// `latest.json`. Nothing is downloaded from it.
+pub(crate) fn publish_update() -> String {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a local port is free");
+    let origin = format!("http://{}", listener.local_addr().expect("the address is known"));
+    let entry =
+        serde_json::json!({ "signature": "", "url": format!("{origin}/installer"), "format": "nsis" });
+    let manifest = serde_json::json!({
+        "version": "99.0.0",
+        "notes": "### Added
+
+- Everything",
+        "pub_date": "2026-12-03T00:00:00Z",
+        "platforms": {
+            "windows-x86_64": entry,
+            "linux-x86_64": entry,
+            "macos-aarch64": entry,
+            "macos-x86_64": entry,
+        },
+    })
+    .to_string();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _ = stream.read(&mut [0; 1024]);
+            let length = manifest.len();
+            let head = format!(
+                "HTTP/1.1 200 OK
+Content-Length: {length}
+Connection: close
+
+"
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(manifest.as_bytes());
+        }
+    });
+    format!("{origin}/latest.json")
+}
+
 /// A socket server echoing each text, for the scenarios' connections; its port.
 pub fn serve_socket() -> u16 {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a local port is free");
