@@ -178,7 +178,7 @@ fn ctrl_c_copies_the_note_in_hand_and_closes() {
     let mut harness = palette();
     typed(&mut harness, "psql prod");
     lists(&mut harness, "the note is found", |names| names.first().is_some_and(|name| name == "psql prod"));
-    harness.key_press_modifiers(Modifiers::COMMAND, Key::C);
+    harness.event(egui::Event::Copy);
     settle(&mut harness);
     until(&mut harness, "it is copied", |harness| harness.state().state.status.latest().is_some());
 
