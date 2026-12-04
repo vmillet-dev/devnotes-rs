@@ -23,7 +23,7 @@ impl Clipboard<'_> {
     pub(super) fn expect_that(&mut self, says: &str, holds: impl Fn(&str) -> bool) {
         let until = Instant::now() + PATIENCE;
         loop {
-            let held = platform::clipboard::System.text().unwrap_or_default();
+            let held = held();
             if holds(&held) {
                 return;
             }
@@ -36,4 +36,8 @@ impl Clipboard<'_> {
             let _ = self.0.tree();
         }
     }
+}
+
+pub(super) fn held() -> String {
+    platform::clipboard::System.text().unwrap_or_default()
 }

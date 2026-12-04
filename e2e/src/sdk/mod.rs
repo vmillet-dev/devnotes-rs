@@ -54,7 +54,7 @@ pub use selection::Selection;
 pub use shortcut::Shortcut;
 pub use tags::Tags;
 pub use todo::Todo;
-pub use tools::Tools;
+pub use tools::{Copied, Given, Tools};
 pub use trash::Trash;
 pub use tray::{Tray, TrayEntry};
 pub use window::{Area, Window};

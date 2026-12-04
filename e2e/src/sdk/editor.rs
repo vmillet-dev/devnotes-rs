@@ -50,9 +50,7 @@ impl Editor<'_> {
     pub fn add_tag(&mut self, tag: &str) {
         self.0.fill("editor-tag-add", "the field of a new tag", tag);
         self.0.press(Shortcut::Enter);
-        self.0.expect("the tag is added", |tree| {
-            tree.texts("editor-tag").iter().any(|worn| worn.contains(tag))
-        });
+        self.expect_tag(tag, "the tag is added");
     }
 
     /// Chooses the language from the keyboard, in its menu's filter.
@@ -257,6 +255,18 @@ impl Editor<'_> {
     /// The code holds this, among other things.
     pub fn expect_code_holding(&mut self, code: &str, says: &str) {
         self.0.expect(says, |tree| held(tree).contains(code));
+    }
+
+    /// The code holds nothing of this.
+    pub fn expect_code_without(&mut self, code: &str, says: &str) {
+        self.0
+            .expect(says, |tree| tree.has("editor-body") && !held(tree).contains(code));
+    }
+
+    /// The note wears this tag.
+    pub fn expect_tag(&mut self, tag: &str, says: &str) {
+        self.0
+            .expect(says, |tree| tree.texts("editor-tag").iter().any(|worn| worn.contains(tag)));
     }
 
     /// The note's kind is said, and cannot be changed.

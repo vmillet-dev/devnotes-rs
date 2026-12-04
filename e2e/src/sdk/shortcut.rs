@@ -46,6 +46,8 @@ pub enum Shortcut {
     Palette,
     /// Ctrl+K: the search.
     Search,
+    /// Ctrl+Shift+T: the search of the tools.
+    SearchTools,
     /// Ctrl+F.
     Find,
     /// Ctrl+Alt+G.
@@ -88,6 +90,7 @@ impl Shortcut {
             Self::SelectAll => (Key::A, Modifiers::COMMAND),
             Self::Palette => (Key::P, Modifiers::COMMAND | Modifiers::ALT),
             Self::Search => (Key::K, Modifiers::COMMAND),
+            Self::SearchTools => (Key::T, Modifiers::COMMAND | Modifiers::SHIFT),
             Self::Find => (Key::F, Modifiers::COMMAND),
             Self::GoToLine => (Key::G, Modifiers::COMMAND | Modifiers::ALT),
             Self::Format => (Key::F, Modifiers::SHIFT | Modifiers::ALT),
