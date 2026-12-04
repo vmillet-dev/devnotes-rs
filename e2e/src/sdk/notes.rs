@@ -335,8 +335,7 @@ impl Notes<'_> {
     /// Takes any toast off the screen.
     pub fn clear_toasts(&mut self) {
         while self.0.tree().has("status-dismiss") {
-            self.0.click("status-dismiss", "the toast's cross");
-            self.0.driver.settle();
+            self.0.dismiss_toast(0);
         }
     }
 
