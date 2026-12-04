@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use super::App;
+use crate::server;
 
 /// The person's own files, and what they answer to the system's file dialogs: no driver reaches the
 /// dialog itself.
@@ -10,6 +11,11 @@ impl Files<'_> {
     /// Puts a file among the person's own.
     pub fn put(&mut self, name: &str, bytes: &[u8]) {
         std::fs::write(self.path(name), bytes).expect("the person's file is written");
+    }
+
+    /// Puts a picture of one pixel, a PNG, among the person's own files.
+    pub fn put_picture(&mut self, name: &str) {
+        self.put(name, server::PIXEL);
     }
 
     /// Answers this file to the dialogs from now on: the one to read, or the one to write.
@@ -22,6 +28,12 @@ impl Files<'_> {
     pub fn expect(&mut self, name: &str, says: &str, holds: impl Fn(&[u8]) -> bool) {
         let path = self.path(name);
         self.0.expect(says, |_| std::fs::read(&path).is_ok_and(|bytes| holds(&bytes)));
+    }
+
+    /// A file was written, the same as another.
+    pub fn expect_same(&mut self, name: &str, as_name: &str, says: &str) {
+        let wanted = std::fs::read(self.path(as_name)).expect("the other file is read");
+        self.expect(name, says, |bytes| bytes == wanted);
     }
 
     /// What a file holds, once it is written.

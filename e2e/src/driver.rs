@@ -73,6 +73,12 @@ impl Tree {
         ids.filter(|id| id.starts_with(start)).collect()
     }
 
+    /// The node whose id begins so and that says `name`.
+    pub(crate) fn named(&self, start: &str, name: &str) -> Option<&Node> {
+        let mut nodes = self.nodes.iter().map(|(_, node)| node);
+        nodes.find(|node| node.author_id().is_some_and(|id| id.starts_with(start)) && said(node) == name)
+    }
+
     /// What each node wearing `id` says, in reading order.
     pub(crate) fn texts(&self, id: &str) -> Vec<String> {
         self.all(id).into_iter().map(said).collect()
