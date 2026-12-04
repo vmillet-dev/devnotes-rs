@@ -158,6 +158,9 @@ impl Rail<'_> {
         let from = self.folder_row(name);
         let to = self.0.place("the space in the rail", |tree| row(tree, "space-option", space));
         self.0.drag(middle(from), middle(to));
+        self.0.expect("the folder is listed under the space", |tree| {
+            space_of(tree, name) == Some(space.to_owned())
+        });
     }
 
     /// Takes the keyboard to a folder and moves it out of the one it is in, Alt+←.
@@ -260,6 +263,13 @@ impl Rail<'_> {
 
 fn row(tree: &Tree, id: &str, name: &str) -> Option<Rect> {
     tree.all(id).into_iter().find(|row| said(row) == name).and_then(Node::bounds)
+}
+
+/// The space a folder is listed under: the last row of a space above its own.
+fn space_of(tree: &Tree, folder: &str) -> Option<String> {
+    let folder = row(tree, "folder-option", folder)?;
+    let above = |space: &&Node| space.bounds().is_some_and(|bounds| bounds.y0 < folder.y0);
+    tree.all("space-option").into_iter().rfind(above).map(said)
 }
 
 fn is_shown(tree: &Tree, space: &str) -> bool {

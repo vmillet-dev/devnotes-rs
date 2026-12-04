@@ -89,6 +89,19 @@ impl App {
         self.click_at(middle(bounds), PointerButton::Primary);
     }
 
+    /// Clicks a control until it answers: a click is lost when the machine's own pointer moves, or
+    /// the screen does, between its press and its release.
+    pub(super) fn click_until(&mut self, id: &str, name: &str, answered: impl Fn(&Tree) -> bool) {
+        let until = Instant::now() + PATIENCE;
+        loop {
+            self.click(id, name);
+            if (0..20).any(|_| answered(&self.tree())) {
+                return;
+            }
+            assert!(Instant::now() < until, "« {} »: {name} answers a click", current_step());
+        }
+    }
+
     /// Takes a toast standing over a place off the screen: whether one was.
     fn uncover(&mut self, place: Rect) -> bool {
         let tree = self.tree();

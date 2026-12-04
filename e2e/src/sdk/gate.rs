@@ -1,7 +1,5 @@
-use std::time::Instant;
-
 use super::App;
-use crate::driver::{PATIENCE, Tree};
+use crate::driver::Tree;
 
 /// The gate: a phrase makes the library, then opens it.
 pub struct Gate<'a>(pub(super) &'a mut App);
@@ -39,16 +37,9 @@ impl Gate<'_> {
         self.0.fill("vault-confirmation", "the confirmation's field", phrase);
     }
 
-    /// Clicks the button that makes or opens the library. ⚠️ On a machine whose own pointer moves, a
-    /// click can be dropped: clicked again until the gate answers.
+    /// Clicks the button that makes or opens the library.
     pub fn submit(&mut self) {
-        let until = Instant::now() + PATIENCE;
-        while Instant::now() < until {
-            self.0.click("vault-submit", "the gate's button");
-            if (0..20).any(|_| answered(&self.0.tree())) {
-                return;
-            }
-        }
+        self.0.click_until("vault-submit", "the gate's button", answered);
     }
 
     /// The gate asks for a phrase twice: this profile has no library yet.
