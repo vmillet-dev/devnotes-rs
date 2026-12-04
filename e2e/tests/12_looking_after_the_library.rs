@@ -1,5 +1,6 @@
 //! Journey 12, « Looking after the library »: its phrase changed, a copy put back, a damaged file
-//! set aside and a forgotten phrase. It ends on a profile with no library.
+//! set aside and a forgotten phrase, none of what it sets aside readable. It ends on a profile with
+//! no library.
 
 use e2e::{App, PASSPHRASE, Sample, step};
 
@@ -87,6 +88,13 @@ fn looking_after_the_library() {
         app.gate().archive();
         app.gate().expect_new_phrase_asked("a new library would begin");
         app.gate().expect_place_told("archived", "the place of the old one is told");
+    });
+
+    step("what was set aside reads nothing of what was written, nor either phrase", || {
+        app.while_closed(|disk| {
+            let written = [LATER, "echo later", PASSPHRASE, NEXT];
+            disk.expect_nowhere(&written, "the libraries replaced, damaged and archived stay sealed");
+        });
     });
 
     app.quit();
