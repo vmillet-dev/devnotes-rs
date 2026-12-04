@@ -60,10 +60,12 @@ const FOLDER: &str = "Digests";
 #[test]
 fn tools() {
     let mut app = App::open("08_tools");
-    app.prefs().change(|prefs| prefs.choose_language(Language::English));
     app.window().widen();
-    app.rail().new_space(SPACE);
-    app.rail().new_folder(FOLDER);
+    step("in English, a space and a folder to keep answers in", || {
+        app.prefs().change(|prefs| prefs.choose_language(Language::English));
+        app.rail().new_space(SPACE);
+        app.rail().new_folder(FOLDER);
+    });
 
     the_home(&mut app);
     the_catalogue(&mut app);

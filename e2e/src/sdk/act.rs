@@ -109,6 +109,22 @@ impl App {
         }
     }
 
+    /// The first click on a button that asks before it acts: its name changes to ask for the
+    /// second. The `n`th wearing `id`, in reading order, counting from 0.
+    pub(super) fn arm_nth(&mut self, id: &str, n: usize, name: &str) {
+        let before = self.seen(&format!("{name} is on the screen"), |tree| tree.texts(id).get(n).cloned());
+        self.click_nth(id, n, name);
+        self.expect(&format!("{name} asks for a second click"), |tree| {
+            tree.texts(id).get(n).is_some_and(|now| *now != before)
+        });
+    }
+
+    /// Both clicks of a button that asks before it acts: the second once the first has armed it.
+    pub(super) fn click_twice(&mut self, id: &str, name: &str) {
+        self.arm_nth(id, 0, name);
+        self.click(id, &format!("{name}, again"));
+    }
+
     /// Takes a toast standing over a place off the screen: whether one was.
     fn uncover(&mut self, place: Rect) -> bool {
         let tree = self.tree();

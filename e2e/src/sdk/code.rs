@@ -25,11 +25,6 @@ impl Code<'_> {
         self.0.click_where("http-code-target", "the target", |row| said(row) == target);
     }
 
-    /// Resolves the variables, or leaves them as they are written.
-    pub fn flip_resolved(&mut self) {
-        self.0.click("http-code-resolve", "« Resolve the variables »");
-    }
-
     /// Asks for the secrets in clear: the dialog asks before.
     pub fn ask_secrets(&mut self) {
         self.0.click("http-code-secrets", "« Include the secrets »");

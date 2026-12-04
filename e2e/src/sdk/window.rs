@@ -85,7 +85,7 @@ impl Window<'_> {
 
     /// The word the title bar has for the theme it would switch to, which says the theme on.
     pub fn theme_offered(&mut self) -> String {
-        self.0.tree().text("theme-toggle").unwrap_or_default()
+        self.0.seen("the theme's button is drawn", |tree| tree.text("theme-toggle"))
     }
 
     /// The window wears another theme than the one that offered `word`.
@@ -102,8 +102,7 @@ impl Window<'_> {
     /// The name of the window's control that maximises, which is another once it would restore.
     pub fn maximize_offered(&mut self) -> String {
         self.0
-            .expect("the window's controls are drawn", |tree| tree.has("window-maximize"));
-        self.0.tree().text("window-maximize").unwrap_or_default()
+            .seen("the window's controls are drawn", |tree| tree.text("window-maximize"))
     }
 
     /// The window is maximised: its control no longer offers `word`.

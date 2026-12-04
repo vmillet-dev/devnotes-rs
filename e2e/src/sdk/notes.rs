@@ -283,15 +283,16 @@ impl Notes<'_> {
             .expect("the first card has the keyboard", |tree| tree.has_focus("note-card-open"));
     }
 
-    /// The height of the cards, in points.
+    /// The height of the cards, in points, once one is drawn.
     pub fn card_height(&mut self) -> f64 {
-        let tree = self.0.tree();
-        tree.find("note-card").and_then(Node::bounds).map_or(0.0, |card| card.height())
+        self.0.seen("a card is drawn", |tree| {
+            tree.find("note-card").and_then(Node::bounds).map(|card| card.height())
+        })
     }
 
     /// How far apart two cards of a row stand, in points: what the density sets.
     pub fn cards_apart(&mut self) -> f64 {
-        apart(&self.0.tree()).unwrap_or_default()
+        self.0.seen("two cards stand in a row", apart)
     }
 
     /// The cards stand closer than `before`.

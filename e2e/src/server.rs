@@ -1,6 +1,6 @@
 //! A server on this machine for the journeys' sends: `/json` answers a small JSON and sets a
 //! cookie, `/slow` the same after two seconds, `/echo` what it was sent, `/redirect/N` N redirects
-//! then `/json`, `/large` more than an answer shows, `/bytes` what is no text, `/png` a picture,
+//! then `/json`, `/large` more than an answer shows, `/png` a picture,
 //! anything else is a 404. Each connection is answered once, then closed.
 
 use std::io::{Read, Write};
@@ -143,9 +143,6 @@ fn reply(path: &str, head: &str, sent: &[u8]) -> Reply {
     if path.starts_with("/echo") {
         let body = [head.as_bytes(), sent].concat();
         return plain("200 OK", "text/plain", &body);
-    }
-    if path.starts_with("/bytes") {
-        return plain("200 OK", "application/octet-stream", &[0xff; 2048]);
     }
     if path.starts_with("/large") {
         return plain("200 OK", "text/plain", &vec![b'x'; 2 * 1024 * 1024]);

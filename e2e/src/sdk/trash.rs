@@ -25,9 +25,10 @@ impl Trash<'_> {
     /// Deletes a note for good, by its title: the second click does it.
     pub fn purge(&mut self, title: &str) {
         let row = self.row(title);
-        self.0.click_nth("trash-purge", row, "the note's « Delete for good »");
-        self.0
-            .expect("the first click deletes nothing", |tree| tree.texts("trash-row-title").len() > row);
+        self.0.arm_nth("trash-purge", row, "the note's « Delete for good »");
+        self.0.expect("the first click deletes nothing", |tree| {
+            tree.texts("trash-row-title").iter().any(|held| held == title)
+        });
         self.0.click_nth("trash-purge", row, "the note's « Delete for good », again");
     }
 

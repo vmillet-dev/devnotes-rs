@@ -144,6 +144,12 @@ impl Tree {
         nth.zip(self.focused()).is_some_and(|(nth, focused)| std::ptr::eq(nth, focused))
     }
 
+    /// Whether a field that takes text has the keyboard: there, Esc leaves the field.
+    pub(crate) fn typing(&self) -> bool {
+        self.focused()
+            .is_some_and(|node| matches!(node.role(), Role::TextInput | Role::MultilineTextInput))
+    }
+
     /// What the control that has the keyboard says.
     pub(crate) fn focused_says(&self) -> String {
         self.focused().map(said).unwrap_or_default()

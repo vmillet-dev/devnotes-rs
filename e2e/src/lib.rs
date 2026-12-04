@@ -21,14 +21,18 @@ thread_local! {
     static STEP: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
-/// One step of a journey, named after what the person wants or sees: a failure says it.
-pub fn step(name: &str, run: impl FnOnce()) {
+/// One step of a journey, named after what the person wants or sees: a failure says it. What the
+/// step reads it hands back, for a later one to compare.
+pub fn step<T>(name: &str, run: impl FnOnce() -> T) -> T {
     eprintln!("▶ {name}");
     STEP.with_borrow_mut(|step| name.clone_into(step));
-    run();
+    let read = run();
+    STEP.with_borrow_mut(String::clear);
+    read
 }
 
 /// The step being walked, as a failure quotes it.
 fn current_step() -> String {
-    STEP.with_borrow(Clone::clone)
+    let step = STEP.with_borrow(Clone::clone);
+    if step.is_empty() { "outside any step".to_owned() } else { step }
 }

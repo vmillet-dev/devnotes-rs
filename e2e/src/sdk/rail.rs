@@ -61,8 +61,7 @@ impl Rail<'_> {
 
     /// Deletes the space whose panel is open, its notes moved where the panel says.
     pub fn delete_space(&mut self) {
-        self.0.click("space-delete", "« Delete »");
-        self.0.click("space-delete", "« Delete », again");
+        self.0.click_twice("space-delete", "« Delete »");
     }
 
     /// A folder in the space shown.
@@ -136,8 +135,7 @@ impl Rail<'_> {
 
     /// The panel's *Delete*, twice.
     fn delete_folder_open(&mut self) {
-        self.0.click("folder-delete", "« Delete »");
-        self.0.click("folder-delete", "« Delete », again");
+        self.0.click_twice("folder-delete", "« Delete »");
     }
 
     /// Opens a folder.

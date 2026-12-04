@@ -12,8 +12,10 @@ fn scripts_and_runs() {
     let mut app = App::open("10_scripts_and_runs");
     let api = app.serve_api();
     app.window().widen();
-    app.window().go_to(Area::Http);
-    app.http().new_collection(COLLECTION);
+    step("a collection to work in", || {
+        app.window().go_to(Area::Http);
+        app.http().new_collection(COLLECTION);
+    });
 
     scripts_and_tests(&mut app, &api);
     what_stops_a_send(&mut app);

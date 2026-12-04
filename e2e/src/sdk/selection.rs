@@ -55,8 +55,7 @@ impl Selection<'_> {
 
     /// Sends the notes to the trash: the second click does it.
     pub fn delete(&mut self) {
-        self.0.click("selection-delete", "the selection's « Delete »");
-        self.0.click("selection-delete", "« Delete » again");
+        self.0.click_twice("selection-delete", "the selection's « Delete »");
     }
 
     /// Lets the cards go, by the bar's cross.
