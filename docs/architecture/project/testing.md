@@ -2,165 +2,99 @@
 
 The benchmarks and their figures, the Rust tests, the interface tests and the journeys. [Home](../README.md)
 
+**In short**
+
+- `cargo test --workspace --exclude e2e` runs everything but the journeys; clippy (pedantic,
+  `--all-features`) and rustfmt gate the code.
+- State is tested against the real core on a temporary library; only the platform is faked.
+- Tests wait on conditions, never on durations or frame counts.
+- Fourteen journeys drive the real binary through egui's inspection protocol, one after the other.
+- Benchmarks run locally, never in CI; their figures are kept here.
+
 ## Benchmarks
 
-`cargo bench -p engine`. They are **not in CI**: a timing assertion on a shared
-runner flaps, and a suite that flaps is a suite everyone learns to ignore. They run
-locally, on demand.
+`cargo bench -p engine`. They are **not in CI**: a timing on a shared runner flaps, and a suite
+that flaps is one everyone learns to ignore. They run locally, on demand, compared with a
+baseline:
 
 ```bash
 cargo bench -- --save-baseline main   # before
 cargo bench -- --baseline main        # after
 ```
 
-That comparison is the whole reason the harness is **criterion** and not divan, which is
-lighter and pleasanter but does not offer it out of the box. ⚠️ The baseline it writes lives
-in `target/criterion/`, which is gitignored: it is local to one machine and dies
-with `cargo clean`. The table below is the durable record.
+That comparison is why the harness is criterion. ⚠️ The baseline lives in `target/criterion/`,
+local to one machine; the tables below are the durable record.
 
-⚠️ **They run at the service functions, without a window.** A service function is four lines —
-validate, lock, delegate, translate the error — so `store::*` plus `view::*` captures nearly all
-of the cost; the interface adds a queue hop and nothing serialised. The figures below up to
-0.19.0 include a `serde_json` round trip that the Tauri bridge paid on every keystroke and that
-no longer exists: they are kept as the record of that application.
+- **They run at the service functions, without a window**: a service function is four lines, so
+  the store and the view hold nearly all the cost; the interface adds a queue hop.
+- ⚠️ **The corpus is file-backed, never `open_in_memory`**: an in-memory database has no pager
+  and no I/O, and measures something the application never does. `benches/corpus.rs` writes 8 000
+  notes of ~13 kB (about 104 MB) once a group, accented on purpose, or only `fold`'s ASCII path
+  would be measured.
+- ⚠️ **`Corpus` does not implement `Drop`; its `TempDir` field does, and is declared last**: a
+  `Drop` on the struct would run before the fields, while SQLite still holds the file, which
+  Windows refuses to delete.
+- `autobenches = false` (or the shared corpus module is taken for a benchmark) and `bench = false`
+  on the lib and the bins (or their built-in harness rejects criterion's flags).
 
-⚠️ **The corpus is file-backed, never `open_in_memory`.** An in-memory database has no pager
-behind a file, no page cache doing real work and no I/O at all — it measures something the
-application never does. `benches/corpus.rs` writes 8000 notes of ~13 kB into a temporary file
-database — about 104 MB, seeded once per group — and its bodies are accented on purpose: a
-pure-ASCII corpus would exercise only `fold`'s fast path.
+### The core's commands
 
-⚠️ **`Corpus` does not implement `Drop`; its `TempDir` field does, and is declared last.**
-Fields drop in declaration order but a `Drop` on the struct runs before all of them, so the
-erasure fired while SQLite still held the file open — which Windows refuses to delete over,
-and `let _ =` swallowed the error. Six groups leaked a corpus each, 600 MB a run.
+`cargo bench -p engine --bench commands`: the store and the view a service function calls, on 8 000
+notes of ~13 kB, without the index's refresh. Run in a Linux container (4 vCPU, Xeon at 2.3 GHz),
+release profile, 4 December 2026: orders of magnitude, to compare with a baseline on one machine,
+not between machines.
 
-Two Cargo details exist solely to make this work, and they are documented here rather than in
-`Cargo.toml`: `autobenches = false` (or the shared corpus module is discovered as a benchmark
-of its own and reported as entirely unused) and `bench = false` on the lib and both bins (or
-cargo runs their built-in harness first, which rejects criterion's own flags).
+| Group                      | Measure                                   | Median      |
+| -------------------------- | ----------------------------------------- | ----------- |
+| whole-corpus read (SQL)    | `query_notes`, unfiltered                 | 620 ms      |
+|                            | search matching nothing                   | 537 ms      |
+|                            | search folding accents                    | 602 ms      |
+|                            | pinned only (160 notes)                   | 41 ms       |
+|                            | the locked part (fetch and decorations)   | 396 ms      |
+| single write               | `update_note`, a title                    | 59 µs       |
+| body writes                | a body, with a full history               | 319 µs      |
+|                            | a pin toggled                             | 74 µs       |
+| bulk over 100 notes        | `tag_notes`                               | 153 µs      |
+|                            | `move_notes`                              | 2.9 ms      |
+|                            | `delete_notes` then `restore_notes`       | 8.6 ms      |
+| corpus-wide aggregation    | the tags' usage (SQL)                     | 13.9 ms     |
+|                            | `list_trash`, nothing trashed             | 3.0 µs      |
+|                            | `list_global_placeholders`                | 0.8 µs      |
+| corpus-wide rewrite        | `rename_tags`                             | 6.6 ms      |
+| disk                       | `export_notes`                            | 696 ms      |
+| attachment                 | `read_attachment`, 256 kB                 | 91 µs       |
+| unlock                     | `Vault::derive` at the shipped cost       | 95 ms       |
+| cookie jar, 500 cookies    | read and unsealed                         | 0.49 ms     |
 
-### The baseline
+⚠️ `import_notes` does not run on this corpus: its export, repetitive text, compresses past the
+hundredfold the import's ceiling allows (→ "Import, export and copying out"), and is refused as a
+decompression bomb.
 
-8000 notes, Windows, release profile with `lto = true`. The last column is the same benchmark
-against the 800-note corpus this suite started on, which is what says whether a cost is linear
-in the corpus or worse.
+⚠️ **The whole-corpus read is the SQL path the index replaced**: `store::fetch` then `view::build`,
+every sealed body opened. No keystroke pays it any more — a list reads the index, about 10 ms
+(below) — but it is what the index's oracle runs, and the order of what the fill reads.
 
-| Command                                        | Cost            | 800 → 8000    |
-| ---------------------------------------------- | --------------- | ------------- |
-| `query_notes`, search matching nothing         | 406 ms          | ×15.1         |
-| `query_notes`, unfiltered                      | **403 ms**      | ×14.7         |
-| `query_notes`, search folding accents          | 392 ms          | ×15.2         |
-| `export_notes` / `import_notes`                | 377 ms / 98 ms  | ×14.1 / ×11.8 |
-| `list_tags`                                    | 37.9 ms         | **×64**       |
-| `delete_notes` then `restore_notes`, 100 notes | 10.4 ms         | ×1.2          |
-| `rename_tags` across the corpus                | 8.2 ms          | ×2.2          |
-| `move_notes` / `tag_notes`, 100 notes          | 5.1 ms / 4.2 ms | ×1.9 / ×1.8   |
-| `list_trash`                                   | 4.5 ms          | ×10.5         |
-| `update_note`                                  | 1.5 ms          | ×1.0          |
-| the cookie jar read and unsealed, 500 cookies  | 0.48 ms         | —             |
-| `list_global_placeholders`                     | 1.5 µs          | ×1.0          |
+- **A write is under a millisecond**; a batch of 100 a few. A pin toggled seals only what moved
+  (`NoteChanges::between`); a body saved opens the newest kept body alone to compare.
+- **`Vault::derive` is measured in release**, as the shipped binary pays it: a debug build runs
+  Argon2 unoptimised, twenty times slower. 64 MiB is three times OWASP's floor; it is the memory,
+  not the time, that bounds an attacker with a GPU.
 
-One row does not belong to that shape and is measured for a different reason:
+### Who holds the lock
 
-| Bench                                 | Cost        | Corpus |
-| ------------------------------------- | ----------- | ------ |
-| `Vault::derive` at the shipped `Cost` | **52.6 ms** | none   |
+Every service function takes the one connection `Mutex` on the db thread, so a long one keeps the
+others waiting behind it (→ "One thread, one lock").
 
-⚠️ It seeds no corpus — deriving a key touches no database — and it is here rather than in a
-comment because **that number had been taken in a debug build**, where Argon2 is unoptimised:
-`vault::key::Cost::default` claimed ~1.2 s, twenty times what the shipped binary pays, and
-every argument about the margin rested on it. Criterion builds in release, so a benchmark
-cannot be read off the wrong profile by accident, which a hand-run measurement could. The
-parameters were left where they are: 64 MiB is three times OWASP's floor and it is the memory,
-not the time, that bounds an attacker with a GPU.
+- **A list no longer holds it**: `query_notes`, `board_view` and `list_tags` read the index, which
+  has a lock of its own and hands out `Arc`s.
+- **The index's fill holds it a slice at a time** (2 000 notes a job), so a search typed meanwhile
+  waits for one slice, not for the whole corpus.
+- **What holds it longest is a gesture, not typing**: an export reads its rows there (its files are
+  written off the queue), an import merges there, a restore and a passphrase change take their
+  time. Every single-note write is under a millisecond.
 
-The `attachment` group measures one thumbnail, which the editor asks for once per attachment
-on the note it opens:
-
-| Bench                                                                | Cost       |
-| -------------------------------------------------------------------- | ---------- |
-| `read_attachment`, 256 kB                                            | **109 µs** |
-| the registry lookup it paid before the library carried its directory | 102 µs     |
-
-The second row is not a command: it is `libraries::registry::open_directory_in` plus the
-`create_dir_all` of `attachments/`, which every read paid on top of the first until the open
-`Library` carried its directory — nearly half of what a thumbnail cost.
-
-The `body writes` group, and three rows of the first table, measured before and after the write
-paths stopped doing per-row work SQLite does once (one run, same machine):
-
-| Bench                                    | Before  | After      |
-| ---------------------------------------- | ------- | ---------- |
-| `update_note`, body, with a full history | 362 µs  | 299 µs     |
-| `update_note`, pin toggled               | 95 µs   | 71 µs      |
-| `list_trash`, nothing trashed            | 4.57 ms | **4.5 µs** |
-| `tag_notes`, 100 notes                   | 142 µs  | 144 µs     |
-
-A body save read and opened the twenty kept bodies to compare with the newest; it now opens
-that one and reads the others' ids. A pin toggled sealed the title, the body and the source to
-write a boolean; `NoteChanges::between` seals only what moved. `list_trash` read the tags of
-the whole library to decorate an empty list. `tag_notes` did not move: a hundred notes and two
-tags is too few comparisons for the set to matter, and it is there for the case with more.
-
-**A filtered query reads the side tables of the notes it fetched.** Up to `BIND_AT_MOST` (500)
-notes, `attach_related` binds their ids; past it, it keeps the space's subquery, which is what
-the unfiltered read needs and what binding thousands of parameters lost to. Measured on the
-160 pinned notes of the corpus (`query_notes, pinned only`): 84 ms before, **73 ms** after,
-with the three unfiltered rows unchanged. What is left is not the side tables: the pinned filter
-scans the notes table, and the facets are read for the whole space by design.
-
-**A list sends previews** (#21). One run, same machine — slower that day than the baseline
-above, so read the ratios: `query_notes` unfiltered went from 648 ms to **549 ms** (−15 %), a
-search folding accents from 629 ms to 539 ms, and a search matching nothing did not move, having
-nothing to serialise. The larger half is not in those figures: an unfiltered query used to put
-~100 MB of bodies on the bridge and now puts **7.3 MB**, and the IPC hop and the WebView's
-`JSON.parse` that paid for the difference sit past where the harness stops. What remains is
-upstream — reading and opening 8000 sealed bodies, which a preview cannot spare, since the
-matching and the fields need them whole.
-
-**Who holds the lock** (#222). Every command takes the one connection `Mutex`, so a slow one
-keeps the palette, the editor's commits and the board's saves waiting behind it. Measured after
-the previews and the side-table reads, in one full run:
-
-| Command, 8000 notes of ~13 kB          | Holds the lock                   |
-| -------------------------------------- | -------------------------------- |
-| `export_notes`                         | 639 ms — a gesture, not a typing |
-| `query_notes`, unfiltered              | **483 ms** of its 536            |
-| `import_notes`, every id already there | 118 ms                           |
-| `list_tags`                            | 41 ms                            |
-| `delete_notes` + `restore_notes`, 100  | 9.2 ms                           |
-| `rename_tags`, `move_notes` (100)      | 7.0 ms, 4.0 ms                   |
-| every single-note write                | under 0.3 ms                     |
-
-`query_notes, the locked part` is the fetch and the decorations: 90 % of the command. The lock
-is released before `view::build` (and `board::build`), which frees the last 50–80 ms and was the
-only cheap half. What it still covers is reading and opening every sealed body, and that follows
-the total bytes: half a second for ~104 MB of bodies, a few milliseconds for the few hundred
-~1 kB snippets a library actually holds. The day that row matters, the answer is a read
-connection beside the writer, not a shorter critical section; the key already travels apart
-from the connection (`Library::shared_vault`).
-
-Three things worth reading off the first table.
-
-**`query_notes` has gone past the debounce.** It runs on every keystroke behind a 150 ms
-debounce, and at 800 notes its 27 ms sat comfortably inside it. At 8000 it costs 403 ms: the
-query fired for one keystroke is still running when the third one after it arrives. That is
-what #21 is about, and this is the number that says the problem has stopped being theoretical.
-The interface sends the query in flight and the newest, never the ones in between (`QueryCell`,
-under "State between frames"), which bounds the wait to two queries rather than shortening one.
-
-**The search is still not what costs.** Folding accents is the _cheapest_ of the three
-variants (392 ms against 403 ms unfiltered) — fewer notes survive to be serialised. Fetching
-8000 × 13 kB out of SQLite and turning the view into JSON is the whole cost, and work aimed at
-making the match faster would be aimed at the wrong half.
-
-**`list_tags` is the one that degrades faster than the corpus.** ×64 for ×10 the data, the only
-entry on the table that is markedly super-linear, and invisible at 800 notes where it cost
-591 µs. It joins `note_tags` to `notes` to read one nullable column, so each of the 16 000 tag
-rows dereferences a ~13 kB note row; the notes table was 10 MB at 800 notes and is ~104 MB at 8000. ⚠️ That is the likely cause and it is **not confirmed** — no query plan was taken. Reading
-the file through a mapping (`mmap_size`) halved it, which points the same way: the cost is
-pages copied, not tags compared.
+The day the lock matters, the answer is a read connection beside the writer, not a shorter critical
+section; the key already travels apart from the connection (`Library::shared_vault`).
 
 ### The index on the reference corpora
 
@@ -273,15 +207,14 @@ The tests split by what they need in order to run:
 
 - **Model, view and language** — pure, no database, milliseconds to run. Section placement and
   exhaustiveness, local-midnight boundaries, absurd timezone offsets, tag normalisation,
-  Unicode search folding, footer choice, expiry thresholds, the refusal of an unreadable
-  `now`, and the JSON wire shape.
+  Unicode search folding, footer choice, expiry thresholds, and the JSON written to disk.
 - **The stores** — against `open_in_memory()`, which applies the **real** migrations, so the
   tests exercise the actual schema, constraints and cascades rather than a stand-in. They pass
   timestamps explicitly instead of reading the clock, which makes assertions on `created_at` /
   `updated_at` deterministic. A `query` helper in the test module recomposes
   `fetch` + `notes::view::build` so the whole read path stays covered end to end.
-- **`db` and `error`** — that a poisoned mutex is taken back with its transaction rolled
-  back, and that each error variant maps to the right code and params.
+- **`db` and `error`** — the pragmas each connection is opened with, the db queue's order, and
+  that each error variant maps to the right code and params.
 - **The service functions** — `tests/commands/`, one module per feature, on an `Engine` over a
   temporary profile, the way the interface calls them: what a service function adds to the store
   is what they check — the lock, the validation before it, and the code a failure answers.
@@ -294,9 +227,9 @@ helper — no service function returns a raw list.
 `crates/ui` is tested with `egui_kittest`, inline like the rest. `testing::harness()` is a
 harness drawing with the application's fonts; `testing::backend()` a real core over an empty
 temporary profile, `testing::unlocked()` the same with a library created through the gate's
-calls; `services::time::fake::FakeClock` the time. A control is found by its `author_id` —
-the `data-testid` its Angular twin had, set by `widgets::address` — so a ported scenario reads
-like the old one. **No fake reimplements a core rule**: only the platform (dialogs, window,
+calls; `services::time::fake::FakeClock` the time; `testing::listen` hears the log lines. A
+control is found by its `author_id` (set by `widgets::address`). **No fake reimplements a core
+rule**: only the platform (dialogs, window,
 clipboard, notifications, the clock) is faked. The harness refuses a control without an accessible name (kittest's check,
 on by default and left on).
 
@@ -407,11 +340,9 @@ that workflow cancels every unfinished run of the commit. ⚠️ Not `gh run can
 job itself: cancelled from inside, the job ends « cancelled » and hides what failed. A run
 Dependabot started has a read-only token and cannot dispatch: it runs to the end.
 
-**The suite blocks.** It once carried `continue-on-error: true` while it earned its keep, and a
-real bug — a note keeping its title and losing the body typed after it — sat red on one platform
-across three merges while the run read `success`. A job whose failure reads as a pass is not a
-weak signal, it is a false one: a flaky run blocking a merge until it is re-run is the price
-worth paying.
+**The suite blocks.** No job carries `continue-on-error`: a job whose failure reads as a pass
+is not a weak signal, it is a false one. A flaky run blocking a merge until it is re-run is the
+price worth paying.
 
 **What the journeys do not reach**: the system's file dialog (the flavour answers the path the
 journey fixed), the tray's icon outside Linux, a global accelerator pressed on the machine (a second launch's
