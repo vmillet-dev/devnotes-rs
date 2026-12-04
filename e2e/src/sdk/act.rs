@@ -55,11 +55,13 @@ impl App {
     /// place, and one still moving would be clicked where it no longer is.
     pub(super) fn place(&mut self, name: &str, find: impl Fn(&Tree) -> Option<Rect>) -> Rect {
         let says = format!("{name} is on the screen");
+        let until = Instant::now() + PATIENCE;
         loop {
             let first = self.seen(&says, &find);
             if find(&self.tree()) == Some(first) {
                 return first;
             }
+            assert!(Instant::now() < until, "« {} »: {name} never holds still", current_step());
         }
     }
 

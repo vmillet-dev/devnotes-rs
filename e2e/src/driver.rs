@@ -273,7 +273,9 @@ impl Driver {
                 panic!("the application refused {request:?}: {message}")
             }
             Ok(response) => response,
-            Err(error) => panic!("the application stopped answering {request:?}: {error}"),
+            Err(error) => {
+                panic!("the application stopped answering {request:?} (waited up to {PATIENCE:?}): {error}")
+            }
         }
     }
 }
@@ -326,6 +328,9 @@ pub(crate) fn connect(port: u16, child: &mut Child) -> TcpStream {
             panic!("the application ended before it answered: {status}");
         }
         if let Ok(mut stream) = TcpStream::connect((Ipv4Addr::LOCALHOST, port)) {
+            // A window that stops drawing answers nothing: without this, the journey waits until
+            // the job is cancelled, and leaves neither its screen nor its log.
+            stream.set_read_timeout(Some(PATIENCE)).expect("the socket takes a timeout");
             let version = protocol::read_handshake(&mut stream).expect("an inspection handshake");
             assert_eq!(version, protocol::PROTOCOL_VERSION, "another protocol");
             return stream;
