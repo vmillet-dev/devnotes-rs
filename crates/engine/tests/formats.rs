@@ -112,7 +112,7 @@ fn an_attachment_serializes_with_camel_case_keys() {
 
 #[test]
 fn an_export_bundle_reads_back_the_notes_it_wrote() {
-    // The file is a contract between two versions of DevNotes.
+    // The file is a contract between two versions of the application.
     let bundle = Bundle {
         version: transfer::model::FORMAT_VERSION,
         exported_at: at(NOW),

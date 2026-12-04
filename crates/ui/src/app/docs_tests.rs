@@ -145,7 +145,10 @@ fn an_address_elsewhere_opens_the_browser() {
 
     assert_eq!(
         *opened.0.lock().unwrap(),
-        [PathBuf::from("https://devnotes.fr/en/docs"), PathBuf::from("https://devnotes.fr/en/download"),]
+        [
+            PathBuf::from(concat!(brand::site!(), "/en/docs")),
+            PathBuf::from(concat!(brand::site!(), "/en/download"))
+        ]
     );
 }
 

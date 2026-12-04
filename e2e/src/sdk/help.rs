@@ -34,9 +34,9 @@ impl Help<'_> {
         self.choose("about-whats-new", "« What's new »");
     }
 
-    /// *About → About DevNotes*.
+    /// *About → About* and the application's name.
     pub fn open_about(&mut self) {
-        self.choose("about-about", "« About DevNotes »");
+        self.choose("about-about", concat!("« About ", brand::display_name!(), " »"));
     }
 
     /// *About → Check for updates*, or the version already found.

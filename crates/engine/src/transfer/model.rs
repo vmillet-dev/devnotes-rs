@@ -121,7 +121,7 @@ pub fn read_bundle(json: &str) -> Result<IncomingBundle, StorageError> {
 }
 
 /// `Note` deserialises `language`, `kind` and `priority` as closed enums, so one value from
-/// a newer DevNotes would fail the whole import. This degrades it instead, as the database read
+/// a newer version would fail the whole import. This degrades it instead, as the database read
 /// does (`NoteRow::open`); only the bridge stays strict.
 fn degrade_unknown_values(bundle: &mut serde_json::Value) -> BTreeSet<String> {
     let mut degraded = BTreeSet::new();
@@ -307,7 +307,7 @@ mod tests {
         }
     }
 
-    /// One note from a newer DevNotes must not fail the whole file: its value comes down to the
+    /// One note from a newer version must not fail the whole file: its value comes down to the
     /// default, and the note is named so the loss is said.
     #[test]
     fn a_value_this_build_does_not_know_comes_down_to_the_default_and_is_counted() {
@@ -352,7 +352,7 @@ mod tests {
     #[test]
     fn an_export_or_an_import_needs_a_file() {
         assert_eq!(validate_path("  ").unwrap_err().field, "path");
-        assert!(validate_path("notes.devnotes").is_ok());
+        assert!(validate_path("notes.archive").is_ok());
     }
 
     #[test]

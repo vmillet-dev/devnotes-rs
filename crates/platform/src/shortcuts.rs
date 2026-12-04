@@ -29,7 +29,7 @@ pub enum Global {
 }
 
 impl Global {
-    /// Its name for `devnotes --action`, which a second launch hands over.
+    /// Its name for `<binary> --action`, which a second launch hands over.
     pub fn name(self) -> &'static str {
         match self {
             Self::Palette => "palette",
@@ -53,7 +53,7 @@ pub enum Holder {
     Application,
     /// A Wayland desktop, through its global-shortcuts portal, which asked the person first.
     Portal,
-    /// GNOME's own settings, where a custom shortcut runs `devnotes --action <name>`.
+    /// GNOME's own settings, where a custom shortcut runs `<binary> --action <name>`.
     DesktopSettings,
     /// Nobody: a Wayland desktop offering neither, where the person binds the command.
     Nobody,
@@ -187,9 +187,9 @@ mod tests {
     #[test]
     fn a_path_is_one_word_for_a_shell() {
         for (path, word) in [
-            ("/usr/bin/devnotes", "/usr/bin/devnotes"),
+            ("/usr/bin/app", "/usr/bin/app"),
             ("/a-b_c.d+e:f=g@h%i,j", "/a-b_c.d+e:f=g@h%i,j"),
-            ("/home/a b/DevNotes", "'/home/a b/DevNotes'"),
+            ("/home/a b/App", "'/home/a b/App'"),
             ("/home/Dev'Notes", r"'/home/Dev'\''Notes'"),
             ("/home/$a", "'/home/$a'"),
             ("/home/é", "'/home/é'"),

@@ -1,4 +1,4 @@
-//! The egui interface of DevNotes: the application frame, its state and its screens. It
+//! The egui interface: the application's frame, its state and its screens. It
 //! calls the core directly, in the same process.
 
 // The modules are private, so that rustc reports what nothing in the crate uses any more.

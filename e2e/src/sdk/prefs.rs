@@ -197,7 +197,7 @@ impl Prefs<'_> {
     /// The file on the disk holds this value for a setting, named as the file names it.
     pub fn expect_stored(&mut self, setting: &str, value: &str, says: &str) {
         let file = self.0.profile().join("preferences.json");
-        let key = format!("devnotes.{setting}");
+        let key = format!("{}.{setting}", brand::SLUG);
         self.0
             .until(says, |_| stored(&file).get(&key).and_then(Value::as_str) == Some(value));
     }

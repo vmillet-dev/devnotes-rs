@@ -221,7 +221,7 @@ fn disk(c: &mut Criterion) {
     // The bundle is ~100 MB, so these two want their own sample size.
     group.sample_size(10);
 
-    let path = std::env::temp_dir().join("devnotes-bench-export.devnotes");
+    let path = std::env::temp_dir().join("bench-export.archive");
     let target = path.to_string_lossy().to_string();
     // The corpus seeds no attachment, so the archive carries the bundle alone. What the
     // directory is does not matter; that it exists does.
@@ -282,7 +282,7 @@ fn attachment(c: &mut Criterion) {
         });
     });
 
-    let profile = std::env::temp_dir().join(format!("devnotes-bench-profile-{}", uuid::Uuid::new_v4()));
+    let profile = std::env::temp_dir().join(format!("bench-profile-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&profile).expect("a writable temporary directory");
     libraries::registry::open_directory_in(&profile).expect("a registry");
 

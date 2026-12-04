@@ -23,7 +23,7 @@ fn can_submit(harness: &Harness<'_, App>) -> bool {
 
 fn asking(directory: &std::path::Path) -> Harness<'static, App> {
     let mut harness = open_library(directory);
-    let file = directory.join("library.devnotes");
+    let file = directory.join("library.archive");
     harness.state_mut().state.dialog = Arc::new(platform::dialog::Fixed(file));
     export(&mut harness);
     type_into(&mut harness, "passphrase-prompt-field", PHRASE);
@@ -77,7 +77,7 @@ fn escape_cancels_the_prompt_and_writes_nothing() {
     settle(&mut harness);
 
     assert!(!present(&harness, "passphrase-prompt"));
-    assert!(!directory.path().join("library.devnotes").exists());
+    assert!(!directory.path().join("library.archive").exists());
 }
 
 #[test]
@@ -89,5 +89,5 @@ fn an_export_is_written_under_the_phrase_and_said() {
 
     let said = harness.state().state.status.latest().unwrap().1.key;
     assert!(said.path().starts_with("file.exportedProtected"), "{}", said.path());
-    assert!(directory.path().join("library.devnotes").exists());
+    assert!(directory.path().join("library.archive").exists());
 }

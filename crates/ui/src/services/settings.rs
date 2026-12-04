@@ -1,5 +1,5 @@
 //! The application's settings, read from its preferences under their reference keys
-//! (`devnotes.<setting>`), and the draft the preferences panel edits. A setting joins this
+//! (`<slug>.<setting>`), and the draft the preferences panel edits. A setting joins this
 //! struct with the screen that reads it; the file keeps the others untouched.
 
 use engine::notes::kind::NoteKind;

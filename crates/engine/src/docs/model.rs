@@ -501,8 +501,8 @@ mod tests {
         };
         assert_eq!(to("[a](#ici)"), Target::Page { id: "page".to_owned(), section: Some("ici".to_owned()) });
         assert_eq!(
-            to("[a](https://devnotes.fr/telecharger)"),
-            Target::Address("https://devnotes.fr/telecharger".to_owned())
+            to("[a](https://example.org/telecharger)"),
+            Target::Address("https://example.org/telecharger".to_owned())
         );
         assert!(refused("[a](../autre.txt)").contains("leads nowhere"));
     }
@@ -603,7 +603,7 @@ mod tests {
             Block::Paragraph(mut runs) => runs.remove(0),
             other => panic!("{other:?}"),
         };
-        for address in ["https://devnotes.fr", "http://localhost:8080"] {
+        for address in ["https://example.org", "http://localhost:8080"] {
             assert!(
                 matches!(to(address), Inline::Link { to: Target::Address(found), .. } if found == address)
             );

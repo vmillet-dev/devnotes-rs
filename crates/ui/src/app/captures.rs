@@ -183,7 +183,7 @@ fn the_title_bar_and_the_banners_over_an_open_library() {
     click(&mut harness, "file-quit");
     capture(&mut harness, "file-menu-quit-asks");
     harness.state_mut().state.dialog =
-        std::sync::Arc::new(platform::dialog::Fixed(profile.path().join("library.devnotes")));
+        std::sync::Arc::new(platform::dialog::Fixed(profile.path().join("library.archive")));
     click(&mut harness, "file-option-exportAll");
     settle(&mut harness);
     capture(&mut harness, "passphrase-prompt");
@@ -1689,7 +1689,7 @@ fn a_drawing_in_a_note() {
     let id =
         |harness: &Harness<'_, App>, title| crate::testing::note(&harness.state().backend, title).id.clone();
     let scene = id(&harness, "Architecture");
-    let note = id(&harness, "Bienvenue dans DevNotes");
+    let note = id(&harness, &format!("Bienvenue dans {}", brand::NAME));
     let rewrite = |harness: &mut Harness<'_, App>, id: &str, kind, content: String| {
         let patch = NotePatch { kind: Some(kind), content: Some(content), ..NotePatch::default() };
         let engine = harness.state().backend.engine().clone();
@@ -1707,7 +1707,8 @@ fn a_drawing_in_a_note() {
     settle(&mut harness);
     click(&mut harness, "editor-close");
     let words = "Le service lit la file, puis écrit dans le stockage.";
-    let content = format!("{words}\n\n![Architecture](devnotes:drawing/{scene})\n\n{words}");
+    let content =
+        format!("{words}\n\n![Architecture]({}{scene})\n\n{words}", richtext::picture::DRAWING_SOURCE);
     rewrite(&mut harness, &note, NoteKind::Note, content);
     harness.state_mut().state.editor.open(note);
     settle(&mut harness);

@@ -1,7 +1,7 @@
 //! GNOME without the portal (before 48, Ubuntu 24.04's 46): a custom shortcut of its own settings
-//! for each key, running `devnotes --action <name>`, which a second launch hands over. Written
-//! with `gsettings`, as the person's Keyboard settings would; they stay there if DevNotes is
-//! uninstalled, which no package's removal could reach.
+//! for each key, running `<binary> --action <name>`, which a second launch hands over. Written
+//! with `gsettings`, as the person's Keyboard settings would; they stay there if the application
+//! is uninstalled, which no package's removal could reach.
 
 use std::io;
 use std::process::Command;

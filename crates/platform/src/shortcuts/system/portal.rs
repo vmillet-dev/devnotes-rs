@@ -47,7 +47,7 @@ pub(super) fn open(on_pressed: Listener) -> zbus::Result<Session> {
     Ok(Session { connection, handle: None, requests: 0 })
 }
 
-/// Names us `devnotes` (the menu entry's name) before any other call on this connection, so the
+/// Names us by the slug (the menu entry's name) before any other call on this connection, so the
 /// desktop remembers what the person accepted across launches, from a terminal too. Only recent
 /// portals have it; the others find the name in the launch's systemd scope, or not at all.
 fn register(connection: &Connection) {

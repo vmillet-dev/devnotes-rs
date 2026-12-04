@@ -1,4 +1,4 @@
-//! The documentation, read offline: the pages devnotes.fr shows. Their list and a search on the
+//! The documentation, read offline: the pages the site shows. Their list and a search on the
 //! left, the page on the right; a link elsewhere opens the browser.
 
 mod page;

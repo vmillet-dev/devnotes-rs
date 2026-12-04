@@ -46,7 +46,7 @@ fn titles(session: &Session) -> Vec<String> {
 fn nothing_answers_before_a_library_is_open() {
     let scratch = tempfile::tempdir().unwrap();
     let session = Session::locked();
-    let export = path_in(&scratch, "notes.devnotes");
+    let export = path_in(&scratch, "notes.archive");
     std::fs::write(&export, b"{}").unwrap();
 
     let codes = [
@@ -63,7 +63,7 @@ fn nothing_answers_before_a_library_is_open() {
 fn an_export_without_a_file_or_with_a_short_phrase_is_refused_as_input() {
     let session = Session::locked();
     let scratch = tempfile::tempdir().unwrap();
-    let export = path_in(&scratch, "notes.devnotes");
+    let export = path_in(&scratch, "notes.archive");
 
     let answers = [
         code(session.wait(|e| export_notes(e, " ".to_string(), ExportScope::Library, None))),
@@ -80,7 +80,7 @@ fn an_export_without_a_file_or_with_a_short_phrase_is_refused_as_input() {
 fn an_export_of_nothing_writes_no_file() {
     let scratch = tempfile::tempdir().unwrap();
     let session = Session::on_disk(&scratch.path().join("library"));
-    let export = path_in(&scratch, "notes.devnotes");
+    let export = path_in(&scratch, "notes.archive");
 
     let report = session
         .wait(|e| export_notes(e, export.clone(), ExportScope::Library, Some(PHRASE.to_string())))
@@ -101,7 +101,7 @@ fn a_protected_export_imports_into_another_library_with_its_phrase() {
     let work = sender.space("Work");
     note(&sender, &work, "Deploy");
     note(&sender, &work, "Rollback");
-    let export = path_in(&scratch, "notes.devnotes");
+    let export = path_in(&scratch, "notes.archive");
     assert_eq!(sender.call(|e| count_export(e, &ExportScope::Library)).unwrap(), 2);
 
     let sent = sender
@@ -131,7 +131,7 @@ fn an_unprotected_export_imports_without_a_phrase() {
     let work = sender.space("Work");
     let kept = note(&sender, &work, "Kept");
     note(&sender, &work, "Left");
-    let export = path_in(&scratch, "notes.devnotes");
+    let export = path_in(&scratch, "notes.archive");
     let chosen = ExportScope::Notes { ids: vec![kept] };
 
     let sent = sender.wait(|e| export_notes(e, export.clone(), chosen, None)).unwrap();
@@ -149,7 +149,7 @@ fn a_file_that_is_no_export_is_answered_by_its_code() {
     let session = Session::on_disk(&scratch.path().join("library"));
     let garbage = path_in(&scratch, "garbage.json");
     std::fs::write(&garbage, b"not an export").unwrap();
-    let missing = path_in(&scratch, "missing.devnotes");
+    let missing = path_in(&scratch, "missing.archive");
 
     assert_eq!(code(session.wait(|e| import_notes(e, garbage, None))), ErrorCode::ImportFormat);
     assert_eq!(code(session.wait(|e| import_notes(e, missing, None))), ErrorCode::FileAccess);

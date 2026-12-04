@@ -21,7 +21,10 @@ impl Sample {
     /// Its title, in English and in French.
     fn titles(self) -> [&'static str; 2] {
         match self {
-            Self::Welcome => ["Welcome to DevNotes", "Bienvenue dans DevNotes"],
+            Self::Welcome => [
+                concat!("Welcome to ", brand::display_name!()),
+                concat!("Bienvenue dans ", brand::display_name!()),
+            ],
             Self::PsqlConnection => ["psql connection", "Connexion psql"],
             Self::ApiResponse => ["API response — open it as a graph", "Réponse d’API — à ouvrir en graphe"],
             Self::ReleaseDay => ["Release day", "Mise en production"],

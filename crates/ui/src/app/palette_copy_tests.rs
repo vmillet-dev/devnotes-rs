@@ -47,7 +47,7 @@ fn over_another_application_the_window_goes_and_a_toast_says_it() {
 }
 
 #[test]
-fn with_devnotes_in_front_it_only_closes_and_says_so_in_the_window() {
+fn with_the_application_in_front_it_only_closes_and_says_so_in_the_window() {
     let directory = tempfile::tempdir().unwrap();
     let mut harness = open_library(directory.path());
 

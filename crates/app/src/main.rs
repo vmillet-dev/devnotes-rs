@@ -1,5 +1,4 @@
-//! The `devnotes` binary: a request-script host when relaunched as one, the application
-//! otherwise.
+//! The binary: a request-script host when relaunched as one, the application otherwise.
 
 // Prevents an additional console window on Windows in release.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]

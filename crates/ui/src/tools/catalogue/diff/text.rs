@@ -17,24 +17,27 @@ use crate::tools::ui::{check, hint, label, note_import_into, paragraph, text_are
 use crate::tools::{Drawn, ToolResult};
 use crate::widgets::{Button, Segmented, address, virtual_list};
 
+/// The site's own server, `{host}` and `{slug}` filled in from the application's names.
 const SAMPLE_A: &str = "server {
     listen 80;
-    server_name devnotes.fr;
-    root /var/www/devnotes;
+    server_name {host};
+    root /var/www/{slug};
     gzip off;
 }
 ";
 const SAMPLE_B: &str = "server {
     listen 443 ssl;
-    server_name devnotes.fr www.devnotes.fr;
-    root /var/www/devnotes;
+    server_name {host} www.{host};
+    root /var/www/{slug};
     gzip on;
-    ssl_certificate /etc/ssl/devnotes.pem;
+    ssl_certificate /etc/ssl/{slug}.pem;
 }
 ";
 
 pub(super) fn fill_sample(sides: &mut Sides) {
-    *sides = Sides { a: SAMPLE_A.to_owned(), b: SAMPLE_B.to_owned(), ..Sides::default() };
+    let host = brand::SITE.trim_start_matches("https://");
+    let filled = |sample: &str| sample.replace("{host}", host).replace("{slug}", brand::SLUG);
+    *sides = Sides { a: filled(SAMPLE_A), b: filled(SAMPLE_B), ..Sides::default() };
 }
 
 #[expect(clippy::struct_excessive_bools, reason = "each is its own option")]

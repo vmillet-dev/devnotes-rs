@@ -741,7 +741,7 @@ fn placeholder(ui: &mut Ui, words: &str, frame: &Frame<'_>) -> Drawn {
     Drawn { response, whole: None }
 }
 
-/// A drawing embedded by `devnotes:drawing/<id>`, its picture read by id where it is shown; any
+/// A drawing embedded by `<slug>:drawing/<id>`, its picture read by id where it is shown; any
 /// other image as it was written: a Note never fetches an address.
 fn image(ui: &mut Ui, alt: &str, (src, width): (&str, Option<u8>), frame: &mut Frame<'_>) -> Drawn {
     let id = drawing_id(src);

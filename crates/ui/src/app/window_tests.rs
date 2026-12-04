@@ -68,7 +68,7 @@ fn without_a_tray_and_with_the_preference_off_the_close_button_ends_the_applicat
     assert!(!commands(&harness).contains(&Command::CancelClose));
 }
 
-/// `devnotes --action palette` is what a desktop's own shortcut runs: as the key, it shows the
+/// `<binary> --action palette` is what a desktop's own shortcut runs: as the key, it shows the
 /// window with the palette, never a palette in a window out of sight.
 #[test]
 fn a_second_launch_s_palette_brings_the_hidden_window_back() {

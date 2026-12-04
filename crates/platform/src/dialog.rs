@@ -94,10 +94,10 @@ mod tests {
 
     #[test]
     fn a_fixed_dialog_answers_its_path_to_both_questions() {
-        let dialog = Fixed(PathBuf::from("export.devnotes"));
+        let dialog = Fixed(PathBuf::from("export.archive"));
 
-        assert_eq!(dialog.open(), Some(PathBuf::from("export.devnotes")));
-        assert_eq!(dialog.save("notes.devnotes"), Some(PathBuf::from("export.devnotes")));
+        assert_eq!(dialog.open(), Some(PathBuf::from("export.archive")));
+        assert_eq!(dialog.save("notes.archive"), Some(PathBuf::from("export.archive")));
     }
 
     #[test]
