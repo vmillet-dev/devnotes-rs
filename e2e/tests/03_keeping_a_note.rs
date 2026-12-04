@@ -132,7 +132,7 @@ fn and_its_versions(app: &mut App) {
     step("a todo list has none", || {
         app.notes().write_todo_list("Before the dump", "stop the writes");
         app.notes().open("Before the dump");
-        app.editor().add_task("tell the team");
+        app.todo().add("tell the team");
         app.editor().close();
         app.notes().open("Before the dump");
         app.history().expect_none("no version is offered");

@@ -25,6 +25,15 @@ pub enum Shortcut {
     NewNote,
     /// Ctrl+Shift+L: a todo list.
     NewTodoList,
+    /// Ctrl+Shift+M: a calculation.
+    NewCalculation,
+    /// Ctrl+Shift+D: a drawing.
+    NewDrawing,
+    /// Ctrl+B and Ctrl+I, in a Note.
+    Bold,
+    Italic,
+    /// Alt+↑: moves what has the keyboard up.
+    MoveUp,
     /// Del.
     Delete,
     /// Ctrl+Z.
@@ -63,6 +72,10 @@ impl Shortcut {
             Self::NewSnippet => (Key::N, Modifiers::COMMAND),
             Self::NewNote => (Key::N, Modifiers::COMMAND | Modifiers::SHIFT),
             Self::NewTodoList => (Key::L, Modifiers::COMMAND | Modifiers::SHIFT),
+            Self::NewCalculation => (Key::M, Modifiers::COMMAND | Modifiers::SHIFT),
+            Self::NewDrawing => (Key::D, Modifiers::COMMAND | Modifiers::SHIFT),
+            Self::Italic => (Key::I, Modifiers::COMMAND),
+            Self::MoveUp => (Key::ArrowUp, Modifiers::ALT),
             Self::Delete => (Key::Delete, Modifiers::NONE),
             Self::Undo => (Key::Z, Modifiers::COMMAND),
             Self::SelectAll => (Key::A, Modifiers::COMMAND),
@@ -73,7 +86,8 @@ impl Shortcut {
             Self::ToolsArea => (Key::Num2, Modifiers::COMMAND),
             Self::HttpArea => (Key::Num3, Modifiers::COMMAND),
             Self::CardKey(key) => (key, Modifiers::NONE),
-            Self::SideRail => (Key::B, Modifiers::COMMAND),
+            // The same keys: in a Note they are the text's.
+            Self::SideRail | Self::Bold => (Key::B, Modifiers::COMMAND),
         }
     }
 }

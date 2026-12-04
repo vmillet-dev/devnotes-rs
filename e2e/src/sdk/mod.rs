@@ -3,7 +3,9 @@
 
 mod act;
 mod attachments;
+mod calc;
 mod clipboard;
+mod drawing;
 mod editor;
 mod fields;
 mod files;
@@ -14,13 +16,17 @@ mod http;
 mod json;
 mod notes;
 mod prefs;
+mod rich;
 mod shortcut;
+mod todo;
 mod tools;
 mod trash;
 mod window;
 
 pub use attachments::Attachments;
+pub use calc::Calc;
 pub use clipboard::Clipboard;
+pub use drawing::{Drawing, Spot, Tool};
 pub use editor::Editor;
 pub use egui::Key;
 pub use fields::Fields;
@@ -30,9 +36,11 @@ pub use help::Help;
 pub use history::History;
 pub use http::Http;
 pub use json::{Json, JsonView};
-pub use notes::{Named, Notes, QuickFilter, Sample};
+pub use notes::{Kind, Named, Notes, QuickFilter, Sample};
 pub use prefs::{CardKey, DefaultKind, Density, Indent, Language, Page, Prefs, Switch, Theme};
+pub use rich::{DrawingSize, Presentation, Rich, RichTool};
 pub use shortcut::Shortcut;
+pub use todo::Todo;
 pub use tools::Tools;
 pub use trash::Trash;
 pub use window::{Area, Window};
@@ -41,7 +49,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use egui::Event;
+use egui::{Event, Modifiers};
 use tempfile::TempDir;
 
 use crate::driver::Driver;
@@ -103,6 +111,31 @@ impl App {
     /// The note open.
     pub fn editor(&mut self) -> Editor<'_> {
         Editor(self)
+    }
+
+    /// The Note open, written formatted.
+    pub fn rich(&mut self) -> Rich<'_> {
+        Rich(self)
+    }
+
+    /// The Note open, presented.
+    pub fn presentation(&mut self) -> Presentation<'_> {
+        Presentation(self)
+    }
+
+    /// The todo list open.
+    pub fn todo(&mut self) -> Todo<'_> {
+        Todo(self)
+    }
+
+    /// The calculation open.
+    pub fn calc(&mut self) -> Calc<'_> {
+        Calc(self)
+    }
+
+    /// The drawing open.
+    pub fn drawing(&mut self) -> Drawing<'_> {
+        Drawing(self)
     }
 
     /// The files attached to the note open.

@@ -20,7 +20,7 @@ impl Clipboard<'_> {
         self.expect_that(says, |held| held.contains(words));
     }
 
-    fn expect_that(&mut self, says: &str, holds: impl Fn(&str) -> bool) {
+    pub(super) fn expect_that(&mut self, says: &str, holds: impl Fn(&str) -> bool) {
         let until = Instant::now() + PATIENCE;
         loop {
             let held = platform::clipboard::System.text().unwrap_or_default();

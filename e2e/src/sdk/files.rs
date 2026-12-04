@@ -24,6 +24,13 @@ impl Files<'_> {
         self.0.expect(says, |_| std::fs::read(&path).is_ok_and(|bytes| holds(&bytes)));
     }
 
+    /// What a file holds, once it is written.
+    pub(super) fn read(&mut self, name: &str, says: &str) -> Vec<u8> {
+        let path = self.path(name);
+        self.0
+            .seen(says, |_| std::fs::read(&path).ok().filter(|bytes| !bytes.is_empty()))
+    }
+
     /// Where a file of the person's own is.
     fn path(&self, name: &str) -> PathBuf {
         self.0.room.path().join("files").join(name)

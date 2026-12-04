@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use egui::accesskit::{Node, NodeId, Rect, Toggled, TreeUpdate};
+use egui::accesskit::{Node, NodeId, Rect, Role, Toggled, TreeUpdate};
 use egui::{Event, Pos2};
 use egui_inspection::protocol::{self, Request, Response};
 
@@ -93,8 +93,23 @@ impl Tree {
         self.find(id).map(said)
     }
 
+    /// Whether the middle of a place is inside the window, where it can be clicked.
+    pub(crate) fn in_window(&self, place: Rect) -> bool {
+        let window = self.nodes.iter().find(|(_, node)| node.role() == Role::Window);
+        let Some(window) = window.and_then(|(_, node)| node.bounds()) else {
+            return true;
+        };
+        let at = middle(place);
+        let inside = |x: f32, from: f64, to: f64| (from..to).contains(&f64::from(x));
+        inside(at.x, window.x0, window.x1) && inside(at.y, window.y0, window.y1)
+    }
+
     pub(crate) fn is_disabled(&self, id: &str) -> bool {
         self.find(id).is_some_and(Node::is_disabled)
+    }
+
+    pub(crate) fn is_on(&self, id: &str) -> bool {
+        self.find(id).is_some_and(is_on)
     }
 
     pub(crate) fn has_focus(&self, id: &str) -> bool {
