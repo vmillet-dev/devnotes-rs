@@ -19,6 +19,7 @@ one after the other run in that order. Handing the job to a task that queued it 
 of them swap. A panic ends the process (D18), so no queue answers for one; an `Answer`
 dropped without a word — a task dropped as the runtime stops — still answers `Unavailable`,
 so **no `Pending` is ever left unanswered**. Dropping a `Pending` does not stop work begun on the database.
+Every call, on any queue, is logged as it answers (→ "What the core was asked").
 
 Creating or unlocking a library is a `spawn` that runs the vault's db job and then starts
 `index::fill`, which fills the index a slice a job behind the gate. What the core says unasked

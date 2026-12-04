@@ -201,7 +201,7 @@ on the machine's GPU (`DEVNOTES_E2E_GPU`) and painting every frame (`DEVNOTES_E2
 `e2e` flavour cannot be a release build, so that one runs at `CARGO_PROFILE_DEV_OPT_LEVEL=3`.
 `app --features profiling` serves egui's frames to `puffin_viewer` (a debug build at
 `CARGO_PROFILE_DEV_OPT_LEVEL=3`: a release build refuses it); `puffin_egui` stops at egui
-0.33. A debug build logs every `Backend` database call past 16 ms.
+0.33. Each call to the core is logged at `debug` with its duration (→ "What the core was asked").
 
 ⚠️ The budgets are for a four-core laptop on integrated graphics; this machine is Windows 11,
 Ryzen 7 9800X3D, RTX 5070 Ti. A frame here is a CPU frame (pass and tessellation, the

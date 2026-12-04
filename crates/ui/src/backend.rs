@@ -17,19 +17,43 @@ use engine::error::{AppError, StorageError};
 
 use crate::inputs::Waker;
 
-/// A frame: a call past it is named in the log of a debug build.
-const SLOW_CALL_MS: u128 = 16;
+/// What a call's line says before it answers, read on the UI thread as it is queued.
+struct Call {
+    queue: &'static str,
+    /// The api function that asked: `notes::get_note`.
+    name: &'static str,
+    /// The action being applied, or none.
+    action: Option<u64>,
+}
+
+impl Call {
+    /// Once, as it answers: its outcome is `ok` or the error's code, never its detail.
+    fn answered<T>(&self, started: Instant, answer: &Result<T, AppError>) {
+        let Self { queue, name, action } = self;
+        let action = action.map_or_else(|| "-".to_owned(), |number| format!("#{number}"));
+        let took = started.elapsed().as_millis();
+        match answer {
+            Ok(_) => log::debug!("{queue} {action} {name} {took} ms ok"),
+            Err(error) => log::debug!("{queue} {action} {name} {took} ms {:?}", error.code),
+        }
+    }
+}
+
+/// `ui::api::notes::get_note::{{closure}}` is `notes::get_note`.
+fn call_name<J>(job: &J) -> &'static str {
+    let full = std::any::type_name_of_val(job);
+    let name = full.strip_prefix("ui::api::").unwrap_or(full);
+    name.split("::{{closure}}").next().unwrap_or(name)
+}
 
 fn timed<T>(
+    call: Call,
     job: impl FnOnce(&Engine) -> Result<T, AppError> + Send + 'static,
 ) -> impl FnOnce(&Engine) -> Result<T, AppError> + Send + 'static {
-    let name = std::any::type_name_of_val(&job);
     move |engine| {
         let started = Instant::now();
         let answer = job(engine);
-        if cfg!(debug_assertions) && started.elapsed().as_millis() > SLOW_CALL_MS {
-            log::info!("{name} took {:?}", started.elapsed());
-        }
+        call.answered(started, &answer);
         answer
     }
 }
@@ -42,6 +66,8 @@ pub struct Backend {
     in_flight: Arc<InFlight>,
     /// The person's actions applied in this session: the last one's number.
     actions: AtomicU64,
+    /// The number of the one being applied; 0 between them.
+    applying: AtomicU64,
 }
 
 impl Backend {
@@ -57,13 +83,22 @@ impl Backend {
             .enable_all()
             .build()?;
         let engine = Arc::new(Engine::new(paths, events, runtime.handle().clone()));
-        Ok(Self { engine, runtime, waker, in_flight: Arc::default(), actions: AtomicU64::new(0) })
+        let (actions, applying) = (AtomicU64::new(0), AtomicU64::new(0));
+        Ok(Self { engine, runtime, waker, in_flight: Arc::default(), actions, applying })
     }
 
-    /// The number of the action about to be applied, from 1: what it asks of the core is said to
-    /// be its doing.
-    pub fn next_action(&self) -> u64 {
-        self.actions.fetch_add(1, Ordering::Relaxed) + 1
+    /// `apply` under the next action's number, from 1: the calls it queues are said to be its
+    /// doing.
+    pub fn as_action(&self, apply: impl FnOnce(u64)) {
+        let number = self.actions.fetch_add(1, Ordering::Relaxed) + 1;
+        self.applying.store(number, Ordering::Relaxed);
+        apply(number);
+        self.applying.store(0, Ordering::Relaxed);
+    }
+
+    fn call<J>(&self, queue: &'static str, job: &J) -> Call {
+        let action = Some(self.applying.load(Ordering::Relaxed)).filter(|number| *number != 0);
+        Call { queue, name: call_name(job), action }
     }
 
     pub fn engine(&self) -> &Arc<Engine> {
@@ -77,7 +112,7 @@ impl Backend {
     ) -> Pending<T> {
         let (pending, answer) = self.pending();
         // Queued here, on the caller's thread: a task would reach the queue in its own time.
-        let answered = engine::db::submit(&self.engine, timed(job));
+        let answered = engine::db::submit(&self.engine, timed(self.call("db", &job), job));
         self.runtime.spawn(async move { answer.send(answered.await) });
         pending
     }
@@ -89,6 +124,7 @@ impl Backend {
     ) -> Pending<T> {
         let (pending, answer) = self.pending();
         let engine = Arc::clone(&self.engine);
+        let job = timed(self.call("compute", &job), job);
         rayon::spawn(move || answer.send(job(&engine)));
         pending
     }
@@ -102,9 +138,12 @@ impl Backend {
         let (pending, answer) = self.pending();
         let engine = Arc::clone(&self.engine);
         let handle = self.runtime.handle().clone();
+        let call = self.call("spawn", &job);
         self.runtime.spawn(async move {
-            let result = handle.spawn(job(engine)).await;
-            answer.send(result.unwrap_or_else(|_| Err(unanswered())));
+            let started = Instant::now();
+            let result = handle.spawn(job(engine)).await.unwrap_or_else(|_| Err(unanswered()));
+            call.answered(started, &result);
+            answer.send(result);
         });
         pending
     }
@@ -280,6 +319,67 @@ mod tests {
         assert_eq!(sent.poll().unwrap().unwrap(), 3);
         assert!(read.poll().is_none(), "an answer is read once");
         assert!(ctx.has_requested_repaint());
+    }
+
+    /// What `ui::backend` said, on any thread, of the calls named by `name`: a test's own path
+    /// names its calls alone.
+    fn calls_of(heard: &testing::Heard, name: &str) -> Vec<String> {
+        let ours = heard.lines().into_iter().filter(|line| line.target == "ui::backend");
+        ours.map(|line| line.text).filter(|text| text.contains(name)).collect()
+    }
+
+    /// `db #3 notes::get 2 ms ok` without its duration.
+    fn timeless(line: &str) -> String {
+        let words: Vec<&str> = line.split(' ').collect();
+        [&words[..3], &words[5..]].concat().join(" ")
+    }
+
+    #[test]
+    fn each_call_is_logged_as_it_answers_under_the_action_that_queued_it() {
+        let heard = testing::listen();
+        let (backend, _profile) = testing::backend();
+        let mut number = 0;
+
+        backend.as_action(|applied| {
+            number = applied;
+            drop(backend.db(|_| Ok(1)));
+            drop(backend.compute(|_| Ok(2)));
+            drop(backend.spawn(|_| async { Ok(3) }));
+        });
+        drop(backend.db(|_| Ok(4)));
+        backend.settle();
+
+        let test = "ui::backend::tests::each_call_is_logged_as_it_answers_under_the_action_that_queued_it";
+        let mut said: Vec<String> = calls_of(heard, test).iter().map(|line| timeless(line)).collect();
+        said.sort();
+        let mut wanted = [
+            format!("compute #{number} {test} ok"),
+            format!("db #{number} {test} ok"),
+            format!("db - {test} ok"),
+            format!("spawn #{number} {test} ok"),
+        ];
+        wanted.sort();
+        assert_eq!(said, wanted);
+        assert!(calls_of(heard, test).iter().all(|line| line.split(' ').nth(4) == Some("ms")));
+    }
+
+    #[test]
+    fn a_call_is_named_by_its_api_function_and_a_failure_by_its_code_alone() {
+        const TITLE: &str = "sentinel-title-91d2";
+        let heard = testing::listen();
+        let (backend, _profile) = testing::backend();
+
+        drop(crate::api::notes::get(&backend, TITLE.to_owned()));
+        drop(backend.db(|_| Err::<(), AppError>(StorageError::File(TITLE.to_owned()).into())));
+        backend.settle();
+
+        let test = "ui::backend::tests::a_call_is_named_by_its_api_function_and_a_failure_by_its_code_alone";
+        let failed: Vec<String> = calls_of(heard, test).iter().map(|line| timeless(line)).collect();
+        assert_eq!(failed, [format!("db - {test} FileAccess")]);
+        let got: Vec<String> = calls_of(heard, " notes::get ").iter().map(|line| timeless(line)).collect();
+        assert!(got.contains(&"db - notes::get Locked".to_owned()), "{got:?}");
+        let lines = heard.lines();
+        assert!(lines.iter().all(|line| !line.text.contains(TITLE)), "the detail stays out of the log");
     }
 
     #[test]
