@@ -72,10 +72,11 @@ jobs:
 
       # A failed job hands its run to `stop.yml`, which cancels it, and every other run of its
       # commit, seconds later. ⚠️ Not `gh run cancel` here: cancelled from inside, the job would
-      # end « cancelled » and hide what failed. A Dependabot run is read-only and says so.
+      # end « cancelled » and hide what failed. A Dependabot run is read-only and says so. A macOS
+      # leg off main decides nothing, and stops nothing.
       - &stop-the-run
         name: Stop the run
-        if: failure()
+        if: failure() && !(matrix.os == 'macos-latest' && github.ref != 'refs/heads/main' && github.base_ref != 'main')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -173,6 +174,8 @@ jobs:
     if: needs.changes.outputs.code == 'true' || needs.changes.outputs.pages == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # Off main, macOS answers without deciding: its runners are often missing, and main checks it.
+    continue-on-error: ${{ matrix.os == 'macos-latest' && github.ref != 'refs/heads/main' && github.base_ref != 'main' }}
 
     defaults:
       run:
@@ -252,6 +255,8 @@ jobs:
   sonar-rust:
     name: Sonar Rust
     needs: test-rust
+    # A macOS leg never given a runner off main must not take the coverage with it.
+    if: ${{ !cancelled() && contains(fromJSON('["success", "cancelled"]'), needs.test-rust.result) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 20
 
@@ -298,6 +303,8 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # As `test-rust`: on main alone does macOS decide.
+    continue-on-error: ${{ matrix.os == 'macos-latest' && github.ref != 'refs/heads/main' && github.base_ref != 'main' }}
 
     defaults:
       run:
@@ -322,7 +329,7 @@ jobs:
           save-if: 'true'
 
       # The capture needs a rendered window, which xvfb gives; maximising one is a window
-      # manager's answer (`44_window_controls`), which openbox gives.
+      # manager's answer (journey 13), which openbox gives.
       - name: X server
         if: runner.os == 'Linux'
         run: sudo apt-get install -y --no-install-recommends xvfb openbox

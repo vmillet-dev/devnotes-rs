@@ -1,4 +1,4 @@
-//! The script editor over a real core. What runs them is the application relaunched: scenario 34.
+//! The script editor over a real core. What runs them is the application relaunched: journey 10.
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -9,7 +9,7 @@ use super::tests::{active, click_id, click_named, editing, paiements};
 use crate::notes::bench::{Bench, settle, until};
 use crate::state::http::tabs::DraftEdit;
 
-const AFTER: &str = "http-script-phase-1";
+const AFTER: &str = "http-script-phase-after";
 
 fn has(harness: &Harness<'_, Bench>, author_id: &str) -> bool {
     harness

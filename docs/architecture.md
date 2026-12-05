@@ -47,7 +47,7 @@ crates/platform/    what is asked of the operating system: paths, window, instan
                     shortcuts, clipboard, dialogs, notifications, autostart, updater
 crates/ui/          the egui interface: the frame, its state, its screens, its widgets
 crates/app/         the `devnotes` binary (main), its icons (`--example icons`) and packages
-e2e/                the end-to-end driver and its scenarios, on the assembled window
+e2e/                the end-to-end driver, its SDK and the journeys, on the assembled window
 golden/             test data: exact outputs the tests compare with (its README says which)
 ```
 
@@ -985,7 +985,7 @@ be corrected without a build; that is given up.
 2. `ui/src/api/tools.rs`: one function through `backend.compute`.
 3. `ui/src/tools/catalogue/<id>.rs`: a struct implementing `Tool`, its `make()`; `catalogue.rs`: an
    entry and a `mod`. A reference is `Reference::of(table)` and a line of `REFERENCES`.
-4. `tools.<id>.*` in both locales, its kittest over a real core, a step in scenario 29, and its
+4. `tools.<id>.*` in both locales, its kittest over a real core, a row in journey 8's table, and its
    state in `app::captures` by itself: `the_tools` walks the catalogue.
 
 What every tool draws alike is the kit, `tools/ui/`: `columns`, `line`, `section_head`, `text_area`,
@@ -1536,8 +1536,8 @@ way — the kind menu names it and offers nothing.
   and gives back the selection it was taken over, then drops the selection, then leaves), a
   history of the scene's states, and an export as PNG or SVG (`drawing::export`), written with
   `tools::write_file` where `FileDialog` says. ⚠️ `rfd`'s dialog blocks until answered, so the whole
-  export runs on `compute`, never on the window's thread. An e2e scenario answers it through
-  `DEVNOTES_E2E_DIALOG` (`App::launch_answering`).
+  export runs on `compute`, never on the window's thread. A journey answers it through
+  `DEVNOTES_E2E_DIALOG` (`Files::answer`).
 - **A Note embeds one by its id**: `![title](devnotes:drawing/<id>)`, the Markdown image of
   TipTap's extension, drawn by a node view that asks `drawing_picture` (`rich-text-drawings.ts`);
   the Note's body carries no picture. Inserted from the toolbar's « Insérer un dessin », whose
@@ -4320,7 +4320,10 @@ without one.
   `kind_tile` the same drawing wherever a kind is chosen beside its word (« New note », the
   palette).
 - `Segmented` (the segment on is filled, its label bright), `TextField` (the reference's
-  `.input`: 9 × 11 on `bg-1`, red when refused), `SearchField`, `Checkbox`.
+  `.input`: 9 × 11 on `bg-1`, red when refused), `SearchField`, `Checkbox`. A segment of a
+  `Segmented`, as an entry of a `ChoiceMenu`, wears `{author_id}-{key}` once the control is
+  `keyed` — the stored spelling of its value, or `widgets::variant` (`http-auth-kind-bearer`) —, and
+  its place among the options otherwise: a menu reordered then keeps what a test picks.
 
 - `menu` (an `egui::Popup` on the reference's surface: `bg-2`, 8 px, 4 px inside, the dropdown's
   shadow): the first entry takes the focus, egui's arrow navigation walks the rest, → opens a
@@ -4857,7 +4860,7 @@ first, and a closed tab closes its socket.
 written at the end of the script, and for a request the order the scripts run in, a level above
 a click from its settings on the same script. The extractions stand among the scripts after the
 answer. What runs them is the application relaunched as their host: a kittest bench is not that
-binary, so running them is scenario 34's. A script that stopped before the send stands in place
+binary, so running them is journey 10's. A script that stopped before the send stands in place
 of the answer, read back from its error's params (`ScriptStop::of_params`); after it, above the
 answer that came. « Open the script » goes to the request's own, or to the settings of what
 holds it, on the phase, the line marked until the next edit (`HttpState::script_focus`).
@@ -5565,8 +5568,8 @@ note can be created, and the next open seeds only where there is none. The trigg
 strip scrolls itself into view, because it replaces a trigger further down a panel that
 scrolls and would otherwise appear below the fold.
 
-`23-backups.e2e.ts` goes through that gate for real: its final scenario replaces the library,
-unlocks the copy, and finds neither a note written after the copy nor Preferences open.
+Journey 12 goes through that gate for real: it replaces the library, unlocks the copy, and finds
+the note erased and nothing written after the copy.
 
 ### Attachments, and the one plaintext copy
 
@@ -6690,7 +6693,7 @@ stress budget holds only if it stops keeping the bodies.
 
 ### Rust
 
-`cargo test --workspace --exclude e2e` runs everything but the scenarios.
+`cargo test --workspace --exclude e2e` runs everything but the journeys.
 `cargo clippy --workspace --all-targets --all-features -- -D warnings` (`--all-features` is what
 compiles the `e2e` flavour) and `cargo fmt --all --check` gate the code; `rustfmt.toml` sets lines
 of 110 columns, filled before they are cut, a chain of calls past 80 cut at each call. A commit that
@@ -6764,57 +6767,82 @@ screens, two seconds each, assembled by `cargo run -p app --example tours -- <di
 theme throughout, with one palette a loop. A frame of another theme, or a file of a megabyte,
 fails `crates/app/tests/tours.rs`.
 
-### The scenarios, on the assembled window
+### The journeys, on the assembled window
 
-A scenario drives the **real application** — the built binary, a real window, real `wgpu`, a
+A journey drives the **real application** — the built binary, a real window, real `wgpu`, a
 real SQLite file — on a blank profile, and knows of it only what it shows. The binary is the
 `e2e` flavour, `cargo build -p app --features e2e --target-dir target/e2e`: eframe's
 `inspection` feature, the software adapter whatever the machine offers (WARP, lavapipe, as on
 the runners), a window painted only on the frames a capture asks for (`app::unpainted`: the
 driver reads the AccessKit tree, which every pass builds, and a painted frame cost up to 300 ms
-on WARP; `DEVNOTES_E2E_PAINT_ALL` paints every frame, to watch a scenario run), and the doors the protocol has no way through — `--action <name>` from a second
-launch for a global action (any flavour hears it, a desktop's shortcut runs it), and in this
-flavour alone `--action close`, the event the close button sends (`ViewportCommand::Close` is
-pushed as the same `ViewportEvent::Close`), and `--action tray:<entry>`, what the tray's menu
-hands over; `platform::dialog::from_scenario`, a file dialog answering the path in
-`DEVNOTES_E2E_DIALOG`. Whether the window is out of sight is `window-shown` or `window-hidden` in
-the tree (`app::sight`), and `window-put-away` how many times it went, read from the commands the
-application sent: the same answer on every system, whatever its window manager does. ⚠️
-macOS minimises a closed window, and a minimised window paints nothing: eframe runs `logic` alone
-then, outside any pass, so a wrapper of the application reads the commands after `logic` and
-after `ui`, where a plugin would miss the window brought back; a scenario reads nothing while it
-is away, `App::act_hiding` takes the « not painting » answer there as the window gone, and the
-count is read once it is back. `44_window_controls` clicks the title bar's own controls:
-maximised then restored, as the next launch remembers, minimised, closed. `43_close_to_tray` closes, hides and brings the
-window back by each way on every system; under Linux it also serves a session bus and a
-StatusNotifierWatcher of its own, started after the application, and clicks the item's menu. ⚠️ **Its inspection port has no authentication**: a release
-build of the flavour does not compile (`compile_error!`), and `lint-rust` checks that the
-default build does not link `egui_inspection`. Its own target directory keeps every other build
-from overwriting it.
+on WARP; `DEVNOTES_E2E_PAINT_ALL` paints every frame, to watch a journey run), and the doors the
+protocol has no way through — `--action <name>` from a second launch for a global action (any
+flavour hears it, a desktop's shortcut runs it), and in this flavour alone `--action close`, the
+event the close button sends (`ViewportCommand::Close` is pushed as the same
+`ViewportEvent::Close`), and `--action tray:<entry>`, what the tray's menu hands over;
+`platform::dialog::from_scenario`, a file dialog answering the path `DEVNOTES_E2E_DIALOG`'s file
+holds; `DEVNOTES_E2E_UPDATES`, where a new version is looked for
+(`platform::updater::scenario`); `platform::desktop::from_scenario`, an « open with » that starts
+no program, so an attachment opened leaves its plain copy for the journey to read under the
+profile. Whether the window is out of sight is `window-shown` or
+`window-hidden` in the tree (`app::sight`), and `window-put-away` how many times it went, read
+from the commands the application sent: the same answer on every system, whatever its window
+manager does. ⚠️ macOS minimises a closed window, and a minimised window paints nothing: eframe
+runs `logic` alone then, outside any pass, so a wrapper of the application reads the commands
+after `logic` and after `ui`, where a plugin would miss the window brought back; a journey reads
+nothing while it is away, `Driver::settle_out_of_sight` takes the « not painting » answer there
+as the window gone, and the count is read once it is back. Under Linux, journey 7 serves a session
+bus and a StatusNotifierWatcher of its own, and clicks the tray's real menu. ⚠️ **Its inspection
+port has no authentication**: a release build of the flavour does not compile
+(`compile_error!`), and `lint-rust` checks that the default build does not link
+`egui_inspection`. Its own target directory keeps every other build from overwriting it.
 
-`e2e/`, at the root beside the product's crates, is the driver. `App::launch` starts the flavour with `--profile <dir>` and
-`EGUI_INSPECTION=127.0.0.1:<free port>`, and speaks egui's inspection protocol: it reads the
-AccessKit tree, finds a control by its `author_id`, clicks the middle of its box, types, presses
-a key at its place (the area keys read the position), captures the window. `eventually` reads
-the tree until its condition holds, with no `Settle` between reads: `Settle` waits for egui to
-be idle, not for the core, whose answer arrives frames later, and each read already renders a
-frame (up to 300 ms on WARP). `relaunch` asks `--action quit`, waits for the process to
-end its queue drained, and starts it again on the same profile. A failed scenario leaves its
-last screen and the application's log in `target/e2e/scenarios/<scenario>/`, beside its
-captures.
+`e2e/`, at the root beside the product's crates, holds the driver (`driver.rs`) and on it the
+**SDK of the person's acts** (`sdk/`, one file per area), the only thing a journey is written on:
+`CONTRIBUTING.md` → "The end-to-end journeys". The driver starts the flavour with
+`--profile <dir>` and `EGUI_INSPECTION=127.0.0.1:<free port>`, and speaks egui's inspection
+protocol: it reads the AccessKit tree, finds a control by its `author_id`, clicks the middle of its
+box, types, presses a key at its place (the area keys read the position), captures the window.
+`App::expect` and `App::expect_eq` read the `Screen` — the reads of each area, plain values taken
+from the tree — until their condition holds, with no `Settle` between reads: `Settle`
+waits for egui to be idle, not for the core, whose answer arrives frames later, and each read
+already renders a frame (up to 300 ms on WARP). A click is a press and a release in two frames:
+in one, a menu opened by it is closed by it. The flavour hears the driver's pointer alone, and
+takes a press of any length for a click (`app::pointer`): the system's pointer moving between
+the two, or a frame of a busy runner outlasting egui's 0.8 s, would make the click a drag. `App::relaunch` asks `--action quit`, waits for the
+process to end its queue drained, and starts it again on the same profile. The journeys' requests
+go to a server of the suite's own (`server.rs`), never to the network. A failed journey leaves its
+last screen and the application's log in `target/e2e/scenarios/<journey>/`, beside its captures.
 
-One file per scenario, `e2e/tests/<nn>_<name>.rs`, one `#[test]` of named steps
-(`e2e::step`): `cargo test -p e2e --test 01_first_launch` runs one, `cargo test -p e2e` all of
-them, one file after the other. Each launches its own application on its own profile, so the
-files never share a process. `cargo test --workspace` is run with `--exclude e2e`.
-`e2e/clippy.toml` refuses `std::thread::sleep`: a scenario waits on conditions, never
-durations.
+| Journey                           | What is walked                                                              |
+| --------------------------------- | --------------------------------------------------------------------------- |
+| `01_first_day`                    | the first launch, the library made, the samples, the documentation          |
+| `02_snippet_to_paste`             | a snippet written, found, filled and copied, a JSON explored                |
+| `03_keeping_a_note`               | attachments, versions, the trash and undo, drafts over a relaunch           |
+| `04_other_kinds`                  | a Note, a todo list, a calculation and a drawing                            |
+| `05_finding`                      | the search, the filters, the selection and the tags                         |
+| `06_spaces_and_board`             | spaces, folders and the board                                               |
+| `07_reaching_from_anywhere`       | a second launch, the palette, the clipboard, the tray, the window put away  |
+| `08_tools`                        | the tools' home, the catalogue as one table, what is kept, the files        |
+| `09_calling_an_api`               | collections, requests, answers, environments, code, the history             |
+| `10_scripts_and_runs`             | scripts, tests, what stops a send, a collection run                         |
+| `11_libraries_and_transfer`       | several libraries, exports and imports                                      |
+| `12_looking_after_the_library`    | the phrase, the copies, a damaged file, a forgotten phrase                  |
+| `13_making_it_mine`               | the preferences, the keys, the areas, the window, an update                 |
+| `14_nothing_readable_on_the_disk` | every sealed kind written, the profile read from outside, a plain copy gone |
+
+One file per journey, one `#[test]` of named steps (`e2e::step`):
+`cargo test -p e2e --test 01_first_day` runs one, `cargo test -p e2e` all of them, one file after
+the other. Each launches its own application on its own profile, so the files never share a
+process. `cargo test --workspace` is run with `--exclude e2e`. `e2e/clippy.toml` refuses
+`std::thread::sleep`: a journey waits on conditions, never durations.
 
 In CI, the `e2e` job of `ci.yml` runs once per platform from `changes` on, beside the Rust
 tests: it builds the flavour into its cached `target/`, runs `cargo test -p e2e` — under
 `xvfb-run` with lavapipe and openbox on Linux (maximising a window is a window manager's answer,
-which `44_window_controls` reads), on WARP on Windows — and uploads `scenarios/`. The scenarios are not split into groups
-(plan, D31): when the suite grows long, it is split by file name, never by a list kept by hand.
+which journey 13 reads), on WARP on Windows — and uploads `scenarios/`. The journeys are not split
+into groups (plan, D31): were the suite to grow long, it is split by file name, never by a list
+kept by hand.
 
 **The first job that fails stops everything**, whichever it is: lint, a Rust leg, Sonar, an e2e
 leg, an advisory. Its last step, `if: failure()`, dispatches `stop.yml` with the run's id, and
@@ -6828,8 +6856,14 @@ across three merges while the run read `success`. A job whose failure reads as a
 weak signal, it is a false one: a flaky run blocking a merge until it is re-run is the price
 worth paying.
 
-**What the scenarios do not reach**: the system's file dialog (the flavour answers the path the
-scenario fixed), the tray menu, a global accelerator pressed on the machine (a second launch's
+**Except macOS, off main.** Its hosted runners are often missing (« not acquired … even after
+multiple attempts »), and a re-run each time was the cost. On a push to a milestone branch and a
+pull request into one, the macOS legs of `test-rust` and `e2e` carry `continue-on-error` and
+stop nothing; on main, and on the pull request that brings a milestone there, they decide as the
+others do. A macOS regression is seen on every run and cannot reach main.
+
+**What the journeys do not reach**: the system's file dialog (the flavour answers the path the
+journey fixed), the tray's icon outside Linux, a global accelerator pressed on the machine (a second launch's
 `--action` stands for it), and the packages themselves — installed and updated by
 `packages.yml` (→ "Releasing").
 

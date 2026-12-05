@@ -161,7 +161,7 @@ fn a_value_of_the_answer_becomes_a_rule_named_by_the_core() {
     let mut harness = sending_to("/json");
     click_id(&mut harness, "http-send");
     answered(&mut harness);
-    click_id(&mut harness, "http-response-view-3");
+    click_id(&mut harness, "http-response-view-tree");
     until(&mut harness, "the tree is shown", |harness| has(harness, "json-line"));
     harness
         .query_all_by(|node| node.author_id() == Some("json-line"))
@@ -192,7 +192,7 @@ fn a_rule_is_read_and_removed_under_the_scripts() {
             secret: true,
         }]),
     );
-    click_id(&mut harness, "http-script-phase-1");
+    click_id(&mut harness, "http-script-phase-after");
     assert_eq!(said_by(&harness, "http-extraction").as_deref(), Some("body.token"));
 
     click_id(&mut harness, "http-extraction-remove");
@@ -257,7 +257,7 @@ fn an_extraction_given_up_adds_no_rule() {
         let mut harness = sending_to("/json");
         click_id(&mut harness, "http-send");
         answered(&mut harness);
-        click_id(&mut harness, "http-response-view-3");
+        click_id(&mut harness, "http-response-view-tree");
         until(&mut harness, "the tree is shown", |harness| has(harness, "json-line"));
         harness
             .query_all_by(|node| node.author_id() == Some("json-line"))

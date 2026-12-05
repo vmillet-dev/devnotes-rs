@@ -76,6 +76,7 @@ impl eframe::App for Watched {
     }
 
     fn raw_input_hook(&mut self, ctx: &Context, raw_input: &mut egui::RawInput) {
+        crate::pointer::drop_system_pointer(raw_input);
         self.app.raw_input_hook(ctx, raw_input);
     }
 }

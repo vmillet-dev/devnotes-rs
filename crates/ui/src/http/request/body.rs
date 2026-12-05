@@ -143,7 +143,11 @@ fn head(ui: &mut Ui, tab: &Tab, said: Option<&BodyAnswer>, language: i18n::Langu
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap::BLOCKS;
         let mut kind = BodyKind::of(&tab.draft.document.body);
-        if Segmented::new(&options, "http-body-kind").show(ui, &mut kind).changed() {
+        if Segmented::new(&options, "http-body-kind")
+            .keyed(crate::widgets::variant)
+            .show(ui, &mut kind)
+            .changed()
+        {
             choose(actions, tab, kind);
         }
         if let Some(sent_as) = said.and_then(|said| said.content_type.as_deref()) {
@@ -205,6 +209,17 @@ pub(super) fn invalid(problem: &JsonError, language: i18n::Language) -> String {
     )
 }
 
+/// A line drawn from its end, the height of its controls: on its own, a layout centres it in all
+/// the height left.
+fn from_its_end(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = gap::GROUPS;
+            content(ui);
+        });
+    });
+}
+
 /// Whether the JSON reads, and « Format » once there is something that does.
 fn status(
     ui: &mut Ui,
@@ -216,8 +231,7 @@ fn status(
     let p = palette(ui.ctx());
     let problem = said.and_then(|said| said.problem.as_ref());
     let blank = text.trim().is_empty();
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = gap::GROUPS;
+    from_its_end(ui, |ui| {
         let format = i18n::translate(language, keys::http::body::FORMAT, &[]);
         if Button::new(&format, "http-body-format")
             .enabled(problem.is_none() && !blank)
@@ -244,8 +258,7 @@ fn status(
 fn file(ui: &mut Ui, tab: &Tab, path: &str, language: i18n::Language, actions: &mut Actions) {
     let p = palette(ui.ctx());
     let tr = |key| i18n::translate(language, key, &[]);
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = gap::GROUPS;
+    from_its_end(ui, |ui| {
         if Button::new(&tr(keys::http::body::CHOOSE_FILE), "http-body-choose")
             .show(ui)
             .clicked()

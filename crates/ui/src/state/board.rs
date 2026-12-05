@@ -303,6 +303,10 @@ impl BoardState {
 
     /// The board on screen put back in order, as far as `scope` allows.
     pub fn arrange(&mut self, backend: &Backend, place: &Place, scope: BoardScope, lines: PreviewLines) {
+        // What the hand moved is not lost with the staged places: the queue writes it first.
+        if self.staged.due.take().is_some() {
+            self.saving.push(save(backend, &self.staged));
+        }
         let pending =
             api::board::arrange(backend, place.space_id.clone(), place.root_id.clone(), scope, lines);
         self.arranging = Some((place.root_id.clone(), pending));
@@ -512,6 +516,25 @@ mod tests {
         assert_eq!(view.zones[0].frame, moved);
         assert_eq!(view.loose[0].position, Some(at));
         assert!(state.staged.frames.is_empty() && state.staged.places.is_empty());
+    }
+
+    #[test]
+    fn aligning_at_once_keeps_the_zone_the_hand_just_moved() {
+        let (backend, _profile, place, folder) = space_of_one_zone();
+        let ctx = egui::Context::default();
+        let mut errors = ErrorNotifier::default();
+        let mut revision = Revision::default();
+        let mut state = BoardState::default();
+        read(&mut state, &backend, &place, revision);
+        let moved = BoardFrame { x: 400, y: 300, width: 300, height: 260 };
+
+        state.move_zone(&place, folder, moved, 0.0);
+        state.arrange(&backend, &place, BoardScope::LooseCards, PreviewLines::default());
+        backend.settle();
+        state.write(&ctx, &backend, &mut revision, &mut errors);
+        read(&mut state, &backend, &place, revision);
+
+        assert_eq!(state.frame(&state.view().unwrap().zones[0]), moved);
     }
 
     #[test]

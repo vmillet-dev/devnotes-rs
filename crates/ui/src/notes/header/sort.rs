@@ -79,9 +79,8 @@ fn menu(ui: &mut Ui, now: Arrangement, language: i18n::Language) -> Option<Arran
     title(ui, &tr(keys::sort::SORT_BY));
     for key in SORT_KEYS {
         let hint = hint_key(key).map(tr);
-        if item(ui, &tr(long_key(key)), hint.as_deref(), "sort-key", key == now.order.key)
-            && key != now.order.key
-        {
+        let id = format!("sort-key-{}", widgets::variant(&key));
+        if item(ui, &tr(long_key(key)), hint.as_deref(), &id, key == now.order.key) && key != now.order.key {
             chosen = Some(Arrangement { order: natural_order(key), ..now });
         }
     }
@@ -95,7 +94,8 @@ fn menu(ui: &mut Ui, now: Arrangement, language: i18n::Language) -> Option<Arran
     title(ui, &tr(keys::sort::GROUP_BY));
     for grouping in GROUPINGS {
         let on = grouping == now.grouping;
-        if item(ui, &tr(grouping_key(grouping)), None, "sort-grouping", on) && !on {
+        let id = format!("sort-grouping-{}", widgets::variant(&grouping));
+        if item(ui, &tr(grouping_key(grouping)), None, &id, on) && !on {
             chosen = Some(Arrangement { grouping, ..now });
         }
     }

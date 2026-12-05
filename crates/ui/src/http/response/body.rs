@@ -161,7 +161,9 @@ fn views(
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap::INSET;
         let options: Vec<(View, &str)> = offered.iter().map(|(view, name)| (*view, name.as_str())).collect();
-        Segmented::new(&options, "http-response-view").show(ui, &mut view.view);
+        Segmented::new(&options, "http-response-view")
+            .keyed(widgets::variant)
+            .show(ui, &mut view.view);
         if response.cut {
             let key = if response.incomplete {
                 keys::http::response::INCOMPLETE

@@ -166,6 +166,7 @@ impl Environments {
                 self.target = target;
             }
             Asked::Create(name) => {
+                self.flush(backend);
                 let write = api::http::create_environment(backend, name);
                 self.writes.push(write);
             }

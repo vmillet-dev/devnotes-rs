@@ -157,7 +157,7 @@ fn a_text_is_written_in_six_encodings() {
 #[test]
 fn an_encoding_is_recognised_and_decoded() {
     let mut harness = opened("base64");
-    click(&mut harness, "base64-direction-1");
+    click(&mut harness, "base64-direction-decode");
 
     type_in(&mut harness, "base64-input", "Q2Fmw6k=");
 

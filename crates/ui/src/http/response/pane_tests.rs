@@ -43,9 +43,9 @@ fn the_redirects_followed_are_in_the_timeline() {
 #[test]
 fn the_view_of_a_json_answer_is_kept_for_the_next_and_leaves_with_it() {
     let mut harness = sent("/json");
-    click_id(&mut harness, "http-response-view-3");
+    click_id(&mut harness, "http-response-view-tree");
     until(&mut harness, "the tree is shown", |harness| has(harness, "json-line"));
-    click_id(&mut harness, "http-response-view-2");
+    click_id(&mut harness, "http-response-view-graph");
     until(&mut harness, "the graph is shown", |harness| has(harness, "json-node-head"));
 }
 

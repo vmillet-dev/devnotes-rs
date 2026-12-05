@@ -7,6 +7,8 @@
 mod arguments;
 mod desktop;
 mod logging;
+#[cfg(feature = "e2e")]
+mod pointer;
 mod renderer;
 #[cfg(feature = "e2e")]
 mod sight;
@@ -152,6 +154,7 @@ fn run(locations: Locations, instance: Instance) -> eframe::Result {
         Box::new(move |cc| {
             unpainted::attach(&cc.egui_ctx);
             let app = ui::DevNotesApp::new(cc, startup())?;
+            pointer::attach(&cc.egui_ctx);
             Ok(Box::new(sight::Watched::new(app)))
         }),
     )
@@ -193,6 +196,9 @@ fn options(restored: Option<Geometry>) -> eframe::NativeOptions {
         persist_window: false,
         event_loop_builder: event_loop(),
         wgpu_options: renderer::options(),
+        // ⚠️ A glyph the bundled fonts lack is looked for among the system's fonts, under egui's
+        // lock: on a Windows runner the e2e flavour froze there over 20 s, in the documentation.
+        system_font_fallback: !cfg!(feature = "e2e"),
         ..Default::default()
     }
 }

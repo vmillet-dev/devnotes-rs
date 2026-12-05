@@ -441,7 +441,7 @@ fn a_space_deleted_with_its_notes_puts_them_in_the_trash_restored_in_its_refuge(
     click(&mut harness, "space-edit", "Options for space Reading");
     let kept = said_by(&harness, "space-delete-consequence");
     click_id(&mut harness, "space-delete-held");
-    click_id(&mut harness, "space-delete-held-1");
+    click_id(&mut harness, "space-delete-held-trash");
     let trashing = said_by(&harness, "space-delete-consequence");
     assert_ne!(kept, trashing, "the choice switches what is said");
     assert!(trashing.contains("trash") && trashing.contains("“Home”"), "{trashing}");
@@ -476,7 +476,7 @@ fn a_folder_deleted_with_its_notes_takes_its_sub_folder_and_trashes_them() {
     let kept = said_by(&harness, "folder-delete-note");
     assert!(kept.contains("2 notes stay") && kept.contains("sub-folder"), "{kept}");
     click_id(&mut harness, "folder-delete-held");
-    click_id(&mut harness, "folder-delete-held-1");
+    click_id(&mut harness, "folder-delete-held-trash");
     let trashing = said_by(&harness, "folder-delete-note");
     assert!(trashing.contains("2 notes go to the trash"), "{trashing}");
     click_id(&mut harness, "folder-delete");

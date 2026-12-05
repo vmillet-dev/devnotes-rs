@@ -14,7 +14,7 @@ Run from the repo root; pick by what changed, and report only what actually ran.
 | `scripts/**`, `.github/**`                       | `node --test "scripts/*.test.mjs"`                                                                                                                              |
 | `docs/content/**`                                | `npm run docs` from `website/`, `cargo test -p engine docs`, `cargo test -p ui docs_quotes`                                                                     |
 | `website/**`                                     | from `website/`: `npm run lint`, `npm run test:scripts`, `npm test`, `npm run build`, and a look at the built page                                              |
-| A user journey, anything the assembled app does  | `cargo build -p app --features e2e --target-dir target/e2e`, then `cargo test -p e2e` (or `--test NN_name` for the scenario it touches) (`desktop-e2e-testing`) |
+| A user journey, anything the assembled app does  | `cargo build -p app --features e2e --target-dir target/e2e`, then `cargo test -p e2e` (or `--test NN_name` for the journey it touches) (`desktop-e2e-testing`)  |
 | Anything visible                                 | `cargo run -p app -- --profile <temp dir>` and a screenshot, both themes; or the kittest captures: `DEVNOTES_CAPTURES=<dir> cargo test -p ui app::captures`     |
 | Dependencies                                     | `dependency-audit`; the licence must be in `deny.toml`                                                                                                          |
 

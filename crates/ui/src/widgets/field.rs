@@ -239,8 +239,7 @@ impl<'a> SearchField<'a> {
         let edge = if focused { p.amber_edge } else { p.line };
         let width = self.width.unwrap_or_else(|| ui.available_width());
         // The frame's margins, the magnifier and its gap.
-        let spaced = ui.spacing().item_spacing.x;
-        let around = 22.0 + 16.0 + spaced;
+        let around = 22.0 + 16.0 + gap::CONTROLS;
         if self.matched.is_none() && width - around - self.trailing_width(ui) < WORDS_KEEP {
             self.key = None;
         }
@@ -291,17 +290,21 @@ impl<'a> SearchField<'a> {
             .inner
     }
 
-    /// Room for what follows the field: the cross, then the count or the key.
+    /// Room for what follows the field, each part after its gap: the cross, then the count or
+    /// the key, as they are drawn.
     fn trailing_width(&self, ui: &Ui) -> f32 {
-        let gap = ui.spacing().item_spacing.x;
+        let between = gap::CONTROLS;
         let cross =
-            if self.clear.is_some() && !self.value.is_empty() { super::MIN_TARGET + gap } else { 0.0 };
-        let words = self.matched.or(self.key).unwrap_or_default();
-        let family = if self.matched.is_some() { FontFamily::Proportional } else { FontFamily::Monospace };
-        let after = if words.is_empty() {
-            0.0
+            if self.clear.is_some() && !self.value.is_empty() { super::MIN_TARGET + between } else { 0.0 };
+        let after = if let Some(matched) = self.matched {
+            super::text(ui, matched, font::META, 400.0, FontFamily::Proportional, Color32::WHITE)
+                .size()
+                .x
+                + between
+        } else if let Some(key) = self.key {
+            super::Kbd(key).width(ui) + between
         } else {
-            super::text(ui, words, font::META, 400.0, family, Color32::WHITE).size().x + gap + gap
+            0.0
         };
         cross + after
     }

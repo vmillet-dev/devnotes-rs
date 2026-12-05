@@ -94,7 +94,10 @@ fn a_kind_chosen_starts_empty() {
         let from = if rank == 0 { kinds()[1].clone() } else { RequestAuth::Inherit };
         let mut harness = screen(from);
         click(&mut harness, "http-auth-kind");
-        click(&mut harness, &format!("http-auth-kind-{rank}"));
+        click(
+            &mut harness,
+            &format!("http-auth-kind-{}", ["inherit", "none", "basic", "bearer", "apikey"][rank]),
+        );
         assert_eq!(harness.state().auth, auth);
     }
 }
@@ -104,7 +107,7 @@ fn a_kind_chosen_starts_empty() {
 fn the_kind_in_force_chosen_again_keeps_what_it_holds() {
     let mut harness = screen(basic("ada", "s3cret"));
     click(&mut harness, "http-auth-kind");
-    click(&mut harness, "http-auth-kind-2");
+    click(&mut harness, "http-auth-kind-basic");
 
     assert_eq!(harness.state().auth, basic("ada", "s3cret"));
 }

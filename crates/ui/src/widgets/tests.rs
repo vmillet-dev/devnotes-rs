@@ -224,6 +224,36 @@ fn each_priority_has_its_dot_s_colour() {
 }
 
 #[test]
+fn a_segment_keyed_wears_its_value_and_one_unkeyed_its_place() {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Side {
+        Left,
+        Right,
+    }
+    let mut harness = crate::testing::harness().build_ui_state(
+        |ui, chosen: &mut Side| {
+            Segmented::new(&[(Side::Left, "Gauche"), (Side::Right, "Droite")], "keyed")
+                .keyed(variant)
+                .show(ui, chosen);
+            Segmented::new(&[(0, "Un"), (1, "Deux")], "placed").show(ui, &mut 0);
+        },
+        Side::Left,
+    );
+    harness.run();
+    let ids: Vec<String> = harness
+        .query_all_by(|node| {
+            node.author_id()
+                .is_some_and(|id| id.starts_with("keyed-") || id.starts_with("placed-"))
+        })
+        .filter_map(|node| node.accesskit_node().author_id().map(str::to_owned))
+        .collect();
+    assert_eq!(ids, ["keyed-left", "keyed-right", "placed-0", "placed-1"]);
+    harness.get_by(|node| node.author_id() == Some("keyed-right")).click();
+    harness.run();
+    assert_eq!(*harness.state(), Side::Right);
+}
+
+#[test]
 fn a_segment_taken_elsewhere_cannot_be_chosen() {
     let mut harness = crate::testing::harness().build_ui_state(
         |ui, chosen: &mut u8| {
@@ -292,5 +322,29 @@ fn an_empty_place_says_so_and_offers_its_actions() {
         harness.get_by(|node| node.author_id() == Some("import")).click();
         harness.run();
         assert_eq!(*harness.state(), Some(1));
+    }
+}
+
+/// The header reads what does not narrow off the width drawn: a search wider than asked would
+/// hand it back the room it took, and the key would come and go at every frame.
+#[test]
+fn a_search_field_is_as_wide_as_asked_its_key_shown_or_not() {
+    let mut harness = crate::testing::harness().build_ui_state(
+        |ui, (searched, asked, drawn): &mut (String, f32, f32)| {
+            ui.vertical(|ui| {
+                SearchField::new(searched, "Rechercher", "search")
+                    .key("Ctrl+K")
+                    .width(*asked)
+                    .show(ui);
+                *drawn = ui.min_rect().width();
+            });
+        },
+        (String::new(), 200.0, 0.0),
+    );
+    for asked in 200..=360 {
+        harness.state_mut().1 = f32::from(u16::try_from(asked).unwrap());
+        harness.run();
+        let (_, asked, drawn) = *harness.state();
+        assert!((drawn - asked).abs() < 0.01, "asked {asked} px, drawn {drawn} px");
     }
 }

@@ -129,7 +129,7 @@ fn a_secret_shown_in_one_set_is_masked_in_the_next() {
     type_in(&mut harness, "http-variable-name", "token");
     type_in(&mut harness, "http-variable-value", "abc");
     click_first(&mut harness, "http-variable-kind");
-    click_id(&mut harness, "http-variable-kind-2");
+    click_id(&mut harness, "http-variable-kind-secret");
     assert_eq!(environments(&harness).rows()[0].kind, VariableKind::Secret);
     assert_ne!(values(&harness, "http-variable-value")[0], "abc");
 

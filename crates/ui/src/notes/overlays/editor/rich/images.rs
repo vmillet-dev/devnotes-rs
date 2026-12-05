@@ -132,7 +132,8 @@ fn sizes(ui: &mut Ui, view: &mut RichEditor, laid: &LaidImage, language: Languag
     let stops = picture::STOPS.map(|stop| (Some(stop), format!("{stop} %")));
     let mut options: Vec<(Option<u8>, &str)> = vec![(None, own.as_str())];
     options.extend(stops.iter().map(|(stop, name)| (*stop, name.as_str())));
-    let sizes = Segmented::new(&options, "rich-embed-size");
+    let sizes = Segmented::new(&options, "rich-embed-size")
+        .keyed(|size| size.map_or_else(|| "own".to_owned(), |stop| stop.to_string()));
     let size = Vec2::new(sizes.width(ui), widgets::MIN_TARGET + 2.0);
     // Under the drawing, and never out of sight.
     let seen = ui.clip_rect().shrink(gap::CONTROLS);

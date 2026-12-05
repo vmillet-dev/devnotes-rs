@@ -17,8 +17,8 @@ serde_json.workspace = true
 tempfile.workspace = true
 tungstenite.workspace = true
 
-# The watcher and host a Linux scenario serves on a bus of its own.
-[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The watcher and host a Linux journey serves on a bus of its own.
+[target.'cfg(target_os = "linux")'.dependencies]
 zbus.workspace = true
 
 [lints]

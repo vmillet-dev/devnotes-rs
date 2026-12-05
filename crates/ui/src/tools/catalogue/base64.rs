@@ -23,20 +23,20 @@ use crate::tools::ui::{
     section_title, text_area,
 };
 use crate::tools::{Drawn, Tool, ToolResult};
-use crate::widgets::{Button, Segmented, address};
+use crate::widgets::{self, Button, Segmented, address};
 
 /// What the page draws of a long result; the copy button still copies it whole.
 const SHOWN_CHARACTERS: usize = 4000;
 /// Under this many pixels on its longer side, a picture is drawn enlarged.
 const SMALL: f32 = 64.0;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Direction {
     Encode,
     Decode,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Source {
     Text,
     File,
@@ -156,9 +156,13 @@ impl Base64Tool {
                 note_import(ui, drawn, "text");
             }
             if *direction == Direction::Encode {
-                Segmented::new(&origins, "base64-source").show(ui, source);
+                Segmented::new(&origins, "base64-source")
+                    .keyed(widgets::variant)
+                    .show(ui, source);
             }
-            Segmented::new(&options, "base64-direction").show(ui, direction);
+            Segmented::new(&options, "base64-direction")
+                .keyed(widgets::variant)
+                .show(ui, direction);
         });
         if self.direction == Direction::Encode && self.source == Source::File {
             self.file(ui, language);

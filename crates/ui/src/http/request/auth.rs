@@ -158,7 +158,9 @@ fn kind_line(ui: &mut Ui, editor: &AuthField<'_>, language: i18n::Language) -> O
     let current = Kind::of(shown_auth(editor));
     let mut kind = current;
     field(ui, &label, |ui| {
-        ChoiceMenu::new(&label, "http-auth-kind", &options).show(ui, &mut kind);
+        ChoiceMenu::new(&label, "http-auth-kind", &options)
+            .keyed(widgets::variant)
+            .show(ui, &mut kind);
     });
     (kind != current).then(|| kind.fresh())
 }

@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use engine::app_info::METADATA;
 use platform::autostart::Autostart;
+use platform::desktop::Opener;
 use platform::dialog::FileDialog;
 use platform::shortcuts::Shortcuts;
 use platform::tray::{NoTray, Picture, Tray};
-use platform::updater::Source;
+use platform::updater::{Source, Updater};
 use ui::{Inbox, Input, Preferences, Settings};
 
 /// Who sends a toast on Windows.
@@ -30,10 +31,32 @@ pub(crate) fn start(preferences: &Preferences, inbox: &Inbox) -> ui::Desktop {
         autostart: autostart(),
         notifier: platform::notify::system(METADATA.name, IDENTIFIER),
         dialog: dialog(inbox.clone()),
-        updater: platform::updater::system(&UPDATES),
+        updater: updater(),
         clipboard: platform::clipboard::system(),
-        opener: platform::desktop::system(),
+        opener: opener(),
     }
+}
+
+#[cfg(not(feature = "e2e"))]
+fn opener() -> Arc<dyn Opener + Send + Sync> {
+    platform::desktop::system()
+}
+
+/// A scenario starts no program of the machine: what an attachment opens is read on the disk.
+#[cfg(feature = "e2e")]
+fn opener() -> Arc<dyn Opener + Send + Sync> {
+    platform::desktop::from_scenario()
+}
+
+#[cfg(not(feature = "e2e"))]
+fn updater() -> Arc<dyn Updater + Send + Sync> {
+    platform::updater::system(&UPDATES)
+}
+
+/// A scenario is asked by nobody but the server it serves itself.
+#[cfg(feature = "e2e")]
+fn updater() -> Arc<dyn Updater + Send + Sync> {
+    platform::updater::from_scenario(&UPDATES)
 }
 
 fn dialog(inbox: Inbox) -> Arc<dyn FileDialog + Send + Sync> {

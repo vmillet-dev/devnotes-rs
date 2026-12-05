@@ -1,14 +1,14 @@
-//! A server on this machine for the scenarios' sends, as the reference's suite had: `/json`
-//! answers a small JSON and sets a cookie, `/slow` the same after two seconds, `/echo` what it
-//! was sent, `/redirect/N` N redirects then `/json`, `/bytes` what is no text, `/png` a picture,
+//! A server on this machine for the journeys' sends: `/json` answers a small JSON and sets a
+//! cookie, `/slow` the same after two seconds, `/echo` what it was sent, `/redirect/N` N redirects
+//! then `/json`, `/large` more than an answer shows, `/png` a picture,
 //! anything else is a 404. Each connection is answered once, then closed.
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::time::Duration;
 
-/// Its port: the server lives as long as the scenario's process.
-pub fn serve() -> u16 {
+/// Its port: the server lives as long as the journey's process.
+pub(crate) fn serve() -> u16 {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a local port is free");
     let port = listener.local_addr().expect("the port is known").port();
     std::thread::spawn(move || {
@@ -19,8 +19,47 @@ pub fn serve() -> u16 {
     port
 }
 
-/// A socket server echoing each text, for the scenarios' connections; its port.
-pub fn serve_socket() -> u16 {
+/// A server publishing a version far ahead of this one, with its notes; the address of its
+/// `latest.json`. Nothing is downloaded from it.
+pub(crate) fn publish_update() -> String {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a local port is free");
+    let origin = format!("http://{}", listener.local_addr().expect("the address is known"));
+    let entry =
+        serde_json::json!({ "signature": "", "url": format!("{origin}/installer"), "format": "nsis" });
+    let manifest = serde_json::json!({
+        "version": "99.0.0",
+        "notes": "### Added
+
+- Everything",
+        "pub_date": "2026-12-03T00:00:00Z",
+        "platforms": {
+            "windows-x86_64": entry,
+            "linux-x86_64": entry,
+            "macos-aarch64": entry,
+            "macos-x86_64": entry,
+        },
+    })
+    .to_string();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _ = stream.read(&mut [0; 1024]);
+            let length = manifest.len();
+            let head = format!(
+                "HTTP/1.1 200 OK
+Content-Length: {length}
+Connection: close
+
+"
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(manifest.as_bytes());
+        }
+    });
+    format!("{origin}/latest.json")
+}
+
+/// A socket server echoing each text, for the journeys' connections; its port.
+pub(crate) fn serve_socket() -> u16 {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a local port is free");
     let port = listener.local_addr().expect("the port is known").port();
     std::thread::spawn(move || {
@@ -51,7 +90,7 @@ fn answer(mut stream: TcpStream) {
     let head = String::from_utf8_lossy(&head).into_owned();
     let path = head.split_whitespace().nth(1).unwrap_or("/").to_owned();
     if path.starts_with("/slow") {
-        #[expect(clippy::disallowed_methods, reason = "the server's own latency, not a scenario waiting")]
+        #[expect(clippy::disallowed_methods, reason = "the server's own latency, not a journey waiting")]
         std::thread::sleep(Duration::from_secs(2));
     }
     let sent = body_of(&mut stream, &head);
@@ -105,8 +144,8 @@ fn reply(path: &str, head: &str, sent: &[u8]) -> Reply {
         let body = [head.as_bytes(), sent].concat();
         return plain("200 OK", "text/plain", &body);
     }
-    if path.starts_with("/bytes") {
-        return plain("200 OK", "application/octet-stream", &[0xff; 2048]);
+    if path.starts_with("/large") {
+        return plain("200 OK", "text/plain", &vec![b'x'; 2 * 1024 * 1024]);
     }
     if path.starts_with("/png") {
         return plain("200 OK", "image/png", PIXEL);
@@ -115,7 +154,7 @@ fn reply(path: &str, head: &str, sent: &[u8]) -> Reply {
 }
 
 /// One white pixel.
-const PIXEL: &[u8] = &[
+pub(crate) const PIXEL: &[u8] = &[
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00,
     0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00,
     0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xff, 0xff, 0xff, 0x7f, 0x00, 0x09,
