@@ -21,7 +21,9 @@ their targets are off, never a whole level.
 
 **The file is what a person sends us**: warnings and errors, each after the lines that led to it
 (→ "The lines before a warning"), three files of 5 MB at most, under the profile's `logs/`. **A release's terminal** is whoever launched it from a shell (Linux,
-macOS); a Windows release has none. **The e2e flavour's terminal is a file too**, the driver's,
+macOS); a Windows release has none. The packages' launch check (`.github/scripts/close-and-quit.sh`)
+lets its `INFO` and `WARN` lines through and stops at an `ERROR` or a line that is not the log's.
+**The e2e flavour's terminal is a file too**, the driver's,
 kept with the log beside a failed journey (`target/e2e/scenarios/<journey>/`): it stays to errors,
 so that the first journey's « nothing in the terminal » holds and the console of a run says
 nothing, and its log holds every level our crates write, for a failure to show what led to it.
