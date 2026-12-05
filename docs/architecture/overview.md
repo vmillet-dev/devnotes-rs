@@ -40,6 +40,7 @@ crates/text/        the editing core, egui-free: rope, undo, search, indent, hig
 crates/richtext/    a Note's document: blocks and marks, read from Markdown and written back
 crates/drawing/     a Dessin, egui-free: the stored scene, its geometry, text lines, SVG and pictures
 crates/i18n/        the interface's strings (translations/fr.json, en.json), plurals, formats
+crates/brand/       the application's names, read from the root `Cargo.toml` (D36)
 crates/platform/    what is asked of the operating system: paths, window, instance, tray,
                     shortcuts, clipboard, dialogs, notifications, autostart, updater
 crates/ui/          the egui interface: the frame, its state, its screens, its widgets
@@ -47,6 +48,35 @@ crates/app/         the `devnotes` binary (main), its icons (`--example icons`) 
 e2e/                the end-to-end driver, its SDK and the journeys, on the assembled window
 golden/             test data: exact outputs the tests compare with (its README says which)
 ```
+
+## The application's names
+
+The names are written once, as six values of the root `Cargo.toml`'s `[workspace.metadata]` (D36),
+beside the version (D27):
+
+| Value            | Today                 | What is named after it                                                                       |
+| ---------------- | --------------------- | -------------------------------------------------------------------------------------------- |
+| `display-name`   | `DevNotes`            | what a person is shown: the window, the menus, `{{app}}`, the request header                 |
+| `author-handle`  | `@vmillet-dev`        | the about card                                                                               |
+| `slug`           | `devnotes`            | the technical names: the binary, the library's file, the preference keys, the system's names |
+| `identifier`     | `com.devnotes.app`    | the profile's folder, the packages' bundle identifier                                        |
+| `file-extension` | `devnotes`            | an exported library's file                                                                   |
+| `site`           | `https://devnotes.fr` | the website                                                                                  |
+
+`crates/brand` is their one reader: its `build.rs` reads them, refuses one that could not name a
+file, a folder, a key or a URL, and hands them to `brand::NAME`, `AUTHOR_HANDLE`, `SLUG`,
+`IDENTIFIER`, `EXTENSION` and `SITE`. A leaf crate, so that `engine`, `i18n`, `richtext`,
+`platform`, `ui` and `app` take a name from it, never from one another (D10). The
+`DEVNOTES_` prefix of the environment variables stays as it is for now: the owner's choice.
+
+**What a rename costs**, accepted and not migrated: an archive exported under the previous
+extension is no longer offered by the import's filter, and a request history holding the previous
+User-Agent shows it as a header of its own; a library, its preferences and its arrangement are not
+found under the new identifier and file names, though their files stay on the disk untouched; a
+Note holding a drawing no longer finds it; the autostart entry and the shortcuts of an installed
+copy stay behind; an installed copy keeps the update address it was built with. Before a release
+under a new name, the owner sees to what is not code: the new domain and its certificate, with
+redirects from the previous one, the GitHub repositories, and the website's deploy key.
 
 ## Feature-first, not layer-first
 
@@ -103,7 +133,7 @@ What is left at the root is what belongs to no single feature:
 | `db.rs`          | the connection and its `Mutex`, `open`/`open_in_memory`, plus `db::schema` and `db::migration`    |
 | `db::iso8601`    | the stored-instant format — millisecond-exact, because the canvas sorts on a TEXT column          |
 | `host.rs`        | what the core asks of its shell: `Paths` and an `EventSink`                                       |
-| `app_info.rs`    | what the application says about itself, read from `Cargo.toml` at compile time by `build.rs`      |
+| `app_info.rs`    | what the application says about itself: its names from `brand`, its author and toolchain by `build.rs` |
 | `name.rs`        | what a space and a folder share about their names: trimmed, never blank, unique whatever the case |
 | `closed_enum.rs` | the `closed_enum!` macro: one literal per variant for serde, the column, `Display` and `FromStr`  |
 | `count.rs`       | `saturating_u32`, the one conversion a count takes                                                |

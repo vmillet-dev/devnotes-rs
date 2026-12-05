@@ -160,7 +160,7 @@ impl Message {
 }
 
 /// The application's name, which no translation spells out: a string carries `{{app}}`.
-const APP: &str = env!("DEVNOTES_DISPLAY_NAME");
+const APP: &str = brand::NAME;
 
 /// The text of `key` in `language` as it is written, for a sentence that speaks of `{{ }}`
 /// itself.

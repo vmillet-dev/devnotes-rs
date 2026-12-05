@@ -6,39 +6,16 @@ fn main() {
     list_the_documentation();
 }
 
-/// Cargo does not pass `[package.metadata]` to the crate, so it is read here and handed
-/// over as environment variables the code reads with `env!` — resolved at compile time,
-/// and the manifest stays the only place these values are written.
+/// What the about card says that Cargo hands no crate: the one author it names, and the toolchain
+/// pinned. The application's names are `brand`'s (D36).
 fn export_metadata() {
-    println!("cargo:rerun-if-changed=Cargo.toml");
-
     let manifest_dir = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR is set by cargo");
-    let text =
-        fs::read_to_string(Path::new(&manifest_dir).join("Cargo.toml")).expect("Cargo.toml is readable");
-    let manifest: toml::Table = toml::from_str(&text).expect("Cargo.toml is valid TOML");
-
-    let metadata = manifest
-        .get("package")
-        .and_then(|package| package.get("metadata"))
-        .and_then(|metadata| metadata.get("devnotes"))
-        .expect("Cargo.toml declares [package.metadata.devnotes]");
-
-    for key in ["display-name", "author-handle"] {
-        let value = metadata
-            .get(key)
-            .and_then(toml::Value::as_str)
-            .unwrap_or_else(|| panic!("[package.metadata.devnotes] {key} is a string"));
-        let name = format!("DEVNOTES_{}", key.to_uppercase().replace('-', "_"));
-
-        println!("cargo:rustc-env={name}={value}");
-    }
-
     // Cargo joins `authors` with `;`; the about card names one person.
     let authors = env::var("CARGO_PKG_AUTHORS").unwrap_or_default();
     let author = authors.split(';').next().unwrap_or_default();
 
-    println!("cargo:rustc-env=DEVNOTES_AUTHOR={author}");
-    println!("cargo:rustc-env=DEVNOTES_RUST_VERSION={}", pinned_toolchain(&manifest_dir));
+    println!("cargo:rustc-env=ENGINE_AUTHOR={author}");
+    println!("cargo:rustc-env=ENGINE_RUST_VERSION={}", pinned_toolchain(&manifest_dir));
 }
 
 /// Every page of `docs/content`, by language and name, for `docs.rs` to embed: a page added there
