@@ -19,8 +19,8 @@ may hold a path or a URL, and its `info` is not ours to read. Two dependencies l
 also return (`cargo_packager_updater`, `eframe::native::run`), which our own line already says:
 their targets are off, never a whole level.
 
-**The file is what a person sends us**: warnings and errors alone, three files of 5 MB at most,
-under the profile's `logs/`. **A release's terminal** is whoever launched it from a shell (Linux,
+**The file is what a person sends us**: warnings and errors, each after the lines that led to it
+(→ "The lines before a warning"), three files of 5 MB at most, under the profile's `logs/`. **A release's terminal** is whoever launched it from a shell (Linux,
 macOS); a Windows release has none. **The e2e flavour's terminal is a file too**, the driver's,
 kept with the log beside a failed journey (`target/e2e/scenarios/<journey>/`): it stays to errors,
 so that the first journey's « nothing in the terminal » holds and the console of a run says
@@ -82,6 +82,28 @@ service function that fails says nothing more. A session thus reads as an action
 
 No call is a warning for its duration alone: a large library makes the slowest ones slow on every
 call, and a list of exceptions would be one more thing to keep.
+
+## The lines before a warning
+
+A warning alone says what failed, not what led to it, and a release's terminal is seen by no one.
+`Kept`, the file's writer in `logging.rs`, keeps the last 200 lines below what the file keeps, of
+our crates alone (a dependency's `debug` may hold a path or a URL): the lines the terminal shows
+under the levels in force, the actions in a release, the calls too in a debug build. A warning or
+an error writes them into the file first, then itself, and empties them:
+
+```text
+— the 3 lines before —
+2026-12-04 10:12:04.207 INFO  [main] ui::action: #411 Notes::ClearSearch
+2026-12-04 10:12:05.031 INFO  [main] ui::action: #412 Notes::OpenNote
+2026-12-04 10:12:05.033 DEBUG [db] ui::backend: db #412 notes::get 1 ms NoteNotFound
+2026-12-04 10:12:05.040 WARN  [main] ui::services::errors: errors.noteGone: NoteNotFound: …
+```
+
+A second warning brings only what came after the first. A panic is an error line too: the hook
+logs its place after the lines before it, then flushes (D18). The lines are formatted as they come,
+time and thread included, and the file's writer writes them as they are. They say what a line may
+say, so changing or closing a library leaves them; the e2e flavour, whose file keeps every level,
+keeps none.
 
 ## Changing the levels for one run
 
