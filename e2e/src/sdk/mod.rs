@@ -106,6 +106,8 @@ pub struct App {
     /// The journey widened the window: a launch again does too, the system having fitted it to its
     /// screen.
     wide: bool,
+    /// Every launch's gate offers the version the journey published, until it is silenced.
+    offers_an_update: bool,
     /// The bus the tray is served on.
     #[cfg(target_os = "linux")]
     session: Option<tray::linux::Session>,
@@ -134,7 +136,9 @@ impl App {
     /// As `open`, a new version published on a server of the journey's own.
     pub fn open_before_an_update(journey: &'static str) -> Self {
         let served = server::publish_update();
-        Self::launch(journey, vec![(platform::updater::E2E_UPDATES, served.into())]).with_a_library()
+        let mut app = Self::launch(journey, vec![(platform::updater::E2E_UPDATES, served.into())]);
+        app.offers_an_update = true;
+        app.with_a_library()
     }
 
     /// As `open`, the tray on a bus of the journey's own under Linux.
@@ -177,6 +181,7 @@ impl App {
             clicked: None,
             put_away: 0,
             wide: false,
+            offers_an_update: false,
             #[cfg(target_os = "linux")]
             session: None,
         }
