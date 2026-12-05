@@ -102,8 +102,8 @@ fn copying(app: &mut App) {
     step("a note with no field is copied at once, and the copy acknowledged", || {
         app.notes().clear_toasts();
         app.notes().copy(Sample::ApiResponse);
-        app.clipboard().expect_saying("billing", "the response is copied");
         app.expect(|s| !s.toasts().is_empty(), "a toast says the copy was done");
+        app.clipboard().expect_saying("billing", "the response is copied");
         app.notes().clear_toasts();
     });
 }
