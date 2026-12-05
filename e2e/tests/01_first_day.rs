@@ -1,5 +1,5 @@
-//! Journey 1, « First day »: a machine where DevNotes never ran. The gate makes the library, a real
-//! relaunch opens it, and the samples are walked as their own list proposes.
+//! Journey 1, « First day »: a machine where the application never ran. The gate makes the library,
+//! a real relaunch opens it, and the samples are walked as their own list proposes.
 
 use e2e::{App, JsonView, PASSPHRASE, Sample, Shortcut, step};
 
@@ -49,7 +49,7 @@ fn making_the_library(app: &mut App) {
 }
 
 fn coming_back(app: &mut App) {
-    step("quit and started again, DevNotes asks for the phrase, once", || {
+    step("quit and started again, the application asks for the phrase, once", || {
         app.relaunch();
         app.expect(|s| s.gate().asks_the_phrase(), "the phrase is asked once");
     });

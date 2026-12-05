@@ -1,4 +1,4 @@
-//! The documentation, compiled in: the Markdown of `docs/content`, which devnotes.fr shows too.
+//! The documentation, compiled in: the Markdown of `docs/content`, which the site shows too.
 
 pub mod model;
 pub mod search;

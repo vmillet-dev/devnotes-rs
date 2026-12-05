@@ -361,7 +361,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let attachments = folder.path().join("attachments");
         std::fs::create_dir_all(&attachments).unwrap();
-        let export = folder.path().join("notes.devnotes").to_string_lossy().to_string();
+        let export = folder.path().join("notes.archive").to_string_lossy().to_string();
         Scratch { _folder: folder, attachments, export }
     }
 
@@ -496,7 +496,7 @@ mod tests {
     /// ⚠️ A rename across volumes is not atomic: the staging file shares its target's folder.
     #[test]
     fn the_staging_file_sits_next_to_its_target() {
-        let target = std::env::temp_dir().join("documents").join("library.devnotes");
+        let target = std::env::temp_dir().join("documents").join("library.archive");
 
         let staged = staging_path(&target.to_string_lossy());
 
@@ -519,13 +519,13 @@ mod tests {
             .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string())
             .collect();
         beside.sort();
-        assert_eq!(beside, ["attachments", "notes.devnotes"]);
+        assert_eq!(beside, ["attachments", "notes.archive"]);
     }
 
     #[test]
     fn an_export_that_cannot_be_written_leaves_nothing_behind() {
         let scratch = scratch();
-        let nowhere = Path::new(&scratch.export).with_file_name("missing").join("notes.devnotes");
+        let nowhere = Path::new(&scratch.export).with_file_name("missing").join("notes.archive");
 
         let refused =
             write(&nowhere.to_string_lossy(), &bundle(Vec::new()), &scratch.attachments, &library(), None);

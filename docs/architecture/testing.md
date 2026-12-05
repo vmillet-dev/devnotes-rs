@@ -308,7 +308,7 @@ answered is then on screen. A window that still repaints at that point repaints 
 test fails. `testing::locked()` closes a library before a second core opens its profile, as a
 process that ended leaves it. The widget bench runs with reduced motion, so its spinner rests.
 
-`app::captures` drives the whole window (`DevNotesApp`) through the gate's states, the title
+`app::captures` drives the whole window (`App`) through the gate's states, the title
 bar and the banners, and renders each in both themes on a software adapter — WARP on Windows,
 lavapipe on Linux — into `DEVNOTES_CAPTURES` when it is set. `test-rust` sets it and uploads
 the PNGs as `captures-<os>`, to be looked at beside the reference's captures. Nothing compares

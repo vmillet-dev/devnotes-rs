@@ -182,10 +182,10 @@ fn uuid(n: usize) -> String {
 }
 
 pub(crate) fn build(size: Size) -> Reference {
-    let directory = std::env::temp_dir().join(format!("devnotes-reference-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!("reference-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&directory).unwrap();
     let vault = engine::vault::file::create(&directory, "a passphrase", Cost::FOR_TESTS).unwrap();
-    let mut library = db::open(&directory.join("devnotes.sqlite3"), vault).unwrap();
+    let mut library = db::open(&directory.join(format!("{}.sqlite3", brand::SLUG)), vault).unwrap();
     let (space_ids, note_ids) = seed(&mut library, size);
     std::fs::create_dir_all(directory.join("attachments")).unwrap();
 

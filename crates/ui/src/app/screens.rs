@@ -16,7 +16,7 @@ use engine::notes::model::{NoteDraft, NoteLifecycle, NotePatch};
 use engine::notes::priority::Priority;
 use engine::spaces::model::SpaceDraft;
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::startup;
 use crate::action::{Action, AppAction};
 use crate::services::preferences::Preferences;
@@ -24,7 +24,7 @@ use crate::state::Area;
 use crate::testing::PASSPHRASE;
 use crate::theme::Appearance;
 
-type Window = Harness<'static, DevNotesApp>;
+type Window = Harness<'static, App>;
 
 /// What the reference's 1 100 × 720 window left to its page.
 const DEFAULT_SIZE: (f32, f32) = (1084.0, 681.0);
@@ -63,7 +63,7 @@ fn launch(profile: &Path, size: (f32, f32), compact: bool) -> Window {
     startup.preferences = preferences(compact);
     let mut window = Harness::builder()
         .with_size(egui::vec2(size.0, size.1))
-        .build_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+        .build_eframe(|cc| App::new(cc, startup).unwrap());
     // The window finds what the embedded fonts lack in the system's, which a bench has not.
     window
         .ctx

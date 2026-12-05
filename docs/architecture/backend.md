@@ -96,7 +96,7 @@ as the screen is ported. Three pieces replace the reference's `resource()`, `lin
 
 ## A frame, its actions and its keys
 
-`DevNotesApp` does the same thing every frame, in this order: `logic` drains the
+`App` does the same thing every frame, in this order: `logic` drains the
 inputs (engine events, a second launch's `reveal` or `action <name>`), adopts the answers that
 arrived and asks the `QueryCell`s again; `ui` draws, then reads the keys the widgets left, then
 applies the actions. **Drawing never changes the state**: it reads a screen's state, may change

@@ -79,7 +79,7 @@ impl Backend {
     ) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
-            .thread_name("devnotes-network")
+            .thread_name("network")
             .enable_all()
             .build()?;
         let engine = Arc::new(Engine::new(paths, events, runtime.handle().clone()));

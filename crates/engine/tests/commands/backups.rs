@@ -83,7 +83,7 @@ fn the_launch_copy_holds_what_the_launch_purges_from_the_trash() {
     let directory = session.call(open_library_directory).unwrap();
     let copy = directory.join("backups").join(newest_copy(&session));
     let vault = engine::vault::file::unlock(&copy, PHRASE).unwrap();
-    let mut copied = engine::db::open(&copy.join("devnotes.sqlite3"), vault).unwrap();
+    let mut copied = engine::db::open(&copy.join(format!("{}.sqlite3", brand::SLUG)), vault).unwrap();
     assert_eq!(trashed_ids(&mut copied).unwrap(), [note]);
 }
 

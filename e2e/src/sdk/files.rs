@@ -65,7 +65,7 @@ impl Files<'_> {
 pub(super) fn damage_library(profile: &Path) {
     let libraries = std::fs::read_dir(profile.join("libraries")).expect("the profile has a library");
     let library = libraries.flatten().next().expect("the profile has a library");
-    let database = library.path().join("devnotes.sqlite3");
+    let database = library.path().join(format!("{}.sqlite3", brand::SLUG));
     let mut bytes = std::fs::read(&database).expect("the database is read");
     bytes[100..].fill(0x5a);
     std::fs::write(&database, bytes).expect("the damaged database is written");

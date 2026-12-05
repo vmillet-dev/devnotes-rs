@@ -1,4 +1,4 @@
-//! Regenerates `crates/app/icons/` from `devnotes.svg`: `cargo run -p app --example icons`.
+//! Regenerates `crates/app/icons/` from `<slug>.svg`: `cargo run -p app --example icons`.
 //!
 //! ⚠️ 16, 24 and 32 px of the Windows `.ico` come from the hand-hinted drawings in
 //! `icons/source/`, whose lines sit on whole pixels. Scaled from the master they blur, and 24 px
@@ -15,7 +15,7 @@ const PNGS: [(&str, u32); 3] = [("32x32.png", 32), ("128x128.png", 128), ("icon.
 
 fn main() {
     let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("icons");
-    let master = icons.join("devnotes.svg");
+    let master = icons.join(format!("{}.svg", brand::SLUG));
     for (name, size) in PNGS {
         let source = if HINTED.contains(&size) { hinted(&icons, size) } else { master.clone() };
         write(&icons.join(name), &render(&source, size));

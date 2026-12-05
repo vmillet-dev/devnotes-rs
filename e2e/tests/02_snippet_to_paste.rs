@@ -257,7 +257,7 @@ fn keeping_the_draft(app: &mut App) {
         app.notes().expect_card("Jump by mosh", "the card wears its new title");
     });
 
-    step("a title being typed is kept when DevNotes quits", || {
+    step("a title being typed is kept when the application quits", || {
         app.notes().open("Jump by mosh");
         app.editor().retype_title(JUMP);
         app.relaunch_and_unlock();

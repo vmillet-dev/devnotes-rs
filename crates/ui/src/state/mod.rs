@@ -137,7 +137,7 @@ pub struct AppState {
     pub language: i18n::Language,
     /// The application's whole file, the keys this version does not know included.
     pub preferences: Preferences,
-    /// The open library's file (`devnotes.notes.*`), read again each time one opens.
+    /// The open library's file (`<slug>.notes.*`), read again each time one opens.
     pub library_preferences: Preferences,
     library_preferences_read: Option<Pending<Preferences>>,
     /// The first launch's samples, being written; nothing reads notes meanwhile.
@@ -204,7 +204,7 @@ pub struct AppState {
     pub presentation: presentation::PresentationState,
     /// The open library's, read with its preferences.
     pub prettier: crate::notes::prettier::PrettierSettings,
-    /// How many lines a card shows, the library's (`devnotes.notes.previewLines`).
+    /// How many lines a card shows, the library's (`<slug>.notes.previewLines`).
     pub preview_lines: PreviewLines,
     pub errors: ErrorNotifier,
     pub clock: Box<dyn Clock>,

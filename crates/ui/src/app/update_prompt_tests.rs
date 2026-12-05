@@ -5,13 +5,13 @@ use std::sync::Arc;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{click, open_library, present, settle};
 use crate::services::settings::Settings;
 use crate::services::updates::UpdateState;
 use crate::services::updates::fake::FakeUpdater;
 
-fn offered(directory: &std::path::Path, fake: Arc<FakeUpdater>) -> Harness<'static, DevNotesApp> {
+fn offered(directory: &std::path::Path, fake: Arc<FakeUpdater>) -> Harness<'static, App> {
     let mut harness = open_library(directory);
     harness.state_mut().state.updates = UpdateState::with(fake);
     click(&mut harness, "about-open");
@@ -118,7 +118,7 @@ fn an_unsaved_request_is_asked_about_before_the_install() {
 }
 
 /// The launch's check, silent, over the library open: then the menu.
-fn launched(directory: &std::path::Path, fake: Arc<FakeUpdater>) -> Harness<'static, DevNotesApp> {
+fn launched(directory: &std::path::Path, fake: Arc<FakeUpdater>) -> Harness<'static, App> {
     let mut harness = open_library(directory);
     harness.state_mut().state.updates = UpdateState::with(fake);
     let app = harness.state_mut();
@@ -127,7 +127,7 @@ fn launched(directory: &std::path::Path, fake: Arc<FakeUpdater>) -> Harness<'sta
     harness
 }
 
-fn rect(harness: &Harness<'_, DevNotesApp>, author_id: &str) -> egui::Rect {
+fn rect(harness: &Harness<'_, App>, author_id: &str) -> egui::Rect {
     harness.get_by(|node| node.author_id() == Some(author_id)).rect()
 }
 

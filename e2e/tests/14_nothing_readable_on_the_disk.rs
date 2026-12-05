@@ -1,7 +1,7 @@
-//! Journey 14, « Nothing readable on the disk »: something of every kind DevNotes seals is written,
-//! and the whole profile is read from outside, as anyone holding the machine would read it — the
-//! database and its copies, the logs, the preferences. An attachment opened is the one plain copy,
-//! and it goes with DevNotes, even after a crash.
+//! Journey 14, « Nothing readable on the disk »: something of every kind the application seals is
+//! written, and the whole profile is read from outside, as anyone holding the machine would read it
+//! — the database and its copies, the logs, the preferences. An attachment opened is the one plain
+//! copy, and it goes with the application, even after a crash.
 
 use e2e::{App, Area, Body, Method, PASSPHRASE, Screen, Shortcut, Spot, step};
 
@@ -129,12 +129,12 @@ fn everything_sealed(app: &mut App, api: &str) {
 }
 
 fn an_attachment_opened(app: &mut App) {
-    step("an attachment opened is a plain copy while DevNotes runs, gone once it is closed", || {
+    step("an attachment opened is a plain copy while the application runs, gone once it is closed", || {
         app.notes().open(SNIPPET);
         app.attachments().open(0);
         app.disk().expect_somewhere(BYTES, "the plain copy is under the profile");
         app.editor().close();
-        app.while_closed(|disk| disk.expect_nowhere(&COPY, "the copy went with DevNotes"));
+        app.while_closed(|disk| disk.expect_nowhere(&COPY, "the copy went with the application"));
         app.gate().unlock(PASSPHRASE);
     });
 }

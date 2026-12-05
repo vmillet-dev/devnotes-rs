@@ -1,6 +1,6 @@
-//! Journey 7, « Reaching DevNotes from anywhere »: a second launch, the palette, the clipboard, the
-//! keys of the whole machine and the tray, with the window in sight, put away or minimised — the
-//! same on every system.
+//! Journey 7, « Reaching the application from anywhere »: a second launch, the palette, the
+//! clipboard, the keys of the whole machine and the tray, with the window in sight, put away or
+//! minimised — the same on every system.
 
 use e2e::{App, Area, Global, Sample, Screen, Switch, TrayEntry, step};
 
@@ -156,12 +156,15 @@ fn from_the_machine(app: &mut App) {
 }
 
 fn put_away(app: &mut App) {
-    step("closed with « Close to tray » on, DevNotes stays, and a second launch brings it back", || {
-        app.window().close_to_tray();
-        app.window().start_again();
-        app.window().expect_back("the window went away once, and is back");
-        app.notes().expect_card(SNIPPET, "the library is still open");
-    });
+    step(
+        "closed with « Close to tray » on, the application stays, and a second launch brings it back",
+        || {
+            app.window().close_to_tray();
+            app.window().start_again();
+            app.window().expect_back("the window went away once, and is back");
+            app.notes().expect_card(SNIPPET, "the library is still open");
+        },
+    );
 
     step("the keys of the machine answer with the window put away", || {
         app.window().close_to_tray();
@@ -183,7 +186,7 @@ fn put_away(app: &mut App) {
 
     if !OWN_BUTTONS {
         step("macOS has its own « minimise »: closing minimised, and the keys answered", || {
-            app.expect(|s| !s.own_window_controls(), "DevNotes draws none of its own");
+            app.expect(|s| !s.own_window_controls(), "the application draws none of its own");
         });
         return;
     }
@@ -227,7 +230,7 @@ fn the_tray(app: &mut App) {
         app.rich().expect_text(WORDS, "a note holds the clipboard");
     });
 
-    step("« Open DevNotes » brings the window back as it was", || {
+    step("the tray's « Open » brings the window back as it was", || {
         app.window().close_to_tray();
         app.tray().choose(TrayEntry::Open);
         app.window().expect_back("the window is back");
@@ -237,7 +240,7 @@ fn the_tray(app: &mut App) {
 }
 
 fn without_the_tray(mut app: App) {
-    step("« Quit » ends DevNotes, its window out of sight", || {
+    step("« Quit » ends the application, its window out of sight", || {
         app.window().close_to_tray();
         app.tray().choose(TrayEntry::Quit);
         app.start_after_the_end();

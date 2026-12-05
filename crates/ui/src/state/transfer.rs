@@ -556,11 +556,11 @@ mod tests {
     fn an_export_that_left_attachments_out_says_how_many() {
         let report = ExportReport { notes: 2, attachments_unreadable: 1, ..ExportReport::nothing(false) };
 
-        let said = exported(&report, &ExportScope::Library, "/tmp/notes.devnotes");
+        let said = exported(&report, &ExportScope::Library, "/tmp/notes.archive");
 
         assert_eq!(
             said.text(i18n::Language::En),
-            "2 notes exported to notes.devnotes. ⚠️ 1 attachment could not be read and was left out."
+            "2 notes exported to notes.archive. ⚠️ 1 attachment could not be read and was left out."
         );
     }
 
@@ -585,7 +585,7 @@ mod tests {
             for (set, _) in &rungs[at..] {
                 set(&mut report);
             }
-            let said = imported(&report, "/tmp/notes.devnotes");
+            let said = imported(&report, "/tmp/notes.archive");
             assert_eq!(said.key, rungs[at].1);
             for language in i18n::Language::ALL {
                 assert!(!said.text(language).contains("{{"), "{at}");
@@ -602,9 +602,9 @@ mod tests {
             (false, 0, keys::file::EXPORTED),
         ] {
             let report = ExportReport { notes: 2, attachments, ..ExportReport::nothing(protected) };
-            let said = exported(&report, &ExportScope::Library, "a/b/notes.devnotes");
+            let said = exported(&report, &ExportScope::Library, "a/b/notes.archive");
             assert_eq!(said.key, key);
-            assert!(said.text(i18n::Language::En).contains("notes.devnotes"));
+            assert!(said.text(i18n::Language::En).contains("notes.archive"));
             assert!(!said.text(i18n::Language::En).contains("a/b"));
         }
     }
@@ -645,7 +645,7 @@ mod tests {
     fn an_export_that_cannot_be_written_is_said() {
         let mut bench = Bench::new();
         testing::note(&bench.backend, "Worth exporting");
-        bench.dialog = Arc::new(Fixed(bench.file.join("no-such-folder").join("a.devnotes")));
+        bench.dialog = Arc::new(Fixed(bench.file.join("no-such-folder").join("a.archive")));
         std::fs::write(&bench.file, "a file, not a folder").unwrap();
 
         bench.export();

@@ -13,7 +13,7 @@ use crate::services::errors::ErrorNotifier;
 use crate::services::preferences::Preferences;
 use crate::services::status::StatusNotifier;
 
-/// The library's, like everything under `devnotes.notes.`: an id means nothing elsewhere.
+/// The library's, like everything under `<slug>.notes.`: an id means nothing elsewhere.
 pub const ACTIVE_SPACE_KEY: &str = "notes.activeSpace";
 
 enum Write {

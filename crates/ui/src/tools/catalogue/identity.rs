@@ -32,7 +32,7 @@ use crate::widgets::{self, Button, Chip, ChoiceMenu, IconButton, Segmented, Text
 const AGES_AT_FIRST: (u32, u32) = (18, 80);
 const PEOPLE_AT_FIRST: u32 = 10;
 /// The seed a sample draws from: the same person for whoever opens the tool.
-const SAMPLE_SEED: &str = "devnotes";
+const SAMPLE_SEED: &str = brand::SLUG;
 const MONOGRAM: f32 = 104.0;
 const FACT_GAP: f32 = gap::INSET;
 

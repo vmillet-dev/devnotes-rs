@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn the_application_is_named_by_its_manifest_and_never_in_a_translation() {
-        assert_eq!(interpolate("Bienvenue dans {{app}}", &[]), "Bienvenue dans DevNotes");
+        assert_eq!(interpolate("Bienvenue dans {{app}}", &[]), format!("Bienvenue dans {APP}"));
         for language in Language::ALL {
             let spelled: Vec<&String> = language
                 .catalogue()

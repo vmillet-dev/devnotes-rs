@@ -69,7 +69,7 @@ ran, and its outcome.
 
 ```text
 2026-12-04 10:12:05.033 DEBUG [db] ui::backend: db #412 notes::get 2 ms ok
-2026-12-04 10:12:05.348 DEBUG [devnotes-network] ui::backend: spawn #415 http::send 312 ms HttpTimeout
+2026-12-04 10:12:05.348 DEBUG [network] ui::backend: spawn #415 http::send 312 ms HttpTimeout
 2026-12-04 10:12:06.001 DEBUG [db] ui::backend: db - notes::query 4 ms ok
 ```
 

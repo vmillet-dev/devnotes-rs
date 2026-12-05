@@ -1,4 +1,4 @@
-//! The library's Prettier settings (`devnotes.notes.prettier`), as the reference stored them, and
+//! The library's Prettier settings (`<slug>.notes.prettier`), as the reference stored them, and
 //! the options they make: every snippet of a library formats alike.
 
 use serde_json::{Value, json};

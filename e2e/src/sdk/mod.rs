@@ -94,7 +94,7 @@ use tempfile::TempDir;
 use crate::driver::Driver;
 use crate::{PASSPHRASE, current_step, server};
 
-/// DevNotes as a person has it in front of them, on a profile of the journey's own.
+/// The application as a person has it in front of them, on a profile of the journey's own.
 pub struct App {
     driver: Driver,
     /// The profile, the person's files and the terminal's lines: gone once the application is.
@@ -111,8 +111,8 @@ pub struct App {
     session: Option<tray::linux::Session>,
 }
 
-/// What a person asks of DevNotes from anywhere, by a key of the whole machine. A second launch
-/// stands for the key, which no driver presses.
+/// What a person asks of the application from anywhere, by a key of the whole machine. A second
+/// launch stands for the key, which no driver presses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Global {
     Palette,
@@ -121,12 +121,12 @@ pub enum Global {
 }
 
 impl App {
-    /// DevNotes launched for the first time: nothing on the disk, the gate on the screen.
+    /// The application launched for the first time: nothing on the disk, the gate on the screen.
     pub fn first_launch(journey: &'static str) -> Self {
         Self::launch(journey, Vec::new())
     }
 
-    /// DevNotes with its library made and open on its sample notes: where a journey starts.
+    /// The application with its library made and open on its sample notes: where a journey starts.
     pub fn open(journey: &'static str) -> Self {
         Self::launch(journey, Vec::new()).with_a_library()
     }
@@ -151,7 +151,8 @@ impl App {
         Self::open(journey)
     }
 
-    /// DevNotes launched on a profile that outlives it, for a measure: the gate on the screen.
+    /// The application launched on a profile that outlives it, for a measure: the gate on the
+    /// screen.
     pub fn launch_on(profile: &Path) -> Self {
         Self::start("measure", room(), profile.to_owned(), Vec::new())
     }
@@ -383,7 +384,7 @@ impl App {
         Files(self)
     }
 
-    /// What DevNotes leaves on the disk, read from outside.
+    /// What the application leaves on the disk, read from outside.
     pub fn disk(&mut self) -> Disk<'_> {
         Disk(self)
     }
@@ -411,7 +412,7 @@ impl App {
         self.driver.settle();
     }
 
-    /// DevNotes ends by itself, everything written; started again, its library is unlocked.
+    /// The application ends by itself, everything written; started again, its library is unlocked.
     pub fn start_after_the_end(&mut self) {
         self.driver.ended();
         self.start_again();
@@ -433,7 +434,8 @@ impl App {
         self.driver.apply(vec![Event::Copy]);
     }
 
-    /// Quits and starts DevNotes again, as a person closing it and coming back: the gate asks.
+    /// Quits and starts the application again, as a person closing it and coming back: the gate
+    /// asks.
     pub fn relaunch(&mut self) {
         self.driver.hand_over(Some("quit"));
         self.driver.ended();
@@ -452,7 +454,7 @@ impl App {
         self.expect(|s| !s.banner(), "the banner goes");
     }
 
-    /// Quits, reads the disk while DevNotes is closed, and starts it again: the gate asks.
+    /// Quits, reads the disk while the application is closed, and starts it again: the gate asks.
     pub fn while_closed(&mut self, read: impl FnOnce(&mut Disk<'_>)) {
         self.driver.hand_over(Some("quit"));
         self.driver.ended();
@@ -460,14 +462,15 @@ impl App {
         self.start_again();
     }
 
-    /// DevNotes ends without a word, as in a crash, and is started again: the gate asks.
+    /// The application ends without a word, as in a crash, and is started again: the gate asks.
     pub fn crash_and_launch_again(&mut self) {
         self.driver.kill();
         self.start_again();
         self.until("the gate lists its libraries", |tree| tree.has("vault-library"));
     }
 
-    /// Quits, has the library's database damaged while DevNotes is closed, and starts it again.
+    /// Quits, has the library's database damaged while the application is closed, and starts it
+    /// again.
     pub fn relaunch_damaged(&mut self) {
         self.driver.hand_over(Some("quit"));
         self.driver.ended();
@@ -475,14 +478,14 @@ impl App {
         self.driver.start_again();
     }
 
-    /// *File → Quit*, clicked again as it asks, and DevNotes ends.
+    /// *File → Quit*, clicked again as it asks, and the application ends.
     pub fn quit_from_the_menu(mut self) {
         self.click("file-menu", "the « File » menu");
         self.click_twice("file-quit", "« Quit »");
         self.ended();
     }
 
-    /// Quits DevNotes, once the journey is over.
+    /// Quits the application, once the journey is over.
     pub fn quit(mut self) {
         self.driver.hand_over(Some("quit"));
         self.driver.ended();
@@ -498,8 +501,8 @@ impl App {
         self.driver.process()
     }
 
-    /// DevNotes was launched without a line in the terminal. Said of Linux alone, where it is
-    /// launched from one often enough for its lines to be read as faults.
+    /// The application was launched without a line in the terminal. Said of Linux alone, where it
+    /// is launched from one often enough for its lines to be read as faults.
     pub fn expect_silent_terminal(&mut self, says: &str) {
         let wrote = std::fs::read_to_string(terminal(self.room.path())).unwrap_or_default();
         // Mesa's pair about DRI3 is Xvfb's, which has none: no desktop's X server lacks it.
@@ -516,13 +519,13 @@ impl App {
         }
     }
 
-    /// DevNotes started a second time while it runs: the window comes back on the screen.
+    /// The application started a second time while it runs: the window comes back on the screen.
     fn launch_again(&mut self) {
         self.driver.hand_over(None);
         self.driver.settle();
     }
 
-    /// Waits for DevNotes to end by itself, everything written.
+    /// Waits for the application to end by itself, everything written.
     fn ended(&mut self) {
         self.driver.ended();
     }

@@ -330,7 +330,11 @@ fn a_drawing_is_inserted_from_the_toolbar_of_a_note() {
     let stored =
         engine::db::run_here(backend.engine(), move |engine| engine::notes::get_note(engine, &written))
             .unwrap();
-    assert!(stored.content.contains(&format!("devnotes:drawing/{scene}")));
+    assert!(
+        stored
+            .content
+            .contains(&format!("{}{scene}", richtext::picture::DRAWING_SOURCE))
+    );
 }
 
 #[test]

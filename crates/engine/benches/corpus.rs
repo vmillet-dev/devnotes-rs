@@ -125,7 +125,7 @@ pub(crate) fn build() -> Corpus {
 /// The size is a parameter for `corpus_size` alone: every other group takes [`NOTES`], so
 /// its numbers stay comparable across runs.
 pub(crate) fn build_of(notes: usize) -> Corpus {
-    let directory = std::env::temp_dir().join(format!("devnotes-bench-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!("bench-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&directory).expect("a writable temporary directory");
 
     // The corpus is sealed like a real library, so the benchmarks measure what the

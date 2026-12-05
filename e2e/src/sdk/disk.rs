@@ -4,16 +4,17 @@ use std::path::{Path, PathBuf};
 use super::App;
 use crate::current_step;
 
-/// What DevNotes leaves on the disk: its profile, read from outside, as anyone holding the machine
-/// would read it.
+/// What the application leaves on the disk: its profile, read from outside, as anyone holding the
+/// machine would read it.
 pub struct Disk<'a>(pub(super) &'a mut App);
 
 /// The library's database, which a scan that read nothing would never meet.
-const DATABASE: &str = "devnotes.sqlite3";
+const DATABASE: &str = concat!(brand::slug!(), ".sqlite3");
 
 impl Disk<'_> {
     /// No file of the profile says any of these words, in what it holds or in its name. Read while
-    /// DevNotes is closed or at its gate, when every file can be read: one that cannot fails.
+    /// The application is closed or at its gate, when every file can be read: one that cannot
+    /// fails.
     pub fn expect_nowhere(&mut self, words: &[&str], says: &str) {
         let profile = self.0.profile().to_owned();
         let step = current_step();
@@ -30,8 +31,8 @@ impl Disk<'_> {
         }
     }
 
-    /// A file of the profile says this word, once DevNotes has written it. What SQLite holds while
-    /// DevNotes runs is not read.
+    /// A file of the profile says this word, once the application has written it. What SQLite holds
+    /// while The application runs is not read.
     pub fn expect_somewhere(&mut self, word: &str, says: &str) {
         let profile = self.0.profile().to_owned();
         self.0.until(says, |_| {

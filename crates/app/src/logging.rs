@@ -475,7 +475,7 @@ mod tests {
             &filed_from(&file, "lines before"),
             &[
                 "— the 3 lines before —",
-                "devnotes::logging: Logging at",
+                concat!(env!("CARGO_CRATE_NAME"), "::logging: Logging at"),
                 "ui::action: #1 Notes::OpenNote",
                 "ui::backend: db #1 notes::get 2 ms ok",
                 "] ui::services::errors: the first warning",

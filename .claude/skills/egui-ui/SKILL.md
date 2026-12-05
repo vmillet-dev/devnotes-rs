@@ -56,7 +56,7 @@ D32): read a screen's component and its SCSS before changing it, and its capture
   forever. Work the core goes on with after an answer is started through `Backend::background`,
   so that it is waited for too. No `run_steps(n)`, no `with_max_steps`: a bench with a spinner
   runs with reduced motion.
-- **The whole window**: `Harness::new_eframe` / `build_eframe` over `DevNotesApp`, through the gate
+- **The whole window**: `Harness::new_eframe` / `build_eframe` over `App`, through the gate
   like a person (`app.rs` tests).
 - **Captures, not snapshots** (D24): `app::captures` renders the window's states in both themes into
   `DEVNOTES_CAPTURES` for a look by eye beside the reference's captures; CI uploads them. Nothing

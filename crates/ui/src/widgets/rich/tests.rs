@@ -1,8 +1,10 @@
 use egui_kittest::kittest::{NodeT, Queryable};
 
+use richtext::picture::DRAWING_SOURCE;
+
 use super::*;
 
-fn shown(markdown: &'static str) -> egui_kittest::Harness<'static, Option<String>> {
+fn shown(markdown: &str) -> egui_kittest::Harness<'static, Option<String>> {
     let document = richtext::read(markdown);
     let mut harness = crate::testing::harness().with_size(vec2(700.0, 900.0)).build_ui_state(
         move |ui, link: &mut Option<String>| {
@@ -226,7 +228,7 @@ fn a_web_address_is_one_whatever_its_case() {
 
 // Read
 
-fn painted(markdown: &'static str) -> Vec<String> {
+fn painted(markdown: &str) -> Vec<String> {
     crate::testing::painted(&shown(markdown))
 }
 
@@ -262,7 +264,7 @@ fn a_block_of_code_names_its_language_in_its_corner() {
 #[test]
 fn another_image_than_a_drawing_is_written_as_it_was() {
     assert!(painted("![alt](https://a.fr/b.png)").contains(&"![alt](https://a.fr/b.png)".to_owned()));
-    let drawing = painted("![Le plan](devnotes:drawing/abc)");
+    let drawing = painted(&format!("![Le plan]({DRAWING_SOURCE}abc)"));
     assert!(drawing.contains(&"Le plan".to_owned()), "{drawing:?}");
 }
 
@@ -357,7 +359,7 @@ fn read_a_task_s_box_does_not_take_the_click() {
 
 #[test]
 fn an_image_clicked_is_picked_and_each_is_answered_where_it_is() {
-    let mut harness = edited("a\n\n![x](devnotes:drawing/one)\n\n![y](devnotes:drawing/two)");
+    let mut harness = edited(&format!("a\n\n![x]({DRAWING_SOURCE}one)\n\n![y]({DRAWING_SOURCE}two)"));
     let paths: Vec<Vec<usize>> = harness.state().images.iter().map(|image| image.path.clone()).collect();
     assert_eq!(paths, [vec![1], vec![2]]);
 
@@ -368,8 +370,13 @@ fn an_image_clicked_is_picked_and_each_is_answered_where_it_is() {
 
 // A drawing embedded
 
+/// The drawing `id` in a Note, by the address the application writes.
+fn embedded(id: &str) -> String {
+    format!("![a]({DRAWING_SOURCE}{id})")
+}
+
 /// The drawing as its `pictures` say it, in a room 400 px wide.
-fn embedding(markdown: &'static str, size: [usize; 2]) -> egui_kittest::Harness<'static, Vec<String>> {
+fn embedding(markdown: &str, size: [usize; 2]) -> egui_kittest::Harness<'static, Vec<String>> {
     let document = richtext::read(markdown);
     let mut harness = crate::testing::harness().with_size(vec2(800.0, 900.0)).build_ui_state(
         move |ui, wanted: &mut Vec<String>| {
@@ -401,18 +408,18 @@ fn embeds<State>(harness: &egui_kittest::Harness<'_, State>) -> Vec<Rect> {
 #[test]
 fn a_picture_never_asked_for_is_wanted_and_one_coming_is_not() {
     for (markdown, wanted) in [
-        ("![a](devnotes:drawing/new)", vec!["new".to_owned()]),
-        ("![a](devnotes:drawing/waiting)", Vec::new()),
-        ("![a](devnotes:drawing/shown)", Vec::new()),
-        ("![a](https://a.fr/b.png)", Vec::new()),
+        (embedded("new"), vec!["new".to_owned()]),
+        (embedded("waiting"), Vec::new()),
+        (embedded("shown"), Vec::new()),
+        ("![a](https://a.fr/b.png)".to_owned(), Vec::new()),
     ] {
-        assert_eq!(*embedding(markdown, [100, 50]).state(), wanted, "{markdown}");
+        assert_eq!(*embedding(&markdown, [100, 50]).state(), wanted, "{markdown}");
     }
 }
 
 #[test]
 fn a_drawing_gone_is_said() {
-    let words = crate::testing::painted(&embedding("![a](devnotes:drawing/gone)", [100, 50]));
+    let words = crate::testing::painted(&embedding(&embedded("gone"), [100, 50]));
 
     assert!(words.contains(&"Dessin introuvable".to_owned()), "{words:?}");
 }
@@ -421,11 +428,11 @@ fn a_drawing_gone_is_said() {
 #[test]
 fn a_drawing_is_drawn_at_its_width_and_keeps_its_shape() {
     for (markdown, natural, drawn) in [
-        ("![a](devnotes:drawing/shown)", [100, 50], vec2(100.0, 50.0)),
-        ("![a](devnotes:drawing/shown)", [800, 400], vec2(400.0, 200.0)),
-        ("![a](devnotes:drawing/shown?w=50)", [100, 50], vec2(200.0, 100.0)),
+        (embedded("shown"), [100, 50], vec2(100.0, 50.0)),
+        (embedded("shown"), [800, 400], vec2(400.0, 200.0)),
+        (embedded("shown?w=50"), [100, 50], vec2(200.0, 100.0)),
     ] {
-        let harness = embedding(markdown, natural);
+        let harness = embedding(&markdown, natural);
         let rects = embeds(&harness);
         assert_eq!(rects.len(), 1, "{markdown}");
         assert!((rects[0].size() - drawn).length() < 1.0, "{markdown}: {:?}", rects[0].size());

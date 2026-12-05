@@ -1,5 +1,4 @@
-//! The `devnotes` binary: a request-script host when relaunched as one, the application
-//! otherwise.
+//! The binary: a request-script host when relaunched as one, the application otherwise.
 
 // Prevents an additional console window on Windows in release.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -149,11 +148,11 @@ fn run(locations: Locations, instance: Instance) -> eframe::Result {
         METADATA.name,
         options(restored),
         #[cfg(not(feature = "e2e"))]
-        Box::new(move |cc| Ok(Box::new(ui::DevNotesApp::new(cc, startup())?))),
+        Box::new(move |cc| Ok(Box::new(ui::App::new(cc, startup())?))),
         #[cfg(feature = "e2e")]
         Box::new(move |cc| {
             unpainted::attach(&cc.egui_ctx);
-            let app = ui::DevNotesApp::new(cc, startup())?;
+            let app = ui::App::new(cc, startup())?;
             pointer::attach(&cc.egui_ctx);
             Ok(Box::new(sight::Watched::new(app)))
         }),

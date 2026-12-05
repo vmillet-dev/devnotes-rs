@@ -1,6 +1,6 @@
 [package]
 name = "ui"
-description = "The egui interface of DevNotes"
+description = "The egui interface of the application"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
