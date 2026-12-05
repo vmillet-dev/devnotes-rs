@@ -251,11 +251,13 @@ pub(crate) struct Heard(std::sync::Mutex<Vec<Line>>);
 
 static HEARD: Heard = Heard(std::sync::Mutex::new(Vec::new()));
 
+/// The crates of the workspace this one runs, whose lines are heard.
+const OURS: [&str; 8] = ["ui", "engine", "platform", "text", "richtext", "drawing", "i18n", "brand"];
+
 impl log::Log for Heard {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
         let target = metadata.target();
-        ["ui", "engine"]
-            .iter()
+        OURS.iter()
             .any(|ours| target == *ours || target.starts_with(&format!("{ours}::")))
     }
 
