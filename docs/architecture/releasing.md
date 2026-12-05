@@ -101,6 +101,13 @@ by one byte and installs the whole one through the application's own updater cli
 **One version** (D27): `[workspace.package] version`, which every crate inherits;
 `scripts/version.mjs` refuses a release where `Cargo.lock` says otherwise.
 
+**The names the CI uses** (D36) are read the same way, by `scripts/names.mjs` (`node
+scripts/names.mjs slug`): `package.yml` reads the display name and the slug once and hands them to
+each action as inputs, and the files of a release are named from the slug
+(`<slug>_<version>_…`, `<slug>-<version>-linux`); `packages.yml`, `installed.sh` and
+`close-and-quit.sh` find the installed application, its window and its uninstall entry by them. The
+fixtures of `scripts/*.test.mjs` take the slug from the same script.
+
 What `prepare` does **not** do is rerun the suites. It checks that `ci.yml` concluded `success`
 on the very commit being released and stops if it did not; the work was already done, and a
 release that replayed it would pay for it twice.

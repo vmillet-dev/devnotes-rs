@@ -4,6 +4,9 @@ description: >-
   icon, its licence and this version's notes. Gathered with its signature into `out`.
 
 inputs:
+  slug:
+    description: The application's slug (`scripts/names.mjs`), which names its binary and its files.
+    required: true
   version:
     description: The version the package carries.
     required: true
@@ -30,7 +33,8 @@ runs:
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
-      run: cargo generate-rpm -p crates/app -o "target/packages/rpm/devnotes-$VERSION.x86_64.rpm"
+        SLUG: ${{ inputs.slug }}
+      run: cargo generate-rpm -p crates/app -o "target/packages/rpm/$SLUG-$VERSION.x86_64.rpm"
 
     - name: Sign
       shell: bash
@@ -41,23 +45,29 @@ runs:
 
     - name: It holds the application alone
       shell: bash
+      env:
+        SLUG: ${{ inputs.slug }}
       run: |
         binaries=$(rpm -qlp target/packages/rpm/*.rpm | grep '^/usr/bin/')
         echo "$binaries"
-        test "$binaries" = /usr/bin/devnotes
+        test "$binaries" = "/usr/bin/$SLUG"
 
     - name: It carries the icon
       shell: bash
+      env:
+        SLUG: ${{ inputs.slug }}
       run: |
         files=$(rpm -qlp target/packages/rpm/*.rpm)
-        grep -qx /usr/share/icons/hicolor/512x512/apps/devnotes.png <<< "$files"
-        grep -qx /usr/share/applications/devnotes.desktop <<< "$files"
+        grep -qx "/usr/share/icons/hicolor/512x512/apps/$SLUG.png" <<< "$files"
+        grep -qx "/usr/share/applications/$SLUG.desktop" <<< "$files"
 
     - name: It carries the licence and this version's notes
       shell: bash
+      env:
+        SLUG: ${{ inputs.slug }}
       run: |
-        grep -qx /usr/share/licenses/devnotes/LICENSE <<< "$(rpm -qlp target/packages/rpm/*.rpm)"
-        grep -qx /usr/share/doc/devnotes/changelog.gz <<< "$(rpm -qdp target/packages/rpm/*.rpm)"
+        grep -qx "/usr/share/licenses/$SLUG/LICENSE" <<< "$(rpm -qlp target/packages/rpm/*.rpm)"
+        grep -qx "/usr/share/doc/$SLUG/changelog.gz" <<< "$(rpm -qdp target/packages/rpm/*.rpm)"
 
     - name: Gather
       shell: bash
