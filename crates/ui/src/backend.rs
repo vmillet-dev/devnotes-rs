@@ -7,6 +7,7 @@
 //! - `compute`: pure work, on rayon's pool.
 //! - `spawn`: the network, on tokio.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
@@ -39,6 +40,8 @@ pub struct Backend {
     runtime: tokio::runtime::Runtime,
     waker: Waker,
     in_flight: Arc<InFlight>,
+    /// The person's actions applied in this session: the last one's number.
+    actions: AtomicU64,
 }
 
 impl Backend {
@@ -54,7 +57,13 @@ impl Backend {
             .enable_all()
             .build()?;
         let engine = Arc::new(Engine::new(paths, events, runtime.handle().clone()));
-        Ok(Self { engine, runtime, waker, in_flight: Arc::default() })
+        Ok(Self { engine, runtime, waker, in_flight: Arc::default(), actions: AtomicU64::new(0) })
+    }
+
+    /// The number of the action about to be applied, from 1: what it asks of the core is said to
+    /// be its doing.
+    pub fn next_action(&self) -> u64 {
+        self.actions.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     pub fn engine(&self) -> &Arc<Engine> {
@@ -136,7 +145,7 @@ impl Backend {
     /// Tests only: how many jobs were ever launched, answered or not.
     #[cfg(test)]
     pub fn launched(&self) -> usize {
-        self.in_flight.launched.load(std::sync::atomic::Ordering::SeqCst)
+        self.in_flight.launched.load(Ordering::SeqCst)
     }
 }
 
@@ -226,7 +235,7 @@ struct InFlight {
 
 impl InFlight {
     fn add(&self) {
-        self.launched.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.launched.fetch_add(1, Ordering::SeqCst);
         if let Ok(mut count) = self.count.lock() {
             *count += 1;
         }

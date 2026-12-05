@@ -31,7 +31,7 @@ use options::{Chosen, Group, Item};
 const WIDTH: f32 = 640.0;
 
 /// What the palette asks, applied at the end of the frame.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Asked {
     Type(String),
     Chip(Chip),

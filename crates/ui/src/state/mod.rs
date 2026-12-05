@@ -506,6 +506,13 @@ impl AppState {
         }
     }
 
+    /// The person's action, numbered and logged, then applied: what the frame's loop and the
+    /// outside (the tray, a second launch) call. `apply` logs nothing: an action may apply another.
+    pub fn act(&mut self, action: Action, ctx: &egui::Context, backend: &Backend) {
+        action.log(backend.next_action());
+        self.apply(action, ctx, backend);
+    }
+
     /// At the end of the frame, in the order the actions were pushed.
     pub fn apply(&mut self, action: Action, ctx: &egui::Context, backend: &Backend) {
         match action {

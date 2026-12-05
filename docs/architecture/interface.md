@@ -51,7 +51,9 @@ text being typed, editor buffers, open menus, scroll, gestures); everything else
 is an `Action` it pushes, applied by `AppState::apply` at the end of the frame (D13). Data flows
 down as arguments, so a screen is tested with a literal; an action goes straight to the state
 that owns it rather than up through its parents. `widgets/` is the exception that pushes nothing
-and reads no state: it is the kit (→ "The widget kit").
+and reads no state: it is the kit (→ "The widget kit"). The frame's loop, the tray and a second
+launch hand each action to `AppState::act`, which logs its name and number, then applies it
+(→ "What the person did").
 
 A card cannot decide what its own click means — ticking, extending a range or opening depends on
 the visible list — so it answers what was pressed and the canvas decides.

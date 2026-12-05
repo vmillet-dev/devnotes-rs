@@ -30,7 +30,7 @@ use crate::state::drawing_pictures::Stamp;
 use destinations::Destination;
 
 /// What the area's controls ask, applied at the end of the frame.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Action {
     /// The view, asked again after it failed to load.
     Reload,
@@ -174,7 +174,7 @@ pub struct DrawingExport {
 }
 
 /// What the editor's fields panel asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Fields {
     Keep(std::collections::BTreeMap<String, String>),
     Preview {
@@ -192,7 +192,7 @@ pub enum Fields {
     Fold(bool),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Editing {
     /// A sheet's results shown to so many decimals; `None` reads the value.
     Decimals(Option<u8>),
@@ -263,7 +263,7 @@ pub enum Editing {
 }
 
 /// What the history under the editor asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Revisions {
     Toggle,
     /// A kept body compared with the current text.
@@ -274,7 +274,7 @@ pub enum Revisions {
 }
 
 /// What the `{{fields}}` form asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Fill {
     /// Filled with these, copied, and kept.
     Submit(std::collections::BTreeMap<String, String>),
@@ -284,7 +284,7 @@ pub enum Fill {
 }
 
 /// What the tag manager asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Tags {
     Open,
     Close,
@@ -297,7 +297,7 @@ pub enum Tags {
 }
 
 /// What the trash panel asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Trash {
     Open,
     Close,
@@ -311,7 +311,7 @@ pub enum Trash {
 }
 
 /// What a board gesture commits. Membership comes from the drop, and from nothing else.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum BoardGesture {
     /// `folder`: the zone under the card, `None` the ground, which files it in the board's root.
     DropCard { note_id: String, folder: Option<String>, at: engine::folders::board::BoardPoint },
@@ -329,7 +329,7 @@ pub enum BoardGesture {
 }
 
 /// What the selection bar does to every ticked note at once.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Batch {
     MoveTo(Destination),
     Prioritise(engine::notes::priority::Priority),
