@@ -115,10 +115,24 @@ impl App {
         let Some(at) = toasts.position(|(words, cross)| covers(words, cross, middle(place))) else {
             return false;
         };
-        let shown = tree.count(DISMISS);
-        self.click_nth(DISMISS, at, "the toast's cross");
-        self.until("the toast goes", |tree| tree.count(DISMISS) < shown);
+        self.dismiss_toast(at);
         true
+    }
+
+    /// Takes the `n`th toast off the screen, if it is still there. The pointer stands over it
+    /// first, which stops its time: one that went by itself between a read and the click would
+    /// leave the click waiting for a cross that never comes back.
+    pub(super) fn dismiss_toast(&mut self, n: usize) {
+        let Some(toast) = self.tree().all("status-toast").into_iter().filter_map(Node::bounds).nth(n) else {
+            return;
+        };
+        self.move_over(toast);
+        let shown = self.tree().count(DISMISS);
+        if shown <= n {
+            return;
+        }
+        self.click_nth(DISMISS, n, "the toast's cross");
+        self.until("the toast goes", |tree| tree.count(DISMISS) < shown);
     }
 
     /// A place by its top: a todo list's card is mostly the boxes of its items, and a drawing can end
