@@ -12,6 +12,40 @@ Keep the shape — a `## ` heading per release, `### ` headings for the categori
 bullet per entry — or the entry will not be rendered. It is deliberately untranslated, like
 the release notes the updater hands over.
 
+## [1.3.2] - 2026-12-05
+
+### 🐛 Fixed
+
+- Notes header: holds still at every window width (#1882)
+- Environments: variables just typed are kept when another is made (#1877)
+- HTTP body: the file's line stands right under the kinds of body (#1875)
+- Board: Align keeps a zone moved just before (#1868)
+- Palette: Ctrl+C copies the note in hand (#1866)
+
+### 🧰 Under the hood
+
+- E2E: the gate is filled once the version is offered (#1920)
+- macOS checks: off main, they run without blocking a merge (#1916)
+- E2E: a toast is held by the pointer before its cross is clicked (#1910)
+- E2E: the flavour looks for no glyph among the system's fonts (#1906)
+- E2E: the gate's button is clicked again while nothing answers (#1899)
+- E2E: a tool's answer is copied again until the clipboard holds it (#1897)
+- E2E: a click is never lost to a slow frame or the system's pointer (#1895)
+- Shortcuts: clippy passes with every feature on Windows and macOS (#1894)
+- Menus: options are addressed by their value, not their position (#1891)
+- E2E: journeys check the screen with one generic expect (#1890)
+- E2E: SDK reads wait and every second click is checked (#1889)
+- E2E: a journey checks nothing written is readable on the disk (#1888)
+- E2E: library journeys, and the last scenarios and their driver removed (#1879)
+- E2E: API, script and collection-run journeys replace their scenarios (#1878)
+- E2E: journey of the tools, their catalogue walked as one table (#1873)
+- E2E: journey of reaching DevNotes from outside its window (#1869)
+- E2E: search, filter, space, folder and board journeys (#1864)
+- E2E: Note, todo list, calculation and drawing journey (#1863)
+- E2E: snippet and note-life journeys replace their scenarios (#1862)
+- E2E: first-day and preferences journeys replace their scenarios (#1861)
+- E2E: an SDK of the user's actions to write journeys (#1860)
+
 ## [1.3.1] - 2026-12-04
 
 ### 🐛 Fixed
