@@ -2,7 +2,8 @@
 # Each command given launches DevNotes as a person would, under the X server and the session bus
 # the caller opened: its window opens, its close button hides it and leaves the process running
 # (« Close to tray » is on by default, tray icon or not), `--action quit` from a second launch ends
-# it with 0, and its terminal shows nothing but Xvfb's own pair about DRI3.
+# it with 0, and its terminal shows nothing but its log's `INFO` and `WARN` lines (a release writes
+# its log there from `info`, D35) and Xvfb's own pair about DRI3.
 set -euo pipefail
 
 openbox > /dev/null 2>&1 &
@@ -33,11 +34,11 @@ for launch in "$@"; do
   $launch --profile "$profile" --action quit
   until_true "! kill -0 $pid 2> /dev/null" "$launch did not quit"
   wait "$pid" || { echo "::error::$launch quit with $?"; exit 1; }
-  faults=$(grep -v -E '^libEGL warning: .*DRI3' "$terminal" || true)
+  faults=$(grep -v -E '^libEGL warning: .*DRI3|^[0-9-]+ [0-9:.]+ (INFO|WARN) +\[' "$terminal" || true)
   if [ -n "$faults" ]; then
-    echo "::error::$launch wrote in the terminal"
+    echo "::error::$launch wrote an error, or a line that is not its log, in the terminal"
     cat "$terminal"
     exit 1
   fi
-  echo "opened, hidden by its close button, quit with 0, nothing in the terminal"
+  echo "opened, hidden by its close button, quit with 0, no fault in the terminal"
 done
