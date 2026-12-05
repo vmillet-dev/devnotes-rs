@@ -61,6 +61,28 @@ a drawing's picture —, is at `trace`, by the list `FREQUENT` beside `name`, so
 reads as what the person did; `ui::action=trace` in `DEVNOTES_LOG` shows it. In a session's log, what
 follows `#412` was done by that action or after it, and its number goes up by one each time.
 
+## What the core was asked
+
+Each call of the interface to the core is logged once, at `debug`, as it answers, under
+`ui::backend`: its queue, the action that queued it, the `ui::api` function that asked, how long it
+ran, and its outcome.
+
+```text
+2026-12-04 10:12:05.033 DEBUG [db] ui::backend: db #412 notes::get 2 ms ok
+2026-12-04 10:12:05.348 DEBUG [devnotes-network] ui::backend: spawn #415 http::send 312 ms HttpTimeout
+2026-12-04 10:12:06.001 DEBUG [db] ui::backend: db - notes::query 4 ms ok
+```
+
+`Backend::as_action` holds the number of the action being applied while `AppState::act` applies it:
+a call queued then says `#412`, one queued outside an action (an answer adopted, a frame's own read)
+says `-`. The name is the job's type, trimmed of `ui::api::` and of its closures; a call made
+outside `ui::api` keeps its whole path. The duration is the job's own, without the wait in its
+queue. The outcome is `ok` or the error's code alone: its detail may hold what was typed, and a
+service function that fails says nothing more. A session thus reads as an action, then its calls.
+
+No call is a warning for its duration alone: a large library makes the slowest ones slow on every
+call, and a list of exceptions would be one more thing to keep.
+
 ## Changing the levels for one run
 
 `DEVNOTES_LOG`, in `flexi_logger`'s syntax, replaces the levels for one run, in any build:
