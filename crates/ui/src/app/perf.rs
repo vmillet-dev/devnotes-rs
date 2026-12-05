@@ -1,4 +1,4 @@
-//! The journeys `docs/architecture/testing.md` keeps the figures of (« The window on the reference
+//! The journeys `docs/architecture/project/testing.md` keeps the figures of (« The window on the reference
 //! corpora ») through the real application, without a window: a frame here is the pass and its
 //! tessellation, CPU only, the AccessKit tree a person without a screen reader never pays included.
 //! Nothing runs unless `DEVNOTES_PERF` names a profile written by the `reference_profile` bench; it

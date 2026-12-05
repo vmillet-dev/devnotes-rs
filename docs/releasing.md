@@ -7,7 +7,7 @@ system with it, then commits, tags and publishes — there is no step to do by h
 **The irreversible comes last**: nothing is pushed until every package is built, signed and
 checked, so a release that stops before that leaves nothing to clean up. What these steps rest
 on — the updater, the workflow, the release binary — is
-[docs/architecture/releasing.md](architecture/releasing.md).
+[docs/architecture/project/releasing.md](architecture/project/releasing.md).
 
 ## The steps
 
@@ -35,7 +35,7 @@ on — the updater, the workflow, the release binary — is
    publishes the site again: its download page offers the files of the latest release, whose
    version, sizes and SHA-256 `website/scripts/fetch-release.mjs` reads at build time. A dry run
    does not start it. → "The website" in
-   `docs/architecture/website.md`.
+   `docs/architecture/project/website.md`.
 
 ## A version on a branch of its own
 

@@ -1,6 +1,15 @@
 # Updates and releases
 
-How the application updates itself, how a release is built, what the release binary is, and how far back an upgrade reaches. The procedure is `docs/releasing.md`. [Home](README.md)
+How the application updates itself, how a release is built, what the release binary is, and how far back an upgrade reaches. The procedure is `docs/releasing.md`. [Home](../README.md)
+
+**In short**
+
+- Updates are signed with minisign and checked against a key compiled in; the person decides
+  when to install, and installing is the last thing the process does.
+- One button releases: `prepare` (nothing pushed), `package` (every system, signed, checked),
+  `finalize` (commit, tag, push, publish) — the irreversible last.
+- The notes come from the merged pull requests' titles and labels.
+- The release binary favours speed over size (`opt-level = 3`, fat LTO, `panic = "abort"`).
 
 ## Application updates
 
@@ -8,7 +17,7 @@ The client is `cargo-packager-updater` (D26), behind `platform::updater::Updater
 the interface fakes. Each release package is signed at packaging time with a minisign key; the
 matching public key is compiled into the binary (`UPDATES` in `crates/app/src/desktop.rs`), so a
 compromised release host cannot push a payload the application will accept — only the private
-key can produce an installable update. It is the key the Tauri releases were signed with, kept.
+key can produce an installable update. Every release has been signed with the same key.
 
 - **The user decides.** A check only produces an offer; the prompt's « Install now » is the only
   path that downloads. A silent update would restart the application mid-keystroke.
@@ -77,8 +86,8 @@ Two facts shape that, and neither is negotiable:
   makes holds the very tree `prepare` computed (`git write-tree`): the tag names the bytes built.
 - **A tag pushed with the default `GITHUB_TOKEN` triggers no workflow.** GitHub's anti-loop
   guard means the tag `prepare` creates cannot wake a second run, so the build and the
-  publication have to live in the same one. That is the whole reason the release jobs moved
-  out of `ci.yml` — not a taste for tidiness.
+  publication have to live in the same one, which is why the release jobs are a workflow of their
+  own and not part of `ci.yml`.
 
 The same property has a price worth stating: **the changelog commit is never seen by the CI**.
 `prepare` is therefore its own gate — it runs the tests of the release
@@ -91,7 +100,7 @@ three invariants `changelog::tests::the_shipped_file_parses_into_something_to_sh
 `cargo generate-rpm` for the rpm — each signed with the minisign key, each checked one step at a
 time to hold the application alone and to carry the icon, the deb and the rpm their licence and
 this version's notes (→ `docs/releasing.md`, "What gets published"). On Windows the icon and the version are
-resources of `devnotes.exe`, embedded by `crates/app/build.rs` (`winresource`): the shell, the
+resources of `<slug>.exe`, embedded by `crates/app/build.rs` (`winresource`): the shell, the
 installer's shortcuts and the taskbar read the file, whatever the window sets.
 `packages.yml` calls the same workflow on a pull request that touches packaging, as 1.0.0 and as
 1.0.1 with a key made for the run, then installs 1.0.0 on a clean runner, refuses a 1.0.1 altered
@@ -122,15 +131,13 @@ release that replayed it would pay for it twice.
   of a class, and the dry run prints which link of the chain filed each entry.
 - ⚠️ **Every parent is read, not `main`'s own line.** A version branch (`dev/x.y.z`) reaches
   `main` through one merge commit, and the pull requests squashed into it are that commit's
-  second parent: read with `--first-parent`, 0.10.0 shipped a one-line changelog for ten pull
-  requests. The range still leaves out what the tag carries, so a fix released from `main`
+  second parent: read with `--first-parent`, a release of ten pull requests would list one. The range still leaves out what the tag carries, so a fix released from `main`
   and merged back into the branch is not listed again; one picked rather than merged is
   caught by its number, which an older section of `CHANGELOG.md` already names. The branch
   must not be squashed into `main` — its pull requests would fold into one commit — and the
   dry run flags a pull request whose head is `dev/*`.
 - **The ticket is also read from the description.** GitHub does not always record the link
-  for a pull request aimed at a branch other than `main`: four of the ten of 0.10.0 said
-  `Closes #N` and were linked to nothing. When `closingIssuesReferences` is empty, the closing
+  for a pull request aimed at a branch other than `main`. When `closingIssuesReferences` is empty, the closing
   keywords of the body name the issues whose labels are asked for.
 - **Asked by number, never listed.** A pull request merged into a version branch that has
   not reached `main` is not in the release; any listing by date would report it.
@@ -166,11 +173,11 @@ crate's timings, 8000 notes of ~13 kB):
 - **Rejected: an `opt-level` per crate under `s`.** It reaches the C compiled by `cc` (QuickJS,
   onig, SQLite), whose speed came back, but **not Rust code under fat LTO**: Argon2 and BLAKE2
   left at 3 were still 35 % slower.
-- **`panic = "abort"`** (1.0.2): unwinding cost 20 MB on Windows — its cleanup code 11.7 MB and
+- **`panic = "abort"`**: unwinding cost 20 MB on Windows — its cleanup code 11.7 MB and
   its tables 8.4 MB, in the linker's map —, kept only so the db queue and the compute pool could
   catch a panic and carry on; a panic now ends the process from its hook (D18).
-- **Mermaid removed** (1.0.2, D2): `merman` and the 51 crates only it pulled were 16.6 MB of
-  code, the first dependency by far. With both, the Windows binary went from 79.2 to 42.7 MB.
+- **No diagram renderer** (D2): `merman` and the 51 crates only it pulled were 16.6 MB of code.
+  Without it and with `abort`, the Windows binary is about 43 MB.
 - **Where the size is** (the linker's map of 1.0.1, Windows): the interface 8 MB, the core
   4.3 MB, SQLite and Diesel 2.2 MB, `wgpu` and `naga` 4.1 MB, `egui` 1.4 MB, tokio 1 MB,
   QuickJS 0.85 MB, `serde_json` 0.72 MB, `psl` 0.64 MB, no other crate above 0.6 MB; the
@@ -195,7 +202,9 @@ an older install forward is removed once it falls outside that line, and the rel
 say so. An older library goes through an intermediate version — 0.4 still adopts every older
 shape — or through an export and an import.
 
-What 0.5.0 dropped: the adoption of 0.1.0's `PRAGMA user_version` history, and the migration
-that sealed a 0.1.x library written in the clear. What it keeps: gathering a pre-registry
-library into `libraries/<id>/`, and moving the library-scoped preferences out of the
-application's file — both serve 0.3.x, the release before the one that introduced them.
+What is still carried forward: a library from before the registry is gathered into
+`libraries/<id>/` the first time the registry is read (`libraries::registry`'s `gather`, best
+effort, run again over what is left). The library-scoped preferences such an install kept in the
+application's file are not moved: a library with a space and no samples mark is marked, never
+seeded again. A library written in the clear (before 0.2.0) has no key file: the gate reads it as
+`KeyMissing` and offers to set it aside (→ "The gate").

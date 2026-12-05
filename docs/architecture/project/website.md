@@ -1,6 +1,15 @@
 # The website
 
-devnotes.fr: its project, its pages and how it is published. [Home](README.md)
+The showcase site: its project, its pages and how it is published. [Home](../README.md)
+
+**In short**
+
+- `website/` is an Angular project of its own, outside the Cargo workspace.
+- It shares the application's tokens (held equal by a test) and no code.
+- Every page is prerendered, in French at `/` and English under `/en/`.
+- The download page follows the latest release; a build checks every link.
+- `website.yml` publishes it when `website/` or `docs/content/` changes on `main`, and after each
+  release.
 
 The showcase site, devnotes.fr, lives in `website/`: an Angular project of its own, outside the
 Cargo workspace, with its own `package.json` and lockfile (`npm ci` from `website/`). There is

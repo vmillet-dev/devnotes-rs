@@ -1,19 +1,27 @@
 # Logs
 
-What the application writes about itself, where, at which level, and what a line may say (D35). [Home](README.md)
+What the application writes about itself, where, at which level, and what a line may say (D35). [Home](../README.md)
+
+**In short**
+
+- One log, two outputs: the terminal, for whoever launched it, and a file that keeps
+  warnings and errors, each after the lines that led to it.
+- Every action of the person is a line at `info`; every call to the core a line at `debug`.
+- A line says names, codes, ids and durations — never what was typed.
+- `DEVNOTES_LOG` changes the levels for one run.
 
 ## The three outputs
 
 `crates/app/src/logging.rs` starts the log before the window (→ "The binary, its profile and its
 window"): one `flexi_logger`, a terminal and a file, each at its own level.
 
-| Build              | Terminal                | File (`devnotes.log`)   |
+| Build              | Terminal                | File (`<slug>.log`)     |
 | ------------------ | ----------------------- | ----------------------- |
 | debug              | our crates from `debug` | `warn` and `error`      |
 | release            | our crates from `info`  | `warn` and `error`      |
 | the `e2e` flavour  | `error` alone           | our crates from `debug` |
 
-Our crates are the workspace's: the binary's own (`devnotes`), `ui`, `engine`, `platform`, `text`,
+Our crates are the workspace's: the binary's own (`CARGO_CRATE_NAME`), `ui`, `engine`, `platform`, `text`,
 `richtext`, `drawing` and `i18n`. Every other crate stays at `warn` in every build: its `debug`
 may hold a path or a URL, and its `info` is not ours to read. Two dependencies log an error they
 also return (`cargo_packager_updater`, `eframe::native::run`), which our own line already says:
@@ -51,7 +59,7 @@ logged once, at `info`, as it is applied: its number in the session, then its na
 2026-12-04 10:12:05.031 INFO  [main] ui::action: #412 Notes::Editor::Close
 ```
 
-`AppState::act` numbers it (`Backend::next_action`, which a call to the core can read), logs it,
+`AppState::act` numbers it (`Backend::as_action`, which a call to the core can read), logs it,
 then applies it: the frame's loop, the tray and a second launch call it, never `apply`, which one
 action may call again for another. The name is `Action::name`, the variants alone, read by
 `strum::IntoStaticStr`: the area, the variant, and, for a variant that carries what is asked of a
