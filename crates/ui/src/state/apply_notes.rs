@@ -216,7 +216,7 @@ impl AppState {
         self.drawing_choices.want(self.revision);
         let answered = self.drawing_choices.update(|_| api::notes::list_drawings(backend));
         if answered && let Some(error) = self.drawing_choices.error() {
-            log::warn!("The drawings were not listed: {error:?}");
+            log::warn!("The drawings were not listed: {}", error.for_log());
         }
     }
 
