@@ -1,6 +1,7 @@
 //! The only reader of `[workspace.metadata]` in the root `Cargo.toml` (D36): Cargo hands no
-//! metadata to a crate, so the values are read here and handed over as environment variables.
+//! metadata to a crate, so the values are read here and written as macros that expand to them.
 
+use std::fmt::Write as _;
 use std::path::Path;
 
 const MANIFEST: &str = "../../Cargo.toml";
@@ -36,13 +37,19 @@ fn main() {
         .and_then(|workspace| workspace.get("metadata"))
         .expect("the root manifest has [workspace.metadata]");
 
+    let mut macros = String::new();
     for (key, holds) in VALUES {
         let value = values
             .get(key)
             .and_then(toml::Value::as_str)
             .unwrap_or_else(|| panic!("[workspace.metadata] {key} is a string"));
         assert!(holds(value), "[workspace.metadata] {key} = {value:?} cannot be used");
-        let name = key.to_uppercase().replace('-', "_");
-        println!("cargo::rustc-env=BRAND_{name}={value}");
+        let name = key.replace('-', "_");
+        let _ = writeln!(
+            macros,
+            "#[macro_export]\nmacro_rules! {name} {{\n    () => {{\n        {value:?}\n    }};\n}}"
+        );
     }
+    let out = std::env::var("OUT_DIR").expect("cargo sets OUT_DIR");
+    std::fs::write(Path::new(&out).join("values.rs"), macros).expect("values.rs is written");
 }

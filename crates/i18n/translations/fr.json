@@ -137,7 +137,6 @@
         "source": "TypeScript / Prettier"
       },
       "tags": {
-        "devnotes": "devnotes",
         "example": "exemple",
         "database": "sql",
         "json": "json",
@@ -1151,7 +1150,7 @@
       "reset": "Rétablir",
       "globalNote": "Ces trois-là agissent partout, fenêtre fermée comprise : ils demandent donc au moins un modificateur, sans quoi la touche serait avalée dans toutes vos applications. Une combinaison qu’une autre application tient déjà est signalée sous son champ, et ne peut pas y être saisie : Windows la lui remet.",
       "globalPortalNote": "Sous Wayland, ces trois-là sont confiés au bureau, qui vous a demandé de les accepter dans sa propre fenêtre : il peut en avoir changé un, et les montre dans ses réglages de raccourcis. Ils agissent partout, fenêtre fermée comprise.",
-      "globalDesktopNote": "Sous Wayland, ces trois-là sont écrits dans les raccourcis personnalisés de GNOME (Paramètres, Clavier), chacun lançant « devnotes --action … » : ils agissent partout, fenêtre fermée comprise, et y restent si l’application est désinstallée.",
+      "globalDesktopNote": "Sous Wayland, ces trois-là sont écrits dans les raccourcis personnalisés de GNOME (Paramètres, Clavier), chacun lançant « {{binary}} --action … » : ils agissent partout, fenêtre fermée comprise, et y restent si l’application est désinstallée.",
       "globalNobodyNote": "Sous Wayland, ce bureau ne laisse aucune application écouter le clavier hors de ses fenêtres, et n’offre pas de quoi les lui confier : liez vous-même ces commandes dans ses réglages de raccourcis. Une seconde instance remet l’action à celle qui tourne.",
       "canvasNote": "Ceux-ci n’agissent que sur le canevas, jamais pendant une saisie : une lettre nue suffit. Cliquez dans le champ puis composez la combinaison.",
       "areasNote": "Celui-ci agit dans les trois zones — Notes, Outils et HTTP — et, avec Ctrl ou Alt, pendant une saisie aussi.",

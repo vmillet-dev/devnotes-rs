@@ -171,7 +171,7 @@ mod tests {
     use super::*;
 
     fn request(purpose: Purpose) -> Request {
-        Request { purpose, file_name: "notes.devnotes".to_string(), refused: false, working: false }
+        Request { purpose, file_name: format!("notes.{}", brand::EXTENSION), refused: false, working: false }
     }
 
     fn view(passphrase: &str, confirmation: &str) -> PromptView {

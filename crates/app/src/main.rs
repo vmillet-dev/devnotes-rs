@@ -46,7 +46,7 @@ fn main() -> ExitCode {
         .map(Locations::inside)
         .or_else(|| Locations::installed(paths::DEFAULT_PROFILE))
     else {
-        eprintln!("devnotes: the system names no directory for the profile");
+        eprintln!("{}: the system names no directory for the profile", brand::SLUG);
         return ExitCode::FAILURE;
     };
     // Before the log: a second launch writes nothing of its own.
@@ -55,7 +55,7 @@ fn main() -> ExitCode {
         Ok(Claim::Taken) => return hand_over(&locations.profile, arguments.action),
         Err(error) => {
             // Fails closed: a second writer would make the index silently wrong.
-            eprintln!("devnotes: the profile could not be claimed: {error}");
+            eprintln!("{}: the profile could not be claimed: {error}", brand::SLUG);
             return ExitCode::FAILURE;
         }
     };
@@ -116,7 +116,7 @@ fn hand_over(profile: &Path, action: Option<String>) -> ExitCode {
     match instance::send(profile, &message) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("devnotes: the running instance did not answer: {error}");
+            eprintln!("{}: the running instance did not answer: {error}", brand::SLUG);
             ExitCode::FAILURE
         }
     }
@@ -173,7 +173,7 @@ fn profiler() -> Option<puffin_http::Server> {
 fn options(restored: Option<Geometry>) -> eframe::NativeOptions {
     let viewport = egui::ViewportBuilder::default()
         .with_title(METADATA.name)
-        .with_app_id("devnotes")
+        .with_app_id(brand::SLUG)
         .with_inner_size([1_100.0, 720.0])
         .with_min_inner_size([640.0, 480.0])
         .with_visible(false);

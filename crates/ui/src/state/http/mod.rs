@@ -44,7 +44,7 @@ use moves::{KeyMove, RailMove, Refusal, Where};
 use tree::RailRow;
 
 /// In the library's preferences: which folds were left closed belongs to its collections.
-pub const COLLAPSED_KEY: &str = "devnotes.notes.http.collapsed";
+pub const COLLAPSED_KEY: &str = "notes.http.collapsed";
 
 /// How long a move made with the keys stays marked, in seconds: as long as its fade.
 pub const MARK_SECONDS: f64 = crate::theme::motion::MARK as f64;

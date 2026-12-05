@@ -161,7 +161,7 @@ fn socket_name(profile: &Path) -> io::Result<String> {
         let _ = write!(hex, "{byte:02x}");
         hex
     });
-    Ok(format!("devnotes-{hex}"))
+    Ok(format!("{}-{hex}", brand::SLUG))
 }
 
 #[cfg(test)]

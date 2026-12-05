@@ -124,7 +124,8 @@ egui's focus navigation.
 The two `preferences.json` keep the reference's format — one flat object of `devnotes.*` keys,
 each a string.
 `services::preferences::Preferences` keeps every key it read, those this version does not know
-included, and is written staged then renamed. The application's file is read by `main` before
+included, and is written staged then renamed. The code names a key without its prefix
+(`"notes.activeSpace"`): `Preferences` puts the slug before it (D36). The application's file is read by `main` before
 the window exists; the open library's (`devnotes.notes.*`) is read again on the db queue each
 time a library opens (`AppState::reset_library_scope`). Both are written on the db queue, so two
 changes in a row land in that order.

@@ -65,9 +65,11 @@ beside the version (D27):
 
 `crates/brand` is their one reader: its `build.rs` reads them, refuses one that could not name a
 file, a folder, a key or a URL, and hands them to `brand::NAME`, `AUTHOR_HANDLE`, `SLUG`,
-`IDENTIFIER`, `EXTENSION` and `SITE`. A leaf crate, so that `engine`, `i18n`, `richtext`,
-`platform`, `ui` and `app` take a name from it, never from one another (D10). The
-`DEVNOTES_` prefix of the environment variables stays as it is for now: the owner's choice.
+`IDENTIFIER`, `EXTENSION` and `SITE`; each is also a macro expanding to its literal, for a
+constant another crate builds with `concat!` (`concat!(brand::slug!(), ".sqlite3")`). A leaf
+crate, so that `engine`, `i18n`, `richtext`, `platform`, `ui` and `app` take a name from it,
+never from one another (D10). The `DEVNOTES_` prefix of the environment variables stays as it is
+for now: the owner's choice.
 
 **What a rename costs**, accepted and not migrated: an archive exported under the previous
 extension is no longer offered by the import's filter, and a request history holding the previous

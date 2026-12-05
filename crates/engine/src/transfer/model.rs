@@ -108,7 +108,7 @@ pub fn read_bundle(json: &str) -> Result<IncomingBundle, StorageError> {
 
     if version > u64::from(FORMAT_VERSION) {
         return Err(StorageError::ImportFormat(format!(
-            "format version {version}, this version of DevNotes reads up to {FORMAT_VERSION}"
+            "format version {version}, this version reads up to {FORMAT_VERSION}"
         )));
     }
 

@@ -287,7 +287,8 @@ fn file_name(path: &str) -> String {
 /// Stamped to the second, and in local time: to the minute, two exports in a row were offered the
 /// same name, and replacing the first was one Enter away.
 fn default_file_name(now: DateTime<Local>) -> String {
-    now.format("devnotes-%Y-%m-%d-%H%M%S.devnotes").to_string()
+    let stamp = now.format("%Y-%m-%d-%H%M%S");
+    format!("{}-{stamp}.{}", brand::SLUG, brand::EXTENSION)
 }
 
 fn empty_key(scope: &ExportScope) -> Key {
@@ -378,7 +379,7 @@ mod tests {
         fn new() -> Self {
             let (backend, profile) = testing::unlocked();
             let directory = tempfile::tempdir().unwrap();
-            let file = directory.path().join("library.devnotes");
+            let file = directory.path().join(format!("library.{}", brand::EXTENSION));
             Self {
                 backend,
                 _profile: profile,
@@ -450,7 +451,7 @@ mod tests {
         bench.export();
         let request = bench.transfer.prompt().unwrap();
         assert_eq!(request.purpose, Purpose::Protect);
-        assert_eq!(request.file_name, "library.devnotes");
+        assert_eq!(request.file_name, format!("library.{}", brand::EXTENSION));
         bench.answer(Answer::Plain);
 
         assert_eq!(bench.said(), Some(keys::file::EXPORTED));
@@ -536,8 +537,8 @@ mod tests {
 
         let name = default_file_name(now);
 
-        assert!(name.starts_with("devnotes-2026-11-0"), "{name}");
-        assert!(name.ends_with(".devnotes"), "{name}");
+        assert!(name.starts_with(&format!("{}-2026-11-0", brand::SLUG)), "{name}");
+        assert!(name.ends_with(&format!(".{}", brand::EXTENSION)), "{name}");
     }
 
     #[test]

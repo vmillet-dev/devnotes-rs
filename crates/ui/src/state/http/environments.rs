@@ -15,7 +15,7 @@ use crate::state::query::QueryCell;
 
 /// In the library's preferences: the environment a request is sent with belongs to its
 /// collections.
-pub const ACTIVE_KEY: &str = "devnotes.notes.http.environment";
+pub const ACTIVE_KEY: &str = "notes.http.environment";
 
 /// How long the keys rest before a table is written, in seconds.
 const SAVE_AFTER: f64 = 0.4;

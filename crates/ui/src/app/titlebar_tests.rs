@@ -16,7 +16,7 @@ const EMPTY: Pos2 = pos2(700.0, 19.0);
 fn window(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
     let mut startup = startup(directory);
     // Its controls are named in the language on screen, the machine's otherwise.
-    startup.preferences.set("devnotes.locale", "en");
+    startup.preferences.set("locale", "en");
     // A frame a sixtieth of a second, as on screen: two clicks a step apart are one double click.
     let mut harness = Harness::builder()
         .with_size(SIZE)

@@ -98,6 +98,6 @@ fn found(on_pressed: Listener) -> Way {
     if gnome::offered() {
         return Way::Gnome;
     }
-    log::warn!("No global shortcuts under this Wayland desktop: bind `devnotes --action` there");
+    log::warn!("No global shortcuts under this Wayland desktop: bind `{} --action` there", brand::SLUG);
     Way::Nobody
 }

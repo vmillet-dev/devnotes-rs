@@ -762,7 +762,7 @@ fn a_header_typed_with_its_value_is_split_and_a_bad_name_is_said() {
         values(&harness, "http-implied-value")
             .iter()
             .chain(&names(&harness, "http-implied-value"))
-            .any(|value| value.starts_with("DevNotes/"))
+            .any(|value| value.starts_with(concat!(brand::display_name!(), "/")))
     );
 
     type_into(&mut harness, "http-kv-key", 0, "Accept: application/json");

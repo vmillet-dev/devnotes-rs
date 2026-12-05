@@ -11,7 +11,7 @@ use engine::notes::priority::Priority;
 use i18n::{Key, keys};
 
 /// In the open library's preferences: written once the samples are seeded, or found unneeded.
-pub const SEEDED_KEY: &str = "devnotes.notes.samplesSeeded";
+pub const SEEDED_KEY: &str = "notes.samplesSeeded";
 
 /// ⚠️ Untranslatable: a translation reads `{{name}}` as one of its parameters.
 const PSQL_SNIPPET: &str = "psql -h {{host}} -p {{port=5432}} -U {{user}} -d {{database}}";
@@ -69,7 +69,7 @@ pub fn samples(language: i18n::Language, now: DateTime<Utc>) -> Samples {
             NoteDraft {
                 content: tr(text::welcome::CONTENT),
                 source: tr(text::welcome::SOURCE),
-                tags: vec![tr(text::tags::DEVNOTES)],
+                tags: vec![brand::SLUG.to_owned()],
                 pinned: true,
                 ..draft(tr(text::welcome::TITLE), NoteKind::Note)
             },
@@ -98,14 +98,14 @@ pub fn samples(language: i18n::Language, now: DateTime<Utc>) -> Samples {
             START_HERE,
             NoteDraft {
                 content: tr(text::release::CONTENT),
-                tags: vec![tr(text::tags::DEVNOTES)],
+                tags: vec![brand::SLUG.to_owned()],
                 ..draft(tr(text::release::TITLE), NoteKind::Note)
             },
         ),
         SampleNote {
             folder: None,
             draft: NoteDraft {
-                tags: vec![tr(text::tags::DEVNOTES)],
+                tags: vec![brand::SLUG.to_owned()],
                 lifecycle: NoteLifecycle::Expires { at: deadline(now) },
                 priority: Priority::High,
                 items: checklist.to_vec(),
@@ -183,7 +183,7 @@ mod tests {
 
         assert_ne!(en.space, fr.space);
         assert_ne!(en.notes[0].draft.title, fr.notes[0].draft.title);
-        assert!(en.notes[0].draft.title.contains("DevNotes"));
+        assert!(en.notes[0].draft.title.contains(brand::NAME));
     }
 
     #[test]

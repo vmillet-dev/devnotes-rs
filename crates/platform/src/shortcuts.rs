@@ -87,7 +87,7 @@ pub fn command(global: Global) -> String {
     let executable = std::env::var_os("APPIMAGE")
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::current_exe().ok())
-        .map_or_else(|| "devnotes".to_owned(), |path| path.display().to_string());
+        .map_or_else(|| brand::SLUG.to_owned(), |path| path.display().to_string());
     format!("{} --action {}", shell_quoted(&executable), global.name())
 }
 

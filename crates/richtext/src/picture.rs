@@ -6,7 +6,7 @@ use crate::model::{Block, Document, Position, Selection};
 use crate::tree;
 
 /// How a Note names a drawing.
-pub const DRAWING_SOURCE: &str = "devnotes:drawing/";
+pub const DRAWING_SOURCE: &str = concat!(brand::slug!(), ":drawing/");
 
 /// The narrowest and the widest a drawing is, in percent of the text's width.
 pub const NARROWEST: u8 = 10;

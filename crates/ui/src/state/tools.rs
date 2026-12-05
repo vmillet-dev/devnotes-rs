@@ -8,10 +8,10 @@ use crate::services::preferences::Preferences;
 use crate::tools::catalogue::{self, Category, ToolEntry};
 use engine::tools::identity::CsvSeparator;
 
-const RECENTS: &str = "devnotes.recentTools";
-const FAVOURITES: &str = "devnotes.favouriteTools";
-const ZONES: &str = "devnotes.timeZones";
-const CSV_SEPARATOR: &str = "devnotes.csvSeparator";
+const RECENTS: &str = "recentTools";
+const FAVOURITES: &str = "favouriteTools";
+const ZONES: &str = "timeZones";
+const CSV_SEPARATOR: &str = "csvSeparator";
 
 const DEFAULT_ZONES: [&str; 3] = ["UTC", "America/New_York", "Asia/Tokyo"];
 /// Read back from a file nobody checks.

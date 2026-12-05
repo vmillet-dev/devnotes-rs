@@ -14,7 +14,7 @@ use crate::services::preferences::Preferences;
 use crate::services::status::StatusNotifier;
 
 /// The library's, like everything under `devnotes.notes.`: an id means nothing elsewhere.
-pub const ACTIVE_SPACE_KEY: &str = "devnotes.notes.activeSpace";
+pub const ACTIVE_SPACE_KEY: &str = "notes.activeSpace";
 
 enum Write {
     /// Shown once made: its id arrives with the answer.
