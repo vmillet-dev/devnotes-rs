@@ -6,22 +6,36 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-/** Every `key = "value"` of `[workspace.metadata]`; empty when the section is not there. */
-export function workspaceNames(cargoToml) {
-  const names = {};
+/** Every `key = "value"` of the table `[section]`; empty when the manifest has none. */
+function table(cargoToml, section) {
+  const values = {};
   let inside = false;
   for (const line of cargoToml.split('\n')) {
     const header = line.match(/^\s*\[([^\]]+)\]\s*$/);
     if (header) {
-      inside = header[1].trim() === 'workspace.metadata';
+      inside = header[1].trim() === section;
       continue;
     }
     const value = inside && line.match(/^\s*([a-z-]+)\s*=\s*"([^"]*)"/);
     if (value) {
-      names[value[1]] = value[2];
+      values[value[1]] = value[2];
     }
   }
-  return names;
+  return values;
+}
+
+/** Every `key = "value"` of `[workspace.metadata]`; empty when the section is not there. */
+export function workspaceNames(cargoToml) {
+  return table(cargoToml, 'workspace.metadata');
+}
+
+/** The repository the application is built from, `[workspace.package] repository`; throws when there is none. */
+export function repository(cargoToml) {
+  const value = table(cargoToml, 'workspace.package').repository;
+  if (value === undefined) {
+    throw new Error('no repository in [workspace.package] of Cargo.toml');
+  }
+  return value;
 }
 
 /** The value of `key`; throws when the manifest has none. */

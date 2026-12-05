@@ -1,8 +1,8 @@
 # Documentation
 
-How to use DevNotes day to day: writing and organising your notes, pasting a snippet from anywhere, the tools, the API client and the safety of your data.
+How to use {{app}} day to day: writing and organising your notes, pasting a snippet from anywhere, the tools, the API client and the safety of your data.
 
-DevNotes keeps your snippets, notes and lists in an encrypted library on your machine, with some thirty offline tools and an API client. These pages explain how to use it, in the order you discover it. If you are new, start with [getting started](start.md).
+{{app}} keeps your snippets, notes and lists in an encrypted library on your machine, with some thirty offline tools and an API client. These pages explain how to use it, in the order you discover it. If you are new, start with [getting started](start.md).
 
 - [Getting started](start.md)
 - [Writing](writing.md)

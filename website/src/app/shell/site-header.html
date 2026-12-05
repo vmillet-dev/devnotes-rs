@@ -1,7 +1,7 @@
 <header class="site-head">
   <div class="col head-row">
     <a class="brand" [routerLink]="links().home" [attr.aria-label]="t().home"
-      ><app-logo /><span>DevNotes</span></a
+      ><app-logo /><span>{{ name }}</span></a
     >
     <nav class="site-nav" [attr.aria-label]="t().main">
       <a class="link" [routerLink]="links().home" fragment="journee">{{ t().day }}</a>

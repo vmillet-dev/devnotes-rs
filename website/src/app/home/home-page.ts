@@ -5,7 +5,7 @@ import { Lang, downloadPath, french, homePath } from '../core/lang';
 import { Language } from '../core/language';
 import { Offer, RELEASE_PAGE, System, VERSION, offers, systems, visitorSystem } from '../core/release';
 import { Seo } from '../core/seo';
-import { REPOSITORY, absolute } from '../core/site';
+import { NAME, REPOSITORY, absolute } from '../core/site';
 import { ThemeStore } from '../core/theme.store';
 import { DaySection } from './day/day-section';
 import { Run, Runs } from './runs';
@@ -34,7 +34,7 @@ interface HomeText {
 }
 
 const FR: HomeText = {
-  title: 'DevNotes : snippets, notes et client API pour développeurs',
+  title: `${NAME} : snippets, notes et client API pour développeurs`,
   description:
     'Application de bureau pour développeurs : snippets à champs, notes Markdown, listes, calculs, dessins, client API et 32 outils, chiffrés sur votre machine.',
   section: "L'application",
@@ -44,7 +44,7 @@ const FR: HomeText = {
   others: 'Autres systèmes et formats',
   free: 'Gratuit, sous GPL-3.0',
   facts: ['Sans compte', 'Hors ligne'],
-  alt: 'DevNotes : la liste des notes, avec ses espaces à gauche, la recherche en haut et des cartes de snippet, de requête SQL, de schéma, de Calcul et de liste à cocher.',
+  alt: `${NAME} : la liste des notes, avec ses espaces à gauche, la recherche en haut et des cartes de snippet, de requête SQL, de schéma, de Calcul et de liste à cocher.`,
   legendName: 'Ce que montre la capture',
   legend: [
     { name: 'Trois zones', text: ['Les notes, les 32 outils et le client API, dans la même fenêtre.'] },
@@ -75,18 +75,18 @@ const FR: HomeText = {
     { name: 'Des listes', text: ['Leur carte montre où vous en êtes, sans ouvrir la liste.'] },
   ],
   get: 'Télécharger',
-  getHeading: (version) => `DevNotes ${version}, pour ${systems('fr')}`,
+  getHeading: (version) => `${NAME} ${version}, pour ${systems('fr')}`,
   getLede:
     "Une application, sans compte ni serveur. Votre bibliothèque reste sur votre machine, chiffrée, et l'application se met à jour d'elle-même.",
   codeHeading: 'Le code',
   codeText:
-    'DevNotes est écrit en Rust et publié sous GPL-3.0 : tout le code est lisible, et chaque version a ses notes.',
+    `${NAME} est écrit en Rust et publié sous GPL-3.0 : tout le code est lisible, et chaque version a ses notes.`,
   source: 'Code source',
   notes: 'Notes de version',
 };
 
 const EN: HomeText = {
-  title: 'DevNotes: snippets, notes and an API client for developers',
+  title: `${NAME}: snippets, notes and an API client for developers`,
   description:
     'A desktop app for developers: snippets with fields, Markdown notes, lists, calculations, drawings, an API client and 32 tools, encrypted on your machine.',
   section: 'The application',
@@ -96,7 +96,7 @@ const EN: HomeText = {
   others: 'Other systems and formats',
   free: 'Free, under the GPL-3.0',
   facts: ['No account', 'Works offline'],
-  alt: 'DevNotes: the list of notes, with its spaces on the left, the search at the top, and cards of a snippet, an SQL query, a diagram, a calculation and a to-do list.',
+  alt: `${NAME}: the list of notes, with its spaces on the left, the search at the top, and cards of a snippet, an SQL query, a diagram, a calculation and a to-do list.`,
   legendName: 'What the capture shows',
   legend: [
     { name: 'Three areas', text: ['The notes, the 32 tools and the API client, in the same window.'] },
@@ -124,12 +124,12 @@ const EN: HomeText = {
     { name: 'Lists', text: ['Their card shows where you stand, without opening the list.'] },
   ],
   get: 'Download',
-  getHeading: (version) => `DevNotes ${version}, for ${systems('en')}`,
+  getHeading: (version) => `${NAME} ${version}, for ${systems('en')}`,
   getLede:
     'One application, no account and no server. Your library stays on your machine, encrypted, and the application updates itself.',
   codeHeading: 'The code',
   codeText:
-    'DevNotes is written in Rust and released under the GPL-3.0: all of its code can be read, and every version has its notes.',
+    `${NAME} is written in Rust and released under the GPL-3.0: all of its code can be read, and every version has its notes.`,
   source: 'Source code',
   notes: 'Release notes',
 };
@@ -219,7 +219,7 @@ export class HomePage {
       data: [
         {
           '@type': 'SoftwareApplication',
-          name: 'DevNotes',
+          name: NAME,
           applicationCategory: 'DeveloperApplication',
           operatingSystem: offers(lang)
             .map(({ label }) => label)
@@ -234,7 +234,7 @@ export class HomePage {
           codeRepository: REPOSITORY,
           offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
         },
-        { '@type': 'WebSite', name: 'DevNotes', url: absolute(homePath(lang)), inLanguage: lang },
+        { '@type': 'WebSite', name: NAME, url: absolute(homePath(lang)), inLanguage: lang },
       ],
     });
 

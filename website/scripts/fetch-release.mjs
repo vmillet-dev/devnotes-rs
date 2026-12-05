@@ -1,9 +1,13 @@
 // Before `ng build`: the latest published release of the application, its version and the
 // size and SHA-256 of each file, for the download page to name and to show. The site follows
 // the releases, never the source tree: it offers what can be downloaded now.
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
-const REPOSITORY = 'vmillet-dev/devnotes-rs';
+import { repository } from '../../scripts/names.mjs';
+
+const MANIFEST = readFileSync(new URL('../../Cargo.toml', import.meta.url), 'utf8');
+/** `owner/name`, from the repository of the root Cargo.toml. */
+const REPOSITORY = new URL(repository(MANIFEST)).pathname.slice(1);
 const OUT = 'src/app/core/release-files.json';
 
 const headers = { Accept: 'application/vnd.github+json' };

@@ -16,7 +16,7 @@ Chaque requête s’ouvre dans un onglet. <kbd>Ctrl Entrée</kbd> l’envoie (ou
 
 ### Les parties d’une requête
 
-- **Paramètres** et **En-têtes** : des tables clé / valeur, chaque ligne activable. Ceux que DevNotes ajoute de lui-même sont montrés à part.
+- **Paramètres** et **En-têtes** : des tables clé / valeur, chaque ligne activable. Ceux que {{app}} ajoute de lui-même sont montrés à part.
 - **Auth** : *Héritée*, *Aucune*, *Basic*, *Bearer* ou *Clé d’API*, envoyée dans un en-tête ou dans la query.
 - **Corps** : JSON, texte, formulaire, multipart ou fichier. Un fichier est lu au moment de l’envoi, ses octets ne sont jamais gardés.
 - **Réglages** : le délai d’attente, les redirections, la vérification des certificats TLS et les cookies.

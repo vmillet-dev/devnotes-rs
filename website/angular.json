@@ -41,10 +41,7 @@
               "@fontsource-variable/inter/wght.css",
               "@fontsource-variable/jetbrains-mono/wght.css",
               "src/styles.scss"
-            ],
-            "define": {
-              "SITE_URL": "'https://devnotes.fr'"
-            }
+            ]
           },
           "configurations": {
             "production": {
