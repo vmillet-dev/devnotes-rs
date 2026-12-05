@@ -40,9 +40,9 @@ specs, `npm run lint` ESLint, `npm run test:scripts` the Node tests of the token
   `core/release.ts` names the files as `release.yml` writes them. The post-build check asks
   GitHub for every download link and stops on anything but a 200: a name that drifts from the
   packaging fails the build rather than the visitor.
-- **The address is one build setting**, `SITE_URL` (`define` in `angular.json`,
-  `https://devnotes.fr`; `--define` overrides it): the canonical links and the social tags are
-  built from it. `scripts/finish-build.mjs` runs after the build, reads the address back from the
+- **The address is the root `Cargo.toml`'s `site`** (→ "The application's names"), with the name,
+  the slug and the repository: `scripts/docs.mjs` writes them to `core/generated/names.ts`, and the
+  canonical links, the social tags, the titles and the release's file names are built from it. `scripts/finish-build.mjs` runs after the build, reads the address back from the
   home page's canonical link, checks every page (one `h1`, a title, a canonical, no local
   address, download links that answer, languages that name each other, structured data that
   parses, a social image of 1200 × 630), and writes `sitemap.xml`, with each page's languages,

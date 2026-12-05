@@ -4,7 +4,7 @@ Finding a snippet and pasting it without leaving what you are doing, capturing t
 
 ## The palette
 
-<kbd>Ctrl Alt P</kbd> opens the palette over any application, even when the DevNotes window is closed. It searches all your spaces at once, ignoring the canvas filters: when you recall a snippet, you do not always remember where you filed it.
+<kbd>Ctrl Alt P</kbd> opens the palette over any application, even when the {{app}} window is closed. It searches all your spaces at once, ignoring the canvas filters: when you recall a snippet, you do not always remember where you filed it.
 
 1. Type a few letters of the title, the code or a tag.
 2. Choose with the arrows.
@@ -40,7 +40,7 @@ It finds more than notes. The same field searches the requests of the API client
 
 ## From the system tray
 
-The DevNotes icon in the system tray offers *Palette*, *New note* and *Paste from clipboard*. By default, closing the window puts it in the system tray, where DevNotes keeps listening for its shortcuts (*Close to tray*, in the preferences); *Start with the system* launches it when you log in.
+The {{app}} icon in the system tray offers *Palette*, *New note* and *Paste from clipboard*. By default, closing the window puts it in the system tray, where {{app}} keeps listening for its shortcuts (*Close to tray*, in the preferences); *Start with the system* launches it when you log in.
 
 ## Global shortcuts
 
@@ -52,7 +52,7 @@ The DevNotes icon in the system tray offers *Palette*, *New note* and *Paste fro
 | <kbd>Ctrl Alt V</kbd> | Capture the clipboard into a note |
 | <kbd>Ctrl Alt N</kbd> | Create a note |
 
-These three act in all your applications: they take at least one modifier, or the key would be swallowed everywhere. First come, first served: if another application already holds a combination, DevNotes says so at startup, and you choose another.
+These three act in all your applications: they take at least one modifier, or the key would be swallowed everywhere. First come, first served: if another application already holds a combination, {{app}} says so at startup, and you choose another.
 
 ## Switching areas
 
@@ -67,7 +67,7 @@ These three act in all your applications: they take at least one modifier, or th
 
 ## Setting your shortcuts
 
-In *File → Preferences… → Shortcuts*, click an action’s field, then press the combination. DevNotes warns you if another action already has it. *Reset* goes back to the original.
+In *File → Preferences… → Shortcuts*, click an action’s field, then press the combination. {{app}} warns you if another action already has it. *Reset* goes back to the original.
 
 - **Global:** at least one modifier (Ctrl, Alt, Shift or Super).
 - **Canvas:** a bare letter is enough, since they never act while typing.

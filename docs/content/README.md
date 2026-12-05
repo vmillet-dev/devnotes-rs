@@ -1,6 +1,6 @@
 # The documentation
 
-The pages devnotes.fr shows, and the application reads offline. One Markdown file per page and per language: `fr/start.md` and `en/start.md` are the same page. Nothing is generated beside them; to change a page, edit its two files.
+The pages the website shows, and the application reads offline. One Markdown file per page and per language: `fr/start.md` and `en/start.md` are the same page. Nothing is generated beside them; to change a page, edit its two files.
 
 ## Writing a page
 
@@ -9,7 +9,7 @@ A page begins with its title and one paragraph, its summary:
 ```md
 # Prise en main
 
-Installer DevNotes et faire le tour des notes d’exemple.
+Installer {{app}} et faire le tour des notes d’exemple.
 
 ## Installer
 ```
@@ -26,6 +26,19 @@ Installer DevNotes et faire le tour des notes d’exemple.
 | A tip, a warning                               | `> [!TIP]` or `> [!WARNING]`, then the text on the next line, after `>`     |
 
 A value inside a label is an ellipsis: `*Définir dans …*`.
+
+The application's names and its repository are never spelled: a page writes their placeholder, and the application and the site put the value of the root `Cargo.toml` in its place (D36).
+
+| Placeholder      | Value                                    |
+| ---------------- | ---------------------------------------- |
+| `{{app}}`        | `display-name` of `[workspace.metadata]` |
+| `{{slug}}`       | `slug`                                   |
+| `{{identifier}}` | `identifier`                             |
+| `{{extension}}`  | `file-extension`                         |
+| `{{site}}`       | `site`                                   |
+| `{{repository}}` | `repository` of `[workspace.package]`    |
+
+A link to the site is written `[the download page]({{site}}/en/download)`.
 
 A table and a code block have their title in bold, alone on its line just above:
 

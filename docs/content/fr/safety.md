@@ -8,7 +8,7 @@ Rien, sauf ce que vous envoyez. Ni compte, ni cloud, ni télémétrie. Une requ�
 
 ## Le chiffrement
 
-DevNotes demande votre phrase de passe une fois à chaque lancement. Elle ouvre la bibliothèque et n’est enregistrée nulle part : ni trousseau, ni « se souvenir de moi ».
+{{app}} demande votre phrase de passe une fois à chaque lancement. Elle ouvre la bibliothèque et n’est enregistrée nulle part : ni trousseau, ni « se souvenir de moi ».
 
 **Comment une bibliothèque est scellée**
 
@@ -45,7 +45,7 @@ Elle se change dans *Préférences… → Sécurité → Changer…* : la nouvel
 
 ## Les copies de sauvegarde
 
-Avec *Copier la bibliothèque au lancement* (activé par défaut), DevNotes prend une copie au démarrage, une par jour au plus, et garde les trois dernières : la base, la clé qui l’ouvre et les pièces jointes. Les pièces jointes sont liées plutôt que dupliquées : une copie coûte à peine plus que les notes.
+Avec *Copier la bibliothèque au lancement* (activé par défaut), {{app}} prend une copie au démarrage, une par jour au plus, et garde les trois dernières : la base, la clé qui l’ouvre et les pièces jointes. Les pièces jointes sont liées plutôt que dupliquées : une copie coûte à peine plus que les notes.
 
 *Préférences… → Sécurité → Restaurer…* remplace la bibliothèque entière par une copie. Rien n’est supprimé : l’actuelle est mise de côté, et son emplacement vous est donné.
 
@@ -62,7 +62,7 @@ Un snippet, comme une Note, garde ses vingt dernières versions. L’*Historique
 
 ## Si la base est abîmée
 
-La base est vérifiée à chaque ouverture. Si elle est endommagée, DevNotes le dit au lieu de démarrer dessus, et propose de la mettre de côté avec ce qui peut encore être récupéré. Votre phrase de passe ne change pas.
+La base est vérifiée à chaque ouverture. Si elle est endommagée, {{app}} le dit au lieu de démarrer dessus, et propose de la mettre de côté avec ce qui peut encore être récupéré. Votre phrase de passe ne change pas.
 
 ## Où sont vos fichiers
 
@@ -70,17 +70,17 @@ La base est vérifiée à chaque ouverture. Si elle est endommagée, DevNotes le
 
 | Système | Dossier |
 | --- | --- |
-| Windows | `%APPDATA%\com.devnotes.app\` |
-| macOS | `~/Library/Application Support/com.devnotes.app/` |
-| Linux | `~/.local/share/com.devnotes.app/` |
+| Windows | `%APPDATA%\{{identifier}}\` |
+| macOS | `~/Library/Application Support/{{identifier}}/` |
+| Linux | `~/.local/share/{{identifier}}/` |
 
 Chaque bibliothèque vit dans `libraries/<id>/` : la base, `vault.json` (la clé que votre phrase ouvre), les pièces jointes et les copies de sauvegarde.
 
 > [!WARNING]
 > La base et `vault.json` ne valent qu’ensemble. Copiez l’un sans l’autre, et vous aurez copié quelque chose que personne ne pourra rouvrir.
 
-## Pendant que DevNotes tourne
+## Pendant que {{app}} tourne
 
 1. La clé reste en mémoire pendant la session : il n’y a pas de reverrouillage après inactivité.
-2. Ouvrir une pièce jointe en écrit une copie déchiffrée dans votre profil, effacée quand DevNotes se ferme.
-3. DevNotes protège vos fichiers au repos (un portable volé, un profil copié), pas une machine déjà compromise pendant qu’il tourne.
+2. Ouvrir une pièce jointe en écrit une copie déchiffrée dans votre profil, effacée quand {{app}} se ferme.
+3. {{app}} protège vos fichiers au repos (un portable volé, un profil copié), pas une machine déjà compromise pendant qu’il tourne.

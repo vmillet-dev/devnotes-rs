@@ -52,7 +52,7 @@ Un snippet JSON, YAML, TOML ou XML s’ouvre aussi en *Graphe* ou en *Arbre*. *C
 ssh -p {{port=22}} {{user}}@{{host}}
 ```
 
-Copiez-le depuis sa carte (le bouton, ou <kbd>C</kbd> sur la carte qui a le focus) : DevNotes demande *Remplir les champs*, montre l’aperçu de ce qui part dans le presse-papiers, puis propose *Copier rempli* ou *Copier tel quel*. Un champ laissé vide garde la valeur proposée par le texte.
+Copiez-le depuis sa carte (le bouton, ou <kbd>C</kbd> sur la carte qui a le focus) : {{app}} demande *Remplir les champs*, montre l’aperçu de ce qui part dans le presse-papiers, puis propose *Copier rempli* ou *Copier tel quel*. Un champ laissé vide garde la valeur proposée par le texte.
 
 Ce que vous saisissez reste avec la note, pour la fois suivante. Pour une valeur valable partout, ajoutez une variable dans *Préférences… → Variables* : elle est proposée à chaque snippet qui a un champ de ce nom, et ce qui est saisi sur une note passe devant.
 

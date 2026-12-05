@@ -1,10 +1,10 @@
 # Getting started
 
-Installing DevNotes, choosing your library’s passphrase, and a tour of the sample notes of the first launch.
+Installing {{app}}, choosing your library’s passphrase, and a tour of the sample notes of the first launch.
 
 ## Installing
 
-DevNotes runs on Windows, on macOS (since version 1.2.0) and on Linux. Every file is on [the download page](https://devnotes.fr/en/download), each as a direct link: take the one that matches your system. There is no browser engine inside, so nothing else to install.
+{{app}} runs on Windows, on macOS (since version 1.2.0) and on Linux. Every file is on [the download page]({{site}}/en/download), each as a direct link: take the one that matches your system. There is no browser engine inside, so nothing else to install.
 
 **The files of each version**
 
@@ -24,19 +24,19 @@ The Windows installer installs for your account, without administrator rights. O
 **Installing on Linux**
 
 ```sh
-chmod +x devnotes_*_x86_64.AppImage       # then run it
-sudo apt install ./devnotes_*_amd64.deb   # Debian and Ubuntu
-sudo dnf install ./devnotes-*.x86_64.rpm  # Fedora and RHEL
+chmod +x {{slug}}_*_x86_64.AppImage       # then run it
+sudo apt install ./{{slug}}_*_amd64.deb   # Debian and Ubuntu
+sudo dnf install ./{{slug}}-*.x86_64.rpm  # Fedora and RHEL
 ```
 
-The AppImage takes from the system what the packages install: the graphics drivers (Vulkan or OpenGL, Mesa’s on most distributions) and `libxkbcommon-x11`. Should one be missing, DevNotes says so in the terminal and names the package to install.
+The AppImage takes from the system what the packages install: the graphics drivers (Vulkan or OpenGL, Mesa’s on most distributions) and `libxkbcommon-x11`. Should one be missing, {{app}} says so in the terminal and names the package to install.
 
 > [!TIP]
-> Windows shows a SmartScreen warning on first launch: choose **More info**, then **Run anyway**. It is about the publisher’s identity, not the file: DevNotes has no code signing certificate. Its updates, on the other hand, are signed and verified before they are installed.
+> Windows shows a SmartScreen warning on first launch: choose **More info**, then **Run anyway**. It is about the publisher’s identity, not the file: {{app}} has no code signing certificate. Its updates, on the other hand, are signed and verified before they are installed.
 
 ## Choosing a passphrase
 
-On first launch, DevNotes asks you to *Protect this library*: choose a passphrase of at least twelve characters, and type it twice. It is asked once at each launch, and stored nowhere.
+On first launch, {{app}} asks you to *Protect this library*: choose a passphrase of at least twelve characters, and type it twice. It is asked once at each launch, and stored nowhere.
 
 Several unrelated words hold far better than one clever word followed by a digit: `lamp bicycle storm peony` is longer and easier to remember than `P@ssw0rd2026`.
 
@@ -67,8 +67,8 @@ The title bar switches from one area to another:
 - **Tools** (<kbd>Ctrl 2</kbd>): some thirty offline utilities.
 - **HTTP** (<kbd>Ctrl 3</kbd>): the API client, its collections and environments.
 
-The title bar is DevNotes’ own, the same on every system: its right end minimises, maximises and closes the window (on macOS, the system’s three buttons stay on the left). Drag its empty space to move the window, double-click it to maximise or restore it, and drag the window’s edges to resize it.
+The title bar is {{app}}’ own, the same on every system: its right end minimises, maximises and closes the window (on macOS, the system’s three buttons stay on the left). Drag its empty space to move the window, double-click it to maximise or restore it, and drag the window’s edges to resize it.
 
 ## Updates
 
-DevNotes checks by itself whether a newer version exists and offers it, with its release notes: *Install now*, *Later* or *Do not offer version … again*. The *About* menu also offers to *Check for updates*. Nothing else leaves your machine: the check only asks GitHub whether a new version exists. The Windows installer, the macOS application and the AppImage install the update themselves, signed and verified first; a .deb or .rpm is updated by your package manager.
+{{app}} checks by itself whether a newer version exists and offers it, with its release notes: *Install now*, *Later* or *Do not offer version … again*. The *About* menu also offers to *Check for updates*. Nothing else leaves your machine: the check only asks GitHub whether a new version exists. The Windows installer, the macOS application and the AppImage install the update themselves, signed and verified first; a .deb or .rpm is updated by your package manager.

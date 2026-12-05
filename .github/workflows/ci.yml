@@ -308,13 +308,17 @@ jobs:
       matrix:
         os: [ubuntu-22.04, windows-latest, macos-latest]
 
-    # The flavour in `target/debug`, where the cache is: nothing else builds `app` in this job.
     env:
-      DEVNOTES_E2E_BIN: ${{ github.workspace }}/target/debug/devnotes${{ matrix.os == 'windows-latest' && '.exe' || '' }}
       DEVNOTES_E2E_OUTPUT: ${{ github.workspace }}/scenarios
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The flavour in `target/debug`, where the cache is: nothing else builds `app` in this job.
+      - name: Where the flavour is
+        run: |
+          binary="$(node scripts/names.mjs slug)${{ matrix.os == 'windows-latest' && '.exe' || '' }}"
+          echo "DEVNOTES_E2E_BIN=${{ github.workspace }}/target/debug/$binary" >> "$GITHUB_ENV"
 
       - uses: ./.github/actions/setup-rust
         with:

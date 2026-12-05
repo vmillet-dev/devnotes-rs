@@ -2,5 +2,6 @@
 /node_modules
 /.angular
 /out-tsc
-# The pages of docs/content, read by scripts/docs.mjs.
+# The pages of docs/content and the names of Cargo.toml, written by scripts/docs.mjs.
 /src/app/docs/generated
+/src/app/core/generated

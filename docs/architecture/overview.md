@@ -132,6 +132,12 @@ beside the version (D27):
   rename edits them by hand; `crates/app/tests/names.rs` fails while one differs from the values.
 - The names nobody outside the process reads carry none: `--script-host`, `__prelude`, the `network`
   thread. The `DEVNOTES_` prefix of the environment variables stays, the owner's choice.
+- **The documentation and the site read them too**: a page of `docs/content` writes `{{app}}`,
+  `{{slug}}`, `{{identifier}}`, `{{extension}}`, `{{site}}` and `{{repository}}`, filled by `engine::docs` and by
+  `website/scripts/docs.mjs`, which also writes the site's `core/generated/names.ts` (the name, the
+  slug, the address, the repository). Prose has no variable: the README, `CONTRIBUTING.md`, these
+  pages, `CLAUDE.md`, `.claude/` and `website/package.json` are edited by hand at a rename;
+  `CHANGELOG.md` is history, never rewritten.
 
 **What a rename costs**, accepted and not migrated: an archive under the previous extension is no
 longer offered by the import's filter; a request history holding the previous User-Agent shows it as

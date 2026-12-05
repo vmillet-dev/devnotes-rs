@@ -52,7 +52,7 @@ Write a name between double braces in a snippet, and its value will be asked for
 ssh -p {{port=22}} {{user}}@{{host}}
 ```
 
-Copy it from its card (the button, or <kbd>C</kbd> on the focused card): DevNotes asks you to *Fill the fields*, shows a preview of what goes to the clipboard, then offers *Copy filled* or *Copy as is*. A field left empty keeps the value the text suggests.
+Copy it from its card (the button, or <kbd>C</kbd> on the focused card): {{app}} asks you to *Fill the fields*, shows a preview of what goes to the clipboard, then offers *Copy filled* or *Copy as is*. A field left empty keeps the value the text suggests.
 
 What you type stays with the note, for next time. For a value valid everywhere, add a variable in *Preferences… → Variables*: it is offered to every snippet with a field of that name, and what is typed on a note comes first.
 
