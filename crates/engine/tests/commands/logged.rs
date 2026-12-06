@@ -8,6 +8,12 @@ use engine::attachments::attach_image;
 use engine::folders::board::PreviewLines;
 use engine::folders::model::FolderDraft;
 use engine::folders::{create_folder, file_notes, rename_folder};
+use engine::http::environments::{EnvironmentPatch, Variable, VariableKind};
+use engine::http::model::{HttpMethod, HttpRequestDraft, HttpRequestPatch, RequestDocument, RequestKind};
+use engine::http::{
+    create_http_collection, create_http_environment, create_http_request, save_http_environment,
+    save_http_request, send_http_request,
+};
 use engine::notes::kind::NoteKind;
 use engine::notes::model::{HeldNotes, NoteDraft, NotePatch};
 use engine::notes::{
@@ -18,6 +24,7 @@ use engine::spaces::{create_space, delete_space, rename_space};
 
 use super::Session;
 use super::common::snippet;
+use super::http_send::{request, response, serve};
 
 /// What the person wrote, in every test: no line may hold it.
 const TYPED: &str = "zq7x";
@@ -131,4 +138,45 @@ fn spaces_folders_and_attachments_written_are_logged_by_their_ids() {
     assert!(says(&format!("1 filed into {folder}: {note}")), "{lines:#?}");
     assert!(says(&format!("image {image} ‹14 chars› attached to {note}")), "{lines:#?}");
     assert!(says(&format!("space {space} deleted, its 1 notes moved into {refuge}")), "{lines:#?}");
+}
+
+#[test]
+fn a_request_saved_and_sent_is_logged_by_its_id_its_method_and_its_status() {
+    listen();
+    let session = Session::open();
+    let (port, _) = serve(1, |_, _| response("200 OK", &[], b"pong"));
+    let url = format!("http://127.0.0.1:{port}/{TYPED}");
+    let collection = session.call(|e| create_http_collection(e, &typed("collection"))).unwrap().id;
+    let draft = HttpRequestDraft {
+        collection_id: collection.clone(),
+        folder_id: None,
+        name: typed("request"),
+        kind: RequestKind::Http,
+        method: HttpMethod::Get,
+        document: RequestDocument { url: url.clone(), ..RequestDocument::default() },
+    };
+    let id = session.call(|e| create_http_request(e, &draft)).unwrap().id;
+    let patch = HttpRequestPatch { name: Some(typed("renamed")), ..HttpRequestPatch::default() };
+    session.call(|e| save_http_request(e, &id, &patch)).unwrap();
+    let environment = session.call(|e| create_http_environment(e, &typed("environment"))).unwrap().id;
+    let variable = Variable {
+        enabled: true,
+        name: typed("name"),
+        value: typed("secret"),
+        kind: VariableKind::Secret,
+        filled_by: None,
+    };
+    let patch = EnvironmentPatch { variables: Some(vec![variable]), ..EnvironmentPatch::default() };
+    session.call(|e| save_http_environment(e, &environment, &patch)).unwrap();
+    let sent = engine::http::send::SendRequest { request_id: Some(id.clone()), ..request(&url) };
+    session.wait(|e| send_http_request(e, sent)).unwrap();
+
+    let lines = heard("engine::http");
+    nothing_typed_in(&lines);
+    let says = |words: &str| lines.iter().any(|line| line.contains(words));
+    assert!(says(&format!("created collection {collection} ‹15 chars›")), "{lines:#?}");
+    assert!(says(&format!("created request {id} GET ‹12 chars› in collection {collection}")), "{lines:#?}");
+    assert!(says(&format!("saved request {id}: name ‹12 chars›")), "{lines:#?}");
+    assert!(says(&format!("saved environment {environment}: 1 variables ‹21 chars›")), "{lines:#?}");
+    assert!(says(&format!("sent {id} GET ‹{} chars›: 200 in", url.len())), "{lines:#?}");
 }

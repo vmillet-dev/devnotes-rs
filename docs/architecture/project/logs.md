@@ -112,9 +112,9 @@ call, and a list of exceptions would be one more thing to keep.
 
 ## What the core wrote
 
-Each service function that writes notes, tags, fields, attachments, folders or spaces logs one
-line at `info` once it has written, under its module (`engine::notes`, `engine::folders`,
-`engine::spaces`, `engine::attachments`): what it did, the ids it touched, whole, the kind of the
+Each service function that writes notes, tags, fields, attachments, folders, spaces, requests or
+environments logs one line at `info` once it has written, under its module (`engine::notes`,
+`engine::folders`, `engine::spaces`, `engine::attachments`, `engine::http`): what it did, the ids it touched, whole, the kind of the
 note, and the parts it changed, with what was written in them through `Sensitive`. It comes on the
 db thread before its call's line, so an action reads as itself, what the core wrote, then the call.
 
@@ -124,7 +124,16 @@ db thread before its call's line, so an action reads as itself, what the core wr
 2026-12-04 10:12:05.033 DEBUG [db] ui::backend: db #8 notes::update 1 ms ok
 ```
 
-In a release the same line reads `content ‹26 chars›`. A patch names the parts it sets and no
+In a release the same line reads `content ‹26 chars›`. A send says the request's id (`a draft`
+before it is saved), its method, its URL as it was typed, and its status, duration and size, or
+its error's code; its headers and body are not said, nor what its variables resolved to. A
+request's document saved is said by its URL and its counts; an environment's variables by name
+and value through `Sensitive`.
+
+```text
+2026-12-04 10:12:05.348 INFO  [network] engine::http: sent 1d07c2aa-… GET ‹31 chars›: 200 in 312 ms, 1840 bytes
+```
+ A patch names the parts it sets and no
 other; a drawing's body is its scene, said by its size alone. A batch names ten ids, then counts
 the rest (`engine::logged::listed`). A read writes no line of its own: its call's says enough. A
 write that fails writes none either: the call's line says its code.
