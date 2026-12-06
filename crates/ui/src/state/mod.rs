@@ -36,6 +36,8 @@ mod apply_window;
 #[cfg(test)]
 pub(crate) mod held;
 #[cfg(test)]
+mod logged_tests;
+#[cfg(test)]
 mod notes_tests;
 #[cfg(test)]
 mod refused_tests;

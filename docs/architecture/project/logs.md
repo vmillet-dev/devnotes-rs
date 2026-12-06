@@ -50,6 +50,14 @@ is in it. A panic is logged by its place and its thread, never its message. ⚠�
 value that carries content: a derived `Debug` prints the payload, a checklist's items or a request's
 URL.
 
+**The rule's guard** is `state::logged_tests` (`crates/ui`): a session applies the actions a person
+sends — a library and its phrase, a space, a folder, four kinds of note, a field's value, an
+attachment, a search, a move, a tag, the trash, an undo, a request with its header, body, variable,
+script and environment, a tool, another library and back — each with a sentinel in what is typed,
+hears every line of our crates at `trace`, and fails on the line that holds one. A new action, a
+new call or a new line passes through it; what is typed somewhere it does not reach is worth a
+step there.
+
 ## What the person did
 
 Each action of the person — a click, a key, a menu, the palette, the tray, a second launch — is
