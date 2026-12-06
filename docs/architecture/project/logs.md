@@ -6,7 +6,8 @@ What the application writes about itself, where, at which level, and what a line
 
 - One log, two outputs: the terminal, for whoever launched it, and a file that keeps
   warnings and errors, each after the lines that led to it in a release.
-- Every action of the person is a line at `info`; every call to the core a line at `debug`.
+- Every action of the person is a line at `info`; every call to the core a line at `debug`; every
+  write of the core a line at `info`, with the ids it touched.
 - A line says names, codes, ids and durations; what was typed only through `Sensitive`, whole in
   a debug build's terminal, its length everywhere else.
 - `DEVNOTES_LOG` changes the levels for one run.
@@ -109,6 +110,25 @@ service function that fails says nothing more. A session thus reads as an action
 No call is a warning for its duration alone: a large library makes the slowest ones slow on every
 call, and a list of exceptions would be one more thing to keep.
 
+## What the core wrote
+
+Each service function that writes notes, tags, fields, attachments, folders or spaces logs one
+line at `info` once it has written, under its module (`engine::notes`, `engine::folders`,
+`engine::spaces`, `engine::attachments`): what it did, the ids it touched, whole, the kind of the
+note, and the parts it changed, with what was written in them through `Sensitive`. It comes on the
+db thread before its call's line, so an action reads as itself, what the core wrote, then the call.
+
+```text
+2026-12-04 10:12:05.031 INFO  [main] ui::action: #8 Notes::Editor::Save
+2026-12-04 10:12:05.032 INFO  [db] engine::notes: updated 3f2a91c0-… (note): content « sudo systemctl restart api »
+2026-12-04 10:12:05.033 DEBUG [db] ui::backend: db #8 notes::update 1 ms ok
+```
+
+In a release the same line reads `content ‹26 chars›`. A patch names the parts it sets and no
+other; a drawing's body is its scene, said by its size alone. A batch names ten ids, then counts
+the rest (`engine::logged::listed`). A read writes no line of its own: its call's says enough. A
+write that fails writes none either: the call's line says its code.
+
 ## The lines before a warning
 
 A warning alone says what failed, not what led to it, and a release's terminal is seen by no one.
@@ -119,8 +139,9 @@ person wrote (→ "What a line may say"). A warning or an error writes them into
 then itself, and empties them:
 
 ```text
-— the 2 lines before —
-2026-12-04 10:12:04.207 INFO  [main] ui::action: #411 Notes::ClearSearch
+— the 3 lines before —
+2026-12-04 10:12:04.207 INFO  [main] ui::action: #411 Notes::Duplicate
+2026-12-04 10:12:04.209 INFO  [db] engine::notes: duplicated 3f2a91c0-… into 9b1c44e2-… (note): title ‹22 chars›
 2026-12-04 10:12:05.031 INFO  [main] ui::action: #412 Notes::OpenNote
 2026-12-04 10:12:05.040 WARN  [main] ui::services::errors: errors.noteGone: NoteNotFound: …
 ```
