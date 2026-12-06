@@ -23,6 +23,7 @@ pub(crate) mod closed_enum;
 pub(crate) mod count;
 pub(crate) mod durable;
 pub mod layout;
+pub(crate) mod logged;
 pub(crate) mod name;
 pub mod sensitive;
 
