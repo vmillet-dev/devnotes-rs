@@ -5,9 +5,10 @@ What the application writes about itself, where, at which level, and what a line
 **In short**
 
 - One log, two outputs: the terminal, for whoever launched it, and a file that keeps
-  warnings and errors, each after the lines that led to it.
+  warnings and errors, each after the lines that led to it in a release.
 - Every action of the person is a line at `info`; every call to the core a line at `debug`.
-- A line says names, codes, ids and durations — never what was typed.
+- A line says names, codes, ids and durations; what was typed only through `Sensitive`, whole in
+  a debug build's terminal, its length everywhere else.
 - `DEVNOTES_LOG` changes the levels for one run.
 
 ## The three outputs
@@ -15,11 +16,11 @@ What the application writes about itself, where, at which level, and what a line
 `crates/app/src/logging.rs` starts the log before the window (→ "The binary, its profile and its
 window"): one `flexi_logger`, a terminal and a file, each at its own level.
 
-| Build              | Terminal                | File (`<slug>.log`)     |
-| ------------------ | ----------------------- | ----------------------- |
-| debug              | our crates from `debug` | `warn` and `error`      |
-| release            | our crates from `info`  | `warn` and `error`      |
-| the `e2e` flavour  | `error` alone           | our crates from `debug` |
+| Build             | Terminal                | File (`<slug>.log`)      |
+| ----------------- | ----------------------- | ------------------------ |
+| debug             | our crates from `debug` | `warn` and `error` alone |
+| release           | our crates from `info`  | `warn` and `error`       |
+| the `e2e` flavour | `error` alone           | our crates from `debug`  |
 
 Our crates are the workspace's: the binary's own (`CARGO_CRATE_NAME`), `ui`, `engine`, `platform`, `text`,
 `richtext`, `drawing` and `i18n`. Every other crate stays at `warn` in every build: its `debug`
@@ -44,11 +45,18 @@ Each line, on both outputs: local time to the millisecond, level, thread, target
 
 ## What a line may say
 
-Names, codes, ids and durations; never what a person typed or wrote, a passphrase or a key
-(D18). An error goes through `AppError::for_log`: its code, and its detail only where nothing typed
+Names, codes, ids and durations; never a passphrase or a key (D18), and what a person typed or
+wrote only through `engine::sensitive::Sensitive`. An error goes through `AppError::for_log`: its code, and its detail only where nothing typed
 is in it. A panic is logged by its place and its thread, never its message. ⚠️ Never `{:?}` of a
 value that carries content: a derived `Debug` prints the payload, a checklist's items or a request's
 URL.
+
+**`Sensitive`** is the one way into a line for a title, a body, a name, a URL: whole in a debug
+build's terminal, `‹27 chars›` everywhere else. The binary of a debug build turns it on, once,
+after the log starts (`logging::reveal_in_development`); a release, the e2e flavour and every test
+leave it off. A debug build's file keeps no line before a warning, so what it shows stays in the
+terminal; a release's journal, where a Linux desktop keeps its terminal, sees the length alone.
+⚠️ Never in a `warn` or an `error`: those reach the file of every build. It has no `Debug`.
 
 **The rule's guard** is `state::logged_tests` (`crates/ui`): a session applies the actions a person
 sends — a library and its phrase, a space, a folder, four kinds of note, a field's value, an
@@ -106,14 +114,14 @@ call, and a list of exceptions would be one more thing to keep.
 A warning alone says what failed, not what led to it, and a release's terminal is seen by no one.
 `Kept`, the file's writer in `logging.rs`, keeps the last 200 lines below what the file keeps, of
 our crates alone (a dependency's `debug` may hold a path or a URL): the lines the terminal shows
-under the levels in force, the actions in a release, the calls too in a debug build. A warning or
-an error writes them into the file first, then itself, and empties them:
+under the levels in force, in a release. A debug build keeps none, its terminal showing what a
+person wrote (→ "What a line may say"). A warning or an error writes them into the file first,
+then itself, and empties them:
 
 ```text
-— the 3 lines before —
+— the 2 lines before —
 2026-12-04 10:12:04.207 INFO  [main] ui::action: #411 Notes::ClearSearch
 2026-12-04 10:12:05.031 INFO  [main] ui::action: #412 Notes::OpenNote
-2026-12-04 10:12:05.033 DEBUG [db] ui::backend: db #412 notes::get 1 ms NoteNotFound
 2026-12-04 10:12:05.040 WARN  [main] ui::services::errors: errors.noteGone: NoteNotFound: …
 ```
 

@@ -24,6 +24,7 @@ pub(crate) mod count;
 pub(crate) mod durable;
 pub mod layout;
 pub(crate) mod name;
+pub mod sensitive;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 

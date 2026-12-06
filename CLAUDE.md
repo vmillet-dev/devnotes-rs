@@ -107,7 +107,7 @@ Read at the `angular-reference` tag; the egui mechanism is in `docs/architecture
 
 ## Security and verification
 
-- Never rewrite cryptography, key derivation or file formats unasked. Never log or commit passphrases, keys or note content (a panic hook logs location and thread, never the message — D18). eframe persistence stays off. `.claude/rules/security.md` holds the agent limits.
+- Never rewrite cryptography, key derivation or file formats unasked. Never log or commit passphrases, keys or note content: what a person wrote reaches a log line only through `engine::sensitive::Sensitive`, whole in a debug build's terminal alone (D35); a panic hook logs location and thread, never the message (D18). eframe persistence stays off. `.claude/rules/security.md` holds the agent limits.
 - **A change the user sees updates what shows it, in the same pull request**: `docs/content/{fr,en}` (the site and the application read it; `docs_quotes` fails on a label renamed), the README's GIFs in `docs/gifs/` (`cargo run -p app --example tours`) and the site's scenes when they show the screen that changed. Publishing is `website.yml`'s.
 - Before saying a change is done, run the checks for what changed (`verify-change`) and report only what actually ran.
 

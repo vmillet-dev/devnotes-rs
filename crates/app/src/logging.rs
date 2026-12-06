@@ -67,12 +67,34 @@ impl Build {
             Self::E2e => LevelFilter::Trace,
         }
     }
+
+    /// How many lines below the file's level are kept for the next warning. None in a debug
+    /// build: its terminal shows what a person wrote, which must not reach the disk.
+    fn kept_before(self) -> usize {
+        match self {
+            Self::Debug => 0,
+            Self::Release | Self::E2e => BEFORE,
+        }
+    }
+
+    /// Whether what a person wrote is shown whole: in a debug build's terminal alone.
+    fn reveals(self) -> bool {
+        matches!(self, Self::Debug)
+    }
 }
 
 /// Kept by `main` until the end: dropping the handle stops the logger. `None` when the
 /// directory cannot be written, and the application runs without a log.
 pub(crate) fn start(directory: &Path) -> Option<LoggerHandle> {
     start_as(directory, Build::RUNNING)
+}
+
+/// Shows what a person wrote whole, in a debug build: the binary's call alone, so that its
+/// tests, which start the log too, never do.
+pub(crate) fn reveal_in_development() {
+    if Build::RUNNING.reveals() {
+        engine::sensitive::reveal();
+    }
 }
 
 fn start_as(directory: &Path, build: Build) -> Option<LoggerHandle> {
@@ -93,7 +115,7 @@ fn start_as(directory: &Path, build: Build) -> Option<LoggerHandle> {
         .try_build()
         .and_then(|file| {
             Logger::with(levels.clone())
-                .log_to_writer(Box::new(Kept::new(file, build.file())))
+                .log_to_writer(Box::new(Kept::new(file, build.file(), build.kept_before())))
                 .duplicate_to_stderr(build.terminal())
                 .format_for_stderr(line)
                 .start()
@@ -137,12 +159,14 @@ const BEFORE: usize = 200;
 struct Kept {
     file: FileLogWriter,
     keeps: LevelFilter,
+    /// How many lines `before` holds at most.
+    room: usize,
     before: Mutex<VecDeque<String>>,
 }
 
 impl Kept {
-    fn new(file: FileLogWriter, keeps: LevelFilter) -> Self {
-        Self { file, keeps, before: Mutex::new(VecDeque::with_capacity(BEFORE)) }
+    fn new(file: FileLogWriter, keeps: LevelFilter, room: usize) -> Self {
+        Self { file, keeps, room, before: Mutex::new(VecDeque::with_capacity(room)) }
     }
 
     /// The file's writer writes what it is handed: the lines are formatted as they come.
@@ -154,7 +178,7 @@ impl Kept {
 impl LogWriter for Kept {
     fn write(&self, now: &mut DeferredNow, record: &Record<'_>) -> std::io::Result<()> {
         let below = record.level() > self.keeps;
-        if below && !ours(record.target()) {
+        if below && (self.room == 0 || !ours(record.target())) {
             return Ok(());
         }
         let mut text = Vec::new();
@@ -163,7 +187,7 @@ impl LogWriter for Kept {
         // Held until written: another thread's lines come before or after these, never between.
         let mut before = self.before.lock().unwrap_or_else(PoisonError::into_inner);
         if below {
-            if before.len() == BEFORE {
+            if before.len() == self.room {
                 before.pop_front();
             }
             before.push_back(text);
@@ -459,9 +483,9 @@ mod tests {
 
     #[test]
     fn a_warning_is_filed_after_the_lines_that_led_to_it_and_the_next_after_those_since() {
-        when_apart(Build::Debug, || {
+        when_apart(Build::Release, || {
             log::info!(target: "ui::action", "#1 Notes::OpenNote");
-            log::debug!(target: "ui::backend", "db #1 notes::get 2 ms ok");
+            log::info!(target: "engine::notes", "updated note-1 (Note): content");
             log::warn!(target: "ui::services::errors", "the first warning");
             log::info!(target: "ui::action", "#2 Notes::Editor::Close");
             log::error!(target: "engine::db", "an error");
@@ -474,10 +498,9 @@ mod tests {
         holds_in_order(
             &filed_from(&file, "lines before"),
             &[
-                "— the 3 lines before —",
-                concat!(env!("CARGO_CRATE_NAME"), "::logging: Logging at"),
+                "— the 2 lines before —",
                 "ui::action: #1 Notes::OpenNote",
-                "ui::backend: db #1 notes::get 2 ms ok",
+                "engine::notes: updated note-1 (Note): content",
                 "] ui::services::errors: the first warning",
                 "— the line before —",
                 "ui::action: #2 Notes::Editor::Close",
@@ -504,8 +527,23 @@ mod tests {
     }
 
     #[test]
-    fn a_dependency_line_is_never_kept_for_the_file() {
+    fn a_debug_build_files_its_warnings_without_the_lines_before_them() {
         when_apart(Build::Debug, || {
+            log::info!(target: "engine::notes", "updated note-1 (Note): content « psql -h prod »");
+            log::debug!(target: "ui::backend", "db #1 notes::update 1 ms ok");
+            log::warn!(target: "engine::notes", "a warning line");
+        });
+
+        let (terminal, file) = apart("a_debug_build_files_its_warnings_without_the_lines_before_them", &[]);
+
+        holds(&terminal, &["psql -h prod", "notes::update", "a warning line"]);
+        holds(&file, &["a warning line"]);
+        lacks(&file, &["lines before", "line before", "psql -h prod", "notes::update"]);
+    }
+
+    #[test]
+    fn a_dependency_line_is_never_kept_for_the_file() {
+        when_apart(Build::Release, || {
             log::debug!(target: "wgpu_core", "a dependency's debug");
             log::debug!(target: "engine::notes", "a debug line");
             log::warn!(target: "engine::notes", "a warning line");
@@ -618,7 +656,7 @@ mod tests {
     #[test]
     fn a_panic_ends_the_process_once_its_place_is_in_the_log() {
         if let Some(directory) = std::env::var_os(PANIC_IN) {
-            let _logger = start(Path::new(&directory));
+            let _logger = start_as(Path::new(&directory), Build::Release);
             install_panic_hook();
             log::info!(target: "ui::action", "#7 Notes::Delete");
             panic!("psql -h prod -W hunter2");
