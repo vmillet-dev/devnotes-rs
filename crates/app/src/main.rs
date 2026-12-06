@@ -59,6 +59,7 @@ fn main() -> ExitCode {
         }
     };
     let _logger = logging::start(&locations.logs);
+    logging::reveal_in_development();
     #[cfg(feature = "profiling")]
     let _profiler = profiler();
 

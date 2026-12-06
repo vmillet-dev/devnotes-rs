@@ -34,7 +34,10 @@ fn copy(db: &Db) {
     let directory = connection.directory().to_path_buf();
 
     match rotate(&directory, &mut connection, Utc::now()) {
-        Ok(Some(target)) => log::info!("Library copied to {}", target.display()),
+        // The copy's name alone: its path holds the person's home.
+        Ok(Some(target)) => {
+            log::info!("Library copied: {}", target.file_name().unwrap_or_default().display());
+        }
         Ok(None) => {}
         Err(error) => log::warn!("No backup taken: {error}"),
     }
