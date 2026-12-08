@@ -7,6 +7,7 @@
 //! - `compute`: pure work, on rayon's pool.
 //! - `spawn`: the network, on tokio.
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex};
@@ -46,13 +47,27 @@ fn call_name<J>(job: &J) -> &'static str {
     name.split("::{{closure}}").next().unwrap_or(name)
 }
 
+thread_local! {
+    /// The action whose call this worker is running, for the lines the core writes meanwhile.
+    static ACTION: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+/// The action whose call the current thread is running: `None` outside a `db` or `compute` job,
+/// and on tokio, where a task moves between threads at each wait.
+pub fn current_action() -> Option<u64> {
+    ACTION.get()
+}
+
 fn timed<T>(
     call: Call,
     job: impl FnOnce(&Engine) -> Result<T, AppError> + Send + 'static,
 ) -> impl FnOnce(&Engine) -> Result<T, AppError> + Send + 'static {
     move |engine| {
         let started = Instant::now();
+        ACTION.set(call.action);
         let answer = job(engine);
+        // Before the call's own line, which says its number already.
+        ACTION.set(None);
         call.answered(started, &answer);
         answer
     }
@@ -361,6 +376,25 @@ mod tests {
         wanted.sort();
         assert_eq!(said, wanted);
         assert!(calls_of(heard, test).iter().all(|line| line.split(' ').nth(4) == Some("ms")));
+    }
+
+    #[test]
+    fn a_job_runs_under_the_number_of_the_action_that_queued_it() {
+        let (backend, _profile) = testing::backend();
+        let mut number = 0;
+        let (mut on_db, mut on_compute) = (None, None);
+
+        backend.as_action(|applied| {
+            number = applied;
+            on_db = Some(backend.db(|_| Ok(super::current_action())));
+            on_compute = Some(backend.compute(|_| Ok(super::current_action())));
+        });
+        let mut outside = backend.db(|_| Ok(super::current_action()));
+        backend.settle();
+
+        assert_eq!(on_db.unwrap().poll().unwrap().unwrap(), Some(number));
+        assert_eq!(on_compute.unwrap().poll().unwrap().unwrap(), Some(number));
+        assert_eq!(outside.poll().unwrap().unwrap(), None);
     }
 
     #[test]

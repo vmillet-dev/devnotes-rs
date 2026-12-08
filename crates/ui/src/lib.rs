@@ -25,6 +25,7 @@ mod tools;
 mod widgets;
 
 pub use app::{App, Desktop, Startup};
+pub use backend::current_action;
 pub use inputs::{Inbox, Input, channel};
 pub use services::errors::ErrorNotifier;
 pub use services::global_keys::described as global_keys;
