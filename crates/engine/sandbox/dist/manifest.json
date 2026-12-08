@@ -122,8 +122,8 @@
   {
     "name": "uuid",
     "file": "uuid.js",
-    "bytes": 14670,
-    "sha256": "538421b32ea4286f197c11f28b58af56fbe0c5bd1711ac8624c063897a60c073"
+    "bytes": 11148,
+    "sha256": "c77a7d67c8dbf04210f257972a1b32fe8f329fc11ec592b21208606d4d555a2a"
   },
   {
     "name": "xml2js",
