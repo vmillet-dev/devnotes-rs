@@ -117,10 +117,14 @@ environments logs one line at `info` once it has written, under its module (`eng
 `engine::folders`, `engine::spaces`, `engine::attachments`, `engine::http`): what it did, the ids it touched, whole, the kind of the
 note, and the parts it changed, with what was written in them through `Sensitive`. It comes on the
 db thread before its call's line, so an action reads as itself, what the core wrote, then the call.
+A line written while a `db` or `compute` job runs carries, after its target, the number of the
+action that queued the job (`ui::current_action`, set by the backend around the job): `grep '#8 '`
+finds the action, its calls and what the core wrote for it, even when two actions write in a row.
+A send runs on tokio, whose tasks move between threads, so its line has no number; its call's has.
 
 ```text
 2026-12-04 10:12:05.031 INFO  [main] ui::action: #8 Notes::Editor::Save
-2026-12-04 10:12:05.032 INFO  [db] engine::notes: updated 3f2a91c0-… (note): content « sudo systemctl restart api »
+2026-12-04 10:12:05.032 INFO  [db] engine::notes: #8 updated 3f2a91c0-… (note): content « sudo systemctl restart api »
 2026-12-04 10:12:05.033 DEBUG [db] ui::backend: db #8 notes::update 1 ms ok
 ```
 

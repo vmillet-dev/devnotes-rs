@@ -227,9 +227,10 @@ fn verbatim(out: &mut dyn Write, _: &mut DeferredNow, record: &Record<'_>) -> st
 /// One line, on the terminal and in the file alike.
 fn line(out: &mut dyn Write, now: &mut DeferredNow, record: &Record<'_>) -> std::io::Result<()> {
     let thread = std::thread::current();
+    let action = ui::current_action().map_or_else(String::new, |number| format!("#{number} "));
     write!(
         out,
-        "{} {:<5} [{}] {}: {}",
+        "{} {:<5} [{}] {}: {action}{}",
         now.format("%Y-%m-%d %H:%M:%S%.3f"),
         record.level(),
         thread.name().unwrap_or("unnamed"),
