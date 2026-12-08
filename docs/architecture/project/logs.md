@@ -70,10 +70,12 @@ step there.
 ## What the person did
 
 Each action of the person — a click, a key, a menu, the palette, the tray, a second launch — is
-logged once, at `info`, as it is applied: its number in the session, then its name.
+logged once, at `info`, as it is applied: its number in the session, its name, then what the
+name leaves out.
 
 ```text
-2026-12-04 10:12:05.031 INFO  [main] ui::action: #412 Notes::Editor::Close
+2026-12-04 10:12:05.031 INFO  [main] ui::action: #412 Notes::Editor::Save · note 3f2a91c0-… (snippet): content
+2026-12-04 10:12:06.402 INFO  [main] ui::action: #413 Notes::Canvas::Trash · card 3f2a91c0-…, armed: a second press deletes
 ```
 
 `AppState::act` numbers it (`Backend::as_action`, which a call to the core can read), logs it,
@@ -81,7 +83,15 @@ then applies it: the frame's loop, the tray and a second launch call it, never `
 action may call again for another. The name is `Action::name`, the variants alone, read by
 `strum::IntoStaticStr`: the area, the variant, and, for a variant that carries what is asked of a
 part of the area, that part's own (`Http::Runner::Start`, `Notes::Editor::Fields::Keep`). A new
-action is logged without a line for it, and never its payload, not even an id.
+action is logged without a line for it, and never its payload.
+
+`Action::context` adds, after ` · `, what an action acts on that its name does not say, read from
+the state before it applies: the note an editor action is about, its id (`a new note` while a
+draft) and kind, and for a save the parts it will write — those that differ from the note as read,
+or `nothing to write`; the card a key of the canvas acts on, and whether the trash key armed it or
+deleted it; how many notes a batch acts on; the note opened, the kind created. Ids, kinds and the
+names of parts only: what was written in them is the core's line to say, under the same number.
+An action that names its subject already, or whose call the core logs, adds nothing.
 
 What is sent at each key typed, or by the screen as it shows a card — a search, a request's draft,
 a drawing's picture —, is at `trace`, by the list `FREQUENT` beside `name`, so that the terminal
