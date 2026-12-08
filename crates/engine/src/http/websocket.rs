@@ -162,6 +162,7 @@ fn tls_config(verify: bool) -> Result<ClientConfig, SendError> {
     if verify {
         return ClientConfig::with_platform_verifier().map_err(|error| SendError::Tls(error.to_string()));
     }
+    #[expect(deprecated, reason = "ring has no post-quantum key exchange; see `install_crypto`")]
     let provider = CryptoProvider::get_default()
         .cloned()
         .unwrap_or_else(|| Arc::new(rustls::crypto::ring::default_provider()));

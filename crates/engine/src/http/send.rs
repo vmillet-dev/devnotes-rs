@@ -680,7 +680,10 @@ fn wire_method(method: HttpMethod) -> reqwest::Method {
 pub(crate) fn install_crypto() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
+        // rustls deprecates its ring provider: no post-quantum key exchange. aws-lc-rs has one,
+        // and a C build with it; ring stays until that is decided.
         // `Err` is another provider already installed: one is all a process needs.
+        #[expect(deprecated, reason = "ring has no post-quantum key exchange")]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }
