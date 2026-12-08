@@ -10,6 +10,10 @@ pub struct SelectionState {
 }
 
 impl SelectionState {
+    pub fn count(&self) -> usize {
+        self.checked.len()
+    }
+
     pub fn armed(&self) -> Option<&str> {
         self.armed.as_deref()
     }

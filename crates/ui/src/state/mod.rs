@@ -512,7 +512,7 @@ impl AppState {
     /// outside (the tray, a second launch) call. `apply` logs nothing: an action may apply another.
     pub fn act(&mut self, action: Action, ctx: &egui::Context, backend: &Backend) {
         backend.as_action(|number| {
-            action.log(number);
+            action.log(number, self);
             self.apply(action, ctx, backend);
         });
     }

@@ -41,10 +41,59 @@ impl Action {
     }
 
     /// Once, as it is applied, under its number in the session.
-    pub fn log(&self, number: u64) {
+    pub fn log(&self, number: u64, state: &crate::state::AppState) {
         let name = self.name();
         let level = if FREQUENT.contains(&name.as_str()) { log::Level::Trace } else { log::Level::Info };
-        log::log!(target: "ui::action", level, "#{number} {name}");
+        if !log::log_enabled!(target: "ui::action", level) {
+            return;
+        }
+        let context = self.context(state);
+        log::log!(target: "ui::action", level, "#{number} {name}{context}");
+    }
+
+    /// What the name leaves out, read from the state before the action applies: the note open,
+    /// the card a key acts on, the selection. Ids, kinds and part names only; what is written in
+    /// them is the core's line to say.
+    fn context(&self, state: &crate::state::AppState) -> String {
+        use crate::notes::canvas::shortcuts::CanvasKey;
+        use crate::notes::{Action, Editing};
+        let Self::Notes(action) = self else {
+            return String::new();
+        };
+        match action {
+            Action::NewNote(Some(kind)) | Action::Canvas(CanvasKey::New(kind)) => format!(" · {kind}"),
+            Action::OpenNote(id) => format!(" · note {id}"),
+            Action::Editor(Editing::Save { session, edit }) => {
+                format!("{}: {}", opened(state), state.editor.saving(*session, edit))
+            }
+            Action::Editor(_) => opened(state),
+            Action::Canvas(key) => {
+                let Some(id) = state.notes_view.canvas.focused.as_deref() else {
+                    return " · no card focused".to_owned();
+                };
+                match key {
+                    CanvasKey::Trash if state.selection.armed() == Some(id) => {
+                        format!(" · card {id}, deleted")
+                    }
+                    CanvasKey::Trash => format!(" · card {id}, armed: a second press deletes"),
+                    _ => format!(" · card {id}"),
+                }
+            }
+            Action::Batch(_) => format!(" · {} selected", state.selection.count()),
+            _ => String::new(),
+        }
+    }
+}
+
+/// The note the editor holds: its id, or `a new note` while it is a draft, and its kind.
+fn opened(state: &crate::state::AppState) -> String {
+    let Some(open) = state.editor.opened() else {
+        return " · no note open".to_owned();
+    };
+    let kind = open.note().map_or_else(String::new, |note| format!(" ({})", note.note.kind));
+    match open.id() {
+        Some(id) => format!(" · note {id}{kind}"),
+        None => format!(" · a new note{kind}"),
     }
 }
 
@@ -191,6 +240,7 @@ mod tests {
     use engine::notes::checklist::ChecklistItem;
 
     use super::*;
+    use crate::notes::canvas::shortcuts::CanvasKey;
     use crate::notes::{Action as Notes, Editing, Fields};
     use crate::state::editor::{Body, Edit};
     use crate::state::held::held;
@@ -233,7 +283,7 @@ mod tests {
                 (info, "App::ToggleRail"),
                 (info, "Gate::ToggleReveal"),
                 (info, "Notes::ClearSearch"),
-                (info, "Notes::Editor::Close"),
+                (info, "Notes::Editor::Close · no note open"),
                 (info, "Http::ToggleConsole"),
                 (info, "Tools::SearchAsked"),
                 (info, "Menu::CloseHelp"),
@@ -243,6 +293,43 @@ mod tests {
             ]
         );
         assert!(numbers.windows(2).all(|pair| pair[1] == pair[0] + 1), "{numbers:?}");
+    }
+
+    #[test]
+    fn an_action_says_the_note_or_card_it_is_about_and_what_a_save_writes() {
+        let heard = testing::listen();
+        let (backend, profile) = testing::unlocked();
+        let id = testing::note(&backend, "psql").id.clone();
+        let mut held = held((backend, profile));
+        let before = heard.here("ui::action").len();
+
+        held.apply(Action::Notes(Notes::OpenNote(id.clone())));
+        let session = held.state.editor.opened().unwrap().session;
+        let title = held.state.editor.opened().unwrap().note().unwrap().note.title.clone();
+        let same = Edit { title: Some(title), ..Edit::default() };
+        held.apply(Action::Notes(Notes::Editor(Editing::Save { session, edit: same })));
+        let edit = Edit { body: Some(Body::Content("changed".to_owned())), ..Edit::default() };
+        held.apply(Action::Notes(Notes::Editor(Editing::Save { session, edit })));
+        held.apply(Action::Notes(Notes::Editor(Editing::Close)));
+        held.state.notes_view.canvas.focused = Some(id.clone());
+        held.apply(Action::Notes(Notes::Canvas(CanvasKey::Trash)));
+        held.apply(Action::Notes(Notes::Canvas(CanvasKey::Trash)));
+
+        let said: Vec<String> = heard.here("ui::action")[before..]
+            .iter()
+            .map(|(_, text)| text.split_once(' ').unwrap().1.to_owned())
+            .collect();
+        assert_eq!(
+            said,
+            [
+                format!("Notes::OpenNote · note {id}"),
+                format!("Notes::Editor::Save · note {id} (snippet): nothing to write"),
+                format!("Notes::Editor::Save · note {id} (snippet): content"),
+                format!("Notes::Editor::Close · note {id} (snippet)"),
+                format!("Notes::Canvas::Trash · card {id}, armed: a second press deletes"),
+                format!("Notes::Canvas::Trash · card {id}, deleted"),
+            ]
+        );
     }
 
     #[test]
@@ -271,7 +358,7 @@ mod tests {
         held.apply(Action::Http(crate::http::Action::Edit { key, edit: DraftEdit::Url(URL.to_owned()) }));
 
         let named: Vec<String> = heard.here("ui::action").into_iter().map(|(_, text)| text).collect();
-        assert!(named.iter().any(|text| text.ends_with(" Notes::Editor::Fields::Keep")), "{named:?}");
+        assert!(named.iter().any(|text| text.contains(" Notes::Editor::Fields::Keep ")), "{named:?}");
         for line in heard.lines() {
             for sentinel in [TITLE, BODY, ITEM, URL, VALUE] {
                 assert!(!line.text.contains(sentinel), "{} logged {sentinel}: {}", line.target, line.text);
