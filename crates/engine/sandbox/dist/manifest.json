@@ -74,8 +74,8 @@
   {
     "name": "chai",
     "file": "chai.js",
-    "bytes": 68321,
-    "sha256": "98b8f47ac16835ff22575bde07228701f2fb61e12486f12b1a27413a6872b696"
+    "bytes": 66124,
+    "sha256": "829cf4f66a58ce661765fe37960b95bcc35364550085a702743a9ce9bfe341c2"
   },
   {
     "name": "cheerio",
