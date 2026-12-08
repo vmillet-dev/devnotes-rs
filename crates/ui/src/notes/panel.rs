@@ -2,9 +2,11 @@
 //! place so the switcher and the rail cannot drift apart. A name is written when its field is
 //! left, or on Enter, which also closes the panel; Escape closes it.
 
+use crate::theme::tokens::{font, gap, radius};
 use egui::{Color32, CornerRadius, FontFamily, Rect, Response, Role, Sense, Stroke, Ui, Vec2};
 use egui::{StrokeKind, WidgetInfo};
-use engine::folders::model::{Folder, FolderColour};
+use engine::folders::model::{Folder, FolderColour, FolderContents};
+use engine::notes::model::HeldNotes;
 use engine::spaces::model::{Space, SpaceContents};
 use i18n::{Key, keys};
 
@@ -27,10 +29,7 @@ pub(super) struct Draft {
 
 impl Default for Draft {
     fn default() -> Self {
-        Self {
-            name: String::new(),
-            focus: true,
-        }
+        Self { name: String::new(), focus: true }
     }
 }
 
@@ -44,11 +43,7 @@ pub(super) struct Words {
 impl Words {
     pub(super) fn new(language: i18n::Language, field: Key, hint: Key, submit: Key) -> Self {
         let tr = |key| i18n::translate(language, key, &[]);
-        Self {
-            field: tr(field),
-            hint: tr(hint),
-            submit: tr(submit),
-        }
+        Self { field: tr(field), hint: tr(hint), submit: tr(submit) }
     }
 }
 
@@ -93,13 +88,7 @@ enum Renamed {
     Escaped,
 }
 
-fn rename_field(
-    ui: &mut Ui,
-    name: &mut String,
-    focus: &mut bool,
-    label: &str,
-    id: &str,
-) -> Renamed {
+fn rename_field(ui: &mut Ui, name: &mut String, focus: &mut bool, label: &str, id: &str) -> Renamed {
     let field = TextField::new(name, label, id).compact().show(ui);
     if std::mem::take(focus) {
         field.request_focus();
@@ -107,12 +96,8 @@ fn rename_field(
     if !field.lost_focus() {
         return Renamed::Kept;
     }
-    let (enter, escape) = ui.input(|input| {
-        (
-            input.key_pressed(egui::Key::Enter),
-            input.key_pressed(egui::Key::Escape),
-        )
-    });
+    let (enter, escape) =
+        ui.input(|input| (input.key_pressed(egui::Key::Enter), input.key_pressed(egui::Key::Escape)));
     if escape {
         Renamed::Escaped
     } else if enter {
@@ -128,6 +113,7 @@ pub(super) struct SpaceEdit {
     focus: bool,
     /// Among the other spaces, in their order.
     refuge: usize,
+    held: HeldNotes,
     /// Two steps: nothing corpus-wide runs before saying what it touches.
     confirming: bool,
 }
@@ -139,6 +125,7 @@ impl SpaceEdit {
             name: space.name.clone(),
             focus: true,
             refuge: 0,
+            held: HeldNotes::Keep,
             confirming: false,
         }
     }
@@ -158,37 +145,15 @@ pub(super) fn space(
     let mut close = false;
     frame(ui, |ui| {
         title(ui, &space.name);
-        let pin = tr(if space.pinned {
-            keys::notes::UNPIN_SPACE
-        } else {
-            keys::notes::PIN_SPACE
-        });
+        let pin = tr(if space.pinned { keys::notes::UNPIN_SPACE } else { keys::notes::PIN_SPACE });
         if pin_toggle(ui, &pin, space.pinned).clicked() {
-            push(
-                actions,
-                Action::PinSpace {
-                    id: space.id.clone(),
-                    pinned: !space.pinned,
-                },
-            );
+            push(actions, Action::PinSpace { id: space.id.clone(), pinned: !space.pinned });
         }
         let label = tr(keys::notes::RENAME_SPACE_LABEL);
         let rename = |actions: &mut Actions, name: String| {
-            push(
-                actions,
-                Action::RenameSpace {
-                    id: space.id.clone(),
-                    name,
-                },
-            );
+            push(actions, Action::RenameSpace { id: space.id.clone(), name });
         };
-        match rename_field(
-            ui,
-            &mut edit.name,
-            &mut edit.focus,
-            &label,
-            "space-rename-input",
-        ) {
+        match rename_field(ui, &mut edit.name, &mut edit.focus, &label, "space-rename-input") {
             Renamed::Kept => {}
             Renamed::Left(name) => rename(actions, name),
             Renamed::Entered(name) => {
@@ -198,19 +163,12 @@ pub(super) fn space(
             Renamed::Escaped => close = true,
         }
         let submit = tr(keys::notes::RENAME_SPACE_SUBMIT);
-        if Button::new(&submit, "space-rename-submit")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&submit, "space-rename-submit").show(ui).clicked() {
             rename(actions, edit.name.clone());
             close = true;
         }
         if others.is_empty() {
-            note(
-                ui,
-                &tr(keys::notes::DELETE_SPACE_NEEDS_ANOTHER),
-                "space-delete-blocked",
-            );
+            note(ui, &tr(keys::notes::DELETE_SPACE_NEEDS_ANOTHER), "space-delete-blocked");
             return;
         }
         close |= deletion(ui, edit, space, others, contents, language, actions);
@@ -221,7 +179,7 @@ pub(super) fn space(
 /// The whole width, in the panel rather than the row: the row is the space's own click surface.
 fn pin_toggle(ui: &mut Ui, label: &str, on: bool) -> Response {
     let p = palette(ui.ctx());
-    let corner = CornerRadius::same(6);
+    let corner = CornerRadius::same(radius::CONTROL);
     let response = interact(
         ui,
         Vec2::new(ui.available_width(), 24.0),
@@ -241,17 +199,11 @@ fn pin_toggle(ui: &mut Ui, label: &str, on: bool) -> Response {
     if response.hovered() {
         ui.painter().rect_filled(rect, corner, p.bg_2);
     }
-    let glyph = Rect::from_center_size(
-        egui::pos2(rect.left() + 14.0, rect.center().y),
-        Vec2::splat(12.0),
-    );
+    let glyph = Rect::from_center_size(egui::pos2(rect.left() + 14.0, rect.center().y), Vec2::splat(12.0));
     icons::paint(ui, glyph, Icon::Pin, ink);
-    let galley = widgets::text(ui, label, 11.0, 400.0, FontFamily::Proportional, ink);
-    ui.painter().galley(
-        egui::pos2(rect.left() + 26.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        ink,
-    );
+    let galley = widgets::text(ui, label, font::META, 400.0, FontFamily::Proportional, ink);
+    ui.painter()
+        .galley(egui::pos2(rect.left() + 26.0, rect.center().y - galley.size().y / 2.0), galley, ink);
     response
 }
 
@@ -268,21 +220,21 @@ fn deletion(
 ) -> bool {
     let tr = |key| i18n::translate(language, key, &[]);
     push(actions, Action::CountSpace(space.id.clone()));
-    let move_to = tr(keys::notes::MOVE_NOTES_TO);
+    if held_choice(ui, &mut edit.held, "space-delete-held", language) {
+        edit.confirming = false;
+    }
+    let move_to = tr(match edit.held {
+        HeldNotes::Keep => keys::notes::MOVE_NOTES_TO,
+        HeldNotes::Trash => keys::notes::RESTORE_NOTES_IN,
+    });
     note(ui, &move_to, "space-move-label");
     edit.refuge = edit.refuge.min(others.len() - 1);
-    let options: Vec<(usize, &str)> = others
-        .iter()
-        .enumerate()
-        .map(|(at, other)| (at, other.name.as_str()))
-        .collect();
+    let options: Vec<(usize, &str)> =
+        others.iter().enumerate().map(|(at, other)| (at, other.name.as_str())).collect();
     ChoiceMenu::new(&move_to, "space-move-target", &options).show(ui, &mut edit.refuge);
     let refuge = others[edit.refuge];
-    let label = tr(if edit.confirming {
-        keys::notes::DELETE_SPACE_CONFIRM
-    } else {
-        keys::notes::DELETE_SPACE
-    });
+    let label =
+        tr(if edit.confirming { keys::notes::DELETE_SPACE_CONFIRM } else { keys::notes::DELETE_SPACE });
     let mut close = false;
     let delete = Button::new(&label, "space-delete")
         .kind(Kind::Destructive)
@@ -292,10 +244,7 @@ fn deletion(
         if edit.confirming {
             push(
                 actions,
-                Action::DeleteSpace {
-                    id: space.id.clone(),
-                    refuge: refuge.id.clone(),
-                },
+                Action::DeleteSpace { id: space.id.clone(), refuge: refuge.id.clone(), held: edit.held },
             );
             close = true;
         } else {
@@ -303,34 +252,46 @@ fn deletion(
         }
     }
     if let Some(contents) = contents {
-        note(
-            ui,
-            &consequences(*contents, &refuge.name, language),
-            "space-delete-consequence",
-        );
+        note(ui, &consequences(*contents, (&refuge.name, edit.held), language), "space-delete-consequence");
     }
     close
 }
 
-/// The notes and where they go, then the folders that go with the space.
-fn consequences(contents: SpaceContents, refuge: &str, language: i18n::Language) -> String {
+/// What becomes of the notes: kept, as before, or put in the trash with what holds them. `true`
+/// when the choice changed.
+fn held_choice(ui: &mut Ui, held: &mut HeldNotes, author_id: &str, language: i18n::Language) -> bool {
+    let tr = |key| i18n::translate(language, key, &[]);
+    let label = tr(keys::notes::HELD_NOTES);
+    note(ui, &label, &format!("{author_id}-label"));
+    let (keep, trash) = (tr(keys::notes::KEEP_NOTES), tr(keys::notes::TRASH_NOTES));
+    let options = [(HeldNotes::Keep, keep.as_str()), (HeldNotes::Trash, trash.as_str())];
+    ChoiceMenu::new(&label, author_id, &options)
+        .keyed(widgets::variant)
+        .show(ui, held)
+        .changed()
+}
+
+/// The notes and where they go, or that they go to the trash and come back there; then the
+/// folders that go with the space.
+fn consequences(
+    contents: SpaceContents,
+    (refuge, held): (&str, HeldNotes),
+    language: i18n::Language,
+) -> String {
     let notes = if contents.notes == 0 {
         i18n::translate(language, keys::notes::DELETE_SPACE_NO_NOTES, &[])
     } else {
-        i18n::translate(
-            language,
-            keys::notes::DELETE_SPACE_NOTES,
-            &[("count", contents.notes.into()), ("refuge", refuge.into())],
-        )
+        let key = match held {
+            HeldNotes::Keep => keys::notes::DELETE_SPACE_NOTES,
+            HeldNotes::Trash => keys::notes::DELETE_SPACE_TRASH_NOTES,
+        };
+        i18n::translate(language, key, &[("count", contents.notes.into()), ("refuge", refuge.into())])
     };
     if contents.folders == 0 {
         return notes;
     }
-    let folders = i18n::translate(
-        language,
-        keys::notes::DELETE_SPACE_FOLDERS,
-        &[("count", contents.folders.into())],
-    );
+    let folders =
+        i18n::translate(language, keys::notes::DELETE_SPACE_FOLDERS, &[("count", contents.folders.into())]);
     format!("{notes} {folders}")
 }
 
@@ -340,6 +301,7 @@ pub(super) struct FolderEdit {
     focus: bool,
     /// The sub-folder's name, once asked for: the panel still opens on what most come for.
     pub(super) nesting: Option<Draft>,
+    held: HeldNotes,
     confirming: bool,
 }
 
@@ -350,6 +312,7 @@ impl FolderEdit {
             name: folder.name.clone(),
             focus: true,
             nesting: None,
+            held: HeldNotes::Keep,
             confirming: false,
         }
     }
@@ -359,7 +322,7 @@ impl FolderEdit {
 pub(super) fn folder(
     ui: &mut Ui,
     edit: &mut FolderEdit,
-    folder: &Folder,
+    (folder, contents): (&Folder, Option<&FolderContents>),
     language: i18n::Language,
     actions: &mut Actions,
 ) -> bool {
@@ -370,21 +333,9 @@ pub(super) fn folder(
         colours(ui, folder, language, actions);
         let label = tr(keys::folders::RENAME_LABEL);
         let rename = |actions: &mut Actions, name: String| {
-            push(
-                actions,
-                Action::RenameFolder {
-                    id: folder.id.clone(),
-                    name,
-                },
-            );
+            push(actions, Action::RenameFolder { id: folder.id.clone(), name });
         };
-        match rename_field(
-            ui,
-            &mut edit.name,
-            &mut edit.focus,
-            &label,
-            "folder-rename-input",
-        ) {
+        match rename_field(ui, &mut edit.name, &mut edit.focus, &label, "folder-rename-input") {
             Renamed::Kept => {}
             Renamed::Left(name) => rename(actions, name),
             Renamed::Entered(name) => {
@@ -394,38 +345,48 @@ pub(super) fn folder(
             Renamed::Escaped => close = true,
         }
         let submit = tr(keys::folders::RENAME_SUBMIT);
-        if Button::new(&submit, "folder-rename-submit")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&submit, "folder-rename-submit").show(ui).clicked() {
             rename(actions, edit.name.clone());
             close = true;
         }
         close |= sub_folder(ui, edit, folder, language, actions);
-        let label = tr(if edit.confirming {
-            keys::folders::DELETE_CONFIRM
-        } else {
-            keys::folders::DELETE
-        });
+        push(actions, Action::CountFolder(folder.id.clone()));
+        if held_choice(ui, &mut edit.held, "folder-delete-held", language) {
+            edit.confirming = false;
+        }
+        let label = tr(if edit.confirming { keys::folders::DELETE_CONFIRM } else { keys::folders::DELETE });
         let delete = Button::new(&label, "folder-delete")
             .kind(Kind::Destructive)
             .armed(edit.confirming)
             .show(ui);
         if delete.clicked() {
             if edit.confirming {
-                push(actions, Action::DeleteFolder(folder.id.clone()));
+                push(actions, Action::DeleteFolder { id: folder.id.clone(), held: edit.held });
                 close = true;
             } else {
                 edit.confirming = true;
             }
         }
-        note(
-            ui,
-            &tr(keys::folders::DELETE_KEEPS_NOTES),
-            "folder-delete-note",
-        );
+        if let Some(contents) = contents {
+            let said = folder_consequences(*contents, edit.held, language);
+            note(ui, &said, "folder-delete-note");
+        }
     });
     close
+}
+
+/// What the folder's deletion does to the notes and the sub-folders under it, counted by the core.
+fn folder_consequences(contents: FolderContents, held: HeldNotes, language: i18n::Language) -> String {
+    let (notes, folders) = match held {
+        HeldNotes::Keep => (keys::folders::DELETE_KEEP_NOTES, keys::folders::DELETE_KEEP_FOLDERS),
+        HeldNotes::Trash => (keys::folders::DELETE_TRASH_NOTES, keys::folders::DELETE_TRASH_FOLDERS),
+    };
+    let notes = i18n::translate(language, notes, &[("count", contents.notes.into())]);
+    if contents.folders == 0 {
+        return notes;
+    }
+    let folders = i18n::translate(language, folders, &[("count", contents.folders.into())]);
+    format!("{notes} {folders}")
 }
 
 fn sub_folder(
@@ -437,10 +398,7 @@ fn sub_folder(
 ) -> bool {
     let Some(draft) = &mut edit.nesting else {
         let open = i18n::translate(language, keys::folders::NEW_SUBFOLDER, &[]);
-        if Button::new(&open, "folder-subfolder-open")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&open, "folder-subfolder-open").show(ui).clicked() {
             edit.nesting = Some(Draft::default());
         }
         return false;
@@ -488,17 +446,11 @@ fn colours(ui: &mut Ui, folder: &Folder, language: i18n::Language, actions: &mut
                 Sense::click(),
                 "folder-colour",
                 || WidgetInfo::selected(Role::RadioButton, true, on, &name),
-                CornerRadius::same(4),
+                CornerRadius::same(radius::TAG),
             );
             swatch(ui, &response, folder_hue(ui, colour), on);
             if response.clicked() && !on {
-                push(
-                    actions,
-                    Action::RecolourFolder {
-                        id: folder.id.clone(),
-                        colour,
-                    },
-                );
+                push(actions, Action::RecolourFolder { id: folder.id.clone(), colour });
             }
         }
     });
@@ -506,17 +458,13 @@ fn colours(ui: &mut Ui, folder: &Folder, language: i18n::Language, actions: &mut
 
 fn swatch(ui: &Ui, response: &Response, hue: Color32, on: bool) {
     let rect = Rect::from_center_size(response.rect.center(), Vec2::splat(18.0));
-    let shown = if on || response.hovered() {
-        hue
-    } else {
-        hue.gamma_multiply(0.45)
-    };
-    let corner = CornerRadius::same(4);
+    let shown = if on || response.hovered() { hue } else { hue.gamma_multiply(0.45) };
+    let corner = CornerRadius::same(radius::TAG);
     ui.painter().rect_filled(rect, corner, shown);
     if on {
         ui.painter().rect_stroke(
             rect.expand(3.0),
-            CornerRadius::same(6),
+            CornerRadius::same(radius::CONTROL),
             Stroke::new(1.0, hue),
             StrokeKind::Inside,
         );
@@ -536,14 +484,9 @@ fn colour_name(colour: FolderColour) -> i18n::Key {
 /// Not indented with its row: the rail is narrow enough.
 fn frame(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
     egui::Frame::new()
-        .inner_margin(egui::Margin {
-            left: 4,
-            right: 4,
-            top: 6,
-            bottom: 10,
-        })
+        .inner_margin(egui::Margin { left: 4, right: 4, top: 6, bottom: 10 })
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
+            ui.spacing_mut().item_spacing.y = gap::CONTROLS;
             content(ui);
         });
 }
@@ -551,7 +494,7 @@ fn frame(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
 fn title(ui: &mut Ui, name: &str) {
     let p = palette(ui.ctx());
     let upper = name.to_uppercase();
-    let galley = widgets::text(ui, &upper, 11.0, 600.0, FontFamily::Proportional, p.text_2);
+    let galley = widgets::text(ui, &upper, font::META, 600.0, FontFamily::Proportional, p.text_2);
     let (rect, _) = ui.allocate_exact_size(galley.size(), Sense::hover());
     ui.painter().galley(rect.min, galley, p.text_2);
 }
@@ -561,7 +504,7 @@ fn note(ui: &mut Ui, words: &str, author_id: &str) {
     let p = palette(ui.ctx());
     let mut job = egui::text::LayoutJob::single_section(
         words.to_owned(),
-        egui::TextFormat::simple(egui::FontId::new(11.0, FontFamily::Proportional), p.text_2),
+        egui::TextFormat::simple(egui::FontId::new(font::META, FontFamily::Proportional), p.text_2),
     );
     job.wrap.max_width = ui.available_width().max(1.0);
     let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));

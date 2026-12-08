@@ -30,15 +30,8 @@ fn main() {
     };
     std::fs::create_dir_all(&profile).unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let paths = Paths {
-        resources: profile.clone(),
-        profile,
-    };
-    let engine = Arc::new(Engine::new(
-        paths,
-        Arc::new(RecordingSink::default()),
-        runtime.handle().clone(),
-    ));
+    let paths = Paths { profile };
+    let engine = Arc::new(Engine::new(paths, Arc::new(RecordingSink::default()), runtime.handle().clone()));
     run_here(&engine, |e| create_vault(e, secret(PASSPHRASE.to_owned()))).unwrap();
     let (_, note_ids) = run_here(&engine, |e| {
         let mut library = e.db().lock().unwrap();

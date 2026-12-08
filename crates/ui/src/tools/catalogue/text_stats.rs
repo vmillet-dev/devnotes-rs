@@ -1,8 +1,7 @@
 //! What a reader counts and what a program does, both Rust's; the page draws the bars.
 
-use egui::{
-    CornerRadius, FontFamily, Margin, Pos2, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo,
-};
+use crate::theme::tokens::{font, gap, radius};
+use egui::{CornerRadius, FontFamily, Pos2, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 use engine::notes::language::Language as NoteLanguage;
 use engine::tools::stats::{Frequency, Invisible, StatsRequest, TextStats};
 use i18n::{Key, Language, Message, keys};
@@ -34,34 +33,14 @@ pub(super) fn make() -> Box<dyn Tool> {
 fn counts(stats: &TextStats) -> [(Key, Option<Key>, &'static str, u32); 9] {
     use keys::tools::text_stats::{hints, rows};
     [
-        (
-            rows::CHARACTERS,
-            Some(hints::CHARACTERS),
-            "characters",
-            stats.characters,
-        ),
-        (
-            rows::NON_WHITESPACE,
-            None,
-            "non-whitespace",
-            stats.non_whitespace,
-        ),
+        (rows::CHARACTERS, Some(hints::CHARACTERS), "characters", stats.characters),
+        (rows::NON_WHITESPACE, None, "non-whitespace", stats.non_whitespace),
         (rows::WORDS, None, "words", stats.words),
         (rows::LINES, None, "lines", stats.lines),
-        (
-            rows::NON_EMPTY_LINES,
-            None,
-            "non-empty-lines",
-            stats.non_empty_lines,
-        ),
+        (rows::NON_EMPTY_LINES, None, "non-empty-lines", stats.non_empty_lines),
         (rows::PARAGRAPHS, None, "paragraphs", stats.paragraphs),
         (rows::CODE_POINTS, None, "code-points", stats.code_points),
-        (
-            rows::UTF16_UNITS,
-            Some(hints::UTF16_UNITS),
-            "utf16-units",
-            stats.utf16_units,
-        ),
+        (rows::UTF16_UNITS, Some(hints::UTF16_UNITS), "utf16-units", stats.utf16_units),
         (rows::UTF8_BYTES, None, "utf8-bytes", stats.utf8_bytes),
     ]
 }
@@ -94,12 +73,12 @@ fn count_cell(
     let width = ui.available_width();
     let name = i18n::translate(language, name, &[]);
     let figure = figure.to_string();
-    let label = widgets::wrapped(ui, &name, (12.0, 400.0), p.text_2, width * 0.6);
+    let label = widgets::wrapped(ui, &name, (font::LABEL, 400.0), p.text_2, width * 0.6);
     let under = under.map(|key| {
         let words = i18n::translate(language, key, &[]);
-        widgets::wrapped(ui, &words, (10.5, 400.0), p.text_2, width * 0.6)
+        widgets::wrapped(ui, &words, (font::CAPTION, 400.0), p.text_2, width * 0.6)
     });
-    let number = widgets::text(ui, &figure, 16.0, 400.0, FontFamily::Monospace, p.text_0);
+    let number = widgets::text(ui, &figure, font::HEADING, 400.0, FontFamily::Monospace, p.text_0);
     let left = label.size().y + under.as_ref().map_or(0.0, |it| it.size().y);
     let height = left.max(number.size().y) + 18.0;
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
@@ -109,17 +88,13 @@ fn count_cell(
         info
     });
     address(ui, &response, &format!("text-stats-count-{id}"));
-    ui.painter()
-        .hline(rect.x_range(), rect.bottom() - 0.5, (1.0, p.line_soft));
+    ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, (1.0, p.line_soft));
     let label_height = label.size().y;
     label.paint(ui, rect.min + Vec2::new(0.0, 9.0), p.text_2);
     if let Some(under) = under {
         under.paint(ui, rect.min + Vec2::new(0.0, 9.0 + label_height), p.text_2);
     }
-    let at = Pos2::new(
-        rect.right() - number.size().x,
-        rect.center().y - number.size().y / 2.0,
-    );
+    let at = Pos2::new(rect.right() - number.size().x, rect.center().y - number.size().y / 2.0);
     ui.painter().galley(at, number, p.text_0);
 }
 
@@ -128,20 +103,16 @@ fn count_card(ui: &mut Ui, stats: &TextStats, language: Language) {
     egui::Frame::new()
         .fill(p.bg_1)
         .stroke(Stroke::new(1.0, p.line_soft))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::symmetric(14, 2))
+        .corner_radius(CornerRadius::same(radius::CARD))
+        .inner_margin(gap::margin(gap::BLOCKS, gap::LINE))
         .show(ui, |ui| {
             let width = ui.available_width();
             ui.set_width(width);
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "a few columns"
-            )]
+            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a few columns")]
             let across = (((width + 24.0) / (COUNT_MIN + 24.0)).floor() as usize).max(1);
             #[expect(clippy::cast_precision_loss, reason = "a few columns")]
             let each = (width - 24.0 * (across - 1) as f32) / across as f32;
-            ui.spacing_mut().item_spacing = Vec2::new(24.0, 0.0);
+            ui.spacing_mut().item_spacing = Vec2::new(gap::PANEL, 0.0);
             for line in counts(stats).chunks(across) {
                 ui.horizontal_top(|ui| {
                     for count in line {
@@ -167,7 +138,7 @@ fn frequency_head(ui: &mut Ui, language: Language) {
     let middle = rect.center().y;
     let column = |key, left: f32, right: bool| {
         let family = FontFamily::Proportional;
-        let shown = widgets::text(ui, &tr(key), 11.0, 500.0, family, p.text_2);
+        let shown = widgets::text(ui, &tr(key), font::META, 500.0, family, p.text_2);
         let x = rect.left() + left - if right { shown.size().x } else { 0.0 };
         let at = Pos2::new(x, middle - shown.size().y / 2.0);
         ui.painter().galley(at, shown, p.text_2);
@@ -182,25 +153,23 @@ fn frequency_row(ui: &mut Ui, frequency: &Frequency, most: u32, language: Langua
     let p = palette(ui.ctx());
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW), Sense::hover());
-    let label = frequency.invisible.map_or_else(
-        || frequency.character.clone(),
-        |it| i18n::translate(language, invisible_name(it), &[]),
-    );
+    let label = frequency
+        .invisible
+        .map_or_else(|| frequency.character.clone(), |it| i18n::translate(language, invisible_name(it), &[]));
     response.widget_info(|| {
         let mut info = WidgetInfo::labeled(Role::Row, true, &label);
         info.current_text_value = Some(frequency.count.to_string());
         info
     });
     address(ui, &response, "text-stats-frequency");
-    ui.painter()
-        .hline(rect.x_range(), rect.top() + 0.5, (1.0, p.line_soft));
+    ui.painter().hline(rect.x_range(), rect.top() + 0.5, (1.0, p.line_soft));
     let middle = rect.center().y;
     let cell = |ink| {
         let family = FontFamily::Monospace;
         move |ui: &Ui, words: &str, size: f32| widgets::text(ui, words, size, 400.0, family, ink)
     };
     let name = if frequency.invisible.is_some() {
-        widgets::one_line(ui, &label, (11.0, 400.0), p.teal, width * 0.3)
+        widgets::one_line(ui, &label, (font::META, 400.0), p.teal, width * 0.3)
     } else {
         cell(p.text_0)(ui, &label, 13.0)
     };
@@ -210,10 +179,7 @@ fn frequency_row(ui: &mut Ui, frequency: &Frequency, most: u32, language: Langua
     let at = Pos2::new(rect.left() + width * 0.34, middle - code.size().y / 2.0);
     ui.painter().galley(at, code, p.text_2);
     let number = cell(p.text_0)(ui, &frequency.count.to_string(), 12.0);
-    let at = Pos2::new(
-        rect.left() + width * 0.68 - number.size().x,
-        middle - number.size().y / 2.0,
-    );
+    let at = Pos2::new(rect.left() + width * 0.68 - number.size().x, middle - number.size().y / 2.0);
     ui.painter().galley(at, number, p.text_0);
     let share = Rect::from_min_max(
         Pos2::new(rect.left() + width * 0.7, rect.top() + 6.0),
@@ -222,17 +188,11 @@ fn frequency_row(ui: &mut Ui, frequency: &Frequency, most: u32, language: Langua
     #[expect(clippy::cast_precision_loss, reason = "a share on screen")]
     let filled = frequency.count as f32 / most.max(1) as f32;
     let bar = Rect::from_min_size(share.min, Vec2::new(share.width() * filled, share.height()));
-    ui.painter().rect_filled(
-        bar,
-        CornerRadius::same(2),
-        p.amber_fill.gamma_multiply(0.25),
-    );
+    ui.painter()
+        .rect_filled(bar, CornerRadius::same(radius::MARK), p.amber_fill.gamma_multiply(0.25));
     let percent = format!("{:.1} %", frequency.share);
     let percent = cell(p.text_1)(ui, &percent, 11.0);
-    let at = Pos2::new(
-        share.right() - percent.size().x,
-        middle - percent.size().y / 2.0,
-    );
+    let at = Pos2::new(share.right() - percent.size().x, middle - percent.size().y / 2.0);
     ui.painter().galley(at, percent, p.text_1);
 }
 
@@ -254,10 +214,7 @@ impl TextStatsTool {
         text_area(
             ui,
             &mut self.text,
-            (
-                &tr(keys::tools::text_stats::INPUT_LABEL),
-                "text-stats-input",
-            ),
+            (&tr(keys::tools::text_stats::INPUT_LABEL), "text-stats-input"),
             &tr(keys::tools::text_stats::PLACEHOLDER),
             14,
         );
@@ -280,31 +237,21 @@ impl TextStatsTool {
             address(ui, &said, "text-stats-distinct");
         });
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 14.0;
+            ui.spacing_mut().item_spacing.x = gap::BLOCKS;
             let words = tr(keys::tools::text_stats::FOLD_CASE);
             check(ui, &mut self.fold_case, &words, "text-stats-fold");
             let words = tr(keys::tools::text_stats::COUNT_WHITESPACE);
-            check(
-                ui,
-                &mut self.count_whitespace,
-                &words,
-                "text-stats-whitespace",
-            );
+            check(ui, &mut self.count_whitespace, &words, "text-stats-whitespace");
         });
         let Some(stats) = self.answer.value() else {
             return;
         };
         let p = palette(ui.ctx());
-        let most = stats
-            .frequencies
-            .iter()
-            .map(|it| it.count)
-            .max()
-            .unwrap_or(1);
+        let most = stats.frequencies.iter().map(|it| it.count).max().unwrap_or(1);
         egui::Frame::new()
             .fill(p.bg_1)
             .stroke(Stroke::new(1.0, p.line))
-            .corner_radius(CornerRadius::same(10))
+            .corner_radius(CornerRadius::same(radius::CARD))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing = Vec2::ZERO;
@@ -345,10 +292,8 @@ impl Tool for TextStatsTool {
             .map(|(name, _, _, figure)| (i18n::translate(language, name, &[]), figure))
             .collect();
         let width = rows.iter().map(|(name, _)| name.chars().count()).max()?;
-        let content: Vec<String> = rows
-            .iter()
-            .map(|(name, figure)| format!("{name:width$}  {figure}"))
-            .collect();
+        let content: Vec<String> =
+            rows.iter().map(|(name, figure)| format!("{name:width$}  {figure}")).collect();
         Some(ToolResult {
             title: i18n::translate(language, keys::tools::text_stats::NOTE_TITLE, &[]),
             language: NoteLanguage::Txt,

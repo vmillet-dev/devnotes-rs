@@ -64,10 +64,7 @@ fn every_snippet_is_recognised_as_what_it_is() {
 /// markers nothing is watching.
 #[test]
 fn every_detectable_language_has_at_least_one_snippet() {
-    let covered: Vec<Language> = cases()
-        .into_iter()
-        .map(|(name, _)| expected(&name))
-        .collect();
+    let covered: Vec<Language> = cases().into_iter().map(|(name, _)| expected(&name)).collect();
 
     let missing: Vec<String> = detectable()
         .chain([Language::Txt])

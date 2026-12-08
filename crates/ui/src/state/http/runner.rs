@@ -59,6 +59,8 @@ pub struct Progress {
 pub struct Ended {
     pub cancelled: bool,
     pub millis: u32,
+    /// Stopped at `MAX_STEPS` in an iteration: a script sent the run round.
+    pub capped: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -226,9 +228,9 @@ impl Runner {
 
     /// With a data file, one iteration a row: the field says so, greyed.
     pub fn runs(&self) -> u32 {
-        self.data.as_ref().map_or(self.iterations.max(1), |file| {
-            u32::try_from(file.data.rows.len()).unwrap_or(u32::MAX)
-        })
+        self.data
+            .as_ref()
+            .map_or(self.iterations.max(1), |file| u32::try_from(file.data.rows.len()).unwrap_or(u32::MAX))
     }
 
     pub fn delay_ms(&self) -> u32 {
@@ -342,10 +344,7 @@ impl Runner {
     /// « Run… » on a collection or a folder: its requests in the tree's order at once, then in
     /// the order last arranged, kept by Rust with the requests added since at its end.
     fn open(&mut self, tree: &HttpTree, target: Target) {
-        let same = self
-            .target
-            .as_ref()
-            .is_some_and(|open| open.item == target.item);
+        let same = self.target.as_ref().is_some_and(|open| open.item == target.item);
         if !same {
             self.rows = rows_under(tree, &target.item);
             self.clear_report();
@@ -361,10 +360,7 @@ impl Runner {
         let order = self
             .rows
             .iter()
-            .map(|row| RunEntry {
-                id: row.id.clone(),
-                enabled: row.enabled,
-            })
+            .map(|row| RunEntry { id: row.id.clone(), enabled: row.enabled })
             .collect();
         let saved = api::http::save_run_order(backend, target.item.clone(), order);
         self.saving.push(saved);
@@ -409,11 +405,7 @@ impl Runner {
 
     fn stop_asking(&mut self) {
         if self.phase == Phase::Asking {
-            self.phase = if self.results.is_empty() {
-                Phase::Idle
-            } else {
-                Phase::Done
-            };
+            self.phase = if self.results.is_empty() { Phase::Idle } else { Phase::Done };
         }
     }
 
@@ -453,16 +445,8 @@ impl Runner {
             return;
         }
         match event.step {
-            RunStep::Started {
-                iteration,
-                index,
-                name,
-            } => {
-                self.progress = Some(Progress {
-                    iteration,
-                    index,
-                    name,
-                });
+            RunStep::Started { iteration, index, name } => {
+                self.progress = Some(Progress { iteration, index, name });
             }
             RunStep::Ended { result } => {
                 if result.failed() {
@@ -470,8 +454,8 @@ impl Runner {
                 }
                 self.results.push(*result);
             }
-            RunStep::Finished { cancelled, millis } => {
-                self.ended = Some(Ended { cancelled, millis });
+            RunStep::Finished { cancelled, millis, capped } => {
+                self.ended = Some(Ended { cancelled, millis, capped });
             }
         }
     }
@@ -528,10 +512,7 @@ impl Runner {
             .into_iter()
             .filter_map(|entry| {
                 let row = known.iter().find(|row| row.id == entry.id)?;
-                Some(Row {
-                    enabled: entry.enabled,
-                    ..row.clone()
-                })
+                Some(Row { enabled: entry.enabled, ..row.clone() })
             })
             .collect();
     }

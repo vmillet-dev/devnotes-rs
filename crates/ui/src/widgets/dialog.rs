@@ -2,6 +2,7 @@
 //! one rung per layer, the higher drawn over the lower and served first by Escape. A modal
 //! blocks what is under it, keeps Tab inside, and hands the focus back to what opened it.
 
+use crate::theme::tokens::{font, gap, radius};
 use egui::{Context, CornerRadius, Id, Margin, ModalResponse, Stroke};
 
 use crate::theme::{palette, spacing};
@@ -9,8 +10,6 @@ use crate::theme::{palette, spacing};
 /// The rungs, lowest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Layer {
-    Editor,
-    Titlebar,
     App,
     Settings,
     Update,
@@ -67,10 +66,12 @@ impl DialogStack {
         }
     }
 
-    /// Open as long as `open` says: a modal that follows an operation rather than a click.
+    /// Open as long as `open` says, a modal whose state lives elsewhere: what had the focus
+    /// when it opened gets it back when it closes.
     pub fn follow(&mut self, ctx: &Context, layer: Layer, id: Id, open: bool) {
         if open {
-            self.open(layer, id, None);
+            let opener = ctx.memory(egui::Memory::focused);
+            self.open(layer, id, opener);
         } else {
             self.close(ctx, id);
         }
@@ -84,21 +85,60 @@ impl DialogStack {
     pub fn top(&self) -> Option<Id> {
         self.open.last().map(|opened| opened.id)
     }
+}
 
-    /// The open ones, lowest first: the order to draw them in.
-    pub fn in_order(&self) -> impl Iterator<Item = Id> + '_ {
-        self.open.iter().map(|opened| opened.id)
+/// What a modal drew, and whether it asks to close: Escape, a click outside, or its cross.
+pub struct Shown<R> {
+    pub inner: R,
+    crossed: bool,
+    modal: ModalResponse<()>,
+}
+
+impl<R> Shown<R> {
+    /// ⚠️ Consumes Escape, as egui's own does: asked only by the screen that closes it.
+    pub fn should_close(&self) -> bool {
+        self.crossed || self.modal.should_close()
     }
 }
 
-/// A fitted modal: `bg-1`, 14 px corners, a `line` border, the overlay's shadow. Its scrim is solid, where the reference blurred (E7). `None` when `id` is not open.
+/// The cross every modal closes by, top right, drawn over its content: `(label, author_id)`.
+pub type Cross<'a> = (&'a str, &'a str);
+
+/// `margin`: the frame's, around the content. The cross sits in that margin's corner, so it covers
+/// none of what the content puts top right.
+pub(crate) fn cross(ui: &mut egui::Ui, (label, author_id): Cross<'_>, margin: f32) -> bool {
+    let content = ui.max_rect();
+    let size = egui::Vec2::splat(super::MIN_TARGET);
+    let corner = margin - gap::TIGHT;
+    let at = egui::Rect::from_min_size(
+        egui::pos2(content.right() + corner - size.x, content.top() - corner),
+        size,
+    );
+    let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(at));
+    super::IconButton::new(crate::theme::icons::Icon::X, label, author_id)
+        .show(&mut corner)
+        .clicked()
+}
+
+pub(crate) fn shown<R>(response: ModalResponse<(R, bool)>) -> Shown<R> {
+    let ModalResponse { response, backdrop_response, inner: (inner, crossed), is_top_modal, any_popup_open } =
+        response;
+    Shown {
+        inner,
+        crossed,
+        modal: ModalResponse { response, backdrop_response, inner: (), is_top_modal, any_popup_open },
+    }
+}
+
+/// A fitted modal: `bg-1`, 14 px corners, a `line` border, the overlay's shadow, a cross top
+/// right. Its scrim is solid, where the reference blurred. `None` when `id` is not open.
 pub fn dialog<R>(
     ctx: &Context,
     stack: &DialogStack,
-    id: Id,
+    (id, close): (Id, Cross<'_>),
     width: f32,
     content: impl FnOnce(&mut egui::Ui) -> R,
-) -> Option<ModalResponse<R>> {
+) -> Option<Shown<R>> {
     if !stack.is_open(id) {
         return None;
     }
@@ -109,7 +149,7 @@ pub fn dialog<R>(
     let frame = egui::Frame::new()
         .fill(p.bg_1)
         .stroke(Stroke::new(1.0, p.line))
-        .corner_radius(CornerRadius::same(14))
+        .corner_radius(CornerRadius::same(radius::DIALOG))
         .shadow(p.shadow_overlay)
         .inner_margin(padding);
     let shown = egui::Modal::new(id)
@@ -117,19 +157,21 @@ pub fn dialog<R>(
         .frame(frame)
         .show(ctx, |ui| {
             ui.set_width(width.min(ctx.content_rect().width() * 0.9));
-            content(ui)
+            let inner = content(ui);
+            (inner, cross(ui, close, gaps.canvas))
         });
-    Some(shown)
+    Some(self::shown(shown))
 }
 
-/// A framed modal: the same surface, its content edge to edge, for a panel with parts of its own.
+/// A framed modal: the same surface, its content edge to edge, for a panel with parts of its own;
+/// the same cross.
 pub fn framed_dialog<R>(
     ctx: &Context,
     stack: &DialogStack,
-    id: Id,
+    (id, close): (Id, Cross<'_>),
     size: egui::Vec2,
     content: impl FnOnce(&mut egui::Ui) -> R,
-) -> Option<ModalResponse<R>> {
+) -> Option<Shown<R>> {
     if !stack.is_open(id) {
         return None;
     }
@@ -137,7 +179,7 @@ pub fn framed_dialog<R>(
     let frame = egui::Frame::new()
         .fill(p.bg_1)
         .stroke(Stroke::new(1.0, p.line))
-        .corner_radius(CornerRadius::same(14))
+        .corner_radius(CornerRadius::same(radius::DIALOG))
         .shadow(p.shadow_overlay);
     let room = ctx.content_rect().size() * 0.9;
     let shown = egui::Modal::new(id)
@@ -146,9 +188,41 @@ pub fn framed_dialog<R>(
         .show(ctx, |ui| {
             ui.set_width(size.x.min(room.x));
             ui.set_height(size.y.min(room.y));
-            content(ui)
+            let inner = content(ui);
+            // No margin: the cross stands inside the panel's own header.
+            (inner, cross(ui, close, -gap::CONTROLS))
         });
-    Some(shown)
+    Some(self::shown(shown))
+}
+
+/// A Notes panel's modal (a folder's name, a snippet's fields, the tags, the trash): the
+/// dialog's frame, padded evenly, over the dimmed backdrop. Its keys and its closing stay the
+/// caller's.
+pub fn modal_panel<R>(ctx: &Context, id: Id, content: impl FnOnce(&mut egui::Ui) -> R) -> ModalResponse<R> {
+    let p = palette(ctx);
+    #[expect(clippy::cast_possible_truncation, reason = "a few points")]
+    let padding = spacing(ctx).canvas.round() as i8;
+    let frame = egui::Frame::new()
+        .fill(p.bg_1)
+        .stroke(Stroke::new(1.0, p.line))
+        .corner_radius(CornerRadius::same(radius::DIALOG))
+        .shadow(p.shadow_overlay)
+        .inner_margin(Margin::same(padding));
+    egui::Modal::new(id)
+        .backdrop_color(p.backdrop.gamma_multiply(0.7))
+        .frame(frame)
+        .show(ctx, content)
+}
+
+/// A dialog's title: its words at the title's size, read as its heading, found by `author_id`.
+pub fn dialog_title(ui: &mut egui::Ui, words: &str, author_id: &str) -> egui::Response {
+    let ink = palette(ui.ctx()).text_0;
+    let galley = super::text(ui, words, font::TITLE, 600.0, egui::FontFamily::Proportional, ink);
+    let (rect, heading) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+    ui.painter().galley(rect.min, galley, ink);
+    heading.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, words));
+    super::address(ui, &heading, author_id);
+    heading
 }
 
 #[cfg(test)]
@@ -157,6 +231,7 @@ mod tests {
     use egui_kittest::kittest::{NodeT, Queryable};
 
     use super::*;
+
     use crate::keys::{self, Binding, Read};
     use crate::widgets::Button;
 
@@ -172,7 +247,7 @@ mod tests {
         assert_eq!(stack.top(), Some(passphrase));
         stack.close(&ctx, passphrase);
         assert_eq!(stack.top(), Some(settings));
-        assert_eq!(stack.in_order().collect::<Vec<_>>(), [settings]);
+        assert_eq!(stack.top(), Some(settings));
     }
 
     #[derive(Default)]
@@ -182,44 +257,39 @@ mod tests {
     }
 
     fn screen() -> egui_kittest::Harness<'static, Screen> {
-        crate::testing::harness()
-            .with_size(egui::vec2(800.0, 600.0))
-            .build_ui_state(
-                |ui, screen: &mut Screen| {
-                    screen.stack.begin_frame(ui.ctx());
-                    let opener = Button::new("Préférences", "open-settings").show(ui);
-                    if opener.clicked() {
-                        screen
-                            .stack
-                            .open(Layer::Settings, Id::unique("settings"), Some(opener.id));
-                    }
-                    if Button::new("Dessous", "under").show(ui).clicked() {
-                        screen.under_clicked = true;
-                    }
-                    dialog(
-                        ui.ctx(),
-                        &screen.stack,
-                        Id::unique("settings"),
-                        480.0,
-                        |ui| {
-                            Button::new("Un", "first").show(ui);
-                            Button::new("Deux", "second").show(ui);
-                        },
-                    );
-                    let close = [Binding {
-                        key: Key::Escape,
-                        modifiers: Modifiers::NONE,
-                        read: Read::Character,
-                        while_typing: true,
-                        action: crate::action::Action::Global(crate::action::GlobalAction::Quit),
-                    }];
-                    if screen.stack.top().is_some() && keys::dispatch(ui.ctx(), &[&close]).is_some()
-                    {
-                        screen.stack.close(ui.ctx(), Id::unique("settings"));
-                    }
-                },
-                Screen::default(),
-            )
+        crate::testing::harness().with_size(egui::vec2(800.0, 600.0)).build_ui_state(
+            |ui, screen: &mut Screen| {
+                screen.stack.begin_frame(ui.ctx());
+                let opener = Button::new("Préférences", "open-settings").show(ui);
+                if opener.clicked() {
+                    screen.stack.open(Layer::Settings, Id::unique("settings"), Some(opener.id));
+                }
+                if Button::new("Dessous", "under").show(ui).clicked() {
+                    screen.under_clicked = true;
+                }
+                dialog(
+                    ui.ctx(),
+                    &screen.stack,
+                    (Id::unique("settings"), ("Fermer", "settings-cross")),
+                    480.0,
+                    |ui| {
+                        Button::new("Un", "first").show(ui);
+                        Button::new("Deux", "second").show(ui);
+                    },
+                );
+                let close = [Binding {
+                    key: Key::Escape,
+                    modifiers: Modifiers::NONE,
+                    read: Read::Character,
+                    while_typing: true,
+                    action: crate::action::Action::Global(crate::action::GlobalAction::Quit),
+                }];
+                if screen.stack.top().is_some() && keys::dispatch(ui.ctx(), &[&close]).is_some() {
+                    screen.stack.close(ui.ctx(), Id::unique("settings"));
+                }
+            },
+            Screen::default(),
+        )
     }
 
     fn focused(harness: &egui_kittest::Harness<'_, Screen>) -> Option<String> {
@@ -232,23 +302,16 @@ mod tests {
     fn a_modal_keeps_tab_inside_blocks_what_is_under_and_gives_the_focus_back() {
         let mut harness = screen();
         harness.run();
-        harness
-            .get_by(|node| node.author_id() == Some("open-settings"))
-            .click();
+        harness.get_by(|node| node.author_id() == Some("open-settings")).click();
         harness.run();
 
         for _ in 0..4 {
             harness.key_press(Key::Tab);
             harness.run();
             let now = focused(&harness);
-            assert!(
-                matches!(now.as_deref(), Some("first" | "second")),
-                "{now:?}"
-            );
+            assert!(matches!(now.as_deref(), Some("first" | "second" | "settings-cross")), "{now:?}");
         }
-        harness
-            .get_by(|node| node.author_id() == Some("under"))
-            .click();
+        harness.get_by(|node| node.author_id() == Some("under")).click();
         harness.run();
         assert!(!harness.state().under_clicked);
 

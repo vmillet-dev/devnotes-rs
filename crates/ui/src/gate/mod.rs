@@ -1,11 +1,11 @@
 //! The vault's gate: the first screen of a launch, and of every library switch. Nothing else is
-//! drawn until the library is open (plan § 3.3.8 « Déverrouillage »).
+//! drawn until the library is open.
 
 mod draw;
 pub mod passphrase;
 pub mod prompt;
 
-pub use draw::show;
+pub use draw::{Offer, show};
 
 use engine::error::{AppError, ErrorCode};
 use engine::libraries::registry::Registry;
@@ -114,15 +114,11 @@ impl Gate {
 
     /// The floor holds only when a phrase is chosen, never when one is given back.
     pub fn too_short(&self, view: &GateView) -> bool {
-        self.is_creating()
-            && !view.passphrase.is_empty()
-            && length(&view.passphrase) < MINIMUM_LENGTH
+        self.is_creating() && !view.passphrase.is_empty() && length(&view.passphrase) < MINIMUM_LENGTH
     }
 
     pub fn mismatched(&self, view: &GateView) -> bool {
-        self.is_creating()
-            && !view.confirmation.is_empty()
-            && *view.confirmation != *view.passphrase
+        self.is_creating() && !view.confirmation.is_empty() && *view.confirmation != *view.passphrase
     }
 
     pub fn can_submit(&self, view: &GateView) -> bool {
@@ -130,8 +126,7 @@ impl Gate {
             return false;
         }
         !self.is_creating()
-            || (length(&view.passphrase) >= MINIMUM_LENGTH
-                && *view.confirmation == *view.passphrase)
+            || (length(&view.passphrase) >= MINIMUM_LENGTH && *view.confirmation == *view.passphrase)
     }
 
     /// The answers that arrived. `true` when a library was just opened, or another chosen: the
@@ -280,16 +275,10 @@ impl Gate {
             }
             Action::KeepTrying => self.confirming_archive = false,
             Action::Archive => {
-                self.work = Some(Work::Moving(
-                    api::vault::archive(backend),
-                    keys::vault::ARCHIVED,
-                ));
+                self.work = Some(Work::Moving(api::vault::archive(backend), keys::vault::ARCHIVED));
             }
             Action::SetAside => {
-                self.work = Some(Work::Moving(
-                    api::vault::set_aside(backend),
-                    keys::vault::SET_ASIDE,
-                ));
+                self.work = Some(Work::Moving(api::vault::set_aside(backend), keys::vault::SET_ASIDE));
             }
             Action::SwitchLibrary => {
                 let id = view

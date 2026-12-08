@@ -9,7 +9,7 @@ use rquickjs::{Array, Context, Ctx, Function, Object, Promise, Runtime, Value};
 
 use super::{Options, Parser};
 
-/// Prettier's own files, as `npm run prettier` copies them: each sets a global.
+/// Prettier's own files, as `scripts/prettier.mjs` copies them: each sets a global.
 const SOURCES: [&str; 10] = [
     include_str!("../../prettier/standalone.js"),
     include_str!("../../prettier/angular.js"),
@@ -24,8 +24,7 @@ const SOURCES: [&str; 10] = [
 ];
 
 /// Its promise settled into a plain object: the text and cursor, or where the syntax broke.
-const PRINT: &str =
-    "globalThis.__print = (text, options) => prettier.formatWithCursor(text, options).then(
+const PRINT: &str = "globalThis.__print = (text, options) => prettier.formatWithCursor(text, options).then(
   ({ formatted, cursorOffset }) => ({ text: formatted, cursor: cursorOffset }),
   (error) => ({ line: error?.loc?.start?.line, column: error?.loc?.start?.column }),
 );";
@@ -62,13 +61,7 @@ static HOST: OnceLock<Sender<Job>> = OnceLock::new();
 /// `cursor` in UTF-16 units of `text`.
 pub(super) fn print(text: &str, cursor: usize, parser: Parser, options: Options) -> Printed {
     let (answer, answered) = mpsc::channel();
-    let job = Job {
-        text: text.to_owned(),
-        cursor,
-        parser,
-        options,
-        answer,
-    };
+    let job = Job { text: text.to_owned(), cursor, parser, options, answer };
     if HOST.get_or_init(start).send(job).is_err() {
         return Printed::Failed;
     }
@@ -84,9 +77,7 @@ fn start() -> Sender<Job> {
         .spawn(move || {
             let prettier = Prettier::load();
             for job in queue {
-                let printed = prettier
-                    .as_ref()
-                    .map_or(Printed::Failed, |prettier| prettier.print(&job));
+                let printed = prettier.as_ref().map_or(Printed::Failed, |prettier| prettier.print(&job));
                 let _ = job.answer.send(printed);
             }
         });
@@ -112,10 +103,7 @@ impl Prettier {
             ctx.eval::<(), _>(PRINT)
         });
         loaded.ok()?;
-        Some(Self {
-            _runtime: runtime,
-            context,
-        })
+        Some(Self { _runtime: runtime, context })
     }
 
     fn print(&self, job: &Job) -> Printed {
@@ -136,10 +124,7 @@ fn call<'js>(ctx: &Ctx<'js>, job: &Job) -> rquickjs::Result<Promise<'js>> {
     let options = Object::new(ctx.clone())?;
     options.set("parser", job.parser.name())?;
     options.set("plugins", plugins)?;
-    options.set(
-        "cursorOffset",
-        f64::from(u32::try_from(job.cursor).unwrap_or(0)),
-    )?;
+    options.set("cursorOffset", f64::from(u32::try_from(job.cursor).unwrap_or(0)))?;
     // Prettier's default is `lf`, which would rewrite a CRLF snippet's every line.
     options.set("endOfLine", "auto")?;
     options.set("printWidth", job.options.print_width)?;
@@ -147,11 +132,7 @@ fn call<'js>(ctx: &Ctx<'js>, job: &Job) -> rquickjs::Result<Promise<'js>> {
     options.set("useTabs", job.options.use_tabs)?;
     options.set("singleQuote", job.options.single_quote)?;
     options.set("semi", job.options.semi)?;
-    let trailing = if job.options.trailing_comma {
-        "all"
-    } else {
-        "none"
-    };
+    let trailing = if job.options.trailing_comma { "all" } else { "none" };
     options.set("trailingComma", trailing)?;
     let print: Function<'_> = globals.get("__print")?;
     print.call((job.text.as_str(), options))
@@ -175,10 +156,7 @@ fn plugins_of(parser: Parser) -> &'static [&'static str] {
 fn read(printed: &Object<'_>) -> Printed {
     if let Ok(Some(text)) = printed.get::<_, Option<String>>("text") {
         let cursor = printed.get::<_, f64>("cursor").unwrap_or(0.0);
-        return Printed::Text {
-            text,
-            cursor: whole(cursor),
-        };
+        return Printed::Text { text, cursor: whole(cursor) };
     }
     let place = |key| printed.get::<_, Option<f64>>(key).ok().flatten();
     match (place("line"), place("column")) {

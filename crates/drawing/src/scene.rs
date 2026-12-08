@@ -10,6 +10,38 @@ const OBJECTS: &str = "objects";
 /// What the scene says it was written by: a format that does not change keeps its number.
 const FABRIC: &str = "7.4.0";
 
+/// The middle of a side of a shape, on its own plane: turned, its top is where it was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Top,
+    Right,
+    Bottom,
+    Left,
+}
+
+impl Side {
+    pub const ALL: [Self; 4] = [Self::Top, Self::Right, Self::Bottom, Self::Left];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Right => "right",
+            Self::Bottom => "bottom",
+            Self::Left => "left",
+        }
+    }
+
+    /// A word no code here wrote is the edge facing the other end, and stays stored.
+    fn named(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|side| side.word() == word)
+    }
+}
+
+/// `fromAnchor` beside `from`, `toAnchor` beside `to`.
+fn anchor_field(end: &str) -> String {
+    format!("{end}Anchor")
+}
+
 /// A drawing as stored: `{ version, scene }`, the scene's objects taken out to be worked on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Drawing {
@@ -65,11 +97,13 @@ impl Drawing {
         body.insert("version".to_owned(), Value::from(1));
         let mut scene = Map::new();
         scene.insert("version".to_owned(), Value::from(FABRIC));
-        Self {
-            body,
-            scene,
-            objects: Vec::new(),
-        }
+        Self { body, scene, objects: Vec::new() }
+    }
+
+    /// What everything drawn covers; `None` when nothing is.
+    pub fn bounds(&self) -> Option<crate::geometry::Box> {
+        let boxes: Vec<_> = self.objects.iter().map(Object::bounds).collect();
+        crate::geometry::scene_box(&boxes, 0.0)
     }
 
     /// `None` for a body that holds no scene, or one whose objects are not objects: what
@@ -82,11 +116,7 @@ impl Drawing {
             return None;
         };
         let objects = take_objects(&mut scene)?;
-        Some(Self {
-            body,
-            scene,
-            objects,
-        })
+        Some(Self { body, scene, objects })
     }
 
     /// The body to store.
@@ -114,10 +144,7 @@ fn put_objects(fields: &mut Map<String, Value>, objects: &[Object]) {
     if objects.is_empty() && !fields.contains_key(OBJECTS) {
         return;
     }
-    let objects = objects
-        .iter()
-        .map(|object| Value::Object(object.fields()))
-        .collect();
+    let objects = objects.iter().map(|object| Value::Object(object.fields())).collect();
     fields.insert(OBJECTS.to_owned(), Value::Array(objects));
 }
 
@@ -132,10 +159,7 @@ impl Object {
 
     /// A new object of Fabric's `kind`, in `hue`, on nothing yet.
     pub(crate) fn make(kind: &str, id: String, hue: Hue) -> Self {
-        let mut object = Self {
-            fields: Map::new(),
-            children: Vec::new(),
-        };
+        let mut object = Self { fields: Map::new(), children: Vec::new() };
         object.put("type", kind);
         object.put("version", FABRIC);
         object.put("originX", "center");
@@ -177,9 +201,21 @@ impl Object {
         self.put_number("angle", degrees.rem_euclid(360.0));
     }
 
-    /// `None` lets go of the shape, as `null` in the scene.
+    /// `None` lets go of the shape, as `null` in the scene; the point chosen on it goes with it.
     pub(crate) fn set_bound(&mut self, name: &str, id: Option<&str>) {
         self.put(name, id.map_or(Value::Null, Value::from));
+        self.fields.remove(&anchor_field(name));
+    }
+
+    /// The point the end `name` holds its shape by; without one, its edge facing the other end.
+    pub(crate) fn set_anchor(&mut self, name: &str, side: Option<Side>) {
+        if let Some(side) = side {
+            self.put(&anchor_field(name), side.word());
+        }
+    }
+
+    pub(crate) fn anchor(&self, name: &str) -> Option<Side> {
+        Side::named(self.words(&anchor_field(name))?)
     }
 
     pub(crate) fn set_ends(&mut self, ends: Ends) {
@@ -249,10 +285,7 @@ impl Object {
 
     /// ⚠️ Fabric 7 places an object by its centre: `left` and `top` are the box's middle.
     pub fn centre(&self) -> Point {
-        Point {
-            x: self.number("left", 0.0),
-            y: self.number("top", 0.0),
-        }
+        Point { x: self.number("left", 0.0), y: self.number("top", 0.0) }
     }
 
     pub fn width(&self) -> f64 {
@@ -341,15 +374,9 @@ impl Object {
         let stroke = self.stroke_width();
         let (scale_x, scale_y) = (self.scale_x().abs(), self.scale_y().abs());
         if self.stroke_uniform() {
-            (
-                self.width() * scale_x + stroke,
-                self.height() * scale_y + stroke,
-            )
+            (self.width() * scale_x + stroke, self.height() * scale_y + stroke)
         } else {
-            (
-                (self.width() + stroke) * scale_x,
-                (self.height() + stroke) * scale_y,
-            )
+            ((self.width() + stroke) * scale_x, (self.height() + stroke) * scale_y)
         }
     }
 
@@ -360,17 +387,9 @@ impl Object {
         let (sin, cos) = self.angle().to_radians().sin_cos();
         let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, y)| {
             let (x, y) = (x * width / 2.0, y * height / 2.0);
-            Point {
-                x: centre.x + x * cos - y * sin,
-                y: centre.y + x * sin + y * cos,
-            }
+            Point { x: centre.x + x * cos - y * sin, y: centre.y + x * sin + y * cos }
         });
-        points_box(&corners).unwrap_or(Box {
-            left: centre.x,
-            top: centre.y,
-            width: 0.0,
-            height: 0.0,
-        })
+        points_box(&corners).unwrap_or(Box { left: centre.x, top: centre.y, width: 0.0, height: 0.0 })
     }
 
     /// Whether a point falls on it: its whole box, as Fabric finds a target, not its ink.
@@ -387,10 +406,7 @@ impl Object {
     }
 
     fn number(&self, name: &str, otherwise: f64) -> f64 {
-        self.fields
-            .get(name)
-            .and_then(Value::as_f64)
-            .unwrap_or(otherwise)
+        self.fields.get(name).and_then(Value::as_f64).unwrap_or(otherwise)
     }
 
     fn list<T>(&self, name: &str, read: impl Fn(&Value) -> Option<T>) -> Vec<T> {
@@ -409,21 +425,11 @@ fn stored(value: f64) -> Value {
 }
 
 fn point_of(value: &Value) -> Option<Point> {
-    Some(Point {
-        x: value.get("x")?.as_f64()?,
-        y: value.get("y")?.as_f64()?,
-    })
+    Some(Point { x: value.get("x")?.as_f64()?, y: value.get("y")?.as_f64()? })
 }
 
 impl Hue {
-    pub const ALL: [Self; 6] = [
-        Self::Ink,
-        Self::Blue,
-        Self::Green,
-        Self::Amber,
-        Self::Red,
-        Self::Purple,
-    ];
+    pub const ALL: [Self; 6] = [Self::Ink, Self::Blue, Self::Green, Self::Amber, Self::Red, Self::Purple];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -438,10 +444,7 @@ impl Hue {
 
     /// A name no theme paints is ink, as an object with none.
     fn named(name: &str) -> Self {
-        Self::ALL
-            .into_iter()
-            .find(|hue| hue.name() == name)
-            .unwrap_or_default()
+        Self::ALL.into_iter().find(|hue| hue.name() == name).unwrap_or_default()
     }
 }
 
@@ -464,12 +467,8 @@ impl PathCommand {
 
     fn read(value: &Value) -> Option<Self> {
         let parts = value.as_array()?;
-        let at = |index: usize| {
-            Some(Point {
-                x: parts.get(index)?.as_f64()?,
-                y: parts.get(index + 1)?.as_f64()?,
-            })
-        };
+        let at =
+            |index: usize| Some(Point { x: parts.get(index)?.as_f64()?, y: parts.get(index + 1)?.as_f64()? });
         match parts.first()?.as_str()? {
             "M" => Some(Self::Move(at(1)?)),
             "L" => Some(Self::Line(at(1)?)),

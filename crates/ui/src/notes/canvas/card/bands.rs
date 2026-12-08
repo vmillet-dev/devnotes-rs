@@ -1,13 +1,10 @@
-//! A card's two bands, as a small window's: the top one is its title bar — the kind's icon, a
-//! snippet's format and the title, then on the right the priority, the pin and, while cards are
-//! ticked, the box. The bottom one is its status line — where the note is on the left; on the
+//! A card's two bands, as a small window's: the top one is its title bar — the card's box, the
+//! kind's icon, a snippet's format and the title, then on the right the priority and the pin.
+//! The bottom one is its status line — where the note is on the left; on the
 //! right its fields to fill, its attachments, and when it changed. Neither is ever empty.
 
-use egui::{
-    Color32, CornerRadius, Rect, Role, Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2,
-};
-use engine::notes::checklist::ChecklistItem;
-use engine::notes::kind::NoteKind;
+use crate::theme::tokens::{gap, radius};
+use egui::{Color32, CornerRadius, Rect, Role, Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 use engine::notes::model::{DisplayNote, NoteFooter};
 use i18n::{Message, keys};
 
@@ -21,33 +18,18 @@ use crate::widgets::{MIN_TARGET, address};
 /// The title bar: a little taller than the status line, for a title at 13 px.
 pub(super) const TOP_HEIGHT: f32 = 28.0;
 pub(super) const BOTTOM_HEIGHT: f32 = 22.0;
-/// From the band's edges to what it holds; the kind's tile sits closer, as a window's icon.
-const INSET: f32 = 10.0;
-const TILE_INSET: f32 = 6.0;
-const GAP: f32 = 6.0;
+/// From the band's edges to what it holds.
+const INSET: f32 = gap::INSET;
+const GAP: f32 = gap::SNUG;
 
 /// No fill but under the pointer; a hairline between each band and the rest of the card.
 pub(super) fn frame(ui: &Ui, (top, bottom): (Rect, Rect), hovered: bool, armed: bool) {
     let p = palette(ui.ctx());
     let painter = ui.painter();
     if hovered {
-        painter.rect_filled(
-            top,
-            CornerRadius {
-                nw: 9,
-                ne: 9,
-                sw: 0,
-                se: 0,
-            },
-            p.bg_3,
-        );
+        painter.rect_filled(top, CornerRadius { nw: 9, ne: 9, sw: 0, se: 0 }, p.bg_3);
     }
-    let corner = CornerRadius {
-        nw: 0,
-        ne: 0,
-        sw: 9,
-        se: 9,
-    };
+    let corner = CornerRadius { nw: 0, ne: 0, sw: 9, se: 9 };
     if armed {
         painter.rect_filled(bottom, corner, p.red.gamma_multiply(0.12));
     } else if hovered {
@@ -64,35 +46,24 @@ pub(super) fn top(
     band: Rect,
     (note, title): (&DisplayNote, &str),
     context: &Context<'_>,
-    (checked, ticking): (bool, bool),
+    (checked, lit): (bool, bool),
 ) -> bool {
     let language = context.language;
-    let ticked = tick(ui, band, title, (checked, ticking), language);
-    // The box takes the right end; the pin moves over for it.
-    let right_end = if ticking {
-        band.right() - MIN_TARGET - 2.0
-    } else {
-        band.right() - INSET
-    };
+    let (box_end, ticked) = tick(ui, band, title, (checked, lit), language);
+    let right_end = band.right() - INSET;
     let mut right = ui.new_child(
         UiBuilder::new()
             .max_rect(Rect::from_min_max(band.min, pos2(right_end, band.bottom())))
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
-    right.spacing_mut().item_spacing.x = 7.0;
+    right.spacing_mut().item_spacing.x = gap::SNUG;
     if note.pinned {
         pin(&mut right, language);
     }
     priority_bars(&mut right, note.priority, language);
-    if note.kind == NoteKind::Checklist {
-        progress(&mut right, &note.items, language);
-    }
     let title_end = right.min_rect().left() - GAP;
 
-    let icon = Rect::from_min_size(
-        pos2(band.left() + TILE_INSET, band.center().y - 9.0),
-        vec2(18.0, 18.0),
-    );
+    let icon = Rect::from_min_size(pos2(box_end, band.center().y - 9.0), vec2(18.0, 18.0));
     let room = Rect::from_min_max(icon.min, pos2(title_end.max(icon.right()), icon.bottom()));
     let mut left = ui.new_child(
         UiBuilder::new()
@@ -114,35 +85,9 @@ pub(super) fn top(
     ticked
 }
 
-/// A list's « 1/4 », after its title.
-pub(super) fn progress(ui: &mut Ui, items: &[ChecklistItem], language: i18n::Language) {
-    let p = palette(ui.ctx());
-    let done = items.iter().filter(|item| item.done).count();
-    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX).into();
-    let words = i18n::translate(
-        language,
-        keys::notes::CHECKLIST_PROGRESS,
-        &[("done", count(done)), ("total", count(items.len()))],
-    );
-    let font = Font {
-        weight: 600.0,
-        ..Font::mono(10.0, 1.2)
-    };
-    let shown = galley(ui, &words, &font, p.text_2, f32::INFINITY, 1);
-    let (rect, _) = ui.allocate_exact_size(shown.size(), Sense::hover());
-    text_at(ui, rect.min, shown, &words, "note-card-progress");
-}
-
 /// An icon and its count, named by what they count.
 fn counted(ui: &mut Ui, (icon, ink): (Icon, Color32), count: u32, words: &str, author_id: &str) {
-    let figure = galley(
-        ui,
-        &count.to_string(),
-        &Font::mono(10.0, 1.2),
-        ink,
-        f32::INFINITY,
-        1,
-    );
+    let figure = galley(ui, &count.to_string(), &Font::mono(10.0, 1.2), ink, f32::INFINITY, 1);
     let size = vec2(12.0 + 3.0 + figure.size().x, 12.0);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     label(ui, rect, words, author_id);
@@ -159,42 +104,43 @@ fn pin(ui: &mut Ui, language: i18n::Language) {
     icons::paint(ui, rect, Icon::PinFilled, palette(ui.ctx()).amber_text);
 }
 
-/// The card's box, last in the top band while cards are ticked: nothing on its left moves.
-/// ⚠️ Allocated on every frame, shown or not: a widget that comes and goes moves the ids of
-/// every one after it, and the ⋯'s menu lost its own.
+/// The card's box, first in the top band whether the card is pointed at, ticked or neither, as
+/// the reference's: dim at rest, plain under the pointer or while cards are ticked, amber once
+/// ticked like every box of the application. Where the box ends, and whether it was clicked.
 fn tick(
     ui: &mut Ui,
     band: Rect,
     title: &str,
-    (checked, shown): (bool, bool),
+    (checked, lit): (bool, bool),
     language: i18n::Language,
-) -> bool {
+) -> (f32, bool) {
     let p = palette(ui.ctx());
-    let label = i18n::translate(
-        language,
-        keys::notes::SELECT_NOTE,
-        &[("title", title.into())],
-    );
-    let target = Rect::from_center_size(
-        pos2(band.right() - MIN_TARGET / 2.0 - 1.0, band.center().y),
+    let label = i18n::translate(language, keys::notes::SELECT_NOTE, &[("title", title.into())]);
+    let target = Rect::from_min_size(
+        pos2(band.left() + gap::LINE, band.center().y - MIN_TARGET / 2.0),
         egui::Vec2::splat(MIN_TARGET),
     );
-    let sense = if shown {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let response = ui.allocate_rect(target, sense);
-    if !shown {
-        return false;
-    }
+    let response = ui.allocate_rect(target, Sense::click());
     response.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, checked, &label));
     address(ui, &response, "note-card-check");
-    crate::theme::focus::ring(ui, &response, CornerRadius::same(4));
-    let colour = if checked { p.amber_text } else { p.text_2 };
-    let square = Rect::from_center_size(target.center(), egui::Vec2::splat(13.0));
-    tick_box(ui, square, checked, colour);
-    response.clicked()
+    crate::theme::focus::ring(ui, &response, CornerRadius::same(radius::TAG));
+    crate::widgets::pointer(ui, &response);
+    let square = Rect::from_center_size(target.center(), egui::Vec2::splat(14.0));
+    let corner = CornerRadius::same(radius::TAG);
+    if checked {
+        ui.painter().rect(
+            square,
+            corner,
+            p.amber_fill,
+            Stroke::new(1.0, p.amber_edge),
+            egui::StrokeKind::Inside,
+        );
+        icons::paint(ui, square.shrink(2.0), Icon::Check, p.amber_ink);
+    } else {
+        let edge = if lit || response.hovered() { p.text_2 } else { p.text_2.gamma_multiply(0.55) };
+        tick_box(ui, square, false, edge);
+    }
+    (target.right(), response.clicked())
 }
 
 /// The bottom band: where, on the left; what the note holds and when it changed, on the right.
@@ -207,39 +153,19 @@ pub(super) fn bottom(ui: &mut Ui, band: Rect, note: &DisplayNote, context: &Cont
             .max_rect(inner)
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
-    right.spacing_mut().item_spacing.x = 8.0;
+    right.spacing_mut().item_spacing.x = gap::CONTROLS;
     date(&mut right, note, context);
     if note.attachment_count > 0 {
         let count = note.attachment_count;
-        let words = i18n::translate(
-            language,
-            keys::notes::ATTACHMENTS_COUNT,
-            &[("count", count.into())],
-        );
+        let words = i18n::translate(language, keys::notes::ATTACHMENTS_COUNT, &[("count", count.into())]);
         let ink = p.text_2;
-        counted(
-            &mut right,
-            (Icon::Paperclip, ink),
-            count,
-            &words,
-            "note-card-clip",
-        );
+        counted(&mut right, (Icon::Paperclip, ink), count, &words, "note-card-clip");
     }
     if !note.placeholders.is_empty() {
         let count = u32::try_from(note.placeholders.len()).unwrap_or(u32::MAX);
-        let words = i18n::translate(
-            language,
-            keys::notes::PLACEHOLDERS_COUNT,
-            &[("count", count.into())],
-        );
+        let words = i18n::translate(language, keys::notes::PLACEHOLDERS_COUNT, &[("count", count.into())]);
         let ink = p.amber_text;
-        counted(
-            &mut right,
-            (Icon::Zap, ink),
-            count,
-            &words,
-            "note-card-fields",
-        );
+        counted(&mut right, (Icon::Zap, ink), count, &words, "note-card-fields");
     }
     let room = (right.min_rect().left() - GAP - inner.left()).max(0.0);
     if let Some(place) = place_of(ui, note, context) {
@@ -253,10 +179,7 @@ fn date(ui: &mut Ui, note: &DisplayNote, context: &Context<'_>) {
     let (short, long) = when(ui, note, context);
     let ink = if note.expiring_soon { p.red } else { p.text_2 };
     let weight = if note.expiring_soon { 600.0 } else { 400.0 };
-    let font = Font {
-        weight,
-        ..Font::mono(10.0, 1.2)
-    };
+    let font = Font { weight, ..Font::mono(10.0, 1.2) };
     let shown = galley(ui, &short, &font, ink, f32::INFINITY, 1);
     let (rect, _) = ui.allocate_exact_size(shown.size(), Sense::hover());
     text_at(ui, rect.min, shown, &long, "note-card-when");
@@ -268,14 +191,7 @@ pub(super) fn arming(ui: &mut Ui, band: Rect, language: i18n::Language) {
     let p = palette(ui.ctx());
     let words = i18n::translate(language, keys::notes::DELETE_ARMED, &[]);
     let inner = band.shrink2(vec2(INSET, 0.0));
-    let shown = galley(
-        ui,
-        &words,
-        &Font::proportional(10.0, 600.0, 1.2),
-        p.red,
-        inner.width(),
-        1,
-    );
+    let shown = galley(ui, &words, &Font::proportional(10.0, 600.0, 1.2), p.red, inner.width(), 1);
     let at = pos2(inner.left(), band.center().y - shown.size().y / 2.0);
     text_at(ui, at, shown, &words, "note-card-arming");
 }
@@ -287,16 +203,13 @@ fn when(ui: &Ui, note: &DisplayNote, context: &Context<'_>) -> (String, String) 
     let now = context.clock.now();
     match &note.footer {
         NoteFooter::Expiry { at } => {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_mins(1));
+            ui.ctx().request_repaint_after(std::time::Duration::from_mins(1));
             let short = i18n::time::short_expiry(*at, now, &chrono::Local);
             let long = i18n::time::expiry(*at, now, &chrono::Local);
             (tr(&short), tr(&long))
         }
         // The source is the editor's to show: a card's corner says when.
-        NoteFooter::Source { .. } => {
-            aged(ui, note.updated_at, keys::notes::footer::MODIFIED, context)
-        }
+        NoteFooter::Source { .. } => aged(ui, note.updated_at, keys::notes::footer::MODIFIED, context),
         NoteFooter::Age { at } => aged(ui, *at, keys::notes::footer::MODIFIED, context),
         NoteFooter::Created { at } => aged(ui, *at, keys::notes::footer::CREATED, context),
     }
@@ -311,11 +224,7 @@ fn aged(
     let (label, wait) = time::relative(at, context.clock);
     ui.ctx().request_repaint_after(wait);
     let short = i18n::time::short(at, context.clock.now()).text(context.language);
-    let long = format!(
-        "{} {}",
-        i18n::translate(context.language, prefix, &[]),
-        label.text(context.language)
-    );
+    let long = format!("{} {}", i18n::translate(context.language, prefix, &[]), label.text(context.language));
     (short, long)
 }
 
@@ -356,12 +265,7 @@ fn place_of(ui: &Ui, note: &DisplayNote, context: &Context<'_>) -> Option<Place>
     if note.folder_id.is_some() {
         return None;
     }
-    space.map(|name| Place {
-        words: name.clone(),
-        hue: None,
-        path: name,
-        author_id: "note-card-space",
-    })
+    space.map(|name| Place { words: name.clone(), hue: None, path: name, author_id: "note-card-space" })
 }
 
 fn place_font() -> Font {
@@ -375,7 +279,7 @@ fn draw_place(ui: &mut Ui, place: &Place, left_middle: egui::Pos2, room: f32) ->
     let middle = left_middle.y;
     if let Some(hue) = place.hue {
         let swatch = Rect::from_center_size(pos2(left + 3.5, middle), vec2(7.0, 7.0));
-        ui.painter().rect_filled(swatch, CornerRadius::same(2), hue);
+        ui.painter().rect_filled(swatch, CornerRadius::same(radius::MARK), hue);
         left = swatch.right() + 5.0;
     }
     let width = (room - (left - left_middle.x)).max(1.0);

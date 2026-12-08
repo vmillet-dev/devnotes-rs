@@ -138,24 +138,15 @@ pub(crate) fn galley(
         hang.min(width / 2.0)
     });
     let mut job = LayoutJob::default();
-    job.wrap.max_width = frame
-        .wrap
-        .map_or(f32::INFINITY, |width| width - hang.unwrap_or(0.0));
+    job.wrap.max_width = frame.wrap.map_or(f32::INFINITY, |width| width - hang.unwrap_or(0.0));
     let start = buffer.line_start(line);
     let runs = paint.map_or_else(Vec::new, |paint| runs(&text, line, start, paint, p));
     let mut at = 0;
     let mut byte = 0;
     let mut push = |job: &mut LayoutJob, to: usize, colour: Color32, background: Color32| {
-        let end = text
-            .char_indices()
-            .nth(to)
-            .map_or(text.len(), |(index, _)| index);
-        let format = TextFormat {
-            font_id: frame.font.clone(),
-            color: colour,
-            background,
-            ..TextFormat::default()
-        };
+        let end = text.char_indices().nth(to).map_or(text.len(), |(index, _)| index);
+        let format =
+            TextFormat { font_id: frame.font.clone(), color: colour, background, ..TextFormat::default() };
         job.append(&text[byte..end], 0.0, format);
         byte = end;
     };
@@ -165,12 +156,7 @@ pub(crate) fn galley(
             at = to;
         }
     }
-    push(
-        &mut job,
-        text.chars().count(),
-        p.text_0,
-        Color32::TRANSPARENT,
-    );
+    push(&mut job, text.chars().count(), p.text_0, Color32::TRANSPARENT);
     let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
     match hang {
         Some(hang) if galley.rows.len() > 1 => {
@@ -194,15 +180,11 @@ fn runs(
     p: &crate::theme::tokens::Palette,
 ) -> Vec<(usize, Color32, Color32)> {
     let length = text.chars().count();
-    let colours = paint
-        .colours
-        .map_or_else(Vec::new, |colours| colours(line, text));
+    let colours = paint.colours.map_or_else(Vec::new, |colours| colours(line, text));
     let decorations: Vec<(std::ops::Range<usize>, Mark)> = paint
         .decorations
         .iter()
-        .filter(|decoration| {
-            decoration.range.start < start + length && decoration.range.end > start
-        })
+        .filter(|decoration| decoration.range.start < start + length && decoration.range.end > start)
         .map(|decoration| {
             let from = decoration.range.start.saturating_sub(start);
             let to = (decoration.range.end - start).min(length);
@@ -212,11 +194,7 @@ fn runs(
     let mut cuts: Vec<usize> = colours
         .iter()
         .flat_map(|(range, _)| [range.start, range.end])
-        .chain(
-            decorations
-                .iter()
-                .flat_map(|(range, _)| [range.start, range.end]),
-        )
+        .chain(decorations.iter().flat_map(|(range, _)| [range.start, range.end]))
         .filter(|cut| *cut <= length)
         .collect();
     cuts.push(length);
@@ -257,18 +235,22 @@ pub(crate) fn origin(lines: &Lines, line: usize, frame: &Frame) -> Pos2 {
 }
 
 /// The caret's rectangle at `at`, on screen.
-pub(crate) fn caret_rect(
-    ui: &Ui,
-    buffer: &Buffer,
-    lines: &Lines,
-    at: usize,
-    frame: &Frame,
-) -> Rect {
+pub(crate) fn caret_rect(ui: &Ui, buffer: &Buffer, lines: &Lines, at: usize, frame: &Frame) -> Rect {
     let line = buffer.line_of(at);
     let column = at - buffer.line_start(line);
     let galley = galley(ui, buffer, line, frame, None);
     let local = galley.pos_from_cursor(CCursor::new(column));
     local.translate(origin(lines, line, frame).to_vec2())
+}
+
+/// The character under `pos`: the caret goes to the nearer side of it.
+pub(crate) fn char_at(ui: &Ui, buffer: &Buffer, lines: &Lines, pos: Pos2, frame: &Frame) -> usize {
+    let line = lines.line_at(pos.y - frame.top);
+    let galley = galley(ui, buffer, line, frame, None);
+    let local = pos - origin(lines, line, frame);
+    let cursor = galley.cursor_from_pos(local);
+    let before = local.x < galley.pos_from_cursor(cursor).center().x;
+    buffer.line_start(line) + cursor.index.0.saturating_sub(usize::from(before))
 }
 
 /// The position under `pos`, on screen.

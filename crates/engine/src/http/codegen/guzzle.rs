@@ -25,19 +25,14 @@ pub fn write(request: &CodeRequest) -> String {
         options.push(("headers".to_string(), array(&headers, "    ")));
     }
     if let Some((user, password)) = &request.basic {
-        options.push((
-            "auth".to_string(),
-            format!("[{}, {}]", quoted(user), quoted(password)),
-        ));
+        options.push(("auth".to_string(), format!("[{}, {}]", quoted(user), quoted(password))));
     }
     match &request.body {
         CodeBody::None => {}
         CodeBody::Text(text) => options.push(("body".to_string(), quoted(text))),
         CodeBody::Form(fields) => {
-            let fields: Vec<(String, String)> = fields
-                .iter()
-                .map(|(name, value)| (name.clone(), quoted(value)))
-                .collect();
+            let fields: Vec<(String, String)> =
+                fields.iter().map(|(name, value)| (name.clone(), quoted(value))).collect();
             options.push(("form_params".to_string(), array(&fields, "    ")));
         }
         CodeBody::Multipart(parts) => {
@@ -49,25 +44,16 @@ pub fn write(request: &CodeRequest) -> String {
                     } else {
                         quoted(&part.value)
                     };
-                    format!(
-                        "        ['name' => {}, 'contents' => {contents}],",
-                        quoted(&part.name)
-                    )
+                    format!("        ['name' => {}, 'contents' => {contents}],", quoted(&part.name))
                 })
                 .collect();
-            options.push((
-                "multipart".to_string(),
-                format!("[\n{}\n    ]", lines.join("\n")),
-            ));
+            options.push(("multipart".to_string(), format!("[\n{}\n    ]", lines.join("\n"))));
         }
         CodeBody::File(path) => {
             options.push(("body".to_string(), format!("fopen({}, 'r')", quoted(path))));
         }
     }
-    options.push((
-        "allow_redirects".to_string(),
-        request.follow_redirects.to_string(),
-    ));
+    options.push(("allow_redirects".to_string(), request.follow_redirects.to_string()));
     options.push(("http_errors".to_string(), "false".to_string()));
     format!(
         "<?php\n\nrequire 'vendor/autoload.php';\n\n$client = new GuzzleHttp\\Client();\n$response = $client->request({}, {}, {});\necho $response->getStatusCode(), ' ', $response->getBody();",

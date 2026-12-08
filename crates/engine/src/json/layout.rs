@@ -36,13 +36,7 @@ pub(crate) fn place(nodes: &mut [JsonNode], column_gap: u32, node_gap: u32) -> (
 }
 
 /// Where the subtree under `index` ends, placed from `top` down.
-fn subtree(
-    nodes: &mut [JsonNode],
-    children: &[Vec<usize>],
-    index: usize,
-    top: u32,
-    gap: u32,
-) -> u32 {
+fn subtree(nodes: &mut [JsonNode], children: &[Vec<usize>], index: usize, top: u32, gap: u32) -> u32 {
     nodes[index].y = top;
     let mut bottom = top + nodes[index].height;
     let mut next = top;

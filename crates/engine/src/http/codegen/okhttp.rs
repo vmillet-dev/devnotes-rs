@@ -8,16 +8,10 @@ use super::{CodeBody, CodeRequest};
 use crate::http::model::HttpMethod;
 
 /// The body as `.method` takes it, what builds it written into `prelude`.
-fn body_of(
-    request: &CodeRequest,
-    imports: &mut BTreeSet<&'static str>,
-    prelude: &mut Vec<String>,
-) -> String {
+fn body_of(request: &CodeRequest, imports: &mut BTreeSet<&'static str>, prelude: &mut Vec<String>) -> String {
     let content_type = request.content_type().unwrap_or("application/octet-stream");
     match &request.body {
-        CodeBody::None if matches!(request.method, HttpMethod::Get | HttpMethod::Head) => {
-            "null".to_string()
-        }
+        CodeBody::None if matches!(request.method, HttpMethod::Get | HttpMethod::Head) => "null".to_string(),
         CodeBody::None => {
             imports.insert("okhttp3.RequestBody.Companion.toRequestBody");
             "ByteArray(0).toRequestBody()".to_string()
@@ -25,11 +19,7 @@ fn body_of(
         CodeBody::Text(text) => {
             imports.insert("okhttp3.MediaType.Companion.toMediaType");
             imports.insert("okhttp3.RequestBody.Companion.toRequestBody");
-            format!(
-                "{}.toRequestBody({}.toMediaType())",
-                quoted(text),
-                quoted(content_type)
-            )
+            format!("{}.toRequestBody({}.toMediaType())", quoted(text), quoted(content_type))
         }
         CodeBody::Form(fields) => {
             imports.insert("okhttp3.FormBody");
@@ -69,36 +59,24 @@ fn body_of(
             imports.insert("java.io.File");
             imports.insert("okhttp3.MediaType.Companion.toMediaType");
             imports.insert("okhttp3.RequestBody.Companion.asRequestBody");
-            format!(
-                "File({}).asRequestBody({}.toMediaType())",
-                quoted(path),
-                quoted(content_type)
-            )
+            format!("File({}).asRequestBody({}.toMediaType())", quoted(path), quoted(content_type))
         }
     }
 }
 
 #[must_use]
 pub fn write(request: &CodeRequest) -> String {
-    let mut imports: BTreeSet<&str> = ["okhttp3.OkHttpClient", "okhttp3.Request"]
-        .into_iter()
-        .collect();
+    let mut imports: BTreeSet<&str> = ["okhttp3.OkHttpClient", "okhttp3.Request"].into_iter().collect();
     let mut prelude = Vec::new();
     let body = body_of(request, &mut imports, &mut prelude);
     if request.basic.is_some() {
         imports.insert("okhttp3.Credentials");
     }
 
-    let mut lines: Vec<String> = imports
-        .iter()
-        .map(|import| format!("import {import}"))
-        .collect();
+    let mut lines: Vec<String> = imports.iter().map(|import| format!("import {import}")).collect();
     lines.push(String::new());
     lines.push("val client = OkHttpClient.Builder()".to_string());
-    lines.push(format!(
-        "    .followRedirects({})",
-        request.follow_redirects
-    ));
+    lines.push(format!("    .followRedirects({})", request.follow_redirects));
     lines.push("    .build()".to_string());
     lines.extend(prelude);
     lines.push("val request = Request.Builder()".to_string());
@@ -118,10 +96,7 @@ pub fn write(request: &CodeRequest) -> String {
             quoted(password)
         ));
     }
-    lines.push(format!(
-        "    .method({}, {body})",
-        quoted(request.method.as_str())
-    ));
+    lines.push(format!("    .method({}, {body})", quoted(request.method.as_str())));
     lines.push("    .build()".to_string());
     lines.push("client.newCall(request).execute().use { response ->".to_string());
     lines.push("    println(\"${response.code} ${response.body?.string()}\")".to_string());

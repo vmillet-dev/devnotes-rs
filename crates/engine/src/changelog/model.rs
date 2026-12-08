@@ -2,10 +2,7 @@
 //! opens a release, `### ` a category, `- ` an entry, and an indented line continues the
 //! one above. Reshaping the file past that empties "Nouveautés".
 
-use serde::Serialize;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangelogRelease {
     /// `0.1.1`, or whatever the heading names. Square brackets are dropped.
     pub version: String,
@@ -15,8 +12,7 @@ pub struct ChangelogRelease {
 }
 
 /// One `### ` heading, or the anonymous one a release with no category gets.       
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangelogSection {
     /// Empty for that anonymous category: the front then renders no heading.
     pub title: String,
@@ -25,20 +21,18 @@ pub struct ChangelogSection {
 
 /// One bullet, cut into the runs it is drawn with.
 ///
-/// Runs and not a line of markdown: the panel renders them with a `switch` and three
-/// spans, so nothing has to be trusted, sanitised or handed to `innerHTML`.
+/// Runs and not a line of Markdown: the panel draws each run as it is, so nothing has to be
+/// trusted or sanitised.
 pub type ChangelogEntry = Vec<ChangelogSpan>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpanKind {
     Plain,
     Strong,
     Code,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangelogSpan {
     pub kind: SpanKind,
     pub text: String,
@@ -76,11 +70,7 @@ pub fn parse(markdown: &str) -> Vec<ChangelogRelease> {
                 release.sections = sections.take();
             }
             let (version, date) = split_heading(heading);
-            releases.push(ChangelogRelease {
-                version,
-                date,
-                sections: Vec::new(),
-            });
+            releases.push(ChangelogRelease { version, date, sections: Vec::new() });
         } else if !releases.is_empty() {
             // The preamble sits above the first release, with nothing to attach to.
             sections.read(line);
@@ -113,6 +103,14 @@ pub fn parse_section(markdown: &str) -> Vec<ChangelogSection> {
     sections.take()
 }
 
+/// The sections `scripts/release-notes.mjs` writes for github.com alone: the site and its pages
+/// are not news of the application.
+pub const NOT_IN_THE_APP: [&str; 2] = ["📖 Documentation", "🌐 Website"];
+
+pub fn drop_what_is_not_in_the_app(sections: &mut Vec<ChangelogSection>) {
+    sections.retain(|section| !NOT_IN_THE_APP.contains(&section.title.as_str()));
+}
+
 /// A release's categories as its lines arrive: a `### ` heading, a bullet, a blank line,
 /// and a continuation of the entry above.
 #[derive(Default)]
@@ -126,10 +124,8 @@ impl Sections {
     /// `false` for a line the grammar has no place for.
     fn read(&mut self, line: &str) -> bool {
         if let Some(title) = line.strip_prefix("### ") {
-            self.sections.push(ChangelogSection {
-                title: title.trim().to_string(),
-                items: Vec::new(),
-            });
+            self.sections
+                .push(ChangelogSection { title: title.trim().to_string(), items: Vec::new() });
             self.item_open = false;
         } else if let Some(entry) = bullet(line) {
             self.current().items.push(spans(entry));
@@ -150,15 +146,10 @@ impl Sections {
 
     fn current(&mut self) -> &mut ChangelogSection {
         if self.sections.is_empty() {
-            self.sections.push(ChangelogSection {
-                title: String::new(),
-                items: Vec::new(),
-            });
+            self.sections.push(ChangelogSection { title: String::new(), items: Vec::new() });
         }
 
-        self.sections
-            .last_mut()
-            .expect("a section was just pushed if there was none")
+        self.sections.last_mut().expect("a section was just pushed if there was none")
     }
 
     fn take(&mut self) -> Vec<ChangelogSection> {
@@ -266,16 +257,9 @@ fn split_heading(heading: &str) -> (String, Option<String>) {
         },
     };
 
-    let date = rest
-        .trim()
-        .trim_start_matches(['-', '–', '—'])
-        .trim()
-        .to_string();
+    let date = rest.trim().trim_start_matches(['-', '–', '—']).trim().to_string();
 
-    (
-        version.trim().to_string(),
-        (!date.is_empty()).then_some(date),
-    )
+    (version.trim().to_string(), (!date.is_empty()).then_some(date))
 }
 
 #[cfg(test)]
@@ -331,6 +315,19 @@ Everything above the first release is preamble.
     }
 
     #[test]
+    fn leaves_out_the_sections_written_for_github_alone() {
+        let mut sections = parse_section(
+            "### ✨ Added\n\n- A tab is raised.\n\n### 📖 Documentation\n\n- README redone.\n\n\
+             ### 🌐 Website\n\n- New design.\n\n### 🧰 Under the hood\n\n- E2E faster.\n",
+        );
+
+        drop_what_is_not_in_the_app(&mut sections);
+
+        let titles: Vec<_> = sections.iter().map(|section| section.title.as_str()).collect();
+        assert_eq!(titles, ["✨ Added", "🧰 Under the hood"]);
+    }
+
+    #[test]
     fn joins_a_wrapped_entry_rather_than_dropping_its_tail() {
         let releases = parse(SAMPLE);
 
@@ -361,10 +358,7 @@ Everything above the first release is preamble.
 
     #[test]
     fn keeps_a_dash_inside_a_version_out_of_the_date() {
-        assert_eq!(
-            split_heading("1.0.0-rc.1"),
-            ("1.0.0-rc.1".to_string(), None)
-        );
+        assert_eq!(split_heading("1.0.0-rc.1"), ("1.0.0-rc.1".to_string(), None));
         assert_eq!(
             split_heading("[1.0.0-rc.1] - 2026-01-01"),
             ("1.0.0-rc.1".to_string(), Some("2026-01-01".to_string()))
@@ -392,9 +386,7 @@ Everything above the first release is preamble.
         use super::*;
 
         fn only(markdown: &str) -> ChangelogEntry {
-            parse(&format!("## 0.1.0\n\n- {markdown}\n"))
-                .remove(0)
-                .sections[0]
+            parse(&format!("## 0.1.0\n\n- {markdown}\n")).remove(0).sections[0]
                 .items
                 .remove(0)
         }
@@ -427,22 +419,14 @@ Everything above the first release is preamble.
         fn the_pull_request_number_is_dropped() {
             assert_eq!(
                 only("Let the library rail go down to 160px (#213)"),
-                vec![ChangelogSpan::plain(
-                    "Let the library rail go down to 160px".to_string()
-                )]
+                vec![ChangelogSpan::plain("Let the library rail go down to 160px".to_string())]
             );
         }
 
         #[test]
         fn something_that_only_looks_like_a_number_is_left_alone() {
-            assert_eq!(
-                read(&only("Read the guide (#start here)")),
-                "Read the guide (#start here)"
-            );
-            assert_eq!(
-                read(&only("Nothing in brackets (#)")),
-                "Nothing in brackets (#)"
-            );
+            assert_eq!(read(&only("Read the guide (#start here)")), "Read the guide (#start here)");
+            assert_eq!(read(&only("Nothing in brackets (#)")), "Nothing in brackets (#)");
         }
 
         /// Unclosed is text: an entry about `5 * 3` has to stay readable.
@@ -450,9 +434,7 @@ Everything above the first release is preamble.
         fn a_lone_marker_is_text() {
             assert_eq!(
                 only("5 * 3 and a ** that closes nothing"),
-                vec![ChangelogSpan::plain(
-                    "5 * 3 and a ** that closes nothing".to_string()
-                )]
+                vec![ChangelogSpan::plain("5 * 3 and a ** that closes nothing".to_string())]
             );
         }
 
@@ -481,10 +463,7 @@ Everything above the first release is preamble.
         use super::*;
 
         fn titles(sections: &[ChangelogSection]) -> Vec<&str> {
-            sections
-                .iter()
-                .map(|section| section.title.as_str())
-                .collect()
+            sections.iter().map(|section| section.title.as_str()).collect()
         }
 
         #[test]
@@ -533,5 +512,26 @@ Everything above the first release is preamble.
             assert!(parse_section("").is_empty());
             assert!(parse_section("\n  \n").is_empty());
         }
+    }
+
+    /// Glued to the entry above, a line of the next section would read as its end.
+    #[test]
+    fn a_heading_closes_the_entry_above_it() {
+        for heading in ["# Titre", "## [0.9.2]"] {
+            let sections = parse_section(&format!("- One.\n{heading}\n  Loose.\n"));
+            assert_eq!(reads(&sections[0]), ["One.", "Loose."], "{heading}");
+        }
+        let sections = parse_section("- One.\n### Fixed\n  Loose.\n");
+        assert_eq!(
+            (reads(&sections[0]), reads(&sections[1])),
+            (vec!["One.".to_owned()], vec!["Loose.".to_owned()])
+        );
+    }
+
+    #[test]
+    fn a_dash_with_nothing_after_it_is_no_entry() {
+        let releases = parse("## 0.1.0\n\n- \n* Starred.\n-\n");
+
+        assert_eq!(reads(&releases[0].sections[0]), ["Starred. -"]);
     }
 }

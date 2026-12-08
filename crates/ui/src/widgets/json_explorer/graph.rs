@@ -4,10 +4,11 @@
 //! keyboard twin is a cursor, the ground the one tab stop: the arrows walk a node's rows, into a
 //! child and back up, and Alt with an arrow moves the node.
 
+use crate::theme::tokens::{gap, radius};
 use egui::epaint::CubicBezierShape;
 use egui::{
-    Color32, CornerRadius, CursorIcon, FontFamily, Key, Modifiers, Pos2, Rect, Response, Role,
-    Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Color32, CornerRadius, CursorIcon, FontFamily, Key, Modifiers, Pos2, Rect, Response, Role, Sense, Stroke,
+    StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use engine::json::model::{JsonGraph, JsonKind, JsonNode, JsonView};
 use i18n::{Language, keys};
@@ -25,7 +26,7 @@ const SCALES: [f32; 9] = [0.25, 0.4, 0.5, 0.67, 0.8, 1.0, 1.25, 1.5, 2.0];
 const START: Vec2 = vec2(16.0, 60.0);
 /// One press of Alt with an arrow: two columns across, one line down.
 const NUDGE: Vec2 = vec2(2.0, 1.0);
-const REVEAL_MARGIN: f32 = 24.0;
+const REVEAL_MARGIN: f32 = gap::PANEL;
 
 /// Where the cursor is: a header is `row: None`. Kept by path, an answer renumbers the nodes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,10 +37,7 @@ struct Cursor {
 
 /// What the ground keeps between frames.
 #[derive(Debug, Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "four asks of the next frame, each on its own"
-)]
+#[expect(clippy::struct_excessive_bools, reason = "four asks of the next frame, each on its own")]
 pub(super) struct Ground {
     /// `None` until moved: the start, which the size of the ground does not change.
     pan: Option<Vec2>,
@@ -58,11 +56,11 @@ pub(super) struct Ground {
 }
 
 impl Ground {
-    fn zoom(&self) -> f32 {
+    pub(super) fn zoom(&self) -> f32 {
         self.zoom.unwrap_or(1.0)
     }
 
-    fn pan(&self) -> Vec2 {
+    pub(super) fn pan(&self) -> Vec2 {
         self.pan.unwrap_or(START)
     }
 
@@ -79,14 +77,10 @@ impl Ground {
         }
         let found = selected.and_then(|path| find(graph, path));
         self.cursor = match found {
-            Some(super::Found::Node(node)) => Some(Cursor {
-                node: node.path.clone(),
-                row: None,
-            }),
-            Some(super::Found::Row { node, index, .. }) => Some(Cursor {
-                node: node.path.clone(),
-                row: Some(index),
-            }),
+            Some(super::Found::Node(node)) => Some(Cursor { node: node.path.clone(), row: None }),
+            Some(super::Found::Row { node, index, .. }) => {
+                Some(Cursor { node: node.path.clone(), row: Some(index) })
+            }
             None => self
                 .cursor
                 .take()
@@ -96,18 +90,13 @@ impl Ground {
 
     fn zoom_by(&mut self, ground: Rect, step: i32) {
         let zoom = self.zoom();
-        let at = SCALES
-            .iter()
-            .position(|scale| *scale >= zoom)
-            .unwrap_or(SCALES.len() - 1);
-        let next = at
-            .saturating_add_signed(step as isize)
-            .min(SCALES.len() - 1);
+        let at = SCALES.iter().position(|scale| *scale >= zoom).unwrap_or(SCALES.len() - 1);
+        let next = at.saturating_add_signed(step as isize).min(SCALES.len() - 1);
         self.zoom_to(ground, SCALES[next]);
     }
 
     /// Around the middle of the ground, which is what stays put under the eye.
-    fn zoom_to(&mut self, ground: Rect, scale: f32) {
+    pub(super) fn zoom_to(&mut self, ground: Rect, scale: f32) {
         let middle = ground.size() / 2.0;
         let ratio = scale / self.zoom();
         self.pan = Some(middle - (middle - self.pan()) * ratio);
@@ -137,10 +126,7 @@ impl Plane {
 
     fn rect(&self, node: &JsonNode, offset: Vec2) -> Rect {
         let (x, y) = (as_f32(node.x) + offset.x, as_f32(node.y) + offset.y);
-        Rect::from_min_max(
-            self.at(x, y),
-            self.at(x + as_f32(node.width), y + as_f32(node.height)),
-        )
+        Rect::from_min_max(self.at(x, y), self.at(x + as_f32(node.width), y + as_f32(node.height)))
     }
 }
 
@@ -161,16 +147,12 @@ pub(super) fn show(
     let rect = ui.max_rect();
     let ground = widgets::region(ui, rect, "json-graph", Sense::click_and_drag());
     ground.widget_info(|| {
-        WidgetInfo::labeled(
-            Role::Group,
-            true,
-            i18n::translate(language, keys::json::TREE, &[]),
-        )
+        WidgetInfo::labeled(Role::Group, true, i18n::translate(language, keys::json::TREE, &[]))
     });
     address(ui, &ground, "json-graph");
     paint_ground(ui, rect);
-    let column = ui
-        .fonts_mut(|fonts| fonts.glyph_width(&egui::FontId::new(FONT, FontFamily::Monospace), '0'));
+    let column =
+        ui.fonts_mut(|fonts| fonts.glyph_width(&egui::FontId::new(FONT, FontFamily::Monospace), '0'));
     if std::mem::take(&mut explorer.ground.fit) {
         fit(&mut explorer.ground, graph, &explorer.offsets, rect, column);
     }
@@ -188,11 +170,7 @@ pub(super) fn show(
     } else if ground.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::Grab);
     }
-    let plane = Plane {
-        origin: rect.min + explorer.ground.pan(),
-        column,
-        zoom: explorer.ground.zoom(),
-    };
+    let plane = Plane { origin: rect.min + explorer.ground.pan(), column, zoom: explorer.ground.zoom() };
     let painter = ui.painter_at(rect);
     let lit = lit(graph, &explorer.ground);
     edges(&painter, graph, explorer, &plane, &lit);
@@ -202,12 +180,7 @@ pub(super) fn show(
         if !placed.intersects(rect) {
             continue;
         }
-        let drawn = Drawn {
-            ground: rect,
-            plane: &plane,
-            lit: &lit,
-            language,
-        };
+        let drawn = Drawn { ground: rect, plane: &plane, lit: &lit, language };
         if let Some(chosen) = draw_node(ui, &drawn, explorer, view, (node, placed)) {
             picked = Some(chosen);
             ground.request_focus();
@@ -230,6 +203,7 @@ pub(super) fn show(
         ground.request_focus();
         explorer.ground.reveal = true;
     }
+    widgets::keep_arrows(ui, &ground);
     if std::mem::take(&mut explorer.ground.reveal)
         && let Some(target) = cursor_rect(explorer, graph, &plane)
     {
@@ -270,19 +244,10 @@ fn lit(graph: &JsonGraph, ground: &Ground) -> Vec<u32> {
     let Some(node) = graph.nodes.iter().find(|node| node.path == cursor.node) else {
         return Vec::new();
     };
-    lineage(graph, node)
-        .into_iter()
-        .map(|node| node.id)
-        .collect()
+    lineage(graph, node).into_iter().map(|node| node.id).collect()
 }
 
-fn edges(
-    painter: &egui::Painter,
-    graph: &JsonGraph,
-    explorer: &Explorer,
-    plane: &Plane,
-    lit: &[u32],
-) {
+fn edges(painter: &egui::Painter, graph: &JsonGraph, explorer: &Explorer, plane: &Plane, lit: &[u32]) {
     let p = palette(painter.ctx());
     for node in &graph.nodes {
         let from = placed_offset(explorer, &node.path);
@@ -299,12 +264,7 @@ fn edges(
             let lit = lit.contains(&node.id) && lit.contains(&child.id);
             let colour = if lit { p.amber_edge } else { p.line };
             painter.add(CubicBezierShape::from_points_stroke(
-                [
-                    plane.at(x1, y1),
-                    plane.at(x1 + bend, y1),
-                    plane.at(x2 - bend, y2),
-                    plane.at(x2, y2),
-                ],
+                [plane.at(x1, y1), plane.at(x1 + bend, y1), plane.at(x2 - bend, y2), plane.at(x2, y2)],
                 false,
                 Color32::TRANSPARENT,
                 Stroke::new(1.6, colour),
@@ -340,8 +300,7 @@ fn draw_node(
     let painter = ui.painter_at(placed.intersect(ground));
     let dragged = explorer.ground.dragged.as_ref();
     if dragged.is_some_and(|(path, _)| *path == node.path) {
-        ui.painter_at(ground)
-            .add(p.shadow_dropdown.as_shape(placed, corner));
+        ui.painter_at(ground).add(p.shadow_dropdown.as_shape(placed, corner));
     }
     painter.rect_filled(placed, corner, p.bg_1);
 
@@ -357,27 +316,18 @@ fn draw_node(
             painter.hline(rect.x_range(), rect.top(), Stroke::new(1.0, p.line_soft));
         }
         if draw_row(ui, drawn, explorer, (node, index), rect) && explorer.ground.dragged.is_none() {
-            explorer.ground.cursor = Some(Cursor {
-                node: node.path.clone(),
-                row: Some(index),
-            });
+            explorer.ground.cursor = Some(Cursor { node: node.path.clone(), row: Some(index) });
             explorer.toggle(view, &row.path, row.opens, row.child.is_some());
             picked = Some(row.path.clone());
         }
     }
     if node.hidden_rows > 0 {
         let top = head.bottom() + line * as_f32(u32::try_from(node.rows.len()).unwrap_or(0));
-        let words = i18n::translate(
-            drawn.language,
-            keys::json::HIDDEN_ROWS,
-            &[("count", node.hidden_rows.into())],
-        );
+        let words =
+            i18n::translate(drawn.language, keys::json::HIDDEN_ROWS, &[("count", node.hidden_rows.into())]);
         let size = FONT * drawn.plane.zoom;
         let more = text(ui, &words, size, 400.0, FontFamily::Monospace, p.text_2);
-        let at = pos2(
-            head.left() + 10.0 * drawn.plane.zoom,
-            top + (line - more.size().y) / 2.0,
-        );
+        let at = pos2(head.left() + 10.0 * drawn.plane.zoom, top + (line - more.size().y) / 2.0);
         painter.galley(at, more, p.text_2);
     }
     let current = is_cursor(&explorer.ground, node, None);
@@ -420,17 +370,8 @@ fn draw_head(
     let current = is_cursor(&explorer.ground, node, None);
     let painter = ui.painter_at(head.intersect(drawn.ground));
     let corner = round(9.0 * zoom);
-    let fill = if current {
-        p.amber_fill.gamma_multiply(0.14)
-    } else {
-        p.bg_2
-    };
-    let top_corners = CornerRadius {
-        nw: corner,
-        ne: corner,
-        sw: 0,
-        se: 0,
-    };
+    let fill = if current { p.amber_fill.gamma_multiply(0.14) } else { p.bg_2 };
+    let top_corners = CornerRadius { nw: corner, ne: corner, sw: 0, se: 0 };
     painter.rect_filled(head, top_corners, fill);
     painter.hline(head.x_range(), head.bottom(), Stroke::new(1.0, p.line_soft));
     let salt = (&node.path, "head");
@@ -439,42 +380,18 @@ fn draw_head(
     address(ui, &response, "json-node-head");
     describe(ui, &response, &node.path, None);
     let pad = 10.0 * zoom;
-    let ink = if current || drawn.lit.contains(&node.id) {
-        p.amber_text
-    } else {
-        p.text_0
-    };
+    let ink = if current || drawn.lit.contains(&node.id) { p.amber_text } else { p.text_0 };
     let size_words = format!("{} {}", braces(node.kind), node.size);
-    let size = text(
-        ui,
-        &size_words,
-        10.0 * zoom,
-        400.0,
-        FontFamily::Monospace,
-        p.text_2,
-    );
-    let size_at = pos2(
-        head.right() - pad - size.size().x,
-        head.center().y - size.size().y / 2.0,
-    );
-    let name = text(
-        ui,
-        &node.label,
-        FONT * zoom,
-        700.0,
-        FontFamily::Monospace,
-        ink,
-    );
+    let size = text(ui, &size_words, 10.0 * zoom, 400.0, FontFamily::Monospace, p.text_2);
+    let size_at = pos2(head.right() - pad - size.size().x, head.center().y - size.size().y / 2.0);
+    let name = text(ui, &node.label, FONT * zoom, 700.0, FontFamily::Monospace, ink);
     let name_at = pos2(head.left() + pad, head.center().y - name.size().y / 2.0);
     painter.galley(name_at, name, ink);
     painter.galley(size_at, size, p.text_2);
     if !response.clicked() || explorer.ground.dragged.is_some() {
         return None;
     }
-    explorer.ground.cursor = Some(Cursor {
-        node: node.path.clone(),
-        row: None,
-    });
+    explorer.ground.cursor = Some(Cursor { node: node.path.clone(), row: None });
     explorer.select(&node.path);
     Some(node.path.clone())
 }
@@ -512,65 +429,38 @@ fn draw_row(
     }
     let pad = 10.0 * zoom;
     let middle = |height: f32| rect.center().y - height / 2.0;
-    let key = text(
-        ui,
-        &row.key,
-        FONT * zoom,
-        400.0,
-        FontFamily::Monospace,
-        p.text_1,
-    );
+    let key = text(ui, &row.key, FONT * zoom, 400.0, FontFamily::Monospace, p.text_1);
     let left = rect.left() + pad + key.size().x + 8.0 * zoom;
     painter.galley(pos2(rect.left() + pad, middle(key.size().y)), key, p.text_1);
     let mut right = rect.right() - pad;
     if row.opens {
         let chevron = if open { "‹" } else { "›" };
-        let mark = text(
-            ui,
-            chevron,
-            FONT * zoom,
-            400.0,
-            FontFamily::Monospace,
-            p.text_2,
-        );
+        let mark = text(ui, chevron, FONT * zoom, 400.0, FontFamily::Monospace, p.text_2);
         right -= mark.size().x;
         painter.galley(pos2(right, middle(mark.size().y)), mark, p.text_2);
         right -= 8.0 * zoom;
     }
     let ink = kind_colour(p, row.kind);
-    let value = text(
-        ui,
-        &row.value,
-        FONT * zoom,
-        400.0,
-        FontFamily::Monospace,
-        ink,
-    );
+    let value = text(ui, &row.value, FONT * zoom, 400.0, FontFamily::Monospace, ink);
     let x = (right - value.size().x).max(left);
     let room = Rect::from_x_y_ranges(left..=right.max(left), rect.y_range());
-    painter
-        .with_clip_rect(room.intersect(painter.clip_rect()))
-        .galley(pos2(x, middle(value.size().y)), value, ink);
+    painter.with_clip_rect(room.intersect(painter.clip_rect())).galley(
+        pos2(x, middle(value.size().y)),
+        value,
+        ink,
+    );
     response.clicked()
 }
 
 fn round(value: f32) -> u8 {
     // A corner of a few points, never past a byte.
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "clamped first"
-    )]
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
     let rounded = value.clamp(0.0, 255.0).round() as u8;
     rounded
 }
 
 fn braces(kind: JsonKind) -> &'static str {
-    if kind == JsonKind::Object {
-        "{ }"
-    } else {
-        "[ ]"
-    }
+    if kind == JsonKind::Object { "{ }" } else { "[ ]" }
 }
 
 /// The path, which a test and the e2e driver find an entry by — no translation touches it — and
@@ -588,11 +478,7 @@ pub(super) fn describe(ui: &Ui, response: &Response, path: &str, open: Option<bo
 fn drag(ui: &Ui, explorer: &mut Explorer, node: &JsonNode, body: &Response, plane: &Plane) {
     let units = vec2(plane.column, ROW_PX) * plane.zoom;
     if body.drag_started() {
-        let from = explorer
-            .offsets
-            .get(&node.path)
-            .copied()
-            .unwrap_or(Vec2::ZERO);
+        let from = explorer.offsets.get(&node.path).copied().unwrap_or(Vec2::ZERO);
         explorer.ground.dragged = Some((node.path.clone(), from));
     }
     if body.dragged()
@@ -627,10 +513,7 @@ fn overlays(ui: &mut Ui, explorer: &mut Explorer, ground: Rect, language: Langua
     }
     let width = 120.0;
     let at = Rect::from_min_size(
-        pos2(
-            ground.right() - 16.0 - width,
-            ground.bottom() - 16.0 - TOOL_HEIGHT,
-        ),
+        pos2(ground.right() - 16.0 - width, ground.bottom() - 16.0 - TOOL_HEIGHT),
         vec2(width, TOOL_HEIGHT),
     );
     let mut corner = ui.new_child(
@@ -639,22 +522,18 @@ fn overlays(ui: &mut Ui, explorer: &mut Explorer, ground: Rect, language: Langua
             .max_rect(at)
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
-    corner.spacing_mut().item_spacing.x = 2.0;
+    corner.spacing_mut().item_spacing.x = gap::LINE;
     let p = palette(ui.ctx());
     corner.painter().rect(
         at,
-        CornerRadius::same(8),
+        CornerRadius::same(radius::MENU),
         p.bg_2,
         Stroke::new(1.0, p.line),
         StrokeKind::Inside,
     );
-    if widgets::IconButton::new(
-        crate::theme::icons::Icon::Plus,
-        &tr(keys::json::ZOOM_IN),
-        "json-zoom-in",
-    )
-    .show(&mut corner)
-    .clicked()
+    if widgets::IconButton::new(crate::theme::icons::Icon::Plus, &tr(keys::json::ZOOM_IN), "json-zoom-in")
+        .show(&mut corner)
+        .clicked()
     {
         explorer.ground.zoom_by(ground, 1);
     }
@@ -666,13 +545,9 @@ fn overlays(ui: &mut Ui, explorer: &mut Explorer, ground: Rect, language: Langua
     {
         explorer.ground.zoom_to(ground, 1.0);
     }
-    if widgets::IconButton::new(
-        crate::theme::icons::Icon::Minus,
-        &tr(keys::json::ZOOM_OUT),
-        "json-zoom-out",
-    )
-    .show(&mut corner)
-    .clicked()
+    if widgets::IconButton::new(crate::theme::icons::Icon::Minus, &tr(keys::json::ZOOM_OUT), "json-zoom-out")
+        .show(&mut corner)
+        .clicked()
     {
         explorer.ground.zoom_by(ground, -1);
     }
@@ -690,10 +565,7 @@ fn fit(
         let offset = offsets.get(&node.path).copied().unwrap_or(Vec2::ZERO);
         let x = as_f32(node.x) + offset.x;
         let y = as_f32(node.y) + offset.y;
-        Rect::from_min_max(
-            pos2(x, y),
-            pos2(x + as_f32(node.width), y + as_f32(node.height)),
-        )
+        Rect::from_min_max(pos2(x, y), pos2(x + as_f32(node.width), y + as_f32(node.height)))
     });
     let Some(bounds) = placed.reduce(Rect::union) else {
         return;
@@ -702,10 +574,7 @@ fn fit(
     if size.x <= 0.0 || size.y <= 0.0 {
         return;
     }
-    let room = vec2(
-        rect.width() - 2.0 * START.x,
-        rect.height() - START.y - START.x,
-    );
+    let room = vec2(rect.width() - 2.0 * START.x, rect.height() - START.y - START.x);
     let scale = (room.x / size.x).min(room.y / size.y).clamp(SCALES[0], 1.0);
     ground.zoom = Some(scale);
     ground.pan = Some(vec2(
@@ -719,13 +588,8 @@ fn cursor_rect(explorer: &Explorer, graph: &JsonGraph, plane: &Plane) -> Option<
     let node = graph.nodes.iter().find(|node| node.path == cursor.node)?;
     let placed = plane.rect(node, placed_offset(explorer, &node.path));
     let line = ROW_PX * plane.zoom;
-    let row = cursor
-        .row
-        .map_or(0.0, |row| as_f32(u32::try_from(row + 1).unwrap_or(0)));
-    Some(Rect::from_min_size(
-        placed.min + vec2(0.0, row * line),
-        vec2(placed.width(), line),
-    ))
+    let row = cursor.row.map_or(0.0, |row| as_f32(u32::try_from(row + 1).unwrap_or(0)));
+    Some(Rect::from_min_size(placed.min + vec2(0.0, row * line), vec2(placed.width(), line)))
 }
 
 /// Pans just enough to bring the cursor inside the ground.
@@ -757,21 +621,15 @@ fn keys_of(ui: &Ui, explorer: &mut Explorer, view: &JsonView, escaped: bool) -> 
     }
     let Some(cursor) = explorer.ground.cursor.clone() else {
         let arrow = ui.input(|input| {
-            [
-                Key::ArrowDown,
-                Key::ArrowUp,
-                Key::ArrowLeft,
-                Key::ArrowRight,
-            ]
-            .iter()
-            .any(|key| input.key_pressed(*key))
+            [Key::ArrowDown, Key::ArrowUp, Key::ArrowLeft, Key::ArrowRight]
+                .iter()
+                .any(|key| input.key_pressed(*key))
         });
         let root = graph.nodes.first()?;
         return arrow.then(|| move_to(explorer, root, None));
     };
     let node = graph.nodes.iter().find(|node| node.path == cursor.node)?;
-    let pressed =
-        |modifiers: Modifiers, key: Key| ui.input_mut(|input| input.consume_key(modifiers, key));
+    let pressed = |modifiers: Modifiers, key: Key| ui.input_mut(|input| input.consume_key(modifiers, key));
     if escaped {
         if cursor.row.is_none() && node.parent.is_none() {
             return None;
@@ -786,11 +644,7 @@ fn keys_of(ui: &Ui, explorer: &mut Explorer, view: &JsonView, escaped: bool) -> 
         (Key::ArrowDown, vec2(0.0, NUDGE.y)),
     ] {
         if pressed(Modifiers::ALT, key) {
-            let from = explorer
-                .offsets
-                .get(&node.path)
-                .copied()
-                .unwrap_or(Vec2::ZERO);
+            let from = explorer.offsets.get(&node.path).copied().unwrap_or(Vec2::ZERO);
             explorer.move_node(&node.path, from + step);
             explorer.ground.reveal = true;
             return None;
@@ -833,10 +687,7 @@ fn keys_of(ui: &Ui, explorer: &mut Explorer, view: &JsonView, escaped: bool) -> 
 }
 
 fn move_to(explorer: &mut Explorer, node: &JsonNode, row: Option<usize>) -> String {
-    explorer.ground.cursor = Some(Cursor {
-        node: node.path.clone(),
-        row,
-    });
+    explorer.ground.cursor = Some(Cursor { node: node.path.clone(), row });
     let path = row
         .and_then(|at| node.rows.get(at))
         .map_or_else(|| node.path.clone(), |row| row.path.clone());
@@ -845,12 +696,7 @@ fn move_to(explorer: &mut Explorer, node: &JsonNode, row: Option<usize>) -> Stri
 }
 
 /// From a row to its header, from a header to the row that opened it.
-fn go_up(
-    explorer: &mut Explorer,
-    graph: &JsonGraph,
-    node: &JsonNode,
-    row: Option<usize>,
-) -> Option<String> {
+fn go_up(explorer: &mut Explorer, graph: &JsonGraph, node: &JsonNode, row: Option<usize>) -> Option<String> {
     if row.is_some() {
         return Some(move_to(explorer, node, None));
     }

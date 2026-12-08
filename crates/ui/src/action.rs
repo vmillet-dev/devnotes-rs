@@ -1,4 +1,4 @@
-//! What drawing asks for, applied at the end of the frame (plan § 3.4, D13): drawing reads a
+//! What drawing asks for, applied at the end of the frame (D13): drawing reads a
 //! screen's state and pushes actions; the state changes only in `AppState::apply`. Keys, menus,
 //! the palette, the tray and a second launch all speak this one language.
 
@@ -22,8 +22,9 @@ pub enum Action {
 pub enum AppAction {
     ShowArea(Area),
     SetAppearance(Appearance),
-    DismissError,
-    DismissStatus,
+    /// The failure of that number, as of the report.
+    DismissError(u64),
+    DismissStatus(u64),
     /// The library rail's width, once its edge rests.
     SetRailWidth(u16),
     /// The history list's width, once its edge rests.
@@ -34,6 +35,8 @@ pub enum AppAction {
     ToggleRail,
     /// `Ctrl+Shift+T`: the tools' search, from any area.
     SearchTools,
+    /// The title bar's controls, its empty space, the window's edges.
+    Window(crate::titlebar::window::Ask),
 }
 
 /// Asked from outside the window: a global shortcut, the tray, a second launch.
@@ -49,13 +52,7 @@ pub enum GlobalAction {
 }
 
 impl GlobalAction {
-    pub const ALL: [Self; 5] = [
-        Self::Capture,
-        Self::NewNote,
-        Self::Palette,
-        Self::PaletteHere,
-        Self::Quit,
-    ];
+    pub const ALL: [Self; 5] = [Self::Capture, Self::NewNote, Self::Palette, Self::PaletteHere, Self::Quit];
 
     /// The name a second launch of the `e2e` flavour hands over (`--action new-note`).
     pub fn name(self) -> &'static str {

@@ -9,8 +9,8 @@
 use engine::http::environments::Variable;
 use engine::http::graphql::GraphqlDocument;
 use engine::http::model::{
-    Extraction, HttpMethod, HttpRequest, HttpRequestDraft, HttpRequestPatch, HttpTree, KeyValue,
-    NewPlace, RequestAuth, RequestBody, RequestDocument, RequestKind, RequestScripts,
+    Extraction, HttpMethod, HttpRequest, HttpRequestDraft, HttpRequestPatch, HttpTree, KeyValue, NewPlace,
+    RequestAuth, RequestBody, RequestDocument, RequestKind, RequestScripts,
 };
 use engine::http::query::QuerySide;
 use engine::http::transport::TransportSettings;
@@ -220,11 +220,7 @@ impl Tabs {
 
     /// Once a frame while the area is shown.
     pub fn update(&mut self, backend: &Backend, errors: &mut ErrorNotifier) -> Answered {
-        let mut answered = Answered {
-            rekeyed: Vec::new(),
-            saved: false,
-            changed_preferences: false,
-        };
+        let mut answered = Answered { rekeyed: Vec::new(), saved: false, changed_preferences: false };
         if let Some((ids, active)) = self.to_restore.take() {
             let pending = api::http::requests(backend, ids);
             self.restoring = Some((pending, active));
@@ -274,12 +270,9 @@ impl Tabs {
                 return true;
             };
             match answer {
-                Ok(request) => saved.push((
-                    saving.key.clone(),
-                    saving.sent.clone(),
-                    request,
-                    saving.then_close,
-                )),
+                Ok(request) => {
+                    saved.push((saving.key.clone(), saving.sent.clone(), request, saving.then_close));
+                }
                 Err(error) => errors.report(i18n::keys::http::FAILED, &error),
             }
             false
@@ -345,9 +338,7 @@ impl Tabs {
     pub fn unsaved_among(&self, ids: &[String]) -> Vec<String> {
         self.open
             .iter()
-            .filter(|tab| {
-                tab.request_id.as_ref().is_some_and(|id| ids.contains(id)) && tab.is_dirty()
-            })
+            .filter(|tab| tab.request_id.as_ref().is_some_and(|id| ids.contains(id)) && tab.is_dirty())
             .map(|tab| tab.draft.name.clone())
             .collect()
     }
@@ -364,19 +355,9 @@ impl Tabs {
     pub fn new_request(&mut self, kind: RequestKind, name: String) {
         self.drafts += 1;
         let key = format!("draft-{}", self.drafts);
-        let draft = Draft {
-            name,
-            kind,
-            method: HttpMethod::Get,
-            document: RequestDocument::default(),
-        };
-        self.open.push(Tab {
-            key: key.clone(),
-            request_id: None,
-            place: None,
-            saved: None,
-            draft,
-        });
+        let draft = Draft { name, kind, method: HttpMethod::Get, document: RequestDocument::default() };
+        self.open
+            .push(Tab { key: key.clone(), request_id: None, place: None, saved: None, draft });
         self.active = Some(key);
     }
 
@@ -421,6 +402,29 @@ impl Tabs {
     pub fn activate(&mut self, key: &str) {
         if self.find(key).is_some() {
             self.active = Some(key.to_owned());
+        }
+    }
+
+    /// A tab put down in the strip at `gap`: 0 before the first tab, the count after the last.
+    /// The tab in front stays in front.
+    pub fn move_to(&mut self, key: &str, gap: usize) {
+        let Some(at) = self.open.iter().position(|tab| tab.key == key) else {
+            return;
+        };
+        let tab = self.open.remove(at);
+        let to = if gap > at { gap - 1 } else { gap };
+        self.open.insert(to.min(self.open.len()), tab);
+    }
+
+    /// One place to the left or to the right; nothing past either end.
+    pub fn nudge(&mut self, key: &str, right: bool) {
+        let Some(at) = self.open.iter().position(|tab| tab.key == key) else {
+            return;
+        };
+        match (right, at) {
+            (true, _) if at + 1 < self.open.len() => self.move_to(key, at + 2),
+            (false, 1..) => self.move_to(key, at - 1),
+            _ => {}
         }
     }
 
@@ -472,10 +476,7 @@ impl Tabs {
 
     /// The answer to that question: one write for the request and what it lacks.
     pub fn save_to(&mut self, backend: &Backend, key: &str, target: SaveTarget) {
-        let then_close = self
-            .asking_place
-            .take()
-            .is_some_and(|(_, then_close)| then_close);
+        let then_close = self.asking_place.take().is_some_and(|(_, then_close)| then_close);
         let Some(tab) = self.find(key) else {
             return;
         };
@@ -489,14 +490,8 @@ impl Tabs {
         };
         let create = match target.create {
             ToCreate::Nothing => None,
-            ToCreate::Collection(name) => Some(NewPlace {
-                collection: Some(name),
-                folder: None,
-            }),
-            ToCreate::Folder(name) => Some(NewPlace {
-                collection: None,
-                folder: Some(name),
-            }),
+            ToCreate::Collection(name) => Some(NewPlace { collection: Some(name), folder: None }),
+            ToCreate::Folder(name) => Some(NewPlace { collection: None, folder: Some(name) }),
         };
         self.creating.push(Creating {
             key: key.to_owned(),
@@ -554,12 +549,8 @@ impl Tabs {
             document: Some(draft.document.clone()),
         };
         let pending = api::http::save_request(backend, id, patch);
-        self.saving.push(Saving {
-            key: key.to_owned(),
-            sent: draft,
-            pending,
-            then_close,
-        });
+        self.saving
+            .push(Saving { key: key.to_owned(), sent: draft, pending, then_close });
     }
 
     /// Closed at once when closing costs nothing; asked first otherwise: what was typed, or the
@@ -604,10 +595,8 @@ impl Tabs {
                 gone.push(tab.key.clone());
                 continue;
             };
-            tab.place = Some(Place {
-                collection_id: held.collection_id.clone(),
-                folder_id: held.folder_id.clone(),
-            });
+            tab.place =
+                Some(Place { collection_id: held.collection_id.clone(), folder_id: held.folder_id.clone() });
             if saved.name != held.name {
                 saved.name.clone_from(&held.name);
                 tab.draft.name.clone_from(&held.name);
@@ -619,11 +608,7 @@ impl Tabs {
     }
 
     pub fn remember(&self, preferences: &mut Preferences) {
-        let open: Vec<&str> = self
-            .open
-            .iter()
-            .filter_map(|tab| tab.request_id.as_deref())
-            .collect();
+        let open: Vec<&str> = self.open.iter().filter_map(|tab| tab.request_id.as_deref()).collect();
         let stored = serde_json::json!({ "open": open, "active": self.active_request() });
         preferences.set(TABS_KEY, &stored.to_string());
     }
@@ -676,10 +661,7 @@ mod tests {
 
         assert!(tabs.active().unwrap().is_dirty());
         assert_eq!(tabs.active().unwrap().draft.kind, RequestKind::Websocket);
-        assert_eq!(
-            preferences.get(TABS_KEY),
-            Some(r#"{"open":["login"],"active":null}"#)
-        );
+        assert_eq!(preferences.get(TABS_KEY), Some(r#"{"open":["login"],"active":null}"#));
     }
 
     #[test]
@@ -698,20 +680,63 @@ mod tests {
         assert_eq!(tabs.active_key(), Some("a"));
     }
 
+    fn keys(tabs: &Tabs) -> Vec<&str> {
+        tabs.tabs().iter().map(|tab| tab.key.as_str()).collect()
+    }
+
+    #[test]
+    fn a_tab_is_moved_between_two_others_and_the_one_in_front_stays() {
+        let mut tabs = opened(&["a", "b", "c", "d"]);
+        tabs.activate("b");
+
+        tabs.move_to("a", 3);
+        assert_eq!(keys(&tabs), ["b", "c", "a", "d"]);
+        tabs.move_to("d", 0);
+        assert_eq!(keys(&tabs), ["d", "b", "c", "a"]);
+        tabs.move_to("b", 4);
+        assert_eq!(keys(&tabs), ["d", "c", "a", "b"]);
+        tabs.move_to("c", 1);
+        assert_eq!(keys(&tabs), ["d", "c", "a", "b"]);
+        tabs.move_to("gone", 0);
+        assert_eq!(keys(&tabs), ["d", "c", "a", "b"]);
+        assert_eq!(tabs.active_key(), Some("b"));
+    }
+
+    #[test]
+    fn the_keys_move_a_tab_one_place_and_never_past_an_end() {
+        let mut tabs = opened(&["a", "b", "c"]);
+
+        tabs.nudge("a", true);
+        assert_eq!(keys(&tabs), ["b", "a", "c"]);
+        tabs.nudge("a", true);
+        tabs.nudge("a", true);
+        assert_eq!(keys(&tabs), ["b", "c", "a"]);
+        tabs.nudge("b", false);
+        assert_eq!(keys(&tabs), ["b", "c", "a"]);
+        tabs.nudge("a", false);
+        assert_eq!(keys(&tabs), ["b", "a", "c"]);
+    }
+
+    #[test]
+    fn the_order_of_the_strip_is_what_is_remembered() {
+        let mut tabs = opened(&["a", "b", "c"]);
+        let mut preferences = Preferences::default();
+
+        tabs.move_to("c", 0);
+        tabs.remember(&mut preferences);
+
+        assert_eq!(preferences.get(TABS_KEY), Some(r#"{"open":["c","a","b"],"active":"c"}"#));
+    }
+
     #[test]
     fn a_tab_follows_a_rename_and_closes_with_its_deletion() {
         use super::super::tree::tests::{collection, request as node};
         let mut tabs = opened(&["login", "gone"]);
         tabs.edit("login", |draft| draft.method = HttpMethod::Put);
         let mut tree = HttpTree {
-            collections: vec![collection(
-                "API",
-                vec![node("login", HttpMethod::Get, RequestKind::Http)],
-            )],
+            collections: vec![collection("API", vec![node("login", HttpMethod::Get, RequestKind::Http)])],
         };
-        if let engine::http::model::HttpNode::Request { request } =
-            &mut tree.collections[0].children[0]
-        {
+        if let engine::http::model::HttpNode::Request { request } = &mut tree.collections[0].children[0] {
             request.name = "Connexion".to_owned();
         }
 
@@ -729,26 +754,15 @@ mod tests {
         let mut tabs = opened(&["login"]);
 
         tabs.edit("login", |draft| {
-            draft.apply(DraftEdit::Url(
-                "https://api.test/users?page=2&q=a".to_owned(),
-            ));
+            draft.apply(DraftEdit::Url("https://api.test/users?page=2&q=a".to_owned()));
         });
         let params = &tabs.tabs()[0].draft.document.params;
-        assert_eq!(
-            params
-                .iter()
-                .map(|row| row.key.as_str())
-                .collect::<Vec<_>>(),
-            ["page", "q"]
-        );
+        assert_eq!(params.iter().map(|row| row.key.as_str()).collect::<Vec<_>>(), ["page", "q"]);
 
         let mut kept = params.clone();
         kept[0].enabled = false;
         tabs.edit("login", |draft| draft.apply(DraftEdit::Params(kept)));
-        assert_eq!(
-            tabs.tabs()[0].draft.document.url,
-            "https://api.test/users?q=a"
-        );
+        assert_eq!(tabs.tabs()[0].draft.document.url, "https://api.test/users?q=a");
         assert_eq!(tabs.tabs()[0].draft.document.params.len(), 2);
     }
 
@@ -757,10 +771,7 @@ mod tests {
         let mut preferences = Preferences::default();
         preferences.set(TABS_KEY, r#"{"open":["a",3,null,"b"],"active":7}"#);
 
-        assert_eq!(
-            read_stored(&preferences),
-            (vec!["a".to_owned(), "b".to_owned()], None)
-        );
+        assert_eq!(read_stored(&preferences), (vec!["a".to_owned(), "b".to_owned()], None));
         preferences.set(TABS_KEY, "not json");
         assert_eq!(read_stored(&preferences), (Vec::new(), None));
     }

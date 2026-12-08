@@ -1,5 +1,6 @@
 //! How a request travels; each field left unset takes what is above it, shown beside it.
 
+use crate::theme::tokens::font;
 use std::collections::HashMap;
 
 use egui::{Grid, Ui, Vec2};
@@ -71,19 +72,9 @@ pub(crate) fn show(
     } else {
         keys::http::transport::INHERITED
     });
-    let yes_no = |value: bool| {
-        tr(if value {
-            keys::http::transport::ON
-        } else {
-            keys::http::transport::OFF
-        })
-    };
+    let yes_no = |value: bool| tr(if value { keys::http::transport::ON } else { keys::http::transport::OFF });
     let (on, off) = (yes_no(true), yes_no(false));
-    let options = [
-        (Switch::Above, inherit.as_str()),
-        (Switch::On, on.as_str()),
-        (Switch::Off, off.as_str()),
-    ];
+    let options = [(Switch::Above, inherit.as_str()), (Switch::On, on.as_str()), (Switch::Off, off.as_str())];
     let mut settings = field.settings;
     let mut changed = false;
     Grid::new("http-transport")
@@ -108,24 +99,15 @@ pub(crate) fn show(
                 author_id: "http-transport-followRedirects",
                 above: &above,
             };
-            changed |= switch(
-                ui,
-                (&row, language),
-                &options,
-                &mut settings.follow_redirects,
-            );
+            changed |= switch(ui, (&row, language), &options, &mut settings.follow_redirects);
             let above = format!("{inherit} · {}", base.max_redirects);
             let row = Row {
                 label: keys::http::transport::MAX_REDIRECTS,
                 author_id: "http-transport-maxRedirects",
                 above: &above,
             };
-            changed |= number(
-                ui,
-                (&row, language),
-                (&mut settings.max_redirects, base.max_redirects, 0),
-                typed,
-            );
+            changed |=
+                number(ui, (&row, language), (&mut settings.max_redirects, base.max_redirects, 0), typed);
             let above = format!("{inherit} · {}", yes_no(base.verify_tls));
             let row = Row {
                 label: keys::http::transport::VERIFY_TLS,
@@ -150,7 +132,7 @@ pub(crate) fn show(
 fn label(ui: &mut Ui, row: &Row<'_>, language: i18n::Language) {
     let p = palette(ui.ctx());
     let words = i18n::translate(language, row.label, &[]);
-    let words = egui::RichText::new(words).size(12.5).color(p.text_1);
+    let words = egui::RichText::new(words).size(font::BODY).color(p.text_1);
     ui.add(egui::Label::new(words));
 }
 
@@ -158,7 +140,7 @@ fn label(ui: &mut Ui, row: &Row<'_>, language: i18n::Language) {
 fn from(ui: &mut Ui, row: &Row<'_>, set: bool) {
     let p = palette(ui.ctx());
     let words = if set { "" } else { row.above };
-    let words = egui::RichText::new(words).size(12.0).color(p.text_2);
+    let words = egui::RichText::new(words).size(font::LABEL).color(p.text_2);
     let shown = ui.add(egui::Label::new(words));
     widgets::address(ui, &shown, "http-transport-from");
     ui.end_row();
@@ -173,9 +155,7 @@ fn switch(
     label(ui, row, language);
     let name = i18n::translate(language, row.label, &[]);
     let mut chosen = Switch::of(*value);
-    let changed = ChoiceMenu::new(&name, row.author_id, options)
-        .show(ui, &mut chosen)
-        .changed();
+    let changed = ChoiceMenu::new(&name, row.author_id, options).show(ui, &mut chosen).changed();
     *value = chosen.value();
     from(ui, row, value.is_some());
     changed
@@ -197,10 +177,7 @@ fn number(
     let response = ui
         .vertical(|ui| {
             ui.set_width(NUMBER);
-            TextField::new(&mut text, &name, row.author_id)
-                .compact()
-                .hint(&hint)
-                .show(ui)
+            TextField::new(&mut text, &name, row.author_id).compact().hint(&hint).show(ui)
         })
         .inner;
     if response.changed() {
@@ -221,7 +198,7 @@ fn number(
 fn insecure(ui: &mut Ui, language: i18n::Language) {
     let p = palette(ui.ctx());
     let words = i18n::translate(language, keys::http::transport::INSECURE, &[]);
-    let words = egui::RichText::new(words).size(12.5).color(p.amber_text);
+    let words = egui::RichText::new(words).size(font::BODY).color(p.amber_text);
     let shown = ui.add(egui::Label::new(words).wrap());
     widgets::address(ui, &shown, "http-transport-insecure");
 }

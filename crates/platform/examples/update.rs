@@ -13,11 +13,7 @@ fn main() -> ExitCode {
         eprintln!("usage: update <running version> <latest.json URL> <public key>");
         return ExitCode::from(64);
     };
-    let updater = platform::updater::system(&Source {
-        version,
-        endpoint,
-        public_key,
-    });
+    let updater = platform::updater::system(&Source { version, endpoint, public_key });
     match updater.check() {
         Ok(Some(update)) => println!("offered: {}", update.version),
         Ok(None) => {

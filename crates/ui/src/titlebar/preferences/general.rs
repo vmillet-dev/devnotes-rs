@@ -1,6 +1,7 @@
 //! What is left once the keys and the library's protection have pages of their own: how the
 //! application looks, how it behaves, and what it says. Everything here edits the draft.
 
+use crate::theme::tokens::{font, gap};
 use egui::{Align, FontFamily, Layout, RichText, Sense, Stroke, Ui, Vec2};
 use engine::app_info::METADATA;
 use engine::folders::board::PreviewLines;
@@ -36,7 +37,7 @@ pub(super) fn show(
     cards(ui, language, lines);
     editor(ui, language, &mut settings);
     calculation(ui, language, &mut settings);
-    behaviour(ui, language, &mut settings);
+    behaviour(ui, language, state.tray_shown, &mut settings);
     group(ui, language, keys::settings::quick_paste::TITLE);
     switch_row(
         ui,
@@ -64,39 +65,36 @@ fn appearance(ui: &mut Ui, language: Language, settings: &mut Settings) {
         (LocaleChoice::Fr, tr(keys::locale::FR)),
         (LocaleChoice::En, tr(keys::locale::EN)),
     ];
-    let locales: Vec<(LocaleChoice, &str)> = locales
-        .iter()
-        .map(|(choice, name)| (*choice, name.as_str()))
-        .collect();
+    let locales: Vec<(LocaleChoice, &str)> =
+        locales.iter().map(|(choice, name)| (*choice, name.as_str())).collect();
     let label = tr(keys::settings::appearance::LANGUAGE);
     row(ui, &label, |ui| {
-        ChoiceMenu::new(&label, "setting-locale", &locales).show(ui, &mut settings.locale);
+        ChoiceMenu::new(&label, "setting-locale", &locales)
+            .keyed(widgets::variant)
+            .show(ui, &mut settings.locale);
     });
     let themes = [
         (Appearance::System, tr(keys::settings::theme::SYSTEM)),
         (Appearance::Dark, tr(keys::settings::theme::DARK)),
         (Appearance::Light, tr(keys::settings::theme::LIGHT)),
     ];
-    let themes: Vec<(Appearance, &str)> = themes
-        .iter()
-        .map(|(choice, name)| (*choice, name.as_str()))
-        .collect();
+    let themes: Vec<(Appearance, &str)> =
+        themes.iter().map(|(choice, name)| (*choice, name.as_str())).collect();
     row(ui, &tr(keys::settings::appearance::THEME), |ui| {
-        Segmented::new(&themes, "setting-theme").show(ui, &mut settings.theme);
+        Segmented::new(&themes, "setting-theme")
+            .keyed(widgets::variant)
+            .show(ui, &mut settings.theme);
     });
     let densities = [
-        (
-            Density::Comfortable,
-            tr(keys::settings::density::COMFORTABLE),
-        ),
+        (Density::Comfortable, tr(keys::settings::density::COMFORTABLE)),
         (Density::Compact, tr(keys::settings::density::COMPACT)),
     ];
-    let densities: Vec<(Density, &str)> = densities
-        .iter()
-        .map(|(choice, name)| (*choice, name.as_str()))
-        .collect();
+    let densities: Vec<(Density, &str)> =
+        densities.iter().map(|(choice, name)| (*choice, name.as_str())).collect();
     row(ui, &tr(keys::settings::appearance::DENSITY), |ui| {
-        Segmented::new(&densities, "setting-density").show(ui, &mut settings.density);
+        Segmented::new(&densities, "setting-density")
+            .keyed(widgets::variant)
+            .show(ui, &mut settings.density);
     });
 }
 
@@ -104,21 +102,14 @@ fn appearance(ui: &mut Ui, language: Language, settings: &mut Settings) {
 fn cards(ui: &mut Ui, language: Language, lines: &mut PreviewLines) {
     use keys::settings::cards;
     group(ui, language, cards::TITLE);
-    let counts: Vec<(PreviewLines, &str)> = PreviewLines::ALL
-        .iter()
-        .map(|lines| (*lines, lines.as_str()))
-        .collect();
-    row(
-        ui,
-        &i18n::translate(language, cards::PREVIEW_LINES, &[]),
-        |ui| {
-            Segmented::new(&counts, "setting-preview-lines").show(ui, lines);
-        },
-    );
-    note(
-        ui,
-        &i18n::translate(language, cards::PREVIEW_LINES_HINT, &[]),
-    );
+    let counts: Vec<(PreviewLines, &str)> =
+        PreviewLines::ALL.iter().map(|lines| (*lines, lines.as_str())).collect();
+    row(ui, &i18n::translate(language, cards::PREVIEW_LINES, &[]), |ui| {
+        Segmented::new(&counts, "setting-preview-lines")
+            .keyed(|lines| lines.as_str().to_owned())
+            .show(ui, lines);
+    });
+    note(ui, &i18n::translate(language, cards::PREVIEW_LINES_HINT, &[]));
 }
 
 fn editor(ui: &mut Ui, language: Language, settings: &mut Settings) {
@@ -127,46 +118,30 @@ fn editor(ui: &mut Ui, language: Language, settings: &mut Settings) {
     let kinds = [
         (NoteKind::Note, tr(keys::settings::note_kind::NOTE)),
         (NoteKind::Snippet, tr(keys::settings::note_kind::SNIPPET)),
-        (
-            NoteKind::Checklist,
-            tr(keys::settings::note_kind::CHECKLIST),
-        ),
+        (NoteKind::Checklist, tr(keys::settings::note_kind::CHECKLIST)),
         (NoteKind::Calc, tr(keys::settings::note_kind::CALC)),
     ];
-    let kinds: Vec<(NoteKind, &str)> = kinds
-        .iter()
-        .map(|(choice, name)| (*choice, name.as_str()))
-        .collect();
+    let kinds: Vec<(NoteKind, &str)> = kinds.iter().map(|(choice, name)| (*choice, name.as_str())).collect();
     row(ui, &tr(keys::settings::editor::DEFAULT_KIND), |ui| {
-        Segmented::new(&kinds, "setting-note-kind").show(ui, &mut settings.default_note_kind);
+        Segmented::new(&kinds, "setting-note-kind")
+            .keyed(|kind| kind.as_str().to_owned())
+            .show(ui, &mut settings.default_note_kind);
     });
     let indents = [
         (IndentChoice::Language, tr(keys::settings::indent::LANGUAGE)),
-        (
-            IndentChoice::TwoSpaces,
-            tr(keys::settings::indent::TWO_SPACES),
-        ),
-        (
-            IndentChoice::FourSpaces,
-            tr(keys::settings::indent::FOUR_SPACES),
-        ),
+        (IndentChoice::TwoSpaces, tr(keys::settings::indent::TWO_SPACES)),
+        (IndentChoice::FourSpaces, tr(keys::settings::indent::FOUR_SPACES)),
         (IndentChoice::Tab, tr(keys::settings::indent::TAB)),
     ];
-    let indents: Vec<(IndentChoice, &str)> = indents
-        .iter()
-        .map(|(choice, name)| (*choice, name.as_str()))
-        .collect();
+    let indents: Vec<(IndentChoice, &str)> =
+        indents.iter().map(|(choice, name)| (*choice, name.as_str())).collect();
     let label = tr(keys::settings::editor::INDENT);
     row(ui, &label, |ui| {
-        ChoiceMenu::new(&label, "setting-indent", &indents).show(ui, &mut settings.code_indent);
+        ChoiceMenu::new(&label, "setting-indent", &indents)
+            .keyed(widgets::variant)
+            .show(ui, &mut settings.code_indent);
     });
-    switch_row(
-        ui,
-        language,
-        keys::settings::editor::WRAP,
-        "setting-code-wrap",
-        &mut settings.code_wrap,
-    );
+    switch_row(ui, language, keys::settings::editor::WRAP, "setting-code-wrap", &mut settings.code_wrap);
 }
 
 fn calculation(ui: &mut Ui, language: Language, settings: &mut Settings) {
@@ -182,15 +157,13 @@ fn calculation(ui: &mut Ui, language: Language, settings: &mut Settings) {
     let label = tr(keys::settings::calc::DECIMALS);
     row(ui, &label, |ui| {
         ChoiceMenu::new(&label, "setting-calc-decimals", &decimals)
+            .keyed(|places| places.map_or_else(|| "auto".to_owned(), |places| places.to_string()))
             .show(ui, &mut settings.calc_decimals);
     });
 
     let formats = number_formats(language);
-    let names: Vec<(usize, &str)> = formats
-        .iter()
-        .enumerate()
-        .map(|(at, (_, name))| (at, name.as_str()))
-        .collect();
+    let names: Vec<(usize, &str)> =
+        formats.iter().enumerate().map(|(at, (_, name))| (at, name.as_str())).collect();
     let mut chosen = formats
         .iter()
         .position(|(id, _)| *id == settings.calc_number_format)
@@ -199,19 +172,14 @@ fn calculation(ui: &mut Ui, language: Language, settings: &mut Settings) {
     row(ui, &label, |ui| {
         ChoiceMenu::new(&label, "setting-calc-number-format", &names).show(ui, &mut chosen);
     });
-    formats[chosen]
-        .0
-        .clone_into(&mut settings.calc_number_format);
+    formats[chosen].0.clone_into(&mut settings.calc_number_format);
 
     let dates = [
         (CalcDate::Numeric, tr(keys::settings::calc::dates::NUMERIC)),
         (CalcDate::Short, tr(keys::settings::calc::dates::SHORT)),
         (CalcDate::Long, tr(keys::settings::calc::dates::LONG)),
     ];
-    let dates: Vec<(CalcDate, &str)> = dates
-        .iter()
-        .map(|(choice, name)| (*choice, name.as_str()))
-        .collect();
+    let dates: Vec<(CalcDate, &str)> = dates.iter().map(|(choice, name)| (*choice, name.as_str())).collect();
     row(ui, &tr(keys::settings::calc::DATE_FORMAT), |ui| {
         Segmented::new(&dates, "setting-calc-date-format").show(ui, &mut settings.calc_date_format);
     });
@@ -223,17 +191,15 @@ fn number_formats(language: Language) -> Vec<(&'static str, String)> {
     let name = i18n::translate(language, keys::settings::calc::LANGUAGE, &[]);
     let mut formats = vec![(CALC_LANGUAGE, format!("{name} · {own}"))];
     formats.extend(NUMBER_FORMATS.iter().map(|format| {
-        let name = i18n::Key::find(&format!("settings.calc.locales.{}", format.id)).map_or_else(
-            || format.id.to_owned(),
-            |key| i18n::translate(language, key, &[]),
-        );
+        let name = i18n::Key::find(&format!("settings.calc.locales.{}", format.id))
+            .map_or_else(|| format.id.to_owned(), |key| i18n::translate(language, key, &[]));
         let sample = crate::notes::calc::sample(SAMPLE, format.id, language);
         (format.id, format!("{name} · {sample}"))
     }));
     formats
 }
 
-fn behaviour(ui: &mut Ui, language: Language, settings: &mut Settings) {
+fn behaviour(ui: &mut Ui, language: Language, tray_shown: bool, settings: &mut Settings) {
     use keys::settings::behavior;
     group(ui, language, behavior::TITLE);
     switch_row(
@@ -250,17 +216,9 @@ fn behaviour(ui: &mut Ui, language: Language, settings: &mut Settings) {
         "setting-minimize-to-tray",
         &mut settings.minimize_to_tray,
     );
-    switch_row(
-        ui,
-        language,
-        behavior::CLOSE_TO_TRAY,
-        "setting-close-to-tray",
-        &mut settings.close_to_tray,
-    );
-    let said = Message::new(behavior::TRAY_NOTE)
-        .with("app", METADATA.name)
-        .text(language);
-    note(ui, &said);
+    switch_row(ui, language, behavior::CLOSE_TO_TRAY, "setting-close-to-tray", &mut settings.close_to_tray);
+    let said = if tray_shown { behavior::TRAY_NOTE } else { behavior::NO_TRAY_NOTE };
+    note(ui, &Message::new(said).with("app", METADATA.name).text(language));
 }
 
 fn notifications(ui: &mut Ui, language: Language, settings: &mut Settings) {
@@ -293,16 +251,9 @@ fn notifications(ui: &mut Ui, language: Language, settings: &mut Settings) {
         .text(language);
     let undo = i18n::translate(language, notifications::UPDATE_SKIPPED_FORGET, &[]);
     ui.horizontal(|ui| {
-        let words = ui.label(
-            RichText::new(said)
-                .size(11.5)
-                .color(palette(ui.ctx()).text_2),
-        );
+        let words = ui.label(RichText::new(said).size(font::CONTROL).color(palette(ui.ctx()).text_2));
         widgets::address(ui, &words, "setting-skipped-update");
-        if widgets::Button::new(&undo, "setting-forget-skipped")
-            .show(ui)
-            .clicked()
-        {
+        if widgets::Button::new(&undo, "setting-forget-skipped").show(ui).clicked() {
             settings.skipped_update.clear();
         }
     });
@@ -310,13 +261,11 @@ fn notifications(ui: &mut Ui, language: Language, settings: &mut Settings) {
 
 pub(super) fn group(ui: &mut Ui, language: Language, title: Key) {
     let p = palette(ui.ctx());
-    ui.add_space(10.0);
+    ui.add_space(gap::INSET);
     let title = i18n::translate(language, title, &[]).to_uppercase();
-    let words = widgets::text(ui, &title, 11.0, 600.0, FontFamily::Proportional, p.text_2);
-    let (rect, _) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), words.size().y + 8.0),
-        Sense::hover(),
-    );
+    let words = widgets::text(ui, &title, font::META, 600.0, FontFamily::Proportional, p.text_2);
+    let (rect, _) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), words.size().y + 8.0), Sense::hover());
     ui.painter().galley(rect.min, words, p.text_2);
 }
 
@@ -328,32 +277,20 @@ pub(super) fn row(ui: &mut Ui, label: &str, control: impl FnOnce(&mut Ui)) {
         Layout::left_to_right(Align::Center),
         |ui| {
             ui.set_min_size(Vec2::new(ui.available_width(), ROW));
-            ui.label(RichText::new(label).size(12.5).color(p.text_1));
+            ui.label(RichText::new(label).size(font::BODY).color(p.text_1));
             // A segmented control grows down from where it starts: the row places it, not the
             // layout's centre.
             let room = ui.max_rect().shrink2(Vec2::new(0.0, (ROW - CONTROL) / 2.0));
             let reading = Layout::right_to_left(Align::Min);
-            ui.scope_builder(
-                egui::UiBuilder::new().max_rect(room).layout(reading),
-                control,
-            );
+            ui.scope_builder(egui::UiBuilder::new().max_rect(room).layout(reading), control);
         },
     );
     let rect = shown.response.rect;
-    ui.painter().hline(
-        rect.x_range(),
-        rect.bottom() - 0.5,
-        Stroke::new(1.0, p.line_soft),
-    );
+    ui.painter()
+        .hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, p.line_soft));
 }
 
-pub(super) fn switch_row(
-    ui: &mut Ui,
-    language: Language,
-    label: Key,
-    author_id: &str,
-    on: &mut bool,
-) {
+pub(super) fn switch_row(ui: &mut Ui, language: Language, label: Key, author_id: &str, on: &mut bool) {
     let label = i18n::translate(language, label, &[]);
     row(ui, &label, |ui| {
         widgets::switch(ui, &label, author_id, on, true);
@@ -361,13 +298,6 @@ pub(super) fn switch_row(
 }
 
 pub(super) fn note(ui: &mut Ui, said: &str) {
-    ui.add_space(6.0);
-    ui.add(
-        egui::Label::new(
-            RichText::new(said)
-                .size(11.5)
-                .color(palette(ui.ctx()).text_2),
-        )
-        .wrap(),
-    );
+    ui.add_space(gap::SNUG);
+    ui.add(egui::Label::new(RichText::new(said).size(font::CONTROL).color(palette(ui.ctx()).text_2)).wrap());
 }

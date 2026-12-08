@@ -1,5 +1,6 @@
 //! What every tool is drawn in: the breadcrumb, its star, Example and Clear.
 
+use crate::theme::tokens::{font, gap, radius};
 use egui::{CornerRadius, Rect, Role, Sense, Ui, UiBuilder, Vec2, WidgetInfo};
 use i18n::keys;
 
@@ -14,7 +15,7 @@ use crate::theme::palette;
 use crate::widgets::{self, Button, Kind, address, hovered, interact, towards};
 
 /// The body's margin, on every side.
-const PADDING: f32 = 20.0;
+const PADDING: f32 = gap::PANEL;
 
 pub(super) fn show(
     ui: &mut Ui,
@@ -23,7 +24,7 @@ pub(super) fn show(
     (entry, view): (&'static ToolEntry, &mut View),
     actions: &mut Actions,
 ) {
-    let (mut row, body) = bar(ui, rest, PADDING, state, actions);
+    let (mut row, body) = bar(ui, rest, state, actions);
     head(&mut row, state, (entry, view), actions);
     let (_, response) = ui.allocate_exact_size(Vec2::ZERO, Sense::hover());
     let label = entry.id;
@@ -37,13 +38,8 @@ pub(super) fn show(
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     content.set_clip_rect(body);
-    let mut drawn = Drawn {
-        entry,
-        language: state.language,
-        now: state.clock.now(),
-        actions,
-        importing: None,
-    };
+    let mut drawn =
+        Drawn { entry, language: state.language, now: state.clock.now(), actions, importing: None };
     view.session(entry).ui(&mut content, &mut drawn);
     if let Some((field, slot)) = drawn.importing
         && let Some((_, accepts)) = entry.from_note.iter().find(|(name, _)| *name == field)
@@ -65,7 +61,7 @@ fn head(
     }
     let p = palette(ui.ctx());
     let name = entry.name(language);
-    let galley = widgets::wrapped(ui, &name, (16.0, 700.0), p.text_0, f32::INFINITY);
+    let galley = widgets::wrapped(ui, &name, (font::HEADING, 700.0), p.text_0, f32::INFINITY);
     let (rect, title) = ui.allocate_exact_size(galley.size(), Sense::hover());
     title.widget_info(|| WidgetInfo::labeled(Role::Heading, true, &name));
     address(ui, &title, "tool-title");
@@ -76,32 +72,21 @@ fn head(
         actions.push(Asked::Tools(Action::ToggleFavourite(entry.id)));
     }
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
+        ui.spacing_mut().item_spacing.x = gap::INSET;
         let tool = view.session(entry);
         if tool.keeps_result() {
             save_as_note(ui, entry, tool, language, actions);
         }
-        if Button::new(&tr(keys::tools::CLEAR), "tool-clear")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&tr(keys::tools::CLEAR), "tool-clear").show(ui).clicked() {
             tool.clear();
         }
-        if tool.has_sample()
-            && Button::new(&tr(keys::tools::SAMPLE), "tool-sample")
-                .show(ui)
-                .clicked()
-        {
+        if tool.has_sample() && Button::new(&tr(keys::tools::SAMPLE), "tool-sample").show(ui).clicked() {
             tool.sample(language);
             actions.push(Asked::Tools(Action::SampleLoaded));
         }
         for action in tool.actions().into_iter().rev() {
             let id = format!("tool-action-{}", action.id);
-            if Button::new(&tr(action.label), &id)
-                .enabled(action.enabled)
-                .show(ui)
-                .clicked()
-            {
+            if Button::new(&tr(action.label), &id).enabled(action.enabled).show(ui).clicked() {
                 tool.run_action(action.id, ui.ctx());
             }
         }
@@ -144,21 +129,14 @@ fn save_as_note(
 fn crumb(ui: &mut Ui, words: &str) -> egui::Response {
     let p = palette(ui.ctx());
     let shown = format!("{words} ›");
-    let galley = widgets::text(
-        ui,
-        &shown,
-        12.5,
-        400.0,
-        egui::FontFamily::Proportional,
-        p.text_2,
-    );
+    let galley = widgets::text(ui, &shown, font::BODY, 400.0, egui::FontFamily::Proportional, p.text_2);
     let response = interact(
         ui,
         galley.size(),
         Sense::click(),
         "tool-back",
         || WidgetInfo::labeled(Role::Button, true, words),
-        CornerRadius::same(4),
+        CornerRadius::same(radius::TAG),
     );
     let ink = towards(p.text_2, p.text_0, hovered(ui, &response));
     let at = response.rect.left_center() - Vec2::new(0.0, galley.size().y / 2.0);

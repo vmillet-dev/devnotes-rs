@@ -1,0 +1,108 @@
+@let text = t();
+<section class="sec" id="app" aria-labelledby="hero-h">
+  <div class="sec-h col">
+    <span><b>01</b> / {{ text.section }}</span><span>Version {{ version }}</span>
+  </div>
+  <div class="hero col">
+    <h1 id="hero-h">{{ text.headline }}</h1>
+    <div class="hero-side">
+      <p class="lede">{{ text.lede }}</p>
+      @if (offer(); as get) {
+      <div class="cta-row">
+        <a class="btn btn-primary" [href]="get.primary.url"
+          >{{ text.downloadFor }} {{ get.label }} @if (note(get); as says) {
+          <small>{{ says }}</small>
+          }
+        </a>
+        <a class="btn btn-ghost" [routerLink]="downloadPath()">{{ text.others }}</a>
+      </div>
+      }
+    </div>
+    <ul class="facts">
+      <li><a [href]="repository">{{ text.free }}</a></li>
+      @for (fact of text.facts; track fact) {
+      <li>{{ fact }}</li>
+      }
+      <li>{{ systems() }}</li>
+    </ul>
+  </div>
+  <div class="screen col">
+    <figure class="shot">
+      <div class="frame">
+        <picture>
+          <source
+            type="image/webp"
+            [attr.media]="lightWhen()"
+            [attr.srcset]="srcset('light')"
+            [attr.sizes]="sizes"
+          />
+          <img
+            [src]="file('dark', shot.width)"
+            [attr.srcset]="srcset('dark')"
+            [attr.sizes]="sizes"
+            width="2168"
+            height="1362"
+            [alt]="text.alt"
+            fetchpriority="high"
+          />
+        </picture>
+        @for (mark of marks(); track $index; let i = $index) {
+        <span
+          class="mark"
+          [class.on]="pointed() === i"
+          [style.left.%]="mark[0]"
+          [style.top.%]="mark[1]"
+          aria-hidden="true"
+          >{{ i + 1 }}</span
+        >
+        }
+      </div>
+    </figure>
+  </div>
+  <ol class="legend cells" [attr.aria-label]="text.legendName">
+    @for (item of text.legend; track item.name; let i = $index) {
+    <li (mouseenter)="pointed.set(i)" (mouseleave)="pointed.set(-1)">
+      <span class="n" aria-hidden="true">{{ i + 1 }}</span>
+      <b class="name">{{ item.name }}</b>
+      <p><app-runs [runs]="item.text" /></p>
+    </li>
+    }
+  </ol>
+</section>
+
+<app-day-section />
+
+<section class="sec" id="telecharger" aria-labelledby="get-h">
+  <div class="sec-h col">
+    <span><b>03</b> / {{ text.get }}</span><span>{{ text.free }}</span>
+  </div>
+  <div class="get col">
+    <div>
+      <h2 id="get-h">{{ text.getHeading(version) }}</h2>
+      <p>{{ text.getLede }}</p>
+    </div>
+    @if (offer(); as get) {
+    <a class="btn btn-primary" [href]="get.primary.url"
+      >{{ text.downloadFor }} {{ get.label }} @if (note(get); as says) {
+      <small>{{ says }}</small>
+      }
+    </a>
+    }
+  </div>
+  <div class="oses cells" [style.--count]="offers().length + 1">
+    @for (system of offers(); track system.system) {
+    <div class="os">
+      <h3>{{ system.label }}</h3>
+      @for (each of system.files; track each.file) {
+      <a [href]="each.url"><span>{{ each.name }}</span><span>{{ each.size }}</span></a>
+      }
+    </div>
+    }
+    <div class="os">
+      <h3>{{ text.codeHeading }}</h3>
+      <p>{{ text.codeText }}</p>
+      <a [href]="repository"><span>{{ text.source }}</span><span>GitHub</span></a>
+      <a [href]="releasePage"><span>{{ text.notes }}</span><span>{{ version }}</span></a>
+    </div>
+  </div>
+</section>

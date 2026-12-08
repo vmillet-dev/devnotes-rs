@@ -9,6 +9,7 @@ use engine::notes::kind::NoteKind;
 use engine::notes::language::Language;
 use engine::notes::model::{NoteDraft, NoteLifecycle};
 use engine::notes::priority::Priority;
+use engine::notes::store::trash::trash_many;
 use engine::spaces::store as spaces;
 
 pub(crate) fn at(iso: &str) -> DateTime<Utc> {
@@ -25,6 +26,10 @@ pub(crate) fn t1() -> DateTime<Utc> {
 
 pub(crate) fn space(connection: &mut Library, name: &str) -> String {
     spaces::create(connection, name).unwrap().id
+}
+
+pub(crate) fn trash(connection: &mut Library, id: &str, now: DateTime<Utc>) {
+    assert_eq!(trash_many(connection, &[id.to_string()], now).unwrap(), 1);
 }
 
 /// A plain snippet in `space_id`: a title, a body, and nothing a scenario did not ask for.

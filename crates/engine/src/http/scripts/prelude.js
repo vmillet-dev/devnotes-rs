@@ -14,7 +14,7 @@
       configurable: true,
       get() {
         const value = load();
-        define(target, name, value);
+        if (value !== undefined) define(target, name, value);
         return value;
       },
       set(value) {
@@ -299,6 +299,7 @@
   // ── require ──────────────────────────────────────────────────────────────────────────────
 
   const modules = new Map();
+  const loading = new Set();
   const ALIASES = { 'csv-parse/lib/sync': 'csv-parse/sync', 'path-browserify': 'path' };
   const OWN = {
     atob: () => atobOf,
@@ -311,7 +312,9 @@
     if (typeof factory !== 'function') return undefined;
     const module = { exports: {} };
     modules.set(name, module);
+    loading.add(name);
     factory(module, module.exports, requireOf);
+    loading.delete(name);
     return module.exports;
   }
 
@@ -344,11 +347,14 @@
 
   define(global, 'require', requireOf);
   lazy(global, 'Buffer', () => requireOf('buffer').Buffer);
-  lazy(global, '_', () => requireOf('lodash'));
-  lazy(global, 'CryptoJS', () => requireOf('crypto-js'));
-  lazy(global, 'tv4', () => requireOf('tv4'));
-  lazy(global, 'cheerio', () => requireOf('cheerio'));
-  lazy(global, 'moment', () => requireOf('moment'));
+  // lodash reads `_` while it loads: it finds no global, and not its own exports half made.
+  const libraryGlobal = (name, library) =>
+    lazy(global, name, () => (loading.has(library) ? undefined : requireOf(library)));
+  libraryGlobal('_', 'lodash');
+  libraryGlobal('CryptoJS', 'crypto-js');
+  libraryGlobal('tv4', 'tv4');
+  libraryGlobal('cheerio', 'cheerio');
+  libraryGlobal('moment', 'moment');
 
   // ── Lists of key and value: headers, a query, a form ─────────────────────────────────────
 
@@ -366,6 +372,7 @@
       key: String(item.key ?? item.name ?? ''),
       value: stored(item.value),
       disabled: Boolean(item.disabled),
+      ...(item.type === undefined ? {} : { type: String(item.type) }),
     };
   }
 
@@ -510,7 +517,9 @@
       this.path = parts[5] ? parts[5].replace(/^\//, '').split('/') : [];
       this._trailing = parts[5] !== undefined && parts[5].endsWith('/') && parts[5] !== '/';
       this._rootOnly = parts[5] === '/';
-      this.query = new PropertyList(queryRows(parts[6]), false);
+      this.query = new PropertyList([], false);
+      // As read: a pair with no `=` has no value, where a list's row is given an empty one.
+      this.query._rows = queryRows(parts[6]);
       this.hash = parts[7];
     }
     getHost() {

@@ -75,13 +75,9 @@ impl Index {
         let mut index = Self::default();
         for node in &tree.collections {
             let id = &node.collection.id;
-            index.located.insert(
-                id.clone(),
-                Located {
-                    collection_id: id.clone(),
-                    folder_id: None,
-                },
-            );
+            index
+                .located
+                .insert(id.clone(), Located { collection_id: id.clone(), folder_id: None });
             index.names.insert(id.clone(), node.collection.name.clone());
             index.walk(&node.children, id, None);
         }
@@ -92,19 +88,12 @@ impl Index {
         let mut items = Vec::new();
         for node in nodes {
             let (item, name) = match node {
-                HttpNode::Folder { folder, .. } => {
-                    (item(HttpItemKind::Folder, &folder.id), &folder.name)
-                }
-                HttpNode::Request { request } => {
-                    (item(HttpItemKind::Request, &request.id), &request.name)
-                }
+                HttpNode::Folder { folder, .. } => (item(HttpItemKind::Folder, &folder.id), &folder.name),
+                HttpNode::Request { request } => (item(HttpItemKind::Request, &request.id), &request.name),
             };
             self.located.insert(
                 item.id.clone(),
-                Located {
-                    collection_id: collection_id.to_owned(),
-                    folder_id: folder_id.map(str::to_owned),
-                },
+                Located { collection_id: collection_id.to_owned(), folder_id: folder_id.map(str::to_owned) },
             );
             self.names.insert(item.id.clone(), name.clone());
             if let HttpNode::Folder { folder, children } = node {
@@ -112,8 +101,7 @@ impl Index {
             }
             items.push(item);
         }
-        self.children
-            .insert(folder_id.unwrap_or(collection_id).to_owned(), items);
+        self.children.insert(folder_id.unwrap_or(collection_id).to_owned(), items);
     }
 
     fn children_of(&self, parent: &str) -> &[HttpItem] {
@@ -136,17 +124,11 @@ impl Index {
 }
 
 fn item(kind: HttpItemKind, id: &str) -> HttpItem {
-    HttpItem {
-        kind,
-        id: id.to_owned(),
-    }
+    HttpItem { kind, id: id.to_owned() }
 }
 
 fn collection_order(tree: &HttpTree) -> Vec<&str> {
-    tree.collections
-        .iter()
-        .map(|node| node.collection.id.as_str())
-        .collect()
+    tree.collections.iter().map(|node| node.collection.id.as_str()).collect()
 }
 
 fn rank(at: usize) -> u32 {
@@ -162,10 +144,7 @@ pub fn key_move(tree: &HttpTree, moved: &HttpItem, key: KeyMove) -> Option<RailM
             KeyMove::Down => at + 1,
             KeyMove::In | KeyMove::Out => return None,
         };
-        return (to < order.len()).then(|| RailMove::Reorder {
-            id: moved.id.clone(),
-            index: rank(to),
-        });
+        return (to < order.len()).then(|| RailMove::Reorder { id: moved.id.clone(), index: rank(to) });
     }
     let index = Index::of(tree);
     let here = index.located.get(&moved.id)?;
@@ -182,9 +161,7 @@ pub fn key_move(tree: &HttpTree, moved: &HttpItem, key: KeyMove) -> Option<RailM
     };
     match key {
         KeyMove::Up => Some(placed(here.folder_id.as_deref(), at.checked_sub(1)?)),
-        KeyMove::Down => {
-            (at + 1 < siblings.len()).then(|| placed(here.folder_id.as_deref(), at + 1))
-        }
+        KeyMove::Down => (at + 1 < siblings.len()).then(|| placed(here.folder_id.as_deref(), at + 1)),
         KeyMove::In => {
             let above = siblings.get(at.checked_sub(1)?)?;
             (above.kind == HttpItemKind::Folder)
@@ -193,8 +170,7 @@ pub fn key_move(tree: &HttpTree, moved: &HttpItem, key: KeyMove) -> Option<RailM
         KeyMove::Out => {
             let folder_id = here.folder_id.as_deref()?;
             let folder = index.located.get(folder_id)?;
-            let around =
-                index.children_of(folder.folder_id.as_deref().unwrap_or(&folder.collection_id));
+            let around = index.children_of(folder.folder_id.as_deref().unwrap_or(&folder.collection_id));
             let at = around.iter().position(|sibling| sibling.id == folder_id)?;
             Some(placed(folder.folder_id.as_deref(), at + 1))
         }
@@ -207,24 +183,14 @@ pub fn landing(tree: &HttpTree, moved: &HttpItem, key: KeyMove) -> Option<Landin
     let index = Index::of(tree);
     let here = index.located.get(&moved.id)?;
     let collection = moved.kind == HttpItemKind::Collection;
-    let parent_id = (!collection).then(|| {
-        here.folder_id
-            .clone()
-            .unwrap_or_else(|| here.collection_id.clone())
-    });
+    let parent_id =
+        (!collection).then(|| here.folder_id.clone().unwrap_or_else(|| here.collection_id.clone()));
     let around: Vec<&str> = match &parent_id {
         None => collection_order(tree),
-        Some(parent) => index
-            .children_of(parent)
-            .iter()
-            .map(|sibling| sibling.id.as_str())
-            .collect(),
+        Some(parent) => index.children_of(parent).iter().map(|sibling| sibling.id.as_str()).collect(),
     };
     let at = around.iter().position(|id| *id == moved.id)?;
-    let name = |at: Option<usize>| {
-        at.and_then(|at| around.get(at))
-            .and_then(|id| index.names.get(*id))
-    };
+    let name = |at: Option<usize>| at.and_then(|at| around.get(at)).and_then(|id| index.names.get(*id));
     // Up and down are read against the row that was passed: it is the one the eye was on.
     let passed = match key {
         KeyMove::Up => name(Some(at + 1)).map(|other| (Where::Before, other)),
@@ -232,19 +198,11 @@ pub fn landing(tree: &HttpTree, moved: &HttpItem, key: KeyMove) -> Option<Landin
         KeyMove::In | KeyMove::Out => None,
     };
     if let Some((at, other)) = passed {
-        return Some(Landing {
-            parent_id,
-            at,
-            other: other.clone(),
-        });
+        return Some(Landing { parent_id, at, other: other.clone() });
     }
     let parent = parent_id?;
     Some(Landing {
-        at: if here.folder_id.is_none() {
-            Where::Root
-        } else {
-            Where::Into
-        },
+        at: if here.folder_id.is_none() { Where::Root } else { Where::Into },
         other: index.names.get(&parent).cloned().unwrap_or_default(),
         parent_id: Some(parent),
     })
@@ -263,12 +221,7 @@ pub fn refusal(moved: &HttpItem, key: KeyMove) -> Refusal {
 
 /// Where a drop on `target` sends `dragged`, or `None` when it would change nothing or cannot
 /// be: a folder into itself, a collection among anything but collections.
-pub fn drop_move(
-    tree: &HttpTree,
-    dragged: &HttpItem,
-    target: &HttpItem,
-    zone: DropZone,
-) -> Option<RailMove> {
+pub fn drop_move(tree: &HttpTree, dragged: &HttpItem, target: &HttpItem, zone: DropZone) -> Option<RailMove> {
     if dragged == target {
         return None;
     }
@@ -278,14 +231,9 @@ pub fn drop_move(
         }
         let all = collection_order(tree);
         let others: Vec<&str> = all.iter().copied().filter(|id| *id != dragged.id).collect();
-        let at =
-            others.iter().position(|id| *id == target.id)? + usize::from(zone != DropZone::Before);
-        return (all.iter().position(|id| *id == dragged.id) != Some(at)).then(|| {
-            RailMove::Reorder {
-                id: dragged.id.clone(),
-                index: rank(at),
-            }
-        });
+        let at = others.iter().position(|id| *id == target.id)? + usize::from(zone != DropZone::Before);
+        return (all.iter().position(|id| *id == dragged.id) != Some(at))
+            .then(|| RailMove::Reorder { id: dragged.id.clone(), index: rank(at) });
     }
     let index = Index::of(tree);
     let from = index.located.get(&dragged.id)?;
@@ -318,11 +266,7 @@ pub fn drop_move(
         && siblings.iter().position(|other| other == dragged) == Some(at);
     (!unchanged).then(|| RailMove::Move {
         item: dragged.clone(),
-        place: HttpPlace {
-            collection_id,
-            folder_id,
-            index: rank(at),
-        },
+        place: HttpPlace { collection_id, folder_id, index: rank(at) },
     })
 }
 
@@ -362,18 +306,11 @@ mod tests {
         item(HttpItemKind::Folder, id)
     }
 
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "what key_move and drop_move answer"
-    )]
+    #[expect(clippy::unnecessary_wraps, reason = "what key_move and drop_move answer")]
     fn placed(moved: HttpItem, folder: Option<&str>, index: u32) -> Option<RailMove> {
         Some(RailMove::Move {
             item: moved,
-            place: HttpPlace {
-                collection_id: "API".to_owned(),
-                folder_id: folder.map(str::to_owned),
-                index,
-            },
+            place: HttpPlace { collection_id: "API".to_owned(), folder_id: folder.map(str::to_owned), index },
         })
     }
 
@@ -383,16 +320,10 @@ mod tests {
         let une = request_item("Une");
         let seule = request_item("Seule");
 
-        assert_eq!(
-            key_move(&tree, &une, KeyMove::Up),
-            placed(une.clone(), Some("Factures"), 0)
-        );
+        assert_eq!(key_move(&tree, &une, KeyMove::Up), placed(une.clone(), Some("Factures"), 0));
         assert_eq!(key_move(&tree, &une, KeyMove::Down), None);
         assert_eq!(key_move(&tree, &une, KeyMove::Out), placed(une, None, 2));
-        assert_eq!(
-            key_move(&tree, &seule, KeyMove::In),
-            placed(seule.clone(), Some("Factures"), 2)
-        );
+        assert_eq!(key_move(&tree, &seule, KeyMove::In), placed(seule.clone(), Some("Factures"), 2));
         assert_eq!(key_move(&tree, &seule, KeyMove::Out), None);
     }
 
@@ -403,10 +334,7 @@ mod tests {
 
         assert_eq!(
             key_move(&tree, &api, KeyMove::Down),
-            Some(RailMove::Reorder {
-                id: "API".to_owned(),
-                index: 1
-            })
+            Some(RailMove::Reorder { id: "API".to_owned(), index: 1 })
         );
         assert_eq!(key_move(&tree, &api, KeyMove::Up), None);
         assert_eq!(key_move(&tree, &api, KeyMove::In), None);
@@ -433,10 +361,7 @@ mod tests {
         assert_eq!((down.at, down.other.as_str()), (Where::After, "Lister"));
         let into = landing(&tree, &request_item("Login"), KeyMove::In).unwrap();
         assert_eq!(into.at, Where::Into);
-        assert_eq!(
-            (into.parent_id.as_deref(), into.other.as_str()),
-            (Some("Auth"), "Auth")
-        );
+        assert_eq!((into.parent_id.as_deref(), into.other.as_str()), (Some("Auth"), "Auth"));
         let root = landing(&tree, &request_item("Seule"), KeyMove::Out).unwrap();
         assert_eq!((root.at, root.other.as_str()), (Where::Root, "API"));
         assert_eq!(landing(&tree, &request_item("Gone"), KeyMove::Up), None);
@@ -455,10 +380,7 @@ mod tests {
             drop_move(&tree, &seule, &folder_item("Auth"), DropZone::Inside),
             placed(seule.clone(), Some("Auth"), 1)
         );
-        assert_eq!(
-            drop_move(&tree, &seule, &folder_item("Auth"), DropZone::After),
-            placed(seule, None, 1)
-        );
+        assert_eq!(drop_move(&tree, &seule, &folder_item("Auth"), DropZone::After), placed(seule, None, 1));
     }
 
     #[test]
@@ -466,31 +388,14 @@ mod tests {
         let tree = sample();
         let factures = folder_item("Factures");
 
-        assert_eq!(
-            drop_move(&tree, &factures, &factures, DropZone::Inside),
-            None
-        );
-        assert_eq!(
-            drop_move(&tree, &factures, &folder_item("Auth"), DropZone::After),
-            None
-        );
-        assert_eq!(
-            drop_move(&tree, &factures, &request_item("Une"), DropZone::After),
-            None
-        );
+        assert_eq!(drop_move(&tree, &factures, &factures, DropZone::Inside), None);
+        assert_eq!(drop_move(&tree, &factures, &folder_item("Auth"), DropZone::After), None);
+        assert_eq!(drop_move(&tree, &factures, &request_item("Une"), DropZone::After), None);
         let api = item(HttpItemKind::Collection, "API");
         assert_eq!(drop_move(&tree, &api, &factures, DropZone::Before), None);
         assert_eq!(
-            drop_move(
-                &tree,
-                &api,
-                &item(HttpItemKind::Collection, "Autre"),
-                DropZone::After
-            ),
-            Some(RailMove::Reorder {
-                id: "API".to_owned(),
-                index: 1
-            })
+            drop_move(&tree, &api, &item(HttpItemKind::Collection, "Autre"), DropZone::After),
+            Some(RailMove::Reorder { id: "API".to_owned(), index: 1 })
         );
     }
 }

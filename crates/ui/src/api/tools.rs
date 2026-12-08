@@ -4,6 +4,7 @@ use engine::tools;
 use engine::tools::bases::{
     self, Base64FileAnswer, DecodeAnswer, DecodeRequest, EncodeRequest, Encodings, SavedBytes,
 };
+use engine::tools::check_numbers::{NumbersAnswer, NumbersRequest};
 use engine::tools::checks::{self, CheckAnswer, CheckRequest};
 use engine::tools::cidr::{self, CidrAnswer, CidrRequest};
 use engine::tools::colour::{self, ColourAnswer, ColourRequest};
@@ -16,7 +17,7 @@ use engine::tools::encoding::{self, UrlCodecAnswer, UrlCodecRequest};
 use engine::tools::generate::{self, GenerateAnswer, GenerateRequest, LoremAnswer, LoremRequest};
 use engine::tools::hash::{self, HashAnswer, HashRequest};
 use engine::tools::identifiers::{self, IdInspection, IdentifiersRequest};
-use engine::tools::identity::{IdentityOutcome, IdentityRequest, PeopleBatch, PeopleExport};
+use engine::tools::identity::{IdentityAnswer, IdentityRequest, PeopleBatch, PeopleExport};
 use engine::tools::jwt::{JwtAnswer, JwtRequest};
 use engine::tools::permissions::{self, PermissionsAnswer, PermissionsRequest};
 use engine::tools::qr::{self, QrAnswer, QrFormat, QrRequest, SavedCode};
@@ -134,15 +135,26 @@ pub fn estimate_transfer(backend: &Backend, request: TransferRequest) -> Pending
     backend.compute(move |_| Ok(transfer::estimate(&request)))
 }
 
-pub fn describe_permissions(
-    backend: &Backend,
-    request: PermissionsRequest,
-) -> Pending<PermissionsAnswer> {
+pub fn describe_permissions(backend: &Backend, request: PermissionsRequest) -> Pending<PermissionsAnswer> {
     backend.compute(move |_| Ok(permissions::describe(&request)))
 }
 
 pub fn check_digits(backend: &Backend, request: CheckRequest) -> Pending<CheckAnswer> {
     backend.compute(move |_| Ok(checks::check(&request)))
+}
+
+pub fn draw_numbers(backend: &Backend, request: NumbersRequest) -> Pending<NumbersAnswer> {
+    backend.compute(move |_| tools::draw_numbers(&request))
+}
+
+/// A printed number without its separators.
+pub fn raw_number(printed: &str) -> String {
+    engine::tools::printed::raw(printed)
+}
+
+/// The countries whose IBAN is drawn.
+pub fn iban_countries() -> Vec<engine::tools::identity::Country> {
+    engine::tools::check_numbers::iban_countries()
 }
 
 pub fn describe_cidr(backend: &Backend, request: CidrRequest) -> Pending<CidrAnswer> {
@@ -157,10 +169,7 @@ pub fn generate_json(backend: &Backend, request: GenerateRequest) -> Pending<Gen
     backend.compute(move |_| Ok(generate::generate(&request)))
 }
 
-pub fn generate_identifiers(
-    backend: &Backend,
-    request: IdentifiersRequest,
-) -> Pending<Vec<String>> {
+pub fn generate_identifiers(backend: &Backend, request: IdentifiersRequest) -> Pending<Vec<String>> {
     backend.compute(move |_| tools::generate_identifiers(&request))
 }
 
@@ -188,8 +197,8 @@ pub fn save_qr_code(
     backend.compute(move |_| Ok(qr::save(&request, format, &path)))
 }
 
-pub fn generate_identity(backend: &Backend, request: IdentityRequest) -> Pending<IdentityOutcome> {
-    backend.compute(move |engine| Ok(tools::generate_identity(engine.paths(), &request)))
+pub fn generate_identity(backend: &Backend, request: IdentityRequest) -> Pending<IdentityAnswer> {
+    backend.compute(move |_| Ok(tools::generate_identity(&request)))
 }
 
 pub fn export_identities(
@@ -198,12 +207,5 @@ pub fn export_identities(
     batch: PeopleBatch,
     path: String,
 ) -> Pending<PeopleExport> {
-    backend.compute(move |engine| {
-        Ok(tools::export_identities(
-            engine.paths(),
-            &request,
-            &batch,
-            &path,
-        ))
-    })
+    backend.compute(move |_| Ok(tools::export_identities(&request, &batch, &path)))
 }

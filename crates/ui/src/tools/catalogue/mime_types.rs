@@ -7,15 +7,7 @@ use crate::tools::Tool;
 use crate::tools::ui::{Cell, Group, ReferenceRow};
 
 /// Named by themselves: a type's first word is the same in every language.
-const GROUPS: [&str; 7] = [
-    "text",
-    "application",
-    "image",
-    "audio",
-    "video",
-    "font",
-    "multipart",
-];
+const GROUPS: [&str; 7] = ["text", "application", "image", "audio", "video", "font", "multipart"];
 const WIDE_CARD: f32 = 760.0;
 
 /// A type and its extensions, the most common first; none for a type that never sits in a file.
@@ -49,20 +41,11 @@ const TYPES: [(&str, &[&str]); 91] = [
     ("application/rtf", &[".rtf"]),
     ("application/epub+zip", &[".epub"]),
     ("application/msword", &[".doc"]),
-    (
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        &[".docx"],
-    ),
+    ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", &[".docx"]),
     ("application/vnd.ms-excel", &[".xls"]),
-    (
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        &[".xlsx"],
-    ),
+    ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", &[".xlsx"]),
     ("application/vnd.ms-powerpoint", &[".ppt"]),
-    (
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        &[".pptx"],
-    ),
+    ("application/vnd.openxmlformats-officedocument.presentationml.presentation", &[".pptx"]),
     ("application/vnd.oasis.opendocument.text", &[".odt"]),
     ("application/vnd.oasis.opendocument.spreadsheet", &[".ods"]),
     ("application/zip", &[".zip"]),
@@ -75,10 +58,7 @@ const TYPES: [(&str, &[&str]); 91] = [
     ("application/vnd.rar", &[".rar"]),
     ("application/java-archive", &[".jar"]),
     ("application/vnd.android.package-archive", &[".apk"]),
-    (
-        "application/vnd.microsoft.portable-executable",
-        &[".exe", ".dll"],
-    ),
+    ("application/vnd.microsoft.portable-executable", &[".exe", ".dll"]),
     ("application/vnd.debian.binary-package", &[".deb"]),
     ("application/x-sh", &[".sh"]),
     ("application/vnd.ms-fontobject", &[".eot"]),
@@ -130,11 +110,7 @@ fn row((mime, extensions): (&str, &[&str]), language: Language) -> ReferenceRow 
     let description = word(language, &format!("tools.mime-types.words.types.{mime}"));
     let group = mime.split('/').next().unwrap_or_default();
     let shown = if extensions.is_empty() {
-        Cell::mono(i18n::translate(
-            language,
-            keys::tools::mime_types::NO_EXTENSION,
-            &[],
-        ))
+        Cell::mono(i18n::translate(language, keys::tools::mime_types::NO_EXTENSION, &[]))
     } else {
         Cell::chips(extensions.iter().map(|it| (*it).to_owned()).collect())
     };
@@ -154,19 +130,12 @@ pub(crate) fn table(language: Language) -> Table {
         rows: TYPES.iter().map(|it| row(*it, language)).collect(),
         groups: GROUPS
             .iter()
-            .map(|id| Group {
-                id: (*id).to_owned(),
-                label: (*id).to_owned(),
-            })
+            .map(|id| Group { id: (*id).to_owned(), label: (*id).to_owned() })
             .collect(),
         columns: columns_of(
             language,
             "tools.mime-types.columns",
-            &[
-                ("type", Some(0.36)),
-                ("extensions", Some(0.24)),
-                ("description", None),
-            ],
+            &[("type", Some(0.36)), ("extensions", Some(0.24)), ("description", None)],
         ),
         caption: keys::tools::mime_types::NAME,
         placeholder: keys::tools::mime_types::PLACEHOLDER,

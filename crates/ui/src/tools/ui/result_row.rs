@@ -1,15 +1,15 @@
 //! A row of a results card: the name, the value, and a copy icon at the end. A long value takes
 //! the width of the card under its name, held to a height it scrolls in.
 
+use crate::theme::tokens::{font, radius};
 use std::sync::Arc;
 
 use egui::{
-    FontFamily, FontId, Galley, Pos2, Rect, Response, RichText, Role, Sense, Ui, UiBuilder, Vec2,
-    WidgetInfo,
+    FontFamily, FontId, Galley, Pos2, Rect, Response, RichText, Role, Sense, Ui, UiBuilder, Vec2, WidgetInfo,
 };
 use i18n::Language;
 
-use super::CopyValue;
+use super::copies_width;
 use crate::theme::palette;
 use crate::widgets::{self, address};
 
@@ -25,6 +25,7 @@ pub struct ResultRow<'a> {
     name: &'a str,
     value: &'a str,
     copied: Option<&'a str>,
+    raw: Option<&'a str>,
     copyable: bool,
     meta: &'a str,
     matched: bool,
@@ -33,21 +34,20 @@ pub struct ResultRow<'a> {
 
 impl<'a> ResultRow<'a> {
     pub fn new(name: &'a str, value: &'a str) -> Self {
-        Self {
-            name,
-            value,
-            copied: None,
-            copyable: true,
-            meta: "",
-            matched: false,
-            tag: None,
-        }
+        Self { name, value, copied: None, raw: None, copyable: true, meta: "", matched: false, tag: None }
     }
 
     /// What the icon copies when it is not what is shown: the exact value behind a rounded one.
     #[must_use]
     pub fn copied(mut self, copied: &'a str) -> Self {
         self.copied = Some(copied);
+        self
+    }
+
+    /// The same value as it is stored, copied by a button of its own.
+    #[must_use]
+    pub fn raw(mut self, raw: &'a str) -> Self {
+        self.raw = Some(raw);
         self
     }
 
@@ -87,29 +87,19 @@ impl<'a> ResultRow<'a> {
         let p = palette(ui.ctx());
         let width = ui.available_width();
         let inner = width - 16.0 - 10.0;
-        let copy = if self.copyable { 28.0 + 12.0 } else { 0.0 };
+        let given = (self.copied.unwrap_or(self.value), self.raw);
+        let copies = copies_width(ui, given, language);
+        let copy = if self.copyable { copies + 12.0 } else { 0.0 };
         let long = self.is_long();
-        let name_room = if long {
-            inner - copy
-        } else {
-            (inner * 0.32).max(96.0)
-        };
+        let name_room = if long { inner - copy } else { (inner * 0.32).max(96.0) };
         let ink = if self.matched { p.green } else { p.text_0 };
-        let name = widgets::wrapped(ui, self.name, (12.5, 500.0), ink, name_room);
+        let name = widgets::wrapped(ui, self.name, (font::BODY, 500.0), ink, name_room);
         let meta = (!self.meta.is_empty())
-            .then(|| widgets::wrapped(ui, self.meta, (11.0, 400.0), p.text_2, name_room));
+            .then(|| widgets::wrapped(ui, self.meta, (font::META, 400.0), p.text_2, name_room));
         let label_height = name.size().y + meta.as_ref().map_or(0.0, |it| it.size().y + 2.0);
-        let value_room = if long {
-            inner
-        } else {
-            inner - name_room - 12.0 - copy
-        };
+        let value_room = if long { inner } else { inner - name_room - 12.0 - copy };
         let galley = value_galley(ui, self.value, value_room);
-        let value_height = if long {
-            galley.size().y.min(8.0 * LINE)
-        } else {
-            galley.size().y
-        };
+        let value_height = if long { galley.size().y.min(8.0 * LINE) } else { galley.size().y };
         let height = if long {
             8.0 + label_height.max(28.0) + 6.0 + value_height + 10.0
         } else {
@@ -119,28 +109,20 @@ impl<'a> ResultRow<'a> {
         response.widget_info(|| WidgetInfo::labeled(Role::Row, true, self.name));
         address(ui, &response, "output-row");
         if self.matched {
-            ui.painter()
-                .rect_filled(rect, 0.0, p.green.gamma_multiply(0.08));
+            ui.painter().rect_filled(rect, 0.0, p.green.gamma_multiply(0.08));
         }
-        ui.painter()
-            .hline(rect.x_range(), rect.top() + 0.5, (1.0, p.line_soft));
+        ui.painter().hline(rect.x_range(), rect.top() + 0.5, (1.0, p.line_soft));
         let left = rect.left() + 16.0;
-        let head = if long {
-            rect.top() + 8.0
-        } else {
-            rect.center().y - label_height / 2.0
-        };
+        let head = if long { rect.top() + 8.0 } else { rect.center().y - label_height / 2.0 };
         let name_height = name.size().y;
         let name_right = left + name.size().x;
         name.paint(ui, Pos2::new(left, head), ink);
         if let Some(tag) = self.tag {
-            let words = widgets::text(ui, tag, 10.5, 500.0, FontFamily::Proportional, p.text_2);
+            let words = widgets::text(ui, tag, font::CAPTION, 500.0, FontFamily::Proportional, p.text_2);
             let size = words.size() + Vec2::new(10.0, 2.0);
             let chip = Rect::from_min_size(Pos2::new(name_right + 8.0, head + 1.0), size);
-            ui.painter()
-                .rect_filled(chip, egui::CornerRadius::same(4), p.bg_3);
-            ui.painter()
-                .galley(chip.center() - words.size() / 2.0, words, p.text_2);
+            ui.painter().rect_filled(chip, egui::CornerRadius::same(radius::TAG), p.bg_3);
+            ui.painter().galley(chip.center() - words.size() / 2.0, words, p.text_2);
         }
         if let Some(meta) = meta {
             meta.paint(ui, Pos2::new(left, head + name_height + 2.0), p.text_2);
@@ -152,28 +134,18 @@ impl<'a> ResultRow<'a> {
             )
         } else {
             Rect::from_min_size(
-                Pos2::new(
-                    left + name_room + 12.0,
-                    rect.center().y - value_height / 2.0,
-                ),
+                Pos2::new(left + name_room + 12.0, rect.center().y - value_height / 2.0),
                 Vec2::new(value_room, value_height),
             )
         };
         self.value_of(ui, place, galley, long);
         if self.copyable {
-            let top = if long {
-                rect.top() + 8.0
-            } else {
-                rect.center().y - 14.0
-            };
-            let at = Rect::from_min_size(
-                Pos2::new(rect.right() - 10.0 - 28.0, top),
-                Vec2::splat(28.0),
-            );
-            let mut end = ui.new_child(UiBuilder::new().max_rect(at));
-            CopyValue::new(self.copied.unwrap_or(self.value), self.name, language)
-                .compact()
-                .show(&mut end);
+            let top = if long { rect.top() + 8.0 } else { rect.center().y - 14.0 };
+            let at =
+                Rect::from_min_size(Pos2::new(rect.right() - 10.0 - copies, top), Vec2::new(copies, 28.0));
+            let reading = egui::Layout::left_to_right(egui::Align::Center);
+            let mut end = ui.new_child(UiBuilder::new().max_rect(at).layout(reading));
+            super::copies(&mut end, given, self.name, language);
         }
         response
     }
@@ -194,7 +166,7 @@ impl<'a> ResultRow<'a> {
 pub(super) fn value_galley(ui: &Ui, value: &str, width: f32) -> Arc<Galley> {
     let p = palette(ui.ctx());
     let text = RichText::new(value)
-        .font(FontId::new(12.5, FontFamily::Monospace))
+        .font(FontId::new(font::BODY, FontFamily::Monospace))
         .color(p.text_0);
     egui::WidgetText::from(text).into_galley(
         ui,
@@ -213,11 +185,7 @@ pub(super) fn value_label(ui: &mut Ui, galley: Arc<Galley>) {
 /// Rows in a card, two abreast once it is wide enough.
 pub fn result_rows(ui: &mut Ui, rows: &[ResultRow<'_>], language: Language) {
     let width = ui.available_width();
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a few rows"
-    )]
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a few rows")]
     let across = ((width / ROW_MIN).floor() as usize).max(1);
     #[expect(clippy::cast_precision_loss, reason = "a few rows")]
     let each = width / across as f32;

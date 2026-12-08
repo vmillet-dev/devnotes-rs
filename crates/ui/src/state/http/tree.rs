@@ -53,22 +53,14 @@ pub struct RailRow {
 
 /// A collection or a folder of the tree, for its settings.
 pub fn container_of(tree: &HttpTree, id: &str) -> Option<Container> {
-    fn inside(
-        nodes: &[HttpNode],
-        collection_id: &str,
-        parent: Option<&str>,
-        id: &str,
-    ) -> Option<Container> {
+    fn inside(nodes: &[HttpNode], collection_id: &str, parent: Option<&str>, id: &str) -> Option<Container> {
         nodes.iter().find_map(|node| {
             let HttpNode::Folder { folder, children } = node else {
                 return None;
             };
             if folder.id == id {
                 return Some(Container {
-                    item: HttpItem {
-                        kind: HttpItemKind::Folder,
-                        id: folder.id.clone(),
-                    },
+                    item: HttpItem { kind: HttpItemKind::Folder, id: folder.id.clone() },
                     name: folder.name.clone(),
                     collection_id: collection_id.to_owned(),
                     folder_id: parent.map(str::to_owned),
@@ -81,10 +73,7 @@ pub fn container_of(tree: &HttpTree, id: &str) -> Option<Container> {
         let collection = &node.collection;
         if collection.id == id {
             return Some(Container {
-                item: HttpItem {
-                    kind: HttpItemKind::Collection,
-                    id: collection.id.clone(),
-                },
+                item: HttpItem { kind: HttpItemKind::Collection, id: collection.id.clone() },
                 name: collection.name.clone(),
                 collection_id: collection.id.clone(),
                 folder_id: None,
@@ -111,12 +100,7 @@ pub fn save_places(tree: &HttpTree) -> Vec<SavePlace> {
             folder_id: None,
             path: collection.name.clone(),
         });
-        folders_into(
-            &mut places,
-            &node.children,
-            &collection.id,
-            &collection.name,
-        );
+        folders_into(&mut places, &node.children, &collection.id, &collection.name);
     }
     places
 }
@@ -153,11 +137,7 @@ pub fn rail_rows(tree: &HttpTree, collapsed: &BTreeSet<String>) -> Vec<RailRow> 
             badge: None,
         });
         if expanded {
-            let at = Level {
-                collection_id: &collection.id,
-                folder_id: None,
-                depth: 1,
-            };
+            let at = Level { collection_id: &collection.id, folder_id: None, depth: 1 };
             walk(&mut rows, &node.children, &at, collapsed);
         }
     }
@@ -216,9 +196,7 @@ pub fn find_request<'a>(tree: &'a HttpTree, id: &str) -> Option<&'a HttpRequestS
             HttpNode::Folder { children, .. } => walk(children, id),
         })
     }
-    tree.collections
-        .iter()
-        .find_map(|node| walk(&node.children, id))
+    tree.collections.iter().find_map(|node| walk(&node.children, id))
 }
 
 /// Every request a deletion takes: the request itself, or all a folder or a collection holds.
@@ -233,10 +211,7 @@ pub fn requests_under(tree: &HttpTree, item: &HttpItem) -> Vec<String> {
     }
     fn folder<'a>(nodes: &'a [HttpNode], id: &str) -> Option<&'a [HttpNode]> {
         nodes.iter().find_map(|node| match node {
-            HttpNode::Folder {
-                folder: held,
-                children,
-            } if held.id == id => Some(children.as_slice()),
+            HttpNode::Folder { folder: held, children } if held.id == id => Some(children.as_slice()),
             HttpNode::Folder { children, .. } => folder(children, id),
             HttpNode::Request { .. } => None,
         })
@@ -245,20 +220,13 @@ pub fn requests_under(tree: &HttpTree, item: &HttpItem) -> Vec<String> {
     match item.kind {
         HttpItemKind::Request => found.push(item.id.clone()),
         HttpItemKind::Folder => {
-            if let Some(children) = tree
-                .collections
-                .iter()
-                .find_map(|node| folder(&node.children, &item.id))
+            if let Some(children) = tree.collections.iter().find_map(|node| folder(&node.children, &item.id))
             {
                 all(children, &mut found);
             }
         }
         HttpItemKind::Collection => {
-            if let Some(node) = tree
-                .collections
-                .iter()
-                .find(|node| node.collection.id == item.id)
-            {
+            if let Some(node) = tree.collections.iter().find(|node| node.collection.id == item.id) {
                 all(&node.children, &mut found);
             }
         }
@@ -318,10 +286,7 @@ pub(crate) mod tests {
             collections: vec![collection(
                 "API",
                 vec![
-                    folder(
-                        "Auth",
-                        vec![request("Login", HttpMethod::Post, RequestKind::Http)],
-                    ),
+                    folder("Auth", vec![request("Login", HttpMethod::Post, RequestKind::Http)]),
                     request("Socket", HttpMethod::Get, RequestKind::Websocket),
                 ],
             )],
@@ -340,12 +305,7 @@ pub(crate) mod tests {
 
         assert_eq!(
             outline(&rows),
-            [
-                (0, "API", None),
-                (1, "Auth", None),
-                (2, "Login", Some("Auth")),
-                (1, "Socket", None),
-            ]
+            [(0, "API", None), (1, "Auth", None), (2, "Login", Some("Auth")), (1, "Socket", None),]
         );
         assert!(rows.iter().all(|row| row.collection_id == "API"));
         assert_eq!(rows[2].badge, Some(Badge::Method(HttpMethod::Post)));
@@ -358,10 +318,7 @@ pub(crate) mod tests {
 
         let rows = rail_rows(&sample(), &collapsed);
 
-        assert_eq!(
-            outline(&rows),
-            [(0, "API", None), (1, "Auth", None), (1, "Socket", None)]
-        );
+        assert_eq!(outline(&rows), [(0, "API", None), (1, "Auth", None), (1, "Socket", None)]);
         assert!(!rows[1].expanded);
     }
 
@@ -375,23 +332,11 @@ pub(crate) mod tests {
     #[test]
     fn a_deletion_takes_what_its_item_holds() {
         let tree = sample();
-        let item = |kind, id: &str| HttpItem {
-            kind,
-            id: id.to_owned(),
-        };
+        let item = |kind, id: &str| HttpItem { kind, id: id.to_owned() };
 
-        assert_eq!(
-            requests_under(&tree, &item(HttpItemKind::Folder, "Auth")),
-            ["Login"]
-        );
-        assert_eq!(
-            requests_under(&tree, &item(HttpItemKind::Collection, "API")),
-            ["Login", "Socket"]
-        );
-        assert_eq!(
-            find_request(&tree, "Login").map(|request| request.name.as_str()),
-            Some("Login")
-        );
+        assert_eq!(requests_under(&tree, &item(HttpItemKind::Folder, "Auth")), ["Login"]);
+        assert_eq!(requests_under(&tree, &item(HttpItemKind::Collection, "API")), ["Login", "Socket"]);
+        assert_eq!(find_request(&tree, "Login").map(|request| request.name.as_str()), Some("Login"));
         assert!(find_request(&tree, "Auth").is_none());
     }
 

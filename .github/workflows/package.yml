@@ -1,0 +1,183 @@
+name: Package
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to build.
+        type: string
+        required: true
+      changelog:
+        description: An artifact holding the CHANGELOG.md to build with, in place of the commit's.
+        type: string
+        default: ''
+      environment:
+        description: The environment holding the signing key; none signs with the run's `signing-key` artifact.
+        type: string
+        default: ''
+      version:
+        description: The version the packages carry, in place of the workspace's.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: linux
+            runner: ubuntu-22.04
+          - system: windows
+            runner: windows-latest
+          - system: macos-aarch64
+            runner: macos-latest
+          - system: macos-x64
+            runner: macos-15-intel
+    steps:
+      - name: The signing key reaches this job
+        if: inputs.environment != ''
+        env:
+          KEY_SET: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$KEY_SET" != true ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is empty here: the caller passes no secrets (secrets: inherit)"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: The release's changelog
+        if: inputs.changelog != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ inputs.changelog }}
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          shared-key: release-${{ matrix.system }}
+          save-if: 'true'
+
+      - name: Build
+        run: cargo build -p app --release --locked
+
+      - name: Version ${{ inputs.version }}
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          perl -pi -e "s/^version = \".*\"/version = \"$VERSION\"/" Cargo.toml
+          cargo metadata --format-version 1 > /dev/null
+
+      - name: Read the version
+        id: version
+        run: |
+          version=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "app") | .version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: The run's signing key
+        if: inputs.environment == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: signing-key
+          path: ${{ runner.temp }}/signing-key
+
+      - name: Read the run's signing key
+        if: inputs.environment == ''
+        run: |
+          {
+            echo 'RUN_KEY<<KEY_END'
+            cat "$RUNNER_TEMP/signing-key/key"
+            echo
+            echo 'KEY_END'
+          } >> "$GITHUB_ENV"
+
+      - name: Packager
+        run: cargo install --locked cargo-packager@0.11.8
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: matrix.system == 'linux'
+        with:
+          node-version-file: website/.nvmrc
+
+      - name: Release notes for the Linux packages
+        if: matrix.system == 'linux'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p target/release/notes
+          node scripts/release-notes.mjs extract --version "$VERSION" > target/release/notes/changelog
+          gzip -9n -f target/release/notes/changelog
+
+      - name: deb
+        if: matrix.system == 'linux'
+        uses: ./.github/actions/package/deb
+        with:
+          version: ${{ steps.version.outputs.version }}
+          private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || env.RUN_KEY }}
+          password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          out: dist
+
+      - name: rpm
+        if: matrix.system == 'linux'
+        uses: ./.github/actions/package/rpm
+        with:
+          version: ${{ steps.version.outputs.version }}
+          private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || env.RUN_KEY }}
+          password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          out: dist
+
+      - name: AppImage
+        if: matrix.system == 'linux'
+        uses: ./.github/actions/package/appimage
+        with:
+          private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || env.RUN_KEY }}
+          password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          out: dist
+
+      - name: NSIS
+        if: matrix.system == 'windows'
+        uses: ./.github/actions/package/nsis
+        with:
+          private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || env.RUN_KEY }}
+          password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          out: dist
+
+      - name: dmg
+        if: startsWith(matrix.system, 'macos')
+        uses: ./.github/actions/package/dmg
+        with:
+          version: ${{ steps.version.outputs.version }}
+          private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || env.RUN_KEY }}
+          password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          out: dist
+
+      - name: Standalone executable
+        if: matrix.system == 'linux'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: cp target/release/devnotes "dist/devnotes-$VERSION-linux"
+
+      - name: Standalone executable
+        if: matrix.system == 'windows'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: cp target/release/devnotes.exe "dist/devnotes-$VERSION-windows.exe"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dist-${{ matrix.system }}${{ inputs.version && format('-{0}', inputs.version) || '' }}
+          path: dist
+          retention-days: 7

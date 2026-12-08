@@ -1,5 +1,5 @@
-//! The two reference libraries of the migration plan (§ 6.1), generated on disk, never in
-//! memory: an in-memory database has no pager, no page cache and no I/O.
+//! The two reference libraries, generated on disk, never in memory: an in-memory database has no
+//! pager, no page cache and no I/O.
 //!
 //! - **Realistic** (~60 MB of text): 30,000 notes — 20,000 snippets of ~1.5 kB, 5,000 Notes of
 //!   ~4 kB, 3,000 lists of 20 items, 1,500 Calcul sheets of 30 lines, 500 Dessins of ~20 kB —,
@@ -88,26 +88,16 @@ fn line(seed: usize) -> &'static str {
 }
 
 fn lines(seed: usize, count: usize) -> String {
-    (0..count)
-        .map(|n| line(seed + n))
-        .collect::<Vec<_>>()
-        .join("\n")
+    (0..count).map(|n| line(seed + n)).collect::<Vec<_>>().join("\n")
 }
 
 fn markdown(seed: usize) -> String {
     let mut text = format!("# Procédure {seed}\n\n");
     for section in 0..4 {
-        let _ = write!(
-            text,
-            "## Étape {section}\n\n{}\n\n",
-            lines(seed + section, 4)
-        );
+        let _ = write!(text, "## Étape {section}\n\n{}\n\n", lines(seed + section, 4));
         text.push_str("- vérifier\n- **déployer**\n- surveiller\n\n");
         text.push_str("| hôte | rôle |\n| --- | --- |\n| db-1 | primaire |\n\n");
         let _ = write!(text, "```sql\n{}\n```\n\n", lines(seed, 3));
-    }
-    if seed.is_multiple_of(20) {
-        text.push_str("```mermaid\nflowchart LR\n  api --> db\n```\n");
     }
     text
 }
@@ -172,17 +162,10 @@ fn note(n: usize, size: Size, space_id: &str, folder_id: Option<&str>) -> Note {
         space_id: space_id.to_string(),
         folder_id: folder_id.map(str::to_string),
         title: format!("Note {n} — étape de déploiement"),
-        language: if kind == NoteKind::Snippet {
-            LANGUAGES[n % LANGUAGES.len()]
-        } else {
-            Language::Txt
-        },
+        language: if kind == NoteKind::Snippet { LANGUAGES[n % LANGUAGES.len()] } else { Language::Txt },
         content,
         source: format!("API Gateway / Auth / {}", n % 50),
-        tags: vec![
-            format!("tag-{}", n % TAGS),
-            format!("tag-{}", (n * 7) % TAGS),
-        ],
+        tags: vec![format!("tag-{}", n % TAGS), format!("tag-{}", (n * 7) % TAGS)],
         pinned: n.is_multiple_of(97),
         created_at: at,
         updated_at: at,
@@ -199,30 +182,20 @@ fn uuid(n: usize) -> String {
 }
 
 pub(crate) fn build(size: Size) -> Reference {
-    let directory =
-        std::env::temp_dir().join(format!("devnotes-reference-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!("devnotes-reference-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&directory).unwrap();
     let vault = engine::vault::file::create(&directory, "a passphrase", Cost::FOR_TESTS).unwrap();
     let mut library = db::open(&directory.join("devnotes.sqlite3"), vault).unwrap();
     let (space_ids, note_ids) = seed(&mut library, size);
     std::fs::create_dir_all(directory.join("attachments")).unwrap();
 
-    Reference {
-        library: Some(library),
-        note_ids,
-        space_ids,
-        _directory: Directory(directory),
-    }
+    Reference { library: Some(library), note_ids, space_ids, _directory: Directory(directory) }
 }
 
 /// Everything but the attachments, into a library already open: the spaces, then the notes.
 pub(crate) fn seed(library: &mut Library, size: Size) -> (Vec<String>, Vec<String>) {
     let space_ids: Vec<String> = (0..SPACES)
-        .map(|n| {
-            engine::spaces::store::create(library, &format!("Espace {n}"))
-                .unwrap()
-                .id
-        })
+        .map(|n| engine::spaces::store::create(library, &format!("Espace {n}")).unwrap().id)
         .collect();
     let folder_ids = folders(library, &space_ids);
     let note_ids = notes(library, size, &space_ids, &folder_ids);
@@ -289,7 +262,7 @@ pub(crate) fn attach(engine: &engine::Engine, note_ids: &[String]) {
     for n in 0..ATTACHMENTS {
         let note = note_ids[(n * 13) % note_ids.len()].clone();
         engine::db::run_here(engine, |e| {
-            engine::attachments::attach_image(e, note, format!("capture-{n}"), (32, 32), &pixels)
+            engine::attachments::attach_image(e, note, &format!("capture-{n}"), (32, 32), &pixels)
         })
         .unwrap();
     }
@@ -333,15 +306,10 @@ fn http(library: &mut Library) {
             },
         };
         let name = draft.name.clone();
-        request_ids.push(
-            engine::http::store::create_request(library, &draft, &name, now())
-                .unwrap()
-                .id,
-        );
+        request_ids.push(engine::http::store::create_request(library, &draft, &name, now()).unwrap().id);
     }
     for n in 0..ENVIRONMENTS {
-        engine::http::environments::store::create(library, &format!("Environnement {n}"), now())
-            .unwrap();
+        engine::http::environments::store::create(library, &format!("Environnement {n}"), now()).unwrap();
     }
     for n in 0..HISTORY {
         let summary = serde_json::from_value(serde_json::json!({

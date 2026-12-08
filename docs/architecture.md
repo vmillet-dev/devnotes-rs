@@ -7,7 +7,7 @@ For build/run instructions see [CONTRIBUTING](../CONTRIBUTING.md).
 
 DevNotes is a desktop application in **one Rust process**: an **egui** window over a core that
 owns everything that is not drawing. Since 1.0.0 there is no WebView, no JavaScript in the
-interface and no IPC (`egui-migration/egui-migration-plan.md` tells how it got there). The core,
+interface and no IPC (→ "Decisions"). The core,
 `crates/engine`, holds storage, encryption, the in-memory index of notes, HTTP, the tools; the
 interface, `crates/ui`, calls it directly, through one façade and three queues, with no
 serialisation in between (→ "Backend and events"). The one other process is the application
@@ -42,14 +42,13 @@ crates/engine/      the core (migrations/, resources/, sandbox/, tests/, benches
 crates/text/        the editing core, egui-free: rope, undo, search, indent, highlighting, Prettier, {{…}} shield
 crates/richtext/    a Note's document: blocks and marks, read from Markdown and written back
 crates/drawing/     a Dessin, egui-free: the stored scene, its geometry, text lines, SVG and pictures
-crates/diagram/     a Note's Mermaid block, drawn in the theme's colours and the app's fonts
 crates/i18n/        the interface's strings (translations/fr.json, en.json), plurals, formats
 crates/platform/    what is asked of the operating system: paths, window, instance, tray,
                     shortcuts, clipboard, dialogs, notifications, autostart, updater
 crates/ui/          the egui interface: the frame, its state, its screens, its widgets
 crates/app/         the `devnotes` binary (main), its icons (`--example icons`) and packages
-e2e/                the end-to-end driver and its scenarios, on the assembled window
-golden/             outputs of the JavaScript libraries, captured before they left
+e2e/                the end-to-end driver, its SDK and the journeys, on the assembled window
+golden/             test data: exact outputs the tests compare with (its README says which)
 ```
 
 ### Feature-first, not layer-first
@@ -140,17 +139,55 @@ Serde attributes sit on the model types rather than on a separate DTO family: th
 export bundle and the stored JSON, and at this size a second set of types and their mapping
 would cost more than it protects. The interface takes the same types, in the same process.
 
+## Decisions
+
+Taken for the egui application, and in force. Comments in the code name them by number; a number
+missing here was the migration's own, and is over. A decision is changed here first, never silently
+in the code.
+
+| #   | About                        | Decided                                                                                                                                                                                                                                                                                                                                   |
+| --- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Formatting                   | Prettier itself, in QuickJS (p95 340 ms for 13 kB when measured); native formatters only past 500 ms.                                                                                                                                                                                                                                     |
+| D2  | Mermaid                      | Not drawn since 1.0.2: its renderer weighed 16.6 MB of a 79 MB binary. A `mermaid` block is a code block, kept as written.                                                                                                                                                                                                                |
+| D3  | Spell checker                | Never.                                                                                                                                                                                                                                                                                                                                    |
+| D7  | `unsafe_code`                | Forbidden in every crate: only dependencies with a safe API.                                                                                                                                                                                                                                                                              |
+| D8  | Windows packages             | NSIS alone, no `.msi`.                                                                                                                                                                                                                                                                                                                    |
+| D10 | Data rules                   | One rule, one definition, in the core. `engine` depends on no editing crate; `text`, `richtext` and `drawing` take its results as arguments. Shared all the same: the `{{…}}` shield of `text`, and the `pulldown-cmark` options, which a test compares.                                                                                  |
+| D11 | Work on the database         | One worker: `Engine` owns a queue and the one "db" thread that runs it in order, reads included. `compute` for pure work, tokio for the network. → "The concurrency rules".                                                                                                                                                               |
+| D12 | Calls from the UI thread     | Allowed, through `api/`, for a pure function (no lock, no I/O) whose input the screen bounds and which stays under 1 ms at the p95 (the ranges of `{{fields}}` in the lines shown, the check of a variable's name…). Each says so beside it.                                                                                              |
+| D13 | Drawing and state            | Each screen has a state (read, changed in `apply`) and a view (changed while drawing: text typed, buffers, menus, scroll, gestures). State is tested on the real `Backend`, with `settle()`.                                                                                                                                              |
+| D14 | Keyboard                     | One order: IME → focused widget (`consume_key`) → `keys::dispatch` (modal, area, application), with entries marked `while_typing`. egui's keyboard zoom is off; Tab is egui's, except in the editors; shortcuts are stored under W3C `code` names, a global one as the system hears it (the character typed; the position on macOS).      |
+| D15 | Wayland or X11               | X11 (XWayland) as soon as `DISPLAY` exists, native Wayland otherwise: under native Wayland winit 0.30 delivers neither dropped files nor the window's visibility. There, and rarely, the window's position is not restored, closing to the tray minimises, and HTML pasted into a Note keeps its text only.                               |
+| D16 | Profile, single instance     | One application per profile: the instance's socket is named after the profile. `com.devnotes.app` by default, the packages' identifier; `--profile` for tests and development.                                                                                                                                                            |
+| D17 | Caches of the interface      | All in `LibraryCaches`, emptied with egui's widget memory when the library changes; not wiped byte by byte, as the threat model says.                                                                                                                                                                                                     |
+| D18 | Panics                       | A panic on any thread ends the process: the hook, installed first, logs the place and the thread, never the message (a slicing panic quotes the text), says so in a system box (never in the `e2e` flavour), then `exit(101)`. Nothing is caught; the database is checked at the next open. `panic = "abort"`.                            |
+| D19 | Quitting during a write      | Window hidden, db queue closed then drained (drafts, import, restore, passphrase), 30 s at most, then an exit that is logged; network sends are cancelled.                                                                                                                                                                                |
+| D20 | Waking the UI, start order   | The input channel and the `Waker` (`OnceLock<egui::Context>`) are made by `main` and filled by eframe's creation closure, where `Engine`, `Backend` and `AppState` are born.                                                                                                                                                              |
+| D21 | Localised formats            | Written by hand (`i18n::format`, French and English), held by `golden/intl`; no ICU. The system's language by `sys-locale`.                                                                                                                                                                                                               |
+| D22 | Highlighting's regex engine  | `onig`: 1 MB of TypeScript in 2.7 s, against 12.9 s for `fancy-regex`. Highlighting never holds the UI thread.                                                                                                                                                                                                                            |
+| D23 | A drawing's text and picture | One line break (Fabric's, in `drawing`) for the editor and the pictures; one way to a picture: the export's SVG, rasterised by `resvg`.                                                                                                                                                                                                   |
+| D24 | Captures                     | PNGs to be looked at by eye; nothing compares pixels.                                                                                                                                                                                                                                                                                     |
+| D26 | Signature and updates        | Signed by `cargo-packager` with the key of the first releases; updated by `cargo-packager-updater`: the NSIS installer (passive, `/P /R`) and the AppImage (replaced in place). `latest.json` gives each platform its `format`.                                                                                                           |
+| D27 | Version                      | `[workspace.package] version` alone; `release.yml` compares `Cargo.toml` and `Cargo.lock`.                                                                                                                                                                                                                                                |
+| D28 | Images shown                 | PNG, JPEG, GIF (first frame), WebP, BMP and ICO by `image`, SVG by `resvg`; anything else opens in the system's viewer.                                                                                                                                                                                                                   |
+| D29 | No GTK on Linux              | The process loads no GTK and opens no indicator library: the tray is a StatusNotifierItem and its menu, spoken over D-Bus (`ksni`); file dialogs go through the XDG portal (`rfd`, `xdg-portal`), toasts through D-Bus. The binary links the C library alone, so the AppImage carries no library and reads the system's, as the deb does. |
+| D30 | Writes after a switch        | Each `Library` opened has a number, from a counter of the process. A send notes it as it reads, and writes nothing once it has changed: cancelling at the switch frees the network, correctness does not depend on it.                                                                                                                    |
+| D31 | E2E in CI                    | One job per system, `cargo test -p e2e` running the files one after the other, beside the Rust tests. Split one day by file names and measured times, never by a list kept by hand.                                                                                                                                                       |
+| D32 | The Angular application      | Out of the tree since 1.0.0; the `angular-reference` tag and its pre-release keep all of it. Where egui differs from it by decision rather than by limit, egui is right.                                                                                                                                                                  |
+| D33 | Workspace manifest           | Each dependency declared once, version and common features, in the root `[workspace.dependencies]`; a crate takes `workspace = true` and adds only its own features.                                                                                                                                                                      |
+| D34 | Title bar                    | The application's own on every system: no decorations from the system, minimise, maximise and close at the bar's right end; macOS keeps its three buttons, at the left end. Moving and resizing are the system's (`StartDrag`, `BeginResize`). No way back to the system's bar.                                                           |
+
 ## Interface (egui)
 
 `crates/ui` is the window: the frame, its state, its screens and its widgets. It is the shape of
 the screen, and it calls the core through `ui::api` alone (→ "Backend and events"). Each
 screen keeps the look and the behaviour of its Angular twin at the `angular-reference` tag
-(plan § 5); the subsections below describe that behaviour, and name the egui module that draws
+(D32); the subsections below describe that behaviour, and name the egui module that draws
 it.
 
 ### Where a file goes
 
-> **A folder's path is its place on screen** (plan § 3.2). What draws sits where it is drawn;
+> **A folder's path is its place on screen**. What draws sits where it is drawn;
 > what has no place on screen sits apart, filed by subject.
 
 | Question                                                                              | Answer                                                                    |
@@ -205,7 +242,7 @@ outside the stack, so a modal never covers them.
 
 ### The editing core
 
-`crates/text` is under every editor that is not a one-line field (plan § 3.8), and knows no egui:
+`crates/text` is under every editor that is not a one-line field, and knows no egui:
 
 - **`Buffer`** — the text, a rope (`ropey`), and its selection. Every edit goes through
   `Buffer::replace`, which records it for undo and says from which line the text changed: what
@@ -227,7 +264,7 @@ heading **is** stays the core's, handed to them as ranges (D10).
 ### Rendering and virtualisation
 
 egui draws the whole window every frame it repaints, so what a frame costs is what is on screen,
-never what is stored (plan § 3.6):
+never what is stored:
 
 - **Anything that can run to thousands of rows is virtualised**: `widgets::list` (uniform rows,
   only those in the viewport drawn), the canvas (`notes::canvas::rows`: the view flattened into
@@ -236,9 +273,9 @@ never what is stored (plan § 3.6):
   history, console and socket log, the runner's results, the diffs. 30 000 rows draw fewer than
   twenty.
 - **What is costly to lay out is kept**: a `LayoutJob` in egui's galley cache, a card's
-  highlighted lines in its frame cache, a Mermaid drawing or a Dessin's picture as a texture in
+  highlighted lines in its frame cache, a Dessin's picture as a texture in
   `LibraryCaches` (bounded, emptied with the library scope, D17).
-- **Nothing costly runs in the frame**: highlighting a long text, formatting, a diagram, a
+- **Nothing costly runs in the frame**: highlighting a long text, formatting, a
   picture, a Calcul sheet and a JSON document are computed on `compute` or a thread of their own,
   and the frame draws the last answer meanwhile.
 - **The window repaints when something changed**, not continuously: an answer wakes it (the
@@ -253,15 +290,15 @@ left by level — the top modal, the area on screen, the application — and the
 key takes it. Bindings are **tables**, one per level (`keys::APPLICATION`, the canvas's
 `notes::canvas::shortcuts`…), from which the shortcut sheet is drawn, so a key cannot be bound and left
 undocumented. A key is read **by position** (a W3C `code`, so `Ctrl+1` is the same key on AZERTY)
-or **by character**; global shortcuts are stored by `code` too (→ "Shortcuts: two vocabularies,
-two storage paths"). While a text field has the focus only the entries marked `while_typing` are
-read. Every drag has its keyboard twin.
+or **by character**; a global shortcut as the system hears it, by character, by position on macOS
+(→ "Shortcuts: two vocabularies, two storage paths"). While a text field has the focus only the
+entries marked `while_typing` are read. Every drag has its keyboard twin.
 
 ### Syntax highlighting
 
 Every coloured code — a card excerpt, the editor, a Note's code block, an HTTP answer, generated
 code — is coloured by **one grammar per language**: TextMate grammars run by `syntect`, the set
-`bat` maintains (`two-face`), regular expressions by `onig` (D22, ADR S5), plus a Prisma grammar
+`bat` maintains (`two-face`), regular expressions by `onig` (D22), plus a Prisma grammar
 of ours (`crates/text/syntaxes/`). `text::highlight` answers a line's stretches as the
 reference's classes (`Token`: keyword, string, literal, name, property, meta, comment…), and
 `ui::services::highlight::colour` gives each its colour from the theme — the reference's
@@ -337,14 +374,13 @@ evidence now, not proof; a unit or a custom property is what makes it a styleshe
 
 ### Formatting a snippet with Prettier
 
-"Formater" (Shift+Alt+F) runs Prettier itself — 3.9.10, as `package.json` pins it — on the
-editor's draft, **in QuickJS** (plan D1, ADR S8): the output is the reference's, byte for byte,
-on the whole `golden/format` corpus. `text::format` holds all of it; the editor asks through
-`FormattingState`, on `compute`.
+"Formater" (Shift+Alt+F) runs Prettier itself — 3.9.10, as `scripts/prettier.mjs` pins it — on the
+editor's draft, **in QuickJS** (D1): `golden/format` holds its answers, byte for byte.
+`text::format` holds all of it; the editor asks through `FormattingState`, on `compute`.
 
 - **One host, started by the first format and kept** (`text::format::host`): a thread of its
   own with one QuickJS runtime — a runtime is not shared between threads — in which
-  `standalone.js` and nine plugins are evaluated once. `npm run prettier` copies them into
+  `standalone.js` and nine plugins are evaluated once. `node scripts/prettier.mjs` copies them into
   `crates/text/prettier/` after a bump; they are compiled in (2.4 MB). A host that cannot start
   answers every format `Failed`.
 - **Only text crosses**: the draft, the caret and Prettier's options, never code. The answer is
@@ -845,38 +881,33 @@ a country, hard-coded, is a megabyte of test data in the binary.
 `ui/src/tools/catalogue/identity.rs`). A pure function of the options and a seed.
 Four files under `tools/identity/`, each one thing:
 
-| File         | What it holds                                                                                              |
-| ------------ | ---------------------------------------------------------------------------------------------------------- |
-| `data.rs`    | The lists — one file of names, a file of places and streets a country — read from files it checks          |
-| `profile.rs` | A country in a few lines: the order of an address, the shape of a phone number, a firm — nothing of a name |
-| `numbers.rs` | The keys, a function each, each held to an example its country publishes                                   |
-| `papers.rs`  | The numbers of a person, a firm and an account, a country at a time, built on `numbers.rs`                 |
+| File         | What it holds                                                                                               |
+| ------------ | ----------------------------------------------------------------------------------------------------------- |
+| `data.rs`    | The lists — one file of names, a file of places and streets a country — compiled in and held whole by tests |
+| `profile.rs` | A country in a few lines: the order of an address, the shape of a phone number, a firm — nothing of a name  |
+| `numbers.rs` | The keys, a function each, each held to an example its country publishes                                    |
+| `papers.rs`  | The numbers of a person, a firm and an account, a country at a time, built on `numbers.rs`                  |
 
 The lists weigh **36 KB** for the thirteen countries, held under `BUDGET` by a test that
 sums the files.
 
-⚠️ **The lists are files beside the application, not part of it** — asked for so that a name
-is corrected or a list completed without building the application again.
+⚠️ **The lists are compiled into the application** (`include_str!` in `data.rs`), decided by the
+owner after the standalone executable of 1.0.0 answered « Liste introuvable »: it is one file,
+with no folder beside it. For a while they were files beside the executable, so that a name could
+be corrected without a build; that is given up.
 
-- **A resource**: `crates/engine/resources/identity/` (`names.txt`, `places/*.txt`) lands in
-  `<resources>/identity/` — beside the executable on Windows, under the package's own folder on
-  Linux, and read from the crate in a development or e2e build. `Paths::resources` says where
-  (`platform::paths::resources`), joined with `identity`.
-- **Read once, kept for the session** (`data::library`): every file is read at the first card
-  and its text given away for as long as the application runs, every name drawn afterwards
-  pointing into it. ⚠️ Only a reading that was whole is kept: a file put back is found at the
-  next draw, without a restart; a file edited while the application runs waits for the next
-  launch.
-- ⚠️ **A list can now be missing or damaged, and is checked when read** (`data::read`): the
-  names have a list of each kind, a country has places — every part of each — and streets under
-  each place's own tag. The first file that fails is answered with where it was looked for
-  (`UnreadableList`: `missing` or `damaged`, the file, the folder), and the tool says so in
-  place of a card (`IdentityOutcome::Unreadable`) — an export writes nothing
-  (`PeopleExport::Unreadable`). Nothing divides by the length of an empty list. A byte-order
-  mark and Windows line endings, which an editor leaves, are read through.
-- **What is shipped is what is read**: a test holds the folder to one file of names and a
-  file a country, and nothing else; the tests draw from the very files that are shipped. The
-  e2e scenario of the tool runs against the assembled application: it fails if they are not.
+- **The files are the source**: `crates/engine/resources/identity/` (`names.txt`,
+  `places/*.txt`), one `include_str!` each; nothing is installed beside the binary and nothing
+  is read from a folder at run time.
+- **Read once, kept for the session** (`data::library`, a `LazyLock`): the texts are parsed at
+  the first card, every name drawn afterwards pointing into them.
+- ⚠️ **A list is held whole by a test, not checked at run time**: the names have a list of each
+  kind, a country has places — every part of each — and streets under each place's own tag
+  (`every_list_compiled_in_is_whole`). A build that passed its tests cannot meet a list that
+  is not whole, so the tool has no « unreadable » answer. Windows line endings, which a checkout
+  may leave, are read through.
+- **What is compiled in is the whole folder**: a test holds the folder to one file of names and
+  a file a country, and nothing else.
 - **Not done**: lists of the user's own beside the shipped ones.
 
 - **The seed is text** — « devnotes » is one — hashed to the number the tools' `Draw` takes;
@@ -954,7 +985,7 @@ is corrected or a list completed without building the application again.
 2. `ui/src/api/tools.rs`: one function through `backend.compute`.
 3. `ui/src/tools/catalogue/<id>.rs`: a struct implementing `Tool`, its `make()`; `catalogue.rs`: an
    entry and a `mod`. A reference is `Reference::of(table)` and a line of `REFERENCES`.
-4. `tools.<id>.*` in both locales, its kittest over a real core, a step in scenario 29, and its
+4. `tools.<id>.*` in both locales, its kittest over a real core, a row in journey 8's table, and its
    state in `app::captures` by itself: `the_tools` walks the catalogue.
 
 What every tool draws alike is the kit, `tools/ui/`: `columns`, `line`, `section_head`, `text_area`,
@@ -991,7 +1022,7 @@ The notes are held by modules split by the question they answer:
 Beside them, one module per screen or job that is not the canvas: `trash` (loaded when its panel
 opens, not by a permanent query), `tags` (global management: nothing runs before the core has
 counted what it touches), `transfer` (import, export and share, each reporting), `palette`,
-`attachments`, `placeholder_fill`, `note_revisions`, `formatting`, `calc_sheets`, `diagrams`,
+`attachments`, `placeholder_fill`, `note_revisions`, `formatting`, `calc_sheets`,
 `drawing_pictures`, `explored`, `libraries`, `backups`, `security`, `help`, `tools`, `http/`.
 
 `notes_query` holds the **query** — search text, quick filter, tags, languages — and the
@@ -1355,10 +1386,11 @@ and exporting write a Note as the Markdown it is, where a snippet is fenced.
 
 - **The document is `richtext`'s** (egui migration, no egui in it): blocks and marked runs,
   read by `pulldown-cmark` with the core's own options (`notes::markdown` holds the two equal in
-  a test) and written back byte for byte as the reference's editor wrote it — `golden/markdown`
-  and `golden/markdown-escape` pass whole. What the schema does not hold is read as what it shows:
+  a test) and written back byte for byte, as `golden/markdown`
+  and `golden/markdown-escape` hold. What the schema does not hold is read as what it shows:
   raw HTML as its text, a footnote as its brackets, a reference link inline, a bare `https://`
-  address as a link to itself. `richtext::escape` is `escapeMarkdownText`, ported rule for rule.
+  address as a link to itself. A cell and a heading hold one line: their breaks are `<br>`.
+  `richtext::escape` is `escapeMarkdownText`, ported rule for rule.
   Undo keeps the document and the selection before each transaction (`History`): a Note is a
   few kilobytes.
 - **Editing is `richtext::edit`'s**, the view `overlays/editor/rich.rs`'s. A caret is a path to a
@@ -1367,7 +1399,8 @@ and exporting write a Note as the Markdown it is, where a snippet is fenced.
   keymap did: Enter in an empty item leaves the list, Backspace at an item's start lifts it, Tab
   nests it under the one above. The view draws through `widgets::rich` (the reader's own
   layout), which says where each leaf was laid out: the caret, a click and ↑ ↓ are read from those
-  galleys. A Note opened and left is written back untouched — the Markdown is rewritten only once
+  galleys. A double click takes the word under the pointer — `text::word_around`, the code
+  editor's classes of a word — and a triple click the leaf. A Note opened and left is written back untouched — the Markdown is rewritten only once
   something changed. After a toolbar button the text takes the keys back, as the reference's
   `mousedown` kept them. A task's box is a control of its own (`rich-task`).
 - **A paste reads the clipboard itself**: egui hands the field the text alone, so the editor asks
@@ -1376,6 +1409,11 @@ and exporting write a Note as the Markdown it is, where a snippet is fenced.
   blocks (`richtext::from_html`, on `html5ever`'s tokenizer; `golden/html-paste` passes
   whole); code pasted into an empty Note makes it a snippet, the conversion detecting its
   language; anything else is text. A pasted image becomes an attachment, as in every editor.
+- **Two copies**: Ctrl+C, Cut and the menu put text on the clipboard that keeps its blocks —
+  `- `, `3. `, `- [ ] ` on an item's first line, two spaces a level, `> ` in a quote — and none of the
+  inline marks (`richtext::edit::copied`); « Copy as Markdown » (Ctrl+Shift+C, the right-click
+  menu) writes the same selection as the Note's Markdown (`copied_markdown`). Both walk one
+  fragment, the selection cut out of the document; within one leaf, a copy is its text alone.
 - **An embedded drawing is read where it is shown**: `devnotes:drawing/<id>` asks
   `LibraryCaches.pictures` (the large picture, by id, decoded off the frame and kept with the
   thumbnails' limit); a drawing saved again drops it. Any other image stays as written: a Note
@@ -1408,28 +1446,19 @@ and exporting write a Note as the Markdown it is, where a snippet is fenced.
 - **A code block is coloured by the code's grammars** (`text::highlight`, → "Syntax
   highlighting"), its language as a label on the block, drawn plain until the grammars have
   loaded. Tab indents as the code does (`indent_unit`). A card and a search read its lines as
-  they are (`notes::markdown::plain`).
-- **A `mermaid` block is drawn under its code** (`widgets::rich`, D2), offered first in the
-  block's language menu; a snippet has no Mermaid language. The `diagram` crate draws it:
-  `merman` writes the SVG through its `resvg_safe` pipeline (labels as `<text>`, which `resvg`
-  paints), measuring them with the embedded Inter (`native-fonts`; without it labels are cut),
-  in Mermaid's `base` theme with its variables from the tokens; `resvg` paints it at twice its
-  size. Built without ELK. A parse error names its line, from the byte span `merman` gives, and
-  shows its message; a source that draws nothing else is « type not supported » and stays code.
-  `LibraryCaches.diagrams` keeps the last 64 drawings, by theme and source, uploaded once, and
-  draws one at a time on `compute`. The view asks for a source it has no drawing of; the editor
-  asks at once when nothing stands in its place and once typing pauses (`REDRAW_AFTER_SECS`)
-  otherwise, the last drawing in that place (egui's memory, by the block's rank) shown
-  meanwhile. Away from the caret the code folds to its first line; a click on the drawing puts
-  the caret at the end of its code. The fence is stored as it was typed, and a card shows the
-  block's lines.
+  they are (`notes::markdown::plain`). It is left at its end by a third Enter, after two blank
+  lines, and by ↓ on its last line when nothing follows it: `edit::leave_code` opens a paragraph
+  after it, which is not written while it is empty.
 - **« Présenter » shows the Note full screen, a slide at a time.** Rust cuts the draft on
   screen, not the stored body (`present_note`, `notes::markdown::present`): a slide starts at
   each `#` or `##` heading and after each `---` rule outside any list, quote or fence, each slide
   a slice of the body so it is drawn as written, empty ones dropped; the headings come back as a
   tree, each with the slide it is on. `overlays::presentation` puts the Note's title first as a
-  cover and draws each slide with `widgets::rich` read only and larger — the editor's own blocks,
-  colours and diagrams, a diagram without its code — centred by the height it took last frame.
+  cover and draws each slide with `widgets::rich` read only and larger — the editor's own blocks
+  and colours — from the top and the left margin, so a title is at one place on every slide, a
+  code block centred on the screen, no wider than its code, its lines wrapped. A slide taller than
+  the screen is drawn smaller but for its title, down to 60 %, then scrolls; it is measured out of sight in the pass
+  that first shows it, which egui draws over (`request_discard`).
   ← → (and the keys a clicker sends), Home/End, `M` for the map, Escape out: a modal over
   everything, the editor kept under it. `PresentationState` sends `ViewportCommand::Fullscreen`
   only when the window was not full screen already, and gives back only what it took — on
@@ -1462,6 +1491,9 @@ gives. It has no field (`{{x}}` written on it is words), no revision (a scene co
 text), no copy (a card and the palette offer none: it is exported), and no conversion either
 way — the kind menu names it and offers nothing.
 
+- **An arrow holds on to a shape by its edge, facing its other end, or by the middle of a side**:
+  `from` and `to` are the shapes' ids, `fromAnchor` and `toAnchor` (`top`, `right`, `bottom`,
+  `left`, on the shape's own plane) the side, absent for the edge.
 - **⚠️ Its pictures are not in the body.** A list opens every body it searches, at every
   keystroke; two PNGs are most of a drawing's bytes. They sit in `drawing_pictures`, one row
   per drawing, both sealed as raw bytes, cascaded with the note: a small one for its card, a
@@ -1476,11 +1508,11 @@ way — the kind menu names it and offers nothing.
   that has none, as one that came by import, has them taken when it opens: the editor asks
   `hasPictures` and they go with its next flush.
 - **`crates/drawing` reads the scene** (`Drawing::read`, `write`): an object is the fields it was
-  read with and is read through them, so a body comes back byte for byte (`golden/fabric`, what
-  Fabric itself wrote); `serde_json`'s `preserve_order` and `float_roundtrip` are what hold that.
+  read with and is read through them, so a body comes back byte for byte (`golden/fabric`, in
+  Fabric's format); `serde_json`'s `preserve_order` and `float_roundtrip` are what hold that.
 - **One line break, one way to a picture** (D23): `text::wrap` is Fabric's `_wrapLine` on the advances
   of the embedded fonts, for the editor and the pictures; a browser kerns, so a word can break
-  elsewhere (E14: one case of `golden/fabric-wrap`). `picture::svg` writes the export from the scene
+  elsewhere (one case of `golden/fabric-wrap`). `picture::svg` writes the export from the scene
   and `resvg` rasterises it (`pictures`, 480 and 1,600 px). ⚠️ `resvg` knows no
   `non-scaling-stroke`: a `strokeUniform` shape has its geometry scaled, not its plane.
 - **What is drawn keeps its colours by name.** Each object carries a `hue` (ink, blue…),
@@ -1490,6 +1522,11 @@ way — the kind menu names it and offers nothing.
 - **An arrow started or ended on a shape stays on its edge** (`from`/`to` ids, `ends`,
   `boundEnds`): it follows the shape as it moves, and a shape removed lets go of it. A path's
   box is read when it is made, so an arrow whose ends move is made again in its place.
+- **The look is the view's** (`drawing::camera`, `drawing::look`): zoom between 10 and 800 %, and
+  the pan, never in the scene. Wheel pans, Ctrl+wheel or a pinch zooms under the pointer, the
+  middle button or Space and a drag pans; Ctrl with +, −, 0 and the arrows, `F` for the whole. A
+  drawing larger than the stage opens fitted. `Editor::set_scale` keeps the handles and a click
+  at their size on the screen.
 - **`drawing::Editor` holds every gesture**, in the scene's units, with no egui: `press`, `drag` and
   `release`, a selection framed by its handles, each step read from the objects as they were when
   the gesture began, so nothing drifts. The widget paints `marks`, the scene flattened to lines and
@@ -1499,13 +1536,19 @@ way — the kind menu names it and offers nothing.
   and gives back the selection it was taken over, then drops the selection, then leaves), a
   history of the scene's states, and an export as PNG or SVG (`drawing::export`), written with
   `tools::write_file` where `FileDialog` says. ⚠️ `rfd`'s dialog blocks until answered, so the whole
-  export runs on `compute`, never on the window's thread. An e2e scenario answers it through
-  `DEVNOTES_E2E_DIALOG` (`App::launch_answering`).
+  export runs on `compute`, never on the window's thread. A journey answers it through
+  `DEVNOTES_E2E_DIALOG` (`Files::answer`).
 - **A Note embeds one by its id**: `![title](devnotes:drawing/<id>)`, the Markdown image of
   TipTap's extension, drawn by a node view that asks `drawing_picture` (`rich-text-drawings.ts`);
   the Note's body carries no picture. Inserted from the toolbar's « Insérer un dessin », whose
   list is `list_drawings` (titles only opened), and which is there with no drawing to say there
   is none. Any other image stays as written: the CSP loads nothing from elsewhere.
+- **Its size is in its reference**: `devnotes:drawing/<id>?w=50`, a percent of the text's width
+  from 10 to 100, read and written by `richtext::picture` alone; without one the drawing is at its
+  own size, and any other query is left as written. In the editor an image is picked by a click
+  or by the arrows, in the caret's place: a drawing's corners, its sizes and `Alt` with an arrow
+  change it, Backspace and Delete take it away (`editor/rich/images.rs`). Read and presented, it
+  obeys.
 
 ### A list sends previews, and the body is read by id
 
@@ -1551,7 +1594,7 @@ instead of a floating layer of their own.
 
 **A card reads like a small editor window: a title bar, a preview, a status line**. The
 title bar (28 px, `card::bands::top`) holds the kind's icon in an 18 px tile tinted with its hue,
-a snippet's format (« TS », « Texte » in grey for plain text), the title on one line with an ellipsis, then on the right a list's « 1/4 », the priority as three
+a snippet's format (« TS », « Texte » in grey for plain text), the title on one line with an ellipsis, then on the right the priority as three
 bars (« Urgent » written out in red beside them, the others named in the tooltip), the pin, and
 — while cards are ticked — the selection box, last, so nothing on its left moves but the pin,
 which steps over for it. The status line (22 px, `card::bands::bottom`) is passive: where the
@@ -1561,12 +1604,14 @@ fields to fill, 📎 and the attachments, and the short date (« 4 h »,
 « hier », « dans 2 h » in red for a near expiry; the long label is the node's name). Neither
 band is ever empty, both have no fill but under the pointer (`bg_3`) and a `line_soft` rule
 toward the preview. A card shows no tag: a search that found one says so in the preview. An
-armed deletion turns the status line red with its two keys.
+armed deletion turns the status line red with its two keys. A list's preview opens on its
+progress, as the reference's: a bar in the accent filled to the share done, « 5/6 » at its right
+and « +4 more » for the tasks the card has no row for. The list takes the gaps beside the bands
+(a task's 24 px row carries its own air), so the strip costs no row of tasks.
 
 ⚠️ **The title bar was chosen over a band of marks** (2026-11-09). The first version put the
-kind, the format and the counts in a band above a title line, as the mockup
-(`docs/mockups/note-cards.html`) drew it; on a note with no field, attachment, priority or pin
-that band held an icon alone and read as empty. The title went up beside the icon and a snippet's
+kind, the format and the counts in a band above a title line; on a note with no field, attachment,
+priority or pin that band held an icon alone and read as empty. The title went up beside the icon and a snippet's
 format, the counts went down with the date, and the line given back went to the card's height.
 
 **The preview is whole lines, the library's count** — 3, 4 or 5 (`devnotes.notes.previewLines`,
@@ -1640,11 +1685,15 @@ one-click action.
 carried the key — so the block was dead markup that looked like a shipped feature, and
 `update.body` was `undefined` at every release.
 
-The text already exists at that point in the release job: `scripts/release-notes.mjs extract`
-writes it to `$RUNNER_TEMP/release-notes.md` for the GitHub release body, and the manifest
-step reads the same file. ⚠️ `generate_release_notes` appends the raw pull-request list
-inside `action-gh-release` and does not touch that file, so the manifest carries the
-hand-written section alone.
+`scripts/release-notes.mjs extract` writes two files from the section at the tag: the whole of it,
+for the GitHub release body, and the prompt's (`--prompt-out`), for the manifest. **The prompt keeps
+what the user will notice**: the summary, additions, changes, fixes, removals and security. The
+technical work and the dependencies stay in `CHANGELOG.md`, on the release page and in "What's new".
+The documentation and the site have sections of their own (📖 Documentation, 🌐 Website), for the
+release page alone: "What's new" leaves them out as well (`changelog::model::NOT_IN_THE_APP`, held
+against the script's headings by a test). Which section is shown is said beside its labels, in
+`SECTIONS`. ⚠️ It is filtered in the manifest, not in the application: the prompt is drawn
+by the version already installed. A release with nothing left to show says so in one line.
 
 ⚠️ **Shown open, at a fixed height.** Behind a `<details>` it was installed without being
 read — and worse, opening it _changed the dialog's height_: the body is bounded at 160px but
@@ -1705,7 +1754,8 @@ itself. Four changes got it there:
   — still not in the File menu, for the reason it never was.
 - **The selection bar floats** over the canvas region rather than being inserted above it.
   ⚠️ It has to be a child of `.canvas-region`, which is the only positioned ancestor: left
-  where it was, it hung against the window and covered the search field.
+  where it was, it hung against the window and covered the search field. (The egui application
+  puts it in the header, in the search's place: see "The notes canvas".)
 
 ⚠️ **The measurement is the spec**, in `06-search-and-filters`: at 1100x720 with the rail
 open, every topbar control shares a row, the row does not overflow, the first card is in the
@@ -2055,7 +2105,7 @@ _and_ in what is being edited, the rest of the draft untouched. The other way, a
 tree again, since the rail shows the name and the method. Renaming a folder or a collection
 bumps `settingsRevision`: its name is in what its requests inherit « from ».
 
-- **The query and its table are kept in step by Rust** (`sync_http_query`, `http/query.rs`):
+- **The query and its table are kept in step by Rust** (`query::sync`, `http/query.rs`):
   the side that was edited wins, nothing is decoded — `{{page}}` and `%20` read back as typed —
   a disabled row stays in the table and out of the URL, and a description follows its key. The
   answer is applied only if nothing was typed meanwhile.
@@ -2082,9 +2132,9 @@ bumps `settingsRevision`: its name is in what its requests inherit « from ».
   The rule is the model's (`http::model::header_fault`): a name is an HTTP token, a value holds
   no line break nor control character, a `{{variable}}` stands for a letter until it is filled,
   and a row switched off is not judged. Three places apply it:
-  - `KeyValueTableComponent` as `headers` asks `check_http_headers` and marks the row, with the
+  - `KeyValueTableComponent` as `headers` asks `model::header_faults` and marks the row, with the
     reason under the table; a parameter or a form field takes any character and is asked
-    nothing. `Nom: valeur` typed in a name is split by `read_http_headers` — what follows the
+    nothing. `Nom: valeur` typed in a name is split by `model::headers_from_text` — what follows the
     first colon goes to the value when there is none, and the caret with it — and several lines
     pasted there fill a row each (the field alone would take them on one line). ⚠️ Every change
     starts from `latest`, what the table last emitted, not from its `rows` input: the input
@@ -2430,7 +2480,7 @@ their kind. Names are compared in Rust, case aside (`duplicateEnvironmentName`);
 named by the front and sits right after its original, secrets included.
 
 - **A variable is a name, a value and a type** — Text, Number, Secret. A table keeps its rows
-  as typed; `check_http_variables` answers each row's fault (a name a `{{…}}` cannot hold,
+  as typed; `environments::variable_faults` answers each row's fault (a name a `{{…}}` cannot hold,
   one set twice in the table, a number that does not read), the table marks it and says why,
   as the headers' table does. A secret's value is a password field, shown one row at a time.
 - **The page is the workspace's, as the history is** (`HttpWorkspaceStore.page`: requests,
@@ -2468,8 +2518,8 @@ is left out; a value naming another is filled again, eight times at most.
 - **The editor asks Rust what each name resolves to** (`http_variables`, the same layers and
   texts as a send): a chip a name under the URL, in the colour of its level — the request
   green, a folder teal, the collection blue, the environment amber, the globals pink, red when
-  nothing sets it — and the URL's copy in the same hues. Pointed at or focused, a chip says
-  from where, the value (a secret's masked until « Afficher », masked again once left) and the
+  nothing sets it — and the URL's copy in the same hues. Pointed at or focused, a chip opens its
+  card (`http::request::chips`, kept open while the pointer is on it), which says from where, the value (a secret's masked until « Afficher », masked again once left) and the
   levels it hides; a name nothing sets offers « Définir dans … », which opens the environment
   — the globals with none — on a row of that name. The answer is asked again when the request,
   its place, the environment or a set changes, the last one kept while the next is read.
@@ -2586,7 +2636,7 @@ answers on its standard output.
 (`before`, `after`), sealed with the document or the settings that carry them. `Around::of`
 (`around.rs`) lists what one send runs: before it leaves the collection's script, each folder's,
 then the request's; once answered, the other way round; a blank one is not run.
-`send_http_request` is a `Flight` (`http.rs`), one host for both phases (`session.rs`):
+`send_http_request` is a `Flight` (`http/flight.rs`; a run's steps in `http/collection_run.rs`), one host for both phases (`session.rs`):
 
 - What it inherits, the levels it resolves from, the environment and a copy of the jar are read
   under the lock; the phase runs on a blocking thread, the lock free. « Annuler » kills the host
@@ -2673,7 +2723,12 @@ space the panel explains why rather than offering a button that could only fail.
 goes before the first click**: `count_space_contents` answers the space's live notes and its
 folders when the panel opens, and the panel words them with the refuge chosen — « Ses 12 notes
 iront dans « Perso », hors de tout dossier. Ses 2 dossiers partent avec lui. » — since the
-folders cascade with the space and nothing undoes it. Each space
+folders cascade with the space and nothing undoes it. **Its notes are kept, or put in the trash**
+(« Ses notes » : « Les garder » / « Les mettre à la corbeille », `notes::model::HeldNotes`): trashed,
+they still go to the refuge, which a restore brings them back into; nothing is erased outside an
+explicit emptying of the trash. A folder's panel offers the same choice, counted by
+`count_folder_contents` (its live notes and sub-folders, all the way down). Either deletion is
+then said through the status notifier, with how many notes went where. Each space
 row is a `role="none"` wrapper holding the select button and the `⋯` trigger, so the menu
 keeps its direct menuitem children. Arrow-key navigation stays on the select buttons only.
 
@@ -2706,16 +2761,26 @@ holds is deliberately small:
 also why `delete_folder` takes no refuge argument where `delete_space(id, targetSpaceId)`
 must: what the folder held goes to **its parent** — its notes filed there, its sub-folders each
 to a free slot on that board — or loose at the top of the space. That is done in Rust, in one
-transaction, before the row goes; `parent_id`'s own `SET NULL` is only a guard.
+transaction, before the row goes; `parent_id`'s own `SET NULL` is only a guard. With
+`HeldNotes::Trash` the folder takes its whole sub-tree instead: every note under it is trashed,
+then the folders are deleted, and the notes' `SET NULL` leaves them to come back loose in the
+space.
 
 **A folder holds folders, one tree per space.** Every rule about it is `folders::model::Lineage`,
 built from ids and parents alone, so no name is opened to answer one: the sub-tree, the path, the
 depth, where a note sits on a board (`Seat`), and what a move may do — never into itself or what
-it holds, never out of its space, its whole sub-tree within `MAX_DEPTH` (8, a guard and not a
-level anyone should reach). A name is unique **among its siblings**: two folders may each hold a
-« Perf », as two spaces may. `move_folder` answers where the folder was — its parent and its
-zone's frame — which `move_folder_back` puts back; the frame is let go of on the way, since a
-frame is a place on one parent's board and means nothing on another's. `spaces/`
+it holds, its whole sub-tree within `MAX_DEPTH` (8, a guard and not a level anyone should reach;
+`check_arrival` holds it for a sub-tree coming from another space). A name is unique **among its
+siblings**: two folders may each hold a « Perf », as two spaces may. `move_folder` takes the
+target space: **into another space**, the folder takes its sub-tree and every note filed in it,
+trashed ones included (one left behind would be filed in a folder of another space), in one
+transaction, `updated_at` untouched; it is refused only for a name taken among the new siblings
+or a tree too deep there. It answers where the folder was — its space, its parent, its zone's
+frame and the notes that changed space — which `move_folder_back` puts back, every note filed in
+it going back too; the frame is let go of on the way, since a frame is a place on one parent's
+board and means nothing on another's. In the rail it is a drop onto another space's row or one of
+its folders, pointer only (decided by the owner: `Alt+←/→` stay inside a space); a drop where it
+already is says so. `spaces/`
 cascades into `folders/`, and that cascade then fires the `SET NULL` — a space's notes reach
 their refuge unfiled, which is correct, since a folder of the deleted space no longer exists.
 
@@ -2744,7 +2809,7 @@ its path from the top of the space on hover (`NoteFolder.path`).
 the global `{{field}}` defaults — one pass that `query_notes`, `board_view` and every
 single-note answer run, where there used to be three. `notes::store::decorations` reads the
 counters and the globals; which chips a card keeps is the view's: none for the folder opened,
-whose breadcrumb names it (`NotesQuery::keeps_chip`), none for the zone a card sits in on the
+whose breadcrumb names it (`view::keeps_chip`), none for the zone a card sits in on the
 board (`BoardView::keep_chips_from_below`) — a card from a sub-folder says which. The front end never joins a `folderId` against a list it
 happens to hold. ⚠️ The chip is a **square swatch on a neutral
 pill** — never a coloured pill, which is what a tag is. A note with no folder gets no chip at
@@ -2821,7 +2886,7 @@ visible ground, or every gesture stops at the content's edge on a large window w
 dotted ground beyond it looks exactly the same (#320). **Pan only, no zoom** — a zoom is a second thing to persist
 and to reset, and full-size cards are what makes panning worth having.
 
-⚠️ A card that has never been placed takes `free_slot` — the first seat of that flow nothing
+⚠️ A card that has never been placed takes `free_slot_from` — the first seat of that flow nothing
 is standing on — and never the seat its index in the list would give it. A note created now
 is the most recently updated, so it arrives first and used to be written on top of whichever
 card the board's very first read had put there. "Standing on" is a rectangle test against the
@@ -2973,8 +3038,8 @@ about which folder a note is in.
 means "this note is loose", and writing one back would undo what `file_many` just did.
 
 **The keyboard twin is not optional**, and it is the path that already existed: tick cards
-with `X`, then "Ranger dans" in the selection bar — the same batch command the drop uses,
-so the two cannot drift. The gesture adds to it; it does not replace it.
+with `X`, then "Déplacer vers…" in the selection bar. The gesture adds to it; it does not
+replace it.
 
 **A right-button drag sweeps a selection band; the left one still draws a folder.** The
 existing gesture does not move — it is the one that _creates_ something, and it had the
@@ -3207,7 +3272,7 @@ into one line, and the body under them is drawn by kind (`body.rs`): `code.rs`, 
   the writer's call, which drops an unchanged field. Drafts are committed when the focus leaves
   and on **every closing path** — Escape, the close button, a note stepped to with J/K, another
   area, the window's exit — which all go through one commit first.
-- **The code is `widgets::editor`** (plan § 3.8): `text::Buffer`, a rope, drawn line by line
+- **The code is `widgets::editor`**: `text::Buffer`, a rope, drawn line by line
   with only the lines on screen laid out (`geometry.rs`), so a 2 MB snippet opens and types like
   a short one. It owns its undo history (`text`), the IME, the gutter and the hanging indent of
   wrapped lines, which egui's `TextEdit` cannot do; the keys it handles are taken out of the
@@ -3242,8 +3307,8 @@ they do **not** travel inside `Note`, which would reload the whole note on every
 
 ### The trash, and undoing a deletion
 
-Deleting is **not** destroying. `delete_note` stamps `deleted_at` and the note leaves the
-canvas; `notes::trash::RETENTION` (30 days) then decides when it really goes. Three
+Deleting is **not** destroying. `delete_notes` stamps `deleted_at` and the notes leave the
+canvas; `notes::trash::RETENTION` (30 days) then decides when they really go. Three
 consequences:
 
 - **Every read filters on `deleted_at IS NULL`** — `fetch`, `find`, the facet queries and
@@ -3349,7 +3414,13 @@ otherwise the arrows would move an outline while the keyboard stayed behind.
 `Ctrl`-click checks a card, `Shift`-click extends the range from the focused one, `X` toggles
 it from the keyboard — the conventions of a file list, which is what the canvas becomes once
 several notes are selected. `SelectionBarComponent` appears only when something is checked and
-offers: move to a space, file, give a priority, add or remove a tag, pin, copy, move to trash.
+offers: move, give a priority, add or remove a tag, pin, copy, move to trash.
+
+**One verb, one picker** (`notes/destinations.rs` over `widgets::place_picker`): the menu of a
+card and the selection bar move a note to any place — a space (`move_notes`: out of its folder,
+in its own space too), a folder of any space (`folders::move_notes_into`), or out of its folder
+(`file_notes`). It keeps its size whatever the library holds: a filter, the tree, its rows drawn
+where they are in view, the last three places used at the top (`LibraryCaches.recent_moves`).
 
 Each action is **one command for the whole batch** (`move_notes`, `tag_notes`,
 `delete_notes`), not a loop of single writes: a stale id in the selection produces a partial
@@ -3361,8 +3432,8 @@ at — the placements the notes left, the `(note, tag)` pairs actually inserted.
 `move_notes_back` and `untag_notes` undo, exactly and nothing wider. It also fixed a count
 that had always overstated itself: `tag_many` used to report every live note in the selection,
 including the ones already carrying the tag, which `INSERT OR IGNORE` had quietly skipped.
-Those notes no longer have `updated_at` refreshed either, for the same reason — nothing about
-them changed.
+None of them has `updated_at` refreshed: moving, filing and tagging a selection is not editing
+it, and « Undo » after any of them leaves a list sorted by modification as it was.
 
 ⚠️ Which notes "already carry the tag" is decided in SQL, before the insert, by the same
 comparison the insert will make: `note_tags.tag` is `COLLATE NOCASE`, and SQLite's `NOCASE`
@@ -3382,7 +3453,7 @@ no date; its undo is the same call the other way over those. The selection bar, 
 the `P` key and the editor all go through it (`NotesStore.setPinned`, a batch of one with its
 undo); only a draft takes its pin as a field. The bar's one button pins what is ticked, or unpins
 it once all of it is pinned. **A tag is taken off** by `remove_tag(ids, tag)`, which answers the
-pairs as stored and moves `updated_at` like tagging; `restore_tags` puts back exactly those.
+pairs as stored and leaves `updated_at` like tagging; `restore_tags` puts back exactly those.
 The bar offers the tags the ticked notes carry (`NoteSelectionStore.checkedTags`).
 
 **On screen, a priority is said three ways**: a pill on the card (`PriorityPillComponent`, in
@@ -3409,7 +3480,7 @@ as a field is decided in `notes::placeholder` and nowhere else: the name is rest
 into a form on every copy. Values arrive parsed on `DisplayNote.placeholders`, and
 `fill_placeholders` — a pure command, no database — does the substitution.
 
-**The code marks them where they are written**, from Rust too: `field_spans` answers each
+**The code marks them where they are written**, from Rust too: `placeholder::spans` answers each
 token's range and its default's, in UTF-16 units — the editor's offsets — from the same `scan`
 that `parse` and `fill` walk. `FieldMarksStore` asks 250 ms after the typing pauses and keeps
 the text an answer was found in; the code field (`code-editor/field-marks.ts`) marks only that
@@ -3769,11 +3840,6 @@ render — exactly the second one uses it from another application. They are dec
 though: `ShortcutBindings::defaults()` crosses as the `DEFAULT_SHORTCUTS` constant, next to
 `GLOBAL_ACTION_EVENT` and `APP_METADATA`, and the front re-exports it rather than retyping it.
 
-The same treatment closes the other mirror: `notes::placeholder` exports `FIELD_NAME_PATTERN`,
-and `isVariableName` builds its `RegExp` from it. ⚠️ Rust checks characters rather than
-matching a regex, so the pattern and `is_field_name` are held together by one test —
-`the_pattern_and_the_rule_agree` — and by nothing else.
-
 `AutostartService` reads the system **first** and aligns the preference on what it finds:
 turning the entry off from the task manager has to uncheck the box, not see DevNotes put it back.
 
@@ -3815,18 +3881,21 @@ canvas key is one preference of its own, `devnotes.shortcut.<id>`. ⚠️ Only t
 held: a `Rebindable` carries its own fallback, so there is no third place to add a key to. Reading both halves together is also what makes a collision _between_ them
 something the panel can say out loud.
 
-⚠️ **The two halves read the keyboard differently, and it is a deliberate fork.**
+⚠️ **A global key is read as the system will hear it, a canvas key as it is printed.**
 
-|        | reads                                   | may be bare | why                                                                                                                                     |
-| ------ | --------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| global | `event.code` — the key's **position**   | no          | the native parser reads it back by position, and a shortcut with no modifier would swallow that key in every application on the machine |
-| canvas | `event.key` — the **printed** character | yes         | `C` is read off the keycap by someone looking at this window, and the key answers only while the canvas has the keyboard                |
+|        | reads                                                | may be bare | why                                                                                                                                                        |
+| ------ | ---------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| global | the **printed** character; the **position** on macOS | no          | the system hears a keysym or a virtual key, the layout's, and a key code on macOS; a shortcut with no modifier would swallow that key in every application |
+| canvas | the **printed** character                            | yes         | `C` is read off the keycap by someone looking at this window, and the key answers only while the canvas has the keyboard                                   |
 
-On AZERTY the position `KeyA` is the key labelled `Q`. Capturing both halves the same way puts
-one of the two on the wrong key the moment the layout is not QWERTY — which is why
-`acceleratorFromEvent` and `canvasKeystrokeFromEvent` are two functions and the panel picks
-per row. `canvasKeystrokeFromEvent` upper-cases a single character, so a caps-locked keyboard
-answers the same key as a bare one, and folds the Command key into `Ctrl`: `Super` means
+On AZERTY the position `KeyA` is the key labelled `Q`. Recorded by position where the system hears
+characters, a global key answered on the key labelled `Q` when the one labelled `A` was pressed:
+`services::shortcuts::capture` reads it as `platform::shortcuts::BY_POSITION` says. ⚠️ macOS
+names it by its QWERTY place — the key labelled `A` is shown `Q`, and answers — since naming a
+position by the layout's character takes a system call (no `unsafe`, D7). ⚠️ On Windows a
+punctuation mark is heard where the layout puts its virtual key (`VK_OEM_*`), where it is printed
+only on US-like layouts; a mark with no name here (AZERTY's `:`) is refused.
+`canvasKeystrokeFromEvent` upper-cases a single character, so a caps-locked keyboard answers the same key as a bare one, and folds the Command key into `Ctrl`: `Super` means
 something of its own only where a shortcut leaves the window.
 
 ⚠️ **Not every `keydown` is a keystroke.** A suggestion picked from a `<datalist>` — the
@@ -3905,11 +3974,15 @@ the loser keeps the keyboard.
   the release notes the updater hands over: one changelog, written once, rather than two that
   drift apart. The panel marks the release the running binary is, and its footer opens the
   repository's releases page through the `opener` plugin.
-- **"Prise en main"** is nine chapters of prose, keyed by translation
-  (`gettingStarted.chapters.<id>`). The list of chapters lives in the component. The bodies are
-  handed the live key bindings as
-  interpolation parameters — a guide quoting the combination that shipped would be wrong for
-  anyone who changed it.
+- **"Documentation"** reads the pages of `docs/content` (→ "The website"), compiled in
+  (`engine::docs`): their list, a search answered by the core section by section, and the page,
+  drawn block by block (`about_menu/docs`). It is not drawn by the Note's reader
+  (`widgets::rich`): a page holds what a Note cannot — key caps, notes, captions, links between
+  pages — and a Note holds what a page cannot. A page is read the first time it is asked for, on
+  the frame: a few kilobytes. ⚠️ A combination of several keys is drawn as it is **really bound**:
+  a page quoting the one that shipped would be wrong for anyone who changed it. A letter alone is
+  left as it is written, for it means something else in another place. The canvas and the board
+  with nothing to show open the page that explains them.
 - **"Raccourcis clavier"** is a read-only sheet. Read-only because the one shortcut that can be
   changed is changed in the preferences, and a second editor for it would be a second place to
   keep in step.
@@ -3983,6 +4056,13 @@ asked for would only add noise.
   duplicating them, so a field added to `Note` is exported without anyone thinking about it.
   Only the spaces actually cited travel: exporting one space should not recreate a whole tree
   on the other side.
+- **The file is written and read off the db queue** (1.0.2): an export reads its rows there,
+  then opens, seals and zips every attachment on a blocking thread with the key alone
+  (`Library::shared_vault`); an import reads and opens the file there before it merges on the
+  queue; adding an attachment reads its source there. A large export held every other command
+  for its length (20 s for 160 MB in a debug build). `export_notes`, `import_notes` and
+  `attach_file` are therefore network-shaped (`Arc<Engine>`, `Backend::spawn`). The file is
+  staged then renamed, so a window closed in the middle leaves no half export.
 - **⚠️ An export can be sealed, and with a key of its own.** The library key is derived
   from the passphrase typed at launch and never leaves the machine; an export is the one
   file meant to reach another one, so `transfer/protect.rs` derives a second key from a
@@ -4110,15 +4190,46 @@ frame (`poll` answers once), and the worker that resolves it wakes the window.
 
 ⚠️ `Backend::db` **queues at the call** (`engine::db::submit`), on the UI thread: two writes sent
 one after the other run in that order. Handing the job to a task that queued it later let two
-of them swap. A job that panics answers `StorageUnavailable` on every queue and the queue goes
-on (D18); an `Answer` dropped without a word still answers, so **no `Pending` is ever left
-unanswered**. Dropping a `Pending` does not stop work begun on the database.
+of them swap. A panic ends the process (D18), so no queue answers for one; an `Answer`
+dropped without a word — a task dropped as the runtime stops — still answers `Unavailable`,
+so **no `Pending` is ever left unanswered**. Dropping a `Pending` does not stop work begun on the database.
 
 Creating or unlocking a library is a `spawn` that runs the vault's db job and then starts
 `index::fill`, which fills the index a slice a job behind the gate. What the core says unasked
 (`EngineEvent`) and what a second launch asks arrive on the input channel, drained at the start
 of each frame. State tests run against the real core on a temporary profile and wait with
 `Backend::settle()` — a condition, never a duration (`ui::testing`).
+
+### The concurrency rules
+
+These are all of them: one that is not here does not exist. There is one user and one process per
+profile (D16), so what runs at once is the interface, which must never wait; two writes sent close
+together; HTTP sends; and a library changed while something runs.
+
+1. **One worker for the database** (D11). Everything that touches the database or the index goes
+   through the queue, in the order it was sent: from the interface by `Backend::db`, from a send by
+   `db::run`. A job of the queue never waits for another one, which would lock both, nor for the
+   network.
+2. **A long operation holds the queue, not the interface.** Export, import, backup, restore and a
+   change of passphrase take the time they take; a search typed meanwhile answers after. The index
+   is filled by slices, between which a search slips in.
+3. **Snapshots are not changed in place.** The index holds `Arc<IndexedNote>`s, and a write replaces
+   one. A view keeps the ones it was given, and is drawn without a lock.
+4. **A send is three steps**: read (a db job: inheritance, variables, environment, a copy of the
+   cookie jar, the library's number), send (on tokio, never through the queue), write (a db job:
+   history, cookies, variables). The last **merges**: cookies are replayed as changes on the jar of
+   the moment, variables read again before their writes are applied, so two sends at once lose
+   nothing.
+5. **The library's number** (D30): a send that ends in another library writes nothing. Opening a
+   library or restoring a copy empties the `Mutex` and the index, closes the sockets and cancels
+   sends and runs before it touches the files.
+6. **Writes are not optimistic**: persist, adopt the answer, bump `Revision`. A stale search is
+   dropped (`QueryCell`).
+7. **The UI thread waits once**: at exit, the window hidden, for the queue to drain (D19).
+
+Left out on purpose: an asynchronous database, a connection pool, a version number per row, an actor
+framework, the cancelling of a db job that has begun, and a parallel read path while no measure asks
+for one.
 
 ### State between frames
 
@@ -4140,7 +4251,7 @@ as the screen is ported. Three pieces replace the reference's `resource()`, `lin
 
 ### A frame, its actions and its keys
 
-`DevNotesApp` does the same thing every frame, in this order (plan § 3.3.7): `logic` drains the
+`DevNotesApp` does the same thing every frame, in this order: `logic` drains the
 inputs (engine events, a second launch's `reveal` or `action <name>`), adopts the answers that
 arrived and asks the `QueryCell`s again; `ui` draws, then reads the keys the widgets left, then
 applies the actions. **Drawing never changes the state**: it reads a screen's state, may change
@@ -4166,7 +4277,7 @@ egui's focus navigation.
 ### Preferences, settings and the notifiers
 
 The two `preferences.json` keep the reference's format — one flat object of `devnotes.*` keys,
-each a string — so the core still reads `automaticBackups` from the application's file itself.
+each a string.
 `services::preferences::Preferences` keeps every key it read, those this version does not know
 included, and is written staged then renamed. The application's file is read by `main` before
 the window exists; the open library's (`devnotes.notes.*`) is read again on the db queue each
@@ -4181,9 +4292,9 @@ settings, never the draft.
 
 `services::time`: an injectable `Clock` (`SystemClock`, a `FakeClock` in tests) and
 `relative(at, clock)`, which answers the label and **how long it holds**, the next frame asked
-for exactly then. `services::status::StatusNotifier` keeps the toast's last report, numbered so
-the same words said twice show twice; `services::errors::ErrorNotifier` the banner's last
-failure: the sentence its code says (an exhaustive `match` on `ErrorCode`, a code with variants
+for exactly then. `services::status::StatusNotifier` keeps the toasts' last reports, numbered so
+the same words said twice show twice; `services::errors::ErrorNotifier` the last failures, the
+same one once: the sentence its code says (an exhaustive `match` on `ErrorCode`, a code with variants
 choosing its sub-key by one parameter), or the action's own when the code says nothing better.
 ⚠️ The error's `detail` never goes to the screen, and to the log only through `AppError::for_log`:
 the code alone, its detail too where no variant carries a name, a file, a URL or a script's words.
@@ -4209,7 +4320,10 @@ without one.
   `kind_tile` the same drawing wherever a kind is chosen beside its word (« New note », the
   palette).
 - `Segmented` (the segment on is filled, its label bright), `TextField` (the reference's
-  `.input`: 9 × 11 on `bg-1`, red when refused), `SearchField`, `Checkbox`.
+  `.input`: 9 × 11 on `bg-1`, red when refused), `SearchField`, `Checkbox`. A segment of a
+  `Segmented`, as an entry of a `ChoiceMenu`, wears `{author_id}-{key}` once the control is
+  `keyed` — the stored spelling of its value, or `widgets::variant` (`http-auth-kind-bearer`) —, and
+  its place among the options otherwise: a menu reordered then keeps what a test picks.
 
 - `menu` (an `egui::Popup` on the reference's surface: `bg-2`, 8 px, 4 px inside, the dropdown's
   shadow): the first entry takes the focus, egui's arrow navigation walks the rest, → opens a
@@ -4219,11 +4333,11 @@ without one.
 - `DialogStack` and `dialog`: one rung per layer of `dialog.model.ts` (editor … passphrase), the
   higher drawn over the lower and served first by Escape; an `egui::Modal` blocks what is under it
   and keeps Tab inside; the fitted frame is `bg-1`, 14 px, `line`, the overlay's shadow, 480 px,
-  over a solid scrim (E7). The focus goes back to the opener — **the frame after**, once no modal
+  over a solid scrim. The focus goes back to the opener — **the frame after**, once no modal
   layer blocks it (`DialogStack::begin_frame`), since egui drops a focus given while one does.
 - `virtual_list` (uniform rows, only those in view drawn — 30 000 rows draw fewer than twenty),
   `code_viewer` (read-only, numbered in `line_no`), `rail_frame` and `split_handle` (a drag or the
-  arrows, 16 px a press, within bounds), `tooltip` (drawn, E3), `release_notes` (the core's runs:
+  arrows, 16 px a press, within bounds), `tooltip` (drawn), `release_notes` (the core's runs:
   plain, strong, code).
 
 Hover colours ease over `motion::FAST`; a disabled control is drawn at half strength.
@@ -4256,9 +4370,25 @@ how far it got: the views say they are partial until it is whole.
 
 ### The title bar, and the two bands under it
 
-The window keeps the system's decorations, so `ui::titlebar` is a bar inside it, 38 px on
-`bg-0`: the menus on the left, the application's name centred on the window, the theme toggle on
-the right. The area switch (`titlebar::area_switch`) heads each area's rail, three columns of an
+The window has no decorations from the system (D34): `ui::titlebar` is its title bar, the same
+on every system, 38 px on `bg-0`: the menus on the left, the application's name centred on the
+window, the theme toggle on the right, then the window's controls (`titlebar::window`) —
+minimise, maximise or restore (named for what it does), close — flat cells the bar's height,
+46 px wide, `bg-2` under the pointer and the close `red-fill`. They ask what the system's buttons
+did: the close sends `ViewportCommand::Close`, which comes back as the close button's event, so
+`close_asked` decides as before (the tray, the requests left unsaved), and the minimise goes
+through `follow_the_minimize`. The bar's empty space, allocated before what is drawn on it, moves
+the window on a press that moves (`StartDrag`) and maximises or restores it on a double click; a
+band of 4 px along the edges, 8 px squares at the corners, resizes it from the press on
+(`BeginResize`, the cursor saying which way) unless it fills the screen. Moving and resizing are
+handed to the system, which snaps and tiles the window as any other. ⚠️ The controls and the
+edges are drawn in areas of their own above every modal (`Order::Tooltip`), as the system's frame
+was: a dialog open does not hold the window. Each edge is an area: one covering the window would
+take the pointer from everything under it. While another window has the focus, the bar is drawn
+at half its opacity. **macOS** keeps its three buttons: the content runs under a transparent
+title bar (`with_fullsize_content_view`), the system draws them over the bar's left end, which
+keeps 78 px for them, and its frame resizes; the bar's empty space still moves the window there.
+`crates/app`'s `own_title_bar` sets the window up for either. The area switch (`titlebar::area_switch`) heads each area's rail, three columns of an
 icon over its name, and comes to the bar, icons alone, only while the rail is put away: nothing
 else then leads to the other areas. It is drawn only once the library is open — every area acts
 on it. Its options are named for the screen reader and the tooltip (`area-option-notes`, `-tools`,
@@ -4267,9 +4397,13 @@ names what it switches **to**, its icon and its label alike, and writes the appe
 preferences panel does. Until the screens arrive, an area is an empty room addressed
 `area-notes`, `area-tools` or `area-http`.
 
-`ui::banners` draws the `ErrorNotifier`'s failure (red, announced assertively, `error-banner`)
-and the `StatusNotifier`'s report (green, announced politely, `status-toast`) as top panels
-under the bar, one of each, each until its X is pressed (`DismissError`, `DismissStatus`).
+`ui::banners::toasts` stacks in the bottom right corner, above every modal and clear of the undo
+bar, what was done and what failed, each whole on as many lines as it takes, the latest on top. The
+`StatusNotifier`'s reports (green, announced politely, `status-toast`) go by their X or after
+`motion::REPORT` seconds, counted while the pointer is away from them (`DismissStatus`). The
+`ErrorNotifier`'s failures (red, announced assertively, `error-banner`) stand under them until
+their X is pressed (`DismissError`), the same one once. Past `notices::KEPT` of a kind the oldest
+makes room.
 
 ### The notes canvas
 
@@ -4288,17 +4422,19 @@ worked out once a frame and only the rows that cross the viewport are drawn
 (`ScrollArea::show_viewport`): of 30 000 notes, a screenful. Sections are the core's, in its
 order, empty ones included (they are exhaustive); the cell after a section's last card is its
 « paste or create » ghost when the core says so. The region (`canvas`) says loading, nothing
-found (`matched == 0`, `canvas-no-results`) or a failure with its retry (`canvas-retry`, which
-bumps the revision) instead of the sections.
+found (`matched == 0` with no section keeping the ghost, `NotesView::offers_creation`,
+`canvas-no-results`) or a failure with its retry (`canvas-retry`, which bumps the revision)
+instead of the sections: an empty folder or space is a place to create in, not a search.
 
 A card (`canvas::card`) draws the core's `DisplayNote` and decides nothing about it, in three
-bands (→ "A card is two layers"): the title bar (the kind's icon, `notes::ui::kind_icon`; a
-snippet's format, `notes::ui::format_label`; the title; the priority's bars, the pin, the box), the preview by kind — a snippet's first lines in
+bands (→ "A card is two layers"): the title bar (the card's box; the kind's icon,
+`notes::ui::kind_icon`; a snippet's format, `notes::ui::format_label`; the title; the priority's
+bars, the pin), the preview by kind — a snippet's first lines in
 the mono face, a Note's outline, a list's open tasks (ticking one writes it through
 `state::notes`, not optimistically), a sheet's last results, a drawing's picture — and the status
 line (the place; the fields, the attachments, the short date). Previews are monochrome until syntax colouring arrives with
-the editors. A sheet's results are written by `notes::calc::value`, the reference's formatter in
-Rust, held by the core's golden cases (`golden/calc-format`).
+the editors. A sheet's results are written by `notes::calc::value`, held by
+`golden/calc-format`.
 
 The header (`notes::header`) asks, and `NotesQueryState` holds what it asked: the search as typed,
 the search the core is asked for (the typed one once the keys have rested 150 ms, a deadline in
@@ -4310,14 +4446,25 @@ something is filtered, zero included, and its cross empties the field alone; `Ct
 notes area's key (`keys::NOTES`). The List/Board switch is the board's (below). Arrows in the menu's words (« A → Z ») are painted as icons (`widgets::arrowed`): no
 embedded face has them.
 
-The facets (`notes::header::facets`) are the kind, priority, tag and format rails under the
-header, with the way out of them: shown while their toggle (`facets-toggle`) asks, and held open
-while a chip is pressed — a filter nobody can see is a filter nobody can undo. The chips are
-`NotesQueryState`'s `Facets`, parameters of the same `QueryCell`; the counts are the space's,
-from the core, so pressing one zeroes no other. Escape clears the search and the rails together,
-as « clear the filters » does.
+The facets (`notes::header::facets`) are a band under the header: one menu a group — Type,
+Priority, Tags, Format (`facet-menu-kind`, `-priority`, `-tag`, `-language`) — then « Clear the
+filters », **on one line at every width**. Groups side by side took three lines at 1,100 px with
+the rail shown (the kinds alone take about 610 px) and five at 640; menus take one, and past what
+the line holds « Clear the filters » keeps its cross alone. The band is shown while its toggle
+(`facets-toggle`) asks, and held open while a value is ticked — a filter nobody can see is a
+filter nobody can undo. A menu lists its group's values, each with its count and ticked when on
+(they keep the chips' ids: `kind-chip-*`, `priority-chip-*`, `tag-pill`, `language-chip`), under
+« All », which clears the group; it stays open on a tick, several values of a group being ticked
+together, and its button says how many are. The tags scroll, « Manage » at their foot; a format
+leads with its badge. The values are `NotesQueryState`'s `Facets`, parameters of the same
+`QueryCell`; the counts are the space's, from the core, so ticking one zeroes no other.
 
-The tag rail's « Manage » opens the tag manager (`notes::overlays::tag_manager`,
+A menu is an overlay: Escape closes it and goes no further, the focus back on its button, and the
+next one clears the search and every group together, as « Clear the filters » does. Enter or Space
+opens it, the first value takes the focus, ↑ ↓ walk the values and Space ticks — the menu takes
+the arrows (`walk`), which the canvas under it would otherwise read as moving its cards.
+
+The tags' « Manage » opens the tag manager (`notes::overlays::tag_manager`,
 `state::tags::TagsState`): the library's tags from `list_tags`, ticked, then renamed — a merge
 when several are ticked or the name exists — or deleted. Nothing runs before the core has counted
 the notes it touches (`count_notes_tagged`, each note once), and the confirmation takes the
@@ -4351,7 +4498,7 @@ the search gives way first, then the switchers' names. ⚠️ The central panel 
 own, as the reference: egui's 8 px cost the header its one row at the window's default width.
 
 A card's click surface (`note-card-open`, a layer under its controls) opens the note editor
-(`notes::overlays::editor`, `state::editor`) **in a panel beside the cards**, not over them: 45 %
+(`notes::overlays::editor`, `state::editor`) **in a panel beside the cards**, not over them, both under the area’s header, which spans them: 45 %
 of the area right of the rail, between 460 and 760 px (`notes::beside_the_cards`) until its edge is moved (`editor-panel-edge`,
 remembered as `editorPanelWidth`), always leaving at least two columns of cards on its left, drawn
 and clickable, the cards taking the columns their width has room for, the open one lit (amber edge, a tint). Expanded (the
@@ -4363,8 +4510,8 @@ each goes through the closing path first, which writes the drafts, and `Editing:
 what was asked. Opening straight away replaced the view and lost what was being typed. **J and K**
 (`keys::EDITOR`, read while no field has the focus and nothing opens over the editor) step to
 the card after or before, in the order the cards are shown (`AppState::on_screen`: the list's or
-the board's); a note reached that way does not give its title the focus, so the keys go on
-stepping. Expanded, the toolbar says `n / total` between ‹ and ›. **Escape** steps back: it
+the board's). A note that exists opens with no field focused, so the keys step from the first
+press; **F2** goes to its title, and a new note's title takes the focus as it opens. Expanded, the toolbar says `n / total` between ‹ and ›. **Escape** steps back: it
 leaves the field first (egui drops the focus before the frame is drawn, so the editor remembers
 whether a field had it at the last frame), then full screen, then closes; it is read after the
 panel is drawn, so a search bar or a drawing's tool takes it first, and not at all while a
@@ -4374,7 +4521,11 @@ toolbar takes two lines: the title with expand and close, then the language, the
 priority on the left and copy, pin and ⋯ on the right; folding the header, presenting and deleting
 (two clicks, the menu staying open between them) wait in ⋯. ⚠️ The split between the cards and the
 panel is on a whole point: on a fraction the header's measure of itself drifted by thousandths of
-a point each frame and never settled. **Expanded, each kind has its layout**
+a point each frame and never settled. The panel keeps its place while the next note is read
+(`EditorState::is_open`, not the note read): an empty panel stands for it, so the cards beside
+never jump to the whole width and back. Expanded, the note takes the cards' zone and no more: the
+notes header stays above it, so the sidebar's toggle, the search and « New note » stay in reach.
+**Expanded, each kind has its layout**
 (`notes::overlays::editor::expanded`): the toolbar holds the kind's icon, a snippet's format, the
 title, ‹ `n / total` ›, the kind's own action (copy, filled for a snippet with fields; « Export ▾ »
 for a Dessin), « Details », pin, ⋯ (presenting a Note, deleting), back from full screen and close.
@@ -4429,13 +4580,16 @@ scrolled to first.
 
 Several notes are ticked at once (`state::selection`): `Ctrl`-click or the card's box toggles one,
 `Shift`-click ticks from the card that had the focus the frame before (a click focuses what it
-clicks) to this one, `X` toggles the focused card. While any is ticked, the selection bar floats
-over the canvas, never in its flow: the count, then commands — move to a space, file into a
-folder or out of every one, a priority, a tag added or removed, pin or unpin, delete in two
-clicks. A batch acts on the ticked notes still on screen, in one call to the core; Escape lets
-the selection go after disarming and before the search. ⚠️ The card's box is allocated on every
-frame, shown or not: a widget that comes and goes moved the ids of every widget after it, and the
-⋯ lost its menu.
+clicks) to this one, `X` toggles the focused card. While any is ticked, what acts on them stands
+in the header where the search was (`notes::header::selection`), as tall as that row, so the
+cards neither move nor hide under it; in a header of one row it takes the whole row. The count,
+then commands — move to a space, file into a folder or out of every one, a tag added, pin or
+unpin, delete in two clicks — and « … » for a priority, a tag removed, the copy, and whatever the
+width leaves out (the filing first, then the move, the pin, the tag field). Asking for the search
+(`Ctrl+K`) lets the selection go. A batch acts on the ticked notes still on screen, in one call to the core; Escape lets
+the selection go after disarming and before the search. The card's box is always first in its
+title bar, as the reference's: dim at rest, plain under the pointer or while cards are ticked,
+filled amber once ticked — it never moves, so the pointer finds it where it saw it.
 
 Every write of the card, the keys and the selection bar answers what it changed as an
 `api::undo::Reversible` — the core's own answer, as on the front — and `state::undo::UndoState`
@@ -4470,7 +4624,8 @@ the library into rows; what nests in what is `folders::model::Lineage`'s, siblin
 `view::fold` of their name. A row's ⋯ opens its panel under it, one at a time: a space is
 pinned, renamed (written when the field is left, or on Enter), and deleted in two steps with a
 refuge chosen and what moves counted by the core first; a folder is recoloured, renamed, given a
-sub-folder, and deleted, what it held going up a level. A folder's row is dragged onto another
+sub-folder, and deleted, what it held going up a level. Either keeps its notes, or puts them in
+the trash with it. A folder's row is dragged onto another
 row — into that folder, or to the top of that space — or moved by `Alt+←` (up a level) and
 `Alt+→` (into the sibling above it); there is no order of siblings, so no `Alt+↑/↓`. The rail
 records its rows each frame and reports the gesture; whether the folder may go there is
@@ -4484,7 +4639,10 @@ after the folder until something is searched.
 A drawing's picture is never in the list: the card asks for it by `Stamp` (id and `updated_at`, so
 a drawing saved again asks again) the first time it is drawn. `state::drawing_pictures::Thumbnails`
 reads it on the db queue, decodes the PNG on the compute queue, uploads it once and keeps the last
-256; it is library content, so it lives in `LibraryCaches` and goes with the library scope.
+256; it is library content, so it lives in `LibraryCaches` and goes with the library scope. A
+drawing that has no picture, as one that came by import, has its two taken there the first time
+a card or a Note shows it: its scene is read, pictured on the compute queue and the pictures
+written, which moves no date.
 
 ### The board, drawn
 
@@ -4496,7 +4654,7 @@ whatever the switch says. `state::board::BoardState` is a `QueryCell` over `boar
 the list's criteria (`notes_query::Criteria`) among its parameters: the board reads the whole
 space and dims, it never narrows. While it shows, the selection, the arrows (zone by zone, then
 the ground, one step at a time) and the search's count read the board's cards, dimmed ones
-included, and the selection bar takes them as `selection_bar::Shown`.
+included, and so does the header's selection.
 
 `notes::canvas::board` draws it: a dotted ground (`GRID_PX`) that pans both ways and never
 zooms, at least as large as what is seen, so past the content's edge it still takes the pointer;
@@ -4581,12 +4739,16 @@ or a WebSocket, or the empty workspace's three buttons — is a draft alone (`dr
 nowhere until saved. `Ctrl+S` (`keys::HTTP`) writes the draft in front whole
 (`save_http_request`); typing during the write keeps what was typed. Closing a modified tab asks
 first (`http::close`: cancel, close without saving, save — save waits for the first save's
-dialog on a draft); the middle button closes a tab as in a browser. ⚠️ A tab follows every tree
+dialog on a draft); the middle button closes a tab as in a browser, a press that moved too when
+it is let go on the tab. A tab is dragged along the strip (`Tabs::move_to`, a gap between two
+tabs), an amber bar where it would land, the rail's drop bar upright; held at an end, the strip
+scrolls. Its keyboard twin is `Alt` and ← or → on the tab with the keys (`Tabs::nudge`); each
+tab is drawn under a scope id of its key, so the keys stay on it as it moves. ⚠️ A tab follows every tree
 that is read: a request deleted closes its tab, one moved takes its new place, one renamed takes
 the name in what is saved and in what is edited, so the next save does not write the old one
 back. The rail lights the request in front, and its deletion question names the open tabs it
 would close with changes (`tree::requests_under`, `Tabs::unsaved_among`): Rust counts what is
-deleted, only the interface what is typed. Which requests were open and which was in front is the
+deleted, only the interface what is typed. Which requests were open, in the strip's order, and which was in front is the
 library's (`devnotes.notes.http.tabs`), read once the area is shown and written, with the folds,
 whenever either changes (`HttpState::remember`).
 
@@ -4682,7 +4844,7 @@ send ends. A send is deleted unasked and comes back from the bar under the list 
 it came from, as changes to save or not (`http_history_onto_request`, `Tabs::open_with`), asking
 before it writes over a tab's own; the request gone, or the send made from a draft, it is a
 draft named after the send and its time. The core keeps `KEPT_AT_MOST` sends, so the list holds
-500 rows at most, whatever the plan's budget of 20,000 assumed.
+500 rows at most.
 
 A WebSocket's tab holds a composer above and a log below. `state::http::sockets` keeps where each
 socket stands and its last `LOG_KEPT` events, under the id it was connected with: the core's
@@ -4698,7 +4860,7 @@ first, and a closed tab closes its socket.
 written at the end of the script, and for a request the order the scripts run in, a level above
 a click from its settings on the same script. The extractions stand among the scripts after the
 answer. What runs them is the application relaunched as their host: a kittest bench is not that
-binary, so running them is scenario 34's. A script that stopped before the send stands in place
+binary, so running them is journey 10's. A script that stopped before the send stands in place
 of the answer, read back from its error's params (`ScriptStop::of_params`); after it, above the
 answer that came. « Open the script » goes to the request's own, or to the settings of what
 holds it, on the phase, the line marked until the next edit (`HttpState::script_focus`).
@@ -4802,7 +4964,7 @@ Detection reads the content and returns one of the languages; without it every n
 
 ### The service functions
 
-- **Three families** (plan § 3.3.3): a **data** function (`fn name(engine: &Engine, …)`,
+- **Three families**: a **data** function (`fn name(engine: &Engine, …)`,
   synchronous, run on the db queue), a **network** one (`async fn name(engine: Arc<Engine>, …)`,
   which reaches the queue through `db::run` and never holds the lock while it waits), and a pure
   **tool**, run on `compute`. `ui::api` gives each its queue once.
@@ -4815,19 +4977,19 @@ Detection reads the content and returns one of the languages; without it every n
 
 The service functions, grouped by the feature that owns them (`crates/engine/src/<feature>.rs`):
 
-| Feature       | Functions                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `notes`       | `count_notes_tagged`, `create_note`, `delete_note`, `delete_notes`, `delete_tags`, `empty_trash`, `fill_placeholders`, `get_note`, `list_global_placeholders`, `list_revisions`, `list_tags`, `list_trash`, `move_notes`, `move_notes_back`, `purge_notes`, `query_notes`, `rename_tags`, `restore_notes`, `restore_revision`, `revision_diff`, `seed_samples`, `set_global_placeholders`, `set_placeholder_values`, `tag_notes`, `untag_notes`, `update_note` |
-| `spaces`      | `count_space_contents`, `create_space`, `delete_space`, `list_spaces`, `pin_space`, `rename_space`                                                                                                                                                                                                                                                                                                                                                             |
-| `folders`     | `arrange_board`, `board_view`, `create_folder`, `delete_folder`, `file_notes`, `file_notes_back`, `list_folders`, `recolour_folder`, `rename_folder`, `save_board_layout`                                                                                                                                                                                                                                                                                      |
-| `attachments` | `attach_clipboard_image`, `attach_file`, `delete_attachment`, `list_attachments`, `open_attachment`, `read_attachment`, `save_attachment`                                                                                                                                                                                                                                                                                                                      |
-| `transfer`    | `count_export`, `export_is_protected`, `export_notes` (over an `ExportScope`: the library, a space or a selection), `import_notes`, `share_notes`                                                                                                                                                                                                                                                                                                              |
-| `vault`       | `change_passphrase`, `create_vault`, `unlock_vault`, `vault_state`                                                                                                                                                                                                                                                                                                                                                                                             |
-| `libraries`   | `create_library`, `delete_library`, `list_libraries`, `open_library`, `rename_library`                                                                                                                                                                                                                                                                                                                                                                         |
-| `backup`      | `list_backups`, `restore_backup`                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `recovery`    | `archive_locked_library`, `set_aside_damaged_library`                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `changelog`   | `app_changelog`                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `desktop`     | `hold_quit`, `set_global_shortcuts`, `release_global_shortcuts`, `set_window_behavior`, `sync_tray`                                                                                                                                                                                                                                                                                                                                                            |
+| Feature       | Functions                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `notes`       | `count_notes_tagged`, `create_note`, `delete_notes`, `delete_tags`, `empty_trash`, `fill_placeholders`, `get_note`, `list_global_placeholders`, `list_revisions`, `list_tags`, `list_trash`, `move_notes`, `move_notes_back`, `purge_notes`, `query_notes`, `rename_tags`, `restore_notes`, `restore_revision`, `revision_diff`, `seed_samples`, `set_global_placeholders`, `set_placeholder_values`, `tag_notes`, `untag_notes`, `update_note` |
+| `spaces`      | `count_space_contents`, `create_space`, `delete_space`, `list_spaces`, `pin_space`, `rename_space`                                                                                                                                                                                                                                                                                                                                              |
+| `folders`     | `arrange_board`, `board_view`, `count_folder_contents`, `create_folder`, `delete_folder`, `file_notes`, `file_notes_back`, `list_folders`, `recolour_folder`, `rename_folder`, `save_board_layout`                                                                                                                                                                                                                                              |
+| `attachments` | `attach_clipboard_image`, `attach_file`, `delete_attachment`, `list_attachments`, `open_attachment`, `read_attachment`, `save_attachment`                                                                                                                                                                                                                                                                                                       |
+| `transfer`    | `count_export`, `export_is_protected`, `export_notes` (over an `ExportScope`: the library, a space or a selection), `import_notes`, `share_notes`                                                                                                                                                                                                                                                                                               |
+| `vault`       | `change_passphrase`, `create_vault`, `unlock_vault`, `vault_state`                                                                                                                                                                                                                                                                                                                                                                              |
+| `libraries`   | `create_library`, `delete_library`, `list_libraries`, `open_library`, `rename_library`                                                                                                                                                                                                                                                                                                                                                          |
+| `backup`      | `list_backups`, `restore_backup`                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `recovery`    | `archive_locked_library`, `set_aside_damaged_library`                                                                                                                                                                                                                                                                                                                                                                                           |
+| `changelog`   | `app_changelog`                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `desktop`     | `hold_quit`, `set_global_shortcuts`, `release_global_shortcuts`, `set_window_behavior`, `sync_tray`                                                                                                                                                                                                                                                                                                                                             |
 
 The guarantees the interface relies on (persisted value returned, `Err` on an unknown id,
 "absent field means unchanged" for patches) are implemented in each feature, and tested there.
@@ -4840,7 +5002,8 @@ easily as the note it just opened.
 
 `delete_space` takes a **refuge** (`target_space_id`). The refuge is not optional: `notes.space_id` carries an `ON DELETE CASCADE`, so a bare delete would take
 the notes with it. `spaces::store::delete` moves them and drops the space in one
-transaction, in that order, and deliberately leaves `updated_at` alone — the canvas orders on
+transaction, in that order — with `HeldNotes::Trash`, the live notes are trashed before the move,
+or the refuge's own would be among them — and deliberately leaves `updated_at` alone — the canvas orders on
 that column, and refreshing it would float the whole absorbed space to the top as if every
 note had just been edited. A space cannot be its own refuge (`spaces::model::validate_move_target`);
 the cascade would take the notes back out one statement after the move.
@@ -4861,8 +5024,9 @@ from a closed list, not typed, and `notes::language` compares it exactly.
 
 **The JSON shape that is still written** — the export bundle, the stored preferences, a
 request's document — is pinned by tests in the models (`notes/model.rs`, `spaces/model.rs`,
-`tests/ipc_contract.rs`): camelCase keys, a lifecycle as `{"kind":"expires","at":…}`, an error
-code as `"noteNotFound"`. A serde attribute deleted by accident fails `cargo test`.
+`tests/formats.rs`): camelCase keys, a lifecycle as `{"kind":"expires","at":…}`. A serde
+attribute deleted by accident fails `cargo test`. Only what is written derives serde: a type the
+interface receives as a Rust value has no JSON shape.
 
 ### Input validation
 
@@ -5001,13 +5165,13 @@ open, but all of them. What is done about it:
 - an index entry wipes its texts when it is dropped (`zeroize`), and so do the folder names
   and global values the index replaces or drops;
 - the index is emptied when another library is opened, when a copy is restored, and when the
-  application exits (`Engine::wipe_index`, from the shell's `RunEvent::Exit`);
+  application exits (`Engine::wipe_index`, queued by `DevNotesApp::on_exit` behind the last write);
 - nothing of it is logged, nor sent in an event (`IndexProgress` carries two counts).
 
 What is not: the copies a view makes are ordinary `String`s, dropped unwiped, as before the
 index — the notes `query_notes` matched and the previews it sent, the note open in the editor.
 Pages of the heap can reach swap, a hibernation image or a crash dump, wiped or not, and a
-process killed outside `RunEvent::Exit` frees its memory without wiping it. The key is in the
+process killed before its exit frees its memory without wiping it. The key is in the
 process's memory for the length of the session. **There is no « lock » action, and the
 migration adds none**: the vault has `vault_state`, `create_vault`, `unlock_vault` and
 `change_passphrase`, nothing that closes a library short of opening another or quitting.
@@ -5156,7 +5320,7 @@ note.
 | exports              | **out** | revisions in the bundle would inflate it by a factor of the cap; a note restored elsewhere arriving without its history is the accepted cost |
 
 ⚠️ Both omissions are held by a test rather than left to be noticed —
-`a_checklist_keeps_nothing_yet` and `a_bundle_carries_no_history_of_the_bodies_it_holds`.
+`a_checklist_or_a_drawing_keeps_nothing` and `a_bundle_carries_no_history_of_the_bodies_it_holds`.
 Half the note kinds get nothing from this first version, and that is said out loud rather
 than shipped silently.
 
@@ -5314,10 +5478,9 @@ space or a folder gone since falls back on « Tous les espaces » or every note 
 first launch's own pick of the seeded space is shown, not remembered: nothing was chosen yet.
 
 ⚠️ `automaticBackups` stays with the application deliberately: "copy my libraries at
-launch" is a habit rather than a property of one corpus, and it is the one key Rust reads
-out of that file before the front end has booted (`backup::copies::wanted`). Rust reads the
-JSON file itself (`backup::wanted_by_preference`), not through `tauri-plugin-store`: the core
-knows no plugin.
+launch" is a habit rather than a property of one corpus. The interface reads it with the
+others and hands the core a plain flag (`Engine::keep_launch_copies`) at start and at each
+apply, before any unlock reads it: the core reads no file whose format is the interface's.
 
 ⚠️ `LibraryPreferencesService` is re-opened on **every** switch, where the application's is
 opened once. A space id means nothing in another library, and a samples marker carried
@@ -5395,9 +5558,7 @@ Afterwards every command answers `Locked`, and the page reloads to the gate, as 
 another library does: a `VaultStore.load()` over the same stores, all `providedIn: 'root'`,
 carried the replaced library's notes, undo record and open Preferences past the unlock. The
 restored copy needs a passphrase, and asking for it is the only proof the right file is in
-place. Where the replaced files went is said across the reload: Rust keeps it
-(`backup::Restored`, handed once by `take_restored_aside`), since nothing in the page outlives
-the reload on WebKitGTK, and the startup says it once the vault's state is known.
+place. Where the replaced files went is what `restore_backup` answers: the gate says it.
 
 ⚠️ `BackupsState` follows the shape the tag manager and the trash already use: `ask()`
 only **proposes**, `pending()` names which copy, and the confirmation is what writes. A library
@@ -5407,8 +5568,8 @@ note can be created, and the next open seeds only where there is none. The trigg
 strip scrolls itself into view, because it replaces a trigger further down a panel that
 scrolls and would otherwise appear below the fold.
 
-`23-backups.e2e.ts` goes through that gate for real: its final scenario replaces the library,
-unlocks the copy, and finds neither a note written after the copy nor Preferences open.
+Journey 12 goes through that gate for real: it replaces the library, unlocks the copy, and finds
+the note erased and nothing written after the copy.
 
 ### Attachments, and the one plaintext copy
 
@@ -5423,7 +5584,7 @@ and decrypted is time every other command would spend waiting.
 document reads it from disk, so DevNotes writes a decrypted copy under `app_data_dir()/open/`
 and opens that — one click, as before. The copy is `<id>/<its own name>` (`Attachment::opened_copy`):
 the viewer shows the name the user knows, and two of one name do not meet. Those copies are swept on the way out
-(`RunEvent::Exit`) and again at every launch, which is what covers one another application
+(`DevNotesApp::on_exit`) and again at every launch, which is what covers one another application
 still held, and a crash. ⚠️ The profile and **not** the OS temporary directory: that one is
 shared with every account on the machine, where the copy would be readable by all of them
 and a directory somebody else created first would be theirs rather than ours.
@@ -5541,17 +5702,37 @@ whole profile, its logs and the window's geometry in that directory — tests an
 only. Without it, `platform::paths::Locations::installed` resolves the profile
 `com.devnotes.app`, the packages' identifier (`com.devnotes.app.dev` until 1.0.0, D16): roaming data on
 Windows, `$XDG_DATA_HOME` and `$XDG_CONFIG_HOME` on Linux, the logs under the local data
-directory. The resources are found beside the executable, under `lib/devnotes` in a Linux
-package, or in `crates/engine/resources` for a binary run from `target/`.
+directory. Nothing else is read beside the executable: the identity tool's lists are compiled in.
 
-**One application per profile (D16).** Before the log, `platform::instance::claim` binds a local socket named after a digest of the canonical profile path (a named pipe on Windows, the abstract namespace on Linux). A second launch that cannot bind it connects, sends `reveal` — or `action <name>` from the `e2e` flavour, its way to press a global shortcut — and exits; the first hears it on a thread of its own and brings its window forward. ⚠️ Windows answers a pipe already taken with « access denied », not « address in use ». A claim that fails otherwise stops the launch: a second writer would leave the index silently wrong. Two profiles never collide, so a scenario never meets a development instance.
+**One application per profile (D16).** Before the log, `platform::instance::claim` binds a local socket named after a digest of the canonical profile path (a named pipe on Windows, the abstract namespace on Linux). A second launch that cannot bind it connects, sends `reveal` — or `action <name>` for `devnotes --action <name>` (`palette`, `capture`, `new-note`, `quit`: what a shortcut of the desktop's runs, and a scenario's way to press a global key) — and exits; the first hears it on a thread of its own and brings its window forward, or does what was asked. ⚠️ Any user of the machine reaches a socket of the abstract namespace: the first reads who connected (`SO_PEERCRED`) and hears its own user alone, or another could open the palette or capture the clipboard into a note. Windows lets other users read the pipe, never write to it. ⚠️ Windows answers a pipe already taken with « access denied », not « address in use ». A claim that fails otherwise stops the launch: a second writer would leave the index silently wrong. Two profiles never collide, so a scenario never meets a development instance.
 
-The log (`flexi_logger`, `devnotes.log`, three files of 5 MB) starts before the window, and a
-panic hook replaces the default one: it logs where and on which thread, **never the message** —
-a panic slicing a string quotes it (D18). Then the input channel and its `Waker` are made, and
+**A panic ends the process (D18)**, on whatever thread. The hook is installed first in `main`,
+before the script host returns: it logs where and on which thread, **never the message** — a
+panic slicing a string quotes it —, flushes the log, tells the person in a system dialog (in
+their language, naming the log's folder; set once the preferences are read, never in the
+`e2e` flavour) and exits with 101. Nothing is caught and nothing carries on: a job that panicked
+halfway leaves state no one can vouch for, and SQLite's journal keeps what was committed, which
+the next open checks (`db::quick_check`, the gate). The release is `panic = "abort"`: no
+unwinding tables, and `exit` before the abort keeps the open library's memory out of the
+system's crash reports. A second panic, in the dialog, exits at once. No thread is an exception:
+the tray of Linux opens no library at run time any more (D29).
+
+The log (`flexi_logger`, `devnotes.log`, three files of 5 MB) starts before the window. It
+writes from `info` up; **only errors reach the terminal**: a warning there reads as a fault the
+user can do nothing about, and stays in the file. Two dependencies log an error they also return
+(`cargo_packager_updater`, `eframe::native::run`), which our own line already says: their targets
+are left out of the log, never a whole level. What libraries write themselves on stderr (Mesa,
+libxkbcommon, GTK) goes around the log, and is fixed where it comes from. Then the input channel and its `Waker` are made, and
 eframe opens the window **hidden** at the geometry `platform::window` read back (size, place,
 maximised; never whether it was visible), with eframe's persistence off: it would write egui's
-state, text fields included, in clear on disk. The creation closure fills the `Waker` and
+state, text fields included, in clear on disk. **It draws through one graphics API**
+(`app::renderer`): eframe's own setup opens Vulkan, DX12 and OpenGL together, and each keeps
+every GPU's driver loaded for the life of the process (~55 MB of RAM on a machine with two
+GPUs). On Windows DX12 alone is opened when a GPU (not the software adapter) answers it, asked
+of a throwaway instance first; otherwise, and whenever `WGPU_BACKEND` is set, eframe chooses
+among them all, OpenGL before WARP. The device reserves memory by small blocks
+(`MemoryHints::MemoryUsage`, 8 MB of video memory and 4 MB of RAM a block against wgpu's 128
+and 64): a window of text fills neither. The creation closure fills the `Waker` and
 creates the tokio runtime and the `Engine` (D20); `App::logic`, which runs while the window is
 hidden, shows it on the first frame. Under Linux, X11 is taken whenever `DISPLAY` exists
 (D15). The geometry is written on exit, the size the window had unmaximised kept under a
@@ -5561,13 +5742,18 @@ maximised one, a full screen never.
 on the thread the window's loop will run on: under Windows that loop serves the tray and the
 keys. Its `Default` answers nothing, so no test touches the session. Each subject is a module of
 `platform` with a trait a test fakes; what only a real desktop can run sits in its `system.rs`
-and is answered for by the manual checklist (`docs/recette/recette.html`, plan § 8.5), not by coverage.
+(and that file's submodules, as the shortcuts' Wayland ways) and is answered for by the manual
+checklist (`docs/recette/recette.html`), not by coverage.
 
 - `tray`: the icon and its menu, translated in Rust and rebuilt when the language moves. Under
-  Linux on a thread of its own, the only GTK one (D29), reached by message; a desktop without the
-  indicator library answers `exists() == false`.
+  Linux a StatusNotifierItem over D-Bus (D29), registered on a thread of its own and reached by
+  message; where no host watches items (GNOME without its AppIndicator extension) it answers
+  `exists() == false`, and it follows the watcher: one that starts after us (a session's
+  autostart before the panel), restarts or is turned on later gets the item again
+  (`assume_sni_available`, `watcher_online` / `watcher_offline`). Windows and macOS keep `tray-icon`; both draw the menu of `tray::entries`.
 - `shortcuts`: the three global keys, first come first served. `GlobalKeys` takes them from the
-  saved settings, says what another application holds, and lets go while a field listens.
+  saved settings, says what another application holds, and lets go while a field listens; under
+  Wayland the desktop holds them (below), and the preferences say who does.
 - `autostart`: the system is read at the launch and the preference follows; the switch is pushed
   only when it differs.
 - `notify`: a toast, never load-bearing. A palette copy over another application is its one use.
@@ -5577,8 +5763,29 @@ and is answered for by the manual checklist (`docs/recette/recette.html`, plan �
 
 The `e2e` flavour takes no global key and writes no autostart entry.
 
-**Closing is not quitting.** The close button hides the window when a tray exists and « Close to
-tray » is on; otherwise it ends the application, as « Quit » always does (`AppState::quitting`).
+**What Linux offers, desktop by desktop.** The tray's icon is a StatusNotifierItem: KDE Plasma,
+XFCE, Cinnamon, MATE and Budgie show it; GNOME only with its AppIndicator extension, which Ubuntu
+installs and Debian offers (`gnome-shell-extension-appindicator`). Without it `exists()` stays
+false, and a closed window hides all the same. Global keys are X11's grab, which under a Wayland
+session (the default of Ubuntu, Debian and Fedora) fires only while a window of XWayland has the
+focus: there, whenever `WAYLAND_DISPLAY` is set, the desktop holds them for us (`Holder`), found
+on a thread of its own in this order. **The global-shortcuts portal** (KDE Plasma from 5.27, GNOME
+from 48): a session bound once per change of the keys, the desktop asking the person in a dialog of
+its own and sending `Activated`; the key is written `CTRL+ALT+p` (`shortcuts::notation`). **GNOME's
+own settings** without it (Ubuntu 24.04's GNOME 46): a custom shortcut `devnotes-<name>` per key,
+named « DevNotes — <action> » and running `devnotes --action <name>`, written with `gsettings` as
+the Keyboard settings would and rewritten with the preference; the person's own are left alone, and
+ours stay if DevNotes is uninstalled, which no package's removal script could reach. **Nobody**
+elsewhere: Preferences → Shortcuts shows the three commands to bind by hand. Neither way lets go
+while a field listens: the desktop would take the key first, and asking again would ask the person
+again.
+
+**Closing is not quitting.** The close button hides the window when « Close to tray » is on,
+whether the desktop shows the icon or not: the process stays to answer the global keys, and a
+second launch (the menu's entry, or a shortcut of the desktop's running `devnotes --action`) brings
+the window back. Off, it ends the application, as « Quit » always does (`AppState::quitting`). The
+preferences say which: `AppState::tray_shown` is read from the tray each frame, and a desktop that
+shows no icon gets a note of its own.
 ⚠️ A hidden window draws nothing, so a close held for a question or for the editor brings it up
 first. `on_exit` runs in this order: the sends cancelled, the plain copies swept and the db queue
 drained (D19, 30 s at most), the keys released, the tray removed, the geometry written, and last
@@ -5667,9 +5874,8 @@ installed or shipped alongside the executable. The database file lives under the
   than assumed: see "Who holds the lock" under Benchmarks.
 - **⚠️ Every data function runs on the engine's one db thread** (D11). `engine::db::submit`
   queues a job on it, which the interface does at the call (`Backend::db`), and `db::run_here`
-  is what a test or the queue itself calls. A job that panics answers
-  `StorageError::Unavailable`, and the queue goes on with the next one: the next `db::lock`
-  takes the poisoned lock back, rolls back what the job left open and runs a quick check.
+  is what a test or the queue itself calls. A job that panics ends the process (D18): no lock
+  is ever found poisoned.
 
   **One thread, in order.** The queue is one thread that runs its jobs in the order they
   arrive: two writes sent one after the other land in that order , and the `Mutex` is never contended. ⚠️ `db::lock` asserts
@@ -5691,9 +5897,6 @@ installed or shipped alongside the executable. The database file lives under the
   Evolving the model means adding a `YYYY-MM-DD-HHMMSS_name/` directory — never editing a
   shipped migration, it has already run on user machines. Each migration is atomic. A database
   carrying a migration this binary does not know is refused rather than misread.
-- **A schema versioned by `PRAGMA user_version` is refused by name.** That is 0.1.0's, before
-  the Diesel migrations; replaying them over it would fail on the first `CREATE TABLE`. The
-  error says to open the library with 0.4 first, which still adopts that history.
 - **The board geometry is columns nothing else reads.** `folders.x/y/w/h` are nullable and
   move together — `NULL` means "never laid out", which every folder made before the board
   existed is. `note_positions` is keyed on `note_id` alone and holds a row only for an
@@ -5876,7 +6079,7 @@ operating system is `platform`, one module per subject with a trait a test fakes
 - **`services::errors::ErrorNotifier`** and **`services::status::StatusNotifier`** — the banner's
   failure and the toast's report. On a desktop application the log is not an interface: a failed
   write has to be visible, or the window just looks unresponsive. A panic is logged without its
-  message (D18).
+  message, said in a dialog, and ends the process (D18).
 - **`platform::clipboard`** — what the clipboard holds beyond the text egui hands a field (a
   page's HTML, for a paste into a Note); a clipboard that cannot be opened answers `None`, and a
   copy that failed only withholds its acknowledgement. ⚠️ It reaches `AppState` through
@@ -5885,14 +6088,14 @@ operating system is `platform`, one module per subject with a trait a test fakes
 - **`platform::dialog`** — the file dialog: `None` covers a cancel **and** a dialog the desktop
   could not show, since there is nothing to open either way. Under Linux the XDG portal is asked
   first (D29).
-- **Closing and quitting** stay distinct: the close button **hides** while there is a tray and
-  « Close to tray » is on, the palette hides after copying, and « Quit » is the only path that
-  ends the process (→ "Closing is not quitting").
+- **Closing and quitting** stay distinct: the close button **hides** while « Close to tray » is
+  on, tray icon or not, the palette hides after copying, and « Quit » is the only path that ends
+  the process (→ "Closing is not quitting").
 
 ## i18n
 
 The interface's strings are `crates/i18n/translations/{fr,en}.json`, in the format the
-reference wrote them (plan § 3.11). The `i18n` crate embeds both and **generates one constant
+reference wrote them. The `i18n` crate embeds both and **generates one constant
 per key at build time** (`build.rs`, from `fr.json`): `vault.unlockTitle` is
 `i18n::keys::vault::UNLOCK_TITLE`, a segment that is a Rust keyword takes `r#`, `fr-FR` becomes
 `FR_FR`. A misspelled key does not compile; two segments that would make the same name stop the
@@ -5906,8 +6109,8 @@ does not exist — an enum of the cases, matched once, is better wherever the se
 - **Plurals** are the reference's ICU subset, ported (`i18n::plural`): `{name, plural, =N {…} one
 {…} other {…}}`, `#`, no `select`, no nesting; an exact `=N` wins over a category (French calls
   zero `one`), and the categories are CLDR's for the two languages — French `one` for an integer
-  part of 0 or 1 (1.5 included), `many` for a whole million. `golden/plurals` (every plural key
-  of both files at 0, 1, 2, 5, 21, 1 000, 1 000 000 and 1.5) is read back by a test.
+  part of 0 or 1 (1.5 included), `many` for a whole million. A test reads every plural of both
+  files: each closes, and has an `other` branch.
 - Then `{{name}}` is filled; ⚠️ **a parameter not given is left empty**, as Transloco did — so
   no translated string can carry a snippet's `{{fields}}`, and user content is never interpolated
   into a template. `{{app}}` is the application's name, read by `build.rs` from the engine's
@@ -5921,8 +6124,7 @@ does not exist — an enum of the cases, matched once, is better wherever the se
   registry's countries only)… A date arrives as the wall-clock value to show; the caller puts it
   in the local zone, or in UTC where the screen says so. Numbers round the shortest decimal half
   away from zero, as ICU does (12.345 is 12.35 at two digits), and French groups with a narrow
-  no-break space. `golden/intl` — every `Intl` call of the reference with its options, at its
-  edge values — is read back by a test. No ICU.
+  no-break space. `golden/intl` — every pattern at its edge values — is read back by a test. No ICU.
 - **Ageing labels** are `i18n::time`: `relative` (« il y a 3 min »), `expiry` (in local calendar
   days: an expiry is the end of its day), `span` (« dans 2 jours », the largest whole unit). They
   answer a `Message`, `now` given; `golden/relative-time` is read back by a test.
@@ -5935,13 +6137,17 @@ does not exist — an enum of the cases, matched once, is better wherever the se
 
 Treated as part of the definition of done. egui speaks to screen readers through **AccessKit**
 (UI Automation on Windows, AT-SPI and Orca on Linux), and the kit makes most of it a property of
-the widget rather than of each screen (plan § 3.12):
+the widget rather than of each screen:
 
 - **Every interactive widget goes through `widgets::interact`**, which gives the AccessKit node
   its role and its name, sets its `author_id`, paints the focus ring and allocates at least
   **24 × 24 px** for anything clickable (WCAG 2.5.8). `egui::Ui::interact` is refused elsewhere by
   `disallowed-methods` (`crates/ui/clippy.toml`), and kittest refuses a control without an
-  accessible name (its check, on by default and left on).
+  accessible name (its check, on by default and left on). It also sets the mouse pointer from
+  what the control senses (`widgets::pointer`): a hand where it clicks, an open hand where it
+  drags and a closed one while it moves, the arrow over a disabled one; text surfaces ask for the
+  I-beam, handles for their resize arrows, after it. The pointers are the system's own: Windows
+  has no grabbing hand, and shows its four arrows while something moves.
 - **An icon-only control draws an icon** (`theme::icons`, stroked in the text's colour), never a
   glyph from the system's emoji font, which looks different on every machine and follows no
   theme; the control names itself, and a decorative picture says nothing.
@@ -5964,34 +6170,42 @@ the widget rather than of each screen (plan § 3.12):
 Every colour, shadow, gap and duration of the interface is a token of `ui::theme`, copied one
 for one from the reference's `styles.scss` (`src/styles/` at the `angular-reference` tag): `tokens::DARK` and
 `tokens::LIGHT` (a `Palette` each), `tokens::COMFORTABLE` and `tokens::COMPACT` (a `Spacing`),
-`tokens::TITLEBAR_HEIGHT`, and the four durations of `theme::motion`. A widget reads them through
+`tokens::TITLEBAR_HEIGHT`, and the durations of `theme::motion`. A widget reads them through
 `theme::palette(ctx)` and `theme::spacing(ctx)`, never a literal. The CSS `--*-rgb` triplets are
 gone: a tint is the colour itself at an alpha.
 
+The reference had no scale for the rest, so the egui application defines one by role:
+`tokens::font` (`BADGE`, `CAPTION`, `META`, `CONTROL`, `LABEL`, `BODY`, `READING`, `SUBTITLE`,
+`TITLE`, `HEADING`, `DISPLAY`, `HERO`), `tokens::gap` (`HAIRLINE`, `LINE`, `TIGHT`, `SNUG`,
+`CONTROLS`, `INSET`, `GROUPS`, `BLOCKS`, `PANEL`, `PAGE`; `gap::margin` for a frame) and
+`tokens::radius` (`MARK`, `TAG`, `CONTROL`, `MENU`, `CARD`, `PANEL`, `DIALOG`). Each role is
+defined once, its use written beside it; a screen names the role, so changing « the body text »
+is one line. `theme::literals` is a test that reads every source
+file and refuses a number where a gap, a radius or a text size is expected; `theme::motion`'s
+test does the same for durations, named ones included.
+
 `theme::apply(ctx, appearance, density)` sets egui's style for **both** themes at once
 (`set_style_of`), then the preference (`System`, `Dark`, `Light`): egui switches by itself when
-the system does, so a « system » theme follows live. The window's own title bar is told the
-same (`ViewportCommand::SetTheme`). Dark stays the base: `Appearance::default()` is `System`,
+the system does, so a « system » theme follows live. The system is told the same
+(`ViewportCommand::SetTheme`), for what it still draws: macOS's three buttons, the window's
+shadow. Dark stays the base: `Appearance::default()` is `System`,
 and the window is created hidden, so nothing flashes before the first frame. egui's own
 widgets are restyled from the palette (`Visuals`); the visible components are painted by hand
 from it.
 
 **Type.** Inter and JetBrains Mono are embedded as the variable TrueType files the reference
 loaded (Latin and Latin Extended, `theme::fonts`), so the CSS weights, 650 included, apply as
-written (ADR S2); Noto Emoji, monochrome, comes next, so an emoji is drawn the same on every
+written; Noto Emoji, monochrome, comes next, so an emoji is drawn the same on every
 machine; eframe's `system_fonts` finds the rest (CJK) on demand. egui's own fonts are not
 compiled in. The body is 14 px. Licences and sources: `crates/ui/assets/README.md`.
 
 **Icons** are Lucide's paths (`theme::icons::Icon`), rasterised by resvg into a white alpha mask
 at the size asked × `pixels_per_point`, cached per size in the context's memory, and tinted by
 the colour they are painted in — `currentColor`. The interface draws no emoji of its own any
-more: 📎 🖼 ⏳ are `Paperclip`, `Image`, `Hourglass`.
+more: 📎 ⏳ are `Paperclip`, `Hourglass`.
 
 **Motion** is `theme::motion`: `FAST` (120 ms, what follows the pointer, also egui's own
-`animation_time`), `ENTER` (160 ms, what enters), `TURN` (a spinner's 800 ms), `MARK` (2 s, a
-mark fading). The three entrances (`Rise`, `Lift`, `Fade`) are an opacity and a 4 px offset
-from the first frame an element is drawn after a frame it was not, as a CSS animation runs on an
-element that did not exist a frame ago. **One switch**, `motion::set_reduced`, cuts all of it —
+`animation_time`), `TURN` (a spinner's 800 ms), `MARK` (2 s, a mark fading). **One switch**, `motion::set_reduced`, cuts all of it —
 the system's wish read by `platform::motion` (the registry under Windows, `gsettings` under
 GNOME), as the reference's `prefers-reduced-motion` was: there is no setting of its own. A test sweeps `crates/ui/src` for a duration typed anywhere
 else, as `motion.test.mjs` did.
@@ -6041,7 +6255,7 @@ terms of them, and a rail row stays above the 24 px target in Compact.
 
 ## Application updates
 
-The client is `cargo-packager-updater` (D26, ADR S9), behind `platform::updater::Updater`, a trait
+The client is `cargo-packager-updater` (D26), behind `platform::updater::Updater`, a trait
 the interface fakes. Each release package is signed at packaging time with a minisign key; the
 matching public key is compiled into the binary (`UPDATES` in `crates/app/src/desktop.rs`), so a
 compromised release host cannot push a payload the application will accept — only the private
@@ -6071,51 +6285,68 @@ key can produce an installable update. It is the key the Tauri releases were sig
   it back. ⚠️ Only the **silent** check at launch is silenced; the one asked from the menu always
   answers.
 - **The dot on the About menu** says « an update exists and is not installed », and outlives the
-  prompt it was raised with.
-- **The notes the prompt shows** are the release's changelog section, carried by `latest.json`
-  (→ "The update prompt shows the release's notes").
-- **The manifest** (`latest.json`, `scripts/latest-json.mjs`) carries the NSIS installer and the
-  AppImage, each with its `format` (`nsis`, `appimage`), which the client requires. Windows is the
-  one platform whose absence fails the release; a missing Linux artefact only warns. It is
+  prompt it was raised with; the menu's entry then names the version and opens the offer again.
+  The menu says what a check found only when it was asked from it, and forgets it once closed.
+- **No dialog over the passphrase.** While the unlock card is shown, the offer is a line at its
+  bottom with « Install now »: a dialog would take the keys from someone typing their phrase.
+  Unlocking with the offer unanswered puts it away (`put_away`): the dot and the entry keep it.
+- **The notes the prompt shows** are the release's changelog section less what the user cannot see,
+  carried by `latest.json` (→ "The update prompt shows the release's notes").
+- **The manifest** (`latest.json`, `scripts/latest-json.mjs`) carries the NSIS installer, the
+  AppImage and the two macOS archives, each with its `format` (`nsis`, `appimage`, `app`), which the
+  client requires. Windows is the one platform whose absence fails the release; another missing
+  only warns. It is
   published at `releases/latest/download/latest.json`, the endpoint compiled into the binary.
 - The signing key and its password are the `release` **environment**'s secrets, so no other
   workflow and no other branch can reach them; `packages.yml` signs with a key made for its run.
 
 ## Releasing
 
-One button: **Actions → Release → Run workflow**, with a `dry_run` checkbox. `release.yml`
-carries the whole path — `prepare`, `release-build`, `publish` — and `ci.yml` is only CI.
+One button: **Actions → Release → Run workflow**, with a `dry_run` checkbox, which stops after
+`prepare` and shows what the release would change (`scripts/release-preview.mjs`). `release.yml`
+carries the whole path — `prepare`, `package`, `finalize` — and `ci.yml` is only CI. **The
+irreversible comes last**: `prepare` writes the changelog section and pushes nothing, `package`
+builds and packages every system with it, and only once every package is built, signed and checked
+does `finalize` commit the section, tag, push both at once (`--atomic`) and publish. A release that
+fails before that leaves nothing on `main` and is run again; `finalize` run again after its push
+finds its tag on the same tree and only publishes (→ `docs/releasing.md`, "If something goes
+wrong").
 
-**Two platforms, deliberately: Windows and Linux.** The release matrix builds
-`windows-latest` and `ubuntu-22.04`, the CI matrix tests the same two, and that is the whole
-list. macOS is out of scope and stays out: nothing here can test it, and Gatekeeper wants a
-paid Apple Developer account with no free bypass on recent versions — a build that can be
-neither tested nor distributed is a liability wearing the costume of a feature. The packages
-therefore declare no `.icns`, and the README says which platforms it ships.
+**Three platforms: Windows, Linux and macOS.** The CI matrix tests `windows-latest`,
+`ubuntu-22.04` and `macos-latest`; the release builds on the same, and on an Intel runner for the
+second macOS file. There is no Mac to try it by hand: what CI does not show of macOS is not known.
+Its packages are signed ad hoc, by nobody, since Gatekeeper's own signature wants a paid Apple
+Developer account: a person opens the first one through the system's settings. Its two packages are
+required, as every other: a failed macOS leg costs a run, not a release without them.
 
 Two facts shape that, and neither is negotiable:
 
 - **`CHANGELOG.md` is baked in at compile time.** `include_str!` reads it when the crate is
-  built, so the section for the release being cut has to be written, committed **and tagged
-  before** `release-build` starts. A workflow that generated notes after the tag would ship a
-  binary whose "Nouveautés" panel does not know its own version.
+  built, so the section for the release being cut has to be written **before** `package` starts.
+  The binary depends on the files alone — no commit hash in it — so `package` builds the base
+  commit with the written `CHANGELOG.md` laid over it, and `finalize` checks that the commit it
+  makes holds the very tree `prepare` computed (`git write-tree`): the tag names the bytes built.
 - **A tag pushed with the default `GITHUB_TOKEN` triggers no workflow.** GitHub's anti-loop
   guard means the tag `prepare` creates cannot wake a second run, so the build and the
   publication have to live in the same one. That is the whole reason the release jobs moved
   out of `ci.yml` — not a taste for tidiness.
 
 The same property has a price worth stating: **the changelog commit is never seen by the CI**.
-`prepare` is therefore its own gate — it runs `npm run test:scripts` and `prettier --check` on
-the file it just wrote, and `scripts/release-notes.mjs` mirrors, in `assertRenderable`, the
+`prepare` is therefore its own gate — it runs the tests of the release
+scripts, and `scripts/release-notes.mjs` mirrors, in `assertRenderable`, the
 three invariants `changelog::tests::the_shipped_file_parses_into_something_to_show` asserts.
 
-**The packages** are built by `cargo build -p app --release`, then `.github/actions/package`:
-`cargo packager` (NSIS per user on Windows; AppImage and deb on Linux) and `cargo generate-rpm`,
-each signed with the minisign key, each checked to hold the application alone and the identity
-lists where `Paths::resources` reads them (→ `docs/releasing.md`, "What gets published").
-`packages.yml` runs the same action on a pull request that touches packaging, with a key made
-for the run, then installs 1.0.0 on a clean runner, refuses a 1.0.1 altered by one byte and
-installs the whole one through the application's own updater client
+**The packages** are built by `.github/workflows/package.yml`, a job a system:
+`cargo build -p app --release`, then each of its formats, an action each under
+`.github/actions/package/` (`deb`, `rpm`, `appimage`, `nsis`, `dmg`) — `cargo packager`, and
+`cargo generate-rpm` for the rpm — each signed with the minisign key, each checked one step at a
+time to hold the application alone and to carry the icon, the deb and the rpm their licence and
+this version's notes (→ `docs/releasing.md`, "What gets published"). On Windows the icon and the version are
+resources of `devnotes.exe`, embedded by `crates/app/build.rs` (`winresource`): the shell, the
+installer's shortcuts and the taskbar read the file, whatever the window sets.
+`packages.yml` calls the same workflow on a pull request that touches packaging, as 1.0.0 and as
+1.0.1 with a key made for the run, then installs 1.0.0 on a clean runner, refuses a 1.0.1 altered
+by one byte and installs the whole one through the application's own updater client
 (`crates/platform/examples/update.rs`).
 
 **One version** (D27): `[workspace.package] version`, which every crate inherits;
@@ -6161,7 +6392,7 @@ release that replayed it would pay for it twice.
 ### The release binary
 
 **Speed first, then size.** The release profile is `opt-level = 3`, fat LTO, one codegen unit,
-stripped. Measured on Linux (same machine, same commit, `cargo bench -p engine` and the text
+stripped, no unwinding. Measured on Linux (same machine, same commit, `cargo bench -p engine` and the text
 crate's timings, 8000 notes of ~13 kB):
 
 | `opt-level`              | Binary  | `query_notes` | Cookie jar (500) | Argon2 unlock | Prettier 13 kB p95 | 1 MB of TS coloured |
@@ -6179,17 +6410,25 @@ crate's timings, 8000 notes of ~13 kB):
 - **Rejected: an `opt-level` per crate under `s`.** It reaches the C compiled by `cc` (QuickJS,
   onig, SQLite), whose speed came back, but **not Rust code under fat LTO**: Argon2 and BLAKE2
   left at 3 were still 35 % slower.
-- **Rejected: `panic = "abort"`** (no unwinding tables, ~5 MB): the db queue and the compute pool
-  catch a panic and answer `StorageUnavailable` (D18).
-- **Where the size is** (symbols of the release build): the Mermaid renderer and what it draws
-  with (`merman`, its own `usvg` 0.47 and fonts, the math layout of `ratex`) about 11 MB, the
-  interface 5.6 MB, the core 2.6 MB, D-Bus for the tray, notifications and the screen reader
-  3.2 MB, fonts and text shaping 1.9 MB, `wgpu` and `naga` 3 MB; the embedded assets about
-  6 MB (Prettier 2.4 MB, the fonts 2.4 MB, the request-script libraries 1.2 MB). Removing a
-  Mermaid feature or a `wgpu` backend would save under 1 MB each and lose a diagram or a GPU.
+- **`panic = "abort"`** (1.0.2): unwinding cost 20 MB on Windows — its cleanup code 11.7 MB and
+  its tables 8.4 MB, in the linker's map —, kept only so the db queue and the compute pool could
+  catch a panic and carry on; a panic now ends the process from its hook (D18).
+- **Mermaid removed** (1.0.2, D2): `merman` and the 51 crates only it pulled were 16.6 MB of
+  code, the first dependency by far. With both, the Windows binary went from 79.2 to 42.7 MB.
+- **Where the size is** (the linker's map of 1.0.1, Windows): the interface 8 MB, the core
+  4.3 MB, SQLite and Diesel 2.2 MB, `wgpu` and `naga` 4.1 MB, `egui` 1.4 MB, tokio 1 MB,
+  QuickJS 0.85 MB, `serde_json` 0.72 MB, `psl` 0.64 MB, no other crate above 0.6 MB; the
+  embedded assets 6.4 MB (Prettier 2.4 MB, Noto Emoji 1.9 MB, the request-script libraries
+  1.1 MB, the syntaxes 0.94 MB). A `wgpu` backend left out would save under 1 MB and lose a GPU.
+- **Memory at rest** (Windows 11, two GPUs, an empty profile at the gate, measured from outside
+  the process on a desktop of its own): eframe's setup holds 164 MB of private working set, 447 MB
+  committed and 253 MB of video memory; one API and small blocks (`app::renderer`, → "The
+  binary, its profile and its window") take it to 111 MB, 215 MB and 76 MB. The application's
+  own heap is about 25 MB of it; the rest is the drivers'. OpenGL alone would be 56 MB, but its
+  driver is the one wgpu tests least on Windows.
 - **Duplicates that stay**, each pulled by a dependency: `reqwest` 0.12 (the updater client),
-  `usvg` and `fontdb` (`merman`), `dirs` 5 and 6 (the updater, `auto-launch`), `calloop` and
-  `smithay-client-toolkit` (winit against the clipboard), and build-time crates.
+  `dirs` 5 and 6 (the updater, `auto-launch`), `calloop` and `smithay-client-toolkit` (winit
+  against the clipboard), and build-time crates.
 - **Never in a release**: `egui_inspection` (the `e2e` flavour), `puffin` and `puffin_http`
   (`profiling`). `lint-rust` fails if the default build of `app` links any of them.
 
@@ -6369,24 +6608,24 @@ pages copied, not tags compared.
 
 #### The index on the reference corpora
 
-`cargo bench -p engine --bench index` (`benches/reference.rs` builds the two libraries of the egui
-migration plan, § 6.1, on disk first). Windows 11, Ryzen 7 9800X3D, release profile, the machine
+`cargo bench -p engine --bench index` (`benches/reference.rs` builds two reference libraries
+on disk first). Windows 11, Ryzen 7 9800X3D, release profile, the machine
 in use meanwhile — orders of magnitude, not a record. **Realistic**: 30 000 notes (20 000
 snippets of ~1.5 kB, 5 000 Notes of ~4 kB, 3 000 lists of 20 items, 1 500 Calcul sheets, 500
 Dessins of ~20 kB), 4 spaces, 300 folders, 600 tags, 2 000 attachments, and the HTTP side (2 000
 requests, 20 000 history entries, 500 cookies). **Stress**: 30 000 snippets of ~13 kB and the same
 HTTP.
 
-| Group, measure                             | Realistic | Stress  | Budget (plan § 6.2) |
-| ------------------------------------------ | --------- | ------- | ------------------- |
-| `index_build`, every slice                 | 1.87 s    | 2.98 s  | ≤ 1.5 s / ≤ 4 s     |
-| `index_query`, search matching nothing     | 12.2 ms   | 22.4 ms | ≤ 50 / 120 ms       |
-| `index_query`, space + tag + pinned        | 2.6 ms    | 2.6 ms  | —                   |
-| `index_query`, unfiltered                  | 10.5 ms   | 10.9 ms | —                   |
-| `index_query`, search `etape` (most match) | 10.9 ms   | 10.9 ms | ≤ 50 / 120 ms       |
-| `index_query`, `list_tags`                 | 7.6 ms    | 7.7 ms  | ≤ 5 / 10 ms         |
-| `index_refresh`, `update_note` (title)     | 0.44 ms   | 0.56 ms | ≤ 5 ms              |
-| `index_refresh`, tag then untag 100 notes  | 4.2 ms    | 10.1 ms | ≤ 30 ms             |
+| Group, measure                             | Realistic | Stress  | Budget          |
+| ------------------------------------------ | --------- | ------- | --------------- |
+| `index_build`, every slice                 | 1.87 s    | 2.98 s  | ≤ 1.5 s / ≤ 4 s |
+| `index_query`, search matching nothing     | 12.2 ms   | 22.4 ms | ≤ 50 / 120 ms   |
+| `index_query`, space + tag + pinned        | 2.6 ms    | 2.6 ms  | —               |
+| `index_query`, unfiltered                  | 10.5 ms   | 10.9 ms | —               |
+| `index_query`, search `etape` (most match) | 10.9 ms   | 10.9 ms | ≤ 50 / 120 ms   |
+| `index_query`, `list_tags`                 | 7.6 ms    | 7.7 ms  | ≤ 5 / 10 ms     |
+| `index_refresh`, `update_note` (title)     | 0.44 ms   | 0.56 ms | ≤ 5 ms          |
+| `index_refresh`, tag then untag 100 notes  | 4.2 ms    | 10.1 ms | ≤ 30 ms         |
 
 **Neither the search nor the view costs any more.** Finding nothing reads every folded text and
 stays inside its budget. A query that keeps most notes used to cost what the view cost — every
@@ -6400,7 +6639,7 @@ every note's tags at each call.
 
 Three tools, none in CI. `benches/reference_profile.rs` writes a reference library into a real
 profile; `app::perf` (`DEVNOTES_PERF=<profile> cargo test --release -p ui --lib app::perf --
---nocapture`) replays the journeys of § 6.3 through the real application without a window;
+--nocapture`) replays the journeys below through the real application without a window;
 `e2e/examples/footprint.rs` reads memory and idle CPU of the running process from outside,
 on the machine's GPU (`DEVNOTES_E2E_GPU`) and painting every frame (`DEVNOTES_E2E_PAINT_ALL`). The
 `e2e` flavour cannot be a release build, so that one runs at `CARGO_PROFILE_DEV_OPT_LEVEL=3`.
@@ -6408,11 +6647,11 @@ on the machine's GPU (`DEVNOTES_E2E_GPU`) and painting every frame (`DEVNOTES_E2
 `CARGO_PROFILE_DEV_OPT_LEVEL=3`: a release build refuses it); `puffin_egui` stops at egui
 0.33. A debug build logs every `Backend` database call past 16 ms.
 
-⚠️ This machine is not the plan's reference: Windows 11, Ryzen 7 9800X3D, RTX 5070 Ti, against a
-four-core laptop on integrated graphics. A frame here is a CPU frame (pass and tessellation, the
+⚠️ The budgets are for a four-core laptop on integrated graphics; this machine is Windows 11,
+Ryzen 7 9800X3D, RTX 5070 Ti. A frame here is a CPU frame (pass and tessellation, the
 AccessKit tree included, no GPU). Release without LTO, 6 November 2026.
 
-| Measure                                     | Realistic         | Stress            | Budget (plan § 6.2)      |
+| Measure                                     | Realistic         | Stress            | Budget                   |
 | ------------------------------------------- | ----------------- | ----------------- | ------------------------ |
 | Launch → window shown (release)             | **~500 ms**       | **~500 ms**       | ≤ 400 ms                 |
 | Unlock → past the gate                      | 140 ms            | 220 ms            | —                        |
@@ -6447,17 +6686,20 @@ That is what the p95 of a note opened pays, the note read through SQLite's own c
 | Stress, canvas scrolled       | 1 221       | 1 423   | 254           | < 0.3 %  |
 
 The budgets are ≤ 350 and ≤ 900 MB resident, read without the GPU driver, which DevNotes does not
-ship (plan § 6.2): `app::perf` prints that figure, 235 MiB on the realistic corpus and **945 MiB on
+ship: `app::perf` prints that figure, 235 MiB on the realistic corpus and **945 MiB on
 the stress one**, canvas scrolled. The ~220 MiB between the two tables at the gate are the driver's.
 What grows with the text is the index, which keeps each note and its folded copy in clear: the
 stress budget holds only if it stops keeping the bodies.
 
 ### Rust
 
-`cargo test --workspace --exclude e2e` runs everything but the scenarios.
+`cargo test --workspace --exclude e2e` runs everything but the journeys.
 `cargo clippy --workspace --all-targets --all-features -- -D warnings` (`--all-features` is what
-compiles the `e2e` flavour) and `cargo fmt --all --check` gate the code; the workspace
-`Cargo.toml` sets `unsafe_code = "forbid"` (D7) and denies `clippy::all` and `clippy::pedantic`.
+compiles the `e2e` flavour) and `cargo fmt --all --check` gate the code; `rustfmt.toml` sets lines
+of 110 columns, filled before they are cut, a chain of calls past 80 cut at each call. A commit that
+only reformats is named in `.git-blame-ignore-revs`, which GitHub's blame leaves out, and a local one
+after `git config blame.ignoreRevsFile .git-blame-ignore-revs`. The workspace `Cargo.toml` sets
+`unsafe_code = "forbid"` (D7) and denies `clippy::all` and `clippy::pedantic`.
 
 Unit tests are inline `#[cfg(test)] mod tests` blocks at the bottom of the file they cover —
 the idiomatic Rust form, and the one that keeps a test next to what it asserts. Shared
@@ -6514,51 +6756,93 @@ process that ended leaves it. The widget bench runs with reduced motion, so its 
 bar and the banners, and renders each in both themes on a software adapter — WARP on Windows,
 lavapipe on Linux — into `DEVNOTES_CAPTURES` when it is set. `test-rust` sets it and uploads
 the PNGs as `captures-<os>`, to be looked at beside the reference's captures. Nothing compares
-pixels: the geometry and SSIM scoring the plan describes are postponed (D24).
+pixels (D24).
 
 `app::screens` replays the reference's own screens, its data, gestures, file names and window
 sizes: `DEVNOTES_SCREENS=<dir> cargo test -p ui --lib app::screens` writes the PNGs to set beside
 the `angular-reference` zip, one profile copy a screen since a board shown or a rail put away is
-remembered. Without the variable it does nothing, and CI does not set it. The three tours of the README (`docs/tour-notes.gif`,
-`docs/tour-tools.gif`, `docs/tour-http.gif`) are frames of those screens, two seconds each.
+remembered. Without the variable it does nothing, and CI does not set it. The three tours of the
+README (`docs/gifs/tour-notes.gif`, `tour-tools.gif`, `tour-http.gif`) are frames of those
+screens, two seconds each, assembled by `cargo run -p app --example tours -- <dir>`: in the dark
+theme throughout, with one palette a loop. A frame of another theme, or a file of a megabyte,
+fails `crates/app/tests/tours.rs`.
 
-### The scenarios, on the assembled window
+### The journeys, on the assembled window
 
-A scenario drives the **real application** — the built binary, a real window, real `wgpu`, a
+A journey drives the **real application** — the built binary, a real window, real `wgpu`, a
 real SQLite file — on a blank profile, and knows of it only what it shows. The binary is the
 `e2e` flavour, `cargo build -p app --features e2e --target-dir target/e2e`: eframe's
 `inspection` feature, the software adapter whatever the machine offers (WARP, lavapipe, as on
 the runners), a window painted only on the frames a capture asks for (`app::unpainted`: the
 driver reads the AccessKit tree, which every pass builds, and a painted frame cost up to 300 ms
-on WARP; `DEVNOTES_E2E_PAINT_ALL` paints every frame, to watch a scenario run), and two doors the protocol has no way through — `--action <name>` from a second
-launch for a global action, and `platform::dialog::from_scenario`, a file dialog answering the
-path in `DEVNOTES_E2E_DIALOG`. ⚠️ **Its inspection port has no authentication**: a release
-build of the flavour does not compile (`compile_error!`), and `lint-rust` checks that the
-default build does not link `egui_inspection`. Its own target directory keeps every other build
-from overwriting it.
+on WARP; `DEVNOTES_E2E_PAINT_ALL` paints every frame, to watch a journey run), and the doors the
+protocol has no way through — `--action <name>` from a second launch for a global action (any
+flavour hears it, a desktop's shortcut runs it), and in this flavour alone `--action close`, the
+event the close button sends (`ViewportCommand::Close` is pushed as the same
+`ViewportEvent::Close`), and `--action tray:<entry>`, what the tray's menu hands over;
+`platform::dialog::from_scenario`, a file dialog answering the path `DEVNOTES_E2E_DIALOG`'s file
+holds; `DEVNOTES_E2E_UPDATES`, where a new version is looked for
+(`platform::updater::scenario`); `platform::desktop::from_scenario`, an « open with » that starts
+no program, so an attachment opened leaves its plain copy for the journey to read under the
+profile. Whether the window is out of sight is `window-shown` or
+`window-hidden` in the tree (`app::sight`), and `window-put-away` how many times it went, read
+from the commands the application sent: the same answer on every system, whatever its window
+manager does. ⚠️ macOS minimises a closed window, and a minimised window paints nothing: eframe
+runs `logic` alone then, outside any pass, so a wrapper of the application reads the commands
+after `logic` and after `ui`, where a plugin would miss the window brought back; a journey reads
+nothing while it is away, `Driver::settle_out_of_sight` takes the « not painting » answer there
+as the window gone, and the count is read once it is back. Under Linux, journey 7 serves a session
+bus and a StatusNotifierWatcher of its own, and clicks the tray's real menu. ⚠️ **Its inspection
+port has no authentication**: a release build of the flavour does not compile
+(`compile_error!`), and `lint-rust` checks that the default build does not link
+`egui_inspection`. Its own target directory keeps every other build from overwriting it.
 
-`e2e/`, at the root beside the product's crates, is the driver. `App::launch` starts the flavour with `--profile <dir>` and
-`EGUI_INSPECTION=127.0.0.1:<free port>`, and speaks egui's inspection protocol: it reads the
-AccessKit tree, finds a control by its `author_id`, clicks the middle of its box, types, presses
-a key at its place (the area keys read the position), captures the window. `eventually` reads
-the tree until its condition holds, with no `Settle` between reads: `Settle` waits for egui to
-be idle, not for the core, whose answer arrives frames later, and each read already renders a
-frame (up to 300 ms on WARP). `relaunch` asks `--action quit`, waits for the process to
-end its queue drained, and starts it again on the same profile. A failed scenario leaves its
-last screen and the application's log in `target/e2e/scenarios/<scenario>/`, beside its
-captures.
+`e2e/`, at the root beside the product's crates, holds the driver (`driver.rs`) and on it the
+**SDK of the person's acts** (`sdk/`, one file per area), the only thing a journey is written on:
+`CONTRIBUTING.md` → "The end-to-end journeys". The driver starts the flavour with
+`--profile <dir>` and `EGUI_INSPECTION=127.0.0.1:<free port>`, and speaks egui's inspection
+protocol: it reads the AccessKit tree, finds a control by its `author_id`, clicks the middle of its
+box, types, presses a key at its place (the area keys read the position), captures the window.
+`App::expect` and `App::expect_eq` read the `Screen` — the reads of each area, plain values taken
+from the tree — until their condition holds, with no `Settle` between reads: `Settle`
+waits for egui to be idle, not for the core, whose answer arrives frames later, and each read
+already renders a frame (up to 300 ms on WARP). A click is a press and a release in two frames:
+in one, a menu opened by it is closed by it. The flavour hears the driver's pointer alone, and
+takes a press of any length for a click (`app::pointer`): the system's pointer moving between
+the two, or a frame of a busy runner outlasting egui's 0.8 s, would make the click a drag. `App::relaunch` asks `--action quit`, waits for the
+process to end its queue drained, and starts it again on the same profile. The journeys' requests
+go to a server of the suite's own (`server.rs`), never to the network. A failed journey leaves its
+last screen and the application's log in `target/e2e/scenarios/<journey>/`, beside its captures.
 
-One file per scenario, `e2e/tests/<nn>_<name>.rs`, one `#[test]` of named steps
-(`e2e::step`): `cargo test -p e2e --test 01_first_launch` runs one, `cargo test -p e2e` all of
-them, one file after the other. Each launches its own application on its own profile, so the
-files never share a process. `cargo test --workspace` is run with `--exclude e2e`.
-`e2e/clippy.toml` refuses `std::thread::sleep`: a scenario waits on conditions, never
-durations.
+| Journey                           | What is walked                                                              |
+| --------------------------------- | --------------------------------------------------------------------------- |
+| `01_first_day`                    | the first launch, the library made, the samples, the documentation          |
+| `02_snippet_to_paste`             | a snippet written, found, filled and copied, a JSON explored                |
+| `03_keeping_a_note`               | attachments, versions, the trash and undo, drafts over a relaunch           |
+| `04_other_kinds`                  | a Note, a todo list, a calculation and a drawing                            |
+| `05_finding`                      | the search, the filters, the selection and the tags                         |
+| `06_spaces_and_board`             | spaces, folders and the board                                               |
+| `07_reaching_from_anywhere`       | a second launch, the palette, the clipboard, the tray, the window put away  |
+| `08_tools`                        | the tools' home, the catalogue as one table, what is kept, the files        |
+| `09_calling_an_api`               | collections, requests, answers, environments, code, the history             |
+| `10_scripts_and_runs`             | scripts, tests, what stops a send, a collection run                         |
+| `11_libraries_and_transfer`       | several libraries, exports and imports                                      |
+| `12_looking_after_the_library`    | the phrase, the copies, a damaged file, a forgotten phrase                  |
+| `13_making_it_mine`               | the preferences, the keys, the areas, the window, an update                 |
+| `14_nothing_readable_on_the_disk` | every sealed kind written, the profile read from outside, a plain copy gone |
+
+One file per journey, one `#[test]` of named steps (`e2e::step`):
+`cargo test -p e2e --test 01_first_day` runs one, `cargo test -p e2e` all of them, one file after
+the other. Each launches its own application on its own profile, so the files never share a
+process. `cargo test --workspace` is run with `--exclude e2e`. `e2e/clippy.toml` refuses
+`std::thread::sleep`: a journey waits on conditions, never durations.
 
 In CI, the `e2e` job of `ci.yml` runs once per platform from `changes` on, beside the Rust
 tests: it builds the flavour into its cached `target/`, runs `cargo test -p e2e` — under
-`xvfb-run` with lavapipe on Linux, on WARP on Windows — and uploads `scenarios/`. The scenarios are not split into groups
-(plan, D31): when the suite grows long, it is split by file name, never by a list kept by hand.
+`xvfb-run` with lavapipe and openbox on Linux (maximising a window is a window manager's answer,
+which journey 13 reads), on WARP on Windows — and uploads `scenarios/`. The journeys are not split
+into groups (plan, D31): were the suite to grow long, it is split by file name, never by a list
+kept by hand.
 
 **The first job that fails stops everything**, whichever it is: lint, a Rust leg, Sonar, an e2e
 leg, an advisory. Its last step, `if: failure()`, dispatches `stop.yml` with the run's id, and
@@ -6572,7 +6856,104 @@ across three merges while the run read `success`. A job whose failure reads as a
 weak signal, it is a false one: a flaky run blocking a merge until it is re-run is the price
 worth paying.
 
-**What the scenarios do not reach**: the system's file dialog (the flavour answers the path the
-scenario fixed), the tray menu, a global accelerator pressed on the machine (a second launch's
+**Except macOS, off main.** Its hosted runners are often missing (« not acquired … even after
+multiple attempts »), and a re-run each time was the cost. On a push to a milestone branch and a
+pull request into one, the macOS legs of `test-rust` and `e2e` carry `continue-on-error` and
+stop nothing; on main, and on the pull request that brings a milestone there, they decide as the
+others do. A macOS regression is seen on every run and cannot reach main.
+
+**What the journeys do not reach**: the system's file dialog (the flavour answers the path the
+journey fixed), the tray's icon outside Linux, a global accelerator pressed on the machine (a second launch's
 `--action` stands for it), and the packages themselves — installed and updated by
 `packages.yml` (→ "Releasing").
+
+## The website
+
+The showcase site, devnotes.fr, lives in `website/`: an Angular project of its own, outside the
+Cargo workspace, with its own `package.json` and lockfile (`npm ci` from `website/`). There is
+none at the root. From `website/`:
+`npm start` serves it on port 4300, `npm run build` writes `website/dist/`, `npm test` runs the
+specs, `npm run lint` ESLint, `npm run test:scripts` the Node tests of the tokens.
+
+- **It shares the application's look and no code.** `src/styles/_tokens.scss` is a copy of the
+  palette of `crates/ui/src/theme/tokens.rs` (both themes), the motion and the fonts;
+  `scripts/tokens.test.mjs` fails when the two differ, `scripts/palette.test.mjs` holds the
+  contrast (text ≥ 4.5:1). The site adds the few tokens it draws alone (`_site-tokens.scss`).
+- **Every page is prerendered** (`outputMode: "static"`, `app.routes.server.ts` →
+  `RenderMode.Prerender`): one `index.html` per route, at the root of the output for `/`, and
+  hydrated in the browser. The routes are the home page, the download page, one per
+  documentation page (`docs/doc-index.ts`, kept apart from the text so the first download does
+  not carry it), in each language (`core/pages.ts`), the accessibility statement, and `404`. Anything that measures or animates
+  runs in `afterNextRender` and asks `core/browser.ts` first: neither the build's Node nor jsdom
+  has `matchMedia` or `IntersectionObserver`.
+- **Two languages, French at `/` and English under `/en/`.** The language is the address's
+  (`core/language.ts`), read at `ResolveEnd` so a page's constructor already writes its title in
+  it; each component holds its words as a typed `FR` and an `EN: typeof FR`, so a missing
+  string fails the build. `Seo` sets `<html lang>` and the `hreflang` pair (`x-default` is
+  French); the globe in the header leads to the same page in the other language
+  (`translatedPath`). The documentation is two sets of pages under one index of ids.
+- **The download page follows the latest release.** `npm run build` first runs
+  `scripts/fetch-release.mjs`, which reads the latest published release (its version, each
+  file's size and its SHA-256 from `SHA256SUMS.txt`) into `core/release-files.json`;
+  `core/release.ts` names the files as `release.yml` writes them. The post-build check asks
+  GitHub for every download link and stops on anything but a 200: a name that drifts from the
+  packaging fails the build rather than the visitor.
+- **The address is one build setting**, `SITE_URL` (`define` in `angular.json`,
+  `https://devnotes.fr`; `--define` overrides it): the canonical links and the social tags are
+  built from it. `scripts/finish-build.mjs` runs after the build, reads the address back from the
+  home page's canonical link, checks every page (one `h1`, a title, a canonical, no local
+  address, download links that answer, languages that name each other, structured data that
+  parses, a social image of 1200 × 630), and writes `sitemap.xml`, with each page's languages,
+  `robots.txt` and `404.html`. The two social images, `public/social-{fr,en}.png`, show the home
+  page's headline over the capture of the notes list, drawn by hand in a browser: made again when
+  either changes. `public/.htaccess` serves `/docs/x` from `docs/x/index.html` without a redirect
+  on the Apache host.
+- **Every page stands on one construction grid** (`styles/_frame.scss`): a column between two
+  hairlines down the whole page, drawn by the root (`app.ts`), sections between rules with a cross
+  where they meet each hairline, and above each section a mono row with its number and name. `.col`
+  sets text inside the column, `.cells` lays cells edge to edge against the hairlines; the line
+  between two cells is the hairline's colour showing through a one-pixel gap. The column grows with
+  the screen up to 1600 px; from 1380 px the right gutter is wide enough to hold a page's own index.
+- **The home page shows the application itself**: a capture of the notes list (`public/shots/`,
+  `app::screens`' `notes-list` drawn at twice its size by hand, the locale set and the seed
+  translated for each language, in both themes, at two widths). A `<picture>` fetches one file: the
+  light one when the system's theme is light, until the site's own theme is known. Six numbered
+  marks stand on it, at each language's places (`MARKS`: English keeps the search on the toolbar's
+  first row), and a legend of six cells says what each part does.
+- **The day** (`home/day/`): ten moments, each a row whose scene moves the application's pieces
+  (`styles/_pieces.scss`). A scene is written in its end state, which is what a crawler, a page
+  without script and reduced motion show; `SceneLoop` puts it back to its start (`anim`) and plays
+  it (`run`) while it is on screen, again and again, each piece at its own `--d`; what CSS cannot
+  move (the arrows of a dragged shape) is moved on its `replay`. The words are the application's
+  own (`scene-words.ts`, from `crates/i18n` and the capture's seed). The hour follows the reading
+  point, in the right margin from 1380 px, in a bar under the header below. Text inside a scene is
+  interpolated where its spaces matter: the template compiler drops the whitespace between two
+  elements and collapses the rest.
+- **The documentation is the Markdown of `docs/content/`**, one file per page and per language,
+  under one `index.json` (the pages in reading order, their group, colour, address and name);
+  `docs/content/README.md` says how to write a page, add one, add a language. Nothing is generated
+  beside it and no formatter runs over it. `scripts/docs.mjs` reads it before each `start`, `build`,
+  `test` and `lint` (parsed by `marked`, a build-time dependency) into the blocks of
+  `docs/doc.model.ts`, written to `docs/generated/`, which is not committed. ⚠️ It reads the
+  conventions and refuses the rest by file and line: a construct it would guess at is one the two
+  readers, the site and the application, could draw differently. `DocBlocks` draws the blocks
+  without `innerHTML`; the sidebar reads the index (`docs/doc-index.ts`), and the search runs in the
+  browser section by section, accents aside (`docs/doc-search.ts`). A section's address is its text's
+  (`slug`), so it differs per language. The version under the pages is the workspace's, to the minor,
+  read from `Cargo.toml` by `website/scripts/docs.mjs`.
+- **The application reads the same files** (`engine::docs`), embedded by `build.rs`, which lists the
+  folder. Its tests hold the pages together — every link, the same shape in both languages — and
+  `ui`'s `services::docs_quotes` holds them to the application: a label is one of its texts, a
+  shortcut one it answers to. A renamed button fails there rather than on a reader.
+- **The theme** is applied before the first paint by an inline script in `src/index.html` (a
+  stored choice, else the system's), then followed by `ThemeStore`.
+- **Checked by `ci.yml`**, which builds, lints and tests the site on a pull request that touches
+  it, and runs nothing of the Rust side for a change to `website/` alone.
+- **Published by `website.yml`**, on a push to `main` that touches its sources (`website/`,
+  `docs/content/`, the palette it copies) and at the end of a `Release` run: the build becomes the
+  whole content of a commit on the `main` of `vmillet-dev/devnotes-website`, whose webhook deploys
+  it. Pushed only if something changed, so the build holds no date: two builds of the same sources
+  and release are the same files. The write goes through the deploy key kept in the secret
+  `WEBSITE_DEPLOY_KEY`; the workflow's own token stays read-only. `dry_run` builds and shows what
+  would change. ⚠️ The documentation published is `main`'s: it can speak of what is not yet
+  released.

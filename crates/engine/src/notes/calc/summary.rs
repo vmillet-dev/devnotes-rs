@@ -27,10 +27,7 @@ pub fn summary(sheet: &CalcSheet, lines: &[u32]) -> CalcSummary {
         .iter()
         .filter_map(|line| sheet.rows.get(usize::try_from(*line).ok()?))
         .filter_map(|row| match &row.line {
-            CalcLine::Value {
-                value: CalcValue::Number { value, unit },
-                ..
-            } => Some((value.as_str(), *unit)),
+            CalcLine::Value { value: CalcValue::Number { value, unit }, .. } => Some((value.as_str(), *unit)),
             _ => None,
         })
         .collect();
@@ -64,23 +61,62 @@ fn figures(values: &[&str]) -> Option<(String, String)> {
 mod tests {
     use chrono::NaiveDate;
 
-    use super::super::evaluate;
     use super::*;
+    use crate::notes::calc::evaluate;
+    use crate::notes::calc::units::UnitId;
 
-    fn sheet(text: &str) -> CalcSheet {
-        evaluate(text, NaiveDate::from_ymd_opt(2026, 10, 16).unwrap())
+    fn summed(sheet: &str, lines: &[u32]) -> CalcSummary {
+        let today = NaiveDate::from_ymd_opt(2026, 7, 25).expect("a day");
+        summary(&evaluate(sheet, today), lines)
     }
 
-    fn sum_and_mean(values: &[&str]) -> (String, String) {
-        figures(values).unwrap()
+    fn figures(sum: &str, mean: &str, unit: Option<UnitId>) -> CalcSummary {
+        let unit = unit.map(|unit| CalcUnit { unit, per: None });
+        CalcSummary::Figures {
+            sum: CalcValue::Number { value: sum.into(), unit },
+            mean: CalcValue::Number { value: mean.into(), unit },
+        }
     }
 
-    /// What the reference's footer gave, on the same strings (`golden/calc-format`).
     #[test]
-    fn the_footer_gives_what_the_reference_gave() {
+    fn the_lines_chosen_add_up_and_average_exactly_in_their_unit() {
+        assert_eq!(summed("0,1 €\n0,2 €\n5 €", &[0, 1]), figures("0.3", "0.15", Some(UnitId::Euro)));
+        assert_eq!(summed("1\n2\n4", &[0, 1, 2]), figures("7", "2.333333333333333333333333", None));
+    }
+
+    #[test]
+    fn a_line_that_gave_no_number_is_left_out() {
+        let sheet = "3\ndes mots\n1 / 0\n20 %\naujourd'hui\n\n5";
+
+        assert_eq!(summed(sheet, &[0, 1, 2, 3, 4, 5, 6, 99]), figures("8", "4", None));
+    }
+
+    #[test]
+    fn lines_without_a_number_have_nothing_to_add() {
+        assert_eq!(summed("des mots\n20 %", &[0, 1]), CalcSummary::NothingToAdd);
+        assert_eq!(summed("3", &[]), CalcSummary::NothingToAdd);
+    }
+
+    #[test]
+    fn numbers_in_different_units_or_with_and_without_one_do_not_add_up() {
+        assert_eq!(summed("3 €\n2 $", &[0, 1]), CalcSummary::MixedUnits);
+        assert_eq!(summed("3 €\n2", &[0, 1]), CalcSummary::MixedUnits);
+        assert_eq!(summed("1 km\n2 m", &[0, 1]), CalcSummary::MixedUnits);
+    }
+
+    #[test]
+    fn a_sum_past_what_a_decimal_holds_overflows() {
+        let huge = "79228162514264337593543950335";
+
+        assert_eq!(summed(&format!("{huge}\n{huge}"), &[0, 1]), CalcSummary::Overflow);
+    }
+
+    /// The sums and means the front's footer was checked against (`golden/calc-format`).
+    #[test]
+    fn the_footer_gives_what_the_golden_cases_say() {
         let cases: Vec<serde_json::Value> =
             serde_json::from_str(include_str!("../../../../../golden/calc-format/cases.json"))
-                .unwrap();
+                .expect("the golden cases");
         let mut checked = 0;
         for case in &cases {
             let Some(footer) = case["options"]["footer"].as_str() else {
@@ -88,73 +124,23 @@ mod tests {
             };
             let input: Vec<&str> = case["input"]
                 .as_array()
-                .unwrap()
+                .expect("an input")
                 .iter()
-                .map(|value| value.as_str().unwrap())
+                .map(|value| value.as_str().expect("a number"))
                 .collect();
-            let (sum, mean) = sum_and_mean(&input);
+            let all: Vec<u32> = (0..u32::try_from(input.len()).expect("a few")).collect();
+            let CalcSummary::Figures { sum, mean } = summed(&input.join("\n"), &all) else {
+                panic!("{input:?} adds up");
+            };
             let got = if footer == "sum" { sum } else { mean };
+
             assert_eq!(
                 got,
-                case["output"].as_str().unwrap(),
+                CalcValue::Number { value: case["output"].as_str().expect("an output").into(), unit: None },
                 "{footer} of {input:?}"
             );
             checked += 1;
         }
         assert_eq!(checked, 6);
-    }
-
-    #[test]
-    fn the_decimals_add_up_without_a_float_in_between() {
-        assert_eq!(sum_and_mean(&["0.1", "0.2"]).0, "0.3");
-        assert_eq!(sum_and_mean(&["100.521", "4.99", "26"]).0, "131.511");
-        assert_eq!(sum_and_mean(&["-1.5", "0.5"]).0, "-1");
-        assert_eq!(sum_and_mean(&["1", "2"]).1, "1.5");
-        assert!(sum_and_mean(&["1", "1", "2"]).1.starts_with("1.333333"));
-    }
-
-    #[test]
-    fn numbers_in_one_unit_are_summed_in_it() {
-        let sheet = sheet("100,521 €\n4,99 €\n# Titre");
-
-        let CalcSummary::Figures { sum, mean } = summary(&sheet, &[0, 1, 2]) else {
-            panic!("figures");
-        };
-        let CalcValue::Number { value, unit } = sum else {
-            panic!("a number");
-        };
-        assert_eq!(value, "105.511");
-        assert!(unit.is_some());
-        assert!(matches!(mean, CalcValue::Number { value, .. } if value == "52.7555"));
-    }
-
-    #[test]
-    fn a_line_with_no_number_is_left_out_and_with_none_nothing_adds_up() {
-        let sheet = sheet("# Titre\n12\n25 %\n01/02/2026 + 1 jour");
-
-        assert_eq!(summary(&sheet, &[0]), CalcSummary::NothingToAdd);
-        assert_eq!(summary(&sheet, &[0, 2]), CalcSummary::NothingToAdd);
-        assert_eq!(summary(&sheet, &[]), CalcSummary::NothingToAdd);
-        assert_eq!(summary(&sheet, &[99]), CalcSummary::NothingToAdd);
-        let CalcSummary::Figures { sum, .. } = summary(&sheet, &[0, 1, 2]) else {
-            panic!("figures");
-        };
-        assert!(matches!(sum, CalcValue::Number { value, .. } if value == "12"));
-    }
-
-    #[test]
-    fn different_units_do_not_add_up_nor_a_unit_and_none() {
-        let sheet = sheet("3 €\n4 Go\n5");
-
-        assert_eq!(summary(&sheet, &[0, 1]), CalcSummary::MixedUnits);
-        assert_eq!(summary(&sheet, &[0, 2]), CalcSummary::MixedUnits);
-    }
-
-    #[test]
-    fn a_sum_past_what_a_decimal_holds_says_so() {
-        let huge = "70000000000000000000000000000";
-        let sheet = sheet(&format!("{huge}\n{huge}"));
-
-        assert_eq!(summary(&sheet, &[0, 1]), CalcSummary::Overflow);
     }
 }

@@ -25,7 +25,8 @@ pub enum Status {
     Installed,
 }
 
-/// Apart from `Status`: the prompt must not depend on a check that led nowhere.
+/// Apart from `Status`: the prompt must not depend on a check that led nowhere. A check asked
+/// from the menu alone writes it, and the menu forgets it once closed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum CheckState {
     #[default]
@@ -98,7 +99,32 @@ impl UpdateState {
 
     /// Something exists and is not installed: outlives the prompt it opened.
     pub fn has_pending(&self) -> bool {
-        self.update.is_some() && self.status != Status::Installed
+        self.pending().is_some()
+    }
+
+    pub fn pending(&self) -> Option<&AvailableUpdate> {
+        self.update.as_ref().filter(|_| self.status != Status::Installed)
+    }
+
+    /// The offer said on the unlock card and left unanswered: the menu keeps it, no dialog opens.
+    pub fn put_away(&mut self) {
+        if self.status == Status::Available {
+            self.status = Status::Idle;
+        }
+    }
+
+    /// The offer put away by « Later », shown again: no new check.
+    pub fn reopen(&mut self) {
+        if self.update.is_some() && self.status == Status::Idle {
+            self.status = Status::Available;
+        }
+    }
+
+    /// What a check asked from the menu found, once the menu is closed.
+    pub fn forget_check(&mut self) {
+        if matches!(self.check, CheckState::UpToDate | CheckState::Failed) {
+            self.check = CheckState::Idle;
+        }
     }
 
     pub fn progress(&self) -> Option<u32> {
@@ -115,7 +141,9 @@ impl UpdateState {
         if !self.can_check() || self.status != Status::Idle || self.asked.is_some() {
             return;
         }
-        self.check = CheckState::Checking;
+        if !silent {
+            self.check = CheckState::Checking;
+        }
         let updater = Arc::clone(&self.updater);
         let pending = backend.compute(move |_| Ok(updater.check()));
         self.asked = Some((silent, pending));
@@ -130,9 +158,7 @@ impl UpdateState {
         let updater = Arc::clone(&self.updater);
         let percent = Arc::clone(&self.percent);
         self.installing =
-            Some(backend.compute(move |_| {
-                Ok(updater.download(&|at| percent.store(at, Ordering::Relaxed)))
-            }));
+            Some(backend.compute(move |_| Ok(updater.download(&|at| percent.store(at, Ordering::Relaxed)))));
     }
 
     /// `true` once, when the application is to leave for the installer.
@@ -202,11 +228,7 @@ impl UpdateState {
         match answer.unwrap_or_else(|_| Err("the check stopped".to_owned())) {
             Ok(Some(update)) => {
                 let hushed = silent && is_silenced(&update, settings);
-                self.status = if hushed {
-                    Status::Idle
-                } else {
-                    Status::Available
-                };
+                self.status = if hushed { Status::Idle } else { Status::Available };
                 self.notes = update.notes.as_deref().map(|notes| ChangelogRelease {
                     version: update.version.clone(),
                     date: None,
@@ -215,11 +237,12 @@ impl UpdateState {
                 self.update = Some(update);
                 self.check = CheckState::Idle;
             }
-            Ok(None) => self.check = CheckState::UpToDate,
+            Ok(None) if !silent => self.check = CheckState::UpToDate,
+            Ok(None) => {}
             Err(detail) => {
-                self.check = CheckState::Failed;
                 log::warn!("The update check failed: {detail}");
                 if !silent {
+                    self.check = CheckState::Failed;
                     errors.notify(Message::new(keys::errors::UPDATE_CHECK_FAILED));
                 }
             }
@@ -401,10 +424,11 @@ mod tests {
         let mut bench = bench(fake);
 
         bench.check(true);
-        assert_eq!(bench.updates.check_state(), CheckState::Failed);
+        assert_eq!(bench.updates.check_state(), CheckState::Idle, "the menu says nothing");
         assert!(bench.errors.notice().is_none());
 
         bench.check(false);
+        assert_eq!(bench.updates.check_state(), CheckState::Failed);
         assert!(bench.errors.notice().is_some());
     }
 
@@ -416,10 +440,7 @@ mod tests {
 
         bench.updates.install(&bench.backend);
         assert!(bench.updates.is_busy());
-        assert!(
-            !bench.updates.dismiss(true, &mut bench.settings),
-            "too late"
-        );
+        assert!(!bench.updates.dismiss(true, &mut bench.settings), "too late");
         bench.settle();
 
         assert_eq!(bench.updates.status(), Status::Installed);
@@ -475,5 +496,99 @@ mod tests {
         assert_eq!(bench.updates.status(), Status::Available);
         assert!(bench.errors.notice().is_some());
         assert!(!*fake.relaunched.lock().unwrap());
+    }
+
+    /// « Later » closes the prompt; the menu shows it again without a new check.
+    #[test]
+    fn an_offer_put_off_is_shown_again_from_the_menu() {
+        let mut bench = bench(FakeUpdater::offering("0.26.0"));
+        bench.check(true);
+        assert!(!bench.updates.dismiss(false, &mut bench.settings), "nothing to save");
+        assert_eq!(bench.settings.skipped_update, "");
+        assert!(bench.updates.offered().is_none() && bench.updates.pending().is_some());
+
+        let asked = bench.backend.launched();
+        bench.updates.reopen();
+        assert!(bench.updates.offered().is_some());
+        assert_eq!(bench.backend.launched(), asked);
+    }
+
+    #[test]
+    fn with_nothing_found_there_is_nothing_to_show_again_nor_to_install() {
+        let mut bench = bench(Arc::new(FakeUpdater::default()));
+        bench.check(true);
+
+        bench.updates.reopen();
+        bench.updates.install(&bench.backend);
+        assert_eq!(bench.updates.status(), Status::Idle);
+    }
+
+    #[test]
+    fn an_offer_said_on_the_unlock_card_opens_no_prompt_after_it() {
+        let mut bench = bench(FakeUpdater::offering("0.26.0"));
+        bench.check(true);
+
+        bench.updates.put_away();
+        assert_eq!(bench.updates.status(), Status::Idle);
+        assert!(bench.updates.has_pending());
+
+        bench.updates.reopen();
+        bench.updates.install(&bench.backend);
+        bench.updates.put_away();
+        assert_eq!(bench.updates.status(), Status::Installing, "too late");
+    }
+
+    #[test]
+    fn what_a_check_found_is_forgotten_with_the_menu_and_one_under_way_is_not() {
+        let mut bench = bench(Arc::new(FakeUpdater::default()));
+        bench.check(false);
+        bench.updates.forget_check();
+        assert_eq!(bench.updates.check_state(), CheckState::Idle);
+
+        bench.updates.check(&bench.backend, false);
+        bench.updates.forget_check();
+        assert_eq!(bench.updates.check_state(), CheckState::Checking);
+    }
+
+    #[test]
+    fn one_check_at_a_time_and_none_over_an_offer() {
+        let mut bench = bench(FakeUpdater::offering("0.26.0"));
+        let before = bench.backend.launched();
+        bench.updates.check(&bench.backend, true);
+        bench.updates.check(&bench.backend, true);
+        assert_eq!(bench.backend.launched(), before + 1);
+        bench.settle();
+
+        bench.updates.check(&bench.backend, false);
+        assert_eq!(bench.backend.launched(), before + 1);
+    }
+
+    #[test]
+    fn no_percent_is_known_before_the_server_says_a_size() {
+        let mut bench = bench(FakeUpdater::offering("0.26.0"));
+        bench.check(true);
+        assert_eq!(bench.updates.progress(), None);
+
+        bench.updates.install(&bench.backend);
+        bench.settle();
+        assert_eq!(bench.updates.progress(), Some(50));
+    }
+
+    #[test]
+    fn a_failed_install_says_what_to_do_and_can_be_tried_again() {
+        let fake = FakeUpdater::offering("0.26.0");
+        let mut bench = bench(Arc::clone(&fake));
+        bench.check(true);
+        *fake.fails.lock().unwrap() = true;
+        bench.updates.install(&bench.backend);
+        bench.settle();
+        let said = bench.errors.notice().unwrap().text(i18n::Language::En);
+        assert!(said.contains(METADATA.name), "{said}");
+
+        *fake.fails.lock().unwrap() = false;
+        bench.updates.install(&bench.backend);
+        assert_eq!(bench.updates.progress(), None, "from the start");
+        bench.settle();
+        assert_eq!(bench.updates.status(), Status::Installed);
     }
 }

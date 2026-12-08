@@ -54,8 +54,7 @@ impl Default for Variable {
 }
 
 /// What a set's table marks on a row: it is kept as typed, and left out when resolving.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VariableFault {
     /// Not a name a `{{…}}` can hold.
     Name,
@@ -75,8 +74,7 @@ pub struct EnvironmentDocument {
     pub variables: Vec<Variable>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Environment {
     pub id: String,
     pub name: String,
@@ -88,8 +86,7 @@ pub struct Environment {
     pub position: u32,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HttpEnvironments {
     pub globals: Vec<Variable>,
     pub environments: Vec<Environment>,
@@ -116,16 +113,11 @@ pub fn variable_counts(variables: &[Variable]) -> VariableCounts {
 /// asks before it opens, whatever it then says.
 #[must_use]
 pub fn asks_before_sending(kind: RequestKind, method: HttpMethod) -> bool {
-    kind == RequestKind::Websocket
-        || !matches!(
-            method,
-            HttpMethod::Get | HttpMethod::Head | HttpMethod::Options
-        )
+    kind == RequestKind::Websocket || !method.changes_nothing()
 }
 
 /// A field left out is untouched.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default)]
 pub struct EnvironmentPatch {
     pub name: Option<String>,
     pub colour: Option<FolderColour>,
@@ -198,56 +190,64 @@ pub fn variable_faults(variables: &[Variable]) -> Vec<Option<VariableFault>> {
 mod tests {
     use super::*;
 
-    fn variable(name: &str, value: &str, kind: VariableKind) -> Variable {
-        Variable {
-            name: name.to_string(),
-            value: value.to_string(),
-            kind,
-            ..Variable::default()
+    fn variable(name: &str, value: &str) -> Variable {
+        Variable { name: name.to_string(), value: value.to_string(), ..Variable::default() }
+    }
+
+    fn number(name: &str, value: &str) -> Variable {
+        Variable { kind: VariableKind::Number, ..variable(name, value) }
+    }
+
+    fn secret(name: &str) -> Variable {
+        Variable { kind: VariableKind::Secret, ..variable(name, "s") }
+    }
+
+    /// What a `{{…}}` can hold: letters, digits, `_` and `-`, as a snippet's field.
+    #[test]
+    fn a_variable_name_holds_letters_digits_underscores_and_dashes() {
+        for (name, valid) in [
+            ("base_url", true),
+            ("api-v2", true),
+            ("ID9", true),
+            ("", false),
+            ("a.b", false),
+            ("a b", false),
+            ("clé", false),
+            ("$guid", false),
+        ] {
+            assert_eq!(is_variable_name(name), valid, "{name:?}");
         }
     }
 
+    /// Kept as typed and marked: a name no `{{…}}` can hold, a number that does not read as
+    /// one, a name already set above it — the first one being used. A row switched off or
+    /// still without a name is not judged.
     #[test]
-    fn every_kind_survives_its_stored_spelling() {
-        for kind in VariableKind::ALL {
-            assert_eq!(kind.as_str().parse::<VariableKind>(), Ok(kind));
-        }
-    }
+    fn a_row_is_marked_by_what_keeps_it_from_resolving() {
+        let rows = [
+            variable("host", "x"),
+            variable("bad name", "x"),
+            number("count", "12.5"),
+            number("empty", ""),
+            number("many", "many"),
+            number("endless", "inf"),
+            variable(" host ", "again"),
+            Variable { enabled: false, ..variable("bad name", "x") },
+            variable("  ", "unnamed"),
+        ];
 
-    #[test]
-    fn a_name_holds_what_a_placeholder_holds() {
-        for name in ["baseUrl", "access_token", "api-key", "v2"] {
-            assert!(is_variable_name(name), "{name}");
-        }
-        for name in ["", "base url", "user.name", "clé", "{{x}}"] {
-            assert!(!is_variable_name(name), "{name}");
-        }
-    }
+        let faults = variable_faults(&rows);
 
-    #[test]
-    fn a_table_marks_a_bad_name_a_second_one_and_a_number_that_is_not() {
-        let mut off = variable("token", "x", VariableKind::Text);
-        off.enabled = false;
         assert_eq!(
-            variable_faults(&[
-                variable("baseUrl", "https://exemple.fr", VariableKind::Text),
-                variable("base url", "", VariableKind::Text),
-                variable("baseUrl", "other", VariableKind::Text),
-                variable("pageSize", "50", VariableKind::Number),
-                variable("ratio", "-1.5e3", VariableKind::Number),
-                variable("limit", "fifty", VariableKind::Number),
-                variable("unset", "  ", VariableKind::Number),
-                variable("  ", "orphan", VariableKind::Text),
-                off,
-            ]),
-            vec![
+            faults,
+            [
                 None,
                 Some(VariableFault::Name),
-                Some(VariableFault::Duplicate),
                 None,
                 None,
                 Some(VariableFault::Number),
-                None,
+                Some(VariableFault::Number),
+                Some(VariableFault::Duplicate),
                 None,
                 None,
             ]
@@ -255,29 +255,71 @@ mod tests {
     }
 
     #[test]
-    fn a_patch_changes_what_it_names_and_nothing_else() {
-        let before = EnvironmentDocument {
+    fn a_set_counts_its_named_variables_and_its_secrets() {
+        let counts = variable_counts(&[variable("a", "1"), secret("b"), secret(" "), variable("", "x")]);
+
+        assert_eq!(counts, VariableCounts { count: 2, secrets: 1 });
+    }
+
+    /// What reads without changing anything goes unasked; a socket asks before it opens,
+    /// whatever it then says.
+    #[test]
+    fn a_protected_environment_asks_before_anything_that_could_change_something() {
+        for method in HttpMethod::ALL {
+            assert_eq!(
+                asks_before_sending(RequestKind::Http, method),
+                !method.changes_nothing(),
+                "{method:?}"
+            );
+            assert_eq!(
+                asks_before_sending(RequestKind::Graphql, method),
+                !method.changes_nothing(),
+                "{method:?}"
+            );
+            assert!(asks_before_sending(RequestKind::Websocket, method), "{method:?}");
+        }
+    }
+
+    /// A field left out is untouched; the name comes validated, apart from the patch.
+    #[test]
+    fn a_patch_changes_only_the_fields_it_sets() {
+        let document = EnvironmentDocument {
             name: "Staging".to_string(),
             colour: FolderColour::Amber,
             protected: false,
-            variables: vec![variable("a", "1", VariableKind::Text)],
+            variables: vec![variable("host", "staging")],
         };
-        let after = before.clone().patched(
-            &EnvironmentPatch {
-                protected: Some(true),
-                ..EnvironmentPatch::default()
-            },
-            None,
-        );
+        let patch = EnvironmentPatch { protected: Some(true), ..EnvironmentPatch::default() };
+        let full = EnvironmentPatch {
+            name: Some("ignored".to_string()),
+            colour: Some(FolderColour::Red),
+            protected: Some(true),
+            variables: Some(vec![variable("host", "prod")]),
+        };
+
+        let protected = document.clone().patched(&patch, None);
+        let renamed = document.clone().patched(&full, Some("Production"));
+
+        assert_eq!(protected, EnvironmentDocument { protected: true, ..document });
         assert_eq!(
-            after,
+            renamed,
             EnvironmentDocument {
+                name: "Production".to_string(),
+                colour: FolderColour::Red,
                 protected: true,
-                ..before
+                variables: vec![variable("host", "prod")],
             }
         );
     }
 
+    #[test]
+    fn an_environment_is_named_readably() {
+        assert_eq!(validated_name(" Prod ").unwrap(), "Prod");
+        assert!(validated_name("").is_err());
+    }
+
+    /// Every field defaults: a set written by an older version still opens, and a row without
+    /// its switch is on.
     #[test]
     fn a_document_written_before_a_field_existed_still_opens() {
         let document: EnvironmentDocument = serde_json::from_str(r#"{"name":"Local"}"#).unwrap();
@@ -287,5 +329,13 @@ mod tests {
         let row: Variable = serde_json::from_str(r#"{"name":"a"}"#).unwrap();
         assert!(row.enabled);
         assert_eq!(row.kind, VariableKind::Text);
+    }
+
+    /// Stored as written: a kind reads back from its spelling.
+    #[test]
+    fn every_variable_kind_reads_back_from_its_spelling() {
+        for kind in VariableKind::ALL {
+            assert_eq!(kind.as_str().parse::<VariableKind>(), Ok(kind));
+        }
     }
 }

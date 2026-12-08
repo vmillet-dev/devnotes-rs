@@ -6,12 +6,13 @@ mod actions;
 mod bands;
 mod body;
 
+use crate::theme::tokens::{gap, radius};
 use std::sync::Arc;
 
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
-    Color32, CornerRadius, FontFamily, FontId, Galley, Pos2, Rect, Role, Sense, Stroke, StrokeKind,
-    Ui, WidgetInfo, pos2, vec2,
+    Color32, CornerRadius, FontFamily, FontId, Galley, Pos2, Rect, Role, Sense, Stroke, StrokeKind, Ui,
+    WidgetInfo, pos2, vec2,
 };
 use engine::folders::board::PreviewLines;
 use engine::notes::model::DisplayNote;
@@ -32,6 +33,7 @@ pub(super) struct Context<'a> {
     /// The spaces and folders a note can be moved to or filed into.
     pub(super) library: &'a crate::state::spaces::SpacesState,
     pub(super) folders: &'a crate::state::folders::FoldersState,
+    pub(super) recent_moves: &'a [crate::notes::destinations::Destination],
     /// The card a first `Delete` armed: a second one sends it to the trash.
     pub(super) armed: Option<&'a str>,
     /// The ticked cards: while any is, every card shows its box.
@@ -53,6 +55,7 @@ impl<'a> Context<'a> {
             thumbnails: &state.caches.thumbnails,
             library: &state.spaces,
             folders: &state.folders,
+            recent_moves: &state.caches.recent_moves,
             armed: state.selection.armed(),
             selection: &state.selection,
             selecting: !state.selection.checked_in(on_screen).is_empty(),
@@ -69,7 +72,7 @@ impl<'a> Context<'a> {
 }
 
 /// Between the bands and the preview.
-const GAP: f32 = 6.0;
+pub(super) const GAP: f32 = gap::SNUG;
 
 pub(super) fn show(
     ui: &mut Ui,
@@ -91,18 +94,13 @@ pub(super) fn show(
     // after it, a task's box, takes the click first.
     // ⚠️ Named after the note, not its place: the focus follows a card the list moves. Its layer
     // too: the silhouette of a drag is the same card, drawn above.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "named and addressed just below, as the card"
-    )]
-    let open = ui.interact(
-        rect,
-        egui::Id::unique(("note-card-open", &note.id)).with(ui.layer_id()),
-        Sense::click(),
-    );
+    #[expect(clippy::disallowed_methods, reason = "named and addressed just below, as the card")]
+    let open =
+        ui.interact(rect, egui::Id::unique(("note-card-open", &note.id)).with(ui.layer_id()), Sense::click());
     open.widget_info(|| WidgetInfo::labeled(Role::Button, true, &title));
     address(ui, &open, "note-card-open");
-    crate::theme::focus::ring(ui, &open, CornerRadius::same(10));
+    crate::theme::focus::ring(ui, &open, CornerRadius::same(radius::CARD));
+    crate::widgets::pointer(ui, &open);
     if canvas_view.request.as_deref() == Some(note.id.as_str()) {
         open.request_focus();
         canvas_view.request = None;
@@ -111,12 +109,8 @@ pub(super) fn show(
     if crate::widgets::takes_keys(ui, &open) {
         canvas_view.focused = Some(note.id.clone());
         // The arrows and Escape are the canvas's table's: egui would move the focus itself.
-        let kept = egui::EventFilter {
-            horizontal_arrows: true,
-            vertical_arrows: true,
-            escape: true,
-            ..egui::EventFilter::default()
-        };
+        crate::widgets::keep_arrows(ui, &open);
+        let kept = egui::EventFilter { escape: true, ..egui::EventFilter::default() };
         ui.memory_mut(|memory| memory.set_focus_lock_filter(open.id, kept));
     }
     if open.clicked() {
@@ -137,7 +131,7 @@ pub(super) fn show(
     };
     ui.painter().rect(
         rect,
-        CornerRadius::same(10),
+        CornerRadius::same(radius::CARD),
         fill,
         Stroke::new(1.0, edge),
         StrokeKind::Inside,
@@ -146,7 +140,7 @@ pub(super) fn show(
         let tint = p.amber_fill.gamma_multiply(0.08);
         ui.painter().rect(
             rect,
-            CornerRadius::same(10),
+            CornerRadius::same(radius::CARD),
             tint,
             Stroke::new(1.5, edge),
             StrokeKind::Inside,
@@ -155,17 +149,11 @@ pub(super) fn show(
 
     let inner = rect.shrink(1.0);
     let top = Rect::from_min_size(inner.min, vec2(inner.width(), bands::TOP_HEIGHT));
-    let bottom = Rect::from_min_max(
-        pos2(inner.left(), inner.bottom() - bands::BOTTOM_HEIGHT),
-        inner.max,
-    );
+    let bottom = Rect::from_min_max(pos2(inner.left(), inner.bottom() - bands::BOTTOM_HEIGHT), inner.max);
     bands::frame(ui, (top, bottom), hovered, armed);
-    // Not under the pointer alone: the box would come and go as the pointer crosses the card.
-    let ticking = checked || context.selecting;
-    if bands::top(ui, top, (note, &title), context, (checked, ticking)) {
-        actions.push(crate::action::Action::Notes(crate::notes::Action::Check(
-            note.id.clone(),
-        )));
+    let lit = hovered || context.selecting;
+    if bands::top(ui, top, (note, &title), context, (checked, lit)) {
+        actions.push(crate::action::Action::Notes(crate::notes::Action::Check(note.id.clone())));
     }
     let inset = spacing(ui.ctx()).card.min(12.0);
     let room = Rect::from_min_max(
@@ -178,7 +166,7 @@ pub(super) fn show(
     } else {
         bands::bottom(ui, bottom, note, context);
     }
-    actions::show(ui, rect, note, (context, ticking), actions);
+    actions::show(ui, rect, note, context, actions);
 }
 
 /// Opened by a click; ticked with Ctrl, or as far as the anchor with Shift.
@@ -188,10 +176,7 @@ fn clicked(ui: &Ui, note: &DisplayNote, canvas_view: &super::CanvasView, actions
     let asked = if modifiers.command {
         crate::notes::Action::Check(id)
     } else if modifiers.shift {
-        crate::notes::Action::CheckRange {
-            id,
-            anchor: canvas_view.anchor.clone(),
-        }
+        crate::notes::Action::CheckRange { id, anchor: canvas_view.anchor.clone() }
     } else {
         crate::notes::Action::OpenNote(id)
     };
@@ -208,21 +193,11 @@ pub(super) struct Font {
 
 impl Font {
     pub(super) fn proportional(size: f32, weight: f32, line: f32) -> Self {
-        Self {
-            size,
-            weight,
-            family: FontFamily::Proportional,
-            line,
-        }
+        Self { size, weight, family: FontFamily::Proportional, line }
     }
 
     pub(super) fn mono(size: f32, line: f32) -> Self {
-        Self {
-            size,
-            weight: 400.0,
-            family: FontFamily::Monospace,
-            line,
-        }
+        Self { size, weight: 400.0, family: FontFamily::Monospace, line }
     }
 
     pub(super) fn height(&self) -> f32 {
@@ -267,13 +242,7 @@ pub(super) fn label(ui: &mut Ui, rect: Rect, words: &str, author_id: &str) {
 }
 
 /// `galley` drawn at `at`, and its node.
-pub(super) fn text_at(
-    ui: &mut Ui,
-    at: Pos2,
-    galley: Arc<Galley>,
-    words: &str,
-    author_id: &str,
-) -> Rect {
+pub(super) fn text_at(ui: &mut Ui, at: Pos2, galley: Arc<Galley>, words: &str, author_id: &str) -> Rect {
     let rect = Rect::from_min_size(at, galley.size());
     label(ui, rect, words, author_id);
     ui.painter().galley(at, galley, Color32::TRANSPARENT);

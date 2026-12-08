@@ -30,11 +30,7 @@ pub fn write(request: &CodeRequest) -> String {
         lines.push(format!("request[{}] = {}", quoted(name), quoted(value)));
     }
     if let Some((user, password)) = &request.basic {
-        lines.push(format!(
-            "request.basic_auth({}, {})",
-            quoted(user),
-            quoted(password)
-        ));
+        lines.push(format!("request.basic_auth({}, {})", quoted(user), quoted(password)));
     }
     match &request.body {
         CodeBody::None => {}
@@ -58,10 +54,7 @@ pub fn write(request: &CodeRequest) -> String {
                     format!("[{}, {value}]", quoted(&part.name))
                 })
                 .collect();
-            lines.push(format!(
-                "request.set_form([{}], 'multipart/form-data')",
-                pairs.join(", ")
-            ));
+            lines.push(format!("request.set_form([{}], 'multipart/form-data')", pairs.join(", ")));
         }
         CodeBody::File(path) => {
             lines.push(format!("request.body = File.binread({})", quoted(path)));

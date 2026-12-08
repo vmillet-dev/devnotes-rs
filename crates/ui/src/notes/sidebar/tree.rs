@@ -9,7 +9,7 @@ use engine::spaces::model::Space;
 use crate::api;
 
 #[derive(Debug)]
-pub(super) enum Row<'a> {
+pub(in crate::notes) enum Row<'a> {
     /// « All spaces »: a choice, not a space.
     All,
     Space {
@@ -32,7 +32,7 @@ pub(super) enum Row<'a> {
 
 /// `collapsed` holds what was closed, not what was opened: a library is worth showing whole,
 /// and a fresh install would otherwise look empty.
-pub(super) fn rows<'a>(
+pub(in crate::notes) fn rows<'a>(
     spaces: &'a [Space],
     folders: &'a [Folder],
     active_space: Option<&str>,
@@ -50,16 +50,9 @@ pub(super) fn rows<'a>(
             .filter(|folder| folder.space_id == space.id)
             .map(|folder| (folder.id.as_str(), folder))
             .collect();
-        let lineage = Lineage::new(
-            inside
-                .values()
-                .map(|folder| (folder.id.clone(), folder.parent_id.clone())),
-        );
-        let level = Level {
-            inside: &inside,
-            lineage: &lineage,
-            collapsed,
-        };
+        let lineage =
+            Lineage::new(inside.values().map(|folder| (folder.id.clone(), folder.parent_id.clone())));
+        let level = Level { inside: &inside, lineage: &lineage, collapsed };
         level.push(&mut rows, None, 0);
         if active_space == Some(space.id.as_str()) {
             rows.push(Row::NewFolder { space });
@@ -89,12 +82,7 @@ impl<'a> Level<'a, '_> {
         for folder in children {
             let nested = !self.lineage.children(Some(&folder.id)).is_empty();
             let open = !self.collapsed.contains(&folder.id);
-            rows.push(Row::Folder {
-                folder,
-                depth,
-                nested,
-                open,
-            });
+            rows.push(Row::Folder { folder, depth, nested, open });
             if nested && open {
                 self.push(rows, Some(&folder.id), depth + 1);
             }
@@ -110,11 +98,7 @@ mod tests {
     use super::*;
 
     fn space(id: &str) -> Space {
-        Space {
-            id: id.into(),
-            name: id.into(),
-            pinned: false,
-        }
+        Space { id: id.into(), name: id.into(), pinned: false }
     }
 
     fn folder(id: &str, space: &str, parent: Option<&str>) -> Folder {
@@ -157,39 +141,20 @@ mod tests {
 
         assert_eq!(
             shape(&rows),
-            [
-                "all",
-                "home",
-                "  Archive",
-                "  élan",
-                "  runbooks",
-                "    api",
-                "work",
-                "  none"
-            ]
+            ["all", "home", "  Archive", "  élan", "  runbooks", "    api", "work", "  none"]
         );
     }
 
     #[test]
     fn a_closed_row_hides_what_it_holds() {
         let spaces = [space("home"), space("work")];
-        let folders = [
-            folder("runbooks", "home", None),
-            folder("api", "home", Some("runbooks")),
-        ];
+        let folders = [folder("runbooks", "home", None), folder("api", "home", Some("runbooks"))];
         let closed = HashSet::from(["runbooks".to_string(), "work".to_string()]);
 
         let rows = rows(&spaces, &folders, None, &closed);
 
         assert_eq!(shape(&rows), ["all", "home", "  runbooks", "work"]);
-        assert!(matches!(
-            rows[2],
-            Row::Folder {
-                nested: true,
-                open: false,
-                ..
-            }
-        ));
+        assert!(matches!(rows[2], Row::Folder { nested: true, open: false, .. }));
     }
 
     #[test]

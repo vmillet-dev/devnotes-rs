@@ -2,9 +2,10 @@
 //! values the note stores. An empty field shows its default as a suggestion and never copies
 //! it: the day the snippet's default changes, a stored copy would win.
 
+use crate::theme::tokens::{font, gap};
 use std::collections::BTreeMap;
 
-use egui::{CornerRadius, FontFamily, Id, Margin, Sense, Stroke, Ui, vec2};
+use egui::{FontFamily, Id, Sense, Stroke, Ui, vec2};
 use engine::notes::kind::NoteKind;
 use engine::notes::model::DisplayNote;
 use engine::notes::placeholder::Placeholder;
@@ -13,7 +14,7 @@ use i18n::{Language, keys};
 use crate::action::{Action, Actions};
 use crate::notes::{Action as Asked, Fill};
 use crate::state::AppState;
-use crate::theme::{palette, spacing};
+use crate::theme::palette;
 use crate::widgets::{self, Button, Kind, TextField};
 
 const WIDTH: f32 = 420.0;
@@ -31,12 +32,7 @@ fn ask(actions: &mut Actions, asked: Fill) {
     actions.push(Action::Notes(Asked::Fill(asked)));
 }
 
-pub(in crate::notes) fn show(
-    ui: &Ui,
-    state: &AppState,
-    view: &mut FillView,
-    actions: &mut Actions,
-) {
+pub(in crate::notes) fn show(ui: &Ui, state: &AppState, view: &mut FillView, actions: &mut Actions) {
     let Some(note) = state.fill.target() else {
         *view = FillView::default();
         return;
@@ -44,27 +40,14 @@ pub(in crate::notes) fn show(
     if view.note.as_deref() != Some(note.id.as_str()) {
         *view = FillView {
             note: Some(note.id.clone()),
-            values: note
-                .placeholders
-                .iter()
-                .map(|field| field.value.clone())
-                .collect(),
+            values: note.placeholders.iter().map(|field| field.value.clone()).collect(),
             focus: true,
         };
     }
-    let p = palette(ui.ctx());
-    #[expect(clippy::cast_possible_truncation, reason = "a few points")]
-    let padding = spacing(ui.ctx()).canvas.round() as i8;
-    let frame = egui::Frame::new()
-        .fill(p.bg_1)
-        .stroke(Stroke::new(1.0, p.line))
-        .corner_radius(CornerRadius::same(14))
-        .shadow(p.shadow_overlay)
-        .inner_margin(Margin::same(padding));
-    let shown = egui::Modal::new(Id::unique("placeholder-form"))
-        .backdrop_color(p.backdrop.gamma_multiply(0.7))
-        .frame(frame)
-        .show(ui.ctx(), |ui| form(ui, state, note, view));
+    let _p = palette(ui.ctx());
+    let shown = crate::widgets::modal_panel(ui.ctx(), Id::unique("placeholder-form"), |ui| {
+        form(ui, state, note, view)
+    });
     let closing = shown.should_close().then_some(Fill::Cancel);
     let asked = shown.inner.or(closing);
     if let Some(asked) = asked {
@@ -77,21 +60,17 @@ fn form(ui: &mut Ui, state: &AppState, note: &DisplayNote, view: &mut FillView) 
     let tr = |key| i18n::translate(language, key, &[]);
     let p = palette(ui.ctx());
     ui.set_width(WIDTH.min(ui.ctx().content_rect().width() * 0.9));
-    ui.spacing_mut().item_spacing.y = 12.0;
+    ui.spacing_mut().item_spacing.y = gap::GROUPS;
     let title = tr(keys::placeholders::TITLE);
-    let words = widgets::text(ui, &title, 15.0, 600.0, FontFamily::Proportional, p.text_0);
+    let words = widgets::text(ui, &title, font::TITLE, 600.0, FontFamily::Proportional, p.text_0);
     let (rect, _) = ui.allocate_exact_size(words.size(), Sense::hover());
     ui.painter().galley(rect.min, words, p.text_0);
     // A Note holding a field was called a snippet.
-    let hint = if note.kind == NoteKind::Snippet {
-        keys::placeholders::HINT
-    } else {
-        keys::placeholders::HINT_NOTE
-    };
+    let hint =
+        if note.kind == NoteKind::Snippet { keys::placeholders::HINT } else { keys::placeholders::HINT_NOTE };
     let count = u32::try_from(note.placeholders.len()).unwrap_or(u32::MAX);
     let hint = i18n::translate(language, hint, &[("count", count.into())]);
-    let said =
-        ui.add(egui::Label::new(egui::RichText::new(hint).size(11.5).color(p.text_2)).wrap());
+    let said = ui.add(egui::Label::new(egui::RichText::new(hint).size(font::CONTROL).color(p.text_2)).wrap());
     widgets::address(ui, &said, "placeholder-form-hint");
     let mut entered = false;
     // The first field still empty is where typing goes: Enter then copies what was typed.
@@ -108,11 +87,10 @@ fn form(ui: &mut Ui, state: &AppState, note: &DisplayNote, view: &mut FillView) 
         entered |= input.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
     }
     let top = ui.cursor().top();
-    ui.painter()
-        .hline(ui.max_rect().x_range(), top, Stroke::new(1.0, p.line_soft));
+    ui.painter().hline(ui.max_rect().x_range(), top, Stroke::new(1.0, p.line_soft));
     let mut asked = None;
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.spacing_mut().item_spacing.x = gap::CONTROLS;
         if Button::new(&tr(keys::placeholders::COPY), "placeholder-submit")
             .kind(Kind::Filled)
             .show(ui)
@@ -147,17 +125,15 @@ pub(in crate::notes) fn field_row(
 ) -> egui::Response {
     let p = palette(ui.ctx());
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
+        ui.spacing_mut().item_spacing.x = gap::INSET;
         // The braces tie the row to the token in the text; the field's name is its label.
         let name = format!("{{{{{}}}}}", field.name);
-        let galley = widgets::text(ui, &name, 12.0, 400.0, FontFamily::Monospace, p.amber_text);
+        let galley = widgets::text(ui, &name, font::LABEL, 400.0, FontFamily::Monospace, p.amber_text);
         let (rect, _) = ui.allocate_exact_size(vec2(NAME_WIDTH, 28.0), Sense::hover());
         let at_y = rect.center().y - galley.size().y / 2.0;
-        ui.painter().with_clip_rect(rect).galley(
-            egui::pos2(rect.left(), at_y),
-            galley,
-            p.amber_text,
-        );
+        ui.painter()
+            .with_clip_rect(rect)
+            .galley(egui::pos2(rect.left(), at_y), galley, p.amber_text);
         let label = i18n::translate(
             language,
             keys::placeholders::FIELD_LABEL,
@@ -195,19 +171,14 @@ mod tests {
     fn opened() -> (Harness<'static, Bench>, String) {
         let (backend, profile) = testing::unlocked();
         let id = testing::note(&backend, "psql").id.clone();
-        let patch = NotePatch {
-            content: Some(BODY.into()),
-            ..NotePatch::default()
-        };
+        let patch = NotePatch { content: Some(BODY.into()), ..NotePatch::default() };
         let edited = id.clone();
         engine::db::run_here(backend.engine(), move |engine| {
-            engine::notes::update_note(engine, edited, patch)
+            engine::notes::update_note(engine, &edited, &patch)
         })
         .unwrap();
         let mut harness = area(backend, profile);
-        harness
-            .get_by(|node| node.author_id() == Some("note-card-open"))
-            .hover();
+        harness.get_by(|node| node.author_id() == Some("note-card-open")).hover();
         settle(&mut harness);
         click_id(&mut harness, "note-card-fill");
         (harness, id)
@@ -216,19 +187,19 @@ mod tests {
     /// `author_id` clicked, then what reached the clipboard: the frame that copies is not the
     /// last one a settle leaves, so each frame's output is read.
     fn copy_from(harness: &mut Harness<'_, Bench>, author_id: &str) -> Option<String> {
-        harness
-            .get_by(|node| node.author_id() == Some(author_id))
-            .click();
+        harness.get_by(|node| node.author_id() == Some(author_id)).click();
         for _ in 0..60 {
             harness.step();
             harness.state().backend.settle();
-            let copied =
-                harness.output().platform_output.commands.iter().find_map(
-                    |command| match command {
-                        egui::OutputCommand::CopyText(text) => Some(text.clone()),
-                        _ => None,
-                    },
-                );
+            let copied = harness
+                .output()
+                .platform_output
+                .commands
+                .iter()
+                .find_map(|command| match command {
+                    egui::OutputCommand::CopyText(text) => Some(text.clone()),
+                    _ => None,
+                });
             if copied.is_some() {
                 settle(harness);
                 return copied;
@@ -240,13 +211,10 @@ mod tests {
     fn stored(harness: &Harness<'_, Bench>, id: &str) -> Vec<(String, String)> {
         let id = id.to_owned();
         let note = engine::db::run_here(harness.state().backend.engine(), move |engine| {
-            engine::notes::get_note(engine, id)
+            engine::notes::get_note(engine, &id)
         })
         .unwrap();
-        note.placeholders
-            .into_iter()
-            .map(|field| (field.name, field.value))
-            .collect()
+        note.placeholders.into_iter().map(|field| (field.name, field.value)).collect()
     }
 
     #[test]
@@ -271,9 +239,7 @@ mod tests {
         let copied = copy_from(&mut harness, "placeholder-submit");
 
         assert_eq!(copied.as_deref(), Some("psql -h db.internal -p 5432 -U "));
-        let host = stored(&harness, &id)
-            .into_iter()
-            .find(|(name, _)| name == "host");
+        let host = stored(&harness, &id).into_iter().find(|(name, _)| name == "host");
         assert_eq!(host.map(|(_, value)| value).as_deref(), Some("db.internal"));
     }
 
@@ -283,9 +249,7 @@ mod tests {
         let copied = copy_from(&mut harness, "placeholder-copy-raw");
         assert_eq!(copied.as_deref(), Some(BODY));
 
-        harness
-            .get_by(|node| node.author_id() == Some("note-card-open"))
-            .hover();
+        harness.get_by(|node| node.author_id() == Some("note-card-open")).hover();
         settle(&mut harness);
         click_id(&mut harness, "note-card-fill");
         harness
@@ -295,11 +259,7 @@ mod tests {
             .type_text("discarded");
         click_id(&mut harness, "placeholder-cancel");
 
-        assert!(
-            stored(&harness, &id)
-                .iter()
-                .all(|(_, value)| value.is_empty())
-        );
+        assert!(stored(&harness, &id).iter().all(|(_, value)| value.is_empty()));
         assert!(!harness.state().state.fill.is_open());
     }
 }

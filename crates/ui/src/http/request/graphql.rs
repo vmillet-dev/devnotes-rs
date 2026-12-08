@@ -2,6 +2,7 @@
 //! What does not pair in the query, and which variables have no value, are Rust's to read and are
 //! said above each box as it is typed: they warn, and stop nothing.
 
+use crate::theme::tokens::{font, gap};
 use egui::{Align, Layout, Ui, Vec2};
 use engine::http::graphql::{GraphqlAnswer, GraphqlDocument, QueryFault, QueryProblem};
 use i18n::keys;
@@ -16,7 +17,7 @@ use crate::state::http::tabs::{DraftEdit, Tab};
 use crate::theme::palette;
 use crate::widgets::{self, Button, Checkbox, ChoiceMenu};
 
-const GAP: f32 = 16.0;
+const GAP: f32 = gap::BLOCKS;
 /// Two lines kept whether or not something is said: a line that comes and goes with each brace
 /// typed would push the text being typed.
 const NOTES: f32 = 36.0;
@@ -43,13 +44,7 @@ fn cell(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) {
     });
 }
 
-pub(super) fn show(
-    ui: &mut Ui,
-    state: &AppState,
-    tab: &Tab,
-    boxes: &mut TextBoxes,
-    actions: &mut Actions,
-) {
+pub(super) fn show(ui: &mut Ui, state: &AppState, tab: &Tab, boxes: &mut TextBoxes, actions: &mut Actions) {
     let language = state.language;
     let said = state.http.graphql_answer();
     cells(
@@ -81,12 +76,7 @@ pub(super) fn show(
 }
 
 /// The two boxes, and the document as typed this frame.
-fn typed(
-    ui: &mut Ui,
-    tab: &Tab,
-    boxes: &mut TextBoxes,
-    language: i18n::Language,
-) -> Option<GraphqlDocument> {
+fn typed(ui: &mut Ui, tab: &Tab, boxes: &mut TextBoxes, language: i18n::Language) -> Option<GraphqlDocument> {
     let tr = |key| i18n::translate(language, key, &[]);
     let document = &tab.draft.document.graphql;
     let mut typed = None;
@@ -94,28 +84,16 @@ fn typed(
         ui,
         &mut typed,
         |ui, typed| {
-            let (label, hint) = (
-                tr(keys::http::graphql::QUERY),
-                tr(keys::http::graphql::QUERY_PLACEHOLDER),
-            );
-            let field = TextBox {
-                label: &label,
-                author_id: "http-graphql-query",
-                hint: &hint,
-                height: BOX_HEIGHT,
-            };
+            let (label, hint) = (tr(keys::http::graphql::QUERY), tr(keys::http::graphql::QUERY_PLACEHOLDER));
+            let field =
+                TextBox { label: &label, author_id: "http-graphql-query", hint: &hint, height: BOX_HEIGHT };
             if let Some(query) = text_box(ui, &mut boxes.query, &document.query, &field, language) {
-                *typed = Some(GraphqlDocument {
-                    query,
-                    ..document.clone()
-                });
+                *typed = Some(GraphqlDocument { query, ..document.clone() });
             }
         },
         |ui, typed| {
-            let (label, hint) = (
-                tr(keys::http::graphql::VARIABLES),
-                tr(keys::http::graphql::VARIABLES_PLACEHOLDER),
-            );
+            let (label, hint) =
+                (tr(keys::http::graphql::VARIABLES), tr(keys::http::graphql::VARIABLES_PLACEHOLDER));
             let field = TextBox {
                 label: &label,
                 author_id: "http-graphql-variables",
@@ -124,10 +102,7 @@ fn typed(
             };
             let text = &document.variables;
             if let Some(variables) = text_box(ui, &mut boxes.variables, text, &field, language) {
-                *typed = Some(GraphqlDocument {
-                    variables,
-                    ..document.clone()
-                });
+                *typed = Some(GraphqlDocument { variables, ..document.clone() });
             }
         },
     );
@@ -135,19 +110,13 @@ fn typed(
 }
 
 fn rewrite(actions: &mut Actions, tab: &Tab, part: Rewritten) {
-    actions.push(Asked::Http(Action::Rewrite {
-        key: tab.key.clone(),
-        part,
-    }));
+    actions.push(Asked::Http(Action::Rewrite { key: tab.key.clone(), part }));
 }
 
 fn title(ui: &mut Ui, key: i18n::Key, language: i18n::Language) {
     let p = palette(ui.ctx());
     let words = i18n::translate(language, key, &[]).to_uppercase();
-    let words = egui::RichText::new(words)
-        .size(11.5)
-        .strong()
-        .color(p.text_2);
+    let words = egui::RichText::new(words).size(font::CONTROL).strong().color(p.text_2);
     ui.add(egui::Label::new(words));
 }
 
@@ -155,10 +124,7 @@ fn title(ui: &mut Ui, key: i18n::Key, language: i18n::Language) {
 fn format_button(ui: &mut Ui, language: i18n::Language, author_id: &str, enabled: bool) -> bool {
     let words = i18n::translate(language, keys::http::graphql::FORMAT, &[]);
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        Button::new(&words, author_id)
-            .enabled(enabled)
-            .show(ui)
-            .clicked()
+        Button::new(&words, author_id).enabled(enabled).show(ui).clicked()
     })
     .inner
 }
@@ -174,7 +140,7 @@ fn query_head(
     let query = &tab.draft.document.graphql.query;
     let enabled = !query.trim().is_empty() && said.is_none_or(|said| said.query_problem.is_none());
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
+        ui.spacing_mut().item_spacing.x = gap::INSET;
         title(ui, keys::http::graphql::QUERY, language);
         let operations = said.map_or(&[][..], |said| said.operations.as_slice());
         if operations.len() > 1 {
@@ -194,8 +160,7 @@ fn variables_head(
     actions: &mut Actions,
 ) {
     let variables = &tab.draft.document.graphql.variables;
-    let enabled =
-        !variables.trim().is_empty() && said.is_none_or(|said| said.variables_problem.is_none());
+    let enabled = !variables.trim().is_empty() && said.is_none_or(|said| said.variables_problem.is_none());
     ui.horizontal(|ui| {
         title(ui, keys::http::graphql::VARIABLES, language);
         if format_button(ui, language, "http-graphql-format-variables", enabled) {
@@ -204,19 +169,10 @@ fn variables_head(
     });
 }
 
-fn operation(
-    ui: &mut Ui,
-    tab: &Tab,
-    operations: &[String],
-    language: i18n::Language,
-    actions: &mut Actions,
-) {
+fn operation(ui: &mut Ui, tab: &Tab, operations: &[String], language: i18n::Language, actions: &mut Actions) {
     let document = &tab.draft.document.graphql;
-    let options: Vec<(usize, &str)> = operations
-        .iter()
-        .enumerate()
-        .map(|(at, name)| (at, name.as_str()))
-        .collect();
+    let options: Vec<(usize, &str)> =
+        operations.iter().enumerate().map(|(at, name)| (at, name.as_str())).collect();
     let mut chosen = operations
         .iter()
         .position(|name| Some(name) == document.operation_name.as_ref())
@@ -226,10 +182,8 @@ fn operation(
         .show(ui, &mut chosen)
         .changed()
     {
-        let document = GraphqlDocument {
-            operation_name: Some(operations[chosen].clone()),
-            ..document.clone()
-        };
+        let document =
+            GraphqlDocument { operation_name: Some(operations[chosen].clone()), ..document.clone() };
         edit(actions, tab, DraftEdit::Graphql(document));
     }
 }
@@ -249,14 +203,11 @@ fn query_problem(ui: &mut Ui, problem: &QueryProblem, language: i18n::Language) 
         i18n::translate(
             language,
             keys::http::graphql::PROBLEM_AT,
-            &[
-                ("line", problem.line.into()),
-                ("column", problem.column.into()),
-            ],
+            &[("line", problem.line.into()), ("column", problem.column.into()),],
         ),
         i18n::translate(language, fault, &[]),
     );
-    let words = egui::RichText::new(words).size(12.0).color(p.red);
+    let words = egui::RichText::new(words).size(font::LABEL).color(p.red);
     let shown = ui.add(egui::Label::new(words).wrap());
     widgets::address(ui, &shown, "http-graphql-query-problem");
 }
@@ -264,18 +215,16 @@ fn query_problem(ui: &mut Ui, problem: &QueryProblem, language: i18n::Language) 
 /// What is said of the variables; `true` when « Add » was pressed.
 fn variables_notes(ui: &mut Ui, said: Option<&GraphqlAnswer>, language: i18n::Language) -> bool {
     let p = palette(ui.ctx());
-    ui.spacing_mut().item_spacing.y = 4.0;
+    ui.spacing_mut().item_spacing.y = gap::TIGHT;
     let hint = i18n::translate(language, keys::http::graphql::VARIABLES_HINT, &[]);
-    let hint = egui::RichText::new(hint).size(12.0).color(p.text_2);
+    let hint = egui::RichText::new(hint).size(font::LABEL).color(p.text_2);
     let shown = ui.add(egui::Label::new(hint).wrap());
     widgets::address(ui, &shown, "http-graphql-variables-hint");
     let Some(said) = said else {
         return false;
     };
     if let Some(problem) = &said.variables_problem {
-        let words = egui::RichText::new(invalid(problem, language))
-            .size(12.0)
-            .color(p.red);
+        let words = egui::RichText::new(invalid(problem, language)).size(font::LABEL).color(p.red);
         let shown = ui.add(egui::Label::new(words).wrap());
         widgets::address(ui, &shown, "http-graphql-problem");
     }
@@ -305,17 +254,14 @@ fn named(
 ) {
     let p = palette(ui.ctx());
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
+        ui.spacing_mut().item_spacing = Vec2::new(gap::CONTROLS, gap::SNUG);
         let words = egui::RichText::new(i18n::translate(language, heading, &[]))
-            .size(12.0)
+            .size(font::LABEL)
             .color(p.amber_text);
         let shown = ui.add(egui::Label::new(words));
         widgets::address(ui, &shown, author_id);
         for name in names {
-            let words = egui::RichText::new(name)
-                .monospace()
-                .size(12.0)
-                .color(p.text_0);
+            let words = egui::RichText::new(name).monospace().size(font::LABEL).color(p.text_0);
             let shown = ui.add(egui::Label::new(words));
             widgets::address(ui, &shown, "http-graphql-variable");
         }
@@ -328,19 +274,13 @@ fn as_get(ui: &mut Ui, tab: &Tab, language: i18n::Language, actions: &mut Action
     let document = &tab.draft.document.graphql;
     let label = i18n::translate(language, keys::http::graphql::AS_GET, &[]);
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.spacing_mut().item_spacing.x = gap::CONTROLS;
         let mut as_get = document.as_get;
-        if Checkbox::new(&mut as_get, &label, "http-graphql-get")
-            .show(ui)
-            .changed()
-        {
-            let document = GraphqlDocument {
-                as_get,
-                ..document.clone()
-            };
+        if Checkbox::new(&mut as_get, &label, "http-graphql-get").show(ui).changed() {
+            let document = GraphqlDocument { as_get, ..document.clone() };
             edit(actions, tab, DraftEdit::Graphql(document));
         }
-        let words = egui::RichText::new(&label).size(12.5).color(p.text_1);
+        let words = egui::RichText::new(&label).size(font::BODY).color(p.text_1);
         ui.add(egui::Label::new(words));
     });
 }

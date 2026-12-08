@@ -1,6 +1,7 @@
 //! A text in every case, and its slug.
 
-use egui::{CornerRadius, Margin, Stroke, Ui};
+use crate::theme::tokens::{font, gap, radius};
+use egui::{CornerRadius, Stroke, Ui};
 use engine::notes::language::Language as NoteLanguage;
 use engine::tools::text::{
     CaseAnswer, CaseGroup, CaseRequest, SlugOptions, SlugSeparator, TextCase, TitleLanguage,
@@ -80,10 +81,7 @@ impl CaseTool {
             strip_accents: self.strip_accents,
             per_line: self.per_line,
             title_case_language: self.title_language,
-            slug: SlugOptions {
-                separator: self.separator,
-                lowercase: self.lowercase,
-            },
+            slug: SlugOptions { separator: self.separator, lowercase: self.lowercase },
         })
     }
 
@@ -101,7 +99,7 @@ impl CaseTool {
             3,
         );
         self.words(ui, drawn.language);
-        ui.add_space(8.0);
+        ui.add_space(gap::CONTROLS);
         section_title(ui, &tr(keys::tools::case::OPTIONS));
         let words = tr(keys::tools::case::STRIP_ACCENTS);
         check(ui, &mut self.strip_accents, &words, "case-strip-accents");
@@ -124,21 +122,18 @@ impl CaseTool {
             return;
         };
         let p = palette(ui.ctx());
-        label(
-            ui,
-            &i18n::translate(language, keys::tools::case::WORDS, &[]),
-        );
+        label(ui, &i18n::translate(language, keys::tools::case::WORDS, &[]));
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::Vec2::splat(6.0);
+            ui.spacing_mut().item_spacing = egui::Vec2::splat(gap::SNUG);
             for word in &answer.words {
                 egui::Frame::new()
                     .fill(p.bg_2)
                     .stroke(Stroke::new(1.0, p.line_soft))
-                    .corner_radius(CornerRadius::same(6))
-                    .inner_margin(Margin::symmetric(8, 2))
+                    .corner_radius(CornerRadius::same(radius::CONTROL))
+                    .inner_margin(gap::margin(gap::CONTROLS, gap::LINE))
                     .show(ui, |ui| {
                         let text = egui::RichText::new(word)
-                            .font(egui::FontId::monospace(11.5))
+                            .font(egui::FontId::monospace(font::CONTROL))
                             .color(p.text_0);
                         ui.label(text);
                     });
@@ -151,15 +146,12 @@ impl CaseTool {
         label(ui, &tr(keys::tools::case::SLUG));
         let separators = [
             (SlugSeparator::Dash, tr(keys::tools::case::separators::DASH)),
-            (
-                SlugSeparator::Underscore,
-                tr(keys::tools::case::separators::UNDERSCORE),
-            ),
+            (SlugSeparator::Underscore, tr(keys::tools::case::separators::UNDERSCORE)),
             (SlugSeparator::Dot, tr(keys::tools::case::separators::DOT)),
         ];
         let separators = separators.each_ref().map(|(id, name)| (*id, name.as_str()));
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
+            ui.spacing_mut().item_spacing.x = gap::GROUPS;
             Segmented::new(&separators, "case-slug-separator").show(ui, &mut self.separator);
             let words = tr(keys::tools::case::LOWERCASE);
             check(ui, &mut self.lowercase, &words, "case-slug-lowercase");
@@ -186,10 +178,7 @@ impl CaseTool {
                     .filter(|conversion| conversion.group == group)
                     .map(|conversion| (shown_name(conversion.case, language), &conversion.value))
                     .collect();
-                let rows: Vec<_> = shown
-                    .iter()
-                    .map(|(name, value)| ResultRow::new(name, value))
-                    .collect();
+                let rows: Vec<_> = shown.iter().map(|(name, value)| ResultRow::new(name, value)).collect();
                 result_rows(ui, &rows, language);
             }
             group_title(ui, &tr(keys::tools::case::FOR_URL));
@@ -205,17 +194,17 @@ fn acronyms(ui: &mut Ui, language: Language) {
     egui::Frame::new()
         .fill(p.amber_fill.gamma_multiply(0.06))
         .stroke(Stroke::new(1.0, p.amber_dim))
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::symmetric(12, 10))
+        .corner_radius(CornerRadius::same(radius::MENU))
+        .inner_margin(gap::margin(gap::GROUPS, gap::INSET))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             let words = format!(
                 "{} parseURL → parse_url, HTTPServer → http_server.",
                 tr(keys::tools::case::ACRONYMS)
             );
-            paragraph(ui, &words, (12.0, 400.0), p.text_1);
+            paragraph(ui, &words, (font::LABEL, 400.0), p.text_1);
             let words = format!("{} v2Api.", tr(keys::tools::case::ACRONYMS_DIGITS));
-            paragraph(ui, &words, (12.0, 400.0), p.text_1);
+            paragraph(ui, &words, (font::LABEL, 400.0), p.text_1);
         });
 }
 
@@ -234,10 +223,7 @@ impl Tool for CaseTool {
     }
 
     fn result(&self, language: Language) -> Option<ToolResult> {
-        let answer = self
-            .answer
-            .value()
-            .filter(|it| !it.conversions.is_empty())?;
+        let answer = self.answer.value().filter(|it| !it.conversions.is_empty())?;
         let mut rows: Vec<(&str, &str)> = answer
             .conversions
             .iter()
@@ -255,9 +241,7 @@ impl Tool for CaseTool {
         let first = asked.text.trim().lines().next().unwrap_or_default().trim();
         let text: String = first.chars().take(40).collect();
         Some(ToolResult {
-            title: Message::new(keys::tools::case::NOTE_TITLE)
-                .with("text", text)
-                .text(language),
+            title: Message::new(keys::tools::case::NOTE_TITLE).with("text", text).text(language),
             language: NoteLanguage::Txt,
             content: content.join("\n"),
             warning: None,

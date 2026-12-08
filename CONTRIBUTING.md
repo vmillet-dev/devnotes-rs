@@ -6,17 +6,17 @@ handful of conventions that are load-bearing, and where the traps are.
 DevNotes is licensed under the [GNU GPL v3.0](LICENSE). Opening a pull request means you agree
 to have your contribution distributed under those terms.
 
-DevNotes is Rust alone: an egui window over a core, in one process. It was an Angular + Tauri
-application until 1.0.0 ([the plan](docs/egui-migration/egui-migration-plan.md) tells the
-migration and holds its decisions); that application stays whole, sources and scenarios, at the
-`angular-reference` tag.
+DevNotes is Rust alone: an egui window over a core, in one process. The decisions taken for it
+are in [docs/architecture.md](docs/architecture.md), "Decisions". It was an Angular + Tauri
+application until 1.0.0, which stays whole, sources and scenarios, at the `angular-reference`
+tag.
 
 ## Getting set up
 
 You need Rust via `rustup` — the toolchain is pinned in `rust-toolchain.toml`, so a new stable
-release cannot turn CI red on a commit nobody touched — and, on Linux, what the window and the
-tray link or open (on Ubuntu: `libgtk-3-dev libxkbcommon-x11-0`, plus `mesa-vulkan-drivers` for
-a machine without a GPU driver). Nothing else: no WebView, no Node, to build and run the
+release cannot turn CI red on a commit nobody touched — and, on Linux, what the window opens
+(on Ubuntu: `libxkbcommon-x11-0`, plus `mesa-vulkan-drivers` for a machine without a GPU
+driver). Nothing else: no WebView, no Node, to build and run the
 application.
 
 ```bash
@@ -26,15 +26,15 @@ cargo run -p app -- --profile ../devnotes-profile
 `--profile` keeps the run apart from an installed DevNotes: its libraries, logs and window
 geometry all go in that directory.
 
-Node.js 24 (the version `.nvmrc` pins) is a build tool only, for Prettier over the docs and the
-release scripts: `npm install` before `npm run lint`.
+Node.js 24 runs the release scripts, which have no dependency; nothing is installed at the root.
+The website has its own project in `website/`.
 
 ## What CI checks
 
 Run these before pushing; they are exactly what the pipeline runs.
 
 ```bash
-npm run lint && npm run test:scripts
+node --test "scripts/*.test.mjs"
 ```
 
 ```bash
@@ -44,13 +44,81 @@ cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features
 `--all-features` is not optional: it is what compiles the `e2e` flavour, which nothing else
 type-checks.
 
+## The end-to-end journeys
+
+A journey (`e2e/tests/`) is a person with a goal, walking the assembled application from one end to
+the other: named steps, each opening on what they want and ending on what they see. The branches,
+the edge cases and the error codes are the unit tests'. A journey is written on the SDK
+(`e2e/src/sdk/`), the person's acts on the window, area by area:
+
+```rust
+step("a wrong phrase is refused and says so", || {
+    app.gate().try_phrase("not the phrase");
+    app.gate().expect_wrong_phrase("the gate says the phrase is wrong");
+});
+```
+
+**Running them.** Build the flavour they drive first, every time `crates/` changed:
+
+```bash
+cargo build -p app --features e2e --target-dir target/e2e
+```
+
+then the suite with `cargo test -p e2e`, or one journey with
+`cargo test -p e2e --test 01_first_day`. Each runs on a profile of its own, gone at its end. The
+window takes the keyboard: leave the machine alone meanwhile.
+
+**Watching one.** The window stays blank while a journey runs: a painted frame costs up to 300 ms on
+the software renderer CI has, and what the SDK reads, the accessibility tree, is built without
+painting. `DEVNOTES_E2E_PAINT_ALL=1` paints every frame, and `DEVNOTES_E2E_GPU=1` does it on the
+machine's graphics card, which is smoother.
+
+**What it leaves.** Captures go to `target/e2e/scenarios/<journey>/` (elsewhere with
+`DEVNOTES_E2E_OUTPUT`), and a failed journey leaves there its last screen (`failure.png`), the
+application's log and what it wrote in its terminal. CI keeps the same folder for each system.
+
+**When a change breaks a journey**, read the step that failed, then open its last screen and its log.
+Run that journey alone and watch it. Then mend the application; or the step, if what the person does
+or sees changed on purpose; or the SDK, if only a control's name or place did. A journey never waits
+on a duration and is never run again until it passes.
+
+**Checking what the screen shows.** A journey checks with `app.expect(|s| …, says)`, which reads
+the screen until it holds, or `app.expect_eq(|s| …, wanted, says)`, whose failure says what was
+read last: « wanted 7, still 6 after 30s ». `s` is the `Screen`, where each area adds its reads
+as plain values — `s.cards()` and `s.card(note)` (title, pin, folder, progress…), `s.editor()`
+(title, code, tags, footer…), `s.zones()`, `s.tabs()`, `s.request()`, `s.response()`… —, never
+an id or a coordinate. `app.read(|s| …)` keeps a value for a later step, so that a count is
+compared to the one before rather than written once; `app.expect_still` checks what must not
+happen. The sentence comes last everywhere.
+
+```rust
+step("a word of a list is found, and quoted on its card", || {
+    let before = app.read(|s| s.cards().len());
+    app.notes().search("walrus");
+    app.expect(|s| s.card(LIST).is_some_and(|card| card.says("warn the walrus")), "the card quotes it");
+    app.expect(|s| s.cards().len() < before, "fewer notes answer");
+});
+```
+
+The expectations written over and over stay as shortcuts of their area (`notes().expect_cards`,
+`expect_card`, `editor().expect_code_holding`, `response().expect_body`…), and so do those of what
+is not on the screen: `clipboard()`, `files()`, `disk()`, the preferences on disk, the window gone
+and back.
+
+**Adding to the SDK.** A journey defines no act of its own: one it lacks is a method of the area it
+belongs to, with a line of doc. An act is a verb (`create_library`); it acts through the window
+alone, waits for it before and after, and lets no `author_id`, coordinate or duration out. A fact
+the screen shows that `Screen` does not read yet is a read of its area: a field of its view, or a
+method of `Screen` in the area's file. A shortcut `expect_…` comes once the same check is written
+a third time, never for one step. A control without an `author_id` gets one through
+`widgets::interact`. The catalogue is `cargo doc -p e2e --no-deps --open`.
+
 ## The scripts
 
 | Command                            | What it does                                                |
 | ---------------------------------- | ----------------------------------------------------------- |
-| `npm run lint`                     | Prettier check over the Markdown, JSON and YAML             |
-| `npm run format`                   | Prettier write                                              |
-| `npm run test:scripts`             | `node --test` on the release scripts                        |
+| `node --test "scripts/*.test.mjs"` | The release scripts' tests                                  |
+| `node scripts/prettier.mjs`        | Copies the Prettier compiled in into `crates/text/prettier` |
 | `cargo bench -p engine`            | The core's benchmarks (not in CI; see docs/architecture.md) |
 | `cargo run -p app --example icons` | Redraws `crates/app/icons/` from `devnotes.svg`             |
 
@@ -66,10 +134,21 @@ crates/engine/src/
   transfer/       Import, export, share: the exchange format and the Markdown rendering
   db.rs           Connection, migrations, schema, stored-instant format
   error.rs        The three errors and the translation between them
+crates/ui/        The interface: its state, its screens, its widgets
+crates/app/       The binary, its icons and its packages
+crates/text/, richtext/, drawing/
+                  The editing cores: code, Notes, drawings
+crates/platform/  What is asked of the operating system
 crates/i18n/      The interface's translations
-e2e/              The end-to-end driver and its scenarios, on the assembled window
-docs/             Architecture notes, the migration plan, the release procedure, the mockups
+e2e/              The end-to-end suite: journeys on the assembled window, and their SDK
+golden/           Test data: exact outputs the tests compare with (its README says which)
+docs/             Architecture notes, the release procedure, the manual checklist, the README's GIFs
+docs/content/     The user documentation, in French and English: the site and the application
+                  read it (its README says how to write it)
+website/          devnotes.fr, published by itself when it or docs/content/ changes on main
 ```
+
+A change a user sees updates `docs/content/` in both languages, in the same pull request.
 
 Everything is filed by **subject**, not by technical nature. Each feature owns its model, its
 SQL and the service functions that expose it. Deleting `crates/engine/src/notes/` deletes the

@@ -1,4 +1,4 @@
-//! The editing core under every editor that is not a one-line field (plan § 3.8): a rope with a
+//! The editing core under every editor that is not a one-line field: a rope with a
 //! selection, undo grouped by typing, edits by grapheme, word and line, and search. It knows no
 //! rule of the notes (D10): what to decorate, which unit indents a language, which token
 //! comments a line are given by the caller. No egui here: the view is `ui`'s `EditorView`.
@@ -23,4 +23,4 @@ pub use diff::changed_lines;
 pub use indent::{TextEdit, indent, outdent, rewrite};
 pub use search::{COUNT_CAP, Count, Query, find};
 pub use shield::{Shielded, shield_fields, unshield_fields};
-pub use words::count_words;
+pub use words::{count_words, word_around};

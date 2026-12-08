@@ -1,6 +1,6 @@
 //! The second view of a space: its folders as zones from stored frames, the cards filed there
 //! flowing inside them, the loose ones sitting freely on a dotted ground that pans and never
-//! zooms. Only what crosses the viewport is drawn (plan § 3.6).
+//! zooms. Only what crosses the viewport is drawn.
 //!
 //! Every gesture is a pointer drag read here, not egui's drag and drop: a card is its own handle
 //! (the distance travelled tells a drag from the click that opens it), a zone moves by its grip
@@ -11,14 +11,14 @@ mod gesture;
 mod tidy;
 mod zone;
 
+use crate::theme::tokens::{font, radius};
 use egui::{
-    CornerRadius, FontFamily, PointerButton, Pos2, Rect, Response, Role, Sense, Shape, Stroke,
-    StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    CornerRadius, FontFamily, PointerButton, Pos2, Rect, Response, Role, Sense, Shape, Stroke, StrokeKind,
+    Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use engine::folders::board::{BoardFrame, BoardNote, BoardPoint, BoardView, CARD_WIDTH, zone_at};
 use i18n::{Key, keys};
 
-use super::selection_bar::{self, Shown};
 use super::{CanvasView, card, padded, state_text};
 use crate::action::{Action, Actions};
 use crate::notes::BoardGesture;
@@ -27,19 +27,14 @@ use crate::notes::sidebar::RailRow;
 use crate::state::AppState;
 use crate::state::board::BoardState;
 use crate::theme::{palette, spacing};
-use crate::titlebar::about_menu::Panel;
+use crate::titlebar::about_menu::{Panel, docs};
 use crate::widgets::{self, Button, address};
 use gesture::{Gesture, Kind};
 
 /// Where a card the view never placed is drawn: `folders::board` places every one it reads.
 const UNPLACED: BoardPoint = BoardPoint { x: 16, y: 16 };
 
-const NOWHERE: BoardFrame = BoardFrame {
-    x: 0,
-    y: 0,
-    width: 0,
-    height: 0,
-};
+const NOWHERE: BoardFrame = BoardFrame { x: 0, y: 0, width: 0, height: 0 };
 
 /// A card that matches nothing asked stays in its seat and stops asking for attention.
 const DIMMED: f32 = 0.32;
@@ -75,27 +70,16 @@ struct Hand<'a> {
 
 impl Hand<'_> {
     fn point(&self, at: Pos2) -> BoardPoint {
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "a board is far under 2³¹ px"
-        )]
+        #[expect(clippy::cast_possible_truncation, reason = "a board is far under 2³¹ px")]
         let round = |value: f32| value.round() as i32;
-        BoardPoint {
-            x: round(at.x - self.origin.x),
-            y: round(at.y - self.origin.y),
-        }
+        BoardPoint { x: round(at.x - self.origin.x), y: round(at.y - self.origin.y) }
     }
 
     fn frame(&self, rect: Rect) -> BoardFrame {
         let at = self.point(rect.min);
         #[expect(clippy::cast_possible_truncation, reason = "a card's or a zone's size")]
         let size = |value: f32| value.round() as i32;
-        BoardFrame {
-            x: at.x,
-            y: at.y,
-            width: size(rect.width()),
-            height: size(rect.height()),
-        }
+        BoardFrame { x: at.x, y: at.y, width: size(rect.width()), height: size(rect.height()) }
     }
 
     /// A press that started travelling on `response`: the left button's gesture is `kind`, if it
@@ -119,13 +103,9 @@ impl Hand<'_> {
 
     /// The rail row under a card being dragged, if the pointer is over one.
     fn over_rail(&self, ui: &Ui) -> Option<&RailRow> {
-        let dragging = self
-            .moving()
-            .is_some_and(|gesture| matches!(gesture.kind, Kind::Card { .. }));
+        let dragging = self.moving().is_some_and(|gesture| matches!(gesture.kind, Kind::Card { .. }));
         let at = ui.input(|input| input.pointer.latest_pos())?;
-        dragging
-            .then(|| self.rail.iter().find(|row| row.rect.contains(at)))
-            .flatten()
+        dragging.then(|| self.rail.iter().find(|row| row.rect.contains(at))).flatten()
     }
 
     /// The gesture under way, once it has travelled.
@@ -134,12 +114,7 @@ impl Hand<'_> {
     }
 }
 
-pub(super) fn show(
-    ui: &mut Ui,
-    state: &AppState,
-    canvas_view: &mut CanvasView,
-    actions: &mut Actions,
-) {
+pub(super) fn show(ui: &mut Ui, state: &AppState, canvas_view: &mut CanvasView, actions: &mut Actions) {
     let language = state.language;
     let tr = |key: Key| i18n::translate(language, key, &[]);
     let canvas = spacing(ui.ctx()).canvas;
@@ -147,10 +122,7 @@ pub(super) fn show(
     if board.error().is_some() {
         padded(ui, canvas, |ui| {
             state_text(ui, &tr(keys::errors::BOARD_LOAD_FAILED), "canvas-error");
-            if Button::new(&tr(keys::errors::RETRY), "canvas-retry")
-                .show(ui)
-                .clicked()
-            {
+            if Button::new(&tr(keys::errors::RETRY), "canvas-retry").show(ui).clicked() {
                 actions.push(Action::Notes(crate::notes::Action::Reload));
             }
         });
@@ -167,23 +139,8 @@ pub(super) fn show(
     // Said again by whichever card has it this frame, as on the list.
     canvas_view.anchor = canvas_view.focused.take();
     let mut screen = std::mem::take(&mut canvas_view.board);
-    ground(
-        ui,
-        (board, view),
-        &context,
-        &mut screen,
-        (canvas_view, actions),
-    );
+    ground(ui, (board, view), &context, &mut screen, (canvas_view, actions));
     canvas_view.board = screen;
-    let shown: Vec<_> = board
-        .cards()
-        .map(|entry| Shown {
-            id: &entry.note.id,
-            pinned: entry.note.pinned,
-            tags: &entry.note.tags,
-        })
-        .collect();
-    selection_bar::show(ui, state, &shown, canvas_view, actions);
 }
 
 /// The dotted ground, in its frame: the only thing that scrolls, both ways.
@@ -199,14 +156,15 @@ fn ground(
     let frame = Rect::from_min_max(region.min + vec2(24.0, 16.0), region.max - vec2(24.0, 24.0));
     ui.painter().rect(
         frame,
-        CornerRadius::same(10),
+        CornerRadius::same(radius::CARD),
         p.bg_0,
         Stroke::new(1.0, p.line_soft),
         StrokeKind::Inside,
     );
     let inner = frame.shrink(1.0);
     let ground = widgets::region(ui, inner, "board-ground", Sense::hover());
-    ground.widget_info(|| WidgetInfo::labeled(Role::Region, true, "board"));
+    let name = i18n::translate(context.language, keys::board::BOARD_VIEW, &[]);
+    ground.widget_info(|| WidgetInfo::labeled(Role::Region, true, &name));
     address(ui, &ground, "board");
     let mut ground_ui = ui.new_child(UiBuilder::new().max_rect(inner).id_salt("board"));
     ground_ui.set_clip_rect(inner);
@@ -231,23 +189,14 @@ fn ground(
         let size = vec2(px(view.width), px(view.height)).max(viewport.size());
         let surface = Rect::from_min_size(ui.min_rect().min, size);
         let drawn = ui.allocate_rect(surface, Sense::drag());
-        drawn.widget_info(|| WidgetInfo::labeled(Role::Canvas, true, ""));
+        let surface_name = i18n::translate(context.language, keys::board::SURFACE, &[]);
+        drawn.widget_info(|| WidgetInfo::labeled(Role::Canvas, true, &surface_name));
         address(ui, &drawn, "board-surface");
         dots(ui, surface.min);
-        let mut hand = Hand {
-            gesture,
-            seats: Vec::new(),
-            origin: surface.min,
-            rail: &rail,
-        };
+        let mut hand = Hand { gesture, seats: Vec::new(), origin: surface.min, rail: &rail };
         track(ui, &mut hand);
         hand.grab(ui, &drawn, Some(Kind::DrawZone), NOWHERE);
-        reveal(
-            ui,
-            (board, view),
-            (surface.min, context.card_height()),
-            canvas_view.request.as_deref(),
-        );
+        reveal(ui, (board, view), (surface.min, context.card_height()), canvas_view.request.as_deref());
         cards_and_zones(
             ui,
             (board, view),
@@ -260,11 +209,9 @@ fn ground(
             empty(ui, ui.clip_rect(), context.language, actions);
         }
         committed = follow(ui, (board, view), &mut hand);
-        canvas_view.over_rail = hand.over_rail(ui).map(|row| {
-            row.folder_id
-                .clone()
-                .unwrap_or_else(|| row.space_id.clone())
-        });
+        canvas_view.over_rail = hand
+            .over_rail(ui)
+            .map(|row| row.folder_id.clone().unwrap_or_else(|| row.space_id.clone()));
     });
     if let Some(done) = committed {
         actions.push(Action::Notes(crate::notes::Action::Board(done)));
@@ -273,13 +220,7 @@ fn ground(
     // Over the ground and not in the header: it acts on this board's geometry alone. Bottom
     // right, where it covers no zone's ⋯.
     let counts = (view.zones.len(), view.loose.len());
-    tidy::show(
-        ui,
-        frame.max - vec2(16.0, 18.0),
-        counts,
-        context.language,
-        actions,
-    );
+    tidy::show(ui, frame.max - vec2(16.0, 18.0), counts, context.language, actions);
 }
 
 /// The zones, then the loose cards over them, each only when it crosses what is seen.
@@ -303,30 +244,14 @@ fn cards_and_zones(
                 notes: cards_in(board, view, Some(&shown.folder.id)).collect(),
             };
             let drawing = (context, &mut *menu, &mut *hand);
-            zone::show(
-                ui,
-                &drawn,
-                shown,
-                drawing,
-                (&mut *canvas_view, &mut *actions),
-            );
+            zone::show(ui, &drawn, shown, drawing, (&mut *canvas_view, &mut *actions));
         }
     }
     for entry in loose_cards(board, view) {
-        let rect = card_rect(
-            origin,
-            place_of(board, entry, hand.moving()),
-            context.card_height(),
-        );
+        let rect = card_rect(origin, place_of(board, entry, hand.moving()), context.card_height());
         if rect.intersects(clip) {
             let seat = (rect, "board-loose-card", false);
-            seated(
-                ui,
-                seat,
-                entry,
-                (context, &mut *hand),
-                (&mut *canvas_view, &mut *actions),
-            );
+            seated(ui, seat, entry, (context, &mut *hand), (&mut *canvas_view, &mut *actions));
         }
     }
 }
@@ -345,11 +270,7 @@ fn track(ui: &Ui, hand: &mut Hand<'_>) {
 
 /// The pointer followed while it is down; on release, what the gesture commits. Nothing else
 /// commits, and a drag that never travelled was a click.
-fn follow(
-    ui: &Ui,
-    (board, view): (&BoardState, &BoardView),
-    hand: &mut Hand<'_>,
-) -> Option<BoardGesture> {
+fn follow(ui: &Ui, (board, view): (&BoardState, &BoardView), hand: &mut Hand<'_>) -> Option<BoardGesture> {
     hand.gesture.as_ref()?;
     let (down, at) = ui.input(|input| (input.pointer.any_down(), input.pointer.latest_pos()));
     let Some(at) = at else {
@@ -389,19 +310,12 @@ fn follow(
             if filed && folder.is_some() && folder == sits {
                 return None;
             }
-            Some(BoardGesture::DropCard {
-                note_id,
-                folder,
-                at: point,
-            })
+            Some(BoardGesture::DropCard { note_id, folder, at: point })
         }
-        Kind::MoveZone(folder_id) | Kind::ResizeZone(folder_id) => Some(BoardGesture::MoveZone {
-            folder_id,
-            frame: to,
-        }),
-        Kind::DrawZone => {
-            gesture::worth_drawing(to).then(|| BoardGesture::DrawZone(gesture::as_zone(to)))
+        Kind::MoveZone(folder_id) | Kind::ResizeZone(folder_id) => {
+            Some(BoardGesture::MoveZone { folder_id, frame: to })
         }
+        Kind::DrawZone => gesture::worth_drawing(to).then(|| BoardGesture::DrawZone(gesture::as_zone(to))),
         Kind::SelectBand => {
             let swept: Vec<String> = hand
                 .seats
@@ -430,13 +344,7 @@ fn drop_target(board: &BoardState, view: &BoardView, moving: Option<&Gesture>) -
         .iter()
         .map(|zone| (zone.folder.id.clone(), board.frame(zone)))
         .collect();
-    zone_at(
-        &frames,
-        BoardPoint {
-            x: gesture.to.x,
-            y: gesture.to.y,
-        },
-    )
+    zone_at(&frames, BoardPoint { x: gesture.to.x, y: gesture.to.y })
 }
 
 /// A zone's frame now: the gesture moving it, else a move staged, else the view's.
@@ -446,25 +354,20 @@ fn frame_of(
     moving: Option<&Gesture>,
 ) -> BoardFrame {
     match moving {
-        Some(Gesture {
-            kind: Kind::MoveZone(id) | Kind::ResizeZone(id),
-            to,
-            ..
-        }) if *id == zone.folder.id => *to,
+        Some(Gesture { kind: Kind::MoveZone(id) | Kind::ResizeZone(id), to, .. })
+            if *id == zone.folder.id =>
+        {
+            *to
+        }
         _ => board.frame(zone),
     }
 }
 
 fn place_of(board: &BoardState, entry: &BoardNote, moving: Option<&Gesture>) -> BoardPoint {
     match moving {
-        Some(Gesture {
-            kind: Kind::Card {
-                note_id,
-                filed: false,
-            },
-            to,
-            ..
-        }) if *note_id == entry.note.id => BoardPoint { x: to.x, y: to.y },
+        Some(Gesture { kind: Kind::Card { note_id, filed: false }, to, .. }) if *note_id == entry.note.id => {
+            BoardPoint { x: to.x, y: to.y }
+        }
         _ => board.place(entry).unwrap_or(UNPLACED),
     }
 }
@@ -485,22 +388,17 @@ fn cards_in<'a>(
     view: &'a BoardView,
     zone: Option<&'a str>,
 ) -> impl Iterator<Item = &'a BoardNote> {
-    let in_zones = view.zones.iter().flat_map(|shown| {
-        shown
-            .notes
-            .iter()
-            .map(move |entry| (entry, Some(shown.folder.id.as_str())))
-    });
+    let in_zones = view
+        .zones
+        .iter()
+        .flat_map(|shown| shown.notes.iter().map(move |entry| (entry, Some(shown.folder.id.as_str()))));
     in_zones
         .chain(view.loose.iter().map(|entry| (entry, None)))
         .filter(move |(entry, in_view)| board.sitting_in(&entry.note.id, *in_view) == zone)
         .map(|(entry, _)| entry)
 }
 
-fn loose_cards<'a>(
-    board: &'a BoardState,
-    view: &'a BoardView,
-) -> impl Iterator<Item = &'a BoardNote> {
+fn loose_cards<'a>(board: &'a BoardState, view: &'a BoardView) -> impl Iterator<Item = &'a BoardNote> {
     cards_in(board, view, None)
 }
 
@@ -531,11 +429,7 @@ fn seated(
     (context, hand): (&card::Context<'_>, &mut Hand<'_>),
     (canvas_view, actions): (&mut CanvasView, &mut Actions),
 ) {
-    let mut card_ui = ui.new_child(
-        UiBuilder::new()
-            .max_rect(rect)
-            .id_salt(("board-card", &entry.note.id)),
-    );
+    let mut card_ui = ui.new_child(UiBuilder::new().max_rect(rect).id_salt(("board-card", &entry.note.id)));
     let lifted = hand.moving().is_some_and(|gesture| {
         filed && matches!(&gesture.kind, Kind::Card { note_id, .. } if *note_id == entry.note.id)
     });
@@ -552,59 +446,36 @@ fn seated(
     let from = hand.frame(rect);
     hand.grab(ui, &seat, Some(Kind::Card { note_id, filed }), from);
     hand.seats.push((entry.note.id.clone(), from));
-    card::show(
-        &mut card_ui,
-        rect,
-        &entry.note,
-        context,
-        (canvas_view, actions),
-    );
+    card::show(&mut card_ui, rect, &entry.note, context, (canvas_view, actions));
+    // Over the card's own layer, which opens it: the hand that carries it says so.
+    if hand.moving().is_some() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    }
 }
 
 /// The card a drag took out of a zone, at the pointer, above everything: a filed card flows and
 /// has no place of its own to move, so without it the pointer would carry nothing.
 fn ghost(ui: &mut Ui, board: &BoardState, context: &card::Context<'_>, hand: &Hand<'_>) {
-    let Some(Gesture {
-        kind: Kind::Card {
-            note_id,
-            filed: true,
-        },
-        to,
-        ..
-    }) = hand.moving()
-    else {
+    let Some(Gesture { kind: Kind::Card { note_id, filed: true }, to, .. }) = hand.moving() else {
         return;
     };
     let Some(entry) = board.cards().find(|entry| entry.note.id == *note_id) else {
         return;
     };
-    let rect = card_rect(
-        hand.origin,
-        BoardPoint { x: to.x, y: to.y },
-        context.card_height(),
-    );
+    let rect = card_rect(hand.origin, BoardPoint { x: to.x, y: to.y }, context.card_height());
     let mut ghost_ui = ui.new_child(
         UiBuilder::new()
             .max_rect(rect)
             .id_salt(("board-ghost", note_id))
-            .layer_id(egui::LayerId::new(
-                egui::Order::Tooltip,
-                egui::Id::unique("board-ghost"),
-            )),
+            .layer_id(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("board-ghost"))),
     );
     ghost_ui.set_clip_rect(ui.clip_rect());
     let p = palette(ui.ctx());
     ghost_ui
         .painter()
-        .add(p.shadow_overlay.as_shape(rect, CornerRadius::same(10)));
+        .add(p.shadow_overlay.as_shape(rect, CornerRadius::same(radius::CARD)));
     let mut idle = CanvasView::default();
-    card::show(
-        &mut ghost_ui,
-        rect,
-        &entry.note,
-        context,
-        (&mut idle, &mut Actions::default()),
-    );
+    card::show(&mut ghost_ui, rect, &entry.note, context, (&mut idle, &mut Actions::default()));
 }
 
 /// The band being drawn: a folder's, dashed in the accent; a selection's, filled and plain — the
@@ -617,7 +488,7 @@ fn bands(ui: &Ui, hand: &Hand<'_>) {
         Kind::DrawZone => {
             ui.painter().rect_filled(
                 rect,
-                CornerRadius::same(10),
+                CornerRadius::same(radius::CARD),
                 p.amber_fill.gamma_multiply(0.08),
             );
             ui.painter().extend(Shape::dashed_line(
@@ -636,7 +507,7 @@ fn bands(ui: &Ui, hand: &Hand<'_>) {
         Kind::SelectBand => {
             ui.painter().rect(
                 rect,
-                CornerRadius::same(4),
+                CornerRadius::same(radius::TAG),
                 p.amber_fill.gamma_multiply(0.12),
                 Stroke::new(1.0, p.amber_dim),
                 StrokeKind::Inside,
@@ -660,14 +531,10 @@ fn reveal(
         .iter()
         .find(|zone| zone.notes.iter().any(|entry| entry.note.id == id))
         .map(|zone| frame_rect(origin, board.frame(zone)));
-    let card = view
-        .loose
-        .iter()
-        .find(|entry| entry.note.id == id)
-        .map(|entry| {
-            let at = board.place(entry).unwrap_or(UNPLACED);
-            card_rect(origin, at, card_height)
-        });
+    let card = view.loose.iter().find(|entry| entry.note.id == id).map(|entry| {
+        let at = board.place(entry).unwrap_or(UNPLACED);
+        card_rect(origin, at, card_height)
+    });
     if let Some(rect) = zone.or(card) {
         ui.scroll_to_rect(rect, None);
     }
@@ -686,7 +553,7 @@ fn dots(ui: &Ui, origin: Pos2) {
         while x <= clip.right() {
             painter.rect_filled(
                 Rect::from_center_size(pos2(x, y), Vec2::splat(2.0)),
-                CornerRadius::same(1),
+                CornerRadius::same(radius::MARK),
                 p.bg_2,
             );
             x += step;
@@ -698,28 +565,23 @@ fn dots(ui: &Ui, origin: Pos2) {
 fn empty(ui: &mut Ui, seen: Rect, language: i18n::Language, actions: &mut Actions) {
     let p = palette(ui.ctx());
     let words = i18n::translate(language, keys::board::EMPTY, &[]);
-    let galley = widgets::text(ui, &words, 12.5, 400.0, FontFamily::Proportional, p.text_2);
+    let galley = widgets::text(ui, &words, font::BODY, 400.0, FontFamily::Proportional, p.text_2);
     let centre = pos2(seen.center().x, seen.top() + seen.height() * 0.4);
     let rect = Rect::from_center_size(centre, galley.size());
     let response = ui.allocate_rect(rect, Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
     address(ui, &response, "board-empty");
     ui.painter().galley(rect.min, galley, p.text_2);
-    // The chapter about folders and the board, not the top of the guide.
-    let label = i18n::translate(language, keys::getting_started::OPEN_CHAPTER, &[]);
+    // The page about folders and the board, not the top of the documentation.
+    let label = i18n::translate(language, keys::docs::HOW_IT_WORKS, &[]);
     let under = Rect::from_center_size(
         rect.center_bottom() + vec2(0.0, 24.0),
         vec2(widgets::Button::width(ui, &label), 28.0),
     );
     let mut room = ui.new_child(egui::UiBuilder::new().max_rect(under));
-    if widgets::Button::new(&label, "board-guide")
-        .show(&mut room)
-        .clicked()
-    {
-        let guide = Panel::Guide(crate::services::guide::FOLDERS);
-        actions.push(crate::action::Action::Menu(
-            crate::titlebar::Action::OpenHelp(guide),
-        ));
+    if widgets::Button::new(&label, "board-guide").show(&mut room).clicked() {
+        let guide = Panel::Docs(docs::ORGANISING);
+        actions.push(crate::action::Action::Menu(crate::titlebar::Action::OpenHelp(guide)));
     }
 }
 
@@ -730,17 +592,11 @@ fn px(value: i32) -> f32 {
 }
 
 fn frame_rect(origin: Pos2, frame: BoardFrame) -> Rect {
-    Rect::from_min_size(
-        origin + vec2(px(frame.x), px(frame.y)),
-        vec2(px(frame.width), px(frame.height)),
-    )
+    Rect::from_min_size(origin + vec2(px(frame.x), px(frame.y)), vec2(px(frame.width), px(frame.height)))
 }
 
 fn card_rect(origin: Pos2, at: BoardPoint, height: f32) -> Rect {
-    Rect::from_min_size(
-        origin + vec2(px(at.x), px(at.y)),
-        vec2(px(CARD_WIDTH), height),
-    )
+    Rect::from_min_size(origin + vec2(px(at.x), px(at.y)), vec2(px(CARD_WIDTH), height))
 }
 
 #[cfg(test)]

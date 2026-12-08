@@ -1,17 +1,16 @@
 //! What the binary starts on the desktop before the window: only a desktop answers for it, the
-//! OS checklist's (plan § 8.5).
+//! OS checklist's (`docs/recette/recette.html`).
 
 use std::sync::Arc;
 
 use engine::app_info::METADATA;
 use platform::autostart::Autostart;
+use platform::desktop::Opener;
 use platform::dialog::FileDialog;
 use platform::shortcuts::Shortcuts;
 use platform::tray::{NoTray, Picture, Tray};
-use platform::updater::Source;
-use ui::inputs::{Inbox, Input};
-use ui::services::preferences::Preferences;
-use ui::services::settings::Settings;
+use platform::updater::{Source, Updater};
+use ui::{Inbox, Input, Preferences, Settings};
 
 /// Who sends a toast on Windows.
 const IDENTIFIER: &str = "com.devnotes.app";
@@ -28,14 +27,36 @@ const UPDATES: Source<'_> = Source {
 pub(crate) fn start(preferences: &Preferences, inbox: &Inbox) -> ui::Desktop {
     ui::Desktop {
         tray: start_tray(preferences, inbox.clone()),
-        shortcuts: take_shortcuts(inbox.clone()),
+        shortcuts: take_shortcuts(preferences, inbox.clone()),
         autostart: autostart(),
         notifier: platform::notify::system(METADATA.name, IDENTIFIER),
         dialog: dialog(inbox.clone()),
-        updater: platform::updater::system(&UPDATES),
+        updater: updater(),
         clipboard: platform::clipboard::system(),
-        opener: platform::desktop::system(),
+        opener: opener(),
     }
+}
+
+#[cfg(not(feature = "e2e"))]
+fn opener() -> Arc<dyn Opener + Send + Sync> {
+    platform::desktop::system()
+}
+
+/// A scenario starts no program of the machine: what an attachment opens is read on the disk.
+#[cfg(feature = "e2e")]
+fn opener() -> Arc<dyn Opener + Send + Sync> {
+    platform::desktop::from_scenario()
+}
+
+#[cfg(not(feature = "e2e"))]
+fn updater() -> Arc<dyn Updater + Send + Sync> {
+    platform::updater::system(&UPDATES)
+}
+
+/// A scenario is asked by nobody but the server it serves itself.
+#[cfg(feature = "e2e")]
+fn updater() -> Arc<dyn Updater + Send + Sync> {
+    platform::updater::from_scenario(&UPDATES)
 }
 
 fn dialog(inbox: Inbox) -> Arc<dyn FileDialog + Send + Sync> {
@@ -46,30 +67,24 @@ fn start_tray(preferences: &Preferences, inbox: Inbox) -> Box<dyn Tray> {
     let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../icons/32x32.png")) else {
         return Box::new(NoTray);
     };
-    let picture = Picture {
-        rgba: icon.rgba,
-        width: icon.width,
-        height: icon.height,
-    };
+    let picture = Picture { rgba: icon.rgba, width: icon.width, height: icon.height };
     let language = Settings::read(preferences).locale.language();
-    platform::tray::system(
-        picture,
-        &ui::services::tray::labels(language),
-        move |asked| {
-            inbox.post(ui::inputs::Input::Tray(asked));
-        },
-    )
+    platform::tray::system(picture, &ui::tray_labels(language), move |asked| {
+        inbox.post(Input::Tray(asked));
+    })
 }
 
+/// Named in the language of the launch where a Wayland desktop lists them.
 #[cfg(not(feature = "e2e"))]
-fn take_shortcuts(inbox: Inbox) -> Box<dyn Shortcuts> {
-    platform::shortcuts::system(move |key| inbox.post(ui::inputs::Input::Shortcut(key)))
+fn take_shortcuts(preferences: &Preferences, inbox: Inbox) -> Box<dyn Shortcuts> {
+    let language = Settings::read(preferences).locale.language();
+    platform::shortcuts::system(ui::global_keys(language), move |key| inbox.post(Input::Shortcut(key)))
 }
 
 /// A scenario presses no key of the machine (`--action` stands for it), and one held by a
 /// person's own copy would open every run on a banner.
 #[cfg(feature = "e2e")]
-fn take_shortcuts(_inbox: Inbox) -> Box<dyn Shortcuts> {
+fn take_shortcuts(_preferences: &Preferences, _inbox: Inbox) -> Box<dyn Shortcuts> {
     Box::new(platform::shortcuts::NoShortcuts)
 }
 

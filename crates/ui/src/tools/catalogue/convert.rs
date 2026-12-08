@@ -11,8 +11,7 @@ use crate::theme::icons::Icon;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::note_picker::PickedNote;
 use crate::tools::ui::{
-    CopyValue, code_output, columns, hint, named, note_import, notice, problem, section_head,
-    text_area,
+    CopyValue, code_output, columns, hint, named, note_import, notice, problem, section_head, text_area,
 };
 use crate::tools::{Drawn, Tool, ToolResult};
 use crate::widgets::{IconButton, Segmented, tooltip};
@@ -58,10 +57,7 @@ pub(super) fn make() -> Box<dyn Tool> {
 }
 
 fn name_of(format: DataFormat) -> &'static str {
-    FORMATS
-        .iter()
-        .find(|(it, _)| *it == format)
-        .map_or("", |(_, name)| name)
+    FORMATS.iter().find(|(it, _)| *it == format).map_or("", |(_, name)| name)
 }
 
 /// What a note keeps the result as, so it is highlighted in its own language.
@@ -86,9 +82,7 @@ fn format_of(language: NoteLanguage) -> Option<DataFormat> {
 
 /// A format is never converted to itself: the one the other side holds is not taken.
 fn side(ui: &mut Ui, chosen: &mut DataFormat, other: DataFormat, author_id: &str) {
-    Segmented::new(&FORMATS, author_id)
-        .taken(other)
-        .show(ui, chosen);
+    Segmented::new(&FORMATS, author_id).taken(other).show(ui, chosen);
 }
 
 impl ConvertTool {
@@ -120,13 +114,7 @@ impl ConvertTool {
         });
         let name = tr(keys::tools::convert::INPUT_LABEL);
         let placeholder = named(language, "tools.convert.placeholders", &json!(self.from));
-        text_area(
-            ui,
-            &mut self.text,
-            (&name, "convert-input"),
-            &placeholder,
-            16,
-        );
+        text_area(ui, &mut self.text, (&name, "convert-input"), &placeholder, 16);
         note_import(ui, drawn, "text");
         if let (Some(ConvertAnswer::Unreadable { line, column }), Some(asked)) =
             (self.answer.value(), self.answer.answered())
@@ -189,9 +177,7 @@ impl ConvertTool {
             return;
         }
         let count = u32::try_from(dropped.len()).unwrap_or(u32::MAX);
-        let head = Message::new(keys::tools::convert::DROPPED)
-            .with("count", count)
-            .text(language);
+        let head = Message::new(keys::tools::convert::DROPPED).with("count", count).text(language);
         let mut paths = dropped[..dropped.len().min(NAMED)].join(", ");
         if dropped.len() > NAMED {
             paths.push_str(", …");

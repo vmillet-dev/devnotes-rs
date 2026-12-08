@@ -1,7 +1,7 @@
 //! The geometry, the half of a folder that does not travel: the rules are in
 //! `folders::board`, and this is the SQL that stores and reads them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use diesel::prelude::*;
 
@@ -10,8 +10,8 @@ use crate::db::Library;
 use crate::db::schema::{folders, note_positions, notes};
 use crate::error::StorageError;
 use crate::folders::board::{
-    self, BoardArrangement, BoardFrame, BoardLayout, BoardPoint, BoardScope, CardPlacement,
-    Occupancy, ZoneContents, ZonePlacement,
+    self, BoardArrangement, BoardFrame, BoardLayout, BoardPoint, BoardScope, CardPlacement, Occupancy,
+    ZoneContents, ZonePlacement,
 };
 
 /// What a board read resolves before anything can be drawn: where each zone sits, and
@@ -23,12 +23,7 @@ type FrameColumns = (Option<i32>, Option<i32>, Option<i32>, Option<i32>);
 /// All four columns move together: a half-laid-out folder is not a state, and a folder
 /// never laid out answers `None`.
 fn frame_from((x, y, width, height): FrameColumns) -> Option<BoardFrame> {
-    Some(BoardFrame {
-        x: x?,
-        y: y?,
-        width: width?,
-        height: height?,
-    })
+    Some(BoardFrame { x: x?, y: y?, width: width?, height: height? })
 }
 
 pub fn frames(
@@ -37,10 +32,7 @@ pub fn frames(
 ) -> Result<HashMap<String, BoardFrame>, StorageError> {
     let rows = folders::table
         .filter(folders::space_id.eq(space_id))
-        .select((
-            folders::id,
-            (folders::x, folders::y, folders::w, folders::h),
-        ))
+        .select((folders::id, (folders::x, folders::y, folders::w, folders::h)))
         .load::<(String, FrameColumns)>(connection)?;
 
     Ok(rows
@@ -81,14 +73,7 @@ pub fn grow_to_fit(
         return Ok(());
     }
 
-    set_frame(
-        connection,
-        folder_id,
-        board::clamp(BoardFrame {
-            height: needed,
-            ..frame
-        }),
-    )
+    set_frame(connection, folder_id, board::clamp(BoardFrame { height: needed, ..frame }))
 }
 
 pub fn set_frame(
@@ -116,23 +101,13 @@ pub fn positions(
 ) -> Result<HashMap<String, BoardPoint>, StorageError> {
     let rows = note_positions::table
         .filter(
-            note_positions::note_id.eq_any(
-                notes::table
-                    .select(notes::id)
-                    .filter(notes::space_id.eq(space_id.to_string())),
-            ),
+            note_positions::note_id
+                .eq_any(notes::table.select(notes::id).filter(notes::space_id.eq(space_id.to_string()))),
         )
-        .select((
-            note_positions::note_id,
-            note_positions::x,
-            note_positions::y,
-        ))
+        .select((note_positions::note_id, note_positions::x, note_positions::y))
         .load::<(String, i32, i32)>(connection)?;
 
-    Ok(rows
-        .into_iter()
-        .map(|(note_id, x, y)| (note_id, BoardPoint { x, y }))
-        .collect())
+    Ok(rows.into_iter().map(|(note_id, x, y)| (note_id, BoardPoint { x, y })).collect())
 }
 
 pub fn set_position(
@@ -152,10 +127,7 @@ pub fn set_position(
 }
 
 /// A row exists only for a loose note: filing one drops it, since a filed card flows.
-pub fn forget_positions(
-    connection: &mut SqliteConnection,
-    note_ids: &[String],
-) -> Result<(), StorageError> {
+pub fn forget_positions(connection: &mut SqliteConnection, note_ids: &[String]) -> Result<(), StorageError> {
     if note_ids.is_empty() {
         return Ok(());
     }
@@ -183,11 +155,7 @@ pub fn save_layout(
             if !crate::folders::store::exists(connection, &placement.folder_id)? {
                 return Err(StorageError::FolderNotFound(placement.folder_id.clone()));
             }
-            set_frame(
-                connection,
-                &placement.folder_id,
-                board::clamp(placement.frame),
-            )?;
+            set_frame(connection, &placement.folder_id, board::clamp(placement.frame))?;
         }
 
         // ⚠️ Only a note filed in the root has a place on its board: one filed elsewhere between
@@ -207,11 +175,7 @@ pub fn save_layout(
                 continue;
             }
 
-            set_position(
-                connection,
-                &placement.note_id,
-                board::clamp_point(placement.position),
-            )?;
+            set_position(connection, &placement.note_id, board::clamp_point(placement.position))?;
         }
 
         Ok(())
@@ -236,13 +200,12 @@ pub fn geometry(
         let mut stored_frames = frames(connection, space_id)?;
         stored_frames.retain(|id, _| zones.iter().any(|(zone, _)| zone == id));
         let mut stored_positions = positions(connection, space_id)?;
-        stored_positions.retain(|id, _| occupancy.loose.contains(id));
+        let loose: HashSet<&str> = occupancy.loose.iter().map(String::as_str).collect();
+        stored_positions.retain(|id, _| loose.contains(id.as_str()));
 
         let folder_ids: Vec<&String> = zones.iter().map(|(id, _)| id).collect();
-        let missing: Vec<&&String> = folder_ids
-            .iter()
-            .filter(|id| !stored_frames.contains_key(**id))
-            .collect();
+        let missing: Vec<&&String> =
+            folder_ids.iter().filter(|id| !stored_frames.contains_key(**id)).collect();
 
         if !missing.is_empty() {
             // Against every zone, so one added later takes its reading-order slot rather
@@ -347,11 +310,7 @@ fn loose_ids(
     };
 
     Ok(query
-        .order((
-            notes::pinned.desc(),
-            notes::updated_at.desc(),
-            notes::id.asc(),
-        ))
+        .order((notes::pinned.desc(), notes::updated_at.desc(), notes::id.asc()))
         .select(notes::id)
         .load::<String>(connection)?)
 }
@@ -374,7 +333,8 @@ pub fn arrange(
         let mut before = frames(connection, space_id)?;
         before.retain(|id, _| zones.iter().any(|(zone, _)| zone == id));
         let mut places = positions(connection, space_id)?;
-        places.retain(|id, _| loose.contains(id));
+        let free: HashSet<&str> = loose.iter().map(String::as_str).collect();
+        places.retain(|id, _| free.contains(id.as_str()));
 
         let next = match scope {
             BoardScope::Everything => board::arrange_everything(&zones, &loose, card),
@@ -385,28 +345,19 @@ pub fn arrange(
         };
 
         for placement in &next.zones {
-            set_frame(
-                connection,
-                &placement.folder_id,
-                board::clamp(placement.frame),
-            )?;
+            set_frame(connection, &placement.folder_id, board::clamp(placement.frame))?;
         }
         for placement in &next.cards {
-            set_position(
-                connection,
-                &placement.note_id,
-                board::clamp_point(placement.position),
-            )?;
+            set_position(connection, &placement.note_id, board::clamp_point(placement.position))?;
         }
 
         let zones: Vec<ZonePlacement> = next
             .zones
             .iter()
             .filter_map(|placement| {
-                before.get(&placement.folder_id).map(|frame| ZonePlacement {
-                    folder_id: placement.folder_id.clone(),
-                    frame: *frame,
-                })
+                before
+                    .get(&placement.folder_id)
+                    .map(|frame| ZonePlacement { folder_id: placement.folder_id.clone(), frame: *frame })
             })
             .collect();
         let cards: Vec<CardPlacement> = next
@@ -415,34 +366,27 @@ pub fn arrange(
             .filter_map(|placement| {
                 places
                     .get(&placement.note_id)
-                    .map(|position| CardPlacement {
-                        note_id: placement.note_id.clone(),
-                        position: *position,
-                    })
+                    .map(|position| CardPlacement { note_id: placement.note_id.clone(), position: *position })
             })
             .collect();
 
         let moved = zones
             .iter()
             .filter(|was| {
-                next.zones.iter().any(|now| {
-                    now.folder_id == was.folder_id && board::clamp(now.frame) != was.frame
-                })
+                next.zones
+                    .iter()
+                    .any(|now| now.folder_id == was.folder_id && board::clamp(now.frame) != was.frame)
             })
             .count()
             + cards
                 .iter()
                 .filter(|was| {
                     next.cards.iter().any(|now| {
-                        now.note_id == was.note_id
-                            && board::clamp_point(now.position) != was.position
+                        now.note_id == was.note_id && board::clamp_point(now.position) != was.position
                     })
                 })
                 .count();
 
-        Ok(BoardArrangement {
-            moved: saturating_u32(moved),
-            previous: BoardLayout { zones, cards },
-        })
+        Ok(BoardArrangement { moved: saturating_u32(moved), previous: BoardLayout { zones, cards } })
     })
 }

@@ -33,9 +33,7 @@ impl UndoState {
 
     /// What the bar offers at `now`; `None` once its time is up, though `Ctrl+Z` still can.
     pub fn banner(&self, now: f64) -> Option<&Reversible> {
-        self.banner_until
-            .filter(|until| now < *until)
-            .and(self.last.as_ref())
+        self.banner_until.filter(|until| now < *until).and(self.last.as_ref())
     }
 
     /// Seconds until the banner goes: the window is redrawn then, without an input.
@@ -55,8 +53,7 @@ impl UndoState {
             return false;
         };
         self.banner_until = None;
-        self.reverting
-            .push(api::undo::revert(backend, action, lines));
+        self.reverting.push(api::undo::revert(backend, action, lines));
         true
     }
 
@@ -85,10 +82,7 @@ mod tests {
     use super::*;
 
     fn pinned() -> Reversible {
-        Reversible::Pin {
-            ids: vec!["a".into()],
-            pinned: true,
-        }
+        Reversible::Pin { ids: vec!["a".into()], pinned: true }
     }
 
     #[test]
@@ -100,27 +94,15 @@ mod tests {
         assert!(undo.banner(17.9).is_some());
         assert!(undo.banner(18.0).is_none());
         assert!(undo.banner_left(18.0).is_none());
-        assert!(
-            undo.revert(&backend, PreviewLines::default()),
-            "Ctrl+Z still reads the record"
-        );
-        assert!(
-            !undo.revert(&backend, PreviewLines::default()),
-            "and puts it back once"
-        );
+        assert!(undo.revert(&backend, PreviewLines::default()), "Ctrl+Z still reads the record");
+        assert!(!undo.revert(&backend, PreviewLines::default()), "and puts it back once");
     }
 
     #[test]
     fn nothing_touched_is_nothing_to_offer() {
         let mut undo = UndoState::default();
         undo.record(Reversible::Move(Vec::new()), 0.0);
-        undo.record(
-            Reversible::Deletion {
-                ids: vec!["a".into()],
-                count: 0,
-            },
-            0.0,
-        );
+        undo.record(Reversible::Deletion { ids: vec!["a".into()], count: 0 }, 0.0);
 
         assert!(undo.banner(0.0).is_none());
     }

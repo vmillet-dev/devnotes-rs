@@ -2,8 +2,8 @@
 //! date, an RFC 2822 one — and written back in every form.
 
 use chrono::{
-    DateTime, Datelike, FixedOffset, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, Offset,
-    SecondsFormat, TimeZone, Utc,
+    DateTime, Datelike, FixedOffset, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, Offset, SecondsFormat,
+    TimeZone, Utc,
 };
 use serde::{Deserialize, Serialize};
 
@@ -41,8 +41,7 @@ impl Magnitude {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct InstantRequest {
     pub text: String,
     /// A number read in this unit rather than by its magnitude.
@@ -59,8 +58,7 @@ pub enum ReadAs {
     Rfc2822,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct InstantForms {
     pub unix_seconds: String,
     pub unix_milliseconds: String,
@@ -82,12 +80,7 @@ pub struct InstantForms {
     pub epoch_milliseconds: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum InstantAnswer {
     Read {
         read_as: ReadAs,
@@ -156,9 +149,7 @@ pub fn describe<Z: TimeZone>(request: &InstantRequest, zone: &Z) -> InstantAnswe
             ambiguous: read.ambiguous,
             forms: Box::new(forms(read.at, zone)),
         },
-        Err(Refusal::Unreadable(at)) => InstantAnswer::Unreadable {
-            at: saturating_u32(at) + 1,
-        },
+        Err(Refusal::Unreadable(at)) => InstantAnswer::Unreadable { at: saturating_u32(at) + 1 },
         Err(Refusal::Skipped) => InstantAnswer::Skipped,
         Err(Refusal::OutOfRange) => InstantAnswer::OutOfRange,
     }
@@ -184,14 +175,7 @@ pub(crate) struct Reading {
 
 impl Reading {
     fn exact(read_as: ReadAs, at: DateTime<Utc>) -> Self {
-        Self {
-            read_as,
-            at,
-            magnitude: None,
-            guessed: false,
-            local_assumed: false,
-            ambiguous: false,
-        }
+        Self { read_as, at, magnitude: None, guessed: false, local_assumed: false, ambiguous: false }
     }
 }
 
@@ -232,15 +216,10 @@ fn unix(text: &str, forced: Option<Magnitude>) -> Result<Reading, Refusal> {
         .ok_or(Refusal::OutOfRange)?;
     let nanos = if negative { -nanos } else { nanos };
 
-    let seconds =
-        i64::try_from(nanos.div_euclid(NANOS_PER_SECOND)).map_err(|_| Refusal::OutOfRange)?;
+    let seconds = i64::try_from(nanos.div_euclid(NANOS_PER_SECOND)).map_err(|_| Refusal::OutOfRange)?;
     let within = u32::try_from(nanos.rem_euclid(NANOS_PER_SECOND)).unwrap_or(0);
     let at = DateTime::from_timestamp(seconds, within).ok_or(Refusal::OutOfRange)?;
-    Ok(Reading {
-        magnitude: Some(magnitude),
-        guessed: forced.is_none(),
-        ..Reading::exact(ReadAs::Unix, at)
-    })
+    Ok(Reading { magnitude: Some(magnitude), guessed: forced.is_none(), ..Reading::exact(ReadAs::Unix, at) })
 }
 
 /// A cursor over the ASCII of an ISO 8601 date: anything else stops it where it stands.
@@ -263,11 +242,7 @@ impl Cursor<'_> {
     }
 
     fn expect(&mut self, wanted: u8) -> Result<(), Refusal> {
-        if self.eat(wanted) {
-            Ok(())
-        } else {
-            Err(Refusal::Unreadable(self.at))
-        }
+        if self.eat(wanted) { Ok(()) } else { Err(Refusal::Unreadable(self.at)) }
     }
 
     fn digits(&mut self, count: usize) -> Result<u32, Refusal> {
@@ -286,11 +261,7 @@ impl Cursor<'_> {
     }
 
     /// The field's value, or the field's position when the calendar refuses it.
-    fn field<T>(
-        &mut self,
-        count: usize,
-        check: impl FnOnce(u32) -> Option<T>,
-    ) -> Result<T, Refusal> {
+    fn field<T>(&mut self, count: usize, check: impl FnOnce(u32) -> Option<T>) -> Result<T, Refusal> {
         let start = self.at;
         let value = self.digits(count)?;
         check(value).ok_or(Refusal::Unreadable(start))
@@ -305,10 +276,7 @@ fn iso(text: &str) -> Result<Parsed, Refusal> {
     if let Some(stop) = text.char_indices().find(|(_, c)| !c.is_ascii()) {
         return Err(Refusal::Unreadable(text[..stop.0].chars().count()));
     }
-    let mut cursor = Cursor {
-        bytes: text.as_bytes(),
-        at: 0,
-    };
+    let mut cursor = Cursor { bytes: text.as_bytes(), at: 0 };
     let year = i32::try_from(cursor.digits(4)?).unwrap_or(0);
     cursor.expect(b'-')?;
 
@@ -316,9 +284,7 @@ fn iso(text: &str) -> Result<Parsed, Refusal> {
         let start = cursor.at;
         let week = cursor.digits(2)?;
         let day = if cursor.eat(b'-') {
-            cursor.field(1, |day| {
-                chrono::Weekday::try_from(u8::try_from(day).ok()?.checked_sub(1)?).ok()
-            })?
+            cursor.field(1, |day| chrono::Weekday::try_from(u8::try_from(day).ok()?.checked_sub(1)?).ok())?
         } else {
             chrono::Weekday::Mon
         };
@@ -364,25 +330,16 @@ fn iso(text: &str) -> Result<Parsed, Refusal> {
     if !cursor.done() {
         return Err(Refusal::Unreadable(cursor.at));
     }
-    let at = offset
-        .from_local_datetime(&naive)
-        .single()
-        .ok_or(Refusal::OutOfRange)?;
-    Ok(Parsed::Absolute(Reading::exact(
-        read_as,
-        at.with_timezone(&Utc),
-    )))
+    let at = offset.from_local_datetime(&naive).single().ok_or(Refusal::OutOfRange)?;
+    Ok(Parsed::Absolute(Reading::exact(read_as, at.with_timezone(&Utc))))
 }
 
 fn time(cursor: &mut Cursor<'_>) -> Result<NaiveTime, Refusal> {
     let hour = cursor.field(2, |hour| (hour < 24).then_some(hour))?;
     cursor.expect(b':')?;
     let minute = cursor.field(2, |minute| (minute < 60).then_some(minute))?;
-    let second = if cursor.eat(b':') {
-        cursor.field(2, |second| (second < 60).then_some(second))?
-    } else {
-        0
-    };
+    let second =
+        if cursor.eat(b':') { cursor.field(2, |second| (second < 60).then_some(second))? } else { 0 };
     let mut nanos = 0u32;
     if cursor.eat(b'.') || cursor.eat(b',') {
         let start = cursor.at;
@@ -427,11 +384,7 @@ fn local<Z: TimeZone>(naive: NaiveDateTime, read_as: ReadAs, zone: &Z) -> Result
         LocalResult::Ambiguous(earlier, _) => (earlier, true),
         LocalResult::None => return Err(Refusal::Skipped),
     };
-    Ok(Reading {
-        local_assumed: true,
-        ambiguous,
-        ..Reading::exact(read_as, at.with_timezone(&Utc))
-    })
+    Ok(Reading { local_assumed: true, ambiguous, ..Reading::exact(read_as, at.with_timezone(&Utc)) })
 }
 
 fn forms<Z: TimeZone>(at: DateTime<Utc>, zone: &Z) -> InstantForms {
@@ -451,16 +404,9 @@ fn forms<Z: TimeZone>(at: DateTime<Utc>, zone: &Z) -> InstantForms {
         iso_utc: at.to_rfc3339_opts(SecondsFormat::AutoSi, true),
         iso_local: local.to_rfc3339_opts(SecondsFormat::AutoSi, false),
         local_offset: local.offset().to_string(),
-        rfc2822: (0..=9999)
-            .contains(&local.year())
-            .then(|| local.to_rfc2822()),
+        rfc2822: (0..=9999).contains(&local.year()).then(|| local.to_rfc2822()),
         weekday: date.weekday().number_from_monday(),
-        week_date: format!(
-            "{}-W{:02}-{}",
-            week.year(),
-            week.week(),
-            date.weekday().number_from_monday()
-        ),
+        week_date: format!("{}-W{:02}-{}", week.year(), week.week(), date.weekday().number_from_monday()),
         week: week.week(),
         ordinal_date: format!("{}-{:03}", date.year(), date.ordinal()),
         day_of_year: date.ordinal(),
@@ -477,24 +423,14 @@ mod tests {
     }
 
     fn ask(text: &str) -> InstantAnswer {
-        describe(
-            &InstantRequest {
-                text: text.to_owned(),
-                magnitude: None,
-            },
-            &paris_summer(),
-        )
+        describe(&InstantRequest { text: text.to_owned(), magnitude: None }, &paris_summer())
     }
 
     fn read(text: &str) -> (ReadAs, Option<Magnitude>, bool, InstantForms) {
         match ask(text) {
-            InstantAnswer::Read {
-                read_as,
-                magnitude,
-                local_assumed,
-                forms,
-                ..
-            } => (read_as, magnitude, local_assumed, *forms),
+            InstantAnswer::Read { read_as, magnitude, local_assumed, forms, .. } => {
+                (read_as, magnitude, local_assumed, *forms)
+            }
             other => panic!("{text} was not read: {other:?}"),
         }
     }
@@ -556,20 +492,11 @@ mod tests {
     #[test]
     fn a_forced_magnitude_overrides_the_guess() {
         let answer = describe(
-            &InstantRequest {
-                text: "1790000000".into(),
-                magnitude: Some(Magnitude::Milliseconds),
-            },
+            &InstantRequest { text: "1790000000".into(), magnitude: Some(Magnitude::Milliseconds) },
             &Utc,
         );
 
-        let InstantAnswer::Read {
-            magnitude,
-            guessed,
-            forms,
-            ..
-        } = answer
-        else {
+        let InstantAnswer::Read { magnitude, guessed, forms, .. } = answer else {
             panic!("not read");
         };
         assert_eq!((magnitude, guessed), (Some(Magnitude::Milliseconds), false));
@@ -586,20 +513,10 @@ mod tests {
 
     #[test]
     fn the_range_s_limits_are_answered_not_overflowed() {
-        assert_eq!(
-            ask(&format!("1{}", "0".repeat(29))),
-            InstantAnswer::OutOfRange
-        );
-        assert_eq!(
-            ask(&"9".repeat(60)),
-            InstantAnswer::OutOfRange,
-            "past an i128"
-        );
+        assert_eq!(ask(&format!("1{}", "0".repeat(29))), InstantAnswer::OutOfRange);
+        assert_eq!(ask(&"9".repeat(60)), InstantAnswer::OutOfRange, "past an i128");
         let far = describe(
-            &InstantRequest {
-                text: "8000000000000".into(),
-                magnitude: Some(Magnitude::Seconds),
-            },
+            &InstantRequest { text: "8000000000000".into(), magnitude: Some(Magnitude::Seconds) },
             &Utc,
         );
         let InstantAnswer::Read { forms, .. } = far else {
@@ -613,18 +530,9 @@ mod tests {
             for hours in [-14, 14] {
                 let zone = FixedOffset::east_opt(hours * 3600).unwrap();
                 let text = edge.timestamp().to_string();
-                let answer = describe(
-                    &InstantRequest {
-                        text,
-                        magnitude: Some(Magnitude::Seconds),
-                    },
-                    &zone,
-                );
+                let answer = describe(&InstantRequest { text, magnitude: Some(Magnitude::Seconds) }, &zone);
                 assert!(
-                    matches!(
-                        answer,
-                        InstantAnswer::Read { .. } | InstantAnswer::OutOfRange
-                    ),
+                    matches!(answer, InstantAnswer::Read { .. } | InstantAnswer::OutOfRange),
                     "{edge} {hours}"
                 );
             }
@@ -677,23 +585,11 @@ mod tests {
     fn an_unreadable_text_says_where_it_stops() {
         assert_eq!(ask("2026-13-01"), InstantAnswer::Unreadable { at: 6 });
         assert_eq!(ask("  2026/09/29"), InstantAnswer::Unreadable { at: 7 });
-        assert_eq!(
-            ask("2026-09-29T25:00"),
-            InstantAnswer::Unreadable { at: 12 }
-        );
-        assert_eq!(
-            ask("2026-09-29T12:00Zut"),
-            InstantAnswer::Unreadable { at: 18 }
-        );
-        assert_eq!(
-            ask("2026-09-29T12:00+2"),
-            InstantAnswer::Unreadable { at: 18 }
-        );
+        assert_eq!(ask("2026-09-29T25:00"), InstantAnswer::Unreadable { at: 12 });
+        assert_eq!(ask("2026-09-29T12:00Zut"), InstantAnswer::Unreadable { at: 18 });
+        assert_eq!(ask("2026-09-29T12:00+2"), InstantAnswer::Unreadable { at: 18 });
         assert_eq!(ask("2026-W54"), InstantAnswer::Unreadable { at: 7 });
-        assert_eq!(
-            ask("2026-09-29T12:00:00.x"),
-            InstantAnswer::Unreadable { at: 21 }
-        );
+        assert_eq!(ask("2026-09-29T12:00:00.x"), InstantAnswer::Unreadable { at: 21 });
         assert_eq!(ask("2026-09-2é"), InstantAnswer::Unreadable { at: 10 });
         assert_eq!(ask("demain"), InstantAnswer::Unreadable { at: 1 });
         assert_eq!(ask("12:00"), InstantAnswer::Unreadable { at: 1 });
@@ -702,27 +598,15 @@ mod tests {
     #[test]
     fn a_skipped_local_time_and_a_repeated_one_are_told_apart() {
         let in_paris = |text: &str| {
-            describe(
-                &InstantRequest {
-                    text: text.to_owned(),
-                    magnitude: None,
-                },
-                &chrono_tz::Europe::Paris,
-            )
+            describe(&InstantRequest { text: text.to_owned(), magnitude: None }, &chrono_tz::Europe::Paris)
         };
 
         assert_eq!(in_paris("2026-03-29T02:30"), InstantAnswer::Skipped);
-        let InstantAnswer::Read {
-            ambiguous, forms, ..
-        } = in_paris("2026-10-25T02:30")
-        else {
+        let InstantAnswer::Read { ambiguous, forms, .. } = in_paris("2026-10-25T02:30") else {
             panic!("read");
         };
         assert!(ambiguous);
-        assert_eq!(
-            forms.iso_utc, "2026-10-25T00:30:00Z",
-            "the earlier, still in summer time"
-        );
+        assert_eq!(forms.iso_utc, "2026-10-25T00:30:00Z", "the earlier, still in summer time");
     }
 
     #[test]
@@ -731,5 +615,71 @@ mod tests {
 
         assert!(text.ends_with('Z'));
         assert_eq!(read(&text).0, ReadAs::Iso8601);
+    }
+
+    /// Each unit from 1973 on: a timestamp in seconds reaches `1e11` only in the year 5138.
+    #[test]
+    fn a_magnitude_changes_at_its_own_size() {
+        for (text, magnitude) in [
+            ("99999999999", Magnitude::Seconds),
+            ("100000000000", Magnitude::Milliseconds),
+            ("99999999999999", Magnitude::Milliseconds),
+            ("100000000000000", Magnitude::Microseconds),
+            ("99999999999999999", Magnitude::Microseconds),
+            ("100000000000000000", Magnitude::Nanoseconds),
+        ] {
+            assert_eq!(read(text).1, Some(magnitude), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_reading_says_what_it_had_to_assume() {
+        let assumed = |text: &str| match ask(text) {
+            InstantAnswer::Read { guessed, local_assumed, ambiguous, .. } => {
+                (guessed, local_assumed, ambiguous)
+            }
+            other => panic!("{text}: {other:?}"),
+        };
+
+        assert_eq!(assumed("1790000000"), (true, false, false));
+        assert_eq!(assumed("2026-03-01T00:00:00Z"), (false, false, false));
+        assert_eq!(assumed("2026-03-01T00:00:00"), (false, true, false));
+    }
+
+    #[test]
+    fn a_text_that_only_looks_like_a_number_or_a_year_is_no_date() {
+        for text in [".", "-", ".5", "1.x", "1.2.3", "2026", "20", "x2026-01-01"] {
+            let answer = ask(text);
+            let number = matches!(answer, InstantAnswer::Read { read_as: ReadAs::Unix, .. });
+            assert_eq!(number, matches!(text, "2026" | "20"), "{text}: {answer:?}");
+        }
+    }
+
+    #[test]
+    fn a_time_is_within_a_day_and_its_offset_within_one_too() {
+        let reads = |time: &str| matches!(ask(&format!("2026-03-01{time}")), InstantAnswer::Read { .. });
+        for time in [
+            "T23:59:59Z",
+            "t23:59:59z",
+            " 23:59:59",
+            "T00:00",
+            "T00:00:00+23:59",
+            "T00:00:00-0530",
+            "T00:00+05",
+        ] {
+            assert!(reads(time), "{time}");
+        }
+        for time in [
+            "T24:00:00Z",
+            "T23:60:00Z",
+            "T23:59:60Z",
+            "T00:00:00+24:00",
+            "T00:00:00+01:60",
+            "X00:00",
+            "T00:00:00.Z",
+            "T0:00",
+        ] {
+            assert!(!reads(time), "{time}");
+        }
     }
 }

@@ -72,10 +72,8 @@ pub fn write(request: &CodeRequest, multiline: bool) -> String {
     }
 
     let mut lines = Vec::new();
-    let mut parameters = vec![
-        format!("-Uri {}", quoted(&request.url)),
-        format!("-Method {}", method(request.method)),
-    ];
+    let mut parameters =
+        vec![format!("-Uri {}", quoted(&request.url)), format!("-Method {}", method(request.method))];
     if !headers.is_empty() {
         lines.push(format!("$headers = {}", hashtable(&headers, multiline)));
         parameters.push("-Headers $headers".to_string());
@@ -92,10 +90,8 @@ pub fn write(request: &CodeRequest, multiline: bool) -> String {
             parameters.push("-Body $body".to_string());
         }
         CodeBody::Form(fields) => {
-            let entries: Vec<(String, String)> = fields
-                .iter()
-                .map(|(name, value)| (name.clone(), quoted(value)))
-                .collect();
+            let entries: Vec<(String, String)> =
+                fields.iter().map(|(name, value)| (name.clone(), quoted(value))).collect();
             lines.push(format!("$body = {}", hashtable(&entries, multiline)));
             parameters.push("-Body $body".to_string());
         }
@@ -126,13 +122,7 @@ pub fn write(request: &CodeRequest, multiline: bool) -> String {
         let last = call.len() - 1;
         call.iter()
             .enumerate()
-            .map(|(at, line)| {
-                if at == last {
-                    line.clone()
-                } else {
-                    format!("{line} `")
-                }
-            })
+            .map(|(at, line)| if at == last { line.clone() } else { format!("{line} `") })
             .collect::<Vec<_>>()
             .join("\n")
     } else {

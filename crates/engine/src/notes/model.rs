@@ -59,12 +59,10 @@ pub enum NoteLifecycle {
     Expires { at: DateTime<Utc> },
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct NoteDraft {
     pub space_id: String,
     /// Set by the two places that file a new note: the board and the inside of a folder.
-    #[serde(default)]
     pub folder_id: Option<String>,
     pub title: String,
     pub language: Language,
@@ -73,11 +71,8 @@ pub struct NoteDraft {
     pub tags: Vec<String>,
     pub pinned: bool,
     pub lifecycle: NoteLifecycle,
-    #[serde(default)]
     pub kind: NoteKind,
-    #[serde(default)]
     pub priority: Priority,
-    #[serde(default)]
     pub items: Vec<ChecklistItem>,
 }
 
@@ -85,17 +80,14 @@ pub struct NoteDraft {
 ///
 /// An index into the folders the same command creates, which have no id yet. `None` stays
 /// loose, which the first launch shows on purpose.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct SampleNote {
-    #[serde(default)]
     pub folder: Option<u32>,
     pub draft: NoteDraft,
 }
 
 /// A field set to `None` stays unchanged.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default)]
 pub struct NotePatch {
     pub space_id: Option<String>,
     pub title: Option<String>,
@@ -115,11 +107,8 @@ pub struct NotePatch {
 impl NoteDraft {
     /// Only a snippet is read for a language: a checklist has no body, and a Note's is prose.
     pub fn into_note(self, id: String, now: DateTime<Utc>) -> Note {
-        let language = if self.kind.has_language() {
-            language::for_draft(&self)
-        } else {
-            Language::default()
-        };
+        let language =
+            if self.kind.has_language() { language::for_draft(&self) } else { Language::default() };
         let tags = normalize_tags(&self.tags);
         let items = checklist::normalize_items(&self.items);
 
@@ -209,8 +198,7 @@ const EXPIRING_SOON: TimeDelta = TimeDelta::days(3);
 
 /// The decision, not the rendering: the dated variants carry a date and not a label,
 /// so "4 min ago" ages on screen without a round trip.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NoteFooter {
     Source {
         value: String,
@@ -229,10 +217,8 @@ pub enum NoteFooter {
 }
 
 /// `flatten`: the front end has a single note type.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct DisplayNote {
-    #[serde(flatten)]
     pub note: Note,
     pub footer: NoteFooter,
     pub expiring_soon: bool,
@@ -260,8 +246,7 @@ pub struct DisplayNote {
 }
 
 /// One line of a Note as a card draws it, read from its Markdown by `notes::markdown`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OutlineLine {
     Heading {
         text: String,
@@ -292,11 +277,7 @@ impl OutlineLine {
         let indent = |depth: &u32| "  ".repeat(usize::try_from(*depth).unwrap_or(0));
         match self {
             Self::Heading { text } | Self::Text { text } | Self::Code { text } => text.clone(),
-            Self::Item {
-                text,
-                depth,
-                marker,
-            } => format!("{}{marker} {text}", indent(depth)),
+            Self::Item { text, depth, marker } => format!("{}{marker} {text}", indent(depth)),
             Self::Task { text, depth, done } => {
                 format!("{}{} {text}", indent(depth), if *done { '☑' } else { '☐' })
             }
@@ -315,8 +296,7 @@ impl OutlineLine {
 }
 
 /// A Note shown a slide at a time, as `notes::markdown::present` cuts it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Presentation {
     /// Each slide's Markdown, as the body holds it: the slide is drawn by the rich editor.
     pub slides: Vec<String>,
@@ -325,8 +305,7 @@ pub struct Presentation {
 }
 
 /// A heading of the Note in its mind map, with the slide it is on and the headings under it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapNode {
     pub text: String,
     pub slide: u32,
@@ -351,9 +330,7 @@ impl DisplayNote {
     /// The age a list sorted by creation shows: a deadline or a source keeps its place.
     pub fn dated_by_creation(&mut self) {
         if matches!(self.footer, NoteFooter::Age { .. }) {
-            self.footer = NoteFooter::Created {
-                at: self.note.created_at,
-            };
+            self.footer = NoteFooter::Created { at: self.note.created_at };
         }
     }
 
@@ -373,11 +350,7 @@ impl DisplayNote {
             // One parse for both: the words a copy must not mistake for the Markdown, and the
             // lines the card draws.
             let lines = markdown::outline(&self.note.content);
-            let readable = lines
-                .iter()
-                .map(OutlineLine::plain)
-                .collect::<Vec<_>>()
-                .join("\n");
+            let readable = lines.iter().map(OutlineLine::plain).collect::<Vec<_>>().join("\n");
             // Marked cut even when it fits: a copy taken from the list would copy the words
             // without their Markdown.
             if readable != self.note.content {
@@ -405,14 +378,8 @@ fn outline_preview(lines: Vec<OutlineLine>) -> Vec<OutlineLine> {
             break;
         }
         let text = line.text_mut();
-        let rows_end = text
-            .match_indices('\n')
-            .nth(rows_left - 1)
-            .map_or(text.len(), |(at, _)| at);
-        let end = text[..rows_end]
-            .char_indices()
-            .nth(chars_left)
-            .map_or(rows_end, |(at, _)| at);
+        let rows_end = text.match_indices('\n').nth(rows_left - 1).map_or(text.len(), |(at, _)| at);
+        let end = text[..rows_end].char_indices().nth(chars_left).map_or(rows_end, |(at, _)| at);
         text.truncate(end);
 
         rows_left = rows_left.saturating_sub(text.lines().count().max(1));
@@ -425,10 +392,7 @@ fn outline_preview(lines: Vec<OutlineLine>) -> Vec<OutlineLine> {
 
 /// `None` when the body already fits, which is most snippets.
 fn preview_of(body: &str) -> Option<String> {
-    let lines_end = body
-        .match_indices('\n')
-        .nth(PREVIEW_LINES - 1)
-        .map_or(body.len(), |(at, _)| at);
+    let lines_end = body.match_indices('\n').nth(PREVIEW_LINES - 1).map_or(body.len(), |(at, _)| at);
     let end = body[..lines_end]
         .char_indices()
         .nth(PREVIEW_CHARS)
@@ -449,9 +413,7 @@ impl Note {
         match self.kind {
             NoteKind::Note => Cow::Owned(markdown::plain(&self.content)),
             NoteKind::Drawing => Cow::Owned(drawing::words(&self.content)),
-            NoteKind::Snippet | NoteKind::Checklist | NoteKind::Calc => {
-                Cow::Borrowed(&self.content)
-            }
+            NoteKind::Snippet | NoteKind::Checklist | NoteKind::Calc => Cow::Borrowed(&self.content),
         }
     }
 
@@ -461,8 +423,7 @@ impl Note {
     pub fn normalized(mut self) -> Self {
         self.tags = normalize_tags(&self.tags);
         self.items = checklist::normalize_items(&self.items);
-        self.placeholder_values =
-            placeholder::normalize_values(std::mem::take(&mut self.placeholder_values));
+        self.placeholder_values = placeholder::normalize_values(std::mem::take(&mut self.placeholder_values));
 
         self
     }
@@ -471,14 +432,7 @@ impl Note {
     /// history stays with the original: the copy starts its own.
     #[must_use]
     pub fn duplicate(self, id: String, title: String, now: DateTime<Utc>) -> Self {
-        Self {
-            id,
-            title,
-            pinned: false,
-            created_at: now,
-            updated_at: now,
-            ..self
-        }
+        Self { id, title, pinned: false, created_at: now, updated_at: now, ..self }
     }
 }
 
@@ -527,20 +481,11 @@ fn footer_of(note: &Note) -> NoteFooter {
         return NoteFooter::Expiry { at };
     }
 
-    if let Some(root) = note
-        .source
-        .split(" / ")
-        .next()
-        .filter(|root| !root.trim().is_empty())
-    {
-        return NoteFooter::Source {
-            value: root.to_string(),
-        };
+    if let Some(root) = note.source.split(" / ").next().filter(|root| !root.trim().is_empty()) {
+        return NoteFooter::Source { value: root.to_string() };
     }
 
-    NoteFooter::Age {
-        at: note.updated_at,
-    }
+    NoteFooter::Age { at: note.updated_at }
 }
 
 pub(crate) fn expires_soon(note: &Note, now: DateTime<Utc>) -> bool {
@@ -554,19 +499,16 @@ pub(crate) fn expires_soon(note: &Note, now: DateTime<Utc>) -> bool {
 }
 
 /// Where a note sat before a batch moved it — the only thing that can put it back.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct NotePlacement {
     pub note_id: String,
     pub space_id: String,
     /// The folder the move took it out of, which the undo puts it back into while it exists.
-    #[serde(default)]
     pub folder_id: Option<String>,
 }
 
 /// A note's priority before a batch moved it: its undo puts back each note's own.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotePriority {
     pub note_id: String,
     pub priority: Priority,
@@ -574,15 +516,13 @@ pub struct NotePriority {
 
 /// One tag on one note: a batch answers pair by pair, so its undo cannot strip a tag the note
 /// already carried.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct NoteTag {
     pub note_id: String,
     pub tag: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct TagUsage {
     pub tag: String,
     pub note_count: u32,
@@ -622,605 +562,612 @@ pub fn normalize_tags(tags: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// What deleting a space or a folder does to the notes it holds: they live on elsewhere, or go to
+/// the trash with it. Never erased: only emptying the trash, or its retention, is final.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HeldNotes {
+    #[default]
+    Keep,
+    Trash,
+}
+
 #[cfg(test)]
 mod tests {
+    use chrono::TimeDelta;
+
     use super::*;
-    use crate::notes::fixtures::{NOW, at, note as sample};
+    use crate::notes::fixtures::{NOW, at, note};
 
-    #[test]
-    fn a_rename_normalises_its_sources_and_refuses_a_blank_target() {
-        let (sources, target) =
-            retagging(&["#Auth".to_string(), "auth".to_string()], " #identity ").unwrap();
+    const PYTHON: &str = "#!/usr/bin/env python\nprint(1)";
 
-        assert_eq!(sources, ["Auth"]);
-        assert_eq!(target, "identity");
-        assert_eq!(retagging(&sources, " # ").unwrap_err().field, "tag");
+    fn later() -> DateTime<Utc> {
+        at("2026-07-26T10:00:00.000Z")
     }
 
-    #[test]
-    fn an_imported_note_is_brought_to_the_rules_of_a_write() {
-        let imported = Note {
-            tags: vec!["#auth".to_string(), "Auth".to_string(), " ".to_string()],
-            placeholder_values: BTreeMap::from([
-                ("host".to_string(), "db".to_string()),
-                ("not a field".to_string(), "x".to_string()),
-            ]),
-            ..sample()
-        }
-        .normalized();
-
-        assert_eq!(imported.tags, ["auth"]);
-        assert_eq!(imported.placeholder_values.len(), 1);
+    fn strings(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_string()).collect()
     }
 
-    fn normalized(tags: &[&str]) -> Vec<String> {
-        normalize_tags(&tags.iter().copied().map(String::from).collect::<Vec<_>>())
+    fn item(text: &str, done: bool) -> ChecklistItem {
+        ChecklistItem { text: text.into(), done }
     }
 
-    #[test]
-    fn padding_and_blanks_are_dropped() {
-        assert_eq!(
-            normalized(&["  urgent ", "", "   ", "later"]),
-            ["urgent", "later"]
-        );
-    }
-
-    #[test]
-    fn a_duplicate_keeps_its_first_spelling() {
-        assert_eq!(normalized(&["Urgent", "urgent", "URGENT"]), ["Urgent"]);
-    }
-
-    #[test]
-    fn only_leading_hashes_are_stripped() {
-        assert_eq!(normalized(&["##c++", "a#b"]), ["c++", "a#b"]);
-    }
-
-    #[test]
-    fn a_tag_reduced_to_nothing_is_dropped_rather_than_stored_empty() {
-        assert!(normalized(&[" # ", "#"]).is_empty());
-    }
-
-    #[test]
-    fn tag_case_folding_reaches_beyond_ascii() {
-        assert_eq!(normalized(&["Étape", "étape"]), ["Étape"]);
-    }
-
-    fn now() -> DateTime<Utc> {
-        at(NOW)
-    }
-
-    fn expiring(at_iso: &str) -> Note {
-        Note {
-            lifecycle: NoteLifecycle::Expires { at: at(at_iso) },
-            ..sample()
-        }
-    }
-
-    fn draft(language: Language, content: &str) -> NoteDraft {
+    fn draft(kind: NoteKind, language: Language, content: &str) -> NoteDraft {
         NoteDraft {
-            space_id: "s-1".to_string(),
-            folder_id: None,
-            title: "Title".to_string(),
+            space_id: "s-1".into(),
+            folder_id: Some("f-1".into()),
+            title: "Deploy".into(),
             language,
-            content: content.to_string(),
-            source: "API Gateway".to_string(),
-            tags: vec!["  #Urgent ".to_string(), "urgent".to_string()],
+            content: content.into(),
+            source: "Ops / Deploy".into(),
+            tags: strings(&["#ops", "OPS", " deploy "]),
             pinned: true,
             lifecycle: NoteLifecycle::Permanent,
-            kind: NoteKind::Snippet,
-            priority: Priority::None,
-            items: Vec::new(),
+            kind,
+            priority: Priority::High,
+            items: vec![item(" a ", true), item("  ", false)],
+        }
+    }
+
+    fn of_kind(kind: NoteKind, content: &str) -> Note {
+        Note { kind, content: content.into(), ..note() }
+    }
+
+    fn patched(mut target: Note, patch: &NotePatch) -> Note {
+        patch.apply(&mut target, later());
+        target
+    }
+
+    fn preview(target: Note) -> DisplayNote {
+        let mut shown = decorate(target, at(NOW));
+        shown.cut_to_preview(at(NOW).date_naive());
+        shown
+    }
+
+    // --- A draft becomes a note.
+
+    #[test]
+    fn a_draft_becomes_a_note_dated_now_under_the_given_id() {
+        let made = draft(NoteKind::Snippet, Language::Sh, "ls").into_note("n-9".into(), at(NOW));
+
+        assert_eq!(made.id, "n-9");
+        assert_eq!((made.created_at, made.updated_at), (at(NOW), at(NOW)));
+        assert_eq!(made.folder_id.as_deref(), Some("f-1"));
+        assert_eq!(made.space_id, "s-1");
+        assert_eq!(made.title, "Deploy");
+        assert_eq!(made.source, "Ops / Deploy");
+        assert!(made.pinned);
+        assert_eq!(made.priority, Priority::High);
+        assert!(made.placeholder_values.is_empty());
+    }
+
+    #[test]
+    fn a_draft_s_tags_and_items_are_brought_to_the_rules() {
+        let made = draft(NoteKind::Checklist, Language::Txt, "").into_note("n".into(), at(NOW));
+
+        assert_eq!(made.tags, ["ops", "deploy"]);
+        assert_eq!(made.items, [item("a", true)]);
+    }
+
+    #[test]
+    fn a_snippet_draft_keeps_the_language_chosen_or_detects_one() {
+        let chosen = draft(NoteKind::Snippet, Language::Sh, PYTHON).into_note("n".into(), at(NOW));
+        let detected = draft(NoteKind::Snippet, Language::Txt, PYTHON).into_note("n".into(), at(NOW));
+
+        assert_eq!(chosen.language, Language::Sh);
+        assert_eq!(detected.language, Language::Py);
+    }
+
+    #[test]
+    fn a_draft_of_another_kind_has_no_language() {
+        for kind in [NoteKind::Note, NoteKind::Checklist, NoteKind::Calc, NoteKind::Drawing] {
+            let made = draft(kind, Language::Py, PYTHON).into_note("n".into(), at(NOW));
+
+            assert_eq!(made.language, Language::Txt, "{kind}");
+        }
+    }
+
+    // --- A patch edits a note.
+
+    #[test]
+    fn an_empty_patch_changes_nothing_not_even_the_date() {
+        assert_eq!(patched(note(), &NotePatch::default()), note());
+    }
+
+    #[test]
+    fn each_field_a_patch_sets_is_written_and_dates_the_edit() {
+        type Written = fn(&Note) -> bool;
+        let cases: [(NotePatch, Written); 8] = [
+            (NotePatch { title: Some("New".into()), ..NotePatch::default() }, |n| n.title == "New"),
+            (NotePatch { content: Some("body".into()), ..NotePatch::default() }, |n| n.content == "body"),
+            (NotePatch { source: Some("A / B".into()), ..NotePatch::default() }, |n| n.source == "A / B"),
+            (NotePatch { pinned: Some(true), ..NotePatch::default() }, |n| n.pinned),
+            (NotePatch { language: Some(Language::Rs), ..NotePatch::default() }, |n| {
+                n.language == Language::Rs
+            }),
+            (NotePatch { space_id: Some("s-2".into()), ..NotePatch::default() }, |n| n.space_id == "s-2"),
+            (NotePatch { kind: Some(NoteKind::Calc), ..NotePatch::default() }, |n| n.kind == NoteKind::Calc),
+            (
+                NotePatch { lifecycle: Some(NoteLifecycle::Expires { at: later() }), ..NotePatch::default() },
+                |n| n.lifecycle == NoteLifecycle::Expires { at: later() },
+            ),
+        ];
+
+        for (patch, written) in cases {
+            let edited = patched(note(), &patch);
+
+            assert!(written(&edited), "{patch:?}");
+            assert_eq!(edited.updated_at, later(), "{patch:?}");
+            assert_eq!(edited.created_at, at(NOW));
         }
     }
 
     #[test]
-    fn a_draft_becomes_a_note_carrying_the_id_and_the_instant_it_was_given() {
-        let note = draft(Language::Md, "some prose").into_note("n-7".to_string(), now());
-
-        assert_eq!(note.id, "n-7");
-        assert_eq!(note.created_at, now());
-        assert_eq!(note.updated_at, now());
-    }
-
-    #[test]
-    fn turning_a_draft_into_a_note_detects_the_language_and_normalizes_the_tags() {
-        let note = draft(Language::Txt, "{\"a\": 1}").into_note("n-7".to_string(), now());
-
-        assert_eq!(note.language, Language::Json);
-        assert_eq!(note.tags, ["Urgent"]);
-    }
-
-    #[test]
-    fn turning_a_draft_into_a_note_leaves_everything_else_alone() {
-        let note = draft(Language::Md, "SELECT 1").into_note("n-7".to_string(), now());
-
-        assert_eq!(note.language, Language::Md);
-        assert_eq!(note.content, "SELECT 1");
-        assert_eq!(note.space_id, "s-1");
-        assert_eq!(note.source, "API Gateway");
-        assert!(note.pinned);
-    }
-
-    #[test]
-    fn a_patch_only_touches_the_fields_it_carries() {
-        let mut note = sample();
+    fn a_field_written_back_as_it_was_is_no_edit() {
+        let same = note();
         let patch = NotePatch {
-            title: Some("New".to_string()),
+            space_id: Some(same.space_id.clone()),
+            title: Some(same.title.clone()),
+            content: Some(same.content.clone()),
+            tags: Some(strings(&[" #auth "])),
+            pinned: Some(same.pinned),
             ..NotePatch::default()
         };
 
-        patch.apply(&mut note, at("2026-07-25T10:00:00.000Z"));
+        let edited = patched(same, &patch);
 
-        assert_eq!(note.title, "New");
-        assert_eq!(note.content, "Content");
-        assert_eq!(note.tags, ["auth"]);
-        assert_eq!(note.updated_at, at("2026-07-25T10:00:00.000Z"));
-        assert_eq!(note.created_at, now());
+        assert_eq!(edited.updated_at, at(NOW));
+        assert_eq!(edited.tags, ["auth"]);
     }
 
     #[test]
-    fn a_patch_that_changes_nothing_leaves_the_date_alone() {
-        let mut note = sample();
-        let patch = NotePatch {
-            title: Some(note.title.clone()),
-            content: Some(note.content.clone()),
-            tags: Some(vec!["#auth".to_string()]),
-            ..NotePatch::default()
-        };
+    fn pictures_alone_are_no_edit_of_the_note() {
+        let patch = NotePatch { pictures: Some(drawing::DrawingPictures::default()), ..NotePatch::default() };
 
-        patch.apply(&mut note, at("2026-07-25T10:00:00.000Z"));
-
-        assert_eq!(note.updated_at, now());
+        assert_eq!(patched(note(), &patch), note());
     }
 
     #[test]
-    fn a_patch_normalizes_the_tags_it_replaces() {
-        let mut note = sample();
+    fn a_patch_s_tags_and_items_are_brought_to_the_rules() {
         let patch = NotePatch {
-            tags: Some(vec![
-                "  #Ops ".to_string(),
-                "OPS".to_string(),
-                " ".to_string(),
-            ]),
+            tags: Some(strings(&["##ci", "CI", "  "])),
+            items: Some(vec![item("  x ", false), item("", true)]),
             ..NotePatch::default()
         };
 
-        patch.apply(&mut note, now());
+        let edited = patched(note(), &patch);
 
-        assert_eq!(note.tags, ["Ops"]);
+        assert_eq!(edited.tags, ["ci"]);
+        assert_eq!(edited.items, [item("x", false)]);
     }
 
     #[test]
-    fn typing_into_an_empty_note_keeps_it_a_note() {
-        let mut note = Note {
-            kind: NoteKind::Note,
-            content: String::new(),
-            ..sample()
-        };
-        let patch = NotePatch {
-            content: Some("## Standup\n\nSELECT 1 is slow".to_string()),
-            ..NotePatch::default()
-        };
+    fn moving_to_another_space_leaves_the_folder_and_staying_keeps_it() {
+        let filed = Note { folder_id: Some("f-1".into()), ..note() };
+        let moving = NotePatch { space_id: Some("s-2".into()), ..NotePatch::default() };
+        let staying = NotePatch { space_id: Some(filed.space_id.clone()), ..NotePatch::default() };
 
-        patch.apply(&mut note, now());
-
-        assert_eq!(note.kind, NoteKind::Note);
-        assert_eq!(note.language, Language::Txt);
+        assert_eq!(patched(filed.clone(), &moving).folder_id, None);
+        assert_eq!(patched(filed, &staying).folder_id.as_deref(), Some("f-1"));
     }
 
     #[test]
-    fn a_patch_filling_an_empty_snippet_detects_its_language() {
-        let mut note = Note {
-            language: Language::Txt,
-            content: String::new(),
-            ..sample()
-        };
-        let patch = NotePatch {
-            content: Some("SELECT 1".to_string()),
-            ..NotePatch::default()
-        };
+    fn a_note_leaving_the_snippets_loses_its_language() {
+        let snippet = Note { language: Language::Py, ..of_kind(NoteKind::Snippet, PYTHON) };
+        let patch =
+            NotePatch { kind: Some(NoteKind::Note), language: Some(Language::Py), ..NotePatch::default() };
 
-        patch.apply(&mut note, now());
-
-        assert_eq!(note.language, Language::Sql);
+        assert_eq!(patched(snippet, &patch).language, Language::Txt);
     }
 
     #[test]
-    fn a_patch_gives_a_note_no_language() {
-        let mut note = Note {
-            kind: NoteKind::Note,
-            ..sample()
-        };
-        let patch = NotePatch {
-            language: Some(Language::Sql),
-            ..NotePatch::default()
-        };
+    fn an_empty_snippet_s_first_content_decides_its_language() {
+        let empty = of_kind(NoteKind::Snippet, "  ");
+        let patch = NotePatch { content: Some(PYTHON.into()), ..NotePatch::default() };
 
-        patch.apply(&mut note, now());
-
-        assert_eq!(note.language, Language::Txt);
+        assert_eq!(patched(empty, &patch).language, Language::Py);
     }
 
-    /// Code pasted into an empty Note: the note leaves for the code field.
+    #[test]
+    fn a_language_already_there_or_chosen_is_not_detected_over() {
+        let patch = NotePatch { content: Some(PYTHON.into()), ..NotePatch::default() };
+        let chosen = NotePatch { language: Some(Language::Sh), ..patch.clone() };
+        let written = of_kind(NoteKind::Snippet, "echo hi");
+        let set = Note { language: Language::Rs, ..of_kind(NoteKind::Snippet, "") };
+
+        assert_eq!(patched(written, &patch).language, Language::Txt);
+        assert_eq!(patched(set, &patch).language, Language::Rs);
+        assert_eq!(patched(of_kind(NoteKind::Snippet, ""), &chosen).language, Language::Sh);
+    }
+
+    #[test]
+    fn a_note_written_as_prose_is_not_read_for_a_language() {
+        let patch = NotePatch { content: Some(PYTHON.into()), ..NotePatch::default() };
+
+        for kind in [NoteKind::Note, NoteKind::Checklist] {
+            assert_eq!(patched(of_kind(kind, ""), &patch).language, Language::Txt, "{kind}");
+        }
+    }
+
     #[test]
     fn a_note_turned_into_a_snippet_takes_the_language_it_is_given() {
-        let mut note = Note {
-            kind: NoteKind::Note,
-            content: String::new(),
-            ..sample()
-        };
         let patch = NotePatch {
             kind: Some(NoteKind::Snippet),
             language: Some(Language::Sql),
-            content: Some("SELECT 1".to_string()),
+            content: Some("SELECT 1".into()),
             ..NotePatch::default()
         };
 
-        patch.apply(&mut note, now());
+        let edited = patched(of_kind(NoteKind::Note, ""), &patch);
 
-        assert_eq!(note.kind, NoteKind::Snippet);
-        assert_eq!(note.language, Language::Sql);
+        assert_eq!((edited.kind, edited.language), (NoteKind::Snippet, Language::Sql));
     }
 
-    const DRAWING: &str = r#"{"scene":{"objects":[{"type":"Textbox","text":"Fill {{host}}"}]}}"#;
+    // --- What a card shows.
 
-    /// Its scene is no text a card could draw: nothing of the body goes, and the card asks for
-    /// its picture.
     #[test]
-    fn a_drawing_reaches_a_card_without_its_scene() {
-        let mut note = decorate(
-            Note {
-                kind: NoteKind::Drawing,
-                content: DRAWING.to_string(),
-                ..sample()
-            },
-            now(),
-        );
+    fn the_footer_is_the_deadline_then_the_source_s_root_then_the_age() {
+        let expiring =
+            Note { lifecycle: NoteLifecycle::Expires { at: later() }, source: "API / Auth".into(), ..note() };
+        // Unpinned: the source was once shown on pinned notes alone.
+        let sourced = Note { source: "API Gateway / Auth / Tokens".into(), pinned: false, ..note() };
+        let blank_root = Note { source: "  / Auth".into(), ..note() };
 
-        note.cut_to_preview(chrono::NaiveDate::MIN);
-
-        assert_eq!(note.content, "");
-        assert!(note.truncated);
+        assert_eq!(decorate(expiring, at(NOW)).footer, NoteFooter::Expiry { at: later() });
+        assert_eq!(decorate(sourced, at(NOW)).footer, NoteFooter::Source { value: "API Gateway".into() });
+        assert_eq!(decorate(blank_root, at(NOW)).footer, NoteFooter::Age { at: at(NOW) });
+        assert_eq!(decorate(note(), at(NOW)).footer, NoteFooter::Age { at: at(NOW) });
     }
 
     #[test]
-    fn a_drawing_reads_as_its_words_and_holds_no_field_to_fill() {
-        let note = Note {
-            kind: NoteKind::Drawing,
-            content: DRAWING.to_string(),
-            ..sample()
+    fn a_list_by_creation_dates_the_age_from_creation_and_leaves_the_rest() {
+        let edited = Note { created_at: at("2026-01-01T00:00:00.000Z"), ..note() };
+        let mut aged = decorate(edited.clone(), at(NOW));
+        let mut sourced = decorate(Note { source: "API".into(), ..edited }, at(NOW));
+
+        aged.dated_by_creation();
+        sourced.dated_by_creation();
+
+        assert_eq!(aged.footer, NoteFooter::Created { at: at("2026-01-01T00:00:00.000Z") });
+        assert_eq!(sourced.footer, NoteFooter::Source { value: "API".into() });
+    }
+
+    #[test]
+    fn a_note_expires_soon_from_three_days_before_its_deadline() {
+        let now = at(NOW);
+        let three_days = TimeDelta::days(3);
+        let one_second = TimeDelta::seconds(1);
+
+        for (deadline, soon) in [
+            (now + three_days + one_second, false),
+            (now + three_days, true),
+            (now, true),
+            (now - three_days, true),
+        ] {
+            let expiring = Note { lifecycle: NoteLifecycle::Expires { at: deadline }, ..note() };
+
+            assert_eq!(expires_soon(&expiring, now), soon, "{deadline}");
+            assert_eq!(decorate(expiring, now).expiring_soon, soon);
+        }
+        assert!(!expires_soon(&note(), now));
+    }
+
+    #[test]
+    fn a_card_lists_the_fields_of_its_text_with_their_stored_values() {
+        let snippet = Note {
+            content: "ssh {{user}}@{{host=db}}".into(),
+            placeholder_values: [("user".to_string(), "ada".to_string())].into(),
+            ..note()
         };
 
-        assert_eq!(note.readable_body(), "Fill {{host}}");
-        let shown = decorate(note, now());
-        assert!(shown.placeholders.is_empty());
-        assert_eq!(shown.copy_text, None);
-    }
+        let fields = decorate(snippet, at(NOW)).placeholders;
 
-    /// Cut even when it fits, so the list never passes the words off as the Markdown.
-    #[test]
-    fn a_note_reaches_a_card_without_its_markdown() {
-        let mut note = decorate(
-            Note {
-                kind: NoteKind::Note,
-                content: "- [x] **ship** it".to_string(),
-                ..sample()
-            },
-            now(),
-        );
-
-        note.cut_to_preview(chrono::NaiveDate::MIN);
-
-        assert_eq!(note.content, "☑ ship it");
-        assert!(note.truncated);
-        assert_eq!(
-            note.outline,
-            [OutlineLine::Task {
-                text: "ship it".to_string(),
-                depth: 0,
-                done: true
-            }]
-        );
+        let found: Vec<_> = fields
+            .iter()
+            .map(|field| (field.name.as_str(), field.value.as_str(), field.default_value.as_str()))
+            .collect();
+        assert_eq!(found, [("user", "ada", ""), ("host", "", "db")]);
     }
 
     #[test]
-    fn a_notes_card_draws_its_heading_and_its_items() {
-        let mut note = decorate(
-            Note {
-                kind: NoteKind::Note,
-                content: "## Décisions\n\n- Bascule le 14/10\n- Réplica d'abord".to_string(),
-                ..sample()
-            },
-            now(),
-        );
+    fn words_written_on_a_drawing_are_no_field() {
+        let drawing = of_kind(NoteKind::Drawing, r#"{"scene":{"objects":[{"text":"{{host}}"}]}}"#);
 
-        note.cut_to_preview(chrono::NaiveDate::MIN);
+        assert!(decorate(drawing, at(NOW)).placeholders.is_empty());
+    }
 
-        let item = |text: &str| OutlineLine::Item {
-            text: text.to_string(),
-            depth: 0,
-            marker: "•".to_string(),
+    #[test]
+    fn only_a_todo_list_copies_as_something_other_than_its_body() {
+        let list = Note { items: vec![item("a", true)], ..of_kind(NoteKind::Checklist, "") };
+
+        assert_eq!(decorate(list, at(NOW)).copy_text.as_deref(), Some("- [x] a"));
+        for kind in [NoteKind::Snippet, NoteKind::Note, NoteKind::Calc, NoteKind::Drawing] {
+            assert_eq!(decorate(of_kind(kind, "x"), at(NOW)).copy_text, None, "{kind}");
+        }
+    }
+
+    #[test]
+    fn a_global_variable_becomes_a_field_s_default_and_never_its_value() {
+        let snippet = Note {
+            content: "{{host=localhost}} {{port}}".into(),
+            placeholder_values: [("port".to_string(), "6543".to_string())].into(),
+            ..note()
         };
+        let globals = [
+            ("host".to_string(), "db".to_string()),
+            ("port".to_string(), "5432".to_string()),
+            ("unused".to_string(), "x".to_string()),
+        ]
+        .into();
+        let mut shown = decorate(snippet, at(NOW));
+
+        apply_global_defaults(&mut shown, &globals);
+
+        let found: Vec<_> = shown
+            .placeholders
+            .iter()
+            .map(|field| (field.name.as_str(), field.value.as_str(), field.default_value.as_str()))
+            .collect();
+        assert_eq!(found, [("host", "", "db"), ("port", "6543", "5432")]);
+    }
+
+    // --- A list sends previews.
+
+    #[test]
+    fn a_body_that_fits_the_card_is_sent_whole() {
+        let lines = ["1", "2", "3", "4", "5"].join("\n");
+        let chars = "x".repeat(PREVIEW_CHARS);
+
+        for body in [lines, chars, String::new()] {
+            let shown = preview(of_kind(NoteKind::Snippet, &body));
+
+            assert_eq!(shown.content, body);
+            assert!(!shown.truncated);
+        }
+    }
+
+    #[test]
+    fn a_body_past_five_lines_is_cut_to_five() {
+        let shown = preview(of_kind(NoteKind::Snippet, "1\n2\n3\n4\n5\n6"));
+
+        assert_eq!(shown.content, "1\n2\n3\n4\n5");
+        assert!(shown.truncated);
+    }
+
+    #[test]
+    fn a_body_past_a_thousand_characters_is_cut_on_a_character() {
+        let shown = preview(of_kind(NoteKind::Snippet, &"é".repeat(PREVIEW_CHARS + 1)));
+
+        assert_eq!(shown.content, "é".repeat(PREVIEW_CHARS));
+        assert!(shown.truncated);
+    }
+
+    #[test]
+    fn a_note_s_preview_is_its_words_and_its_card_lines() {
+        let shown = preview(of_kind(NoteKind::Note, "# Plan\n\n- [x] **ship**"));
+
+        assert_eq!(shown.content, "Plan\n☑ ship");
+        assert!(shown.truncated);
         assert_eq!(
-            note.outline,
+            shown.outline,
             [
-                OutlineLine::Heading {
-                    text: "Décisions".to_string()
-                },
-                item("Bascule le 14/10"),
-                item("Réplica d'abord"),
+                OutlineLine::Heading { text: "Plan".into() },
+                OutlineLine::Task { text: "ship".into(), depth: 0, done: true },
             ]
         );
     }
 
-    /// A code block is one entry of several lines: the card's room is counted in lines.
     #[test]
-    fn a_notes_card_holds_as_many_lines_as_any_card() {
-        let body = format!("# Title\n\n```sh\n{}\n```", ["one"; 9].join("\n"));
-        let mut note = decorate(
-            Note {
-                kind: NoteKind::Note,
-                content: body,
-                ..sample()
-            },
-            now(),
-        );
+    fn a_note_without_markup_that_fits_is_sent_whole() {
+        let shown = preview(of_kind(NoteKind::Note, "Just words."));
 
-        note.cut_to_preview(chrono::NaiveDate::MIN);
-
-        assert_eq!(note.outline.len(), 2);
-        let OutlineLine::Code { text } = &note.outline[1] else {
-            panic!("the second line is the code block");
-        };
-        assert_eq!(text.lines().count(), PREVIEW_LINES - 1);
+        assert_eq!(shown.content, "Just words.");
+        assert!(!shown.truncated);
     }
 
     #[test]
-    fn a_snippets_card_has_no_outline() {
-        let mut note = decorate(
-            Note {
-                content: "# not a heading, a comment".to_string(),
-                language: Language::Sh,
-                ..sample()
-            },
-            now(),
-        );
+    fn a_note_s_card_lines_stop_at_five_rows_a_code_block_counting_each_of_its_own() {
+        let body = "intro\n\n```\na\nb\nc\nd\ne\n```\n\nafter";
 
-        note.cut_to_preview(chrono::NaiveDate::MIN);
-
-        assert!(note.outline.is_empty());
-    }
-
-    #[test]
-    fn a_text_snippet_keeps_its_markdown_characters_on_a_card() {
-        let mut note = decorate(
-            Note {
-                language: Language::Txt,
-                content: "- [x] **ship** it".to_string(),
-                ..sample()
-            },
-            now(),
-        );
-
-        note.cut_to_preview(chrono::NaiveDate::MIN);
-
-        assert_eq!(note.content, "- [x] **ship** it");
-        assert!(!note.truncated);
-    }
-
-    #[test]
-    fn a_snippet_keeps_its_characters_on_a_card() {
-        let mut note = decorate(
-            Note {
-                language: Language::Sh,
-                content: "echo **not bold**".to_string(),
-                ..sample()
-            },
-            now(),
-        );
-
-        note.cut_to_preview(chrono::NaiveDate::MIN);
-
-        assert_eq!(note.content, "echo **not bold**");
-        assert!(!note.truncated);
-    }
-
-    #[test]
-    fn an_ordinary_note_shows_the_age_of_its_last_change() {
-        let footer = footer_of(&sample());
-
-        assert_eq!(footer, NoteFooter::Age { at: at(NOW) });
-    }
-
-    #[test]
-    fn only_a_snippet_is_given_a_guessed_language() {
-        for kind in [NoteKind::Checklist, NoteKind::Note] {
-            let draft = NoteDraft {
-                kind,
-                content: "{ \"a\": 1 }".to_string(),
-                ..draft(Language::Txt, "")
-            };
-
-            let note = draft.into_note("n-2".to_string(), now());
-
-            assert_eq!(note.language, Language::Txt, "{kind}");
-        }
-    }
-
-    #[test]
-    fn turning_a_note_into_a_checklist_does_not_trigger_a_detection() {
-        let mut note = Note {
-            language: Language::Txt,
-            content: String::new(),
-            ..sample()
-        };
-        let patch = NotePatch {
-            kind: Some(NoteKind::Checklist),
-            content: Some("{ \"a\": 1 }".to_string()),
-            ..NotePatch::default()
-        };
-
-        patch.apply(&mut note, now());
-
-        assert_eq!(note.language, Language::Txt);
-    }
-
-    #[test]
-    fn a_patch_replaces_the_whole_item_list_and_normalizes_it() {
-        let mut note = Note {
-            items: vec![ChecklistItem {
-                text: "Old".to_string(),
-                done: true,
-            }],
-            ..sample()
-        };
-        let patch = NotePatch {
-            items: Some(vec![
-                ChecklistItem {
-                    text: "  Ship it ".to_string(),
-                    done: false,
-                },
-                ChecklistItem {
-                    text: "   ".to_string(),
-                    done: false,
-                },
-            ]),
-            ..NotePatch::default()
-        };
-
-        patch.apply(&mut note, now());
+        let shown = preview(of_kind(NoteKind::Note, body));
 
         assert_eq!(
-            note.items,
-            [ChecklistItem {
-                text: "Ship it".to_string(),
-                done: false
-            }]
+            shown.outline,
+            [OutlineLine::Text { text: "intro".into() }, OutlineLine::Code { text: "a\nb\nc\nd".into() },]
         );
     }
 
     #[test]
-    fn a_patch_that_says_nothing_about_the_items_leaves_them_alone() {
-        let mut note = Note {
-            items: vec![ChecklistItem {
-                text: "Ship it".to_string(),
-                done: true,
-            }],
-            ..sample()
-        };
+    fn a_note_s_card_lines_stop_at_a_thousand_characters() {
+        let body = format!("{}\n\n{}\n\nlast", "a".repeat(600), "b".repeat(600));
 
-        NotePatch {
-            title: Some("T".to_string()),
-            ..NotePatch::default()
+        let shown = preview(of_kind(NoteKind::Note, &body));
+
+        assert_eq!(
+            shown.outline,
+            [OutlineLine::Text { text: "a".repeat(600) }, OutlineLine::Text { text: "b".repeat(400) },]
+        );
+    }
+
+    #[test]
+    fn a_drawing_sends_no_body_to_a_list() {
+        let shown = preview(of_kind(NoteKind::Drawing, r#"{"scene":{"objects":[]}}"#));
+
+        assert_eq!(shown.content, "");
+        assert!(shown.truncated);
+    }
+
+    #[test]
+    fn a_sheet_s_card_lines_are_read_from_the_whole_sheet_before_it_is_cut() {
+        let sheet = (1..=8).map(|n| n.to_string()).collect::<Vec<_>>().join("\n");
+
+        let shown = preview(of_kind(NoteKind::Calc, &sheet));
+
+        let expressions: Vec<_> = shown.calc.iter().map(|line| line.expression.as_str()).collect();
+        assert_eq!(expressions, ["5", "6", "7", "8"]);
+        assert_eq!(shown.content, "1\n2\n3\n4\n5");
+    }
+
+    #[test]
+    fn a_snippet_keeps_its_markdown_characters_on_a_card() {
+        let shown = preview(of_kind(NoteKind::Snippet, "- [x] **ship** it"));
+
+        assert_eq!(shown.content, "- [x] **ship** it");
+        assert!(!shown.truncated);
+    }
+
+    #[test]
+    fn the_fields_are_read_from_the_whole_body_before_it_is_cut() {
+        let shown = preview(of_kind(NoteKind::Snippet, "1\n2\n3\n4\n5\npsql -h {{host}}"));
+
+        assert_eq!(shown.placeholders[0].name, "host");
+        assert!(shown.truncated);
+    }
+
+    #[test]
+    fn only_a_sheet_has_card_results_and_only_a_note_card_lines() {
+        let snippet = preview(of_kind(NoteKind::Snippet, "1 + 1\n# x"));
+
+        assert!(snippet.calc.is_empty());
+        assert!(snippet.outline.is_empty());
+    }
+
+    // --- The note itself.
+
+    #[test]
+    fn the_readable_body_is_what_a_card_shows_and_a_search_quotes() {
+        let drawing = r#"{"scene":{"objects":[{"text":"API"}]}}"#;
+
+        for (kind, content, readable) in [
+            (NoteKind::Note, "**bold** words", "bold words"),
+            (NoteKind::Drawing, drawing, "API"),
+            (NoteKind::Snippet, "**as is**", "**as is**"),
+            (NoteKind::Calc, "2 * 3", "2 * 3"),
+            (NoteKind::Checklist, "", ""),
+        ] {
+            assert_eq!(of_kind(kind, content).readable_body(), readable, "{kind}");
         }
-        .apply(&mut note, now());
-
-        assert_eq!(note.items.len(), 1);
     }
 
-    /// Shown for pinned notes alone, a context typed under the title was nowhere on its card (COD-21).
     #[test]
-    fn a_note_shows_the_first_segment_of_its_context_pinned_or_not() {
-        for pinned in [true, false] {
-            let note = Note {
-                pinned,
-                source: "API Gateway / Auth / Tokens".to_string(),
-                ..sample()
-            };
-
-            assert_eq!(
-                footer_of(&note),
-                NoteFooter::Source {
-                    value: "API Gateway".to_string()
-                }
-            );
+    fn only_a_note_is_rich_text() {
+        for kind in NoteKind::ALL {
+            assert_eq!(of_kind(kind, "").is_rich_text(), kind == NoteKind::Note, "{kind}");
         }
     }
 
     #[test]
-    fn a_note_without_context_falls_back_to_its_age() {
-        let note = Note {
-            pinned: true,
-            source: String::new(),
-            ..sample()
+    fn an_imported_note_is_brought_to_the_rules() {
+        let imported = Note {
+            tags: strings(&["#a", "A", ""]),
+            items: vec![item(" x ", false), item(" ", false)],
+            placeholder_values: [
+                ("host".to_string(), "db".to_string()),
+                ("port".to_string(), String::new()),
+                ("user.name".to_string(), "x".to_string()),
+            ]
+            .into(),
+            ..note()
         };
 
-        assert!(matches!(footer_of(&note), NoteFooter::Age { .. }));
+        let normalized = imported.normalized();
+
+        assert_eq!(normalized.tags, ["a"]);
+        assert_eq!(normalized.items, [item("x", false)]);
+        assert_eq!(normalized.placeholder_values, [("host".to_string(), "db".to_string())].into());
     }
 
     #[test]
-    fn an_expiring_note_shows_its_deadline_even_when_pinned() {
-        let note = Note {
+    fn a_duplicate_says_everything_the_note_says_under_a_new_id_and_title_unpinned_and_dated_now() {
+        let original = Note {
             pinned: true,
-            source: "API Gateway".to_string(),
-            ..expiring("2026-08-01T00:00:00.000Z")
+            folder_id: Some("f-1".into()),
+            priority: Priority::Urgent,
+            items: vec![item("a", true)],
+            placeholder_values: [("host".to_string(), "db".to_string())].into(),
+            ..note()
         };
 
-        assert!(matches!(footer_of(&note), NoteFooter::Expiry { .. }));
-    }
+        let copy = original.clone().duplicate("n-2".into(), "Copy".into(), later());
 
-    #[test]
-    fn a_permanent_note_never_counts_as_expiring_soon() {
-        assert!(!expires_soon(&sample(), now()));
-    }
-
-    #[test]
-    fn the_threshold_is_measured_in_fractions_of_a_day() {
-        assert!(!expires_soon(&expiring("2026-07-28T10:00:00.000Z"), now()));
-        assert!(expires_soon(&expiring("2026-07-28T08:00:00.000Z"), now()));
-    }
-
-    #[test]
-    fn an_already_expired_note_counts_as_expiring_soon() {
-        assert!(expires_soon(&expiring("2026-07-01T00:00:00.000Z"), now()));
-    }
-
-    /// A snippet's: a Note's preview is its words, tested on their own.
-    fn previewed(content: &str) -> DisplayNote {
-        let mut note = decorate(
+        assert_eq!(
+            copy,
             Note {
-                language: Language::Sh,
-                content: content.to_string(),
-                ..sample()
-            },
-            now(),
+                id: "n-2".into(),
+                title: "Copy".into(),
+                pinned: false,
+                created_at: later(),
+                updated_at: later(),
+                ..original
+            }
         );
-        note.cut_to_preview(chrono::NaiveDate::MIN);
-
-        note
     }
 
-    #[test]
-    fn a_body_that_fits_is_sent_whole_and_not_marked() {
-        for body in ["", "one", "1\n2\n3\n4\n5"] {
-            let note = previewed(body);
+    // --- Tags.
 
-            assert_eq!(note.content, body);
-            assert!(!note.truncated);
+    #[test]
+    fn a_tag_is_trimmed_of_spaces_and_leading_hashes() {
+        for (raw, tag) in [
+            ("urgent", Some("urgent")),
+            ("  #urgent ", Some("urgent")),
+            ("## urgent", Some("urgent")),
+            ("c#", Some("c#")),
+            ("a b", Some("a b")),
+            ("", None),
+            ("  ## ", None),
+        ] {
+            assert_eq!(normalize_tag(raw), tag, "{raw:?}");
         }
     }
 
     #[test]
-    fn a_long_body_keeps_the_lines_a_card_shows() {
-        let note = previewed("1\n2\n3\n4\n5\n6\n7");
+    fn tags_are_kept_once_each_folding_case_and_keeping_the_first_spelling_and_order() {
+        let tags = normalize_tags(&strings(&["Rust", "#ops", "rust", " ", "OPS", "Été", "été"]));
 
-        assert_eq!(note.content, "1\n2\n3\n4\n5");
-        assert!(note.truncated);
+        assert_eq!(tags, ["Rust", "ops", "Été"]);
     }
 
     #[test]
-    fn one_long_line_is_cut_on_a_character_boundary() {
-        let note = previewed(&"é".repeat(PREVIEW_CHARS * 3));
-
-        assert_eq!(note.content.chars().count(), PREVIEW_CHARS);
-        assert!(note.truncated);
+    fn a_tag_with_nothing_readable_is_refused_as_a_tag() {
+        assert_eq!(validated_tag(" #ci "), Ok("ci".to_string()));
+        assert_eq!(validated_tag("  # ").unwrap_err().field, "tag");
     }
 
-    /// Read before the cut: a list must still know a snippet has fields past its first lines.
     #[test]
-    fn the_fields_are_found_in_the_whole_body() {
-        let note = previewed("1\n2\n3\n4\n5\npsql -h {{host}}");
+    fn a_rename_normalises_its_sources_and_refuses_an_unreadable_target() {
+        assert_eq!(retagging(&strings(&["#a", "A", "b"]), "#c"), Ok((strings(&["a", "b"]), "c".to_string())));
+        assert_eq!(retagging(&strings(&["a"]), "#").unwrap_err().field, "tag");
+    }
 
-        assert_eq!(note.placeholders[0].name, "host");
+    // --- What is exported.
+
+    #[test]
+    fn a_note_is_written_in_camel_case_its_lifecycle_tagged_by_kind() {
+        let expiring = Note { lifecycle: NoteLifecycle::Expires { at: later() }, ..note() };
+
+        let json = serde_json::to_value(&expiring).unwrap();
+
+        assert_eq!(json["spaceId"], "s-1");
+        assert!(json.get("folderId").is_some());
+        assert!(json.get("createdAt").is_some() && json.get("placeholderValues").is_some());
+        assert_eq!(json["lifecycle"]["kind"], "expires");
+        assert_eq!(serde_json::to_value(note()).unwrap()["lifecycle"]["kind"], "permanent");
+        assert_eq!(serde_json::from_value::<Note>(json).unwrap(), expiring);
+    }
+
+    #[test]
+    fn a_note_from_an_older_export_reads_back_with_the_defaults_of_what_it_lacks() {
+        let mut json = serde_json::to_value(note()).unwrap();
+        let object = json.as_object_mut().unwrap();
+        for key in ["folderId", "kind", "priority", "items", "placeholderValues"] {
+            object.remove(key);
+        }
+
+        let read = serde_json::from_value::<Note>(json).unwrap();
+
+        assert_eq!(read.folder_id, None);
+        assert_eq!(read.kind, NoteKind::Snippet);
+        assert_eq!(read.priority, Priority::None);
+        assert!(read.items.is_empty() && read.placeholder_values.is_empty());
     }
 }

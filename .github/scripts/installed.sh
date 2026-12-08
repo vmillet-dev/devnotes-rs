@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Whether version $1 is the one installed by `packages.yml`: the AppImage in place is that
-# version's file (Linux), or the per-user install says that version (Windows). An update under
-# Windows finishes in an installer of its own: waited for, two minutes at most.
+# version's file (Linux), the application says that version and is whole (macOS), or the per-user
+# install says it (Windows). An update under Windows finishes in an installer of its own: waited for,
+# two minutes at most.
 set -euo pipefail
 expected=$1
 case "$expected" in
@@ -22,6 +23,17 @@ if [ "$RUNNER_OS" = Linux ]; then
   exit 0
 fi
 
+if [ "$RUNNER_OS" = macOS ]; then
+  app="$RUNNER_TEMP/installed/DevNotes.app"
+  found=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+  if [ "$found" != "$expected" ] || [ ! -x "$app/Contents/MacOS/devnotes" ]; then
+    echo "::error::the application in place is '$found', expected $expected"
+    exit 1
+  fi
+  echo "installed: $expected"
+  exit 0
+fi
+
 # The uninstall entry the NSIS installer writes under HKCU, a field of it.
 entry() {
   pwsh -NoProfile -Command "(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'DevNotes').$1" | tr -d '\r"'
@@ -29,7 +41,7 @@ entry() {
 for _ in $(seq 1 120); do
   found=$(entry DisplayVersion)
   folder=$(entry InstallLocation)
-  if [ "$found" = "$expected" ] && [ -f "$folder/devnotes.exe" ] && [ -f "$folder/identity/names.txt" ]; then
+  if [ "$found" = "$expected" ] && [ -f "$folder/devnotes.exe" ]; then
     echo "installed: $expected in $folder"
     exit 0
   fi

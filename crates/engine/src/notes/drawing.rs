@@ -4,23 +4,21 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::error::ValidationError;
 
 /// The two pictures the front takes of a drawing when it saves it, as PNG data URIs: a small
 /// one for its card, a large one for a Note that embeds it. Both empty: the drawing was emptied,
 /// and has no picture any more.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DrawingPictures {
     pub thumbnail: String,
     pub picture: String,
 }
 
 /// A drawing a Note can embed: what its menu names it by.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrawingRef {
     pub id: String,
     pub title: String,
@@ -64,13 +62,12 @@ fn png(field: &'static str, uri: &str) -> Result<Vec<u8>, ValidationError> {
     let payload = uri
         .strip_prefix(PNG)
         .ok_or_else(|| ValidationError::new(field, "not a PNG data URI"))?;
-    // Measured before decoding: base64 is four characters for three bytes.
-    if payload.len() / 4 * 3 > PICTURE_MAX_BYTES {
+    // Measured before decoding: base64 is four characters for three bytes, less its padding.
+    let padding = payload.len() - payload.trim_end_matches('=').len();
+    if (payload.len() / 4 * 3).saturating_sub(padding) > PICTURE_MAX_BYTES {
         return Err(ValidationError::new(field, "too large"));
     }
-    let bytes = BASE64
-        .decode(payload)
-        .map_err(|_| ValidationError::new(field, "not base64"))?;
+    let bytes = BASE64.decode(payload).map_err(|_| ValidationError::new(field, "not base64"))?;
     if !bytes.starts_with(SIGNATURE) {
         return Err(ValidationError::new(field, "not a PNG"));
     }
@@ -126,102 +123,128 @@ fn gather(shapes: &[Shape], lines: &mut Vec<String>) {
 mod tests {
     use super::*;
 
-    /// The eight bytes every PNG opens with, and a few after them.
-    fn png_uri() -> String {
-        uri_of(b"\x89PNG\r\n\x1a\nIHDR")
+    fn png_of(length: usize) -> Vec<u8> {
+        let mut bytes = SIGNATURE.to_vec();
+        bytes.resize(length.max(SIGNATURE.len()), 0);
+        bytes
+    }
+
+    fn pictures(thumbnail: &str, picture: &str) -> DrawingPictures {
+        DrawingPictures { thumbnail: thumbnail.into(), picture: picture.into() }
+    }
+
+    fn refused_field(pictures: &DrawingPictures) -> &'static str {
+        pictures.decoded().expect_err("refused").field
+    }
+
+    fn reference(id: &str, title: &str) -> DrawingRef {
+        DrawingRef { id: id.into(), title: title.into() }
     }
 
     #[test]
-    fn the_words_are_read_through_the_groups_a_line_each() {
-        let body = r#"{
-            "version": 1,
-            "scene": {
-                "version": "7.4.0",
-                "objects": [
-                    { "type": "Rect", "left": 10 },
-                    { "type": "Textbox", "text": "API gateway" },
-                    { "type": "Group", "objects": [{ "type": "Textbox", "text": "  Postgres\nprimary " }] },
-                    { "type": "Textbox", "text": "   " }
-                ]
-            }
-        }"#;
+    fn two_png_pictures_are_decoded_to_their_bytes() {
+        let small = png_of(16);
+        let large = png_of(64);
 
-        assert_eq!(words(body), "API gateway\nPostgres primary");
+        let decoded = pictures(&uri_of(&small), &uri_of(&large)).decoded();
+
+        assert_eq!(decoded, Ok(Some(Pictures { thumbnail: small, picture: large })));
     }
 
     #[test]
-    fn a_body_that_does_not_parse_is_an_empty_drawing() {
-        for body in ["", "not json", "[1, 2]", r#"{ "scene": 3 }"#] {
-            assert_eq!(words(body), "");
+    fn no_picture_at_all_is_a_drawing_emptied() {
+        assert_eq!(pictures("", "").decoded(), Ok(None));
+    }
+
+    #[test]
+    fn one_picture_without_the_other_is_refused() {
+        let uri = uri_of(&png_of(16));
+
+        assert_eq!(refused_field(&pictures(&uri, "")), "pictures.picture");
+        assert_eq!(refused_field(&pictures("", &uri)), "pictures.thumbnail");
+    }
+
+    #[test]
+    fn a_picture_that_is_not_a_png_data_uri_is_refused() {
+        let good = uri_of(&png_of(16));
+        for bad in [
+            "data:image/jpeg;base64,/9j/4AAQ".to_string(),
+            "data:image/svg+xml;base64,PHN2Zz4=".to_string(),
+            "javascript:alert(1)".to_string(),
+            "iVBORw0KGgo=".to_string(),
+            "data:image/png;base64,***".to_string(),
+            uri_of(b"GIF89a, not a PNG"),
+        ] {
+            assert_eq!(refused_field(&pictures(&bad, &good)), "pictures.thumbnail", "{bad}");
+            assert_eq!(refused_field(&pictures(&good, &bad)), "pictures.picture", "{bad}");
         }
     }
 
     #[test]
-    fn two_pngs_are_taken_as_bytes_and_given_back_as_they_came() {
-        let sent = DrawingPictures {
-            thumbnail: png_uri(),
-            picture: png_uri(),
-        };
+    fn a_picture_up_to_the_limit_is_kept() {
+        for size in [PICTURE_MAX_BYTES - 2, PICTURE_MAX_BYTES - 1, PICTURE_MAX_BYTES] {
+            let largest = png_of(size);
 
-        let decoded = sent.decoded().unwrap().unwrap();
+            let decoded = pictures(&uri_of(&png_of(16)), &uri_of(&largest)).decoded();
 
-        assert!(decoded.thumbnail.starts_with(SIGNATURE));
-        assert_eq!(uri_of(&decoded.picture), png_uri());
+            assert_eq!(decoded.unwrap().unwrap().picture.len(), size);
+        }
     }
 
     #[test]
-    fn drawings_are_named_in_the_order_of_their_titles() {
-        let drawing = |id: &str, title: &str| DrawingRef {
-            id: id.to_string(),
-            title: title.to_string(),
-        };
-        let mut drawings = vec![
-            drawing("3", "Réseau"),
-            drawing("2", "archi"),
-            drawing("1", "Archi"),
+    fn a_picture_a_byte_past_the_limit_is_refused() {
+        let past = uri_of(&png_of(PICTURE_MAX_BYTES + 1));
+
+        let refused = pictures(&uri_of(&png_of(16)), &past).decoded().unwrap_err();
+
+        assert_eq!(refused, ValidationError::new("pictures.picture", "too large"));
+    }
+
+    #[test]
+    fn a_picture_past_the_limit_is_refused_before_it_is_decoded() {
+        let past = format!("{PNG}{}", "*".repeat(PICTURE_MAX_BYTES / 3 * 4 + 8));
+
+        let refused = pictures(&past, &uri_of(&png_of(16))).decoded().unwrap_err();
+
+        assert_eq!(refused, ValidationError::new("pictures.thumbnail", "too large"));
+    }
+
+    #[test]
+    fn the_words_of_a_drawing_are_its_texts_one_a_line_groups_included() {
+        let body = serde_json::json!({
+            "scene": { "objects": [
+                { "type": "rect" },
+                { "type": "textbox", "text": "  Login  " },
+                { "type": "group", "objects": [
+                    { "type": "i-text", "text": "two\nlines" },
+                    { "type": "group", "objects": [{ "type": "text", "text": "deep" }] },
+                ]},
+                { "type": "textbox", "text": "   " },
+            ]}
+        });
+
+        assert_eq!(words(&body.to_string()), "Login\ntwo lines\ndeep");
+    }
+
+    #[test]
+    fn a_body_that_does_not_read_as_a_scene_has_no_words() {
+        for content in ["", "not json", "[]", "{}", r#"{"scene": 3}"#] {
+            assert_eq!(words(content), "", "{content}");
+        }
+    }
+
+    #[test]
+    fn drawings_sort_by_title_as_a_search_folds_it_then_by_id() {
+        let mut drawings = [
+            reference("3", "zèbre"),
+            reference("2", "Écran"),
+            reference("9", "ecran"),
+            reference("1", "ecran"),
         ];
 
         sort_drawings(&mut drawings);
 
-        assert_eq!(
-            drawings
-                .iter()
-                .map(|each| each.id.as_str())
-                .collect::<Vec<_>>(),
-            ["1", "2", "3"]
-        );
-    }
-
-    #[test]
-    fn two_empty_pictures_take_them_away() {
-        let emptied = DrawingPictures {
-            thumbnail: String::new(),
-            picture: String::new(),
-        };
-
-        assert_eq!(emptied.decoded().unwrap(), None);
-    }
-
-    /// Shown by an `<img>` alone: anything but a PNG is no picture, nor one too big.
-    #[test]
-    fn what_is_not_a_png_is_refused_and_named() {
-        let refused = |thumbnail: &str| {
-            DrawingPictures {
-                thumbnail: thumbnail.to_string(),
-                picture: png_uri(),
-            }
-            .decoded()
-            .unwrap_err()
-        };
-
-        assert_eq!(
-            refused("data:image/svg+xml;base64,PHN2Zz4=").field,
-            "pictures.thumbnail"
-        );
-        assert_eq!(refused("javascript:alert(1)").detail, "not a PNG data URI");
-        assert_eq!(refused("data:image/png;base64,***").detail, "not base64");
-        assert_eq!(refused(&uri_of(b"GIF89a")).detail, "not a PNG");
-        let huge = format!("{PNG}{}", "A".repeat(PICTURE_MAX_BYTES / 3 * 4 + 8));
-        assert_eq!(refused(&huge).detail, "too large");
+        let ids: Vec<_> = drawings.iter().map(|drawing| drawing.id.as_str()).collect();
+        assert_eq!(ids, ["1", "2", "9", "3"]);
     }
 }
