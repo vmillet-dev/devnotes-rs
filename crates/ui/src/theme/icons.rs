@@ -68,10 +68,12 @@ pub enum Icon {
     Lock,
     Sparkle,
     Clock,
+    Info,
     Calculator,
     Search,
     Copy,
     Check,
+    Folder,
     FolderPlus,
     Eye,
     EyeOff,
@@ -79,7 +81,6 @@ pub enum Icon {
     Fold,
     Unfold,
     Paperclip,
-    Image,
     Hourglass,
     /// A snippet's `{{fields}}`, on its card.
     Zap,
@@ -103,6 +104,13 @@ pub enum Icon {
     SquareCheck,
     Sigma,
     Brush,
+    /// A request written down: « Save » where its words do not fit.
+    Save,
+    /// What is drawn rubbed out, apart from the note's own bin.
+    Eraser,
+    /// The window's own controls: a window to fill the screen, and one back in front of another.
+    WindowMaximize,
+    WindowRestore,
 }
 
 impl Icon {
@@ -110,10 +118,9 @@ impl Icon {
     fn paths(self) -> &'static [&'static str] {
         match self {
             Self::ArrowLeftRight => &["m8 3-4 4 4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4"],
-            Self::Sidebar => &[
-                "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
-                "M9 3v18",
-            ],
+            Self::Sidebar => {
+                &["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M9 3v18"]
+            }
             Self::Trash => &[
                 "M3 6h18",
                 "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6",
@@ -144,10 +151,7 @@ impl Icon {
             Self::Format => &["M4 6h16", "M4 12h10", "M4 18h13"],
             Self::Ellipsis => &["M12 12h.01", "M19 12h.01", "M5 12h.01"],
             Self::ArrowUpRight => &["M7 7h10v10", "M7 17 17 7"],
-            Self::Flag => &[
-                "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z",
-                "M4 22v-7",
-            ],
+            Self::Flag => &["M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z", "M4 22v-7"],
             Self::CopyPlus => &[
                 "M15 12v6",
                 "M12 15h6",
@@ -177,24 +181,16 @@ impl Icon {
                 "M12 7v14",
                 "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
             ],
-            Self::Bold => {
-                &["M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"]
-            }
+            Self::Bold => &["M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"],
             Self::Italic => &["M19 4h-9", "M14 20H5", "M15 4 9 20"],
-            Self::Strike => &[
-                "M16 4H9a3 3 0 0 0-2.83 4",
-                "M14 12a4 4 0 0 1 0 8H6",
-                "M4 12h16",
-            ],
+            Self::Strike => &["M16 4H9a3 3 0 0 0-2.83 4", "M14 12a4 4 0 0 1 0 8H6", "M4 12h16"],
             Self::Code => &["m16 18 6-6-6-6", "m8 6-6 6 6 6"],
-            Self::ListBullet => &[
-                "M3 12h.01",
-                "M3 18h.01",
-                "M3 6h.01",
-                "M8 12h13",
-                "M8 18h13",
-                "M8 6h13",
+            Self::Save => &[
+                "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+                "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7",
+                "M7 3v4a1 1 0 0 0 1 1h7",
             ],
+            Self::ListBullet => &["M3 12h.01", "M3 18h.01", "M3 6h.01", "M8 12h13", "M8 18h13", "M8 6h13"],
             Self::ListOrdered => &[
                 "M10 12h11",
                 "M10 18h11",
@@ -203,13 +199,7 @@ impl Icon {
                 "M4 6h1v4",
                 "M6 18H4c0-1 2-2 2-3s-1-1.5-2-1",
             ],
-            Self::ListTasks => &[
-                "m3 17 2 2 4-4",
-                "m3 7 2 2 4-4",
-                "M13 6h8",
-                "M13 12h8",
-                "M13 18h8",
-            ],
+            Self::ListTasks => &["m3 17 2 2 4-4", "m3 7 2 2 4-4", "M13 6h8", "M13 12h8", "M13 18h8"],
             Self::Quote => &["M17 6H3", "M21 12H8", "M21 18H8", "M3 12v6"],
             Self::Link => &[
                 "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71",
@@ -241,6 +231,7 @@ impl Icon {
                 "M15.5 8.5 18 6",
             ],
             Self::Clock => &["M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z", "M12 6v6l4 2"],
+            Self::Info => &["M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z", "M12 16v-4", "M12 8h.01"],
             Self::Calculator => &[
                 "M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z",
                 "M8 6h8",
@@ -259,15 +250,17 @@ impl Icon {
                 "M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3",
             ],
             Self::Check => &["m5 12 5 5L20 7"],
+            Self::Folder => &[
+                "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+            ],
             Self::FolderPlus => &[
                 "M12 10v6",
                 "M9 13h6",
                 "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
             ],
-            Self::Eye => &[
-                "M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z",
-                "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z",
-            ],
+            Self::Eye => {
+                &["M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z", "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"]
+            }
             Self::EyeOff => &[
                 "M9.88 9.88a3 3 0 1 0 4.24 4.24",
                 "M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68",
@@ -281,11 +274,6 @@ impl Icon {
             Self::Unfold => &["m7 15 5 5 5-5", "m7 9 5-5 5 5"],
             Self::Paperclip => &[
                 "m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48",
-            ],
-            Self::Image => &[
-                "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
-                "M9 7a2 2 0 1 0 0 4a2 2 0 1 0 0-4z",
-                "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21",
             ],
             Self::TriangleAlert => &[
                 "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
@@ -304,29 +292,27 @@ impl Icon {
             Self::MousePointer => &[
                 "M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z",
             ],
-            Self::Square => {
-                &["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"]
-            }
+            Self::WindowMaximize => &[
+                "M6.5 5h11a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 17.5v-11A1.5 1.5 0 0 1 6.5 5z",
+            ],
+            Self::WindowRestore => &[
+                "M5.5 8h9a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 18.5v-9A1.5 1.5 0 0 1 5.5 8z",
+                "M8 8V5.5A1.5 1.5 0 0 1 9.5 4h9A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H16",
+            ],
+            Self::Square => &["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"],
             Self::Circle => &["M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z"],
             Self::Diamond => &["M12 2.7 21.3 12 12 21.3 2.7 12z"],
             Self::Pencil => &[
                 "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
                 "m15 5 4 4",
             ],
-            Self::Undo => &[
-                "M9 14 4 9l5-5",
-                "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11",
-            ],
-            Self::Redo => &[
-                "m15 14 5-5-5-5",
-                "M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13",
-            ],
+            Self::Undo => &["M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"],
+            Self::Redo => &["m15 14 5-5-5-5", "M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"],
             Self::Play => &["M6 3 20 12 6 21z"],
             Self::CodeXml => &["m18 16 4-4-4-4", "m6 8-4 4 4 4", "m14.5 4-5 16"],
-            Self::SquareCheck => &[
-                "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
-                "m9 12 2 2 4-4",
-            ],
+            Self::SquareCheck => {
+                &["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "m9 12 2 2 4-4"]
+            }
             Self::Sigma => &[
                 "M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2",
             ],
@@ -334,6 +320,10 @@ impl Icon {
                 "m11 10 3 3",
                 "M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z",
                 "M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031",
+            ],
+            Self::Eraser => &[
+                "M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.828 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21",
+                "m5.082 11.09 8.828 8.828",
             ],
             Self::Maximize => &["M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7"],
             Self::Minimize => &["M4 14h6v6", "M20 10h-6V4", "M14 10l7-7", "M3 21l7-7"],
@@ -347,11 +337,7 @@ impl Icon {
     }
 
     fn svg(self) -> String {
-        let fill = if matches!(self, Self::StarFilled | Self::PinFilled) {
-            "white"
-        } else {
-            "none"
-        };
+        let fill = if matches!(self, Self::StarFilled | Self::PinFilled) { "white" } else { "none" };
         let paths = self.paths().iter().fold(String::new(), |mut paths, d| {
             let _ = write!(paths, "<path d=\"{d}\"/>");
             paths
@@ -393,11 +379,7 @@ fn texture(ctx: &Context, icon: Icon, pixels: u32) -> Option<TextureHandle> {
         return cached;
     }
     let mask = rasterise(icon, pixels)?;
-    let texture = ctx.load_texture(
-        format!("icon-{icon:?}-{pixels}"),
-        mask,
-        TextureOptions::LINEAR,
-    );
+    let texture = ctx.load_texture(format!("icon-{icon:?}-{pixels}"), mask, TextureOptions::LINEAR);
     ctx.data_mut(|data| {
         let cache = data.get_temp_mut_or_default::<Cache>(cache_id());
         Arc::make_mut(cache).insert((icon, pixels), texture.clone());
@@ -411,11 +393,7 @@ fn rasterise(icon: Icon, pixels: u32) -> Option<ColorImage> {
     let mut pixmap = resvg::tiny_skia::Pixmap::new(pixels, pixels)?;
     #[allow(clippy::cast_precision_loss)]
     let scale = pixels as f32 / 24.0;
-    resvg::render(
-        &tree,
-        resvg::tiny_skia::Transform::from_scale(scale, scale),
-        &mut pixmap.as_mut(),
-    );
+    resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
     let size = [pixmap.width() as usize, pixmap.height() as usize];
     Some(ColorImage::from_rgba_premultiplied(size, pixmap.data()))
 }
@@ -424,7 +402,7 @@ fn rasterise(icon: Icon, pixels: u32) -> Option<ColorImage> {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 76] = [
+    const ALL: [Icon; 81] = [
         Icon::ArrowLeftRight,
         Icon::MoveHorizontal,
         Icon::Sidebar,
@@ -471,10 +449,12 @@ mod tests {
         Icon::Lock,
         Icon::Sparkle,
         Icon::Clock,
+        Icon::Info,
         Icon::Calculator,
         Icon::Search,
         Icon::Copy,
         Icon::Check,
+        Icon::Folder,
         Icon::FolderPlus,
         Icon::Eye,
         Icon::EyeOff,
@@ -482,7 +462,6 @@ mod tests {
         Icon::Fold,
         Icon::Unfold,
         Icon::Paperclip,
-        Icon::Image,
         Icon::Hourglass,
         Icon::Zap,
         Icon::TriangleAlert,
@@ -501,6 +480,10 @@ mod tests {
         Icon::SquareCheck,
         Icon::Sigma,
         Icon::Brush,
+        Icon::Save,
+        Icon::Eraser,
+        Icon::WindowMaximize,
+        Icon::WindowRestore,
     ];
 
     fn coverage(image: &ColorImage) -> usize {
@@ -513,10 +496,7 @@ mod tests {
             let mask = rasterise(icon, 32).unwrap_or_else(|| panic!("{icon:?} did not parse"));
 
             assert!(coverage(&mask) > 0, "{icon:?} is empty");
-            assert!(
-                mask.pixels.iter().all(|pixel| pixel.r() == pixel.a()),
-                "{icon:?} is not a white mask"
-            );
+            assert!(mask.pixels.iter().all(|pixel| pixel.r() == pixel.a()), "{icon:?} is not a white mask");
         }
     }
 

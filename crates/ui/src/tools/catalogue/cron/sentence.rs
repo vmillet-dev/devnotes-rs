@@ -30,9 +30,7 @@ impl Speech {
     fn format(&self, field: CronField, value: u32) -> String {
         match field {
             CronField::Hour => self.say(&format!("{SAY}.hourValue"), vec![("hour", value.into())]),
-            CronField::DayOfMonth => {
-                self.say(&format!("{SAY}.dayValue"), vec![("day", value.into())])
-            }
+            CronField::DayOfMonth => self.say(&format!("{SAY}.dayValue"), vec![("day", value.into())]),
             CronField::Month => self.say(&format!("tools.cron.months.{value}"), vec![]),
             CronField::DayOfWeek => self.say(&format!("tools.cron.days.{}", value % 7), vec![]),
             CronField::Second | CronField::Minute => value.to_string(),
@@ -66,14 +64,9 @@ impl Speech {
         Some(match piece {
             Piece::Range { from, to } => self.say(
                 &format!("{SAY}.{id}.range"),
-                vec![
-                    ("from", self.format(field, *from).into()),
-                    ("to", self.format(field, *to).into()),
-                ],
+                vec![("from", self.format(field, *from).into()), ("to", self.format(field, *to).into())],
             ),
-            Piece::Step { step } => {
-                self.say(&format!("{SAY}.{id}.step"), vec![("step", (*step).into())])
-            }
+            Piece::Step { step } => self.say(&format!("{SAY}.{id}.step"), vec![("step", (*step).into())]),
             Piece::SteppedRange { step, from, to } => self.say(
                 &format!("{SAY}.{id}.steppedRange"),
                 vec![
@@ -94,10 +87,7 @@ impl Speech {
             Piece::Nth { weekday, nth } => self.say(
                 &format!("{SAY}.dayOfWeek.nth"),
                 vec![
-                    (
-                        "nth",
-                        self.say(&format!("tools.cron.nths.{nth}"), vec![]).into(),
-                    ),
+                    ("nth", self.say(&format!("tools.cron.nths.{nth}"), vec![]).into()),
                     ("day", self.format(CronField::DayOfWeek, *weekday).into()),
                 ],
             ),
@@ -130,19 +120,14 @@ impl Speech {
         {
             let mut times: Vec<String> = hour_values
                 .iter()
-                .flat_map(|hour| {
-                    minute_values
-                        .iter()
-                        .map(move |it| format!("{hour:02}:{it:02}"))
-                })
+                .flat_map(|hour| minute_values.iter().map(move |it| format!("{hour:02}:{it:02}")))
                 .collect();
             times.sort();
             let count = u32::try_from(times.len()).unwrap_or(u32::MAX);
             let list = self.join(&times);
-            return vec![self.say(
-                &format!("{SAY}.at"),
-                vec![("count", count.into()), ("list", list.into())],
-            )];
+            return vec![
+                self.say(&format!("{SAY}.at"), vec![("count", count.into()), ("list", list.into())]),
+            ];
         }
         if minute_values.as_deref() == Some(&[0]) && hour_values.is_none() {
             return vec![if is_every(hours) {
@@ -175,10 +160,7 @@ fn id_of(field: CronField) -> &'static str {
 }
 
 fn pieces_of(fields: &[FieldReading], field: CronField) -> Option<&[Piece]> {
-    fields
-        .iter()
-        .find(|it| it.field == field)
-        .map(|it| it.pieces.as_slice())
+    fields.iter().find(|it| it.field == field).map(|it| it.pieces.as_slice())
 }
 
 fn is_every(pieces: Option<&[Piece]>) -> bool {
@@ -202,11 +184,7 @@ fn values_of(pieces: &[Piece]) -> Option<Vec<u32>> {
 pub(super) fn of(fields: &[FieldReading], language: Language) -> String {
     let speech = Speech { language };
     let mut clauses = speech.time_clauses(fields);
-    for field in [
-        CronField::DayOfMonth,
-        CronField::DayOfWeek,
-        CronField::Month,
-    ] {
+    for field in [CronField::DayOfMonth, CronField::DayOfWeek, CronField::Month] {
         let pieces = pieces_of(fields, field);
         if !is_every(pieces) {
             clauses.push(speech.clause(field, pieces.unwrap_or_default()));
@@ -214,9 +192,9 @@ pub(super) fn of(fields: &[FieldReading], language: Language) -> String {
     }
     let sentence = clauses.join(", ");
     let mut letters = sentence.chars();
-    letters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(letters).collect()
-    })
+    letters
+        .next()
+        .map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
 }
 
 #[cfg(test)]
@@ -256,9 +234,6 @@ mod tests {
     fn every_minute_says_so_with_a_capital() {
         let words = said("* * * * *");
 
-        assert!(
-            words.chars().next().is_some_and(char::is_uppercase),
-            "{words}"
-        );
+        assert!(words.chars().next().is_some_and(char::is_uppercase), "{words}");
     }
 }

@@ -2,12 +2,11 @@
 //! every CRLF of a paste into LF, the very thing this tool is asked about. A paste is read raw
 //! from the clipboard, and the text drawn with its endings.
 
+use crate::theme::tokens::{font, gap, radius};
 use std::sync::Arc;
 
 use egui::text::LayoutJob;
-use egui::{
-    CornerRadius, Event, FontId, Margin, Role, Sense, Stroke, TextFormat, Ui, Vec2, WidgetInfo,
-};
+use egui::{CornerRadius, Event, FontId, Role, Sense, Stroke, TextFormat, Ui, Vec2, WidgetInfo};
 use engine::notes::language::Language as NoteLanguage;
 use engine::tools::text::{
     FinalNewline, FinalNewlineChange, LineBreaksAnswer, LineBreaksRequest, LineEnding,
@@ -83,28 +82,18 @@ fn visible_lines(text: &str) -> (Vec<VisibleLine<'_>>, usize) {
             Some(at) if rest[at..].starts_with("\r\n") => {
                 (&rest[..at], Some(LineEnding::Crlf), &rest[at + 2..])
             }
-            Some(at) if rest[at..].starts_with('\r') => {
-                (&rest[..at], Some(LineEnding::Cr), &rest[at + 1..])
-            }
+            Some(at) if rest[at..].starts_with('\r') => (&rest[..at], Some(LineEnding::Cr), &rest[at + 1..]),
             Some(at) => (&rest[..at], Some(LineEnding::Lf), &rest[at + 1..]),
         };
         let content = line.trim_end_matches([' ', '\t']);
-        lines.push(VisibleLine {
-            content,
-            trailing: &line[content.len()..],
-            ending,
-        });
+        lines.push(VisibleLine { content, trailing: &line[content.len()..], ending });
         if ending.is_none() {
             break;
         }
         rest = next;
     }
     // A text ending with a newline ends on an empty line with nothing after it: not a line.
-    if lines.len() > 1
-        && lines
-            .last()
-            .is_some_and(|it| it.content.is_empty() && it.trailing.is_empty())
-    {
+    if lines.len() > 1 && lines.last().is_some_and(|it| it.content.is_empty() && it.trailing.is_empty()) {
         lines.pop();
     }
     let hidden = lines.len().saturating_sub(MAX_VISIBLE_LINES);
@@ -125,13 +114,10 @@ fn line_view(ui: &mut Ui, text: &str, author_id: &str, language: Language) {
     let p = palette(ui.ctx());
     let (lines, hidden) = visible_lines(text);
     let mut job = LayoutJob::default();
-    let plain = TextFormat::simple(FontId::monospace(12.5), p.text_0);
+    let plain = TextFormat::simple(FontId::monospace(font::BODY), p.text_0);
     for line in &lines {
         job.append(line.content, 0.0, plain.clone());
-        let blank = TextFormat {
-            background: p.red.gamma_multiply(0.2),
-            ..plain.clone()
-        };
+        let blank = TextFormat { background: p.red.gamma_multiply(0.2), ..plain.clone() };
         job.append(line.trailing, 0.0, blank);
         if let Some(ending) = line.ending {
             let ink = match ending {
@@ -139,7 +125,7 @@ fn line_view(ui: &mut Ui, text: &str, author_id: &str, language: Language) {
                 LineEnding::Crlf => p.blue,
                 LineEnding::Cr => p.purple,
             };
-            let mark = TextFormat::simple(FontId::monospace(10.0), ink);
+            let mark = TextFormat::simple(FontId::monospace(font::CAPTION), ink);
             job.append(ending_mark(ending), 3.0, mark);
         }
         job.append("\n", 0.0, plain.clone());
@@ -162,15 +148,12 @@ fn text_box(ui: &mut Ui, id: &str, content: impl FnOnce(&mut Ui)) {
     egui::Frame::new()
         .fill(p.bg_1)
         .stroke(Stroke::new(1.0, p.line))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::symmetric(14, 12))
+        .corner_radius(CornerRadius::same(radius::CARD))
+        .inner_margin(gap::margin(gap::BLOCKS, gap::GROUPS))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.set_min_height(ZONE_MIN);
-            egui::ScrollArea::vertical()
-                .id_salt(id)
-                .max_height(ZONE_MAX)
-                .show(ui, content);
+            egui::ScrollArea::vertical().id_salt(id).max_height(ZONE_MAX).show(ui, content);
         });
 }
 
@@ -223,7 +206,7 @@ impl LineBreaksTool {
             Sense::click(),
             "line-breaks-input",
             || WidgetInfo::labeled(Role::TextInput, true, &name),
-            CornerRadius::same(10),
+            CornerRadius::same(radius::CARD),
         );
         if zone.clicked() {
             zone.request_focus();
@@ -250,7 +233,7 @@ impl LineBreaksTool {
         let words = format!("LF {}   CRLF {}   CR {}", found.lf, found.crlf, found.cr);
         let kinds = [found.lf, found.crlf, found.cr];
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
+            ui.spacing_mut().item_spacing.x = gap::INSET;
             let said = hint(ui, &words);
             address(ui, &said, "line-breaks-found");
             if kinds.iter().filter(|count| **count > 0).count() > 1 {
@@ -329,10 +312,10 @@ impl Tool for LineBreaksTool {
         if std::mem::take(&mut self.wants_paste) {
             let clipboard = Arc::clone(turn.clipboard);
             let typed = self.typed.take();
-            self.reading =
-                Some(turn.backend.compute(move |_| {
-                    Ok(clipboard.text().filter(|text| !text.is_empty()).or(typed))
-                }));
+            self.reading = Some(
+                turn.backend
+                    .compute(move |_| Ok(clipboard.text().filter(|text| !text.is_empty()).or(typed))),
+            );
         }
         if let Some(reading) = &mut self.reading
             && let Some(answer) = reading.poll()
@@ -343,8 +326,7 @@ impl Tool for LineBreaksTool {
             }
         }
         let request = self.request();
-        self.answer
-            .update(turn, request, api::tools::fix_line_breaks);
+        self.answer.update(turn, request, api::tools::fix_line_breaks);
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -391,14 +373,7 @@ mod tests {
         let (lines, hidden) = visible_lines("one  \r\ntwo\nthree\r");
 
         assert_eq!(hidden, 0);
-        assert_eq!(
-            lines[0],
-            VisibleLine {
-                content: "one",
-                trailing: "  ",
-                ending: Some(LineEnding::Crlf)
-            }
-        );
+        assert_eq!(lines[0], VisibleLine { content: "one", trailing: "  ", ending: Some(LineEnding::Crlf) });
         assert_eq!(lines[1].ending, Some(LineEnding::Lf));
         assert_eq!(lines[2].ending, Some(LineEnding::Cr));
         assert_eq!(lines.len(), 3);

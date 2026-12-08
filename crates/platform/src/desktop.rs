@@ -30,6 +30,23 @@ impl Opener for NoOpener {
     }
 }
 
+/// The `e2e` flavour's: starts no program and says it did. A scenario reads on the disk what was
+/// handed over; a program of the machine would outlive it.
+#[cfg(feature = "e2e")]
+pub struct Scenario;
+
+#[cfg(feature = "e2e")]
+impl Opener for Scenario {
+    fn open(&self, _path: &Path) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(feature = "e2e")]
+pub fn from_scenario() -> Arc<dyn Opener + Send + Sync> {
+    Arc::new(Scenario)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -28,10 +28,7 @@ fn newest_first() -> diesel::expression::SqlLiteral<diesel::sql_types::Bool> {
 }
 
 /// The kept bodies of one note, newest first, sealed.
-fn rows(
-    connection: &mut SqliteConnection,
-    note_id: &str,
-) -> Result<Vec<RevisionRow>, StorageError> {
+fn rows(connection: &mut SqliteConnection, note_id: &str) -> Result<Vec<RevisionRow>, StorageError> {
     Ok(note_revisions::table
         .filter(note_revisions::note_id.eq(note_id))
         .order(newest_first())
@@ -58,10 +55,8 @@ pub fn list(
         .into_iter()
         .map(|row| {
             let content = vault.open(&row.content)?;
-            let taken_at = iso8601::parse(&row.taken_at).map_err(|_| StorageError::CorruptRow {
-                id: row.id.clone(),
-                field: "takenAt",
-            })?;
+            let taken_at = iso8601::parse(&row.taken_at)
+                .map_err(|_| StorageError::CorruptRow { id: row.id.clone(), field: "takenAt" })?;
 
             Ok(describe(row.id, taken_at, &content))
         })
@@ -174,11 +169,7 @@ pub fn record(
 }
 
 /// The oldest go: `kept` is newest first, so everything from `KEEP - 1` on is past the cap.
-fn prune(
-    connection: &mut SqliteConnection,
-    note_id: &str,
-    kept: &[String],
-) -> Result<(), StorageError> {
+fn prune(connection: &mut SqliteConnection, note_id: &str, kept: &[String]) -> Result<(), StorageError> {
     let Some(stale) = kept.get(KEEP - 1..) else {
         return Ok(());
     };

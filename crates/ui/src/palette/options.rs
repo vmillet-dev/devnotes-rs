@@ -116,11 +116,7 @@ pub fn groups(state: &AppState) -> Vec<Group> {
                 return if items.is_empty() {
                     Vec::new()
                 } else {
-                    vec![Group {
-                        heading: Some(keys::palette::groups::RECENT),
-                        count: None,
-                        items,
-                    }]
+                    vec![Group { heading: Some(keys::palette::groups::RECENT), count: None, items }]
                 };
             }
             search_groups(state, (notes, requests, tools), &term)
@@ -134,7 +130,7 @@ fn found_notes(state: &AppState) -> Vec<Item> {
     };
     view.cards()
         .take(MAX_NOTES)
-        .map(|card| Item::Note(Box::new(view.display(card))))
+        .map(|card| Item::Note(Box::new(view.display(card).clone())))
         .collect()
 }
 
@@ -152,21 +148,14 @@ fn found_requests(state: &AppState) -> Vec<Item> {
 fn found_tools(state: &AppState, term: &str) -> Vec<Item> {
     let palette = &state.palette;
     if palette.recent() {
-        return state
-            .tools
-            .recents()
-            .map(|(tool, _)| Item::Tool(tool.id))
-            .collect();
+        return state.tools.recents().map(|(tool, _)| Item::Tool(tool.id)).collect();
     }
     if !palette.searched(Scope::Tools) {
         return Vec::new();
     }
     let wanted = api::tools::fold(term);
     let language = state.language;
-    let mut found: Vec<_> = TOOLS
-        .iter()
-        .filter(|tool| matches(tool, &wanted, language))
-        .collect();
+    let mut found: Vec<_> = TOOLS.iter().filter(|tool| matches(tool, &wanted, language)).collect();
     found.sort_by_key(|tool| !api::tools::fold(&tool.name(language)).contains(&wanted));
     found.into_iter().map(|tool| Item::Tool(tool.id)).collect()
 }
@@ -184,52 +173,30 @@ fn search_groups(
             .spaces()
             .iter()
             .filter(|space| api::notes::fold(&space.name).contains(&wanted))
-            .map(|space| Item::Space {
-                id: space.id.clone(),
-                name: space.name.clone(),
-            })
+            .map(|space| Item::Space { id: space.id.clone(), name: space.name.clone() })
             .collect()
     } else {
         Vec::new()
     };
-    let alone = SCOPES
-        .iter()
-        .filter(|scope| palette.searched(**scope))
-        .count()
-        == 1;
+    let alone = SCOPES.iter().filter(|scope| palette.searched(**scope)).count() == 1;
     let found = [
         (keys::palette::groups::NOTES, notes, SHARED_NOTES),
         (keys::palette::groups::REQUESTS, requests, SHARED),
         (keys::palette::groups::TOOLS, tools, SHARED),
         (keys::palette::groups::SPACES, spaces, SHARED),
     ];
-    let several = found
-        .iter()
-        .filter(|(_, items, _)| !items.is_empty())
-        .count()
-        > 1;
+    let several = found.iter().filter(|(_, items, _)| !items.is_empty()).count() > 1;
     let mut groups: Vec<Group> = found
         .into_iter()
         .filter(|(_, items, _)| !items.is_empty())
         .map(|(heading, items, shared)| {
-            let items: Vec<Item> = items
-                .into_iter()
-                .take(if alone { ALONE } else { shared })
-                .collect();
-            Group {
-                heading: several.then_some(heading),
-                count: several.then_some(items.len()),
-                items,
-            }
+            let items: Vec<Item> = items.into_iter().take(if alone { ALONE } else { shared }).collect();
+            Group { heading: several.then_some(heading), count: several.then_some(items.len()), items }
         })
         .collect();
     // After the results: finding something keeps first place.
     if !term.is_empty() && palette.searched(Scope::Notes) {
-        groups.push(Group {
-            heading: None,
-            count: None,
-            items: vec![Item::Create(term.to_owned())],
-        });
+        groups.push(Group { heading: None, count: None, items: vec![Item::Create(term.to_owned())] });
     }
     groups
 }
@@ -239,15 +206,8 @@ fn scope_groups(state: &AppState, word: &str) -> Vec<Group> {
     let scopes: Vec<Item> = SCOPES
         .iter()
         .filter(|scope| !chosen.contains(&Chip::Scope(**scope)))
-        .filter(|scope| {
-            scope_words(**scope)
-                .iter()
-                .any(|each| each.starts_with(word))
-        })
-        .map(|scope| Item::Chip {
-            chip: Chip::Scope(*scope),
-            count: None,
-        })
+        .filter(|scope| scope_words(**scope).iter().any(|each| each.starts_with(word)))
+        .map(|scope| Item::Chip { chip: Chip::Scope(*scope), count: None })
         .collect();
     let spaces: Vec<Item> = state
         .spaces
@@ -255,25 +215,15 @@ fn scope_groups(state: &AppState, word: &str) -> Vec<Group> {
         .iter()
         .filter(|space| api::notes::fold(&space.name).starts_with(word))
         .map(|space| Item::Chip {
-            chip: Chip::Space {
-                id: space.id.clone(),
-                name: space.name.clone(),
-            },
+            chip: Chip::Space { id: space.id.clone(), name: space.name.clone() },
             count: None,
         })
         .collect();
-    [
-        (keys::palette::groups::SCOPES, scopes),
-        (keys::palette::groups::SPACE_NOTES, spaces),
-    ]
-    .into_iter()
-    .filter(|(_, items)| !items.is_empty())
-    .map(|(heading, items)| Group {
-        heading: Some(heading),
-        count: None,
-        items,
-    })
-    .collect()
+    [(keys::palette::groups::SCOPES, scopes), (keys::palette::groups::SPACE_NOTES, spaces)]
+        .into_iter()
+        .filter(|(_, items)| !items.is_empty())
+        .map(|(heading, items)| Group { heading: Some(heading), count: None, items })
+        .collect()
 }
 
 /// The most used first.
@@ -290,19 +240,12 @@ fn tag_groups(state: &AppState, word: &str) -> Vec<Group> {
     let items: Vec<Item> = tags
         .into_iter()
         .take(MAX_TAGS)
-        .map(|usage| Item::Chip {
-            chip: Chip::Tag(usage.tag.clone()),
-            count: Some(usage.note_count),
-        })
+        .map(|usage| Item::Chip { chip: Chip::Tag(usage.tag.clone()), count: Some(usage.note_count) })
         .collect();
     if items.is_empty() {
         return Vec::new();
     }
-    vec![Group {
-        heading: Some(keys::palette::groups::TAGS),
-        count: None,
-        items,
-    }]
+    vec![Group { heading: Some(keys::palette::groups::TAGS), count: None, items }]
 }
 
 fn command_groups(state: &AppState, term: &str) -> Vec<Group> {
@@ -318,11 +261,7 @@ fn command_groups(state: &AppState, term: &str) -> Vec<Group> {
     if items.is_empty() {
         return Vec::new();
     }
-    vec![Group {
-        heading: Some(keys::palette::groups::COMMANDS),
-        count: Some(items.len()),
-        items,
-    }]
+    vec![Group { heading: Some(keys::palette::groups::COMMANDS), count: Some(items.len()), items }]
 }
 
 /// Said in place of a list, above the offer to create: what was looked for, so a typo shows.
@@ -335,12 +274,8 @@ pub fn empty(state: &AppState, groups: &[Group]) -> Option<i18n::Message> {
         return None;
     }
     let message = match state.palette.mode() {
-        Mode::Scopes(word) => {
-            i18n::Message::new(keys::palette::empty::SCOPES).with("word", word.as_str())
-        }
-        Mode::Tags(word) => {
-            i18n::Message::new(keys::palette::empty::TAGS).with("word", word.as_str())
-        }
+        Mode::Scopes(word) => i18n::Message::new(keys::palette::empty::SCOPES).with("word", word.as_str()),
+        Mode::Tags(word) => i18n::Message::new(keys::palette::empty::TAGS).with("word", word.as_str()),
         Mode::Commands(term) => {
             i18n::Message::new(keys::palette::empty::COMMANDS).with("term", term.as_str())
         }
@@ -349,9 +284,7 @@ pub fn empty(state: &AppState, groups: &[Group]) -> Option<i18n::Message> {
         }
         Mode::Search(_) => match state.palette.chips() {
             [Chip::Scope(Scope::Notes)] => i18n::Message::new(keys::palette::empty::none::NOTES),
-            [Chip::Scope(Scope::Requests)] => {
-                i18n::Message::new(keys::palette::empty::none::REQUESTS)
-            }
+            [Chip::Scope(Scope::Requests)] => i18n::Message::new(keys::palette::empty::none::REQUESTS),
             [Chip::Scope(Scope::Tools)] => i18n::Message::new(keys::palette::empty::none::TOOLS),
             [Chip::Scope(Scope::Spaces)] => i18n::Message::new(keys::palette::empty::none::SPACES),
             _ => i18n::Message::new(keys::palette::empty::NOTHING),

@@ -1,5 +1,5 @@
-//! The in-memory index on the two reference corpora (`reference.rs`, plan § 6.1), against the
-//! budgets of § 6.2: built ≤ 1.5 s / ≤ 4 s, search p95 ≤ 50 / 120 ms, `list_tags` ≤ 5 / 10 ms,
+//! The in-memory index on the two reference corpora (`reference.rs`), against their
+//! budgets: built ≤ 1.5 s / ≤ 4 s, search p95 ≤ 50 / 120 ms, `list_tags` ≤ 5 / 10 ms,
 //! a write ≤ 5 ms, a batch of 100 ≤ 30 ms.
 //!
 //! ```
@@ -31,28 +31,16 @@ struct Bench {
 fn bench(size: Size) -> Bench {
     let mut corpus = build(size);
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let paths = Paths {
-        profile: std::env::temp_dir(),
-        resources: std::env::temp_dir(),
-    };
-    let engine = Arc::new(Engine::new(
-        paths,
-        Arc::new(RecordingSink::default()),
-        runtime.handle().clone(),
-    ));
+    let paths = Paths { profile: std::env::temp_dir() };
+    let engine = Arc::new(Engine::new(paths, Arc::new(RecordingSink::default()), runtime.handle().clone()));
     *engine.db().lock().unwrap() = corpus.library.take();
     reference::attach(&engine, &corpus.note_ids);
-    Bench {
-        engine,
-        runtime,
-        corpus,
-    }
+    Bench { engine, runtime, corpus }
 }
 
 impl Bench {
     fn fill(&self) {
-        self.runtime
-            .block_on(engine::index::fill(Arc::clone(&self.engine)));
+        self.runtime.block_on(engine::index::fill(Arc::clone(&self.engine)));
     }
 }
 
@@ -104,13 +92,11 @@ fn index_query(c: &mut Criterion) {
         let engine = &bench.engine;
         let mut group = c.benchmark_group(format!("index_query/{}", label(size)));
         group.sample_size(20);
-        for (name, search) in [
-            ("unfiltered", ""),
-            ("search matching nothing", "zzzzzz"),
-            ("search folding accents", "etape"),
-        ] {
+        for (name, search) in
+            [("unfiltered", ""), ("search matching nothing", "zzzzzz"), ("search folding accents", "etape")]
+        {
             group.bench_function(name, |b| {
-                b.iter(|| black_box(run_here(engine, |e| query_notes(e, query(search)).unwrap())));
+                b.iter(|| black_box(run_here(engine, |e| query_notes(e, &query(search)).unwrap())));
             });
         }
         let space = bench.corpus.space_ids[0].clone();
@@ -120,7 +106,7 @@ fn index_query(c: &mut Criterion) {
                 asked.space_id = Some(space.clone());
                 asked.tags = vec!["tag-7".to_string()];
                 asked.filter = NoteFilter::Pinned;
-                black_box(run_here(engine, |e| query_notes(e, asked).unwrap()))
+                black_box(run_here(engine, |e| query_notes(e, &asked).unwrap()))
             });
         });
         group.bench_function("list_tags", |b| {
@@ -142,20 +128,15 @@ fn index_refresh(c: &mut Criterion) {
             let mut n = 0_u32;
             b.iter(|| {
                 n += 1;
-                let patch = NotePatch {
-                    title: Some(format!("Retitrée {n}")),
-                    ..NotePatch::default()
-                };
-                black_box(run_here(engine, |e| {
-                    update_note(e, id.clone(), patch).unwrap()
-                }))
+                let patch = NotePatch { title: Some(format!("Retitrée {n}")), ..NotePatch::default() };
+                black_box(run_here(engine, |e| update_note(e, &id, &patch).unwrap()))
             });
         });
         group.bench_function("tag_notes then untag_notes, 100", |b| {
             b.iter(|| {
                 run_here(engine, |e| {
-                    let tagged = tag_notes(e, batch.clone(), vec!["banc".to_string()]).unwrap();
-                    untag_notes(e, tagged).unwrap()
+                    let tagged = tag_notes(e, &batch, &["banc".to_string()]).unwrap();
+                    untag_notes(e, &tagged).unwrap()
                 })
             });
         });

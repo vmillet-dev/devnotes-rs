@@ -1,4 +1,4 @@
-//! The command line. Only tests and development pass anything.
+//! The command line: a profile for tests and development, an action for a desktop's shortcut.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -7,8 +7,8 @@ use std::path::PathBuf;
 pub(crate) struct Arguments {
     /// A directory holding the whole profile instead of the installed one.
     pub(crate) profile: Option<PathBuf>,
-    /// A global action for the running instance: the `e2e` flavour's way to press a global
-    /// shortcut. Read only there.
+    /// A global action for the running instance (`palette`, `capture`, `new-note`, `quit`):
+    /// what a shortcut of the desktop's runs, and a scenario's way to press a global key.
     pub(crate) action: Option<String>,
 }
 
@@ -19,7 +19,7 @@ pub(crate) fn read(arguments: impl IntoIterator<Item = OsString>) -> Arguments {
     while let Some(argument) = arguments.next() {
         if argument == "--profile" {
             read.profile = arguments.next().map(PathBuf::from);
-        } else if cfg!(feature = "e2e") && argument == "--action" {
+        } else if argument == "--action" {
             read.action = arguments.next().and_then(|name| name.into_string().ok());
         }
     }
@@ -36,10 +36,7 @@ mod tests {
 
     #[test]
     fn a_profile_directory_is_read_after_its_flag() {
-        assert_eq!(
-            of(&["--profile", "/tmp/run-1"]).profile,
-            Some(PathBuf::from("/tmp/run-1"))
-        );
+        assert_eq!(of(&["--profile", "/tmp/run-1"]).profile, Some(PathBuf::from("/tmp/run-1")));
     }
 
     #[test]
@@ -49,17 +46,30 @@ mod tests {
     }
 
     #[test]
-    fn an_action_is_read_by_the_e2e_flavour_alone() {
-        let expected = cfg!(feature = "e2e").then(|| "palette".to_string());
-
-        assert_eq!(of(&["--action", "palette"]).action, expected);
+    fn an_action_is_read_after_its_flag() {
+        assert_eq!(of(&["--action", "palette"]).action, Some("palette".to_string()));
     }
 
     #[test]
     fn an_unknown_argument_is_left_alone() {
-        assert_eq!(
-            of(&["--minimized", "--profile", "p"]).profile,
-            Some(PathBuf::from("p"))
-        );
+        assert_eq!(of(&["--minimized", "--profile", "p"]).profile, Some(PathBuf::from("p")));
+    }
+
+    #[test]
+    fn both_are_read_in_any_order_and_the_last_of_each_wins() {
+        let read = of(&["--action", "quit", "--profile", "a", "--profile", "b", "--action", "palette"]);
+
+        assert_eq!(read.profile, Some(PathBuf::from("b")));
+        assert_eq!(read.action.as_deref(), Some("palette"));
+    }
+
+    /// The one after a flag is its value, whatever it looks like.
+    #[test]
+    fn a_flag_takes_the_argument_after_it() {
+        let read = of(&["--profile", "--action", "palette"]);
+
+        assert_eq!(read.profile, Some(PathBuf::from("--action")));
+        assert_eq!(read.action, None);
+        assert_eq!(of(&["--action"]), Arguments::default());
     }
 }

@@ -1,8 +1,8 @@
-//! The notes area: the canvas of cards, the header over it and the rail beside it, as they are
-//! ported (plan § 7 « Phase 3 »).
+//! The notes area: the canvas of cards, the header over it and the rail beside it.
 
 pub mod calc;
 pub mod canvas;
+pub(crate) mod destinations;
 pub(crate) mod header;
 pub mod language;
 mod overlays;
@@ -11,6 +11,9 @@ pub mod prettier;
 pub mod sidebar;
 pub mod ui;
 
+pub(crate) use overlays::editor::picture_palette;
+pub(crate) use overlays::undo_bar::layer as undo_bar_layer;
+
 use egui::{Rect, Ui, UiBuilder};
 use engine::notes::kind::NoteKind;
 use engine::notes::priority::Priority;
@@ -18,11 +21,13 @@ use i18n::{Key, keys};
 
 use engine::folders::model::FolderColour;
 use engine::notes::checklist::ChecklistItem;
+use engine::notes::model::HeldNotes;
 use engine::notes::view::NoteFilter;
 
 use crate::action::{Action as Asked, Actions, AppAction};
 use crate::state::AppState;
 use crate::state::drawing_pictures::Stamp;
+use destinations::Destination;
 
 /// What the area's controls ask, applied at the end of the frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,8 +43,6 @@ pub enum Action {
     Thumbnail(Stamp),
     /// A drawing a Note embeds: its large picture, by id.
     Picture(String),
-    /// A Note's `mermaid` block, by its source.
-    Diagram(String),
     /// `None`: every space.
     ChooseSpace(Option<String>),
     /// In its own space, which is then the one shown.
@@ -55,10 +58,11 @@ pub enum Action {
         id: String,
         pinned: bool,
     },
-    /// Its notes go to `refuge` first.
+    /// Its notes go to `refuge` first, kept or in the trash.
     DeleteSpace {
         id: String,
         refuge: String,
+        held: HeldNotes,
     },
     CreateFolder {
         space_id: String,
@@ -73,7 +77,12 @@ pub enum Action {
         id: String,
         colour: FolderColour,
     },
-    DeleteFolder(String),
+    /// What deleting it would keep or trash, for its panel.
+    CountFolder(String),
+    DeleteFolder {
+        id: String,
+        held: HeldNotes,
+    },
     /// Under `parent`, or at the top of `space` for `None`, with everything it holds; refused
     /// and said when it cannot go there.
     MoveFolder {
@@ -117,14 +126,9 @@ pub enum Action {
         id: String,
         priority: engine::notes::priority::Priority,
     },
-    /// `None`: out of every folder.
-    File {
-        id: String,
-        folder: Option<String>,
-    },
     MoveTo {
         id: String,
-        space: String,
+        to: Destination,
     },
     /// Into the trash.
     Delete(String),
@@ -244,6 +248,7 @@ pub enum Editing {
     Close,
     /// J or K: the note so many cards after the one open (before, negative).
     Step(isize),
+    FocusTitle,
     Fullscreen(bool),
     FoldHeader(bool),
     /// Expanded: the column of details shown beside the body, or not.
@@ -309,16 +314,9 @@ pub enum Trash {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BoardGesture {
     /// `folder`: the zone under the card, `None` the ground, which files it in the board's root.
-    DropCard {
-        note_id: String,
-        folder: Option<String>,
-        at: engine::folders::board::BoardPoint,
-    },
+    DropCard { note_id: String, folder: Option<String>, at: engine::folders::board::BoardPoint },
     /// Moved or resized: a frame, either way.
-    MoveZone {
-        folder_id: String,
-        frame: engine::folders::board::BoardFrame,
-    },
+    MoveZone { folder_id: String, frame: engine::folders::board::BoardFrame },
     /// A band on the empty ground, which asks for a name.
     DrawZone(engine::folders::board::BoardFrame),
     /// The cards a right-button sweep went over, ticked.
@@ -327,18 +325,13 @@ pub enum BoardGesture {
     SelectFolder(String),
     /// Let go of over a row of the rail: filed there at any depth, `None` the top of the space.
     /// Offered back: it may land out of sight.
-    FileOnRail {
-        note_id: String,
-        folder: Option<String>,
-    },
+    FileOnRail { note_id: String, folder: Option<String> },
 }
 
 /// What the selection bar does to every ticked note at once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Batch {
-    MoveTo(String),
-    /// `None` takes them out of their folders.
-    File(Option<String>),
+    MoveTo(Destination),
     Prioritise(engine::notes::priority::Priority),
     Tag(String),
     Untag(String),
@@ -357,7 +350,7 @@ pub struct View {
     /// Asked by `Ctrl+K`: the search takes the focus on the next frame.
     pub(crate) focus_search: bool,
     header: header::HeaderView,
-    editor: Option<overlays::editor::EditorView>,
+    pub(crate) editor: Option<overlays::editor::EditorView>,
     presentation: overlays::presentation::PresentationView,
     explorer_layout: overlays::editor::ExplorerLayout,
     trash: overlays::trash_panel::TrashView,
@@ -373,24 +366,22 @@ pub fn fill_form(ui: &Ui, state: &AppState, view: &mut View, actions: &mut Actio
 
 /// The rail on the left, as wide as the setting says, and the canvas beside it.
 pub fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Actions) {
-    let region = crate::widgets::area_room(ui, "area-notes");
-    let rail = (state.settings.rail_shown, state.settings.rail_width);
-    let rest = view
-        .rail_width
-        .beside(ui, region, rail, "library-rail-edge", |ui| {
-            sidebar::show(ui, state, &mut view.sidebar, actions);
-        });
-    let (cards, editor) = beside_the_cards(rest, state, view.panel_width);
-    if let Some(cards) = cards {
-        cards_and_header(ui, cards, state, view, actions);
-    }
-    overlays::editor::show(
+    let region = crate::widgets::area_room(
         ui,
-        editor,
-        state,
-        (&mut view.editor, &mut view.explorer_layout),
-        actions,
+        "area-notes",
+        &i18n::translate(state.language, i18n::keys::areas::NOTES, &[]),
     );
+    let rail = (state.settings.rail_shown, state.settings.rail_width);
+    let rest = view.rail_width.beside(ui, region, rail, "library-rail-edge", |ui| {
+        sidebar::show(ui, state, &mut view.sidebar, actions);
+    });
+    // Above the cards and the note, beside each other or the note alone: it never moves.
+    let below = header_above(ui, rest, state, view, actions);
+    let (cards, editor) = beside_the_cards(below, state, view.panel_width);
+    if let Some(cards) = cards {
+        show_cards(ui, cards, state, view, actions);
+    }
+    overlays::editor::show(ui, editor, state, (&mut view.editor, &mut view.explorer_layout), actions);
     if let (Some(_), Some(editor)) = (cards, editor) {
         panel_edge(ui, editor, view, actions);
     }
@@ -400,7 +391,7 @@ pub fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Action
     overlays::image_lightbox::show(ui, state, actions);
     overlays::presentation::show(ui, state, &mut view.presentation, actions);
     overlays::undo_bar::show(ui, state, actions);
-    if let Some(width) = view.rail_width.rested(ui, state.settings.rail_width) {
+    if let Some(width) = view.rail_width.rested(ui) {
         actions.push(Asked::App(AppAction::SetRailWidth(width)));
     }
 }
@@ -415,15 +406,9 @@ const CARDS_MIN: f32 = 2.0 * 220.0 + 12.0 + 2.0 * 24.0;
 
 /// Where the cards and the note open go: side by side, or the note over the whole area once
 /// expanded or when the window is too narrow for both.
-fn beside_the_cards(
-    rest: Rect,
-    state: &AppState,
-    moving: Option<f32>,
-) -> (Option<Rect>, Option<Rect>) {
-    let editing = state
-        .editor
-        .opened()
-        .is_some_and(|open| open.note().is_some());
+fn beside_the_cards(rest: Rect, state: &AppState, moving: Option<f32>) -> (Option<Rect>, Option<Rect>) {
+    // Open, read or still being read: the panel keeps its place while the next note is read.
+    let editing = state.editor.is_open();
     if !editing {
         return (Some(rest), None);
     }
@@ -458,44 +443,24 @@ fn panel_edge(ui: &mut Ui, editor: Rect, view: &mut View, actions: &mut Actions)
     let resting = !ui.input(|input| input.pointer.any_down());
     if let Some(width) = view.panel_width.filter(|_| resting) {
         view.panel_width = None;
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a width on screen"
-        )]
-        actions.push(Asked::App(AppAction::SetEditorPanelWidth(
-            width.round() as u16
-        )));
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a width on screen")]
+        actions.push(Asked::App(AppAction::SetEditorPanelWidth(width.round() as u16)));
     }
 }
 
-fn cards_and_header(
-    ui: &mut Ui,
-    room: Rect,
-    state: &AppState,
-    view: &mut View,
-    actions: &mut Actions,
-) {
-    let mut header_ui = ui.new_child(UiBuilder::new().max_rect(room));
-    header::show(
-        &mut header_ui,
-        state,
-        (&mut view.header, &mut view.focus_search),
-        actions,
-    );
-    let below = Rect::from_min_max(
-        egui::pos2(room.left(), header_ui.min_rect().bottom()),
-        room.max,
-    );
-    let mut canvas_ui = ui.new_child(UiBuilder::new().max_rect(below));
+fn show_cards(ui: &mut Ui, room: Rect, state: &AppState, view: &mut View, actions: &mut Actions) {
+    let mut canvas_ui = ui.new_child(UiBuilder::new().max_rect(room));
     // A card dragged on the board can be let go of over a row of the rail, which lights.
-    view.canvas.rail = if state.settings.rail_shown {
-        view.sidebar.rows().to_vec()
-    } else {
-        Vec::new()
-    };
+    view.canvas.rail = if state.settings.rail_shown { view.sidebar.rows().to_vec() } else { Vec::new() };
     canvas::show(&mut canvas_ui, state, &mut view.canvas, actions);
     view.sidebar.card_over = view.canvas.over_rail.take();
+}
+
+/// The header at the top of `room`: what is left under it.
+fn header_above(ui: &mut Ui, room: Rect, state: &AppState, view: &mut View, actions: &mut Actions) -> Rect {
+    let mut header_ui = ui.new_child(UiBuilder::new().max_rect(room));
+    header::show(&mut header_ui, state, (&mut view.header, &mut view.focus_search), actions);
+    Rect::from_min_max(egui::pos2(room.left(), header_ui.min_rect().bottom()), room.max)
 }
 
 /// « Snippets », the heading of a kind's section.
@@ -544,6 +509,12 @@ mod tests {
 
 #[cfg(test)]
 pub(crate) mod bench;
+#[cfg(test)]
+mod bench_keys_tests;
+#[cfg(test)]
+mod bench_name_tests;
 
 #[cfg(test)]
 mod parity_tests;
+#[cfg(test)]
+mod pointer_tests;

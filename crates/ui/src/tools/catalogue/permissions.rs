@@ -1,5 +1,6 @@
 //! Three ways into one mode — octal, letters, boxes — each written back from Rust's answer.
 
+use crate::theme::tokens::{font, gap};
 use egui::{Ui, Vec2};
 use engine::notes::language::Language as NoteLanguage;
 use engine::tools::permissions::{
@@ -12,8 +13,7 @@ use crate::api;
 use crate::theme::palette;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::{
-    ResultRow, card, check, columns, hint, label, named, paragraph, problem, result_rows,
-    section_title,
+    ResultRow, card, check, columns, hint, label, named, paragraph, problem, result_rows, section_title,
 };
 use crate::tools::{Drawn, Tool, ToolResult};
 use crate::widgets::{TextField, address};
@@ -39,6 +39,8 @@ pub(super) struct PermissionsTool {
     field: Field,
     text: String,
     umask: String,
+    /// The mode the boxes were left at, until the core answers about the text they wrote.
+    boxes: Option<u32>,
     answer: Live<PermissionsRequest, PermissionsAnswer>,
 }
 
@@ -47,6 +49,7 @@ pub(super) fn make() -> Box<dyn Tool> {
         field: Field::Octal,
         text: String::new(),
         umask: "022".to_owned(),
+        boxes: None,
         answer: Live::default(),
     })
 }
@@ -76,30 +79,17 @@ fn mask_of(class: Class, right: Right) -> u32 {
     }
 }
 
-fn held(rights: Option<&ClassRights>, right: Right) -> bool {
-    rights.is_some_and(|it| match right {
-        Right::Read => it.read,
-        Right::Write => it.write,
-        Right::Execute => it.execute,
-        Right::Special => it.special,
-    })
-}
-
 fn say(language: Language, path: &str) -> String {
     i18n::Key::find(path).map_or_else(String::new, |key| i18n::translate(language, key, &[]))
 }
 
 /// « read, write, execute ».
 fn rights_words(rights: &ClassRights, language: Language) -> String {
-    let granted: Vec<String> = [
-        (rights.read, "read"),
-        (rights.write, "write"),
-        (rights.execute, "execute"),
-    ]
-    .into_iter()
-    .filter(|(on, _)| *on)
-    .map(|(_, id)| say(language, &format!("tools.permissions.words.{id}")))
-    .collect();
+    let granted: Vec<String> = [(rights.read, "read"), (rights.write, "write"), (rights.execute, "execute")]
+        .into_iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, id)| say(language, &format!("tools.permissions.words.{id}")))
+        .collect();
     if granted.is_empty() {
         i18n::translate(language, keys::tools::permissions::words::NONE, &[])
     } else {
@@ -126,16 +116,20 @@ impl PermissionsTool {
         })
     }
 
+    /// What the boxes show: the last click, or the core's reading once it is about that text.
+    fn bits(&self) -> u32 {
+        let answered = self.answer.answered();
+        self.boxes
+            .filter(|_| answered.is_none_or(|request| request.mode != self.text))
+            .unwrap_or_else(|| self.mode().map_or(0, |mode| mode.bits))
+    }
+
     /// One box flips one bit; the mode is written back as octal, which Rust reads again.
     fn toggle(&mut self, class: Class, right: Right) {
-        let bits = self.mode().map_or(0, |mode| mode.bits);
-        let next = bits ^ mask_of(class, right);
+        let next = self.bits() ^ mask_of(class, right);
+        self.boxes = Some(next);
         self.field = Field::Octal;
-        self.text = if next > 0o777 {
-            format!("{next:04o}")
-        } else {
-            format!("{next:03o}")
-        };
+        self.text = if next > 0o777 { format!("{next:04o}") } else { format!("{next:03o}") };
     }
 
     fn input(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -150,7 +144,7 @@ impl PermissionsTool {
     fn fields(&mut self, ui: &mut Ui, language: Language) {
         let tr = |key| i18n::translate(language, key, &[]);
         ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
+            ui.spacing_mut().item_spacing.x = gap::INSET;
             for (field, width, name, hint_key, id) in [
                 (
                     Field::Octal,
@@ -173,12 +167,11 @@ impl PermissionsTool {
                         let name = tr(name);
                         label(ui, &name);
                         let mut shown = self.shown(field);
-                        let edited = TextField::new(&mut shown, &name, id)
-                            .hint(&tr(hint_key))
-                            .show(ui);
+                        let edited = TextField::new(&mut shown, &name, id).hint(&tr(hint_key)).show(ui);
                         if edited.changed() {
                             self.field = field;
                             self.text = shown;
+                            self.boxes = None;
                         }
                     });
                 });
@@ -191,17 +184,11 @@ impl PermissionsTool {
             return;
         };
         match &answer.mode {
-            ModeReading::Refused {
-                problem: reason,
-                at,
-            } => {
+            ModeReading::Refused { problem: reason, at } => {
                 let words = refused(*reason, *at, language);
                 problem(ui, &words, "permissions-problem");
             }
-            ModeReading::Read {
-                file_type: Some(kind),
-                ..
-            } => {
+            ModeReading::Read { file_type: Some(kind), .. } => {
                 let kind = named(language, "tools.permissions.types", &json!(kind));
                 let words = Message::new(keys::tools::permissions::FILE_TYPE)
                     .with("type", kind)
@@ -222,16 +209,9 @@ impl PermissionsTool {
             (Right::Execute, tr(rights::EXECUTE)),
         ];
         let mut flipped = None;
-        let held_now: Vec<Option<ClassRights>> = CLASSES
-            .iter()
-            .map(|class| {
-                let classes = self.mode().map(|mode| mode.classes.as_slice());
-                classes
-                    .and_then(|it| it.iter().find(|row| row.class == *class))
-                    .cloned()
-            })
-            .collect();
-        for (class, rights_held) in CLASSES.iter().zip(&held_now) {
+        let bits = self.bits();
+        let held = |class, right| bits & mask_of(class, right) != 0;
+        for class in &CLASSES {
             let id = class_id(*class);
             let name = tr(match class {
                 Class::Owner => classes::OWNER,
@@ -239,13 +219,13 @@ impl PermissionsTool {
                 Class::Others => classes::OTHERS,
             });
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.spacing_mut().item_spacing.x = gap::CONTROLS;
                 ui.allocate_ui(Vec2::new(84.0, 24.0), |ui| {
                     ui.set_width(84.0);
                     label(ui, &name);
                 });
                 for (right, right_name) in &names {
-                    let mut on = held(rights_held.as_ref(), *right);
+                    let mut on = held(*class, *right);
                     let right_id = match right {
                         Right::Read => "read",
                         Right::Write => "write",
@@ -256,7 +236,7 @@ impl PermissionsTool {
                         flipped = Some((*class, *right));
                     }
                 }
-                let mut on = held(rights_held.as_ref(), Right::Special);
+                let mut on = held(*class, Right::Special);
                 let special = say(language, &format!("tools.permissions.specials.{id}"));
                 let box_id = format!("permissions-{id}-special");
                 if check(ui, &mut on, &special, &box_id).clicked() {
@@ -271,13 +251,12 @@ impl PermissionsTool {
 
     fn warnings(&self, ui: &mut Ui, language: Language) {
         let p = palette(ui.ctx());
-        let Some(ModeReading::Read { warnings, .. }) = self.answer.value().map(|it| &it.mode)
-        else {
+        let Some(ModeReading::Read { warnings, .. }) = self.answer.value().map(|it| &it.mode) else {
             return;
         };
         for warning in warnings {
             let words = named(language, "tools.permissions.warnings", &json!(warning));
-            let said = paragraph(ui, &words, (12.0, 400.0), p.amber_text);
+            let said = paragraph(ui, &words, (font::LABEL, 400.0), p.amber_text);
             address(ui, &said, "permissions-warning");
         }
     }
@@ -285,7 +264,7 @@ impl PermissionsTool {
     fn umask_section(&mut self, ui: &mut Ui, language: Language) {
         let tr = |key| i18n::translate(language, key, &[]);
         let name = tr(keys::tools::permissions::UMASK);
-        ui.add_space(8.0);
+        ui.add_space(gap::CONTROLS);
         section_title(ui, &name);
         TextField::new(&mut self.umask, &name, "permissions-umask")
             .hint(&tr(keys::tools::permissions::UMASK_PLACEHOLDER))
@@ -304,10 +283,7 @@ impl PermissionsTool {
                     result_rows(ui, &rows, language);
                 });
             }
-            Some(UmaskReading::Refused {
-                problem: reason,
-                at,
-            }) => {
+            Some(UmaskReading::Refused { problem: reason, at }) => {
                 let words = refused(*reason, *at, language);
                 problem(ui, &words, "permissions-umask-problem");
             }
@@ -327,10 +303,7 @@ impl PermissionsTool {
         let octal = format!("chmod {} {file}", mode.octal);
         let symbolic = format!("chmod {} {file}", mode.chmod_symbolic);
         card(ui, "permissions-commands", |ui| {
-            let rows = [
-                ResultRow::new("chmod", &octal),
-                ResultRow::new("chmod", &symbolic),
-            ];
+            let rows = [ResultRow::new("chmod", &octal), ResultRow::new("chmod", &symbolic)];
             result_rows(ui, &rows, language);
         });
         section_title(ui, &tr(keys::tools::permissions::CAN));
@@ -349,10 +322,8 @@ impl PermissionsTool {
             })
             .collect();
         card(ui, "permissions-words", |ui| {
-            let rows: Vec<_> = lines
-                .iter()
-                .map(|(name, text)| ResultRow::new(name, text).reading())
-                .collect();
+            let rows: Vec<_> =
+                lines.iter().map(|(name, text)| ResultRow::new(name, text).reading()).collect();
             result_rows(ui, &rows, language);
         });
         hint(ui, &tr(keys::tools::permissions::DIRECTORY_EXECUTE));
@@ -361,24 +332,16 @@ impl PermissionsTool {
 
 fn refused(reason: engine::tools::permissions::ModeProblem, at: u32, language: Language) -> String {
     let id = json!(reason);
-    let path = format!(
-        "tools.permissions.problems.{}",
-        id.as_str().unwrap_or_default()
-    );
-    i18n::Key::find(&path).map_or_else(String::new, |key| {
-        Message::new(key).with("at", at).text(language)
-    })
+    let path = format!("tools.permissions.problems.{}", id.as_str().unwrap_or_default());
+    i18n::Key::find(&path).map_or_else(String::new, |key| Message::new(key).with("at", at).text(language))
 }
 
 impl Tool for PermissionsTool {
     fn update(&mut self, turn: &mut Turn<'_>) {
         let empty = self.text.trim().is_empty() && self.umask.trim().is_empty();
-        let request = (!empty).then(|| PermissionsRequest {
-            mode: self.text.clone(),
-            umask: self.umask.clone(),
-        });
-        self.answer
-            .update(turn, request, api::tools::describe_permissions);
+        let request =
+            (!empty).then(|| PermissionsRequest { mode: self.text.clone(), umask: self.umask.clone() });
+        self.answer.update(turn, request, api::tools::describe_permissions);
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -415,10 +378,12 @@ impl Tool for PermissionsTool {
         self.field = Field::Octal;
         "754".clone_into(&mut self.text);
         "027".clone_into(&mut self.umask);
+        self.boxes = None;
     }
 
     fn clear(&mut self) {
         self.field = Field::Octal;
+        self.boxes = None;
         self.text.clear();
         self.umask.clear();
     }

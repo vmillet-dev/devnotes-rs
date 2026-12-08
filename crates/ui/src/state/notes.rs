@@ -11,6 +11,7 @@ use super::Revision;
 use crate::api;
 use crate::api::undo::Reversible;
 use crate::backend::{Backend, Pending};
+use crate::notes::destinations::Destination;
 use crate::services::errors::ErrorNotifier;
 
 #[derive(Default)]
@@ -37,10 +38,7 @@ pub struct Answered {
 impl NotesState {
     /// A todo list's items, the whole list: a position is all the identity an item has.
     pub fn set_items(&mut self, backend: &Backend, id: String, items: Vec<ChecklistItem>) {
-        let patch = NotePatch {
-            items: Some(items),
-            ..NotePatch::default()
-        };
+        let patch = NotePatch { items: Some(items), ..NotePatch::default() };
         self.saves.push(api::notes::update(backend, id, patch));
     }
 
@@ -64,27 +62,28 @@ impl NotesState {
         self.writes.push((keys::errors::NOTE_MOVE_FAILED, pending));
     }
 
-    pub fn move_to(&mut self, backend: &Backend, ids: Vec<String>, space: String) {
-        let pending = api::notes::move_to(backend, ids, space);
+    pub fn move_to(&mut self, backend: &Backend, (ids, to): (Vec<String>, Destination), lines: PreviewLines) {
+        let pending = match to {
+            Destination::NoFolder => api::folders::file(backend, ids, None, lines),
+            Destination::Space(space) => api::notes::move_to(backend, ids, space),
+            Destination::Folder(folder) => api::folders::move_into(backend, ids, folder, lines),
+        };
         self.writes.push((keys::errors::NOTE_MOVE_FAILED, pending));
     }
 
     pub fn delete(&mut self, backend: &Backend, ids: Vec<String>) {
         let pending = api::notes::delete(backend, ids);
-        self.writes
-            .push((keys::errors::NOTE_DELETE_FAILED, pending));
+        self.writes.push((keys::errors::NOTE_DELETE_FAILED, pending));
     }
 
     pub fn tag(&mut self, backend: &Backend, ids: Vec<String>, tag: String) {
         let pending = api::notes::tag(backend, ids, tag);
-        self.writes
-            .push((keys::errors::BULK_ACTION_FAILED, pending));
+        self.writes.push((keys::errors::BULK_ACTION_FAILED, pending));
     }
 
     pub fn untag(&mut self, backend: &Backend, ids: Vec<String>, tag: String) {
         let pending = api::notes::untag(backend, ids, tag);
-        self.writes
-            .push((keys::errors::BULK_ACTION_FAILED, pending));
+        self.writes.push((keys::errors::BULK_ACTION_FAILED, pending));
     }
 
     /// Into another kind: the core converts the body, the undo puts the old one back.
@@ -94,8 +93,7 @@ impl NotesState {
     }
 
     pub fn duplicate(&mut self, backend: &Backend, id: String, title: String) {
-        self.duplicates
-            .push(api::notes::duplicate(backend, id, title));
+        self.duplicates.push(api::notes::duplicate(backend, id, title));
     }
 
     pub fn copy(&mut self, backend: &Backend, id: String) {
@@ -105,19 +103,18 @@ impl NotesState {
     /// The answers that arrived: each one written moves the revision.
     pub fn update(&mut self, revision: &mut Revision, errors: &mut ErrorNotifier) -> Answered {
         let mut answered = Answered::default();
-        self.writes
-            .retain_mut(|(failed, pending)| match pending.poll() {
-                None => true,
-                Some(Ok(done)) => {
-                    revision.bump();
-                    answered.done.push(done);
-                    false
-                }
-                Some(Err(error)) => {
-                    errors.report(*failed, &error);
-                    false
-                }
-            });
+        self.writes.retain_mut(|(failed, pending)| match pending.poll() {
+            None => true,
+            Some(Ok(done)) => {
+                revision.bump();
+                answered.done.push(done);
+                false
+            }
+            Some(Err(error)) => {
+                errors.report(*failed, &error);
+                false
+            }
+        });
         let saved = |failed: Key,
                      revision: &mut Revision,
                      errors: &mut ErrorNotifier,
@@ -134,16 +131,10 @@ impl NotesState {
                 }
             }
         };
-        self.saves.retain_mut(|pending| {
-            saved(keys::errors::NOTE_SAVE_FAILED, revision, errors, pending).is_none()
-        });
+        self.saves
+            .retain_mut(|pending| saved(keys::errors::NOTE_SAVE_FAILED, revision, errors, pending).is_none());
         self.duplicates.retain_mut(|pending| {
-            match saved(
-                keys::errors::NOTE_DUPLICATE_FAILED,
-                revision,
-                errors,
-                pending,
-            ) {
+            match saved(keys::errors::NOTE_DUPLICATE_FAILED, revision, errors, pending) {
                 None => true,
                 Some(made) => {
                     answered.open = made.map(|note| note.id.clone()).or(answered.open.take());

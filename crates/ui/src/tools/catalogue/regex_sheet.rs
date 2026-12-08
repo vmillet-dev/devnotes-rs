@@ -7,14 +7,7 @@ use super::reference::{Reference, Table, columns_of, facts, groups_of, text, wor
 use crate::tools::Tool;
 use crate::tools::ui::{Cell, ReferenceRow};
 
-const GROUPS: [&str; 6] = [
-    "anchors",
-    "classes",
-    "quantifiers",
-    "groups",
-    "flags",
-    "escapes",
-];
+const GROUPS: [&str; 6] = ["anchors", "classes", "quantifiers", "groups", "flags", "escapes"];
 const WIDE_CARD: f32 = 760.0;
 const METACHARACTERS: &str = r"\^$.*+?()[]{}|";
 
@@ -36,11 +29,7 @@ fn support_cell(supported: bool, note: &str) -> Cell {
     if !supported {
         return Cell::text("—");
     }
-    if note.is_empty() {
-        Cell::checked()
-    } else {
-        Cell::checked().below(note)
-    }
+    if note.is_empty() { Cell::checked() } else { Cell::checked().below(note) }
 }
 
 fn example(entry: &Value, language: Language) -> Cell {
@@ -49,11 +38,8 @@ fn example(entry: &Value, language: Language) -> Cell {
     let found: Vec<&str> = entry["matched"]
         .as_array()
         .map_or_else(Vec::new, |it| it.iter().filter_map(Value::as_str).collect());
-    let matched = if found.is_empty() {
-        i18n::translate(language, words::NO_MATCH, &[])
-    } else {
-        found.join("  ")
-    };
+    let matched =
+        if found.is_empty() { i18n::translate(language, words::NO_MATCH, &[]) } else { found.join("  ") };
     Cell::mono(text(entry, "pattern"))
         .below(format!("{on} {} →", text(entry, "text")))
         .result(matched)

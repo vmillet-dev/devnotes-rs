@@ -48,12 +48,7 @@ struct Question {
 }
 
 fn fresh_options() -> CodeOptions {
-    CodeOptions {
-        resolve_variables: true,
-        include_secrets: false,
-        multiline: true,
-        follow_redirects: false,
-    }
+    CodeOptions { resolve_variables: true, include_secrets: false, multiline: true, follow_redirects: false }
 }
 
 #[derive(Default)]

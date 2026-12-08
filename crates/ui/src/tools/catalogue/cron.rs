@@ -2,12 +2,11 @@
 
 mod sentence;
 
+use crate::theme::tokens::{font, gap, radius};
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
-use egui::{CornerRadius, FontFamily, Margin, Pos2, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
+use egui::{CornerRadius, FontFamily, Pos2, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 use engine::notes::language::Language as NoteLanguage;
-use engine::tools::cron::{
-    CronAnswer, CronCheck, CronRequest, CronWindow, FieldReading, Run, WindowEnd,
-};
+use engine::tools::cron::{CronAnswer, CronCheck, CronRequest, CronWindow, FieldReading, Run, WindowEnd};
 use engine::tools::zones::ZoneEntry;
 use i18n::{Language, Message, keys};
 use serde_json::json;
@@ -59,11 +58,7 @@ fn shortcut_window(shortcut: &str, now: &Run) -> (String, String) {
             (at(saturday, "00:00"), at(saturday + 2, "00:00"))
         }
         _ => {
-            let friday = if weekday <= 5 {
-                5 - weekday
-            } else {
-                12 - weekday
-            };
+            let friday = if weekday <= 5 { 5 - weekday } else { 12 - weekday };
             (at(friday, "12:00"), at(friday, "18:00"))
         }
     }
@@ -84,30 +79,19 @@ fn run_row(ui: &mut Ui, run: &Run, now: DateTime<Utc>, language: Language) {
     let at = format!("{} {}", run.date, run.time);
     response.widget_info(|| WidgetInfo::labeled(Role::Row, true, &at));
     address(ui, &response, "cron-run");
-    ui.painter()
-        .hline(rect.x_range(), rect.top() + 0.5, (1.0, p.line_soft));
+    ui.painter().hline(rect.x_range(), rect.top() + 0.5, (1.0, p.line_soft));
     #[expect(clippy::cast_possible_truncation, reason = "milliseconds of a date")]
     let relative = DateTime::from_timestamp_millis(run.epoch_milliseconds as i64)
         .map(|it| i18n::time::span(it, now).text(language));
     let offset = format!("UTC{}", run.offset);
     let cells = [
-        (
-            0.0,
-            day_name(run.weekday, language),
-            FontFamily::Proportional,
-            p.text_2,
-        ),
+        (0.0, day_name(run.weekday, language), FontFamily::Proportional, p.text_2),
         (0.16, at.clone(), FontFamily::Monospace, p.text_0),
         (0.5, offset, FontFamily::Monospace, p.text_2),
-        (
-            0.68,
-            relative.unwrap_or_default(),
-            FontFamily::Proportional,
-            p.text_2,
-        ),
+        (0.68, relative.unwrap_or_default(), FontFamily::Proportional, p.text_2),
     ];
     for (share, words, family, ink) in cells {
-        let galley = widgets::text(ui, &words, 12.0, 400.0, family, ink);
+        let galley = widgets::text(ui, &words, font::LABEL, 400.0, family, ink);
         let left = rect.left() + 12.0 + (width - 24.0) * share;
         let spot = Pos2::new(left, rect.center().y - galley.size().y / 2.0);
         ui.painter().galley(spot, galley, ink);
@@ -119,7 +103,7 @@ fn runs_card(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) {
     egui::Frame::new()
         .fill(p.bg_1)
         .stroke(Stroke::new(1.0, p.line_soft))
-        .corner_radius(CornerRadius::same(10))
+        .corner_radius(CornerRadius::same(radius::CARD))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing = Vec2::ZERO;
@@ -131,22 +115,22 @@ fn runs_card(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) {
 fn field_chips(ui: &mut Ui, fields: &[FieldReading], language: Language) {
     let p = palette(ui.ctx());
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::splat(6.0);
+        ui.spacing_mut().item_spacing = Vec2::splat(gap::SNUG);
         for field in fields {
             let name = named_field(field, language);
             let shown = egui::Frame::new()
                 .fill(p.bg_2)
                 .stroke(Stroke::new(1.0, p.line_soft))
-                .corner_radius(CornerRadius::same(7))
-                .inner_margin(Margin::symmetric(10, 5))
+                .corner_radius(CornerRadius::same(radius::CONTROL))
+                .inner_margin(gap::margin(gap::INSET, gap::TIGHT))
                 .show(ui, |ui| {
                     ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 1.0;
+                        ui.spacing_mut().item_spacing.y = gap::HAIRLINE;
                         let code = egui::RichText::new(&field.text)
-                            .font(egui::FontId::monospace(13.0))
+                            .font(egui::FontId::monospace(font::READING))
                             .color(p.text_0);
                         ui.label(code);
-                        let under = egui::RichText::new(&name).size(10.5).color(p.text_2);
+                        let under = egui::RichText::new(&name).size(font::CAPTION).color(p.text_2);
                         ui.label(under);
                     });
                 });
@@ -157,10 +141,7 @@ fn field_chips(ui: &mut Ui, fields: &[FieldReading], language: Language) {
 
 fn named_field(field: &FieldReading, language: Language) -> String {
     let id = json!(field.field);
-    say(
-        language,
-        &format!("tools.cron.fields.{}.name", id.as_str().unwrap_or_default()),
-    )
+    say(language, &format!("tools.cron.fields.{}.name", id.as_str().unwrap_or_default()))
 }
 
 fn window_problem(window: &CronWindow, language: Language) -> Option<String> {
@@ -169,17 +150,13 @@ fn window_problem(window: &CronWindow, language: Language) -> Option<String> {
     Some(match window {
         CronWindow::Unreadable { end, at } => {
             let path = format!("tools.cron.windowProblems.unreadable.{}", end_id(end));
-            i18n::Key::find(&path).map_or_else(String::new, |key| {
-                Message::new(key).with("at", *at).text(language)
-            })
+            i18n::Key::find(&path)
+                .map_or_else(String::new, |key| Message::new(key).with("at", *at).text(language))
         }
-        CronWindow::Skipped { end } => say(
-            language,
-            &format!("tools.cron.windowProblems.skipped.{}", end_id(end)),
-        ),
-        CronWindow::TooLong { years } => Message::new(words::TOO_LONG)
-            .with("years", *years)
-            .text(language),
+        CronWindow::Skipped { end } => {
+            say(language, &format!("tools.cron.windowProblems.skipped.{}", end_id(end)))
+        }
+        CronWindow::TooLong { years } => Message::new(words::TOO_LONG).with("years", *years).text(language),
         CronWindow::Backwards => i18n::translate(language, words::BACKWARDS, &[]),
         CronWindow::Counted { .. } => return None,
     })
@@ -188,7 +165,7 @@ fn window_problem(window: &CronWindow, language: Language) -> Option<String> {
 fn zone_entry(ui: &mut Ui, entry: &ZoneEntry) -> egui::Response {
     let p = palette(ui.ctx());
     let width = ui.available_width();
-    let corner = CornerRadius::same(7);
+    let corner = CornerRadius::same(radius::CONTROL);
     let response = interact(
         ui,
         Vec2::new(width, 30.0),
@@ -200,14 +177,7 @@ fn zone_entry(ui: &mut Ui, entry: &ZoneEntry) -> egui::Response {
     let rect = response.rect;
     let fill = towards(egui::Color32::TRANSPARENT, p.bg_2, hovered(ui, &response));
     ui.painter().rect_filled(rect, corner, fill);
-    let name = widgets::text(
-        ui,
-        &entry.zone,
-        12.5,
-        400.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    let name = widgets::text(ui, &entry.zone, font::BODY, 400.0, FontFamily::Proportional, p.text_0);
     let at = Pos2::new(rect.left() + 10.0, rect.center().y - name.size().y / 2.0);
     ui.painter().galley(at, name, p.text_0);
     response
@@ -224,7 +194,7 @@ impl CronTool {
             .hint(&tr(keys::tools::cron::PLACEHOLDER))
             .show(ui);
         self.reading(ui, language);
-        ui.add_space(8.0);
+        ui.add_space(gap::CONTROLS);
         self.zone_picker(ui, language);
     }
 
@@ -232,12 +202,7 @@ impl CronTool {
         let tr = |key| i18n::translate(language, key, &[]);
         let p = palette(ui.ctx());
         match self.answer.value() {
-            Some(CronAnswer::Read {
-                expanded,
-                fields,
-                both_days,
-                ..
-            }) => {
+            Some(CronAnswer::Read { expanded, fields, both_days, .. }) => {
                 if let Some(expression) = expanded {
                     let words = Message::new(keys::tools::cron::EXPANDED)
                         .with("expression", expression.as_str())
@@ -247,7 +212,7 @@ impl CronTool {
                 }
                 field_chips(ui, fields, language);
                 let words = sentence::of(fields, language);
-                let said = paragraph(ui, &words, (13.5, 500.0), p.text_0);
+                let said = paragraph(ui, &words, (font::READING, 500.0), p.text_0);
                 address(ui, &said, "cron-sentence");
                 if *both_days {
                     let said = hint(ui, &tr(keys::tools::cron::EITHER_DAY));
@@ -258,35 +223,21 @@ impl CronTool {
                 let said = hint(ui, &tr(keys::tools::cron::REBOOT));
                 address(ui, &said, "cron-reboot");
             }
-            Some(CronAnswer::Refused {
-                field,
-                token,
-                at,
-                problem: reason,
-            }) => {
+            Some(CronAnswer::Refused { field, token, at, problem: reason }) => {
                 let field_id = json!(field);
                 let field_id = field_id.as_str().unwrap_or_default();
                 let range = say(language, &format!("tools.cron.fields.{field_id}.range"));
                 let reason_id = json!(reason);
-                let path = format!(
-                    "tools.cron.problems.{}",
-                    reason_id.as_str().unwrap_or_default()
-                );
+                let path = format!("tools.cron.problems.{}", reason_id.as_str().unwrap_or_default());
                 let message = i18n::Key::find(&path).map_or_else(String::new, |key| {
                     Message::new(key)
                         .with("token", token.as_str())
                         .with("range", range)
                         .text(language)
                 });
-                let place = Message::new(keys::tools::cron::REFUSED_AT)
-                    .with("at", *at)
-                    .text(language);
+                let place = Message::new(keys::tools::cron::REFUSED_AT).with("at", *at).text(language);
                 let name = say(language, &format!("tools.cron.fields.{field_id}.name"));
-                let head = if name.is_empty() {
-                    place
-                } else {
-                    format!("{name} · {place}")
-                };
+                let head = if name.is_empty() { place } else { format!("{name} · {place}") };
                 problem(ui, &format!("{head} {message}"), "cron-problem");
             }
             Some(CronAnswer::UnknownZone { zone }) => {
@@ -305,14 +256,11 @@ impl CronTool {
         section_title(ui, &name);
         let shown = match self.answer.value() {
             Some(CronAnswer::Read { zone, .. }) => zone.clone(),
-            _ => self
-                .zone
-                .clone()
-                .unwrap_or_else(|| tr(keys::tools::cron::ZONE_LOCAL)),
+            _ => self.zone.clone().unwrap_or_else(|| tr(keys::tools::cron::ZONE_LOCAL)),
         };
         let mut back = false;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
+            ui.spacing_mut().item_spacing.x = gap::INSET;
             let said = label(ui, &shown);
             address(ui, &said, "cron-zone");
             if self.zone.is_some() {
@@ -348,15 +296,10 @@ impl CronTool {
         let tr = |key| i18n::translate(language, key, &[]);
         section_title(ui, &tr(keys::tools::cron::RUNS));
         ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
+            ui.spacing_mut().item_spacing.x = gap::INSET;
             let half = (ui.available_width() - 10.0) / 2.0;
             for (value, key, hint_key, id) in [
-                (
-                    &mut self.from,
-                    keys::tools::cron::FROM,
-                    keys::tools::cron::FROM_PLACEHOLDER,
-                    "cron-from",
-                ),
+                (&mut self.from, keys::tools::cron::FROM, keys::tools::cron::FROM_PLACEHOLDER, "cron-from"),
                 (
                     &mut self.until,
                     keys::tools::cron::UNTIL,
@@ -369,9 +312,7 @@ impl CronTool {
                         ui.set_width(half);
                         let name = tr(key);
                         label(ui, &name);
-                        TextField::new(value, &name, id)
-                            .hint(&tr(hint_key))
-                            .show(ui);
+                        TextField::new(value, &name, id).hint(&tr(hint_key)).show(ui);
                     });
                 });
             }
@@ -397,7 +338,7 @@ impl CronTool {
         };
         let mut picked = None;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.spacing_mut().item_spacing.x = gap::SNUG;
             for shortcut in SHORTCUTS {
                 let words = say(language, &format!("tools.cron.shortcut.{shortcut}"));
                 let id = format!("cron-shortcut-{shortcut}");
@@ -419,13 +360,9 @@ impl CronTool {
             address(ui, &said, "cron-window-problem");
         }
         let counted = match window {
-            Some(CronWindow::Counted {
-                from,
-                until,
-                total,
-                first,
-                last,
-            }) => Some((from, until, *total, first, last)),
+            Some(CronWindow::Counted { from, until, total, first, last }) => {
+                Some((from, until, *total, first, last))
+            }
             _ => None,
         };
         if let Some((from, until, total, _, _)) = counted {
@@ -451,11 +388,7 @@ impl CronTool {
         let (first, last, between) = match counted {
             Some((_, _, total, first, last)) => {
                 let listed = u32::try_from(first.len() + last.len()).unwrap_or(total);
-                let between = if last.is_empty() {
-                    0
-                } else {
-                    total.saturating_sub(listed)
-                };
+                let between = if last.is_empty() { 0 } else { total.saturating_sub(listed) };
                 (first.as_slice(), last.as_slice(), between)
             }
             None => (runs.as_slice(), [].as_slice(), 0),
@@ -473,13 +406,13 @@ impl CronTool {
                 let words = Message::new(keys::tools::cron::WINDOW_GAP)
                     .with("count", between)
                     .text(language);
-                ui.add_space(4.0);
+                ui.add_space(gap::TIGHT);
                 ui.horizontal(|ui| {
-                    ui.add_space(12.0);
+                    ui.add_space(gap::GROUPS);
                     let said = hint(ui, &words);
                     address(ui, &said, "cron-window-gap");
                 });
-                ui.add_space(4.0);
+                ui.add_space(gap::TIGHT);
             }
             for run in last {
                 run_row(ui, run, now, language);
@@ -489,27 +422,19 @@ impl CronTool {
 
     fn verdict(&self, ui: &mut Ui, language: Language) {
         let tr = |key| i18n::translate(language, key, &[]);
-        let Some(CronAnswer::Read {
-            check: Some(check), ..
-        }) = self.answer.value()
-        else {
+        let Some(CronAnswer::Read { check: Some(check), .. }) = self.answer.value() else {
             return;
         };
         let p = palette(ui.ctx());
         let at_message = |key, at: &str| Message::new(key).with("at", at).text(language);
         match check {
-            CronCheck::Checked {
-                matches,
-                at,
-                before,
-                after,
-            } => {
+            CronCheck::Checked { matches, at, before, after } => {
                 let (key, ink) = if *matches {
                     (keys::tools::cron::MATCHES, p.green)
                 } else {
                     (keys::tools::cron::NOT_MATCHES, p.text_1)
                 };
-                let said = paragraph(ui, &at_message(key, at), (12.5, 500.0), ink);
+                let said = paragraph(ui, &at_message(key, at), (font::BODY, 500.0), ink);
                 address(ui, &said, "cron-verdict");
                 if *matches {
                     return;
@@ -528,9 +453,7 @@ impl CronTool {
                 }
             }
             CronCheck::Unreadable { at } => {
-                let words = Message::new(keys::tools::cron::CHECK_UNREADABLE)
-                    .with("at", *at)
-                    .text(language);
+                let words = Message::new(keys::tools::cron::CHECK_UNREADABLE).with("at", *at).text(language);
                 let said = hint(ui, &words);
                 address(ui, &said, "cron-verdict");
             }
@@ -553,8 +476,7 @@ impl Tool for CronTool {
         });
         self.answer.update(turn, request, api::tools::describe_cron);
         let query = (!self.query.trim().is_empty()).then(|| self.query.clone());
-        self.found
-            .update(turn, query, api::tools::search_time_zones);
+        self.found.update(turn, query, api::tools::search_time_zones);
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -566,17 +488,11 @@ impl Tool for CronTool {
     }
 
     fn result(&self, language: Language) -> Option<ToolResult> {
-        let Some(CronAnswer::Read {
-            fields, zone, runs, ..
-        }) = self.answer.value()
-        else {
+        let Some(CronAnswer::Read { fields, zone, runs, .. }) = self.answer.value() else {
             return None;
         };
         let expression = self.answer.answered()?.expression.trim().to_owned();
-        let mut lines = vec![
-            expression.clone(),
-            format!("{}.", sentence::of(fields, language)),
-        ];
+        let mut lines = vec![expression.clone(), format!("{}.", sentence::of(fields, language))];
         if !runs.is_empty() {
             lines.push(String::new());
             lines.push(

@@ -2,14 +2,15 @@
 //! kind's own action, the body laid out for its kind, the details in a column beside it unless
 //! put away, and the status line along the foot.
 
-use egui::{Align, Layout, Margin, Rect, Stroke, Ui, UiBuilder, Vec2, pos2};
+use crate::theme::tokens::{font, gap};
+use egui::{Align, Layout, Rect, Stroke, Ui, UiBuilder, Vec2, pos2};
 use engine::notes::kind::NoteKind;
 use engine::notes::model::DisplayNote;
 use i18n::keys;
 
 use super::{
-    EditorView, ExplorerLayout, band, body, close_button, copy, drawing, editor, expand_button,
-    fields, format, header, json_view, language_menu, more_menu, pin, revisions, save, title,
+    EditorView, ExplorerLayout, band, body, close_button, copy, drawing, editor, expand_button, fields,
+    format, header, json_view, language_menu, more_menu, pin, revisions, save, title,
 };
 use crate::action::Actions;
 use crate::notes::Editing;
@@ -36,10 +37,10 @@ pub(super) fn show(
     actions: &mut Actions,
 ) -> bool {
     let whole = ui.max_rect();
-    band(ui, Margin::symmetric(20, 8), true, |ui| {
+    band(ui, gap::margin(gap::PANEL, gap::CONTROLS), true, |ui| {
         way_back(ui, state, note, actions);
     });
-    let closed = band(ui, Margin::symmetric(20, 12), true, |ui| {
+    let closed = band(ui, gap::margin(gap::PANEL, gap::GROUPS), true, |ui| {
         toolbar(ui, state, (session, note), editing, actions)
     });
     // Too narrow for the column, the header's bands hold what it would.
@@ -49,11 +50,7 @@ pub(super) fn show(
     let top = ui.cursor().top();
     let foot = whole.bottom() - STATUS_HEIGHT;
     let details = shows_details(state, whole.width());
-    let split = if details {
-        whole.right() - DETAILS_WIDTH
-    } else {
-        whole.right()
-    };
+    let split = if details { whole.right() - DETAILS_WIDTH } else { whole.right() };
     if details {
         let column = Rect::from_min_max(pos2(split, top), pos2(whole.right(), foot));
         let line = Stroke::new(1.0, palette(ui.ctx()).line_soft);
@@ -64,21 +61,9 @@ pub(super) fn show(
     let main = Rect::from_min_max(pos2(whole.left(), top), pos2(split, foot));
     let mut main_ui = child(ui, main, "editor-main");
     let history_below = !details;
-    main_column(
-        &mut main_ui,
-        state,
-        (session, note),
-        (editing, layout),
-        history_below,
-        actions,
-    );
+    main_column(&mut main_ui, state, (session, note), (editing, layout), history_below, actions);
     let status = Rect::from_min_max(pos2(whole.left(), foot), whole.max);
-    super::footer(
-        &mut child(ui, status, "editor-status"),
-        state,
-        note,
-        editing,
-    );
+    super::footer(&mut child(ui, status, "editor-status"), state, note, editing);
     ui.advance_cursor_after_rect(whole);
     closed
 }
@@ -123,23 +108,16 @@ fn main_column(
         json_view::band(ui, state, session, exploring, layout, whole.width() - 40.0);
     }
     if note.kind.has_language() {
-        band(ui, Margin::symmetric(20, 8), true, |ui| {
+        band(ui, gap::margin(gap::PANEL, gap::CONTROLS), true, |ui| {
             code_strip(ui, state, (session, note), editing, actions);
         });
     }
     let top = ui.cursor().top();
-    let history = if history_below {
-        revisions::height(state, whole.bottom() - top - super::BODY_FLOOR)
-    } else {
-        0.0
-    };
+    let history =
+        if history_below { revisions::height(state, whole.bottom() - top - super::BODY_FLOOR) } else { 0.0 };
     let bottom = whole.bottom() - history;
     let filled = !note.placeholders.is_empty() && editing.exploring.is_none();
-    let code_bottom = if filled {
-        (bottom - (bottom - top) * FILLED_SHARE).round()
-    } else {
-        bottom
-    };
+    let code_bottom = if filled { (bottom - (bottom - top) * FILLED_SHARE).round() } else { bottom };
     let body_rect = Rect::from_min_max(pos2(whole.left(), top), pos2(whole.right(), code_bottom));
     let mut inner = body_rect.shrink2(Vec2::new(20.0, 14.0));
     if note.kind == NoteKind::Checklist && inner.width() > TASKS_WIDTH {
@@ -148,14 +126,7 @@ fn main_column(
     let mut body_ui = ui.new_child(UiBuilder::new().max_rect(inner));
     body_ui.set_clip_rect(body_ui.clip_rect().intersect(body_rect));
     let typed = editing.body.clone();
-    let left = body(
-        &mut body_ui,
-        state,
-        (session, note),
-        (editing, layout),
-        false,
-        actions,
-    );
+    let left = body(&mut body_ui, state, (session, note), (editing, layout), false, actions);
     if left {
         save(session, note, editing, actions);
     }
@@ -169,11 +140,7 @@ fn main_column(
     }
     if history > 0.0 {
         let rect = Rect::from_min_max(pos2(whole.left(), bottom), whole.max);
-        revisions::show(
-            &mut ui.new_child(UiBuilder::new().max_rect(rect)),
-            state,
-            actions,
-        );
+        revisions::show(&mut ui.new_child(UiBuilder::new().max_rect(rect)), state, actions);
     }
 }
 
@@ -186,7 +153,7 @@ fn code_strip(
     actions: &mut Actions,
 ) {
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().item_spacing.x = gap::SNUG;
         language_menu(ui, state, note, actions);
         format::button(ui, state, (session, note), editing, true, actions);
     });
@@ -206,8 +173,7 @@ fn filled_below(
         editing.fields.asked = true;
         fields::preview(session, note, editing, actions);
     }
-    ui.painter()
-        .hline(rect.x_range(), rect.top(), Stroke::new(1.0, p.line_soft));
+    ui.painter().hline(rect.x_range(), rect.top(), Stroke::new(1.0, p.line_soft));
     let mut area = ui.new_child(
         UiBuilder::new()
             .max_rect(rect.shrink2(Vec2::new(20.0, 10.0)))
@@ -219,13 +185,13 @@ fn filled_below(
     let said = area.label(widgets::text(
         &area,
         &heading.to_uppercase(),
-        10.5,
+        font::CAPTION,
         600.0,
         egui::FontFamily::Proportional,
         p.text_2,
     ));
     widgets::address(&area, &said, "editor-filled");
-    area.add_space(8.0);
+    area.add_space(gap::CONTROLS);
     if let Some(filled) = state.fill.preview(session) {
         let lines: Vec<&str> = filled.lines().collect();
         widgets::code_viewer(&mut area, "editor-filled", &lines);
@@ -243,7 +209,7 @@ fn toolbar(
     // The band's margins are the panel's: the whole width, as `show` measures it.
     let width = ui.available_width() + 40.0;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.spacing_mut().item_spacing.x = gap::CONTROLS;
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             closed = close_button(ui, state);
             expand_button(ui, state, actions);
@@ -253,7 +219,7 @@ fn toolbar(
             pin(ui, state, note, false, actions);
             details_button(ui, state, fits_details(width), actions);
             primary(ui, state, (session, note), editing, actions);
-            ui.add_space(8.0);
+            ui.add_space(gap::CONTROLS);
             steps(ui, state, actions);
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 crate::notes::ui::kind_icon(ui, note.kind, state.language);
@@ -283,12 +249,10 @@ fn primary(
         .enabled(view.shapes() > 0)
         .show(ui);
     let mut chosen = None;
-    egui::Popup::menu(&trigger)
-        .frame(widgets::menu_frame(ui.ctx()))
-        .show(|ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
-            chosen = drawing::exports(ui, state.language);
-        });
+    egui::Popup::menu(&trigger).frame(widgets::menu_frame(ui.ctx())).show(|ui| {
+        ui.spacing_mut().item_spacing.y = gap::TIGHT;
+        chosen = drawing::exports(ui, state.language);
+    });
     if let Some(format) = chosen {
         super::export(ui, note, view, format, state, actions);
     }
@@ -298,18 +262,10 @@ fn primary(
 /// there is no room for it.
 fn details_button(ui: &mut Ui, state: &AppState, room: bool, actions: &mut Actions) {
     let open = state.settings.editor_details_open;
-    let key = if open {
-        keys::editor::details::HIDE
-    } else {
-        keys::editor::details::SHOW
-    };
+    let key = if open { keys::editor::details::HIDE } else { keys::editor::details::SHOW };
     let words = i18n::translate(state.language, keys::editor::details::SHOW, &[]);
     let hint = i18n::translate(state.language, key, &[]);
-    let icon = if open {
-        Icon::ChevronRight
-    } else {
-        Icon::ChevronLeft
-    };
+    let icon = if open { Icon::ChevronRight } else { Icon::ChevronLeft };
     let clicked = Button::new(&words, "editor-details")
         .kind(Kind::Outline)
         .icon(icon)
@@ -326,7 +282,7 @@ fn way_back(ui: &mut Ui, state: &AppState, note: &DisplayNote, actions: &mut Act
     let p = palette(ui.ctx());
     let tr = |key| i18n::translate(state.language, key, &[]);
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
+        ui.spacing_mut().item_spacing.x = gap::INSET;
         let back = tr(keys::editor::BACK_TO_CARDS);
         if Button::new(&back, "editor-back-to-cards")
             .kind(Kind::Quiet)
@@ -337,13 +293,13 @@ fn way_back(ui: &mut Ui, state: &AppState, note: &DisplayNote, actions: &mut Act
             actions.push(editor(Editing::Fullscreen(false)));
         }
         let place = place_of(state, note);
-        let shown = ui.label(egui::RichText::new(&place).size(12.5).color(p.text_2));
+        let shown = ui.label(egui::RichText::new(&place).size(font::BODY).color(p.text_2));
         widgets::address(ui, &shown, "editor-breadcrumb");
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let hint = tr(keys::editor::STEP_HINT);
             ui.label(
                 egui::RichText::new(hint)
-                    .size(11.5)
+                    .size(font::CONTROL)
                     .family(egui::FontFamily::Monospace)
                     .color(p.text_2),
             );
@@ -359,15 +315,8 @@ fn place_of(state: &AppState, note: &DisplayNote) -> String {
         .iter()
         .find(|space| space.id == note.space_id)
         .map(|space| space.name.clone());
-    let folders = note
-        .folder
-        .iter()
-        .flat_map(|folder| folder.path.iter().cloned());
-    space
-        .into_iter()
-        .chain(folders)
-        .collect::<Vec<_>>()
-        .join(" › ")
+    let folders = note.folder.iter().flat_map(|folder| folder.path.iter().cloned());
+    space.into_iter().chain(folders).collect::<Vec<_>>().join(" › ")
 }
 
 /// ‹ n / total ›: where the note open sits among the cards shown, and the way to its neighbours.
@@ -377,12 +326,7 @@ fn steps(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
     };
     let tr = |key| i18n::translate(state.language, key, &[]);
     let next = ui.add_enabled_ui(at + 1 < order.len(), |ui| {
-        IconButton::new(
-            Icon::ChevronRight,
-            &tr(keys::editor::NEXT_NOTE),
-            "editor-next",
-        )
-        .show(ui)
+        IconButton::new(Icon::ChevronRight, &tr(keys::editor::NEXT_NOTE), "editor-next").show(ui)
     });
     if next.inner.clicked() {
         actions.push(editor(Editing::Step(1)));
@@ -392,15 +336,12 @@ fn steps(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
         keys::editor::POSITION,
         &[
             ("at", u32::try_from(at + 1).unwrap_or(u32::MAX).into()),
-            (
-                "total",
-                u32::try_from(order.len()).unwrap_or(u32::MAX).into(),
-            ),
+            ("total", u32::try_from(order.len()).unwrap_or(u32::MAX).into()),
         ],
     );
     let shown = ui.label(
         egui::RichText::new(position)
-            .size(12.0)
+            .size(font::LABEL)
             .family(egui::FontFamily::Monospace)
             .color(palette(ui.ctx()).text_2),
     );

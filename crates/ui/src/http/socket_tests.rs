@@ -29,9 +29,7 @@ fn socket() -> Harness<'static, Bench> {
     harness.set_size(egui::vec2(1_100.0, 900.0));
     settle(&mut harness);
     click_named(&mut harness, "http-node-name", "WS Prix");
-    until(&mut harness, "the composer is open", |harness| {
-        has(harness, "http-socket-message")
-    });
+    until(&mut harness, "the composer is open", |harness| has(harness, "http-socket-message"));
     harness
 }
 
@@ -79,14 +77,9 @@ fn active_key(harness: &Harness<'_, Bench>) -> String {
 fn an_address_a_socket_cannot_open_says_so_and_offers_its_twin() {
     let mut harness = socket();
     click_id(&mut harness, "http-socket-connect");
-    until(&mut harness, "the refusal is said", |harness| {
-        has(harness, "http-socket-twin")
-    });
+    until(&mut harness, "the refusal is said", |harness| has(harness, "http-socket-twin"));
     assert!(has(&harness, "http-socket-failure"));
-    assert_eq!(
-        said_by(&harness, "http-socket-phase").as_deref(),
-        Some("Disconnected")
-    );
+    assert_eq!(said_by(&harness, "http-socket-phase").as_deref(), Some("Disconnected"));
 
     click_id(&mut harness, "http-socket-twin");
     assert!(active(&harness).document.url.starts_with("wss://"));
@@ -94,11 +87,7 @@ fn an_address_a_socket_cannot_open_says_so_and_offers_its_twin() {
 
 /// An event under the id the tab's socket was connected with.
 fn event(id: &str, event: SocketEvent) -> WebsocketEvent {
-    WebsocketEvent {
-        id: id.to_owned(),
-        at: Utc::now(),
-        event,
-    }
+    WebsocketEvent { id: id.to_owned(), at: Utc::now(), event }
 }
 
 /// A connection left under way, its id known from its first event.
@@ -112,15 +101,8 @@ fn connected(harness: &mut Harness<'_, Bench>) -> String {
     settle(harness);
     click_id(harness, "http-socket-connect");
     let id = format!("{key}#1");
-    let opened = SocketEvent::Opened {
-        url: "ws://local".to_owned(),
-        protocol: Some("chat".to_owned()),
-    };
-    harness
-        .state_mut()
-        .state
-        .http
-        .receive_socket(event(&id, opened));
+    let opened = SocketEvent::Opened { url: "ws://local".to_owned(), protocol: Some("chat".to_owned()) };
+    harness.state_mut().state.http.receive_socket(event(&id, opened));
     settle(harness);
     id
 }
@@ -129,27 +111,13 @@ fn connected(harness: &mut Harness<'_, Bench>) -> String {
 fn what_went_each_way_is_logged_and_filtered() {
     let mut harness = socket();
     let id = connected(&mut harness);
-    assert_eq!(
-        said_by(&harness, "http-socket-phase").as_deref(),
-        Some("Connected")
-    );
+    assert_eq!(said_by(&harness, "http-socket-phase").as_deref(), Some("Connected"));
 
     let http = &mut harness.state_mut().state.http;
+    http.receive_socket(event(&id, SocketEvent::Sent { text: "ping".to_owned(), size: 4 }));
     http.receive_socket(event(
         &id,
-        SocketEvent::Sent {
-            text: "ping".to_owned(),
-            size: 4,
-        },
-    ));
-    http.receive_socket(event(
-        &id,
-        SocketEvent::Received {
-            text: "pong".to_owned(),
-            size: 4,
-            binary: false,
-            cut: false,
-        },
+        SocketEvent::Received { text: "pong".to_owned(), size: 4, binary: false, cut: false },
     ));
     settle(&mut harness);
     let rows = |harness: &Harness<'_, Bench>| {
@@ -165,6 +133,15 @@ fn what_went_each_way_is_logged_and_filtered() {
         .type_text("pong");
     settle(&mut harness);
     assert_eq!(rows(&harness), 1);
+
+    // What arrives under a typed filter is sorted as it comes.
+    let http = &mut harness.state_mut().state.http;
+    for text in ["ping again", "PONG again"] {
+        let received = SocketEvent::Received { text: text.to_owned(), size: 10, binary: false, cut: false };
+        http.receive_socket(event(&id, received));
+    }
+    settle(&mut harness);
+    assert_eq!(rows(&harness), 2);
 }
 
 #[test]
@@ -198,21 +175,52 @@ fn a_log_keeps_the_last_entries_and_an_old_socket_s_events_are_dropped() {
     let key = active_key(&harness);
     let http = &mut harness.state_mut().state.http;
     for _ in 0..LOG_KEPT + 3 {
-        http.receive_socket(event(
-            &id,
-            SocketEvent::Sent {
-                text: "x".to_owned(),
-                size: 1,
-            },
-        ));
+        http.receive_socket(event(&id, SocketEvent::Sent { text: "x".to_owned(), size: 1 }));
     }
-    let closed = SocketEvent::Closed {
-        code: None,
-        reason: String::new(),
-    };
+    let closed = SocketEvent::Closed { code: None, reason: String::new() };
     http.receive_socket(event("replaced#9", closed));
 
     let state = http.sockets().of(&key).unwrap();
     assert_eq!(state.log.len(), LOG_KEPT);
     assert_eq!(state.phase, Phase::Open);
+}
+
+#[test]
+fn a_kept_message_is_put_back_in_the_box() {
+    let mut harness = socket();
+    type_message(&mut harness, "ping");
+    click_id(&mut harness, "http-socket-keep");
+    click_id(&mut harness, "http-socket-message");
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness
+        .get_by(|node| node.author_id() == Some("http-socket-message"))
+        .type_text("other");
+    settle(&mut harness);
+    click_id(&mut harness, "http-socket-saved");
+
+    let text = harness.get_by(|node| node.author_id() == Some("http-socket-message")).value();
+    assert_eq!(text.as_deref(), Some("ping"));
+}
+
+/// Written once the field is left, the blanks between two names left out.
+#[test]
+fn the_subprotocols_asked_for_are_written_once_left() {
+    let mut harness = socket();
+    click_id(&mut harness, "http-section-protocols");
+    let field = |harness: &Harness<'_, Bench>| {
+        harness
+            .query_by(|node| node.author_id() == Some("http-socket-protocols"))
+            .is_some()
+    };
+    assert!(field(&harness));
+    click_id(&mut harness, "http-socket-protocols");
+    harness
+        .get_by(|node| node.author_id() == Some("http-socket-protocols"))
+        .type_text("chat, , json ");
+    settle(&mut harness);
+    assert!(active(&harness).document.websocket.protocols.is_empty());
+    harness.key_press(egui::Key::Enter);
+    settle(&mut harness);
+
+    assert_eq!(active(&harness).document.websocket.protocols, ["chat", "json"]);
 }

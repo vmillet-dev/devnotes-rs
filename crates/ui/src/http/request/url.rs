@@ -1,6 +1,7 @@
 //! The URL, its `{{variables}}` lit in the colour of where each resolves from — red when nothing
 //! sets it. What a variable is, and where it stands, is the core's (`variables::spans`).
 
+use crate::theme::tokens::{gap, radius};
 use std::collections::HashMap;
 
 use egui::text::{LayoutJob, TextFormat};
@@ -54,8 +55,8 @@ pub(crate) fn show(ui: &mut Ui, url: &mut String, field: &UrlField<'_>, width: f
     let frame = egui::Frame::new()
         .fill(p.bg_1)
         .stroke(Stroke::new(1.0, p.line))
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::symmetric(11, 0));
+        .corner_radius(CornerRadius::same(radius::MENU))
+        .inner_margin(gap::margin(gap::INSET, 0.0));
     frame
         .show(ui, |ui| {
             let response = ui.add_sized(
@@ -69,8 +70,7 @@ pub(crate) fn show(ui: &mut Ui, url: &mut String, field: &UrlField<'_>, width: f
                     .layouter(&mut layouter),
             );
             let label = field.label.to_owned();
-            ui.ctx()
-                .accesskit_node_builder(response.id, |node| node.set_label(label));
+            ui.ctx().accesskit_node_builder(response.id, |node| node.set_label(label));
             widgets::address(ui, &response, "http-url");
             response
         })
@@ -86,16 +86,15 @@ fn lit(text: &str, scopes: &HashMap<String, Option<VariableScope>>, p: &Palette)
     for (range, name) in api::http::spans(text) {
         job.append(&text[last..range.start], 0.0, plain.clone());
         // Amber while Rust has not said where it resolves from.
-        let hue = scopes
-            .get(&name)
-            .map_or(p.amber_text, |scope| hue(p, *scope));
-        let format = TextFormat {
-            background: hue.gamma_multiply(0.16),
-            ..TextFormat::simple(font.clone(), hue)
-        };
+        let hue = scopes.get(&name).map_or(p.amber_text, |scope| hue(p, *scope));
+        let format =
+            TextFormat { background: hue.gamma_multiply(0.16), ..TextFormat::simple(font.clone(), hue) };
         job.append(&text[range.clone()], 0.0, format);
         last = range.end;
     }
     job.append(&text[last..], 0.0, plain);
     job
 }
+
+#[cfg(test)]
+mod tests;

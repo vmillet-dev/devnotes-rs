@@ -63,14 +63,7 @@ struct Plane {
 }
 
 impl Plane {
-    const IDENTITY: Self = Self {
-        a: 1.0,
-        b: 0.0,
-        c: 0.0,
-        d: 1.0,
-        e: 0.0,
-        f: 0.0,
-    };
+    const IDENTITY: Self = Self { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 };
 
     /// Fabric's order: translate, rotate, scale, skew.
     fn of(object: &Object) -> Self {
@@ -78,10 +71,7 @@ impl Plane {
         let (sin, cos) = object.angle().to_radians().sin_cos();
         let (flip_x, flip_y) = object.flipped();
         let mirror = |flipped: bool| if flipped { -1.0 } else { 1.0 };
-        let (scale_x, scale_y) = (
-            object.scale_x() * mirror(flip_x),
-            object.scale_y() * mirror(flip_y),
-        );
+        let (scale_x, scale_y) = (object.scale_x() * mirror(flip_x), object.scale_y() * mirror(flip_y));
         let (skew_x, skew_y) = object.skew();
         let turned = Self {
             a: cos * scale_x,
@@ -92,14 +82,8 @@ impl Plane {
             f: centre.y,
         };
         turned
-            .then(Self {
-                c: skew_x.to_radians().tan(),
-                ..Self::IDENTITY
-            })
-            .then(Self {
-                b: skew_y.to_radians().tan(),
-                ..Self::IDENTITY
-            })
+            .then(Self { c: skew_x.to_radians().tan(), ..Self::IDENTITY })
+            .then(Self { b: skew_y.to_radians().tan(), ..Self::IDENTITY })
     }
 
     /// This plane, with `inner` inside it.
@@ -115,10 +99,7 @@ impl Plane {
     }
 
     fn apply(self, at: Point) -> Point {
-        Point {
-            x: self.a * at.x + self.c * at.y + self.e,
-            y: self.b * at.x + self.d * at.y + self.f,
-        }
+        Point { x: self.a * at.x + self.c * at.y + self.e, y: self.b * at.x + self.d * at.y + self.f }
     }
 
     fn scale(self) -> f64 {
@@ -159,11 +140,7 @@ fn add(marks: &mut Vec<Mark>, object: &Object, outer: Plane, fonts: &Fonts) {
 }
 
 fn stroke_width(object: &Object, plane: Plane) -> f64 {
-    if object.stroke_uniform() {
-        object.stroke_width()
-    } else {
-        object.stroke_width() * plane.scale()
-    }
+    if object.stroke_uniform() { object.stroke_width() } else { object.stroke_width() * plane.scale() }
 }
 
 /// Round its centre, each corner an arc when it has a radius.
@@ -180,10 +157,7 @@ fn rectangle(object: &Object) -> Vec<Point> {
     for (x, y, from) in corners {
         for step in 0..=CORNER_STEPS {
             let turned = from + FRAC_PI_2 * f64::from(step) / f64::from(CORNER_STEPS);
-            outline.push(Point {
-                x: x + radius * turned.cos(),
-                y: y + radius * turned.sin(),
-            });
+            outline.push(Point { x: x + radius * turned.cos(), y: y + radius * turned.sin() });
         }
     }
     outline
@@ -194,10 +168,7 @@ fn ellipse(object: &Object) -> Vec<Point> {
     (0..ELLIPSE_STEPS)
         .map(|step| {
             let turned = TAU * f64::from(step) / f64::from(ELLIPSE_STEPS);
-            Point {
-                x: rx * turned.cos(),
-                y: ry * turned.sin(),
-            }
+            Point { x: rx * turned.cos(), y: ry * turned.sin() }
         })
         .collect()
 }
@@ -207,10 +178,7 @@ fn polygon(object: &Object) -> Vec<Point> {
     let middle = points_box(&points).map_or(Point { x: 0.0, y: 0.0 }, |bounds| bounds.centre());
     points
         .iter()
-        .map(|point| Point {
-            x: point.x - middle.x,
-            y: point.y - middle.y,
-        })
+        .map(|point| Point { x: point.x - middle.x, y: point.y - middle.y })
         .collect()
 }
 
@@ -218,23 +186,14 @@ fn polygon(object: &Object) -> Vec<Point> {
 fn add_path(marks: &mut Vec<Mark>, object: &Object, plane: Plane) {
     let commands = object.path();
     let middle = path_box(&commands).map_or(Point { x: 0.0, y: 0.0 }, |bounds| bounds.centre());
-    let on_plane = |at: Point| {
-        plane.apply(Point {
-            x: at.x - middle.x,
-            y: at.y - middle.y,
-        })
-    };
+    let on_plane = |at: Point| plane.apply(Point { x: at.x - middle.x, y: at.y - middle.y });
     let arrow = object.ends().is_some();
     let mut flush = |points: &mut Vec<Point>, closed: bool| {
         if points.len() > 1 {
             marks.push(Mark::Line {
                 points: std::mem::take(points),
                 closed,
-                fill: if closed && arrow {
-                    Fill::Stroke
-                } else {
-                    Fill::None
-                },
+                fill: if closed && arrow { Fill::Stroke } else { Fill::None },
                 hue: object.hue(),
                 width: stroke_width(object, plane),
             });
@@ -269,13 +228,8 @@ fn add_path(marks: &mut Vec<Mark>, object: &Object, plane: Plane) {
 
 fn along_curve(from: Point, control: Point, to: Point, t: f64) -> Point {
     let rest = 1.0 - t;
-    let at = |from: f64, control: f64, to: f64| {
-        rest * rest * from + 2.0 * rest * t * control + t * t * to
-    };
-    Point {
-        x: at(from.x, control.x, to.x),
-        y: at(from.y, control.y, to.y),
-    }
+    let at = |from: f64, control: f64, to: f64| rest * rest * from + 2.0 * rest * t * control + t * t * to;
+    Point { x: at(from.x, control.x, to.x), y: at(from.y, control.y, to.y) }
 }
 
 fn add_text(marks: &mut Vec<Mark>, object: &Object, plane: Plane, fonts: &Fonts) {
@@ -287,10 +241,7 @@ fn add_text(marks: &mut Vec<Mark>, object: &Object, plane: Plane, fonts: &Fonts)
     for line in wrap(text, object.width(), font_size, fonts) {
         marks.push(Mark::Words {
             text: line,
-            at: plane.apply(Point {
-                x: left,
-                y: baseline,
-            }),
+            at: plane.apply(Point { x: left, y: baseline }),
             angle: plane.angle(),
             size: font_size * plane.scale(),
             hue: object.hue(),
@@ -315,12 +266,7 @@ mod tests {
 
     fn line(mark: &Mark) -> (&[Point], bool, Fill) {
         match mark {
-            Mark::Line {
-                points,
-                closed,
-                fill,
-                ..
-            } => (points, *closed, *fill),
+            Mark::Line { points, closed, fill, .. } => (points, *closed, *fill),
             Mark::Words { .. } => panic!("words"),
         }
     }
@@ -342,11 +288,7 @@ mod tests {
         let marks = marks_of(r#"{"type":"Rect","width":20,"height":20,"rx":5}"#);
         let (points, ..) = line(&marks[0]);
 
-        assert!(
-            points
-                .iter()
-                .all(|at| at.x.hypot(at.y) < 10.0 * 2f64.sqrt() - 1.0)
-        );
+        assert!(points.iter().all(|at| at.x.hypot(at.y) < 10.0 * 2f64.sqrt() - 1.0));
     }
 
     #[test]
@@ -389,13 +331,9 @@ mod tests {
             Mark::Words { .. } => panic!("words"),
         };
 
+        assert!((width(r#"{"type":"Rect","strokeWidth":2,"scaleX":3,"scaleY":3}"#) - 6.0).abs() < 1e-9);
         assert!(
-            (width(r#"{"type":"Rect","strokeWidth":2,"scaleX":3,"scaleY":3}"#) - 6.0).abs() < 1e-9
-        );
-        assert!(
-            (width(r#"{"type":"Rect","strokeWidth":2,"scaleX":3,"strokeUniform":true}"#) - 2.0)
-                .abs()
-                < 1e-9
+            (width(r#"{"type":"Rect","strokeWidth":2,"scaleX":3,"strokeUniform":true}"#) - 2.0).abs() < 1e-9
         );
     }
 
@@ -428,13 +366,45 @@ mod tests {
 
     #[test]
     fn a_flip_and_a_skew_reach_the_plane() {
-        let flipped = marks_of(
-            r#"{"type":"Path","flipX":true,"left":0,"top":0,"path":[["M",0,0],["L",10,0]]}"#,
-        );
+        let flipped =
+            marks_of(r#"{"type":"Path","flipX":true,"left":0,"top":0,"path":[["M",0,0],["L",10,0]]}"#);
         assert!(near(line(&flipped[0]).0[0], 5.0, 0.0));
 
-        let skewed =
-            marks_of(r#"{"type":"Polygon","skewX":45,"points":[{"x":0,"y":0},{"x":0,"y":10}]}"#);
+        let skewed = marks_of(r#"{"type":"Polygon","skewX":45,"points":[{"x":0,"y":0},{"x":0,"y":10}]}"#);
         assert!(near(line(&skewed[0]).0[1], 5.0, 5.0));
+    }
+
+    #[test]
+    fn a_path_of_a_lone_point_is_not_drawn_and_each_piece_is_its_own() {
+        let pieces = |path: &str| {
+            let marks = marks_of(&format!(r#"{{"type":"Path","path":[{path}]}}"#));
+            marks.iter().map(|mark| line(mark).0.len()).collect::<Vec<_>>()
+        };
+
+        assert!(pieces(r#"["M",0,0]"#).is_empty());
+        assert!(pieces(r#"["M",0,0],["Z"]"#).is_empty());
+        assert_eq!(pieces(r#"["M",0,0],["L",1,0],["M",5,5],["M",6,6],["L",7,7],["L",8,8]"#), [2, 3]);
+        assert_eq!(pieces(r#"["M",0,0],["L",1,0],["Z"],["L",9,9],["L",8,8]"#), [2, 2]);
+    }
+
+    /// Each curve starts where the one before ended, whatever it was.
+    #[test]
+    fn a_curve_starts_where_the_pen_was() {
+        for before in [r#"["M",10,0]"#, r#"["M",0,0],["L",10,0]"#, r#"["M",0,0],["Q",5,0,10,0]"#] {
+            let marks = marks_of(&format!(r#"{{"type":"Path","path":[{before},["Q",10,100,10,200]]}}"#));
+            let (points, ..) = line(&marks[0]);
+            let x = points[points.len() - 1].x;
+            let curve = &points[points.len() - usize::try_from(CURVE_STEPS).unwrap()..];
+            assert!(curve.iter().all(|at| (at.x - x).abs() < 1e-9), "{before}: {curve:?}");
+        }
+    }
+
+    /// The head of an arrow closes; a pen's line that closes is no head.
+    #[test]
+    fn a_closed_piece_is_filled_on_an_arrow_alone() {
+        let closed = marks_of(r#"{"type":"Path","path":[["M",0,0],["L",10,0],["L",5,5],["Z"]]}"#);
+
+        assert!(line(&closed[0]).1);
+        assert_eq!(line(&closed[0]).2, Fill::None);
     }
 }

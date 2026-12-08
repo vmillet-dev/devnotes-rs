@@ -1,5 +1,6 @@
 //! The message to send on an open socket, and those kept to send again.
 
+use crate::theme::tokens::{font, gap};
 use egui::{Key, Modifiers, Ui, Vec2};
 use engine::http::websocket::{SavedMessage, WebsocketDocument};
 use i18n::keys;
@@ -17,34 +18,22 @@ use crate::widgets::{self, Button, IconButton, Kind, TextField};
 /// Eight lines, as the reference's.
 const MESSAGE_HEIGHT: f32 = 160.0;
 
-const COLUMN_GAP: f32 = 16.0;
+const COLUMN_GAP: f32 = gap::BLOCKS;
 
 /// A kept message is named after its first line, cut: the name is a label, not a field.
 const NAME_LENGTH: usize = 40;
 
 fn send(actions: &mut Actions, tab: &Tab, text: String) {
-    actions.push(Asked::Http(Action::SendMessage {
-        key: tab.key.clone(),
-        text,
-    }));
+    actions.push(Asked::Http(Action::SendMessage { key: tab.key.clone(), text }));
 }
 
 fn keep(actions: &mut Actions, tab: &Tab, messages: Vec<SavedMessage>) {
-    let websocket = WebsocketDocument {
-        messages,
-        ..tab.draft.document.websocket.clone()
-    };
+    let websocket = WebsocketDocument { messages, ..tab.draft.document.websocket.clone() };
     edit(actions, tab, DraftEdit::Websocket(websocket));
 }
 
 /// The message on the left, those kept on the right: three fifths and two.
-pub(super) fn show(
-    ui: &mut Ui,
-    state: &AppState,
-    tab: &Tab,
-    boxes: &mut TextBoxes,
-    actions: &mut Actions,
-) {
+pub(super) fn show(ui: &mut Ui, state: &AppState, tab: &Tab, boxes: &mut TextBoxes, actions: &mut Actions) {
     let whole = ui.available_width() - COLUMN_GAP;
     let (left, right) = (whole * 0.6, whole * 0.4);
     let open = state.http.sockets().is_open(&tab.key);
@@ -66,16 +55,9 @@ fn compose(ui: &mut Ui, state: &AppState, tab: &Tab, boxes: &mut TextBoxes, acti
     let language = state.language;
     let tr = |key| i18n::translate(language, key, &[]);
     let open = state.http.sockets().is_open(&tab.key);
-    let (label, hint) = (
-        tr(keys::http::socket::MESSAGE),
-        tr(keys::http::socket::MESSAGE_PLACEHOLDER),
-    );
-    let field = TextBox {
-        label: &label,
-        author_id: "http-socket-message",
-        hint: &hint,
-        height: MESSAGE_HEIGHT,
-    };
+    let (label, hint) = (tr(keys::http::socket::MESSAGE), tr(keys::http::socket::MESSAGE_PLACEHOLDER));
+    let field =
+        TextBox { label: &label, author_id: "http-socket-message", hint: &hint, height: MESSAGE_HEIGHT };
     let text = boxes.message.text();
     let (_, typing) = text_box_of(ui, &mut boxes.message, &text, &field, language);
     let text = boxes.message.text();
@@ -93,13 +75,13 @@ fn compose(ui: &mut Ui, state: &AppState, tab: &Tab, boxes: &mut TextBoxes, acti
     }
     if boxes.refused && !open {
         let words = egui::RichText::new(tr(keys::http::socket::NOT_OPEN))
-            .size(12.0)
+            .size(font::LABEL)
             .color(p.amber_text);
         let said = ui.add(egui::Label::new(words));
         widgets::address(ui, &said, "http-socket-not-open");
     }
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.spacing_mut().item_spacing.x = gap::CONTROLS;
         if Button::new(&tr(keys::http::socket::SEND), "http-socket-send")
             .kind(Kind::Filled)
             .enabled(open && !blank)
@@ -116,10 +98,7 @@ fn compose(ui: &mut Ui, state: &AppState, tab: &Tab, boxes: &mut TextBoxes, acti
             let line = text.trim().lines().next().unwrap_or_default();
             let name: String = line.chars().take(NAME_LENGTH).collect();
             let mut messages = tab.draft.document.websocket.messages.clone();
-            messages.push(SavedMessage {
-                name,
-                text: text.clone(),
-            });
+            messages.push(SavedMessage { name, text: text.clone() });
             keep(actions, tab, messages);
         }
     });
@@ -135,24 +114,21 @@ fn saved(
     let p = palette(ui.ctx());
     let tr = |key| i18n::translate(language, key, &[]);
     let words = egui::RichText::new(tr(keys::http::socket::SAVED).to_uppercase())
-        .size(11.0)
+        .size(font::META)
         .strong()
         .color(p.text_2);
     ui.add(egui::Label::new(words));
     let messages = &tab.draft.document.websocket.messages;
     if messages.is_empty() {
         let words = egui::RichText::new(tr(keys::http::socket::NONE_SAVED))
-            .size(12.0)
+            .size(font::LABEL)
             .color(p.text_2);
         ui.add(egui::Label::new(words));
     }
     for (at, message) in messages.iter().enumerate() {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            if Button::new(&message.name, "http-socket-saved")
-                .show(ui)
-                .clicked()
-            {
+            ui.spacing_mut().item_spacing.x = gap::CONTROLS;
+            if Button::new(&message.name, "http-socket-saved").show(ui).clicked() {
                 boxes.message.replace_all(&message.text);
             }
             if Button::new(&tr(keys::http::socket::SEND), "http-socket-saved-send")
@@ -167,10 +143,7 @@ fn saved(
                 keys::http::socket::REMOVE,
                 &[("name", message.name.as_str().into())],
             );
-            if IconButton::new(Icon::X, &label, "http-socket-saved-remove")
-                .show(ui)
-                .clicked()
-            {
+            if IconButton::new(Icon::X, &label, "http-socket-saved-remove").show(ui).clicked() {
                 let mut rest = messages.clone();
                 rest.remove(at);
                 keep(actions, tab, rest);
@@ -190,11 +163,9 @@ pub(super) fn protocols(
     let p = palette(ui.ctx());
     let tr = |key| i18n::translate(language, key, &[]);
     let document = &tab.draft.document.websocket;
-    let mut text = typed
-        .clone()
-        .unwrap_or_else(|| document.protocols.join(", "));
+    let mut text = typed.clone().unwrap_or_else(|| document.protocols.join(", "));
     let label = tr(keys::http::socket::PROTOCOLS);
-    let words = egui::RichText::new(&label).size(12.5).color(p.text_1);
+    let words = egui::RichText::new(&label).size(font::BODY).color(p.text_1);
     ui.add(egui::Label::new(words));
     let field = TextField::new(&mut text, &label, "http-socket-protocols")
         .hint("chat, json")
@@ -209,14 +180,11 @@ pub(super) fn protocols(
             .filter(|name| !name.is_empty())
             .map(str::to_owned)
             .collect();
-        let websocket = WebsocketDocument {
-            protocols,
-            ..document.clone()
-        };
+        let websocket = WebsocketDocument { protocols, ..document.clone() };
         edit(actions, tab, DraftEdit::Websocket(websocket));
     }
     let hint = egui::RichText::new(tr(keys::http::socket::PROTOCOLS_HINT))
-        .size(12.0)
+        .size(font::LABEL)
         .color(p.text_2);
     ui.add(egui::Label::new(hint));
 }

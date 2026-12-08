@@ -3,6 +3,7 @@
 //! Note under one heading has that heading in the middle. Placed in percent of the screen, so
 //! it reads wide; a heading pressed opens the slide it is on.
 
+use crate::theme::tokens::radius;
 use std::f64::consts::PI;
 
 use egui::text::{LayoutJob, TextWrapping};
@@ -44,31 +45,17 @@ struct Point {
 
 pub(super) fn layout(title: &str, map: &[MapNode]) -> Layout {
     let (root, children) = match map {
-        [only] => (
-            point("root", &only.text, Some(only.slide)),
-            &only.children[..],
-        ),
+        [only] => (point("root", &only.text, Some(only.slide)), &only.children[..]),
         _ => (point("root", title, None), map),
     };
     let mut points = vec![root];
     let mut links = Vec::new();
-    place(
-        children,
-        (-PI / 2.0, 3.0 * PI / 2.0),
-        1,
-        0,
-        &mut points,
-        &mut links,
-    );
+    place(children, (-PI / 2.0, 3.0 * PI / 2.0), 1, 0, &mut points, &mut links);
 
     let span_x = points.iter().map(|point| point.x.abs()).fold(0.0, f64::max);
     let span_y = points.iter().map(|point| point.y.abs()).fold(0.0, f64::max);
     let scale = |value: f64, span: f64| {
-        if span == 0.0 {
-            50.0
-        } else {
-            50.0 + value / span * (50.0 - MARGIN)
-        }
+        if span == 0.0 { 50.0 } else { 50.0 + value / span * (50.0 - MARGIN) }
     };
     let nodes = points
         .into_iter()
@@ -85,14 +72,7 @@ pub(super) fn layout(title: &str, map: &[MapNode]) -> Layout {
 }
 
 fn point(key: &str, text: &str, slide: Option<u32>) -> Point {
-    Point {
-        key: key.to_owned(),
-        text: text.to_owned(),
-        slide,
-        depth: 0,
-        x: 0.0,
-        y: 0.0,
-    }
+    Point { key: key.to_owned(), text: text.to_owned(), slide, depth: 0, x: 0.0, y: 0.0 }
 }
 
 /// `nodes` share the sector `(from, to)` of the point at `parent`, a ring further out.
@@ -121,24 +101,13 @@ fn place(
             y: middle.sin() * ring,
         });
         links.push((parent, at));
-        place(
-            &node.children,
-            (angle, angle + span),
-            depth + 1,
-            at,
-            points,
-            links,
-        );
+        place(&node.children, (angle, angle + span), depth + 1, at, points, links);
         angle += span;
     }
 }
 
 fn leaves(node: &MapNode) -> f64 {
-    if node.children.is_empty() {
-        1.0
-    } else {
-        node.children.iter().map(leaves).sum()
-    }
+    if node.children.is_empty() { 1.0 } else { node.children.iter().map(leaves).sum() }
 }
 
 /// The map over `rect`: the links, then each heading a button over them. Where the heading
@@ -184,22 +153,18 @@ fn heading(ui: &mut Ui, node: &Placed, centre: egui::Pos2) -> bool {
     let response = crate::widgets::region(ui, rect, ("map-node", &node.key), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &node.text));
     crate::widgets::address(ui, &response, "presentation-map-node");
+    crate::widgets::pointer(ui, &response);
     let hovered = response.hovered() || response.has_focus();
     let ink = if hovered { p.amber_text } else { colour };
-    let edge = if node.depth == 0 || hovered {
-        p.amber_edge
-    } else {
-        p.line
-    };
+    let edge = if node.depth == 0 || hovered { p.amber_edge } else { p.line };
     ui.painter().rect(
         rect,
-        CornerRadius::same(10),
+        CornerRadius::same(radius::CARD),
         p.bg_2,
         Stroke::new(1.0, edge),
         StrokeKind::Inside,
     );
-    ui.painter()
-        .galley_with_override_text_color(rect.min + padding, galley, ink);
+    ui.painter().galley_with_override_text_color(rect.min + padding, galley, ink);
     response.on_hover_text(&node.text).clicked()
 }
 
@@ -227,10 +192,9 @@ mod tests {
     }
 
     #[test]
-    fn every_outline_of_the_golden_corpus_is_placed_as_the_reference_placed_it() {
+    fn every_outline_is_placed_as_its_golden_case_says() {
         let cases: Value =
-            serde_json::from_str(include_str!("../../../../../../golden/mind-map/cases.json"))
-                .unwrap();
+            serde_json::from_str(include_str!("../../../../../../golden/mind-map/cases.json")).unwrap();
         for case in cases.as_array().unwrap() {
             let title = case["input"]["title"].as_str().unwrap();
             let placed = layout(title, &map_of(&case["input"]["map"]));
@@ -247,14 +211,8 @@ mod tests {
             let links = case["output"]["links"].as_array().unwrap();
             assert_eq!(placed.links.len(), links.len(), "{title}");
             for ((from, to), expected) in placed.links.iter().zip(links) {
-                assert_eq!(
-                    placed.nodes[*from].key,
-                    expected["from"]["key"].as_str().unwrap()
-                );
-                assert_eq!(
-                    placed.nodes[*to].key,
-                    expected["to"]["key"].as_str().unwrap()
-                );
+                assert_eq!(placed.nodes[*from].key, expected["from"]["key"].as_str().unwrap());
+                assert_eq!(placed.nodes[*to].key, expected["to"]["key"].as_str().unwrap());
             }
         }
     }

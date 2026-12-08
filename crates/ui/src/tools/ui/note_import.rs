@@ -2,6 +2,7 @@
 //! nothing beside one it does not. The note is copied in once: nothing ties the tool to it
 //! afterwards.
 
+use crate::theme::tokens::{font, radius};
 use egui::{CornerRadius, FontFamily, Pos2, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 use i18n::keys;
 
@@ -27,8 +28,8 @@ pub fn note_import_into(
     }
     let p = palette(ui.ctx());
     let words = i18n::translate(drawn.language, keys::tools::from_note::OPEN, &[]);
-    let galley = widgets::text(ui, &words, 11.5, 400.0, FontFamily::Proportional, p.text_1);
-    let corner = CornerRadius::same(7);
+    let galley = widgets::text(ui, &words, font::CONTROL, 400.0, FontFamily::Proportional, p.text_1);
+    let corner = CornerRadius::same(radius::CONTROL);
     let response = interact(
         ui,
         Vec2::new(galley.size().x + 10.0 + 13.0 + 6.0 + 10.0, 26.0),
@@ -46,10 +47,7 @@ pub fn note_import_into(
         egui::StrokeKind::Inside,
     );
     let ink = towards(p.text_1, p.text_0, hover);
-    let glyph = Rect::from_center_size(
-        Pos2::new(rect.left() + 16.5, rect.center().y),
-        Vec2::splat(13.0),
-    );
+    let glyph = Rect::from_center_size(Pos2::new(rect.left() + 16.5, rect.center().y), Vec2::splat(13.0));
     icons::paint(ui, glyph, Icon::FileText, ink);
     let at = Pos2::new(rect.left() + 29.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, ink);

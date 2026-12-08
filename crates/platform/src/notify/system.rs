@@ -1,4 +1,5 @@
-//! The toast itself, which only a desktop can show: the OS checklist's (plan § 8.5).
+//! The toast itself, which only a desktop can show: the OS checklist's
+//! (`docs/recette/recette.html`).
 
 use std::sync::Arc;
 
@@ -8,10 +9,7 @@ use super::Notifier;
 
 struct System {
     name: String,
-    #[cfg_attr(
-        not(windows),
-        expect(dead_code, reason = "only Windows names its sender")
-    )]
+    #[cfg_attr(not(windows), expect(dead_code, reason = "only Windows names its sender"))]
     identifier: String,
 }
 
@@ -28,8 +26,5 @@ impl Notifier for System {
 }
 
 pub fn system(name: &str, identifier: &str) -> Arc<dyn Notifier + Send + Sync> {
-    Arc::new(System {
-        name: name.to_owned(),
-        identifier: identifier.to_owned(),
-    })
+    Arc::new(System { name: name.to_owned(), identifier: identifier.to_owned() })
 }

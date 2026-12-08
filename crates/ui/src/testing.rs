@@ -10,10 +10,7 @@ pub(crate) fn harness<State>() -> HarnessBuilder<State> {
 
 /// One frame of `ctx` at `time`, outside a harness.
 pub(crate) fn frame(ctx: &egui::Context, time: f64, draw: impl FnMut(&mut egui::Ui)) {
-    let input = egui::RawInput {
-        time: Some(time),
-        ..Default::default()
-    };
+    let input = egui::RawInput { time: Some(time), ..Default::default() };
     let mut output = ctx.run_ui(input, draw);
     // Nothing renders here: the textures are not uploaded anywhere.
     output.textures_delta.clear();
@@ -52,10 +49,7 @@ pub(crate) fn backend() -> (crate::backend::Backend, tempfile::TempDir) {
 
 /// A real core over `profile`, as a later launch finds it.
 pub(crate) fn backend_on(profile: &std::path::Path) -> crate::backend::Backend {
-    let paths = engine::Paths {
-        profile: profile.to_path_buf(),
-        resources: profile.to_path_buf(),
-    };
+    let paths = engine::Paths { profile: profile.to_path_buf() };
     crate::backend::Backend::start(
         paths,
         std::sync::Arc::new(engine::RecordingSink::default()),
@@ -70,8 +64,7 @@ pub(crate) const PASSPHRASE: &str = "correct horse battery staple";
 /// A real library, created and open, through the same calls the gate makes.
 pub(crate) fn unlocked() -> (crate::backend::Backend, tempfile::TempDir) {
     let (backend, profile) = backend();
-    let mut created =
-        crate::api::vault::create(&backend, zeroize::Zeroizing::new(PASSPHRASE.to_string()));
+    let mut created = crate::api::vault::create(&backend, zeroize::Zeroizing::new(PASSPHRASE.to_string()));
     backend.settle();
     created.poll().unwrap().unwrap();
     (backend, profile)
@@ -97,25 +90,33 @@ pub(crate) fn snippet(space_id: String, title: String) -> engine::notes::model::
 }
 
 /// A snippet titled `title` in the library's first space, made if there is none, written through the core.
-pub(crate) fn note(
-    backend: &crate::backend::Backend,
-    title: &str,
-) -> engine::notes::model::DisplayNote {
+pub(crate) fn note(backend: &crate::backend::Backend, title: &str) -> engine::notes::model::DisplayNote {
     let title = title.to_string();
     let mut created = backend.db(move |engine| {
         let space = match engine::spaces::list_spaces(engine)?.into_iter().next() {
             Some(space) => space,
             None => engine::spaces::create_space(
                 engine,
-                engine::spaces::model::SpaceDraft {
-                    name: "Home".to_string(),
-                },
+                &engine::spaces::model::SpaceDraft { name: "Home".to_string() },
             )?,
         };
         engine::notes::create_note(engine, snippet(space.id, title))
     });
     backend.settle();
     created.poll().unwrap().unwrap()
+}
+
+/// Every text the last frame painted, one entry a galley.
+pub(crate) fn painted<State>(harness: &egui_kittest::Harness<'_, State>) -> Vec<String> {
+    harness
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// `count` snippets in a space of their own, in one transaction: a corpus, quickly.
@@ -126,9 +127,8 @@ pub(crate) fn corpus(backend: &crate::backend::Backend, count: usize) {
             draft: snippet(String::new(), format!("note {index}")),
         })
         .collect();
-    let mut seeded = backend.db(move |engine| {
-        engine::notes::seed_samples(engine, "Corpus".to_string(), Vec::new(), notes)
-    });
+    let mut seeded = backend
+        .db(move |engine| engine::notes::seed_samples(engine, "Corpus".to_string(), &Vec::new(), notes));
     backend.settle();
     seeded.poll().unwrap().unwrap();
 }
@@ -147,7 +147,7 @@ pub(crate) fn close_library(backend: &crate::backend::Backend) {
     let open = engine::libraries::list_libraries(backend.engine())
         .open
         .expect("a library is open");
-    let mut closed = backend.db(move |engine| engine::libraries::open_library(engine, open));
+    let mut closed = backend.db(move |engine| engine::libraries::open_library(engine, &open));
     backend.settle();
     closed.poll().unwrap().unwrap();
 }
@@ -162,7 +162,7 @@ pub(crate) fn slow_arrived(port: u16) -> bool {
 }
 
 /// A server on this machine for the sends of a test: `/json` answers a small JSON, `/slow` the
-/// same after five seconds, anything else a 404. Each connection is answered once, then closed.
+/// same after five seconds, `/empty` no body, anything else a 404. Each connection is answered once, then closed.
 pub(crate) fn serve() -> u16 {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a local port is free");
@@ -196,22 +196,21 @@ pub(crate) fn serve() -> u16 {
                 let (status, body) = if path.starts_with("/big") {
                     // A megabyte of JSON, laid out on one line: the budget's answer.
                     let rows: Vec<String> = (0..14_000)
-                        .map(|at| {
-                            format!(r#"{{"id":{at},"name":"row {at}","tags":["a","b"],"on":true}}"#)
-                        })
+                        .map(|at| format!(r#"{{"id":{at},"name":"row {at}","tags":["a","b"],"on":true}}"#))
                         .collect();
                     ("200 OK", format!("[{}]", rows.join(",")))
-                } else if path.starts_with("/json")
-                    || path.starts_with("/slow")
-                    || path.starts_with("/image")
+                } else if path.starts_with("/json") || path.starts_with("/slow") || path.starts_with("/image")
                 {
-                    (
-                        "200 OK",
-                        r#"{"name":"Ada","languages":["fr","en"],"admin":true}"#.to_owned(),
-                    )
+                    ("200 OK", r#"{"name":"Ada","languages":["fr","en"],"admin":true}"#.to_owned())
                 } else {
                     ("404 Not Found", "missing".to_owned())
                 };
+                if path.starts_with("/empty") {
+                    let answer = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\
+                                  Content-Length: 0\r\nConnection: close\r\n\r\n";
+                    let _ = stream.write_all(answer.as_bytes());
+                    return;
+                }
                 if path.starts_with("/redirect") {
                     let answer = "HTTP/1.1 302 Found\r\nLocation: /json\r\n\
                                   Content-Length: 0\r\nConnection: close\r\n\r\n";

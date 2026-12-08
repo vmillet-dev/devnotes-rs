@@ -1,12 +1,13 @@
-//! What the error banner says: the last thing that failed, one at a time, so banners do not
-//! stack.
+//! What failed: each failure stands until it is dismissed, the same one once.
 
 use engine::error::{AppError, ErrorCode};
 use i18n::{Key, Message, keys};
 
+use super::notices::Notices;
+
 #[derive(Debug, Default)]
 pub struct ErrorNotifier {
-    notice: Option<Message>,
+    notices: Notices,
 }
 
 impl ErrorNotifier {
@@ -14,27 +15,33 @@ impl ErrorNotifier {
     /// the log's, never the screen's: it is the core's English, a path perhaps.
     pub fn report(&mut self, fallback: Key, error: &AppError) {
         log::warn!("{}: {}", fallback.path(), error.for_log());
-        self.notice = Some(message_of(error).unwrap_or_else(|| Message::new(fallback)));
+        self.notify(message_of(error).unwrap_or_else(|| Message::new(fallback)));
     }
 
     /// The same, the fallback carrying what was typed: « Folder “Runbooks” could not be
     /// created ».
     pub fn report_message(&mut self, fallback: Message, error: &AppError) {
         log::warn!("{}: {}", fallback.key.path(), error.for_log());
-        self.notice = Some(message_of(error).unwrap_or(fallback));
+        self.notify(message_of(error).unwrap_or(fallback));
     }
 
     /// What is refused before the core is asked: nothing to log.
     pub fn notify(&mut self, message: Message) {
-        self.notice = Some(message);
+        self.notices.push_once(message);
     }
 
+    /// The last one.
     pub fn notice(&self) -> Option<&Message> {
-        self.notice.as_ref()
+        self.shown().next().map(|(_, message)| message)
     }
 
-    pub fn dismiss(&mut self) {
-        self.notice = None;
+    /// Those still shown, the latest first.
+    pub fn shown(&self) -> impl Iterator<Item = (u64, &Message)> {
+        self.notices.shown()
+    }
+
+    pub fn dismiss(&mut self, number: u64) {
+        self.notices.dismiss(number);
     }
 }
 
@@ -46,9 +53,7 @@ pub fn message_of(error: &AppError) -> Option<Message> {
         error
             .params
             .iter()
-            .fold(Message::new(key), |message, (name, value)| {
-                message.with(name.as_str(), value.as_str())
-            }),
+            .fold(Message::new(key), |message, (name, value)| message.with(name.as_str(), value.as_str())),
     )
 }
 
@@ -111,10 +116,7 @@ fn key_of(error: &AppError) -> Option<Key> {
 
 /// `errors.httpTimeout.folder`: the sub-key the parameter names, `request` when it names none.
 fn variant(error: &AppError, group: &str, parameter: &str) -> Option<Key> {
-    let value = error
-        .params
-        .get(parameter)
-        .map_or("request", String::as_str);
+    let value = error.params.get(parameter).map_or("request", String::as_str);
     Key::find(&format!("{group}.{value}"))
 }
 
@@ -140,7 +142,7 @@ mod tests {
         errors.report(keys::errors::NOTE_SAVE_FAILED, &error);
 
         assert_eq!(errors.notice().unwrap().key, keys::errors::NOTE_SAVE_FAILED);
-        errors.dismiss();
+        errors.dismiss(1);
         assert!(errors.notice().is_none());
     }
 
@@ -148,9 +150,7 @@ mod tests {
     fn a_variant_is_chosen_by_its_parameter() {
         let mut error = AppError::from(engine::error::StorageError::WrongPassphrase);
         error.code = ErrorCode::HttpTimeout;
-        error
-            .params
-            .insert("source".to_string(), "folder".to_string());
+        error.params.insert("source".to_string(), "folder".to_string());
         error.params.insert("name".to_string(), "API".to_string());
 
         let message = message_of(&error).unwrap();
@@ -158,9 +158,123 @@ mod tests {
         assert_eq!(message.key.path(), "errors.httpTimeout.folder");
         assert!(message.text(i18n::Language::En).contains("API"));
         error.params.remove("source");
-        assert_eq!(
-            message_of(&error).unwrap().key.path(),
-            "errors.httpTimeout.request"
+        assert_eq!(message_of(&error).unwrap().key.path(), "errors.httpTimeout.request");
+    }
+
+    /// Every sub-key of a group is chosen by its value; a value the interface does not know leaves
+    /// the action's own message.
+    #[test]
+    fn each_sentence_of_a_group_is_chosen_by_its_value() {
+        let translations: serde_json::Value =
+            serde_json::from_str(include_str!("../../../i18n/translations/en.json")).unwrap();
+        for (code, group, parameter) in [
+            (ErrorCode::HttpTimeout, "httpTimeout", "source"),
+            (ErrorCode::HttpTooManyRedirects, "httpTooManyRedirects", "source"),
+            (ErrorCode::HttpHeaderName, "httpHeaderName", "source"),
+            (ErrorCode::HttpHeaderValue, "httpHeaderValue", "source"),
+            (ErrorCode::HttpScript, "httpScript", "failure"),
+            (ErrorCode::HttpRunData, "httpRunData", "fault"),
+        ] {
+            let values = translations["errors"][group].as_object().unwrap();
+            assert!(!values.is_empty(), "{group}");
+            for value in values.keys() {
+                let error = of(code, &[(parameter, value)]);
+                let key = message_of(&error).unwrap().key;
+                assert_eq!(key.path(), format!("errors.{group}.{value}"));
+            }
+            assert_eq!(message_of(&of(code, &[(parameter, "unknown")])), None, "{group}");
+        }
+    }
+
+    fn of(code: ErrorCode, params: &[(&str, &str)]) -> AppError {
+        let mut error = AppError::from(engine::error::StorageError::WrongPassphrase);
+        error.code = code;
+        error.params = params
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect();
+        error
+    }
+
+    #[test]
+    fn a_sentence_carries_the_values_of_its_error() {
+        let error = of(ErrorCode::FileTooLarge, &[("name", "plan.pdf"), ("limitMb", "10")]);
+        let message = message_of(&error).unwrap();
+
+        assert_eq!(message.key, keys::errors::FILE_TOO_LARGE);
+        assert_eq!(message.params.len(), 2);
+        assert!(message.text(i18n::Language::En).contains("plan.pdf"));
+    }
+
+    #[test]
+    fn a_fallback_that_carries_what_was_typed_gives_way_to_a_sentence_of_the_core() {
+        let mut errors = ErrorNotifier::default();
+        let typed = || Message::new(keys::errors::FOLDER_CREATE_FAILED).with("name", "Runbooks");
+
+        errors.report_message(
+            typed(),
+            &AppError::from(engine::error::ValidationError::new("name", "too long")),
         );
+        assert!(errors.notice().unwrap().text(i18n::Language::En).contains("Runbooks"));
+        errors.report_message(typed(), &of(ErrorCode::DuplicateFolderName, &[]));
+        assert_eq!(errors.notice().unwrap().key, keys::errors::FOLDER_NAME_TAKEN);
+    }
+
+    #[test]
+    fn the_same_failure_stands_once() {
+        let mut errors = ErrorNotifier::default();
+        for _ in 0..3 {
+            errors.report(keys::errors::UNLOCK_FAILED, &of(ErrorCode::WrongPassphrase, &[]));
+        }
+
+        assert_eq!(errors.shown().count(), 1);
+    }
+
+    /// Two codes are never said in the same words: the sentence is what tells them apart.
+    #[test]
+    fn each_code_has_its_own_sentence() {
+        use engine::error::ErrorCode;
+
+        let sentence = |code| {
+            key_of(&AppError { code, params: std::collections::BTreeMap::default(), detail: String::new() })
+        };
+        let said: Vec<Key> = [
+            ErrorCode::SpaceNotFound,
+            ErrorCode::FolderNotFound,
+            ErrorCode::AttachmentNotFound,
+            ErrorCode::HttpEnvironmentNotFound,
+            ErrorCode::DuplicateEnvironmentName,
+            ErrorCode::RevisionNotFound,
+            ErrorCode::LibraryOpen,
+            ErrorCode::LastLibrary,
+            ErrorCode::NothingToSetAside,
+            ErrorCode::BackupNotFound,
+            ErrorCode::BackupUnopenable,
+            ErrorCode::StorageUnavailable,
+            ErrorCode::PassphraseRequired,
+            ErrorCode::LibraryDamaged,
+            ErrorCode::HttpVariable,
+            ErrorCode::HttpInvalidUrl,
+            ErrorCode::HttpTls,
+            ErrorCode::HttpFileUnreadable,
+            ErrorCode::HttpFileTooLarge,
+            ErrorCode::HttpFell,
+            ErrorCode::HttpGraphqlVariables,
+            ErrorCode::HttpWebsocketRefused,
+            ErrorCode::HttpScriptSkipped,
+            ErrorCode::HttpScriptMethod,
+            ErrorCode::HttpScriptProtected,
+            ErrorCode::HttpScriptFile,
+        ]
+        .into_iter()
+        .map(|code| sentence(code).unwrap_or_else(|| panic!("{code:?}")))
+        .collect();
+        let mut words: Vec<String> =
+            said.iter().map(|key| i18n::translate(i18n::Language::En, *key, &[])).collect();
+        let count = words.len();
+        words.sort();
+        words.dedup();
+
+        assert_eq!(words.len(), count);
     }
 }

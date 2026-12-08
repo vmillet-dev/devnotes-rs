@@ -1,30 +1,18 @@
 //! The network address written otherwise: as one integer, in full, and in the reverse DNS tree.
 
-use serde::Serialize;
-
 use super::{IpFamily, Net};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReverseDns {
     /// One address: the name its PTR record goes under.
     Record { name: String },
     /// The zones the block covers whole.
-    Zones {
-        first: String,
-        last: String,
-        count: u32,
-    },
+    Zones { first: String, last: String, count: u32 },
     /// Smaller than the zone it lies in: delegated through RFC 2317's aliases.
     Classless { zone: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CidrForms {
     pub integer: String,
     /// IPv4 in hexadecimal, IPv6 with every zero written out.
@@ -33,11 +21,7 @@ pub struct CidrForms {
 }
 
 pub(super) fn forms(net: Net) -> CidrForms {
-    CidrForms {
-        integer: net.network.to_string(),
-        expanded: expanded(net),
-        reverse: reverse(net),
-    }
+    CidrForms { integer: net.network.to_string(), expanded: expanded(net), reverse: reverse(net) }
 }
 
 fn expanded(net: Net) -> String {
@@ -62,15 +46,11 @@ fn reverse(net: Net) -> ReverseDns {
     let unit = label_bits(net.family);
     let bits = net.bits();
     if net.prefix == bits {
-        return ReverseDns::Record {
-            name: name(net.family, net.network, bits),
-        };
+        return ReverseDns::Record { name: name(net.family, net.network, bits) };
     }
     let zone_prefix = net.prefix.div_ceil(unit).max(1) * unit;
     if net.family == IpFamily::V4 && zone_prefix > 24 {
-        return ReverseDns::Classless {
-            zone: name(net.family, net.network, 24),
-        };
+        return ReverseDns::Classless { zone: name(net.family, net.network, 24) };
     }
     let last_zone = net.last() & !super::ones(bits - zone_prefix);
     ReverseDns::Zones {
@@ -108,21 +88,14 @@ mod tests {
     use super::*;
 
     fn forms_of(network: &str) -> CidrForms {
-        describe(&CidrRequest {
-            network: network.to_owned(),
-            ..CidrRequest::default()
-        })
-        .block
-        .unwrap()
-        .forms
+        describe(&CidrRequest { network: network.to_owned(), ..CidrRequest::default() })
+            .block
+            .unwrap()
+            .forms
     }
 
     fn zones(first: &str, last: &str, count: u32) -> ReverseDns {
-        ReverseDns::Zones {
-            first: first.to_owned(),
-            last: last.to_owned(),
-            count,
-        }
+        ReverseDns::Zones { first: first.to_owned(), last: last.to_owned(), count }
     }
 
     #[test]
@@ -143,33 +116,23 @@ mod tests {
 
     #[test]
     fn a_block_on_an_octet_boundary_is_one_zone_and_a_slash_21_eight() {
-        assert_eq!(
-            forms_of("10.24.0.0/16").reverse,
-            zones("24.10.in-addr.arpa", "24.10.in-addr.arpa", 1)
-        );
+        assert_eq!(forms_of("10.24.0.0/16").reverse, zones("24.10.in-addr.arpa", "24.10.in-addr.arpa", 1));
         assert_eq!(
             forms_of("10.24.8.0/21").reverse,
             zones("8.24.10.in-addr.arpa", "15.24.10.in-addr.arpa", 8)
         );
-        assert_eq!(
-            forms_of("0.0.0.0/0").reverse,
-            zones("0.in-addr.arpa", "255.in-addr.arpa", 256)
-        );
+        assert_eq!(forms_of("0.0.0.0/0").reverse, zones("0.in-addr.arpa", "255.in-addr.arpa", 256));
     }
 
     #[test]
     fn past_a_slash_24_the_zone_is_delegated_and_one_address_is_a_record() {
         assert_eq!(
             forms_of("192.0.2.64/26").reverse,
-            ReverseDns::Classless {
-                zone: "2.0.192.in-addr.arpa".to_owned()
-            }
+            ReverseDns::Classless { zone: "2.0.192.in-addr.arpa".to_owned() }
         );
         assert_eq!(
             forms_of("192.0.2.10").reverse,
-            ReverseDns::Record {
-                name: "10.2.0.192.in-addr.arpa".to_owned()
-            }
+            ReverseDns::Record { name: "10.2.0.192.in-addr.arpa".to_owned() }
         );
     }
 

@@ -94,11 +94,7 @@ impl TagsState {
                 if into.is_empty() {
                     return;
                 }
-                let kind = if self.selected.len() == 1 {
-                    ChangeKind::Rename
-                } else {
-                    ChangeKind::Merge
-                };
+                let kind = if self.selected.len() == 1 { ChangeKind::Rename } else { ChangeKind::Merge };
                 self.propose(backend, kind, into);
             }
             Tags::Delete => self.propose(backend, ChangeKind::Delete, String::new()),
@@ -123,21 +119,11 @@ impl TagsState {
         }
         let tags: Vec<String> = self.selected.iter().cloned().collect();
         let counting = api::notes::count_tagged(backend, tags.clone());
-        let change = TagChange {
-            kind,
-            tags,
-            into,
-            notes: 0,
-        };
+        let change = TagChange { kind, tags, into, notes: 0 };
         self.proposing = Some((change, counting));
     }
 
-    pub fn update(
-        &mut self,
-        backend: &Backend,
-        revision: &mut Revision,
-        errors: &mut ErrorNotifier,
-    ) {
+    pub fn update(&mut self, backend: &Backend, revision: &mut Revision, errors: &mut ErrorNotifier) {
         if let Some(answer) = self.loading.as_mut().and_then(Pending::poll) {
             self.loading = None;
             match answer {
@@ -145,11 +131,7 @@ impl TagsState {
                 Err(error) => errors.report(keys::errors::TAGS_LOAD_FAILED, &error),
             }
         }
-        if let Some(answer) = self
-            .proposing
-            .as_mut()
-            .and_then(|(_, counting)| counting.poll())
-        {
+        if let Some(answer) = self.proposing.as_mut().and_then(|(_, counting)| counting.poll()) {
             let (change, _) = self.proposing.take().expect("polled just now");
             match answer {
                 Ok(notes) => self.pending = Some(TagChange { notes, ..change }),

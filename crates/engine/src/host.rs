@@ -13,8 +13,6 @@ use crate::http::websocket::WebsocketEvent;
 pub struct Paths {
     /// The registry, `libraries/`, the application's `preferences.json`.
     pub profile: PathBuf,
-    /// What ships beside the binary: the identity tool's lists.
-    pub resources: PathBuf,
 }
 
 /// What the core says unasked: a socket's traffic, a script's console, a run's steps.
@@ -29,6 +27,9 @@ pub enum EngineEvent {
         total: u32,
     },
     IndexReady,
+    /// A send answered, but what it writes after — its history, its cookies, what its scripts
+    /// set — could not be kept: the answer alone would let it pass unseen.
+    SendNotKept,
 }
 
 pub trait EventSink: Send + Sync {
@@ -41,10 +42,7 @@ pub struct RecordingSink(Mutex<Vec<EngineEvent>>);
 
 impl RecordingSink {
     pub fn events(&self) -> Vec<EngineEvent> {
-        self.0
-            .lock()
-            .map(|events| events.clone())
-            .unwrap_or_default()
+        self.0.lock().map(|events| events.clone()).unwrap_or_default()
     }
 }
 
@@ -64,10 +62,7 @@ mod tests {
     fn finished(id: &str) -> EngineEvent {
         EngineEvent::Run(RunEvent {
             id: id.to_string(),
-            step: RunStep::Finished {
-                cancelled: false,
-                millis: 1,
-            },
+            step: RunStep::Finished { cancelled: false, millis: 1, capped: false },
         })
     }
 

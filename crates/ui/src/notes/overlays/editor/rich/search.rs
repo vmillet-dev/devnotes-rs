@@ -32,41 +32,26 @@ pub(super) fn matches(view: &RichEditor, query: &Query) -> Vec<Found> {
 
 /// What the bar draws over, when it is open: every match, for the view to light.
 pub(super) fn lit(view: &RichEditor, bar: &SearchBar) -> Vec<Found> {
-    if bar.open {
-        matches(view, &bar.query)
-    } else {
-        Vec::new()
-    }
+    if bar.open { matches(view, &bar.query) } else { Vec::new() }
 }
 
 fn start(found: &Found) -> Position {
-    Position {
-        path: found.0.clone(),
-        offset: found.1.start,
-    }
+    Position { path: found.0.clone(), offset: found.1.start }
 }
 
 fn end(found: &Found) -> Position {
-    Position {
-        path: found.0.clone(),
-        offset: found.1.end,
-    }
+    Position { path: found.0.clone(), offset: found.1.end }
 }
 
 fn select(found: &Found) -> Selection {
-    Selection {
-        anchor: start(found),
-        head: end(found),
-    }
+    Selection { anchor: start(found), head: end(found) }
 }
 
 impl RichEditor {
     /// The match the selection is on.
     fn selected_match(&self, found: &[Found]) -> Option<usize> {
         let (from, to) = ordered(&self.selection);
-        found
-            .iter()
-            .position(|each| start(each) == from && end(each) == to)
+        found.iter().position(|each| start(each) == from && end(each) == to)
     }
 }
 
@@ -92,12 +77,8 @@ impl Searchable for RichEditor {
         let (first, last) = ordered(&self.selection);
         let next = match (from, direction) {
             (SeekFrom::Start, _) => found.iter().position(|each| start(each) >= first),
-            (SeekFrom::Past, Direction::Forward) => {
-                found.iter().position(|each| start(each) >= last)
-            }
-            (SeekFrom::Past, Direction::Backward) => {
-                found.iter().rposition(|each| end(each) <= first)
-            }
+            (SeekFrom::Past, Direction::Forward) => found.iter().position(|each| start(each) >= last),
+            (SeekFrom::Past, Direction::Backward) => found.iter().rposition(|each| end(each) <= first),
         };
         let at = next.unwrap_or(match direction {
             Direction::Forward => 0,
@@ -130,10 +111,8 @@ impl Searchable for RichEditor {
         self.record(Step::Other);
         // From the last: the offsets before it stay true.
         for each in found.iter().rev() {
-            let replacement = query.replacement(&richtext::edit::selected_text(
-                &self.document,
-                &select(each),
-            ));
+            let replacement =
+                query.replacement(&richtext::edit::selected_text(&self.document, &select(each)));
             let marks = self.marks_at_match(each);
             richtext::edit::insert_text(&mut self.document, &select(each), &replacement, &marks);
         }

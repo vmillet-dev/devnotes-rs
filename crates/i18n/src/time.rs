@@ -88,38 +88,15 @@ pub fn short_expiry<Tz: TimeZone>(at: DateTime<Utc>, now: DateTime<Utc>, local: 
 pub fn span(at: DateTime<Utc>, now: DateTime<Utc>) -> Message {
     const DAY: f64 = 86_400_000.0;
     let units = [
-        (
-            keys::time::span::past::YEARS,
-            keys::time::span::future::YEARS,
-            365.2425 * DAY,
-        ),
-        (
-            keys::time::span::past::MONTHS,
-            keys::time::span::future::MONTHS,
-            30.436_875 * DAY,
-        ),
-        (
-            keys::time::span::past::DAYS,
-            keys::time::span::future::DAYS,
-            DAY,
-        ),
-        (
-            keys::time::span::past::HOURS,
-            keys::time::span::future::HOURS,
-            3_600_000.0,
-        ),
-        (
-            keys::time::span::past::MINUTES,
-            keys::time::span::future::MINUTES,
-            60_000.0,
-        ),
+        (keys::time::span::past::YEARS, keys::time::span::future::YEARS, 365.2425 * DAY),
+        (keys::time::span::past::MONTHS, keys::time::span::future::MONTHS, 30.436_875 * DAY),
+        (keys::time::span::past::DAYS, keys::time::span::future::DAYS, DAY),
+        (keys::time::span::past::HOURS, keys::time::span::future::HOURS, 3_600_000.0),
+        (keys::time::span::past::MINUTES, keys::time::span::future::MINUTES, 60_000.0),
     ];
     #[allow(clippy::cast_precision_loss)]
     let gap = (at - now).num_milliseconds() as f64;
-    let Some((past, future, length)) = units
-        .into_iter()
-        .find(|(_, _, length)| gap.abs() >= *length)
-    else {
+    let Some((past, future, length)) = units.into_iter().find(|(_, _, length)| gap.abs() >= *length) else {
         return Message::new(keys::time::span::NOW);
     };
     let key = if gap < 0.0 { past } else { future };
@@ -133,21 +110,17 @@ mod tests {
     use super::*;
     use crate::Language;
 
-    /// The reference's labels, from a second to a year, both ways, both languages
-    /// (`golden/relative-time`), on the machine's zone, Europe/Paris.
+    /// From a second to a year, both ways, both languages (`golden/relative-time`), in
+    /// Europe/Paris.
     #[test]
-    fn every_label_reads_as_the_reference_wrote_it() {
+    fn every_label_reads_as_its_golden_case_says() {
         let corpus: serde_json::Value =
             serde_json::from_str(include_str!("../../../golden/relative-time/cases.json")).unwrap();
         let mut wrong = Vec::new();
         for case in corpus.as_array().unwrap() {
             let instant = |name: &str| case["input"][name].as_str().unwrap().parse().unwrap();
             let (now, at): (DateTime<Utc>, DateTime<Utc>) = (instant("now"), instant("at"));
-            let language = if case["options"]["lang"] == "fr" {
-                Language::Fr
-            } else {
-                Language::En
-            };
+            let language = if case["options"]["lang"] == "fr" { Language::Fr } else { Language::En };
             let message = match case["options"]["kind"].as_str().unwrap() {
                 "relative" => relative(at, now),
                 "expiry" => expiry(at, now, &Paris),
@@ -194,5 +167,104 @@ mod tests {
         assert_eq!(read(later(20)), "dans 20 min");
         assert_eq!(read(later(2 * 60)), "dans 2 h");
         assert_eq!(read(later(3 * 24 * 60)), "dans 3 j");
+    }
+
+    fn seconds_ago(seconds: i64) -> (DateTime<Utc>, DateTime<Utc>) {
+        let now: DateTime<Utc> = "2026-11-09T12:00:00Z".parse().unwrap();
+        (now - chrono::TimeDelta::seconds(seconds), now)
+    }
+
+    /// Each unit from its first whole one, the gap rounded.
+    #[test]
+    fn a_label_changes_unit_where_it_rounds_to_one() {
+        const MINUTE: i64 = 60;
+        const HOUR: i64 = 60 * MINUTE;
+        for (seconds, text) in [
+            (0, "just now"),
+            (29, "just now"),
+            (30, "1 min ago"),
+            (89, "1 min ago"),
+            (90, "2 min ago"),
+            (59 * MINUTE, "59 min ago"),
+            (HOUR, "1h ago"),
+            (23 * HOUR + 29 * MINUTE, "23h ago"),
+            (23 * HOUR + 30 * MINUTE, "1d ago"),
+            (36 * HOUR, "2d ago"),
+        ] {
+            let (at, now) = seconds_ago(seconds);
+            assert_eq!(relative(at, now).text(Language::En), text, "{seconds}");
+        }
+    }
+
+    #[test]
+    fn a_short_label_changes_unit_at_its_first_whole_one() {
+        const MINUTE: i64 = 60;
+        const HOUR: i64 = 60 * MINUTE;
+        const DAY: i64 = 24 * HOUR;
+        let read = |seconds| {
+            let (at, now) = seconds_ago(seconds);
+            short(at, now).text(Language::En)
+        };
+        for (seconds, text) in [
+            (29, "now"),
+            (30, "1 min"),
+            (59 * MINUTE, "59 min"),
+            (HOUR, "1 h"),
+            (23 * HOUR + 29 * MINUTE, "23 h"),
+            (23 * HOUR + 30 * MINUTE, "yesterday"),
+            (2 * DAY, "2 d"),
+            (6 * DAY, "6 d"),
+            (7 * DAY, "1 wk"),
+            (29 * DAY, "4 wk"),
+            (30 * DAY, "1 mo"),
+            (364 * DAY, "12 mo"),
+            (365 * DAY, "1 y"),
+        ] {
+            assert_eq!(read(seconds), text, "{seconds}");
+        }
+    }
+
+    /// Past the last day, by the day it falls on and not by how many hours away it is.
+    #[test]
+    fn a_short_expiry_changes_unit_at_its_first_whole_one() {
+        let now: DateTime<Utc> = "2026-11-09T09:00:00Z".parse().unwrap();
+        let read = |minutes: i64| {
+            let at = now + chrono::TimeDelta::minutes(minutes);
+            short_expiry(at, now, &Paris).text(Language::En)
+        };
+        for (minutes, text) in [
+            (-1, "expired"),
+            (0, "expired"),
+            (1, "in 1 min"),
+            (59, "in 59 min"),
+            (60, "in 1 h"),
+            (24 * 60 - 1, "in 24 h"),
+            (24 * 60, "in 1 d"),
+            (38 * 60 - 1, "in 1 d"),
+            (38 * 60, "in 2 d"),
+        ] {
+            assert_eq!(read(minutes), text, "{minutes}");
+        }
+    }
+
+    #[test]
+    fn a_span_counts_whole_units_both_ways_and_none_under_a_minute() {
+        let read = |seconds: i64| {
+            let (at, now) = seconds_ago(seconds);
+            span(at, now).key
+        };
+        for seconds in [-59, 0, 59] {
+            assert_eq!(read(seconds), keys::time::span::NOW, "{seconds}");
+        }
+        for (seconds, past, future) in [
+            (60, keys::time::span::past::MINUTES, keys::time::span::future::MINUTES),
+            (3_600, keys::time::span::past::HOURS, keys::time::span::future::HOURS),
+            (86_400, keys::time::span::past::DAYS, keys::time::span::future::DAYS),
+            (2_629_746, keys::time::span::past::MONTHS, keys::time::span::future::MONTHS),
+            (31_556_952, keys::time::span::past::YEARS, keys::time::span::future::YEARS),
+        ] {
+            assert_eq!((read(seconds), read(-seconds)), (past, future), "{seconds}");
+            assert_ne!(read(seconds - 1), past, "{seconds}");
+        }
     }
 }

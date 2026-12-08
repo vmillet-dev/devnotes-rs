@@ -1,16 +1,18 @@
-//! The application's bar: the window keeps the system's decorations, so this is a menu bar
-//! inside it — the menus on the left, the areas beside them while the rail is put away, the name
-//! in the middle, the theme on the right. 38 px on `bg-0`, a `line-soft` underline.
+//! The window's title bar, the same on every system: the menus on the left, the areas beside
+//! them while the rail is put away, the name in the middle, the theme on the right, then the
+//! window's own controls (`window`; macOS keeps its three buttons, at the left end). Its empty
+//! space moves the window. 38 px on `bg-0`, a `line-soft` underline. What was just done takes
+//! the name's place a while: there it moves nothing and covers nothing.
 
 pub(crate) mod about_menu;
 pub(crate) mod area_switch;
 mod file_menu;
 pub(crate) mod libraries;
 pub(crate) mod preferences;
+pub(crate) mod window;
 
-use egui::{
-    CornerRadius, FontFamily, Margin, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
-};
+use crate::theme::tokens::{font, gap, radius};
+use egui::{CornerRadius, FontFamily, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo};
 use engine::app_info::METADATA;
 use engine::folders::board::PreviewLines;
 use i18n::{Language, keys};
@@ -44,6 +46,8 @@ pub enum Action {
     OpenHelp(about_menu::Panel),
     CloseHelp,
     OpenLink(String),
+    /// A code block of the documentation.
+    CopyExample(String),
     Update(crate::banners::update_prompt::Ask),
 }
 
@@ -119,25 +123,19 @@ pub(crate) fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut
     let p = palette(ui.ctx());
     let bar = ui.max_rect();
     ui.painter().rect_filled(bar, CornerRadius::ZERO, p.bg_0);
-    ui.painter().hline(
-        bar.x_range(),
-        bar.bottom() - 0.5,
-        Stroke::new(1.0, p.line_soft),
-    );
+    ui.painter()
+        .hline(bar.x_range(), bar.bottom() - 0.5, Stroke::new(1.0, p.line_soft));
+    let empty = window::empty_space(ui, bar);
+    if window::dimmed(ui.ctx()) {
+        ui.multiply_opacity(0.5);
+    }
 
-    // Centred on the window, not on what the two groups leave between them.
-    let title = widgets::text(
-        ui,
-        METADATA.name,
-        12.0,
-        400.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
-    let at = bar.center() - title.size() / 2.0;
-    ui.painter().galley(at, title, p.text_2);
-
-    let inner = bar - Margin::symmetric(12, 0);
+    let mut inner = bar - gap::margin(gap::GROUPS, 0.0);
+    if window::SYSTEM_FRAME {
+        inner.min.x = bar.left() + window::SYSTEM_BUTTONS;
+    } else {
+        inner.max.x = bar.right() - window::controls_width();
+    }
     ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
         ui.horizontal_centered(|ui| {
             // Every entry of the menus acts on the library: none while it is locked.
@@ -150,31 +148,29 @@ pub(crate) fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut
                 area_switch::bar(ui, state.settings.area, language, actions);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !window::SYSTEM_FRAME {
+                    rule(ui);
+                }
                 theme_toggle(ui, language, actions);
             });
         });
     });
+    window::follow_the_empty_space(ui.ctx(), &empty, actions);
+
+    // Centred on the window, not on what the two groups leave between them.
+    let title = widgets::text(ui, METADATA.name, font::LABEL, 400.0, FontFamily::Proportional, p.text_2);
+    let at = bar.center() - title.size() / 2.0;
+    ui.painter().galley(at, title, p.text_2);
 }
 
 /// What the menus open, over everything else.
-pub(crate) fn dialogs(
-    ctx: &egui::Context,
-    state: &AppState,
-    view: &mut View,
-    actions: &mut Actions,
-) {
+pub(crate) fn dialogs(ctx: &egui::Context, state: &AppState, view: &mut View, actions: &mut Actions) {
     crate::banners::update_prompt::show(ctx, state, &mut view.update, actions);
     about_menu::panels(ctx, state, &mut view.about, actions);
     libraries::show(ctx, state, &mut view.libraries, actions);
     preferences::show(ctx, state, &mut view.preferences, actions);
     if let Some(request) = state.transfer.prompt() {
-        let asked = prompt::show(
-            ctx,
-            &state.dialogs,
-            &request,
-            &mut view.prompt,
-            state.language,
-        );
+        let asked = prompt::show(ctx, &state.dialogs, &request, &mut view.prompt, state.language);
         if let Some(answer) = asked {
             // Whatever the answer: nothing typed outlives the question.
             view.prompt = PromptView::default();
@@ -187,8 +183,8 @@ pub(crate) fn dialogs(
 /// A menu's control: its name and a chevron, `bg-2` under the pointer or while it is open.
 fn menu_trigger(ui: &mut Ui, label: &str, author_id: &str) -> egui::Response {
     let p = palette(ui.ctx());
-    let probe = widgets::text(ui, label, 11.5, 400.0, FontFamily::Proportional, p.text_2);
-    let corner = CornerRadius::same(6);
+    let probe = widgets::text(ui, label, font::CONTROL, 400.0, FontFamily::Proportional, p.text_2);
+    let corner = CornerRadius::same(radius::CONTROL);
     let size = Vec2::new(probe.size().x + 29.0, 24.0);
     let response = widgets::interact(
         ui,
@@ -204,11 +200,8 @@ fn menu_trigger(ui: &mut Ui, label: &str, author_id: &str) -> egui::Response {
         ui.painter().rect_filled(response.rect, corner, p.bg_2);
     }
     let ink = if lit { p.text_0 } else { p.text_2 };
-    let words = widgets::text(ui, label, 11.5, 400.0, FontFamily::Proportional, ink);
-    let at = egui::pos2(
-        response.rect.left() + 8.0,
-        response.rect.center().y - words.size().y / 2.0,
-    );
+    let words = widgets::text(ui, label, font::CONTROL, 400.0, FontFamily::Proportional, ink);
+    let at = egui::pos2(response.rect.left() + 8.0, response.rect.center().y - words.size().y / 2.0);
     ui.painter().galley(at, words, ink);
     let glyph = Rect::from_center_size(
         egui::pos2(response.rect.right() - 10.0, response.rect.center().y),
@@ -223,14 +216,14 @@ enum Tone {
     Plain,
     /// Nothing to act on: it stays where it is, muted, and a click does nothing.
     Idle,
-    /// Red at rest, like every destructive control.
-    Danger,
+    /// The entry asks to be clicked again.
+    Asking,
 }
 
 /// A line of the bar's menus: 7 × 10, 6 px, 12.5 px; `bg-3` under the pointer.
 fn menu_option(ui: &mut Ui, label: &str, author_id: &str, tone: Tone) -> egui::Response {
     let p = palette(ui.ctx());
-    let corner = CornerRadius::same(6);
+    let corner = CornerRadius::same(radius::CONTROL);
     let response = widgets::interact(
         ui,
         Vec2::new(ui.available_width(), 29.0),
@@ -243,26 +236,33 @@ fn menu_option(ui: &mut Ui, label: &str, author_id: &str, tone: Tone) -> egui::R
     if lit {
         ui.painter().rect_filled(response.rect, corner, p.bg_3);
     }
+    if tone == Tone::Asking {
+        ui.painter().rect_filled(response.rect, corner, p.red.gamma_multiply(0.12));
+    }
     let ink = match tone {
-        Tone::Danger => p.red,
+        Tone::Asking => p.red,
         Tone::Idle => p.text_2,
         Tone::Plain if lit => p.text_0,
         Tone::Plain => p.text_1,
     };
-    let words = widgets::text(ui, label, 12.5, 400.0, FontFamily::Proportional, ink);
-    let at = egui::pos2(
-        response.rect.left() + 10.0,
-        response.rect.center().y - words.size().y / 2.0,
-    );
+    let words = widgets::text(ui, label, font::BODY, 400.0, FontFamily::Proportional, ink);
+    widgets::menu_needs(ui, 20.0 + words.size().x);
+    let at = egui::pos2(response.rect.left() + 10.0, response.rect.center().y - words.size().y / 2.0);
     ui.painter().galley(at, words, ink);
     response
+}
+
+/// Between the theme and the window's controls.
+fn rule(ui: &mut Ui) {
+    let line = palette(ui.ctx()).line_soft;
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(gap::TIGHT, 18.0), Sense::hover());
+    ui.painter().vline(rect.center().x, rect.y_range(), Stroke::new(1.0, line));
 }
 
 fn separator(ui: &mut Ui) {
     let line = palette(ui.ctx()).line_soft;
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 7.0), Sense::hover());
-    ui.painter()
-        .hline(rect.x_range(), rect.center().y, Stroke::new(1.0, line));
+    ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, line));
 }
 
 /// One gesture, two themes: the icon and the label both name what it switches **to**.
@@ -277,7 +277,7 @@ fn theme_toggle(ui: &mut Ui, language: Language, actions: &mut Actions) {
         _ => (Icon::Sun, keys::settings::theme::TO_LIGHT),
     };
     let label = i18n::translate(language, label, &[]);
-    let corner = CornerRadius::same(6);
+    let corner = CornerRadius::same(radius::CONTROL);
     let response = widgets::interact(
         ui,
         Vec2::new(27.0, 24.0),
@@ -294,11 +294,7 @@ fn theme_toggle(ui: &mut Ui, language: Language, actions: &mut Actions) {
         Stroke::new(1.0, p.line_soft),
         StrokeKind::Inside,
     );
-    let ink = if response.hovered() {
-        p.text_1
-    } else {
-        p.text_2
-    };
+    let ink = if response.hovered() { p.text_1 } else { p.text_2 };
     let glyph = Rect::from_center_size(response.rect.center(), Vec2::splat(13.0));
     icons::paint(ui, glyph, icon, ink);
     if response.clicked() {

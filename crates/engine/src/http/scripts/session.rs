@@ -15,11 +15,7 @@ pub struct Session {
 impl Session {
     #[must_use]
     pub fn new(host: ScriptProcess, network: Network) -> Self {
-        Self {
-            host,
-            network,
-            logs: Vec::new(),
-        }
+        Self { host, network, logs: Vec::new() }
     }
 
     #[must_use]

@@ -19,16 +19,14 @@ pub struct Space {
 
 /// What deleting a space takes or moves: its notes, the trashed ones included, go to the refuge
 /// and leave their folder; its folders go with it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpaceContents {
     /// The live notes, which the confirmation names; the trashed ones move along silently.
     pub notes: u32,
     pub folders: u32,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct SpaceDraft {
     pub name: String,
 }
@@ -43,10 +41,7 @@ impl SpaceDraft {
 /// notes right after the transfer, and persistence cannot tell — the space exists.
 pub fn validate_move_target(id: &str, target_id: &str) -> Result<(), ValidationError> {
     if id == target_id {
-        return Err(ValidationError::new(
-            "targetSpaceId",
-            "notes must be moved to another space",
-        ));
+        return Err(ValidationError::new("targetSpaceId", "notes must be moved to another space"));
     }
 
     Ok(())
@@ -56,26 +51,25 @@ pub fn validate_move_target(id: &str, target_id: &str) -> Result<(), ValidationE
 mod tests {
     use super::*;
 
-    fn draft(name: &str) -> SpaceDraft {
-        SpaceDraft {
-            name: name.to_string(),
-        }
+    #[test]
+    fn a_space_s_name_is_read_trimmed_and_never_blank() {
+        let named = |name: &str| SpaceDraft { name: name.into() }.validated_name();
+
+        assert_eq!(named(" Work "), Ok("Work".to_string()));
+        assert_eq!(named("  ").unwrap_err().field, "name");
     }
 
     #[test]
-    fn a_name_is_trimmed_before_being_stored() {
-        assert_eq!(draft("  Personal  ").validated_name().unwrap(), "Personal");
+    fn a_space_cannot_be_its_own_refuge() {
+        assert_eq!(validate_move_target("a", "a").unwrap_err().field, "targetSpaceId");
+        assert_eq!(validate_move_target("a", "b"), Ok(()));
     }
 
+    /// An export written before spaces could be pinned stays readable.
     #[test]
-    fn a_space_cannot_be_its_own_move_target() {
-        let error = validate_move_target("s-1", "s-1").unwrap_err();
+    fn a_space_from_an_export_without_a_pin_reads_back_unpinned() {
+        let space: Space = serde_json::from_str(r#"{"id":"s-1","name":"Work"}"#).unwrap();
 
-        assert_eq!(error.field, "targetSpaceId");
-    }
-
-    #[test]
-    fn another_space_is_an_acceptable_move_target() {
-        assert!(validate_move_target("s-1", "s-2").is_ok());
+        assert!(!space.pinned);
     }
 }

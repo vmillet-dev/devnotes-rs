@@ -9,9 +9,7 @@ use engine::error::AppError;
 use engine::notes::kind::NoteKind;
 use engine::notes::language::Language;
 use engine::notes::priority::Priority;
-use engine::notes::view::{
-    Grouping, NoteFilter, NoteOrder, NotesQuery, NotesView, SortDirection, SortKey,
-};
+use engine::notes::view::{Grouping, NoteFilter, NoteOrder, NotesQuery, NotesView, SortDirection, SortKey};
 use serde_json::{Value, json};
 
 use super::{QueryCell, Revision};
@@ -24,22 +22,14 @@ pub const ARRANGEMENT_KEY: &str = "devnotes.notes.arrangement";
 
 /// How long the search waits after the last key, in egui's seconds: barely needed with the
 /// index in memory, kept so a burst of keys asks once.
-pub(super) const DEBOUNCE: f64 = 0.150;
+pub(super) fn debounce() -> f64 {
+    f64::from(crate::theme::motion::TYPING)
+}
 
-pub const SORT_KEYS: [SortKey; 5] = [
-    SortKey::Modified,
-    SortKey::Created,
-    SortKey::Priority,
-    SortKey::Format,
-    SortKey::Title,
-];
+pub const SORT_KEYS: [SortKey; 5] =
+    [SortKey::Modified, SortKey::Created, SortKey::Priority, SortKey::Format, SortKey::Title];
 pub const DIRECTIONS: [SortDirection; 2] = [SortDirection::Descending, SortDirection::Ascending];
-pub const GROUPINGS: [Grouping; 4] = [
-    Grouping::Date,
-    Grouping::Priority,
-    Grouping::Format,
-    Grouping::None,
-];
+pub const GROUPINGS: [Grouping; 4] = [Grouping::Date, Grouping::Priority, Grouping::Format, Grouping::None];
 
 /// How the list view is laid out: the library's choice, remembered between launches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,11 +41,7 @@ pub struct Arrangement {
 
 impl Default for Arrangement {
     fn default() -> Self {
-        Self {
-            order: natural_order(SortKey::Modified),
-            grouping: Grouping::Date,
-            pinned_first: true,
-        }
+        Self { order: natural_order(SortKey::Modified), grouping: Grouping::Date, pinned_first: true }
     }
 }
 
@@ -81,20 +67,16 @@ impl Arrangement {
         };
         Self {
             order: NoteOrder {
-                key: pick(&stored["order"]["key"], &SORT_KEYS, key_name)
-                    .unwrap_or(fallback.order.key),
+                key: pick(&stored["order"]["key"], &SORT_KEYS, key_name).unwrap_or(fallback.order.key),
                 direction: pick(&stored["order"]["direction"], &DIRECTIONS, direction_name)
                     .unwrap_or(fallback.order.direction),
             },
-            grouping: pick(&stored["grouping"], &GROUPINGS, grouping_name)
-                .unwrap_or(fallback.grouping),
-            pinned_first: stored["pinnedFirst"]
-                .as_bool()
-                .unwrap_or(fallback.pinned_first),
+            grouping: pick(&stored["grouping"], &GROUPINGS, grouping_name).unwrap_or(fallback.grouping),
+            pinned_first: stored["pinnedFirst"].as_bool().unwrap_or(fallback.pinned_first),
         }
     }
 
-    pub fn write(&self, preferences: &mut Preferences) {
+    pub fn write(self, preferences: &mut Preferences) {
         let stored = json!({
             "order": {
                 "key": key_name(self.order.key),
@@ -140,7 +122,7 @@ fn grouping_name(grouping: Grouping) -> &'static str {
     }
 }
 
-/// The rails' choices: a note passes one rail if it matches any of its chips, and every rail.
+/// The groups' choices: a note passes one group if it matches any of its values, and every group.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Facets {
     pub tags: BTreeSet<String>,
@@ -150,22 +132,24 @@ pub struct Facets {
 }
 
 impl Facets {
-    /// How many chips are pressed: the panel's toggle says it, and stays open while any is.
+    /// How many values are ticked: the band's toggle says it, and stays open while any is.
     pub fn count(&self) -> usize {
         self.tags.len() + self.languages.len() + self.kinds.len() + self.priorities.len()
     }
 }
 
-/// A chip pressed or the « All » of its rail.
+/// A value ticked, or the « All » of its group.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Facet {
     Tag(String),
+    AllTags,
     Language(Language),
+    AllLanguages,
     Kind(NoteKind),
     AllKinds,
     Priority(Priority),
     AllPriorities,
-    /// Every rail and the search at once: the way out of them.
+    /// Every group and the search at once: the way out of them.
     Clear,
 }
 
@@ -180,11 +164,7 @@ pub struct Criteria {
 
 impl Default for Criteria {
     fn default() -> Self {
-        Self {
-            search: String::new(),
-            filter: NoteFilter::All,
-            facets: Facets::default(),
-        }
+        Self { search: String::new(), filter: NoteFilter::All, facets: Facets::default() }
     }
 }
 
@@ -266,13 +246,12 @@ impl NotesQueryState {
             day: local.date_naive(),
             revision,
         });
-        self.cell
-            .update(|params| api::notes::query(backend, query(&params, now)))
+        self.cell.update(|params| api::notes::query(backend, query(&params, now)))
     }
 
     /// What was typed, the moment it is typed; asked of the core once the keys rest.
     pub fn type_search(&mut self, ctx: &egui::Context, typed: String) {
-        self.due = Some(ctx.input(|input| input.time) + DEBOUNCE);
+        self.due = Some(ctx.input(|input| input.time) + debounce());
         self.typed = typed;
     }
 
@@ -299,7 +278,9 @@ impl NotesQueryState {
         let facets = &mut self.facets;
         match facet {
             Facet::Tag(tag) => toggle(&mut facets.tags, tag),
+            Facet::AllTags => facets.tags.clear(),
             Facet::Language(language) => toggle(&mut facets.languages, language),
+            Facet::AllLanguages => facets.languages.clear(),
             Facet::Kind(kind) => toggle(&mut facets.kinds, kind),
             Facet::AllKinds => facets.kinds.clear(),
             Facet::Priority(priority) => toggle(&mut facets.priorities, priority),
@@ -325,11 +306,7 @@ impl NotesQueryState {
     }
 
     pub fn criteria(&self) -> Criteria {
-        Criteria {
-            search: self.search.clone(),
-            filter: self.filter,
-            facets: self.facets.clone(),
-        }
+        Criteria { search: self.search.clone(), filter: self.filter, facets: self.facets.clone() }
     }
 
     pub fn set_filter(&mut self, filter: NoteFilter) {
@@ -350,15 +327,14 @@ impl NotesQueryState {
 
     /// How many notes a filter leaves; `None` while nothing is filtered.
     pub fn matched(&self) -> Option<u32> {
-        self.view()
-            .filter(|view| view.is_filtering)
-            .map(|view| view.matched)
+        self.view().filter(|view| view.is_filtering).map(|view| view.matched)
     }
 
     pub fn error(&self) -> Option<&AppError> {
         self.cell.error()
     }
 
+    #[cfg(test)]
     pub fn is_loading(&self) -> bool {
         self.cell.is_loading()
     }
@@ -391,11 +367,7 @@ fn toggle<T: Ord>(set: &mut BTreeSet<T>, value: T) {
 
 /// `Date#getTimezoneOffset()`'s sign, which the core reads: −120 for UTC+2.
 pub(crate) fn tz_offset_minutes(now: DateTime<Utc>) -> i32 {
-    -Local
-        .offset_from_utc_datetime(&now.naive_utc())
-        .fix()
-        .local_minus_utc()
-        / 60
+    -Local.offset_from_utc_datetime(&now.naive_utc()).fix().local_minus_utc() / 60
 }
 
 /// « Today » becomes « this week » at the next local midnight, when nothing else may repaint.
@@ -418,8 +390,7 @@ mod tests {
     fn settled(state: &mut NotesQueryState, backend: &Backend, revision: Revision) {
         let ctx = egui::Context::default();
         let now = Utc::now();
-        let update =
-            |state: &mut NotesQueryState| state.update(&ctx, backend, now, (None, None), revision);
+        let update = |state: &mut NotesQueryState| state.update(&ctx, backend, now, (None, None), revision);
         update(state);
         backend.settle();
         update(state);
@@ -470,10 +441,7 @@ mod tests {
     fn an_arrangement_survives_its_file_and_a_damaged_one_reads_as_the_default() {
         let mut preferences = Preferences::default();
         let chosen = Arrangement {
-            order: NoteOrder {
-                key: SortKey::Title,
-                direction: SortDirection::Ascending,
-            },
+            order: NoteOrder { key: SortKey::Title, direction: SortDirection::Ascending },
             grouping: Grouping::None,
             pinned_first: false,
         };
@@ -481,10 +449,7 @@ mod tests {
         chosen.write(&mut preferences);
         assert_eq!(Arrangement::read(&preferences), chosen);
 
-        preferences.set(
-            ARRANGEMENT_KEY,
-            r#"{"grouping":"kind","pinnedFirst":"yes"}"#,
-        );
+        preferences.set(ARRANGEMENT_KEY, r#"{"grouping":"kind","pinnedFirst":"yes"}"#);
         assert_eq!(Arrangement::read(&preferences), Arrangement::default());
     }
 

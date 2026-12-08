@@ -9,9 +9,9 @@ on:
   pull_request:
     branches: [main, 'dev/**']
     paths:
-      - 'package.json'
-      - 'package-lock.json'
       - 'crates/engine/sandbox/**'
+      - 'website/package.json'
+      - 'website/package-lock.json'
       - '.github/workflows/security-npm.yml'
   schedule:
     # Monday morning, so the week starts with the answer rather than ends with it.
@@ -30,13 +30,17 @@ jobs:
     name: npm advisories
     runs-on: ubuntu-22.04
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: website
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version-file: .nvmrc
+          node-version-file: website/.nvmrc
           cache: npm
+          cache-dependency-path: website/package-lock.json
 
       - run: npm ci
 
@@ -135,9 +139,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version-file: .nvmrc
+          node-version-file: website/.nvmrc
           cache: npm
           cache-dependency-path: crates/engine/sandbox/package-lock.json
 

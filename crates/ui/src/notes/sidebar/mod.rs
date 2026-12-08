@@ -3,8 +3,9 @@
 //! to go; `AppState` turns it into the space and the folder the canvas shows.
 
 mod row;
-mod tree;
+pub(super) mod tree;
 
+use crate::theme::tokens::{font, gap};
 use std::collections::HashSet;
 
 use egui::{FontFamily, Key, Margin, Modifiers, Pos2, Rect, Ui};
@@ -84,15 +85,10 @@ impl SidebarView {
 
 pub fn show(ui: &mut Ui, state: &AppState, view: &mut SidebarView, actions: &mut Actions) {
     let s = spacing(ui.ctx());
-    let margin = Margin {
-        left: 10,
-        right: 10,
-        top: to_margin(s.card),
-        bottom: to_margin(s.canvas),
-    };
+    let margin = Margin { left: 10, right: 10, top: to_margin(s.card), bottom: to_margin(s.canvas) };
     egui::Frame::new().inner_margin(margin).show(ui, |ui| {
         ui.set_min_height(ui.available_height());
-        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.spacing_mut().item_spacing.y = gap::SNUG;
         crate::titlebar::area_switch::rail(ui, Area::Notes, state.language, actions);
         head(ui, view, state.language);
         let language = state.language;
@@ -113,12 +109,10 @@ pub fn show(ui: &mut Ui, state: &AppState, view: &mut SidebarView, actions: &mut
                 panel::Typed::Typing => {}
             }
         }
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                tree_rows(ui, state, view, actions);
-            });
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            tree_rows(ui, state, view, actions);
+        });
     });
 }
 
@@ -136,9 +130,9 @@ fn push(actions: &mut Actions, action: crate::notes::Action) {
 fn head(ui: &mut Ui, view: &mut SidebarView, language: i18n::Language) {
     let p = palette(ui.ctx());
     ui.horizontal(|ui| {
-        ui.add_space(4.0);
+        ui.add_space(gap::TIGHT);
         let title = i18n::translate(language, keys::sidebar::LIBRARY, &[]).to_uppercase();
-        let galley = widgets::text(ui, &title, 10.5, 600.0, FontFamily::Proportional, p.text_2);
+        let galley = widgets::text(ui, &title, font::CAPTION, 600.0, FontFamily::Proportional, p.text_2);
         let room = ui.available_width() - widgets::MIN_TARGET - ui.spacing().item_spacing.x;
         let (rect, _) = ui.allocate_exact_size(egui::vec2(room, 24.0), egui::Sense::hover());
         ui.painter().galley(
@@ -147,10 +141,7 @@ fn head(ui: &mut Ui, view: &mut SidebarView, language: i18n::Language) {
             p.text_2,
         );
         let label = i18n::translate(language, keys::notes::NEW_SPACE, &[]);
-        if IconButton::new(Icon::Plus, &label, "space-create-open")
-            .show(ui)
-            .clicked()
-        {
+        if IconButton::new(Icon::Plus, &label, "space-create-open").show(ui).clicked() {
             view.panel = Panel::NewSpace(Draft::default());
         }
     });
@@ -160,12 +151,7 @@ fn tree_rows(ui: &mut Ui, state: &AppState, view: &mut SidebarView, actions: &mu
     let language = state.language;
     let spaces = &state.spaces;
     let active_space = spaces.active_space();
-    let rows = tree::rows(
-        spaces.spaces(),
-        state.folders.list(),
-        active_space,
-        &view.collapsed,
-    );
+    let rows = tree::rows(spaces.spaces(), state.folders.list(), active_space, &view.collapsed);
     view.rows.clear();
     for row in rows {
         match row {
@@ -186,17 +172,8 @@ fn tree_rows(ui: &mut Ui, state: &AppState, view: &mut SidebarView, actions: &mu
             Row::Space { space, open } => {
                 space_row(ui, state, view, actions, space, open);
             }
-            Row::Folder {
-                folder,
-                depth,
-                nested,
-                open,
-            } => {
-                let at = Place {
-                    depth,
-                    nested,
-                    open,
-                };
+            Row::Folder { folder, depth, nested, open } => {
+                let at = Place { depth, nested, open };
                 folder_row(ui, state, view, actions, folder, at);
             }
             Row::NewFolder { space } => new_folder(ui, view, actions, &space.id, language),
@@ -206,13 +183,12 @@ fn tree_rows(ui: &mut Ui, state: &AppState, view: &mut SidebarView, actions: &mu
                     ui.add_space(row::INDENT + 8.0);
                     let words = i18n::translate(language, keys::sidebar::NO_FOLDERS, &[]);
                     let galley =
-                        widgets::text(ui, &words, 11.0, 400.0, FontFamily::Proportional, p.text_2);
+                        widgets::text(ui, &words, font::META, 400.0, FontFamily::Proportional, p.text_2);
                     let (rect, _) = ui.allocate_exact_size(
                         egui::vec2(galley.size().x, galley.size().y + 8.0),
                         egui::Sense::hover(),
                     );
-                    ui.painter()
-                        .galley(rect.min + egui::vec2(0.0, 4.0), galley, p.text_2);
+                    ui.painter().galley(rect.min + egui::vec2(0.0, 4.0), galley, p.text_2);
                 });
             }
         }
@@ -233,11 +209,7 @@ fn folder_row(
     view: &mut SidebarView,
     actions: &mut Actions,
     folder: &engine::folders::model::Folder,
-    Place {
-        depth,
-        nested,
-        open,
-    }: Place,
+    Place { depth, nested, open }: Place,
 ) {
     let language = state.language;
     let active_folder = state.active_folder();
@@ -245,20 +217,12 @@ fn folder_row(
         open,
         label: i18n::translate(
             language,
-            if open {
-                keys::sidebar::COLLAPSE_FOLDER
-            } else {
-                keys::sidebar::EXPAND_FOLDER
-            },
+            if open { keys::sidebar::COLLAPSE_FOLDER } else { keys::sidebar::EXPAND_FOLDER },
             &[("name", folder.name.as_str().into())],
         ),
         author_id: "folder-twisty",
     };
-    let lead = if nested {
-        Lead::Twisty(twisty)
-    } else {
-        Lead::Blank
-    };
+    let lead = if nested { Lead::Twisty(twisty) } else { Lead::Blank };
     let name = Name {
         label: folder.name.clone(),
         author_id: "folder-option",
@@ -266,11 +230,8 @@ fn folder_row(
         active: active_folder == Some(folder.id.as_str()),
         lit: view.lit(&folder.id),
     };
-    let menu = i18n::translate(
-        language,
-        keys::folders::OPTIONS_LABEL,
-        &[("name", folder.name.as_str().into())],
-    );
+    let menu =
+        i18n::translate(language, keys::folders::OPTIONS_LABEL, &[("name", folder.name.as_str().into())]);
     let drawn = row::show(ui, depth + 1, &lead, &name, Some((&menu, "folder-edit")));
     view.rows.push(RailRow {
         rect: drawn.name.rect,
@@ -286,10 +247,7 @@ fn folder_row(
     }
     if drawn.name.clicked() {
         view.panel = Panel::None;
-        push(
-            actions,
-            crate::notes::Action::ChooseFolder(folder.id.clone()),
-        );
+        push(actions, crate::notes::Action::ChooseFolder(folder.id.clone()));
     }
     if drawn.menu.is_some_and(|menu| menu.clicked()) {
         view.panel = match &view.panel {
@@ -301,7 +259,8 @@ fn folder_row(
         && edit.id == folder.id
     {
         let made_inside = edit.nesting.is_some();
-        let closed = panel::folder(ui, edit, folder, language, actions);
+        let contents = state.folders.contents(&folder.id);
+        let closed = panel::folder(ui, edit, (folder, contents), language, actions);
         if closed {
             if made_inside {
                 view.reveal(&folder.id);
@@ -325,11 +284,7 @@ fn space_row(
         open,
         label: i18n::translate(
             language,
-            if open {
-                keys::sidebar::COLLAPSE
-            } else {
-                keys::sidebar::EXPAND
-            },
+            if open { keys::sidebar::COLLAPSE } else { keys::sidebar::EXPAND },
             &named,
         ),
         author_id: "space-twisty",
@@ -337,38 +292,21 @@ fn space_row(
     let name = Name {
         label: space.name.clone(),
         author_id: "space-option",
-        mark: if space.pinned {
-            Mark::Pin
-        } else {
-            Mark::Nothing
-        },
-        active: state.spaces.active_space() == Some(space.id.as_str())
-            && state.active_folder().is_none(),
+        mark: if space.pinned { Mark::Pin } else { Mark::Nothing },
+        active: state.spaces.active_space() == Some(space.id.as_str()) && state.active_folder().is_none(),
         lit: view.lit(&space.id),
     };
     let menu = i18n::translate(language, keys::notes::SPACE_OPTIONS_LABEL, &named);
-    let drawn = row::show(
-        ui,
-        0,
-        &Lead::Twisty(twisty),
-        &name,
-        Some((&menu, "space-edit")),
-    );
-    view.rows.push(RailRow {
-        rect: drawn.name.rect,
-        space_id: space.id.clone(),
-        folder_id: None,
-    });
+    let drawn = row::show(ui, 0, &Lead::Twisty(twisty), &name, Some((&menu, "space-edit")));
+    view.rows
+        .push(RailRow { rect: drawn.name.rect, space_id: space.id.clone(), folder_id: None });
     if drawn.twisty.is_some_and(|twisty| twisty.clicked()) {
         view.toggle(&space.id);
     }
     if drawn.name.clicked() {
         view.panel = Panel::None;
         view.reveal(&space.id);
-        push(
-            actions,
-            crate::notes::Action::ChooseSpace(Some(space.id.clone())),
-        );
+        push(actions, crate::notes::Action::ChooseSpace(Some(space.id.clone())));
     }
     if drawn.menu.is_some_and(|menu| menu.clicked()) {
         view.panel = match &view.panel {
@@ -379,12 +317,7 @@ fn space_row(
     if let Panel::Space(edit) = &mut view.panel
         && edit.id == space.id
     {
-        let targets: Vec<_> = state
-            .spaces
-            .spaces()
-            .iter()
-            .filter(|other| other.id != space.id)
-            .collect();
+        let targets: Vec<_> = state.spaces.spaces().iter().filter(|other| other.id != space.id).collect();
         let contents = state.spaces.contents(&space.id);
         if panel::space(ui, edit, space, &targets, contents, language, actions) {
             view.panel = Panel::None;
@@ -424,14 +357,7 @@ fn drop_folder(ui: &Ui, view: &mut SidebarView, actions: &mut Actions) {
     view.dragging = None;
     view.lit = None;
     if let Some(row) = over {
-        push(
-            actions,
-            crate::notes::Action::MoveFolder {
-                id,
-                parent: row.folder_id,
-                space: row.space_id,
-            },
-        );
+        push(actions, crate::notes::Action::MoveFolder { id, parent: row.folder_id, space: row.space_id });
     }
 }
 
@@ -454,8 +380,7 @@ fn new_folder(
         let typed = ui
             .horizontal(|ui| {
                 ui.add_space(row::INDENT);
-                ui.vertical(|ui| panel::name_form(ui, draft, &words, ids))
-                    .inner
+                ui.vertical(|ui| panel::name_form(ui, draft, &words, ids)).inner
             })
             .inner;
         match typed {

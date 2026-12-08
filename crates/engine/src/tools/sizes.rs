@@ -49,21 +49,11 @@ const ALL: [SizeUnit; 16] = [
     SizeUnit::Pebibyte,
 ];
 
-const DECIMAL: [SizeUnit; 5] = [
-    SizeUnit::Kilobyte,
-    SizeUnit::Megabyte,
-    SizeUnit::Gigabyte,
-    SizeUnit::Terabyte,
-    SizeUnit::Petabyte,
-];
+const DECIMAL: [SizeUnit; 5] =
+    [SizeUnit::Kilobyte, SizeUnit::Megabyte, SizeUnit::Gigabyte, SizeUnit::Terabyte, SizeUnit::Petabyte];
 
-const BINARY: [SizeUnit; 5] = [
-    SizeUnit::Kibibyte,
-    SizeUnit::Mebibyte,
-    SizeUnit::Gibibyte,
-    SizeUnit::Tebibyte,
-    SizeUnit::Pebibyte,
-];
+const BINARY: [SizeUnit; 5] =
+    [SizeUnit::Kibibyte, SizeUnit::Mebibyte, SizeUnit::Gibibyte, SizeUnit::Tebibyte, SizeUnit::Pebibyte];
 
 impl SizeUnit {
     pub(crate) fn bits(self) -> Decimal {
@@ -115,8 +105,7 @@ impl SizeUnit {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SizesRequest {
     /// A number, with its unit or without one.
     pub text: String,
@@ -126,8 +115,7 @@ pub struct SizesRequest {
     pub decimals: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SizeRow {
     pub unit: SizeUnit,
     pub exact: String,
@@ -135,8 +123,7 @@ pub struct SizeRow {
 }
 
 /// What one decimal unit is in the binary unit of the same rank: `1 GB = 0.931 GiB`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SizeGap {
     pub decimal: SizeUnit,
     pub binary: SizeUnit,
@@ -144,12 +131,7 @@ pub struct SizeGap {
     pub rounded: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SizesAnswer {
     Converted {
         unit: SizeUnit,
@@ -219,13 +201,10 @@ pub(crate) fn read_quantity(
         (unit, false)
     } else {
         let at = end + rest.chars().take_while(|c| c.is_whitespace()).count();
-        let unit =
-            SizeUnit::read(symbol).ok_or(QuantityProblem::Unreadable(saturating_u32(at) + 1))?;
+        let unit = SizeUnit::read(symbol).ok_or(QuantityProblem::Unreadable(saturating_u32(at) + 1))?;
         (unit, true)
     };
-    let bits = value
-        .checked_mul(unit.bits())
-        .ok_or(QuantityProblem::TooLarge)?;
+    let bits = value.checked_mul(unit.bits()).ok_or(QuantityProblem::TooLarge)?;
     Ok((bits, unit, unit_in_text))
 }
 
@@ -271,11 +250,7 @@ mod tests {
     use super::*;
 
     fn ask(text: &str, unit: SizeUnit) -> SizesAnswer {
-        convert(&SizesRequest {
-            text: text.to_owned(),
-            unit,
-            decimals: 3,
-        })
+        convert(&SizesRequest { text: text.to_owned(), unit, decimals: 3 })
     }
 
     fn value(answer: &SizesAnswer, unit: SizeUnit) -> (String, String) {
@@ -297,19 +272,10 @@ mod tests {
         assert_eq!(value(&answer, SizeUnit::Byte).0, "1000000000");
         assert_eq!(value(&answer, SizeUnit::Bit).0, "8000000000");
         assert_eq!(value(&answer, SizeUnit::Megabyte).0, "1000");
-        assert_eq!(
-            value(&answer, SizeUnit::Gibibyte).0,
-            "0.931322574615478515625"
-        );
+        assert_eq!(value(&answer, SizeUnit::Gibibyte).0, "0.931322574615478515625");
         assert_eq!(value(&answer, SizeUnit::Gibibyte).1, "0.931");
         assert_eq!(value(&answer, SizeUnit::Gigabit).0, "8");
-        let SizesAnswer::Converted {
-            unit,
-            unit_in_text,
-            gap,
-            ..
-        } = answer
-        else {
+        let SizesAnswer::Converted { unit, unit_in_text, gap, .. } = answer else {
             panic!("converted");
         };
         assert_eq!((unit, unit_in_text), (SizeUnit::Gigabyte, true));
@@ -330,21 +296,11 @@ mod tests {
             let answer = ask("3", from);
             for to in ALL {
                 let there = value(&answer, to).0;
-                let back = value(
-                    &convert(&SizesRequest {
-                        text: there.clone(),
-                        unit: to,
-                        decimals: 3,
-                    }),
-                    from,
-                )
-                .0;
+                let back =
+                    value(&convert(&SizesRequest { text: there.clone(), unit: to, decimals: 3 }), from).0;
                 let back = back.parse::<Decimal>().unwrap();
                 let error = (back - Decimal::from(3)).abs();
-                assert!(
-                    error < Decimal::new(1, 12),
-                    "3 {from:?} → {there} {to:?} → {back}"
-                );
+                assert!(error < Decimal::new(1, 12), "3 {from:?} → {there} {to:?} → {back}");
             }
         }
     }
@@ -378,13 +334,7 @@ mod tests {
         let answer = ask("2048", SizeUnit::Kibibyte);
 
         assert_eq!(value(&answer, SizeUnit::Mebibyte).0, "2");
-        assert!(matches!(
-            answer,
-            SizesAnswer::Converted {
-                unit_in_text: false,
-                ..
-            }
-        ));
+        assert!(matches!(answer, SizesAnswer::Converted { unit_in_text: false, .. }));
     }
 
     #[test]
@@ -408,11 +358,7 @@ mod tests {
     #[test]
     fn the_rounded_value_keeps_the_decimals_asked() {
         let rows = |decimals| {
-            let answer = convert(&SizesRequest {
-                text: "1 GB".into(),
-                unit: SizeUnit::Byte,
-                decimals,
-            });
+            let answer = convert(&SizesRequest { text: "1 GB".into(), unit: SizeUnit::Byte, decimals });
             value(&answer, SizeUnit::Gibibyte).1
         };
 
@@ -437,21 +383,24 @@ mod tests {
 
     #[test]
     fn a_negative_or_unreadable_value_says_where() {
-        assert_eq!(
-            ask("-5 MB", SizeUnit::Byte),
-            SizesAnswer::Negative { at: 1 }
-        );
-        assert_eq!(
-            ask("5 MX", SizeUnit::Byte),
-            SizesAnswer::Unreadable { at: 3 }
-        );
-        assert_eq!(
-            ask("  lots", SizeUnit::Byte),
-            SizesAnswer::Unreadable { at: 3 }
-        );
-        assert!(matches!(
-            ask("-0", SizeUnit::Byte),
-            SizesAnswer::Converted { .. }
-        ));
+        assert_eq!(ask("-5 MB", SizeUnit::Byte), SizesAnswer::Negative { at: 1 });
+        assert_eq!(ask("5 MX", SizeUnit::Byte), SizesAnswer::Unreadable { at: 3 });
+        assert_eq!(ask("  lots", SizeUnit::Byte), SizesAnswer::Unreadable { at: 3 });
+        assert!(matches!(ask("-0", SizeUnit::Byte), SizesAnswer::Converted { .. }));
+    }
+
+    /// From kilo, which nothing is under.
+    #[test]
+    fn a_quantity_is_of_the_rank_its_bytes_reach() {
+        for (bytes, reached) in [(0, 0), (999_999, 0), (1_000_000, 1), (1_000_000_000, 2)] {
+            assert_eq!(rank(SizeUnit::Bit, Decimal::from(bytes)), reached, "{bytes}");
+        }
+    }
+
+    /// Minus nothing is nothing.
+    #[test]
+    fn a_negative_zero_is_no_negative_quantity() {
+        assert!(read_quantity("-0", DECIMAL[0]).is_ok());
+        assert_eq!(read_quantity(" -1", DECIMAL[0]), Err(QuantityProblem::Negative(2)));
     }
 }

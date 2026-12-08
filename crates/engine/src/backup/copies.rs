@@ -117,8 +117,7 @@ fn link_files(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// One copy, as the interface lists it.
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct Backup {
     /// The folder's name, which is its stamp, and what a restore asks for.
     pub id: String,
@@ -155,11 +154,7 @@ pub(crate) fn list(library: &Path) -> Vec<Backup> {
 /// Moved aside into `replaced/`, never deleted, and `vault.json` with it: the copy brings its
 /// own, and a database and a key from two wrappings open nothing. `attachments/` goes too, and
 /// the copy's is linked back: an attachment added since is kept aside, not lost.
-pub(crate) fn replace(
-    library: &Path,
-    id: &str,
-    now: DateTime<Utc>,
-) -> Result<PathBuf, StorageError> {
+pub(crate) fn replace(library: &Path, id: &str, now: DateTime<Utc>) -> Result<PathBuf, StorageError> {
     // ⚠️ Matched against the listing, never joined: the id comes from the front end, and
     // `../2026-01-01_00-00-00` joins to a path outside `backups/` that still parses as a stamp.
     let copy = existing(&library.join(BACKUPS))
@@ -214,11 +209,7 @@ fn copy_back(copy: &Path, library: &Path) -> Result<(), String> {
 
 fn put_back(moved: &[(PathBuf, PathBuf)], aside: &Path) {
     for (from, to) in moved {
-        let _ = if from.is_dir() {
-            std::fs::remove_dir_all(from)
-        } else {
-            std::fs::remove_file(from)
-        };
+        let _ = if from.is_dir() { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) };
         let _ = std::fs::rename(to, from);
     }
     let _ = std::fs::remove_dir_all(aside);
@@ -251,10 +242,7 @@ pub(crate) fn rewrap(library: &Path, vault: &Vault, passphrase: &str, cost: Cost
         match crate::vault::file::write_wrapped(&path, vault, passphrase, cost) {
             Ok(()) => tally.done += 1,
             Err(error) => {
-                log::warn!(
-                    "{}: still opens with the old passphrase: {error}",
-                    path.display()
-                );
+                log::warn!("{}: still opens with the old passphrase: {error}", path.display());
                 tally.left += 1;
             }
         }
@@ -263,509 +251,345 @@ pub(crate) fn rewrap(library: &Path, vault: &Vault, passphrase: &str, cost: Cost
     tally
 }
 
-/// Anything but a plain `"false"` keeps the copies: a missing or unreadable preference must
-/// not switch a safety net off.
-pub(crate) fn wanted(stored: Option<&str>) -> bool {
-    stored != Some("false")
-}
-
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
     use crate::db;
     use crate::notes::store as notes;
     use crate::spaces::store as spaces;
+    use crate::vault::file;
 
-    pub(crate) fn at(offset_hours: i64) -> DateTime<Utc> {
+    const PHRASE: &str = "a passphrase";
+
+    fn at(offset_hours: i64) -> DateTime<Utc> {
         db::iso8601::parse("2026-07-25T09:00:00.000Z").unwrap() + TimeDelta::hours(offset_hours)
     }
 
-    /// A library with one note in it, and the key file beside it, as a real one is.
-    pub(crate) fn library(directory: &Path) -> (Library, String) {
-        let vault = crate::vault::file::create(
-            directory,
-            "a passphrase",
-            crate::vault::key::Cost::FOR_TESTS,
-        )
-        .unwrap();
+    fn draft(space_id: &str, title: &str) -> crate::notes::model::NoteDraft {
+        crate::notes::model::NoteDraft {
+            space_id: space_id.to_string(),
+            folder_id: None,
+            title: title.to_string(),
+            language: crate::notes::language::Language::Txt,
+            content: "psql -h prod".to_string(),
+            source: String::new(),
+            tags: Vec::new(),
+            pinned: false,
+            lifecycle: crate::notes::model::NoteLifecycle::Permanent,
+            kind: crate::notes::kind::NoteKind::Snippet,
+            priority: crate::notes::priority::Priority::None,
+            items: Vec::new(),
+        }
+    }
 
+    /// A library on disk as a real one is: its key file beside it, one note, one attachment.
+    fn library(directory: &Path) -> (Library, String) {
+        let vault = file::create(directory, PHRASE, Cost::FOR_TESTS).unwrap();
         let mut connection = db::open(&directory.join(layout::DATABASE), vault).unwrap();
-        let space = spaces::create(&mut connection, "Perso").unwrap().id;
-        let note = notes::create(
-            &mut connection,
-            crate::notes::model::NoteDraft {
-                space_id: space,
-                folder_id: None,
-                title: "À sauvegarder".to_string(),
-                language: crate::notes::language::Language::Txt,
-                content: "psql -h prod".to_string(),
-                source: String::new(),
-                tags: Vec::new(),
-                pinned: false,
-                lifecycle: crate::notes::model::NoteLifecycle::Permanent,
-                kind: crate::notes::kind::NoteKind::Snippet,
-                priority: crate::notes::priority::Priority::None,
-                items: Vec::new(),
-            },
-            at(0),
-        )
-        .unwrap()
-        .id;
+        let space = spaces::create(&mut connection, "Work").unwrap().id;
+        let note = notes::create(&mut connection, draft(&space, "Kept"), at(0)).unwrap().id;
+        std::fs::create_dir_all(directory.join(ATTACHMENTS)).unwrap();
+        std::fs::write(directory.join(ATTACHMENTS).join("a-1.png"), b"png").unwrap();
 
         (connection, note)
     }
 
-    /// A copy that cannot be opened is not a backup.
+    fn titles_in(directory: &Path, passphrase: &str) -> Vec<String> {
+        let vault = file::unlock(directory, passphrase).unwrap();
+        let mut copy = db::open(&directory.join(layout::DATABASE), vault).unwrap();
+        let read = notes::all(&mut copy, None).unwrap();
+        read.into_iter().map(|note| note.title).collect()
+    }
+
+    fn ids(directory: &Path) -> Vec<String> {
+        list(directory).into_iter().map(|backup| backup.id).collect()
+    }
+
+    /// A copy that cannot be opened is no backup: its key file travels, its attachments too.
     #[test]
-    fn a_copy_opens_as_a_library_and_holds_the_notes() {
+    fn a_copy_opens_on_its_own_with_the_notes_and_the_attachments() {
         let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (mut connection, note_id) = library(&directory);
+        let (mut connection, _) = library(scratch.path());
 
-        let target = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
+        let target = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
 
-        let reopened = crate::vault::file::unlock(&target, "a passphrase").unwrap();
-        let mut copy = db::open(&target.join(layout::DATABASE), reopened).unwrap();
-        let written = notes::all(&mut copy, None).unwrap();
-
-        assert_eq!(written.len(), 1);
-        assert_eq!(written[0].id, note_id);
-        assert_eq!(written[0].title, "À sauvegarder");
+        assert_eq!(target, scratch.path().join(BACKUPS).join(layout::stamp(at(0))));
+        assert_eq!(titles_in(&target, PHRASE), ["Kept"]);
+        assert_eq!(std::fs::read(target.join(ATTACHMENTS).join("a-1.png")).unwrap(), b"png");
     }
 
+    /// One file under two names: the copy costs no disk, and a purge in the library only
+    /// unlinks, leaving the copy whole.
     #[test]
-    fn the_key_file_travels_with_the_database() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (mut connection, _) = library(&directory);
-
-        let target = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
-
-        assert!(target.join(KEY_FILE).is_file());
-        assert!(target.join(layout::DATABASE).is_file());
-    }
-
-    fn attach(directory: &Path, name: &str, bytes: &[u8]) {
-        std::fs::create_dir_all(directory.join(ATTACHMENTS)).unwrap();
-        std::fs::write(directory.join(ATTACHMENTS).join(name), bytes).unwrap();
-    }
-
-    /// Purged from the library afterwards, an attachment is still whole in the copy: the link
-    /// is what goes, not the bytes.
-    #[test]
-    fn the_attachments_travel_with_the_copy_and_outlive_a_purge() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (mut connection, _) = library(&directory);
-        attach(&directory, "a-1.png", b"\x89PNG sealed");
-
-        let target = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
-        std::fs::remove_file(directory.join(ATTACHMENTS).join("a-1.png")).unwrap();
-
-        assert_eq!(
-            std::fs::read(target.join(ATTACHMENTS).join("a-1.png")).unwrap(),
-            b"\x89PNG sealed"
-        );
-    }
-
-    /// One file under two names, not two files: what is written through one reads through the
-    /// other. Nothing in the application writes an attachment twice; this shows the copy is free.
-    #[test]
-    fn the_copy_shares_the_attachments_rather_than_duplicating_them() {
+    fn a_copy_links_the_attachments_rather_than_copying_them() {
         use std::io::Write;
 
         let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (mut connection, _) = library(&directory);
-        attach(&directory, "a-1.png", b"linked");
+        let (mut connection, _) = library(scratch.path());
+        let target = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
+        let live = scratch.path().join(ATTACHMENTS).join("a-1.png");
+        let copied = target.join(ATTACHMENTS).join("a-1.png");
 
-        let target = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
-        std::fs::OpenOptions::new()
-            .append(true)
-            .open(directory.join(ATTACHMENTS).join("a-1.png"))
-            .unwrap()
-            .write_all(b", once")
-            .unwrap();
+        let mut through_the_library = std::fs::OpenOptions::new().append(true).open(&live).unwrap();
+        through_the_library.write_all(b", once").unwrap();
+        drop(through_the_library);
+        std::fs::remove_file(&live).unwrap();
 
-        assert_eq!(
-            std::fs::read(target.join(ATTACHMENTS).join("a-1.png")).unwrap(),
-            b"linked, once"
-        );
+        assert_eq!(std::fs::read(&copied).unwrap(), b"png, once");
     }
 
-    /// Counting the shared attachments in each copy would make three copies look like three
-    /// times the disk.
+    /// `attachments/` is flat: a folder found in it is no attachment, and fails nothing.
     #[test]
-    fn a_copy_is_listed_at_the_size_of_its_database() {
+    fn a_folder_inside_the_attachments_is_passed_over() {
         let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (mut connection, _) = library(&directory);
-        attach(&directory, "a-1.png", &[0u8; 4096]);
+        let (mut connection, _) = library(scratch.path());
+        std::fs::create_dir_all(scratch.path().join(ATTACHMENTS).join("stray")).unwrap();
 
-        let target = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
+        let target = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
 
-        let database = std::fs::metadata(target.join(layout::DATABASE))
-            .unwrap()
-            .len();
-        assert_eq!(list(&directory)[0].bytes, database);
+        assert!(target.join(ATTACHMENTS).join("a-1.png").is_file());
+        assert!(!target.join(ATTACHMENTS).join("stray").exists());
     }
 
+    /// A library with no attachment folder yet, and a copy taken before it had one.
+    #[test]
+    fn a_library_without_an_attachments_folder_is_copied_and_put_back() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+        std::fs::remove_dir_all(scratch.path().join(ATTACHMENTS)).unwrap();
+        rotate(scratch.path(), &mut connection, at(0)).unwrap();
+        drop(connection);
+
+        replace(scratch.path(), &layout::stamp(at(0)), at(1)).unwrap();
+
+        assert_eq!(titles_in(scratch.path(), PHRASE), ["Kept"]);
+    }
+
+    /// ⚠️ A failed restore must never leave no library at all: what was set aside goes back,
+    /// directories included, over whatever half of the copy had landed. Private: nothing
+    /// public can fail once the attachments have moved, the copy's files being checked first.
+    #[test]
+    fn putting_back_undoes_a_half_finished_restore() {
+        let scratch = tempfile::tempdir().unwrap();
+        let directory = scratch.path();
+        std::fs::create_dir_all(directory.join(ATTACHMENTS)).unwrap();
+        std::fs::write(directory.join(ATTACHMENTS).join("a-1.png"), b"live").unwrap();
+        std::fs::write(directory.join(KEY_FILE), b"live key").unwrap();
+        let aside = directory.join(REPLACED).join(layout::stamp(at(0)));
+        std::fs::create_dir_all(&aside).unwrap();
+        let mut moved = Vec::new();
+        for name in [KEY_FILE, ATTACHMENTS] {
+            std::fs::rename(directory.join(name), aside.join(name)).unwrap();
+            moved.push((directory.join(name), aside.join(name)));
+        }
+        std::fs::write(directory.join(KEY_FILE), b"half copied").unwrap();
+        std::fs::create_dir_all(directory.join(ATTACHMENTS)).unwrap();
+        std::fs::write(directory.join(ATTACHMENTS).join("from-the-copy.png"), b"half").unwrap();
+
+        put_back(&moved, &aside);
+
+        assert_eq!(std::fs::read(directory.join(KEY_FILE)).unwrap(), b"live key");
+        assert!(directory.join(ATTACHMENTS).join("a-1.png").is_file());
+        assert!(!directory.join(ATTACHMENTS).join("from-the-copy.png").exists());
+        assert!(!aside.exists());
+    }
+
+    /// A half-written copy would be the newest, and hold the next rotation off.
+    #[test]
+    fn a_copy_that_cannot_take_the_key_file_leaves_nothing_behind() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+        let (key, moved) = (scratch.path().join(KEY_FILE), scratch.path().join("moved"));
+        std::fs::rename(&key, &moved).unwrap();
+
+        let failed = rotate(scratch.path(), &mut connection, at(0));
+        std::fs::rename(&moved, &key).unwrap();
+        let retried = rotate(scratch.path(), &mut connection, at(1)).unwrap();
+
+        assert!(matches!(failed, Err(StorageError::File(_))));
+        assert_eq!(retried, Some(scratch.path().join(BACKUPS).join(layout::stamp(at(1)))));
+        assert_eq!(list(scratch.path()).len(), 1);
+    }
+
+    /// Five launches in an hour must not rotate every older copy out.
+    #[test]
+    fn a_copy_is_taken_at_most_once_a_day() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+        rotate(scratch.path(), &mut connection, at(0)).unwrap();
+
+        let soon = rotate(scratch.path(), &mut connection, at(23)).unwrap();
+        let next_day = rotate(scratch.path(), &mut connection, at(24)).unwrap();
+
+        assert_eq!(soon, None);
+        assert!(next_day.is_some());
+        assert_eq!(list(scratch.path()).len(), 2);
+    }
+
+    /// Enough to reach past the launch that went wrong without becoming a second library.
+    #[test]
+    fn three_copies_are_kept_newest_first() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+
+        for day in 0..5 {
+            rotate(scratch.path(), &mut connection, at(24 * day)).unwrap();
+        }
+
+        let kept: Vec<String> = [4, 3, 2].iter().map(|day| layout::stamp(at(24 * day))).collect();
+        assert_eq!(ids(scratch.path()), kept);
+    }
+
+    /// Whether the key file travelled says whether a restore can open it; the database alone is
+    /// weighed, the attachments being shared.
+    #[test]
+    fn a_copy_is_listed_with_its_size_and_whether_it_opens() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+        let whole = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
+        let keyless = rotate(scratch.path(), &mut connection, at(48)).unwrap().unwrap();
+        std::fs::remove_file(keyless.join(KEY_FILE)).unwrap();
+        std::fs::create_dir_all(scratch.path().join(BACKUPS).join("not a stamp")).unwrap();
+
+        let listed = list(scratch.path());
+
+        let shown: Vec<(&str, bool)> =
+            listed.iter().map(|backup| (backup.id.as_str(), backup.openable)).collect();
+        let (whole_id, keyless_id) = (layout::stamp(at(0)), layout::stamp(at(48)));
+        assert_eq!(shown, [(keyless_id.as_str(), false), (whole_id.as_str(), true)]);
+        assert_eq!(listed[1].taken_at, at(0));
+        let size = std::fs::metadata(whole.join(layout::DATABASE)).unwrap().len();
+        assert_eq!(listed[1].bytes, size);
+    }
+
+    /// Moved aside, never deleted, its key file with it; an attachment added since kept aside.
+    #[test]
+    fn a_copy_put_back_sets_the_live_library_aside_whole() {
+        let scratch = tempfile::tempdir().unwrap();
+        let library_at = scratch.path();
+        let (mut connection, _) = library(library_at);
+        rotate(library_at, &mut connection, at(0)).unwrap();
+        let space = spaces::list(&mut connection).unwrap()[0].id.clone();
+        notes::create(&mut connection, draft(&space, "Since"), at(1)).unwrap();
+        std::fs::write(library_at.join(ATTACHMENTS).join("a-2.png"), b"new").unwrap();
+        drop(connection);
+
+        let aside = replace(library_at, &layout::stamp(at(0)), at(2)).unwrap();
+
+        assert_eq!(aside, library_at.join(REPLACED).join(layout::stamp(at(2))));
+        assert_eq!(titles_in(library_at, PHRASE), ["Kept"]);
+        let mut set_aside = titles_in(&aside, PHRASE);
+        set_aside.sort();
+        assert_eq!(set_aside, ["Kept", "Since"]);
+        assert!(aside.join(ATTACHMENTS).join("a-2.png").is_file());
+        assert!(!library_at.join(ATTACHMENTS).join("a-2.png").exists());
+        assert!(library_at.join(ATTACHMENTS).join("a-1.png").is_file());
+    }
+
+    #[test]
+    fn a_copy_not_there_or_without_its_key_is_not_put_back() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+        let copy = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
+        std::fs::remove_file(copy.join(KEY_FILE)).unwrap();
+        drop(connection);
+
+        let missing = replace(scratch.path(), "missing", at(1));
+        let keyless = replace(scratch.path(), &layout::stamp(at(0)), at(1));
+
+        assert!(matches!(missing, Err(StorageError::BackupNotFound(id)) if id == "missing"));
+        assert!(matches!(keyless, Err(StorageError::BackupUnopenable(_))));
+        assert!(!scratch.path().join(REPLACED).exists());
+        assert_eq!(titles_in(scratch.path(), PHRASE), ["Kept"]);
+    }
+
+    /// ⚠️ The id comes from the front end, and `../<stamp>` still parses as a stamp.
+    #[test]
+    fn a_copy_is_found_by_its_listing_never_by_a_path() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+        let copy = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
+        drop(connection);
+        let stamp = layout::stamp(at(0));
+        let outside = scratch.path().join(&stamp);
+        std::fs::create_dir_all(&outside).unwrap();
+        for name in [layout::DATABASE, KEY_FILE] {
+            std::fs::copy(copy.join(name), outside.join(name)).unwrap();
+        }
+
+        let refused = replace(scratch.path(), &format!("../{stamp}"), at(1));
+
+        assert!(matches!(refused, Err(StorageError::BackupNotFound(_))));
+        assert!(!scratch.path().join(REPLACED).exists());
+    }
+
+    /// ⚠️ A restore that cannot finish must never leave no library at all.
+    #[test]
+    fn a_restore_that_cannot_set_the_live_key_aside_leaves_the_library_where_it_was() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+        rotate(scratch.path(), &mut connection, at(0)).unwrap();
+        drop(connection);
+        let database = std::fs::read(scratch.path().join(layout::DATABASE)).unwrap();
+        std::fs::rename(scratch.path().join(KEY_FILE), scratch.path().join("moved")).unwrap();
+
+        let failed = replace(scratch.path(), &layout::stamp(at(0)), at(1));
+
+        assert!(matches!(failed, Err(StorageError::File(_))));
+        assert_eq!(std::fs::read(scratch.path().join(layout::DATABASE)).unwrap(), database);
+        assert!(!scratch.path().join(REPLACED).join(layout::stamp(at(1))).exists());
+    }
+
+    /// ⚠️ What makes a new phrase revoke anything: every retained copy's key file is rewrapped
+    /// from the key, so one wrapped under an older phrase goes too; a copy without one is
+    /// passed over.
+    #[test]
+    fn a_new_phrase_reaches_every_copy_s_key_file() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+        let first = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
+        let keyless = rotate(scratch.path(), &mut connection, at(48)).unwrap().unwrap();
+        std::fs::remove_file(keyless.join(KEY_FILE)).unwrap();
+        let vault = file::unlock(scratch.path(), PHRASE).unwrap();
+        file::write_wrapped(&first.join(KEY_FILE), &vault, "an older one", Cost::FOR_TESTS).unwrap();
+
+        let tally = rewrap(scratch.path(), &vault, "the next passphrase", Cost::FOR_TESTS);
+
+        assert_eq!(tally, Rewrapped { done: 1, left: 0 });
+        assert!(matches!(file::unlock(&first, "an older one"), Err(StorageError::WrongPassphrase)));
+        assert_eq!(titles_in(&first, "the next passphrase"), ["Kept"]);
+        assert!(!keyless.join(KEY_FILE).exists());
+    }
+
+    /// Counted rather than failed: a key file that cannot be rewritten must not block the
+    /// revocation at the moment it is asked for.
+    #[test]
+    fn a_key_file_that_cannot_be_rewritten_is_counted_as_left() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+        let copy = rotate(scratch.path(), &mut connection, at(0)).unwrap().unwrap();
+        let vault = file::unlock(scratch.path(), PHRASE).unwrap();
+        let refused = Cost { memory_kib: 0, passes: 0, lanes: 0 };
+
+        let tally = rewrap(scratch.path(), &vault, "the next passphrase", refused);
+
+        assert_eq!(tally, Rewrapped { done: 0, left: 1 });
+        assert_eq!(titles_in(&copy, PHRASE), ["Kept"]);
+    }
+
+    /// ⚠️ A name already there is the same attachment, often the very same file: copying over
+    /// it would truncate the source being read.
     #[test]
     fn linking_onto_a_name_already_there_leaves_both_whole() {
         let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        attach(&directory, "a-1.png", b"the bytes");
-        let into = directory.join("into");
+        let (from, into) = (scratch.path().join("from"), scratch.path().join("into"));
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::write(from.join("a-1.png"), b"the bytes").unwrap();
 
-        link_files(&directory.join(ATTACHMENTS), &into).unwrap();
-        link_files(&directory.join(ATTACHMENTS), &into).unwrap();
+        link_files(&from, &into).unwrap();
+        link_files(&from, &into).unwrap();
 
         assert_eq!(std::fs::read(into.join("a-1.png")).unwrap(), b"the bytes");
-        assert_eq!(
-            std::fs::read(directory.join(ATTACHMENTS).join("a-1.png")).unwrap(),
-            b"the bytes"
-        );
-    }
-
-    #[test]
-    fn a_second_launch_the_same_day_takes_nothing() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (mut connection, _) = library(&directory);
-        rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
-
-        let again = rotate(&directory, &mut connection, at(3)).unwrap();
-
-        assert!(again.is_none());
-        assert_eq!(existing(&directory.join(BACKUPS)).len(), 1);
-    }
-
-    #[test]
-    fn a_launch_the_next_day_takes_another() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (mut connection, _) = library(&directory);
-        rotate(&directory, &mut connection, at(0)).unwrap();
-
-        rotate(&directory, &mut connection, at(25))
-            .unwrap()
-            .unwrap();
-
-        assert_eq!(existing(&directory.join(BACKUPS)).len(), 2);
-    }
-
-    #[test]
-    fn only_the_last_few_are_kept() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (mut connection, _) = library(&directory);
-
-        for day in 0..6 {
-            rotate(&directory, &mut connection, at(day * 25)).unwrap();
-        }
-
-        let kept = existing(&directory.join(BACKUPS));
-        assert_eq!(kept.len(), KEEP);
-        // The newest survive, not the first ones taken.
-        assert_eq!(taken_at(&kept[0]).unwrap(), at(5 * 25));
-    }
-
-    #[test]
-    fn only_a_preference_turning_them_off_turns_them_off() {
-        assert!(wanted(Some("true")));
-        assert!(wanted(None), "a missing preference keeps the copies");
-        assert!(wanted(Some("")), "a truncated value keeps them too");
-        assert!(wanted(Some("False")), "and anything this build cannot read");
-
-        assert!(!wanted(Some("false")));
-    }
-
-    /// Changing the phrase is what somebody does when they believe the old one leaked, and each
-    /// copy in the same profile holds a key file wrapped under it.
-    #[test]
-    fn changing_the_passphrase_stops_the_old_one_opening_a_backup() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (mut connection, _) = library(&directory);
-        let target = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
-
-        let vault = crate::vault::file::change_passphrase(
-            &directory,
-            "a passphrase",
-            "a new one",
-            Cost::FOR_TESTS,
-        )
-        .unwrap();
-
-        // Rewrapping the live file alone revokes nothing.
-        crate::vault::file::unlock(&target, "a passphrase")
-            .expect("the copy still opens with the retired phrase before the rewrap");
-
-        let tally = rewrap(&directory, &vault, "a new one", Cost::FOR_TESTS);
-
-        assert_eq!(tally, Rewrapped { done: 1, left: 0 });
-        assert!(
-            crate::vault::file::unlock(&target, "a passphrase").is_err(),
-            "the retired passphrase still opens the backup"
-        );
-        // And the copy is not merely shut: it opens under the new one, on the same key.
-        crate::vault::file::unlock(&target, "a new one").unwrap();
-    }
-
-    /// A copy is rewrapped from the key, not opened with the phrase being retired, so one taken
-    /// two changes ago is reached as well.
-    #[test]
-    fn a_copy_left_over_from_an_older_phrase_is_reached_too() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (mut connection, _) = library(&directory);
-        let first = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
-
-        let vault = crate::vault::file::change_passphrase(
-            &directory,
-            "a passphrase",
-            "the second",
-            Cost::FOR_TESTS,
-        )
-        .unwrap();
-        // No rewrap here: the first copy stays under the very first phrase.
-        let second = rotate(&directory, &mut connection, at(25))
-            .unwrap()
-            .unwrap();
-        crate::vault::file::write_wrapped(
-            &second.join(KEY_FILE),
-            &vault,
-            "the second",
-            Cost::FOR_TESTS,
-        )
-        .unwrap();
-
-        let vault = crate::vault::file::change_passphrase(
-            &directory,
-            "the second",
-            "the third",
-            Cost::FOR_TESTS,
-        )
-        .unwrap();
-        let tally = rewrap(&directory, &vault, "the third", Cost::FOR_TESTS);
-
-        assert_eq!(tally.done, 2);
-        for copy in [&first, &second] {
-            assert!(crate::vault::file::unlock(copy, "a passphrase").is_err());
-            assert!(crate::vault::file::unlock(copy, "the second").is_err());
-            crate::vault::file::unlock(copy, "the third").unwrap();
-        }
-    }
-
-    /// A copy taken before the library was sealed has no key file to retire.
-    #[test]
-    fn a_copy_with_no_key_file_is_left_alone_rather_than_counted() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (mut connection, _) = library(&directory);
-        let target = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
-        std::fs::remove_file(target.join(KEY_FILE)).unwrap();
-
-        let vault = crate::vault::file::unlock(&directory, "a passphrase").unwrap();
-        let tally = rewrap(&directory, &vault, "a new one", Cost::FOR_TESTS);
-
-        assert_eq!(tally, Rewrapped { done: 0, left: 0 });
-    }
-
-    mod restoring {
-        use super::*;
-
-        /// Reads the one note's title straight out of a library on disk.
-        fn title_in(directory: &Path, passphrase: &str) -> String {
-            let vault = crate::vault::file::unlock(directory, passphrase).unwrap();
-            let mut connection = db::open(&directory.join(layout::DATABASE), vault).unwrap();
-
-            notes::all(&mut connection, None).unwrap()[0].title.clone()
-        }
-
-        fn retitle(connection: &mut Library, id: &str, title: &str) {
-            notes::update(
-                connection,
-                id,
-                &crate::notes::model::NotePatch {
-                    title: Some(title.to_string()),
-                    ..Default::default()
-                },
-                at(1),
-            )
-            .unwrap();
-        }
-
-        #[test]
-        fn the_copy_takes_the_place_of_the_live_library() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            let (mut connection, note) = library(&directory);
-            let copy = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
-            let id = copy.file_name().unwrap().to_str().unwrap().to_string();
-            retitle(&mut connection, &note, "écrit après la copie");
-            drop(connection);
-
-            replace(&directory, &id, at(30)).unwrap();
-
-            assert_eq!(title_in(&directory, "a passphrase"), "À sauvegarder");
-        }
-
-        #[test]
-        fn the_library_it_replaced_is_still_readable_where_it_was_put() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            let (mut connection, note) = library(&directory);
-            let copy = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
-            let id = copy.file_name().unwrap().to_str().unwrap().to_string();
-            retitle(&mut connection, &note, "écrit après la copie");
-            drop(connection);
-
-            let aside = replace(&directory, &id, at(30)).unwrap();
-
-            assert!(aside.starts_with(directory.join(REPLACED)));
-            assert_eq!(title_in(&aside, "a passphrase"), "écrit après la copie");
-        }
-
-        /// A database from one wrapping and a key file from another open nothing.
-        #[test]
-        fn the_key_file_goes_one_way_and_comes_back_the_other() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            let (mut connection, _) = library(&directory);
-            let copy = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
-            let id = copy.file_name().unwrap().to_str().unwrap().to_string();
-            drop(connection);
-
-            let aside = replace(&directory, &id, at(30)).unwrap();
-
-            assert!(directory.join(KEY_FILE).is_file());
-            assert!(aside.join(KEY_FILE).is_file());
-        }
-
-        /// The live ones go aside with the database: one written since the copy is not lost,
-        /// and the restored records name only what the copy brought.
-        #[test]
-        fn the_attachments_come_back_with_the_copy() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            let (mut connection, _) = library(&directory);
-            attach(&directory, "a-1.png", b"as copied");
-            let copy = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
-            let id = copy.file_name().unwrap().to_str().unwrap().to_string();
-            drop(connection);
-            std::fs::remove_file(directory.join(ATTACHMENTS).join("a-1.png")).unwrap();
-            attach(&directory, "a-2.png", b"added since");
-
-            let aside = replace(&directory, &id, at(30)).unwrap();
-
-            assert_eq!(
-                std::fs::read(directory.join(ATTACHMENTS).join("a-1.png")).unwrap(),
-                b"as copied"
-            );
-            assert!(!directory.join(ATTACHMENTS).join("a-2.png").exists());
-            assert!(aside.join(ATTACHMENTS).join("a-2.png").is_file());
-        }
-
-        /// A failed copy leaves both halves as they were, directories included.
-        #[test]
-        fn putting_back_undoes_a_half_finished_restore() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            attach(&directory, "a-1.png", b"live");
-            std::fs::write(directory.join(KEY_FILE), b"live key").unwrap();
-            let aside = directory.join(REPLACED).join("2026-07-25_09-00-00");
-            std::fs::create_dir_all(&aside).unwrap();
-            let mut moved = Vec::new();
-            for name in [KEY_FILE, ATTACHMENTS] {
-                std::fs::rename(directory.join(name), aside.join(name)).unwrap();
-                moved.push((directory.join(name), aside.join(name)));
-            }
-            std::fs::write(directory.join(KEY_FILE), b"half copied").unwrap();
-            attach(&directory, "from-the-copy.png", b"half");
-
-            put_back(&moved, &aside);
-
-            assert_eq!(
-                std::fs::read(directory.join(KEY_FILE)).unwrap(),
-                b"live key"
-            );
-            assert!(directory.join(ATTACHMENTS).join("a-1.png").is_file());
-            assert!(
-                !directory
-                    .join(ATTACHMENTS)
-                    .join("from-the-copy.png")
-                    .exists()
-            );
-            assert!(!aside.exists());
-        }
-
-        #[test]
-        fn an_id_cannot_name_a_directory_outside_the_copies() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            let (mut connection, _) = library(&directory);
-            rotate(&directory, &mut connection, at(0)).unwrap();
-            drop(connection);
-            let outside = directory.join("2026-07-25_09-00-00");
-            std::fs::create_dir_all(&outside).unwrap();
-            std::fs::write(outside.join(layout::DATABASE), b"not a library").unwrap();
-            std::fs::write(outside.join(KEY_FILE), b"{}").unwrap();
-
-            let refused = replace(&directory, "../2026-07-25_09-00-00", at(30));
-
-            assert!(refused.is_err());
-            assert!(
-                directory.join(layout::DATABASE).is_file(),
-                "the library is still there"
-            );
-        }
-
-        #[test]
-        fn a_copy_with_no_key_file_is_refused_rather_than_swapped_in() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            let (mut connection, _) = library(&directory);
-            let copy = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
-            let id = copy.file_name().unwrap().to_str().unwrap().to_string();
-            drop(connection);
-            std::fs::remove_file(copy.join(KEY_FILE)).unwrap();
-
-            let refused = replace(&directory, &id, at(30));
-
-            assert!(refused.is_err());
-            assert!(directory.join(layout::DATABASE).is_file());
-            assert!(!directory.join(REPLACED).exists(), "nothing was set aside");
-        }
-
-        #[test]
-        fn a_listing_says_when_each_copy_was_taken_and_whether_it_opens() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            let (mut connection, _) = library(&directory);
-            rotate(&directory, &mut connection, at(0)).unwrap();
-            rotate(&directory, &mut connection, at(25)).unwrap();
-
-            let copies = list(&directory);
-
-            assert_eq!(copies.len(), 2);
-            // Newest first, the order the panel wants and the pruning uses.
-            assert_eq!(copies[0].taken_at, at(25));
-            assert!(copies[0].bytes > 0);
-            assert!(copies.iter().all(|copy| copy.openable));
-        }
-    }
-
-    /// A stray directory must not hold the rotation off by looking like the newest copy.
-    #[test]
-    fn something_that_is_not_a_copy_is_ignored() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (mut connection, _) = library(&directory);
-        std::fs::create_dir_all(directory.join(BACKUPS).join("notes de Valentin")).unwrap();
-
-        let target = rotate(&directory, &mut connection, at(0)).unwrap();
-
-        assert!(target.is_some());
+        assert_eq!(std::fs::read(from.join("a-1.png")).unwrap(), b"the bytes");
     }
 }

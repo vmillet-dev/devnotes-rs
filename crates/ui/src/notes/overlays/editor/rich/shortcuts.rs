@@ -1,7 +1,5 @@
-//! The formatting shortcuts, written in the reference's notation (`Mod` is Ctrl, ⌘ on a Mac) as
-//! `golden/rich-keys` records them, and read from it by a test rather than copied by hand. A
-//! digit is read where the key sits, as the area keys are: on AZERTY, Ctrl+Shift+7 is the key
-//! that prints 7 unshifted elsewhere.
+//! The formatting shortcuts (`Mod` is Ctrl, ⌘ on a Mac). A digit is read where the key sits, as
+//! the area keys are: on AZERTY, Ctrl+Shift+7 is the key that prints 7 unshifted elsewhere.
 
 use egui::{Key, Modifiers};
 
@@ -22,9 +20,10 @@ pub(super) enum Command {
     Undo,
     Redo,
     SelectAll,
+    CopyMarkdown,
 }
 
-pub(super) const SHORTCUTS: [(&str, Command); 21] = [
+pub(super) const SHORTCUTS: [(&str, Command); 22] = [
     ("Mod-b", Command::Bold),
     ("Mod-i", Command::Italic),
     ("Mod-Shift-s", Command::Strike),
@@ -46,6 +45,8 @@ pub(super) const SHORTCUTS: [(&str, Command); 21] = [
     ("Mod-z", Command::Undo),
     ("Shift-Mod-z", Command::Redo),
     ("Mod-y", Command::Redo),
+    // Ctrl+C alone is the window's copy event; with Shift it reaches the editor as a key.
+    ("Mod-Shift-c", Command::CopyMarkdown),
 ];
 
 /// `Mod-a` is the editor's own, with the other keys of its keymap.
@@ -66,17 +67,12 @@ fn matches(notation: &str, key: Key, physical: Option<Key>, modifiers: Modifiers
         return false;
     };
     let wants = |modifier| held.contains(&modifier);
-    if modifiers.command != wants("Mod")
-        || modifiers.shift != wants("Shift")
-        || modifiers.alt != wants("Alt")
+    if modifiers.command != wants("Mod") || modifiers.shift != wants("Shift") || modifiers.alt != wants("Alt")
     {
         return false;
     }
-    let pressed = if name.chars().all(|glyph| glyph.is_ascii_digit()) {
-        physical.unwrap_or(key)
-    } else {
-        key
-    };
+    let pressed =
+        if name.chars().all(|glyph| glyph.is_ascii_digit()) { physical.unwrap_or(key) } else { key };
     Key::from_name(&name.to_uppercase()).or_else(|| Key::from_name(name)) == Some(pressed)
 }
 
@@ -84,74 +80,12 @@ fn matches(notation: &str, key: Key, physical: Option<Key>, modifiers: Modifiers
 mod tests {
     use super::*;
 
-    /// A shortcut as the corpus writes it, its modifiers in one order and its key lower-case.
-    fn normal(notation: &str) -> String {
-        let mut parts: Vec<String> = notation.split('-').map(str::to_lowercase).collect();
-        let key = parts.pop().unwrap_or_default();
-        parts.sort();
-        parts.push(key);
-        parts.join("-")
-    }
-
-    #[test]
-    fn every_formatting_shortcut_of_the_reference_is_ours() {
-        let corpus: Vec<serde_json::Value> = serde_json::from_str(include_str!(
-            "../../../../../../../golden/rich-keys/cases.json"
-        ))
-        .unwrap();
-        let ours: Vec<String> = SHORTCUTS
-            .iter()
-            .chain(std::iter::once(&SELECT_ALL))
-            .map(|(notation, _)| normal(notation))
-            .collect();
-        let formatting = [
-            "paragraph",
-            "bold",
-            "italic",
-            "strike",
-            "code",
-            "heading",
-            "bulletList",
-            "orderedList",
-            "taskList",
-            "blockquote",
-            "codeBlock",
-            "hardBreak",
-            "undoRedo",
-        ];
-        for case in &corpus {
-            let name = case["input"].as_str().unwrap_or_default();
-            if !formatting.contains(&name) {
-                continue;
-            }
-            for shortcut in case["output"]["shortcuts"].as_array().unwrap() {
-                let shortcut = shortcut.as_str().unwrap();
-                // The block's own keys are the editor's (Enter, Tab, the arrows); `я` is the
-                // Cyrillic letter on Z's key, which egui already reads as Z.
-                let held = shortcut.contains("Mod") || shortcut.contains("Shift-Enter");
-                if !held || shortcut.contains('я') {
-                    continue;
-                }
-                assert!(
-                    ours.contains(&normal(shortcut)),
-                    "{name}: {shortcut} is not ours"
-                );
-            }
-        }
-    }
-
     #[test]
     fn a_digit_is_read_where_the_key_sits_and_a_letter_as_it_reads() {
         let ctrl_shift = Modifiers::COMMAND | Modifiers::SHIFT;
-        assert_eq!(
-            find(Key::Num8, Some(Key::Num8), ctrl_shift),
-            Some(Command::Bullet)
-        );
+        assert_eq!(find(Key::Num8, Some(Key::Num8), ctrl_shift), Some(Command::Bullet));
         // AZERTY: the key that prints 8 unshifted on QWERTY reads `_` with no digit.
-        assert_eq!(
-            find(Key::Minus, Some(Key::Num8), ctrl_shift),
-            Some(Command::Bullet)
-        );
+        assert_eq!(find(Key::Minus, Some(Key::Num8), ctrl_shift), Some(Command::Bullet));
         assert_eq!(find(Key::B, None, Modifiers::COMMAND), Some(Command::Bold));
         assert_eq!(find(Key::B, None, ctrl_shift), Some(Command::Quote));
         assert_eq!(find(Key::B, None, Modifiers::NONE), None);

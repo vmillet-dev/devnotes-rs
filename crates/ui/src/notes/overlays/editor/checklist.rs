@@ -3,11 +3,12 @@
 //! or moved by Alt+↑/↓, which every drag has as its twin. Every change but typing is written at
 //! once; typing is written when the row is left.
 
+use crate::theme::tokens::{font, gap, radius};
 use egui::text::{CCursor, CCursorRange};
 use egui::text_edit::TextEditState;
 use egui::{
-    Align, CornerRadius, Event, FontFamily, FontId, Id, Key, Layout, Modifiers, Rect, Role, Sense,
-    Stroke, TextEdit, Ui, Vec2, WidgetInfo,
+    Align, CornerRadius, Event, FontFamily, FontId, Id, Key, Layout, Modifiers, Rect, Role, Sense, Stroke,
+    TextEdit, Ui, Vec2, WidgetInfo,
 };
 use engine::notes::checklist::ChecklistItem;
 use i18n::{Language, keys};
@@ -50,10 +51,7 @@ impl Shown {
 
 impl ChecklistView {
     pub(super) fn of(items: &[ChecklistItem]) -> Self {
-        Self {
-            items: items.to_vec(),
-            ..Self::default()
-        }
+        Self { items: items.to_vec(), ..Self::default() }
     }
 
     fn move_item(&mut self, from: usize, to: usize) -> bool {
@@ -78,22 +76,17 @@ enum RowKey {
 
 /// The list; `true` once something is to be written. `filters`: the tasks shown can be narrowed
 /// to those left to do or those done, and a row is dragged only while all are shown.
-pub(super) fn show(
-    ui: &mut Ui,
-    view: &mut ChecklistView,
-    language: Language,
-    filters: bool,
-) -> bool {
+pub(super) fn show(ui: &mut Ui, view: &mut ChecklistView, language: Language, filters: bool) -> bool {
     let p = palette(ui.ctx());
     let tr = |key| i18n::translate(language, key, &[]);
     let mut changed = false;
-    ui.spacing_mut().item_spacing = Vec2::new(8.0, 2.0);
+    ui.spacing_mut().item_spacing = Vec2::new(gap::CONTROLS, gap::LINE);
     let narrowing = filters.then_some(&mut view.shown);
     progress(ui, &view.items, language, narrowing);
     if !filters {
         view.shown = Shown::All;
     }
-    ui.add_space(10.0);
+    ui.add_space(gap::INSET);
     let rows_top = ui.cursor().top();
     let shown: Vec<usize> = (0..view.items.len())
         .filter(|index| view.shown.keeps(&view.items[*index]))
@@ -105,10 +98,8 @@ pub(super) fn show(
     for (rank, &index) in shown.iter().enumerate() {
         #[expect(clippy::cast_precision_loss, reason = "a list's length")]
         let top = rows_top + rank as f32 * (ROW + 2.0);
-        let rect = Rect::from_min_size(
-            egui::pos2(ui.max_rect().left(), top),
-            Vec2::new(ui.available_width(), ROW),
-        );
+        let rect =
+            Rect::from_min_size(egui::pos2(ui.max_rect().left(), top), Vec2::new(ui.available_width(), ROW));
         let mut row_ui = ui.new_child(
             egui::UiBuilder::new()
                 .id_salt(("checklist-row-ui", index))
@@ -119,7 +110,7 @@ pub(super) fn show(
         if dragged || row_ui.rect_contains_pointer(rect) {
             ui.painter().rect_filled(
                 rect,
-                CornerRadius::same(6),
+                CornerRadius::same(radius::CONTROL),
                 if dragged { p.bg_3 } else { p.bg_2 },
             );
         }
@@ -152,7 +143,7 @@ pub(super) fn show(
             break;
         }
     }
-    ui.add_space(8.0);
+    ui.add_space(gap::CONTROLS);
     let add = tr(keys::editor::ADD_ITEM);
     if widgets::Button::new(&add, "checklist-add")
         .kind(widgets::Kind::Quiet)
@@ -164,10 +155,7 @@ pub(super) fn show(
         if view.shown == Shown::Done {
             view.shown = Shown::All;
         }
-        view.items.push(ChecklistItem {
-            text: String::new(),
-            done: false,
-        });
+        view.items.push(ChecklistItem { text: String::new(), done: false });
         view.focus = Some((view.items.len() - 1, 0));
         changed = true;
     }
@@ -198,11 +186,7 @@ fn drag(
     let (from, _) = view.dragging.filter(|(from, _)| *from == index)?;
     if let Some(pointer) = ui.ctx().pointer_latest_pos() {
         let slot = ((pointer.y - rows_top) / (ROW + 2.0)).floor().max(0.0);
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a row"
-        )]
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a row")]
         let to = (slot as usize).min(view.items.len() - 1);
         view.dragging = Some((from, to));
     }
@@ -232,8 +216,9 @@ fn row(
         Sense::click_and_drag(),
         "checklist-grip",
         || WidgetInfo::labeled(Role::Button, true, &grip_label),
-        CornerRadius::same(4),
+        CornerRadius::same(radius::TAG),
     );
+    widgets::grip_pointer(ui, &grip);
     let dots = egui::Rect::from_center_size(grip.rect.center(), Vec2::splat(12.0));
     icons::paint(ui, dots, Icon::Ellipsis, p.text_2);
     if widgets::takes_keys(ui, &grip)
@@ -253,10 +238,7 @@ fn row(
     let label = i18n::translate(
         language,
         keys::editor::ITEM_LABEL,
-        &[(
-            "position",
-            u32::try_from(index + 1).unwrap_or(u32::MAX).into(),
-        )],
+        &[("position", u32::try_from(index + 1).unwrap_or(u32::MAX).into())],
     );
     let hint = i18n::translate(language, keys::editor::ITEM_PLACEHOLDER, &[]);
     let field = ui.add_sized(
@@ -267,10 +249,9 @@ fn row(
             .align(egui::Align2::LEFT_CENTER)
             .hint_text(hint)
             .text_color(if done { p.text_2 } else { p.text_0 })
-            .font(FontId::new(13.5, FontFamily::Proportional)),
+            .font(FontId::new(font::READING, FontFamily::Proportional)),
     );
-    ui.ctx()
-        .accesskit_node_builder(field.id, |node| node.set_label(label.clone()));
+    ui.ctx().accesskit_node_builder(field.id, |node| node.set_label(label.clone()));
     address(ui, &field, "checklist-text");
     if done {
         strike(ui, &field, &view.items[index].text);
@@ -284,10 +265,7 @@ fn row(
         outcome = Some(Outcome::Left);
     }
     let remove = named(keys::editor::REMOVE_ITEM);
-    if IconButton::new(Icon::X, &remove, "checklist-remove")
-        .show(ui)
-        .clicked()
-    {
+    if IconButton::new(Icon::X, &remove, "checklist-remove").show(ui).clicked() {
         outcome = Some(Outcome::Removed);
     }
     (outcome, grip)
@@ -302,17 +280,14 @@ fn tick(ui: &mut Ui, done: bool, label: &str) -> egui::Response {
         Sense::click(),
         "checklist-check",
         || WidgetInfo::selected(Role::CheckBox, true, done, label),
-        CornerRadius::same(4),
+        CornerRadius::same(radius::TAG),
     );
-    let (fill, edge) = if done {
-        (p.amber_fill, p.amber_text)
-    } else {
-        (egui::Color32::TRANSPARENT, p.text_2)
-    };
+    let (fill, edge) =
+        if done { (p.amber_fill, p.amber_text) } else { (egui::Color32::TRANSPARENT, p.text_2) };
     let tick = egui::Rect::from_center_size(check.rect.center(), Vec2::splat(14.0));
     ui.painter().rect(
         tick,
-        CornerRadius::same(3),
+        CornerRadius::same(radius::TAG),
         fill,
         Stroke::new(1.2, edge),
         egui::StrokeKind::Inside,
@@ -326,17 +301,14 @@ fn tick(ui: &mut Ui, done: bool, label: &str) -> egui::Response {
 /// A done task's words, struck through.
 fn strike(ui: &Ui, field: &egui::Response, text: &str) {
     let p = palette(ui.ctx());
-    let font = FontId::new(13.5, FontFamily::Proportional);
+    let font = FontId::new(font::READING, FontFamily::Proportional);
     let width = ui
         .fonts_mut(|fonts| fonts.layout_no_wrap(text.to_owned(), font, p.text_2))
         .size()
         .x;
     let y = field.rect.center().y;
-    ui.painter().hline(
-        field.rect.left()..=field.rect.left() + width,
-        y,
-        Stroke::new(1.0, p.text_2),
-    );
+    ui.painter()
+        .hline(field.rect.left()..=field.rect.left() + width, y, Stroke::new(1.0, p.text_2));
 }
 
 /// Enter, Backspace at the start, a paste of several lines and Alt+↑/↓, taken from the field's
@@ -348,10 +320,8 @@ fn row_keys(ui: &Ui, id: Id, text: &str) -> Option<RowKey> {
     let caret = TextEditState::load(ui.ctx(), id)
         .and_then(|state| state.cursor.char_range())
         .unwrap_or_else(|| CCursorRange::one(CCursor::new(text.chars().count())));
-    let (start, end) = (
-        caret.primary.index.min(caret.secondary.index),
-        caret.primary.index.max(caret.secondary.index),
-    );
+    let (start, end) =
+        (caret.primary.index.min(caret.secondary.index), caret.primary.index.max(caret.secondary.index));
     if let Some(by) = alt_arrows(ui) {
         return Some(RowKey::Move(by));
     }
@@ -361,11 +331,7 @@ fn row_keys(ui: &Ui, id: Id, text: &str) -> Option<RowKey> {
         }
         if start.0 == 0 && end.0 == 0 && input.key_pressed(Key::Backspace) {
             input.consume_key(Modifiers::NONE, Key::Backspace);
-            return Some(if text.is_empty() {
-                RowKey::Remove
-            } else {
-                RowKey::Join
-            });
+            return Some(if text.is_empty() { RowKey::Remove } else { RowKey::Join });
         }
         let pasted = input
             .events
@@ -417,9 +383,7 @@ fn row_id(index: usize) -> Id {
 
 fn place_caret(ui: &Ui, id: Id, at: usize) {
     let mut state = TextEditState::load(ui.ctx(), id).unwrap_or_default();
-    state
-        .cursor
-        .set_char_range(Some(CCursorRange::one(CCursor::new(at))));
+    state.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(at))));
     state.store(ui.ctx(), id);
 }
 
@@ -444,18 +408,10 @@ fn apply(view: &mut ChecklistView, index: usize, outcome: Outcome) -> bool {
         }
         Outcome::Key(RowKey::Split(at)) => {
             let text = view.items[index].text.clone();
-            let cut = text
-                .char_indices()
-                .nth(at)
-                .map_or(text.len(), |(byte, _)| byte);
+            let cut = text.char_indices().nth(at).map_or(text.len(), |(byte, _)| byte);
             text[..cut].clone_into(&mut view.items[index].text);
-            view.items.insert(
-                index + 1,
-                ChecklistItem {
-                    text: text[cut..].to_owned(),
-                    done: false,
-                },
-            );
+            view.items
+                .insert(index + 1, ChecklistItem { text: text[cut..].to_owned(), done: false });
             view.focus = Some((index + 1, 0));
             true
         }
@@ -512,40 +468,27 @@ fn pasted_item(line: &str) -> ChecklistItem {
                 .and_then(|rest| rest.strip_prefix(['.', ')']))
         })
         .map_or(trimmed, str::trim_start);
-    let boxed = unmarked
-        .strip_prefix("[ ]")
-        .map(|rest| (rest, false))
-        .or_else(|| {
-            unmarked
-                .strip_prefix("[x]")
-                .or_else(|| unmarked.strip_prefix("[X]"))
-                .map(|rest| (rest, true))
-        });
+    let boxed = unmarked.strip_prefix("[ ]").map(|rest| (rest, false)).or_else(|| {
+        unmarked
+            .strip_prefix("[x]")
+            .or_else(|| unmarked.strip_prefix("[X]"))
+            .map(|rest| (rest, true))
+    });
     match boxed {
-        Some((rest, done)) if rest.starts_with(char::is_whitespace) => ChecklistItem {
-            text: rest.trim().to_owned(),
-            done,
-        },
+        Some((rest, done)) if rest.starts_with(char::is_whitespace) => {
+            ChecklistItem { text: rest.trim().to_owned(), done }
+        }
         _ => ChecklistItem {
-            text: if unmarked.len() < trimmed.len() {
-                unmarked
-            } else {
-                trimmed
-            }
-            .trim_end()
-            .to_owned(),
+            text: if unmarked.len() < trimmed.len() { unmarked } else { trimmed }
+                .trim_end()
+                .to_owned(),
             done: false,
         },
     }
 }
 
 /// The bar and « 2/5 tâches », then — `narrowing` — the choice of the tasks shown.
-fn progress(
-    ui: &mut Ui,
-    items: &[ChecklistItem],
-    language: Language,
-    narrowing: Option<&mut Shown>,
-) {
+fn progress(ui: &mut Ui, items: &[ChecklistItem], language: Language, narrowing: Option<&mut Shown>) {
     let p = palette(ui.ctx());
     let done = items.iter().filter(|item| item.done).count();
     let total = items.len();
@@ -561,34 +504,24 @@ fn progress(
         (Shown::Open, tr(keys::editor::tasks_shown::OPEN)),
         (Shown::Done, tr(keys::editor::tasks_shown::DONE)),
     ];
-    let options: Vec<(Shown, &str)> = names
-        .iter()
-        .map(|(shown, name)| (*shown, name.as_str()))
-        .collect();
+    let options: Vec<(Shown, &str)> = names.iter().map(|(shown, name)| (*shown, name.as_str())).collect();
     let choice = Segmented::new(&options, "checklist-shown");
     ui.horizontal(|ui| {
-        let galley = widgets::text(ui, &words, 11.0, 400.0, FontFamily::Monospace, p.text_2);
-        let choice_width = if narrowing.is_some() {
-            choice.width(ui) + 10.0
-        } else {
-            0.0
-        };
+        let galley = widgets::text(ui, &words, font::META, 400.0, FontFamily::Monospace, p.text_2);
+        let choice_width = if narrowing.is_some() { choice.width(ui) + 10.0 } else { 0.0 };
         let width = ui.available_width() - galley.size().x - 10.0 - choice_width;
         let (track, _) = ui.allocate_exact_size(Vec2::new(width.max(40.0), 6.0), Sense::hover());
-        ui.painter()
-            .rect_filled(track, CornerRadius::same(3), p.bg_3);
+        ui.painter().rect_filled(track, CornerRadius::same(radius::TAG), p.bg_3);
         if total > 0 {
             #[expect(clippy::cast_precision_loss, reason = "a list's length")]
             let share = done as f32 / total as f32;
-            let fill =
-                Rect::from_min_size(track.min, Vec2::new(track.width() * share, track.height()));
-            ui.painter()
-                .rect_filled(fill, CornerRadius::same(3), p.amber_fill);
+            let fill = Rect::from_min_size(track.min, Vec2::new(track.width() * share, track.height()));
+            ui.painter().rect_filled(fill, CornerRadius::same(radius::TAG), p.amber_fill);
         }
         let response = ui.label(galley);
         address(ui, &response, "checklist-progress");
         if let Some(shown) = narrowing {
-            ui.add_space(4.0);
+            ui.add_space(gap::TIGHT);
             choice.show(ui, shown);
         }
     });

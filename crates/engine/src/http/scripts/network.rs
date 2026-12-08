@@ -81,20 +81,12 @@ impl Network {
         }
         let Asked { request, script } =
             serde_json::from_str(payload).map_err(|error| Refusal::new(error.to_string(), None))?;
-        let method = request
-            .method
-            .trim()
-            .to_ascii_uppercase()
-            .parse::<HttpMethod>()
-            .map_err(|()| {
-                Refusal::new(
-                    format!(
-                        "The method {} is not one a request is sent with",
-                        request.method
-                    ),
-                    Some("httpScriptMethod"),
-                )
-            })?;
+        let method = request.method.trim().to_ascii_uppercase().parse::<HttpMethod>().map_err(|()| {
+            Refusal::new(
+                format!("The method {} is not one a request is sent with", request.method),
+                Some("httpScriptMethod"),
+            )
+        })?;
         if !self.may_change && !method.changes_nothing() {
             return Err(Refusal::new(
                 format!(
@@ -116,13 +108,8 @@ impl Network {
                 Some(FILE),
             ));
         }
-        let mut outgoing = send::compose(
-            RequestKind::Http,
-            method,
-            &document,
-            &settings::inherit(&[]),
-        )
-        .map_err(|error| Refusal::new(error.to_string(), Some("httpScriptSend")))?;
+        let mut outgoing = send::compose(RequestKind::Http, method, &document, &settings::inherit(&[]))
+            .map_err(|error| Refusal::new(error.to_string(), Some("httpScriptSend")))?;
         outgoing.transport = self.transport;
         outgoing.jar = self.jar.clone().filter(|_| self.transport.use_cookies);
         let exchange = send::exchange(&outgoing);
@@ -132,17 +119,10 @@ impl Network {
             cookies::apply(jar, &changes);
         }
         self.changes.extend(changes);
-        self.sent.push(ScriptSend {
-            script,
-            exchange,
-            started,
-            ended: Utc::now(),
-            answer: answer.clone(),
-        });
-        let response =
-            answer.map_err(|error| Refusal::new(error.to_string(), Some("httpScriptSend")))?;
-        serde_json::to_value(response_of(&response))
-            .map_err(|error| Refusal::new(error.to_string(), None))
+        self.sent
+            .push(ScriptSend { script, exchange, started, ended: Utc::now(), answer: answer.clone() });
+        let response = answer.map_err(|error| Refusal::new(error.to_string(), Some("httpScriptSend")))?;
+        serde_json::to_value(response_of(&response)).map_err(|error| Refusal::new(error.to_string(), None))
     }
 
     fn jar(&mut self, kind: &str, payload: &str) -> Result<serde_json::Value, Refusal> {
@@ -156,8 +136,8 @@ impl Network {
         }
         let asked: Asked =
             serde_json::from_str(payload).map_err(|error| Refusal::new(error.to_string(), None))?;
-        let url = Url::parse(&asked.url)
-            .map_err(|_| Refusal::new(format!("{} is not a URL", asked.url), None))?;
+        let url =
+            Url::parse(&asked.url).map_err(|_| Refusal::new(format!("{} is not a URL", asked.url), None))?;
         let Some(jar) = self.jar.as_mut() else {
             return Err(Refusal::new(
                 "This request sends no cookie: its jar is switched off",
@@ -174,21 +154,15 @@ impl Network {
         };
         let changes: Vec<Change> = match kind {
             "jarGet" => {
-                let value = found(Some(&asked.name))
-                    .first()
-                    .map(|cookie| cookie.value.clone());
+                let value = found(Some(&asked.name)).first().map(|cookie| cookie.value.clone());
                 return Ok(serde_json::json!(value));
             }
             "jarAll" => {
                 let all: Vec<ScriptCookie> = found(None).iter().map(cookie_of).collect();
-                return serde_json::to_value(all)
-                    .map_err(|error| Refusal::new(error.to_string(), None));
+                return serde_json::to_value(all).map_err(|error| Refusal::new(error.to_string(), None));
             }
             "jarSet" => cookies::received(&[set_cookie(&asked.cookie)], &url, now),
-            "jarUnset" => found(Some(&asked.name))
-                .into_iter()
-                .map(Change::Remove)
-                .collect(),
+            "jarUnset" => found(Some(&asked.name)).into_iter().map(Change::Remove).collect(),
             "jarClear" => found(None).into_iter().map(Change::Remove).collect(),
             _ => return Err(Refusal::new(format!("Nothing answers {kind}"), None)),
         };
@@ -201,11 +175,9 @@ impl Network {
 /// A cookie a script sets, as the line a server would have written for it.
 fn set_cookie(cookie: &ScriptCookie) -> KeyValue {
     let mut line = format!("{}={}", cookie.name, cookie.value);
-    for (attribute, value) in [
-        ("Path", &cookie.path),
-        ("Domain", &cookie.domain),
-        ("Expires", &cookie.expires),
-    ] {
+    for (attribute, value) in
+        [("Path", &cookie.path), ("Domain", &cookie.domain), ("Expires", &cookie.expires)]
+    {
         if let Some(value) = value {
             let _ = write!(line, "; {attribute}={value}");
         }
@@ -216,11 +188,7 @@ fn set_cookie(cookie: &ScriptCookie) -> KeyValue {
     if cookie.http_only {
         line.push_str("; HttpOnly");
     }
-    KeyValue {
-        key: "Set-Cookie".to_string(),
-        value: line,
-        ..KeyValue::default()
-    }
+    KeyValue { key: "Set-Cookie".to_string(), value: line, ..KeyValue::default() }
 }
 
 fn cookie_of(cookie: &JarCookie) -> ScriptCookie {
@@ -241,10 +209,7 @@ pub fn cookies_for(jar: Option<&[JarCookie]>, url: &str) -> Vec<ScriptCookie> {
     let (Some(jar), Ok(url)) = (jar, Url::parse(url)) else {
         return Vec::new();
     };
-    cookies::matching(jar, &url, Utc::now())
-        .into_iter()
-        .map(cookie_of)
-        .collect()
+    cookies::matching(jar, &url, Utc::now()).into_iter().map(cookie_of).collect()
 }
 
 /// An answer as a script reads it.
@@ -279,9 +244,6 @@ impl Services for Network {
     }
 
     fn log(&mut self, entry: LogEntry) {
-        self.logs.push(LogEntry {
-            at: Some(Utc::now()),
-            ..entry
-        });
+        self.logs.push(LogEntry { at: Some(Utc::now()), ..entry });
     }
 }

@@ -7,6 +7,7 @@
 pub use files::FileProblem;
 
 pub mod bases;
+pub mod check_numbers;
 pub mod checks;
 pub mod cidr;
 pub mod colour;
@@ -25,6 +26,7 @@ pub mod image;
 pub mod jwt;
 pub(crate) mod numbers;
 pub mod permissions;
+pub mod printed;
 pub mod qr;
 pub mod random;
 pub mod sizes;
@@ -35,7 +37,6 @@ pub mod transfer;
 pub mod url_parts;
 pub mod zones;
 
-use crate::Paths;
 use crate::error::{AppError, StorageError};
 
 /// Off the window's thread even for what answers in a microsecond: a large paste does not.
@@ -47,24 +48,17 @@ pub(crate) async fn off_thread<T: Send + 'static>(
         .map_err(|_| StorageError::Unavailable.into())
 }
 
-/// The identity tool reads its lists from the application's resources, `identity/`.
-pub fn generate_identity(
-    paths: &Paths,
-    request: &identity::IdentityRequest,
-) -> identity::IdentityOutcome {
-    let lists = paths.resources.join("identity");
-    identity::generate(request, chrono::Local::now().date_naive(), &lists)
+pub fn generate_identity(request: &identity::IdentityRequest) -> identity::IdentityAnswer {
+    identity::generate(request, chrono::Local::now().date_naive())
 }
 
 pub fn export_identities(
-    paths: &Paths,
     request: &identity::IdentityRequest,
     batch: &identity::PeopleBatch,
     path: &str,
 ) -> identity::PeopleExport {
-    let lists = paths.resources.join("identity");
     let today = chrono::Local::now().date_naive();
-    identity::export(request, batch, path, today, &lists)
+    identity::export(request, batch, path, today)
 }
 
 /// Bytes written where the user chose: never a note.
@@ -73,16 +67,18 @@ pub fn write_file(path: &str, bytes: &[u8]) -> Result<(), FileProblem> {
 }
 
 /// No randomness from the system is the unexpected: nothing weaker is drawn in its place.
-pub fn generate_passwords(
-    request: &random::PasswordRequest,
-) -> Result<random::PasswordAnswer, AppError> {
+pub fn generate_passwords(request: &random::PasswordRequest) -> Result<random::PasswordAnswer, AppError> {
     random::passwords(request).map_err(|_| StorageError::Unavailable.into())
 }
 
-pub fn generate_identifiers(
-    request: &identifiers::IdentifiersRequest,
-) -> Result<Vec<String>, AppError> {
+pub fn generate_identifiers(request: &identifiers::IdentifiersRequest) -> Result<Vec<String>, AppError> {
     identifiers::generate(request).map_err(|_| StorageError::Unavailable.into())
+}
+
+pub fn draw_numbers(
+    request: &check_numbers::NumbersRequest,
+) -> Result<check_numbers::NumbersAnswer, AppError> {
+    check_numbers::draw(request).map_err(|_| StorageError::Unavailable.into())
 }
 
 /// A date written without an offset is read in the machine's zone, as the person typing it means.

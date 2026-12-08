@@ -4,6 +4,7 @@
 //! Enter and Shift+Enter move between matches, Escape closes it. The code and a Note are searched
 //! alike: each says what it holds through `Searchable`.
 
+use crate::theme::tokens::{font, gap, radius};
 use egui::{FontFamily, Key, Margin, Modifiers, Stroke, TextEdit, Ui, Vec2};
 use i18n::{Language, keys};
 use text::{Count, Direction, Query};
@@ -63,19 +64,13 @@ impl Searchable for Editor {
     }
 
     fn replace_one(&mut self, query: &Query) -> Option<usize> {
-        let edited = self
-            .buffer
-            .replace_one(query)
-            .map(|edited| edited.first_line);
+        let edited = self.buffer.replace_one(query).map(|edited| edited.first_line);
         self.reveal_selection();
         edited
     }
 
     fn replace_all(&mut self, query: &Query) -> Option<usize> {
-        self.buffer
-            .replace_all(query)
-            .1
-            .map(|edited| edited.first_line)
+        self.buffer.replace_all(query).1.map(|edited| edited.first_line)
     }
 
     fn focus(&mut self) {
@@ -125,17 +120,16 @@ pub(super) fn show(
     let mut edited = None;
     let count = editor.count(&bar.query);
     egui::Frame::new()
-        .inner_margin(Margin::symmetric(8, 6))
+        .inner_margin(gap::margin(gap::CONTROLS, gap::SNUG))
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+            ui.spacing_mut().item_spacing = Vec2::new(gap::SNUG, gap::SNUG);
             ui.horizontal(|ui| find_row(ui, bar, editor, (count, language)));
             if bar.replacing {
                 ui.horizontal(|ui| replace_row(ui, bar, editor, language, &mut edited));
             }
         });
     let rect = ui.min_rect();
-    ui.painter()
-        .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line_soft));
+    ui.painter().hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, p.line_soft));
     if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
         bar.close();
         editor.focus();
@@ -176,45 +170,14 @@ fn find_row(
         seek_on_enter(ui, bar, editor);
     }
     count_label(ui, count, language);
-    toggle(
-        ui,
-        &mut bar.query.case_sensitive,
-        "Aa",
-        &tr(keys::editor::search::MATCH_CASE),
-        "search-case",
-    );
-    toggle(
-        ui,
-        &mut bar.query.whole_word,
-        "ab",
-        &tr(keys::editor::search::WHOLE_WORD),
-        "search-word",
-    );
-    toggle(
-        ui,
-        &mut bar.query.regexp,
-        ".*",
-        &tr(keys::editor::search::REGEXP),
-        "search-regexp",
-    );
+    toggle(ui, &mut bar.query.case_sensitive, "Aa", &tr(keys::editor::search::MATCH_CASE), "search-case");
+    toggle(ui, &mut bar.query.whole_word, "ab", &tr(keys::editor::search::WHOLE_WORD), "search-word");
+    toggle(ui, &mut bar.query.regexp, ".*", &tr(keys::editor::search::REGEXP), "search-regexp");
     for (icon, key, author_id, direction) in [
-        (
-            Icon::ArrowUp,
-            keys::editor::search::PREVIOUS,
-            "search-previous",
-            Direction::Backward,
-        ),
-        (
-            Icon::ArrowDown,
-            keys::editor::search::NEXT,
-            "search-next",
-            Direction::Forward,
-        ),
+        (Icon::ArrowUp, keys::editor::search::PREVIOUS, "search-previous", Direction::Backward),
+        (Icon::ArrowDown, keys::editor::search::NEXT, "search-next", Direction::Forward),
     ] {
-        if IconButton::new(icon, &tr(key), author_id)
-            .show(ui)
-            .clicked()
-        {
+        if IconButton::new(icon, &tr(key), author_id).show(ui).clicked() {
             step(bar, editor, direction);
         }
     }
@@ -237,7 +200,7 @@ fn replace_row(
     edited: &mut Option<usize>,
 ) {
     let tr = |key| i18n::translate(language, key, &[]);
-    ui.add_space(30.0);
+    ui.add_space(gap::PAGE);
     let replaced = field(
         ui,
         &mut bar.query.replace,
@@ -264,10 +227,7 @@ fn replace_row(
 /// Enter: the next match; Shift+Enter: the previous one.
 fn seek_on_enter(ui: &Ui, bar: &SearchBar, editor: &mut impl Searchable) {
     let (next, previous) = ui.input_mut(|input| {
-        (
-            input.consume_key(Modifiers::NONE, Key::Enter),
-            input.consume_key(Modifiers::SHIFT, Key::Enter),
-        )
+        (input.consume_key(Modifiers::NONE, Key::Enter), input.consume_key(Modifiers::SHIFT, Key::Enter))
     });
     if next {
         step(bar, editor, Direction::Forward);
@@ -280,20 +240,14 @@ fn step(bar: &SearchBar, editor: &mut impl Searchable, direction: Direction) {
     editor.seek(&bar.query, SeekFrom::Past, direction);
 }
 
-fn field(
-    ui: &mut Ui,
-    value: &mut String,
-    name: &str,
-    author_id: &str,
-    valid: bool,
-) -> egui::Response {
+fn field(ui: &mut Ui, value: &mut String, name: &str, author_id: &str, valid: bool) -> egui::Response {
     let p = palette(ui.ctx());
     let edge = if valid { p.line } else { p.red };
     egui::Frame::new()
         .fill(p.bg_1)
         .stroke(Stroke::new(1.0, edge))
-        .corner_radius(egui::CornerRadius::same(7))
-        .inner_margin(Margin::symmetric(9, 5))
+        .corner_radius(egui::CornerRadius::same(radius::CONTROL))
+        .inner_margin(gap::margin(gap::CONTROLS, gap::TIGHT))
         .show(ui, |ui| {
             let response = ui.add(
                 TextEdit::singleline(value)
@@ -315,19 +269,11 @@ fn field(
 fn count_label(ui: &mut Ui, count: Count, language: Language) {
     let p = palette(ui.ctx());
     let total = u32::try_from(count.total).unwrap_or(u32::MAX);
-    let mut words = i18n::translate(
-        language,
-        keys::editor::search::MATCHES,
-        &[("count", total.into())],
-    );
+    let mut words = i18n::translate(language, keys::editor::search::MATCHES, &[("count", total.into())]);
     if let Some(current) = count.current {
-        words = format!(
-            "{current} / {}{}",
-            count.total,
-            if count.capped { "+" } else { "" }
-        );
+        words = format!("{current} / {}{}", count.total, if count.capped { "+" } else { "" });
     }
-    let galley = widgets::text(ui, &words, 11.0, 400.0, FontFamily::Monospace, p.text_2);
+    let galley = widgets::text(ui, &words, font::META, 400.0, FontFamily::Monospace, p.text_2);
     let response = ui.label(galley);
     address(ui, &response, "search-count");
 }
@@ -340,16 +286,15 @@ fn toggle(ui: &mut Ui, on: &mut bool, glyph: &str, name: &str, author_id: &str) 
         egui::Sense::click(),
         author_id,
         || egui::WidgetInfo::selected(egui::Role::Button, true, *on, name),
-        egui::CornerRadius::same(6),
+        egui::CornerRadius::same(radius::CONTROL),
     );
     if *on {
         ui.painter()
-            .rect_filled(response.rect, egui::CornerRadius::same(6), p.bg_3);
+            .rect_filled(response.rect, egui::CornerRadius::same(radius::CONTROL), p.bg_3);
     }
     let ink = if *on { p.amber_text } else { p.text_1 };
-    let galley = widgets::text(ui, glyph, 11.5, 600.0, FontFamily::Monospace, ink);
-    ui.painter()
-        .galley(response.rect.center() - galley.size() / 2.0, galley, ink);
+    let galley = widgets::text(ui, glyph, font::CONTROL, 600.0, FontFamily::Monospace, ink);
+    ui.painter().galley(response.rect.center() - galley.size() / 2.0, galley, ink);
     if response.clicked() {
         *on = !*on;
     }

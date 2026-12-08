@@ -1,15 +1,16 @@
 //! Two documents compared by their values, whatever their format.
 
+use crate::theme::tokens::{font, gap, radius};
 use egui::{CornerRadius, FontFamily, Pos2, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 use engine::notes::language::Language as NoteLanguage;
 use engine::tools::convert::DataFormat;
 use engine::tools::diff::{
-    JsonChange, JsonChangeKind, JsonDiffAnswer, JsonDiffCounts, JsonDiffLine, JsonDiffRequest,
-    JsonDiffRow, JsonDiffRowKind, JsonDiffSide, ValueSummary,
+    JsonChange, JsonChangeKind, JsonDiffAnswer, JsonDiffCounts, JsonDiffLine, JsonDiffRequest, JsonDiffRow,
+    JsonDiffRowKind, JsonDiffSide, ValueSummary,
 };
 use i18n::{Language, Message, keys};
 
-use super::{Kind, Layout, Mode, ROW, Sides, cell_head, gap, pill, rows_box, split_head};
+use super::{Kind, Layout, Mode, ROW, Sides, absent_side, cell_head, pill, rows_box, split_head};
 use crate::api;
 use crate::theme::palette;
 use crate::tools::live::{Live, Turn};
@@ -36,7 +37,6 @@ const SAMPLE_B: &str = "{
   \"window\": { \"width\": 1280, \"height\": 800 }
 }";
 
-const DEBOUNCE: f64 = 0.250;
 const CHANGES_WIDTH: f32 = 300.0;
 
 fn format_name(format: DataFormat) -> &'static str {
@@ -67,7 +67,7 @@ impl Default for StructuredDiff {
             ignore_whitespace: true,
             layout: Layout::Split,
             selected: None,
-            answer: Live::slower(DEBOUNCE),
+            answer: Live::slower(f64::from(crate::theme::motion::TYPING_HEAVY)),
         }
     }
 }
@@ -115,11 +115,7 @@ impl StructuredDiff {
 
     /// Both sides, and each read by its shape again: a format left chosen would misread them.
     pub(super) fn fill_sample(&mut self, sides: &mut Sides) {
-        *sides = Sides {
-            a: SAMPLE_A.to_owned(),
-            b: SAMPLE_B.to_owned(),
-            ..Sides::default()
-        };
+        *sides = Sides { a: SAMPLE_A.to_owned(), b: SAMPLE_B.to_owned(), ..Sides::default() };
         self.format_a = None;
         self.format_b = None;
     }
@@ -150,26 +146,15 @@ impl StructuredDiff {
     /// What each side was read as, once Rust has said.
     fn read_as(&self, side: JsonDiffSide) -> Option<DataFormat> {
         match self.answer.value()? {
-            JsonDiffAnswer::Compared {
-                format_a, format_b, ..
-            } => Some(if side == JsonDiffSide::A {
-                *format_a
-            } else {
-                *format_b
-            }),
-            JsonDiffAnswer::Unreadable {
-                side: read, format, ..
-            } => (*read == side).then_some(*format),
+            JsonDiffAnswer::Compared { format_a, format_b, .. } => {
+                Some(if side == JsonDiffSide::A { *format_a } else { *format_b })
+            }
+            JsonDiffAnswer::Unreadable { side: read, format, .. } => (*read == side).then_some(*format),
             JsonDiffAnswer::NotStructured { .. } => None,
         }
     }
 
-    pub(super) fn ui(
-        &mut self,
-        ui: &mut Ui,
-        sides: &mut Sides,
-        drawn: &mut Drawn<'_>,
-    ) -> Option<Mode> {
+    pub(super) fn ui(&mut self, ui: &mut Ui, sides: &mut Sides, drawn: &mut Drawn<'_>) -> Option<Mode> {
         let language = drawn.language;
         let tr = |key| i18n::translate(language, key, &[]);
         let line = hint(ui, &tr(keys::tools::diff::DATA_LINE));
@@ -177,7 +162,7 @@ impl StructuredDiff {
         let width = (ui.available_width() - 14.0) / 2.0;
         let mut asked = None;
         ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 14.0;
+            ui.spacing_mut().item_spacing.x = gap::BLOCKS;
             for (slot, side) in [("a", JsonDiffSide::A), ("b", JsonDiffSide::B)] {
                 ui.allocate_ui(Vec2::new(width, 0.0), |ui| {
                     ui.vertical(|ui| {
@@ -213,11 +198,8 @@ impl StructuredDiff {
                 self.format_menu(ui, (slot, side), language);
             });
         });
-        let (text, title) = if slot == "a" {
-            (&mut sides.a, &mut sides.a_name)
-        } else {
-            (&mut sides.b, &mut sides.b_name)
-        };
+        let (text, title) =
+            if slot == "a" { (&mut sides.a, &mut sides.a_name) } else { (&mut sides.b, &mut sides.b_name) };
         let aloud = Message::new(keys::tools::diff::structured::INPUT_LABEL)
             .with("side", mark.as_str())
             .text(language);
@@ -243,11 +225,7 @@ impl StructuredDiff {
             .with("side", slot.to_uppercase())
             .text(language);
         let id = format!("structured-diff-format-{slot}");
-        let chosen = if side == JsonDiffSide::A {
-            &mut self.format_a
-        } else {
-            &mut self.format_b
-        };
+        let chosen = if side == JsonDiffSide::A { &mut self.format_a } else { &mut self.format_b };
         let automatic = chosen.is_none();
         ChoiceMenu::new(&label, &id, &options).show(ui, chosen);
         if automatic && let Some(read) = self.read_as(side) {
@@ -260,30 +238,18 @@ impl StructuredDiff {
     }
 
     /// What Rust could not make of this side.
-    fn about_the_side(
-        &self,
-        ui: &mut Ui,
-        (slot, side): (&str, JsonDiffSide),
-        language: Language,
-    ) -> bool {
+    fn about_the_side(&self, ui: &mut Ui, (slot, side): (&str, JsonDiffSide), language: Language) -> bool {
         let tr = |key| i18n::translate(language, key, &[]);
         match self.answer.value() {
             Some(JsonDiffAnswer::NotStructured { sides }) if sides.contains(&side) => {
                 let p = palette(ui.ctx());
                 let words = tr(keys::tools::diff::structured::NOT_STRUCTURED);
-                let said = paragraph(ui, &words, (12.5, 400.0), p.text_1);
+                let said = paragraph(ui, &words, (font::BODY, 400.0), p.text_1);
                 address(ui, &said, &format!("structured-diff-not-structured-{slot}"));
                 let id = format!("structured-diff-as-text-{slot}");
-                Button::new(&tr(keys::tools::diff::structured::AS_TEXT), &id)
-                    .show(ui)
-                    .clicked()
+                Button::new(&tr(keys::tools::diff::structured::AS_TEXT), &id).show(ui).clicked()
             }
-            Some(JsonDiffAnswer::Unreadable {
-                side: read,
-                format,
-                line,
-                column,
-            }) if *read == side => {
+            Some(JsonDiffAnswer::Unreadable { side: read, format, line, column }) if *read == side => {
                 let words = Message::new(keys::tools::diff::structured::UNREADABLE)
                     .with("format", format_name(*format))
                     .with("line", *line)
@@ -300,13 +266,7 @@ impl StructuredDiff {
         let tr = |key| i18n::translate(language, key, &[]);
         let answer = self.answer.value().cloned();
         let Some(JsonDiffAnswer::Compared {
-            changes,
-            counts,
-            rows,
-            rows_truncated,
-            format_a,
-            format_b,
-            ..
+            changes, counts, rows, rows_truncated, format_a, format_b, ..
         }) = answer
         else {
             if self.answer.value().is_none() {
@@ -323,7 +283,7 @@ impl StructuredDiff {
             let width = ui.available_width();
             let left = (width - CHANGES_WIDTH - 14.0).max(width * 0.5);
             ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 14.0;
+                ui.spacing_mut().item_spacing.x = gap::BLOCKS;
                 ui.allocate_ui(Vec2::new(left, 0.0), |ui| {
                     ui.vertical(|ui| {
                         ui.set_width(left);
@@ -353,41 +313,19 @@ impl StructuredDiff {
         let p = palette(ui.ctx());
         let tr = |key| i18n::translate(language, key, &[]);
         let count = |key, count| Message::new(key).with("count", count).text(language);
-        let options = [
-            (Layout::Split, tr(words::layouts::SPLIT)),
-            (Layout::Unified, tr(words::layouts::UNIFIED)),
-        ];
+        let options =
+            [(Layout::Split, tr(words::layouts::SPLIT)), (Layout::Unified, tr(words::layouts::UNIFIED))];
         let options = options.each_ref().map(|(id, name)| (*id, name.as_str()));
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
-            pill(
-                ui,
-                &count(words::ADDED, counts.added),
-                p.green,
-                "structured-diff-added",
-            );
-            pill(
-                ui,
-                &count(words::REMOVED, counts.removed),
-                p.red,
-                "structured-diff-removed",
-            );
+            ui.spacing_mut().item_spacing.x = gap::GROUPS;
+            pill(ui, &count(words::ADDED, counts.added), p.green, "structured-diff-added");
+            pill(ui, &count(words::REMOVED, counts.removed), p.red, "structured-diff-removed");
             let modified = count(words::MODIFIED, counts.modified);
             pill(ui, &modified, p.amber_text, "structured-diff-modified");
             let order = tr(words::IGNORE_KEY_ORDER);
-            check(
-                ui,
-                &mut self.ignore_key_order,
-                &order,
-                "structured-diff-ignore-order",
-            );
+            check(ui, &mut self.ignore_key_order, &order, "structured-diff-ignore-order");
             let spaces = tr(words::IGNORE_WHITESPACE);
-            check(
-                ui,
-                &mut self.ignore_whitespace,
-                &spaces,
-                "structured-diff-ignore-spaces",
-            );
+            check(ui, &mut self.ignore_whitespace, &spaces, "structured-diff-ignore-spaces");
             Segmented::new(&options, "structured-diff-layout").show(ui, &mut self.layout);
         });
     }
@@ -423,12 +361,12 @@ impl StructuredDiff {
         let words = Message::new(keys::tools::diff::structured::CHANGES_COUNT)
             .with("count", count)
             .text(language);
-        paragraph(ui, &words, (12.0, 600.0), p.text_2);
+        paragraph(ui, &words, (font::LABEL, 600.0), p.text_2);
         egui::ScrollArea::vertical()
             .id_salt("structured-diff-changes")
             .max_height(super::ROWS_MAX)
             .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.spacing_mut().item_spacing.y = gap::LINE;
                 for change in changes {
                     let on = self.selected.as_deref() == Some(change.path.as_str());
                     if change_row(ui, change, on, language).clicked() {
@@ -452,18 +390,13 @@ fn row(ui: &mut Ui, row: &JsonDiffRow, selected: Option<&str>) {
     for (rect, line, is_right) in [(left, &row.left, false), (right, &row.right, true)] {
         match line {
             Some(line) => cell(ui, rect, kind, is_right, line),
-            None => gap(ui, rect),
+            None => absent_side(ui, rect),
         }
     }
-    ui.painter()
-        .vline(rect.center().x, rect.y_range(), (1.0, p.line_soft));
+    ui.painter().vline(rect.center().x, rect.y_range(), (1.0, p.line_soft));
     if selected == Some(row.path.as_str()) {
-        ui.painter().rect_stroke(
-            rect,
-            0.0,
-            Stroke::new(1.0, p.amber_edge),
-            egui::StrokeKind::Inside,
-        );
+        ui.painter()
+            .rect_stroke(rect, 0.0, Stroke::new(1.0, p.amber_edge), egui::StrokeKind::Inside);
         let id = response.id.with(row.path.as_str());
         if !ui.data(|data| data.get_temp::<bool>(id).unwrap_or(false)) {
             ui.data_mut(|data| data.insert_temp(id, true));
@@ -475,12 +408,8 @@ fn row(ui: &mut Ui, row: &JsonDiffRow, selected: Option<&str>) {
 fn cell(ui: &Ui, rect: Rect, kind: Kind, right: bool, line: &JsonDiffLine) {
     let p = palette(ui.ctx());
     let code = cell_head(ui, rect, kind, right, line.number);
-    let ink = if kind == Kind::Same {
-        p.text_1
-    } else {
-        p.text_0
-    };
-    let galley = widgets::text(ui, &line.text, 12.0, 400.0, FontFamily::Monospace, ink);
+    let ink = if kind == Kind::Same { p.text_1 } else { p.text_0 };
+    let galley = widgets::text(ui, &line.text, font::LABEL, 400.0, FontFamily::Monospace, ink);
     let at = Pos2::new(code.left(), code.center().y - galley.size().y / 2.0);
     ui.painter().with_clip_rect(code).galley(at, galley, ink);
 }
@@ -520,9 +449,9 @@ fn change_row(ui: &mut Ui, change: &JsonChange, on: bool, language: Language) ->
     let width = ui.available_width();
     let path = format!("{} {}", change_mark(change.kind), change.path);
     let detail = change_detail(change, language);
-    let top = widgets::wrapped(ui, &path, (12.0, 500.0), p.text_0, width - 20.0);
-    let under = widgets::wrapped(ui, &detail, (11.5, 400.0), p.text_2, width - 20.0);
-    let corner = CornerRadius::same(7);
+    let top = widgets::wrapped(ui, &path, (font::LABEL, 500.0), p.text_0, width - 20.0);
+    let under = widgets::wrapped(ui, &detail, (font::CONTROL, 400.0), p.text_2, width - 20.0);
+    let corner = CornerRadius::same(radius::CONTROL);
     let response = interact(
         ui,
         Vec2::new(width, top.size().y + under.size().y + 14.0),
@@ -532,11 +461,7 @@ fn change_row(ui: &mut Ui, change: &JsonChange, on: bool, language: Language) ->
         corner,
     );
     let rect = response.rect;
-    let fill = if on {
-        p.bg_3
-    } else {
-        towards(egui::Color32::TRANSPARENT, p.bg_2, hovered(ui, &response))
-    };
+    let fill = if on { p.bg_3 } else { towards(egui::Color32::TRANSPARENT, p.bg_2, hovered(ui, &response)) };
     ui.painter().rect_filled(rect, corner, fill);
     let height = top.size().y;
     top.paint(ui, rect.min + Vec2::new(10.0, 6.0), p.text_0);

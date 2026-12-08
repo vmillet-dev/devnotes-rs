@@ -44,19 +44,14 @@ const BASE32: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 fn base64_engine(url: bool) -> GeneralPurpose {
     GeneralPurpose::new(
-        if url {
-            &alphabet::URL_SAFE
-        } else {
-            &alphabet::STANDARD
-        },
+        if url { &alphabet::URL_SAFE } else { &alphabet::STANDARD },
         GeneralPurposeConfig::new()
             .with_encode_padding(!url)
             .with_decode_padding_mode(DecodePaddingMode::Indifferent),
     )
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct EncodeRequest {
     pub text: String,
     /// Hexadecimal and binary, a space between bytes. Decimal always has one.
@@ -65,15 +60,13 @@ pub struct EncodeRequest {
 }
 
 /// The first character UTF-8 writes in more than one byte: « é » takes 2.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WideCharacter {
     pub character: String,
     pub bytes: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Encodings {
     pub characters: u32,
     pub bytes: u32,
@@ -91,9 +84,7 @@ fn base32(bytes: &[u8]) -> String {
     for chunk in bytes.chunks(5) {
         let mut group = [0u8; 5];
         group[..chunk.len()].copy_from_slice(chunk);
-        let bits = group
-            .iter()
-            .fold(0u64, |bits, byte| (bits << 8) | u64::from(*byte));
+        let bits = group.iter().fold(0u64, |bits, byte| (bits << 8) | u64::from(*byte));
         // 8 characters for 5 bytes; fewer bytes, fewer characters, the rest padding.
         let written = (chunk.len() * 8).div_ceil(5);
         for at in 0..8 {
@@ -109,9 +100,7 @@ fn base32(bytes: &[u8]) -> String {
 }
 
 fn joined(parts: impl Iterator<Item = String>, spaced: bool) -> String {
-    parts
-        .collect::<Vec<_>>()
-        .join(if spaced { " " } else { "" })
+    parts.collect::<Vec<_>>().join(if spaced { " " } else { "" })
 }
 
 pub fn encode(request: &EncodeRequest) -> Encodings {
@@ -132,29 +121,19 @@ pub fn encode(request: &EncodeRequest) -> Encodings {
         base64_url: base64_engine(true).encode(bytes),
         base32: base32(bytes),
         hex: joined(
-            bytes.iter().map(|byte| {
-                if request.uppercase {
-                    format!("{byte:02X}")
-                } else {
-                    format!("{byte:02x}")
-                }
-            }),
+            bytes.iter().map(
+                |byte| {
+                    if request.uppercase { format!("{byte:02X}") } else { format!("{byte:02x}") }
+                },
+            ),
             request.spaced,
         ),
-        binary: joined(
-            bytes.iter().map(|byte| format!("{byte:08b}")),
-            request.spaced,
-        ),
+        binary: joined(bytes.iter().map(|byte| format!("{byte:08b}")), request.spaced),
         decimal: joined(bytes.iter().map(u8::to_string), true),
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Base64FileAnswer {
     /// A file keeps the two Base64 alone: the other encodings of a megabyte are noise.
     Encoded {
@@ -194,12 +173,7 @@ pub enum DecodeProblem {
     TooLarge,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DecodedBytes {
     Text {
         text: String,
@@ -218,23 +192,16 @@ pub enum DecodedBytes {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DecodeRequest {
     pub text: String,
     /// `None` reads it by its shape.
     pub reading: Option<ByteEncoding>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImagePreview {
-    /// ⚠️ A `data:` URL for an `<img>`: what the CSP already lets a picture be, and where
-    /// nothing an SVG holds can run. Never inlined as markup.
+    /// A `data:` URL the interface decodes into pixels: nothing an SVG holds can run.
     Shown {
         data_url: String,
     },
@@ -244,8 +211,7 @@ pub enum ImagePreview {
 }
 
 /// The decoded bytes are a picture: which kind, how large when its header says, and itself.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecodedImage {
     pub format: ImageFormat,
     pub width: Option<u32>,
@@ -253,8 +219,7 @@ pub struct DecodedImage {
     pub preview: ImagePreview,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecodeAnswer {
     pub read_as: ByteEncoding,
     /// Read by its shape rather than as asked.
@@ -283,17 +248,10 @@ fn significant(text: &str, separators: &[char]) -> (String, Vec<usize>) {
         .unzip()
 }
 
-fn first_outside(
-    kept: &str,
-    positions: &[usize],
-    allowed: impl Fn(char) -> bool,
-) -> Option<Refused> {
+fn first_outside(kept: &str, positions: &[usize], allowed: impl Fn(char) -> bool) -> Option<Refused> {
     kept.chars()
         .position(|character| !allowed(character))
-        .map(|index| Refused {
-            problem: DecodeProblem::Character,
-            at: positions.get(index).copied(),
-        })
+        .map(|index| Refused { problem: DecodeProblem::Character, at: positions.get(index).copied() })
 }
 
 fn decode_base64(text: &str, url: bool) -> Result<Vec<u8>, Refused> {
@@ -301,18 +259,13 @@ fn decode_base64(text: &str, url: bool) -> Result<Vec<u8>, Refused> {
     base64_engine(url).decode(kept.as_bytes()).map_err(|error| {
         let (problem, offset) = match error {
             DecodeError::InvalidByte(offset, _) => (DecodeProblem::Character, Some(offset)),
-            DecodeError::InvalidLastSymbol { offset, .. } => {
-                (DecodeProblem::Truncated, Some(offset))
-            }
+            DecodeError::InvalidLastSymbol { offset, .. } => (DecodeProblem::Truncated, Some(offset)),
             DecodeError::InvalidLength(_) => (DecodeProblem::Length, None),
             DecodeError::InvalidPadding => (DecodeProblem::Character, kept.find('=')),
         };
         // An offset is in bytes of `kept`: every byte refused is ASCII, as is every one
         // before it, so it is a character index too.
-        Refused {
-            problem,
-            at: offset.and_then(|offset| positions.get(offset).copied()),
-        }
+        Refused { problem, at: offset.and_then(|offset| positions.get(offset).copied()) }
     })
 }
 
@@ -325,10 +278,7 @@ fn decode_base32(text: &str) -> Result<Vec<u8>, Refused> {
         return Err(refused);
     }
     if matches!(body.len() % 8, 1 | 3 | 6) {
-        return Err(Refused {
-            problem: DecodeProblem::Length,
-            at: None,
-        });
+        return Err(Refused { problem: DecodeProblem::Length, at: None });
     }
     let mut bytes = Vec::with_capacity(body.len() * 5 / 8);
     let (mut buffer, mut bits) = (0u32, 0u32);
@@ -359,10 +309,7 @@ fn decode_hex(text: &str) -> Result<Vec<u8>, Refused> {
         .split(|c: char| c.is_whitespace() || matches!(c, ':' | '-' | ','))
         .any(|group| group.len() % 2 != 0);
     if kept.is_empty() || kept.len() % 2 != 0 || odd_group {
-        return Err(Refused {
-            problem: DecodeProblem::Length,
-            at: None,
-        });
+        return Err(Refused { problem: DecodeProblem::Length, at: None });
     }
     Ok(kept
         .as_bytes()
@@ -377,18 +324,12 @@ fn decode_binary(text: &str) -> Result<Vec<u8>, Refused> {
         return Err(refused);
     }
     if kept.is_empty() || kept.len() % 8 != 0 {
-        return Err(Refused {
-            problem: DecodeProblem::Length,
-            at: None,
-        });
+        return Err(Refused { problem: DecodeProblem::Length, at: None });
     }
     Ok(kept
         .as_bytes()
         .chunks(8)
-        .map(|byte| {
-            byte.iter()
-                .fold(0u8, |value, bit| (value << 1) | (bit - b'0'))
-        })
+        .map(|byte| byte.iter().fold(0u8, |value, bit| (value << 1) | (bit - b'0')))
         .collect())
 }
 
@@ -406,25 +347,16 @@ fn decode_decimal(text: &str) -> Result<Vec<u8>, Refused> {
                 match digits.parse::<u8>() {
                     Ok(byte) => bytes.push(byte),
                     Err(_) => {
-                        return Err(Refused {
-                            problem: DecodeProblem::TooLarge,
-                            at: Some(begin),
-                        });
+                        return Err(Refused { problem: DecodeProblem::TooLarge, at: Some(begin) });
                     }
                 }
             }
         } else {
-            return Err(Refused {
-                problem: DecodeProblem::Character,
-                at: Some(at),
-            });
+            return Err(Refused { problem: DecodeProblem::Character, at: Some(at) });
         }
     }
     if bytes.is_empty() {
-        return Err(Refused {
-            problem: DecodeProblem::Length,
-            at: None,
-        });
+        return Err(Refused { problem: DecodeProblem::Length, at: None });
     }
     Ok(bytes)
 }
@@ -448,18 +380,11 @@ fn shapes(text: &str) -> Vec<ByteEncoding> {
         .into_iter()
         .filter(|encoding| match encoding {
             ByteEncoding::Base32 => {
-                compact
-                    .trim_end_matches('=')
-                    .bytes()
-                    .all(|b| BASE32.contains(&b))
+                compact.trim_end_matches('=').bytes().all(|b| BASE32.contains(&b))
                     && decode_base32(text).is_ok()
             }
-            ByteEncoding::Base64Url => {
-                compact.contains(['-', '_']) && decode_base64(text, true).is_ok()
-            }
-            ByteEncoding::Base64 => {
-                !compact.contains(['-', '_']) && decode_base64(text, false).is_ok()
-            }
+            ByteEncoding::Base64Url => compact.contains(['-', '_']) && decode_base64(text, true).is_ok(),
+            ByteEncoding::Base64 => !compact.contains(['-', '_']) && decode_base64(text, false).is_ok(),
             other => decode_as(text, *other).is_ok(),
         })
         .collect()
@@ -473,17 +398,16 @@ fn as_decoded(bytes: Vec<u8>) -> DecodedBytes {
     match String::from_utf8(bytes) {
         Ok(text) => DecodedBytes::Text { text, bytes: count },
         Err(error) => {
-            let preview = error.into_bytes().iter().take(PREVIEW_BYTES).fold(
-                String::new(),
-                |mut hex, byte| {
-                    let _ = write!(hex, "{}{byte:02x}", if hex.is_empty() { "" } else { " " });
-                    hex
-                },
-            );
-            DecodedBytes::Binary {
-                bytes: count,
-                preview,
-            }
+            let preview =
+                error
+                    .into_bytes()
+                    .iter()
+                    .take(PREVIEW_BYTES)
+                    .fold(String::new(), |mut hex, byte| {
+                        let _ = write!(hex, "{}{byte:02x}", if hex.is_empty() { "" } else { " " });
+                        hex
+                    });
+            DecodedBytes::Binary { bytes: count, preview }
         }
     }
 }
@@ -493,10 +417,7 @@ fn refused(text: &str, refusal: Refused, skipped: usize) -> DecodedBytes {
     DecodedBytes::Invalid {
         problem: refusal.problem,
         at: refusal.at.map(|at| saturating_u32(at + skipped)),
-        character: refusal
-            .at
-            .and_then(|at| text.chars().nth(at))
-            .map(String::from),
+        character: refusal.at.and_then(|at| text.chars().nth(at)).map(String::from),
     }
 }
 
@@ -521,12 +442,7 @@ fn data_uri(text: &str) -> Option<DataUri<'_>> {
         .map(|_| &header[..header.len() - 7])?;
     Some(DataUri {
         payload,
-        media_type: declared
-            .split(';')
-            .next()
-            .unwrap_or_default()
-            .trim()
-            .to_owned(),
+        media_type: declared.split(';').next().unwrap_or_default().trim().to_owned(),
         header: text[..text.len() - payload.len()].chars().count(),
     })
 }
@@ -534,9 +450,7 @@ fn data_uri(text: &str) -> Option<DataUri<'_>> {
 fn image_of(bytes: &[u8]) -> Option<DecodedImage> {
     let found = image::recognise(bytes)?;
     let preview = if bytes.len() > PREVIEW_LIMIT {
-        ImagePreview::TooLarge {
-            limit: saturating_u32(PREVIEW_LIMIT),
-        }
+        ImagePreview::TooLarge { limit: saturating_u32(PREVIEW_LIMIT) }
     } else {
         ImagePreview::Shown {
             data_url: format!(
@@ -546,33 +460,19 @@ fn image_of(bytes: &[u8]) -> Option<DecodedImage> {
             ),
         }
     };
-    Some(DecodedImage {
-        format: found.format,
-        width: found.width,
-        height: found.height,
-        preview,
-    })
+    Some(DecodedImage { format: found.format, width: found.width, height: found.height, preview })
 }
 
 pub fn decode(request: &DecodeRequest) -> DecodeAnswer {
     let uri = data_uri(&request.text);
-    let (text, skipped) = uri
-        .as_ref()
-        .map_or((request.text.as_str(), 0), |uri| (uri.payload, uri.header));
+    let (text, skipped) = uri.as_ref().map_or((request.text.as_str(), 0), |uri| (uri.payload, uri.header));
     // A `data:` URI says what it holds: its payload is Base64, whatever else it looks like.
-    let shapes = if uri.is_some() {
-        Vec::new()
-    } else {
-        shapes(text)
-    };
+    let shapes = if uri.is_some() { Vec::new() } else { shapes(text) };
     let (read_as, guessed) = match (request.reading, &uri) {
         (_, Some(_)) => (ByteEncoding::Base64, false),
         (Some(encoding), None) => (encoding, false),
         // Nothing fits: Base64, the commonest, says where it breaks.
-        (None, None) => (
-            shapes.first().copied().unwrap_or(ByteEncoding::Base64),
-            true,
-        ),
+        (None, None) => (shapes.first().copied().unwrap_or(ByteEncoding::Base64), true),
     };
     let bytes = decode_as(text, read_as);
     let image = bytes.as_deref().ok().and_then(image_of);
@@ -583,18 +483,14 @@ pub fn decode(request: &DecodeRequest) -> DecodeAnswer {
     DecodeAnswer {
         read_as,
         guessed,
-        also: shapes
-            .into_iter()
-            .filter(|encoding| *encoding != read_as)
-            .collect(),
+        also: shapes.into_iter().filter(|encoding| *encoding != read_as).collect(),
         decoded,
         data_uri: uri.map(|uri| uri.media_type),
         image,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SavedBytes {
     Saved { bytes: u32 },
     Invalid,
@@ -612,9 +508,7 @@ pub fn save(request: &DecodeRequest, path: &str) -> SavedBytes {
         .unwrap_or(ByteEncoding::Base64);
     match decode_as(text, reading) {
         Ok(bytes) => match files::write(path, &bytes) {
-            Ok(()) => SavedBytes::Saved {
-                bytes: saturating_u32(bytes.len()),
-            },
+            Ok(()) => SavedBytes::Saved { bytes: saturating_u32(bytes.len()) },
             Err(problem) => SavedBytes::Failed { problem },
         },
         Err(_) => SavedBytes::Invalid,
@@ -626,18 +520,11 @@ mod tests {
     use super::*;
 
     fn encoded(text: &str) -> Encodings {
-        encode(&EncodeRequest {
-            text: text.to_owned(),
-            spaced: true,
-            uppercase: false,
-        })
+        encode(&EncodeRequest { text: text.to_owned(), spaced: true, uppercase: false })
     }
 
     fn read(text: &str, reading: Option<ByteEncoding>) -> DecodeAnswer {
-        decode(&DecodeRequest {
-            text: text.to_owned(),
-            reading,
-        })
+        decode(&DecodeRequest { text: text.to_owned(), reading })
     }
 
     fn text_of(answer: &DecodeAnswer) -> &str {
@@ -658,10 +545,7 @@ mod tests {
         let png = crate::tools::image::png_of(32, 20);
         let answer = read(&base64_of(&png), None);
 
-        assert!(matches!(
-            answer.decoded,
-            DecodedBytes::Binary { bytes: 29, .. }
-        ));
+        assert!(matches!(answer.decoded, DecodedBytes::Binary { bytes: 29, .. }));
         assert_eq!(answer.data_uri, None);
         assert_eq!(
             answer.image,
@@ -685,10 +569,7 @@ mod tests {
 
         assert_eq!(text_of(&answer), svg);
         let image = answer.image.unwrap();
-        assert_eq!(
-            (image.format, image.width, image.height),
-            (ImageFormat::Svg, Some(24), Some(16))
-        );
+        assert_eq!((image.format, image.width, image.height), (ImageFormat::Svg, Some(24), Some(16)));
         assert!(matches!(
             image.preview,
             ImagePreview::Shown { data_url } if data_url.starts_with("data:image/svg+xml;base64,")
@@ -709,26 +590,13 @@ mod tests {
         let mut png = crate::tools::image::png_of(4000, 3000);
         png.resize(PREVIEW_LIMIT + 1, 0);
 
-        let image = read(&base64_of(&png), Some(ByteEncoding::Base64))
-            .image
-            .unwrap();
+        let image = read(&base64_of(&png), Some(ByteEncoding::Base64)).image.unwrap();
 
-        assert_eq!(
-            (image.format, image.width, image.height),
-            (ImageFormat::Png, Some(4000), Some(3000))
-        );
-        assert_eq!(
-            image.preview,
-            ImagePreview::TooLarge {
-                limit: 2 * 1024 * 1024
-            }
-        );
+        assert_eq!((image.format, image.width, image.height), (ImageFormat::Png, Some(4000), Some(3000)));
+        assert_eq!(image.preview, ImagePreview::TooLarge { limit: 2 * 1024 * 1024 });
         png.truncate(PREVIEW_LIMIT);
         assert!(matches!(
-            read(&base64_of(&png), Some(ByteEncoding::Base64))
-                .image
-                .unwrap()
-                .preview,
+            read(&base64_of(&png), Some(ByteEncoding::Base64)).image.unwrap().preview,
             ImagePreview::Shown { .. }
         ));
     }
@@ -743,28 +611,17 @@ mod tests {
         for reading in [None, Some(ByteEncoding::Hex)] {
             let answer = read(&uri, reading);
             assert_eq!(answer.data_uri.as_deref(), Some("image/png"));
-            assert_eq!(
-                (answer.read_as, answer.guessed),
-                (ByteEncoding::Base64, false)
-            );
+            assert_eq!((answer.read_as, answer.guessed), (ByteEncoding::Base64, false));
             assert_eq!(answer.also, []);
             assert_eq!(answer.image.as_ref().unwrap().format, ImageFormat::Png);
         }
         // Parameters before `;base64`, capitals, and no media type at all.
+        assert_eq!(text_of(&read("DATA:text/plain;charset=utf-8;BASE64,Q2Fmw6k=", None)), "Café");
         assert_eq!(
-            text_of(&read("DATA:text/plain;charset=utf-8;BASE64,Q2Fmw6k=", None)),
-            "Café"
-        );
-        assert_eq!(
-            read("data:text/plain;charset=utf-8;base64,Q2Fmw6k=", None)
-                .data_uri
-                .as_deref(),
+            read("data:text/plain;charset=utf-8;base64,Q2Fmw6k=", None).data_uri.as_deref(),
             Some("text/plain")
         );
-        assert_eq!(
-            read("data:;base64,Q2Fmw6k=", None).data_uri.as_deref(),
-            Some("")
-        );
+        assert_eq!(read("data:;base64,Q2Fmw6k=", None).data_uri.as_deref(), Some(""));
     }
 
     #[test]
@@ -803,10 +660,7 @@ mod tests {
             reading: Some(ByteEncoding::Hex),
         };
 
-        assert_eq!(
-            save(&request, &path.to_string_lossy()),
-            SavedBytes::Saved { bytes: 29 }
-        );
+        assert_eq!(save(&request, &path.to_string_lossy()), SavedBytes::Saved { bytes: 29 });
         assert_eq!(std::fs::read(&path).unwrap(), png);
     }
 
@@ -815,13 +669,7 @@ mod tests {
         let all = encoded("Café");
 
         assert_eq!((all.characters, all.bytes), (4, 5));
-        assert_eq!(
-            all.wide,
-            Some(WideCharacter {
-                character: "é".into(),
-                bytes: 2
-            })
-        );
+        assert_eq!(all.wide, Some(WideCharacter { character: "é".into(), bytes: 2 }));
         assert_eq!(all.base64, "Q2Fmw6k=");
         assert_eq!(all.base64_url, "Q2Fmw6k");
         assert_eq!(all.base32, "INQWNQ5J");
@@ -833,18 +681,11 @@ mod tests {
 
     #[test]
     fn hexadecimal_and_binary_follow_their_options() {
-        let tight = encode(&EncodeRequest {
-            text: "Café".into(),
-            spaced: false,
-            uppercase: true,
-        });
+        let tight = encode(&EncodeRequest { text: "Café".into(), spaced: false, uppercase: true });
 
         assert_eq!(tight.hex, "436166C3A9");
         assert_eq!(tight.binary, "0100001101100001011001101100001110101001");
-        assert_eq!(
-            tight.decimal, "67 97 102 195 169",
-            "decimal needs its spaces"
-        );
+        assert_eq!(tight.decimal, "67 97 102 195 169", "decimal needs its spaces");
     }
 
     /// RFC 4648, section 10.
@@ -860,11 +701,7 @@ mod tests {
             ("foobar", "Zm9vYmFy", "MZXW6YTBOI======"),
         ] {
             let all = encoded(plain);
-            assert_eq!(
-                (all.base64.as_str(), all.base32.as_str()),
-                (base64, base32),
-                "{plain}"
-            );
+            assert_eq!((all.base64.as_str(), all.base32.as_str()), (base64, base32), "{plain}");
             if !plain.is_empty() {
                 assert_eq!(text_of(&read(base64, Some(ByteEncoding::Base64))), plain);
                 assert_eq!(text_of(&read(base32, Some(ByteEncoding::Base32))), plain);
@@ -878,7 +715,9 @@ mod tests {
             ("01000011 01100001", ByteEncoding::Binary, "Ca"),
             ("0x43 0x61", ByteEncoding::Hex, "Ca"),
             ("43:61:66", ByteEncoding::Hex, "Caf"),
+            ("43-61,66", ByteEncoding::Hex, "Caf"),
             ("67 97 102", ByteEncoding::Decimal, "Caf"),
+            ("67,97, 102", ByteEncoding::Decimal, "Caf"),
             ("INQWM===", ByteEncoding::Base32, "Caf"),
             ("w6l0w6k_Pg", ByteEncoding::Base64Url, "été?>"),
             ("Q2Fmw6k=", ByteEncoding::Base64, "Café"),
@@ -891,24 +730,68 @@ mod tests {
         }
     }
 
+    /// Its letters alone are Base32's: its length is not.
+    #[test]
+    fn a_shape_no_reading_of_it_fits_is_not_offered() {
+        for (pasted, refused) in [
+            ("ABC", ByteEncoding::Base32),
+            ("Q2Fm-w6k", ByteEncoding::Base64),
+            ("Q2Fm-", ByteEncoding::Base64Url),
+            ("4 3", ByteEncoding::Hex),
+        ] {
+            let answer = read(pasted, None);
+            assert_ne!(answer.read_as, refused, "{pasted}");
+            assert!(!answer.also.contains(&refused), "{pasted}");
+        }
+    }
+
+    #[test]
+    fn nothing_to_decode_is_of_no_length() {
+        for reading in [ByteEncoding::Hex, ByteEncoding::Binary, ByteEncoding::Decimal] {
+            let decoded = read(" ", Some(reading)).decoded;
+            let expected =
+                DecodedBytes::Invalid { problem: DecodeProblem::Length, at: None, character: None };
+            assert_eq!(decoded, expected, "{reading:?}");
+        }
+    }
+
+    /// Each group is whole bytes: `67 97 102` is decimal, not hexadecimal.
+    #[test]
+    fn hexadecimal_of_an_odd_length_is_refused() {
+        for text in ["436", "43 6", "4 36 1", "43:6:61"] {
+            let decoded = read(text, Some(ByteEncoding::Hex)).decoded;
+            assert!(
+                matches!(decoded, DecodedBytes::Invalid { problem: DecodeProblem::Length, .. }),
+                "{text}: {decoded:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_keeps_its_padding_in_base64_and_not_in_its_url_form() {
+        let folder = tempfile::tempdir().unwrap();
+        let source = folder.path().join("a");
+        std::fs::write(&source, [0xfb, 0xff]).unwrap();
+
+        let Base64FileAnswer::Encoded { base64, base64_url, .. } = encode_file(&source.to_string_lossy())
+        else {
+            panic!("not encoded");
+        };
+
+        assert_eq!((base64.as_str(), base64_url.as_str()), ("+/8=", "-_8"));
+    }
+
     #[test]
     fn an_ambiguous_text_says_what_else_it_could_be_and_takes_a_forced_reading() {
         let answer = read("deadbeef", None);
         assert_eq!(answer.read_as, ByteEncoding::Hex);
-        assert!(
-            answer.also.contains(&ByteEncoding::Base64),
-            "{:?}",
-            answer.also
-        );
+        assert!(answer.also.contains(&ByteEncoding::Base64), "{:?}", answer.also);
 
         let forced = read("deadbeef", Some(ByteEncoding::Base64));
         assert_eq!(forced.read_as, ByteEncoding::Base64);
         assert!(!forced.guessed);
         assert!(forced.also.contains(&ByteEncoding::Hex));
-        assert!(matches!(
-            forced.decoded,
-            DecodedBytes::Binary { bytes: 6, .. }
-        ));
+        assert!(matches!(forced.decoded, DecodedBytes::Binary { bytes: 6, .. }));
     }
 
     #[test]
@@ -923,10 +806,7 @@ mod tests {
     fn bytes_that_are_no_text_are_shown_in_hexadecimal() {
         assert_eq!(
             read("AP8Q", Some(ByteEncoding::Base64)).decoded,
-            DecodedBytes::Binary {
-                bytes: 3,
-                preview: "00 ff 10".into()
-            }
+            DecodedBytes::Binary { bytes: 3, preview: "00 ff 10".into() }
         );
     }
 
@@ -958,16 +838,9 @@ mod tests {
         );
         assert!(matches!(
             read("0100", Some(ByteEncoding::Binary)).decoded,
-            DecodedBytes::Invalid {
-                problem: DecodeProblem::Length,
-                ..
-            }
+            DecodedBytes::Invalid { problem: DecodeProblem::Length, .. }
         ));
-        assert_eq!(
-            read("QUJD#", None).read_as,
-            ByteEncoding::Base64,
-            "nothing fits"
-        );
+        assert_eq!(read("QUJD#", None).read_as, ByteEncoding::Base64, "nothing fits");
     }
 
     #[test]
@@ -986,18 +859,9 @@ mod tests {
             }
         );
         let target = folder.path().join("out.bin");
-        let request = |text: &str| DecodeRequest {
-            text: text.to_owned(),
-            reading: None,
-        };
-        assert_eq!(
-            save(&request("00 ff 10"), &target.to_string_lossy()),
-            SavedBytes::Saved { bytes: 3 }
-        );
+        let request = |text: &str| DecodeRequest { text: text.to_owned(), reading: None };
+        assert_eq!(save(&request("00 ff 10"), &target.to_string_lossy()), SavedBytes::Saved { bytes: 3 });
         assert_eq!(std::fs::read(&target).unwrap(), [0, 255, 16]);
-        assert_eq!(
-            save(&request("A#"), &target.to_string_lossy()),
-            SavedBytes::Invalid
-        );
+        assert_eq!(save(&request("A#"), &target.to_string_lossy()), SavedBytes::Invalid);
     }
 }

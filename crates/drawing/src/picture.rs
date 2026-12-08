@@ -64,24 +64,14 @@ pub fn pictures(drawing: &Drawing, palette: &Palette, fonts: &Fonts) -> Option<P
 
 /// The file a drawing is exported as: the large picture, or the SVG it is drawn from. `None`
 /// when nothing is drawn.
-pub fn export(
-    drawing: &Drawing,
-    palette: &Palette,
-    fonts: &Fonts,
-    format: Format,
-) -> Option<Vec<u8>> {
+pub fn export(drawing: &Drawing, palette: &Palette, fonts: &Fonts, format: Format) -> Option<Vec<u8>> {
     match format {
         Format::Png => png(drawing, palette, fonts, PICTURE),
         Format::Svg => svg(drawing, palette, fonts).map(String::into_bytes),
     }
 }
 
-fn png(
-    drawing: &Drawing,
-    palette: &Palette,
-    fonts: &Fonts,
-    (side, most): (f64, f64),
-) -> Option<Vec<u8>> {
+fn png(drawing: &Drawing, palette: &Palette, fonts: &Fonts, (side, most): (f64, f64)) -> Option<Vec<u8>> {
     let frame = frame(drawing)?;
     let options = usvg::Options {
         font_family: fonts.family.clone(),
@@ -95,15 +85,11 @@ fn png(
         clippy::cast_sign_loss,
         reason = "positive, and a picture's side at most"
     )]
-    let (width, height) = (
-        (frame.width * scale).ceil() as u32,
-        (frame.height * scale).ceil() as u32,
-    );
+    let (width, height) = ((frame.width * scale).ceil() as u32, (frame.height * scale).ceil() as u32);
     let mut pixmap = Pixmap::new(width, height)?;
     let drawn = tree.size();
     #[expect(clippy::cast_precision_loss, reason = "a picture's side")]
-    let transform =
-        Transform::from_scale(width as f32 / drawn.width(), height as f32 / drawn.height());
+    let transform = Transform::from_scale(width as f32 / drawn.width(), height as f32 / drawn.height());
     resvg::render(&tree, transform, &mut pixmap.as_mut());
     pixmap.encode_png().ok()
 }
@@ -144,11 +130,8 @@ pub fn svg(drawing: &Drawing, palette: &Palette, fonts: &Fonts) -> Option<String
 fn write_object(out: &mut String, object: &Object, palette: &Palette, fonts: &Fonts) {
     // ⚠️ `resvg` knows no `non-scaling-stroke`: a stroke that keeps its width has its shape scaled
     // rather than the plane it is drawn on.
-    let drawn_at = if object.stroke_uniform() {
-        (object.scale_x().abs(), object.scale_y().abs())
-    } else {
-        (1.0, 1.0)
-    };
+    let drawn_at =
+        if object.stroke_uniform() { (object.scale_x().abs(), object.scale_y().abs()) } else { (1.0, 1.0) };
     match object.kind() {
         Kind::Other => return,
         Kind::Group => {
@@ -163,12 +146,8 @@ fn write_object(out: &mut String, object: &Object, palette: &Palette, fonts: &Fo
         Kind::Rect | Kind::Ellipse | Kind::Polygon | Kind::Path => {}
     }
     let shape = shape(object, drawn_at);
-    let _ = write!(
-        out,
-        r#"<{shape} transform="{}" {}/>"#,
-        transform(object, drawn_at),
-        paint(object, palette)
-    );
+    let _ =
+        write!(out, r#"<{shape} transform="{}" {}/>"#, transform(object, drawn_at), paint(object, palette));
 }
 
 /// The tag and geometry of a shape, around the plane's origin: what `left` and `top` place.
@@ -187,11 +166,7 @@ fn shape(object: &Object, (scale_x, scale_y): (f64, f64)) -> String {
                 number(radius * scale_y),
             )
         }
-        Kind::Ellipse => format!(
-            r#"ellipse rx="{}" ry="{}""#,
-            number(width / 2.0),
-            number(height / 2.0)
-        ),
+        Kind::Ellipse => format!(r#"ellipse rx="{}" ry="{}""#, number(width / 2.0), number(height / 2.0)),
         Kind::Polygon => {
             let points = object.points();
             let middle = points_box(&points).map(|bounds| bounds.centre());
@@ -206,10 +181,7 @@ fn shape(object: &Object, (scale_x, scale_y): (f64, f64)) -> String {
                 .collect();
             format!(r#"polygon points="{}""#, points.join(" "))
         }
-        _ => format!(
-            r#"path d="{}""#,
-            path_data(&object.path(), (scale_x, scale_y))
-        ),
+        _ => format!(r#"path d="{}""#, path_data(&object.path(), (scale_x, scale_y))),
     }
 }
 
@@ -274,12 +246,7 @@ fn paint(object: &Object, palette: &Palette) -> String {
 
 fn write_text(out: &mut String, object: &Object, palette: &Palette, fonts: &Fonts) {
     let font_size = object.font_size();
-    let lines = wrap(
-        object.text().unwrap_or_default(),
-        object.width(),
-        font_size,
-        fonts,
-    );
+    let lines = wrap(object.text().unwrap_or_default(), object.width(), font_size, fonts);
     let step = line_step(font_size, object.line_height());
     let left = -object.width() / 2.0;
     let top = -object.height() / 2.0 + first_baseline(font_size);
@@ -293,13 +260,8 @@ fn write_text(out: &mut String, object: &Object, palette: &Palette, fonts: &Font
     );
     let mut baseline = top;
     for line in lines {
-        let _ = write!(
-            out,
-            r#"<text x="{}" y="{}">{}</text>"#,
-            number(left),
-            number(baseline),
-            escaped(&line)
-        );
+        let _ =
+            write!(out, r#"<text x="{}" y="{}">{}</text>"#, number(left), number(baseline), escaped(&line));
         baseline += step;
     }
     out.push_str("</g>");

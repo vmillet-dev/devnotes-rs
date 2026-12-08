@@ -1,7 +1,5 @@
 //! Colours in HEX, RGB, HSL and OKLCH, and the WCAG contrast between two of them.
 
-use serde::{Deserialize, Serialize};
-
 /// sRGB, each channel 0–1 — or past it, for an OKLCH colour sRGB cannot show.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Rgba {
@@ -11,8 +9,7 @@ struct Rgba {
     a: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Notation {
     Hex,
     Rgb,
@@ -20,8 +17,7 @@ pub enum Notation {
     Oklch,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notations {
     pub hex: String,
     pub rgb: String,
@@ -29,12 +25,7 @@ pub struct Notations {
     pub oklch: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ColourReading {
     Read {
         given: Notation,
@@ -48,15 +39,13 @@ pub enum ColourReading {
     Empty,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextSizes {
     pub normal: bool,
     pub large: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WcagLevel {
     /// 4.5:1 for body text.
     Aa,
@@ -74,12 +63,7 @@ impl WcagLevel {
 }
 
 /// The nearest text colour that reaches the next level on this background, for body text.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ContrastFix {
     Found {
         level: WcagLevel,
@@ -91,8 +75,7 @@ pub enum ContrastFix {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Contrast {
     pub ratio: f64,
     pub aa: TextSizes,
@@ -101,16 +84,14 @@ pub struct Contrast {
     pub fix: Option<ContrastFix>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ColourRequest {
     pub colour: String,
     /// The background the contrast is measured on; empty for none.
     pub against: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ColourAnswer {
     pub colour: ColourReading,
     pub against: ColourReading,
@@ -120,9 +101,7 @@ pub struct ColourAnswer {
 // --- Parsing: liberal on the way in, CSS Color 4 on the way out.
 
 fn hex_channel(text: &str) -> Option<f64> {
-    u8::from_str_radix(text, 16)
-        .ok()
-        .map(|value| f64::from(value) / 255.0)
+    u8::from_str_radix(text, 16).ok().map(|value| f64::from(value) / 255.0)
 }
 
 fn parse_hex(text: &str) -> Option<Rgba> {
@@ -147,10 +126,7 @@ fn parse_hex(text: &str) -> Option<Rgba> {
 /// A number, a percentage of `whole`, or an angle in degrees.
 fn value(text: &str, whole: f64) -> Option<f64> {
     if let Some(percent) = text.strip_suffix('%') {
-        return percent
-            .parse::<f64>()
-            .ok()
-            .map(|value| value / 100.0 * whole);
+        return percent.parse::<f64>().ok().map(|value| value / 100.0 * whole);
     }
     let text = text.strip_suffix("deg").unwrap_or(text);
     text.parse::<f64>().ok().filter(|value| value.is_finite())
@@ -183,37 +159,14 @@ fn parse_function(text: &str) -> Option<(Notation, Rgba)> {
             },
         )),
         "hsl" | "hsla" => {
-            let (r, g, b) = hsl_to_rgb(
-                value(parts[0], 360.0)?,
-                value(parts[1], 1.0)?,
-                value(parts[2], 1.0)?,
-            );
-            Some((
-                Notation::Hsl,
-                Rgba {
-                    r,
-                    g,
-                    b,
-                    a: alpha(parts.get(3))?,
-                },
-            ))
+            let (r, g, b) = hsl_to_rgb(value(parts[0], 360.0)?, value(parts[1], 1.0)?, value(parts[2], 1.0)?);
+            Some((Notation::Hsl, Rgba { r, g, b, a: alpha(parts.get(3))? }))
         }
         "oklch" => {
             // Lightness 0–1 or a percentage; chroma's 100% is 0.4, as CSS has it.
-            let (r, g, b) = oklch_to_rgb(
-                value(parts[0], 1.0)?,
-                value(parts[1], 0.4)?,
-                value(parts[2], 360.0)?,
-            );
-            Some((
-                Notation::Oklch,
-                Rgba {
-                    r,
-                    g,
-                    b,
-                    a: alpha(parts.get(3))?,
-                },
-            ))
+            let (r, g, b) =
+                oklch_to_rgb(value(parts[0], 1.0)?, value(parts[1], 0.4)?, value(parts[2], 360.0)?);
+            Some((Notation::Oklch, Rgba { r, g, b, a: alpha(parts.get(3))? }))
         }
         _ => None,
     }
@@ -311,9 +264,7 @@ fn rgb_to_hsl(r: f64, g: f64, b: f64) -> (f64, f64, f64) {
 
 fn in_gamut(r: f64, g: f64, b: f64) -> bool {
     const SLACK: f64 = 1e-4;
-    [r, g, b]
-        .iter()
-        .all(|&channel| (-SLACK..=1.0 + SLACK).contains(&channel))
+    [r, g, b].iter().all(|&channel| (-SLACK..=1.0 + SLACK).contains(&channel))
 }
 
 /// Chroma given up until sRGB can show it, at the same lightness and hue: the colour visibly
@@ -334,12 +285,7 @@ fn into_gamut(colour: Rgba) -> Rgba {
         }
     }
     let (r, g, b) = oklch_to_rgb(lightness, low, hue);
-    Rgba {
-        r: r.clamp(0.0, 1.0),
-        g: g.clamp(0.0, 1.0),
-        b: b.clamp(0.0, 1.0),
-        a: colour.a,
-    }
+    Rgba { r: r.clamp(0.0, 1.0), g: g.clamp(0.0, 1.0), b: b.clamp(0.0, 1.0), a: colour.a }
 }
 
 // --- Writing.
@@ -348,15 +294,9 @@ fn into_gamut(colour: Rgba) -> Rgba {
 fn number(value: f64, decimals: i32) -> String {
     let scale = 10f64.powi(decimals);
     let rounded = (value * scale).round() / scale;
-    let text = format!(
-        "{rounded:.prec$}",
-        prec = usize::try_from(decimals).unwrap_or(0)
-    );
-    let text = if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.').to_owned()
-    } else {
-        text
-    };
+    let text = format!("{rounded:.prec$}", prec = usize::try_from(decimals).unwrap_or(0));
+    let text =
+        if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_owned() } else { text };
     if text == "-0" { "0".to_owned() } else { text }
 }
 
@@ -368,25 +308,12 @@ fn byte(channel: f64) -> u8 {
 }
 
 fn alpha_suffix(alpha: f64) -> String {
-    if alpha >= 1.0 {
-        String::new()
-    } else {
-        format!(" / {}%", number(alpha * 100.0, 0))
-    }
+    if alpha >= 1.0 { String::new() } else { format!(" / {}%", number(alpha * 100.0, 0)) }
 }
 
 fn write_hex(colour: Rgba) -> String {
-    let hex = format!(
-        "#{:02x}{:02x}{:02x}",
-        byte(colour.r),
-        byte(colour.g),
-        byte(colour.b)
-    );
-    if colour.a < 1.0 {
-        format!("{hex}{:02x}", byte(colour.a))
-    } else {
-        hex
-    }
+    let hex = format!("#{:02x}{:02x}{:02x}", byte(colour.r), byte(colour.g), byte(colour.b));
+    if colour.a < 1.0 { format!("{hex}{:02x}", byte(colour.a)) } else { hex }
 }
 
 fn notations(shown: Rgba, oklch_of: Rgba) -> Notations {
@@ -395,12 +322,7 @@ fn notations(shown: Rgba, oklch_of: Rgba) -> Notations {
     let alpha = alpha_suffix(shown.a);
     Notations {
         hex: write_hex(shown),
-        rgb: format!(
-            "rgb({} {} {}{alpha})",
-            byte(shown.r),
-            byte(shown.g),
-            byte(shown.b)
-        ),
+        rgb: format!("rgb({} {} {}{alpha})", byte(shown.r), byte(shown.g), byte(shown.b)),
         hsl: format!(
             "hsl({} {}% {}%{alpha})",
             number(hue, 1),
@@ -411,11 +333,7 @@ fn notations(shown: Rgba, oklch_of: Rgba) -> Notations {
             "oklch({}% {} {}{alpha})",
             number(ok_lightness * 100.0, 1),
             number(chroma, 3),
-            if chroma < 0.0005 {
-                "0".to_owned()
-            } else {
-                number(ok_hue, 1)
-            }
+            if chroma < 0.0005 { "0".to_owned() } else { number(ok_hue, 1) }
         ),
     }
 }
@@ -443,11 +361,7 @@ fn read(text: &str) -> (ColourReading, Option<Rgba>) {
 
 fn luminance(colour: Rgba) -> f64 {
     let channel = |value: f64| {
-        if value <= 0.039_28 {
-            value / 12.92
-        } else {
-            ((value + 0.055) / 1.055).powf(2.4)
-        }
+        if value <= 0.039_28 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
     };
     0.2126 * channel(colour.r) + 0.7152 * channel(colour.g) + 0.0722 * channel(colour.b)
 }
@@ -455,23 +369,13 @@ fn luminance(colour: Rgba) -> f64 {
 /// A colour with alpha, laid on what is behind it; the background itself, on white.
 fn over(front: Rgba, back: Rgba) -> Rgba {
     let mix = |f: f64, b: f64| f * front.a + b * (1.0 - front.a);
-    Rgba {
-        r: mix(front.r, back.r),
-        g: mix(front.g, back.g),
-        b: mix(front.b, back.b),
-        a: 1.0,
-    }
+    Rgba { r: mix(front.r, back.r), g: mix(front.g, back.g), b: mix(front.b, back.b), a: 1.0 }
 }
 
 /// How finely a fix walks toward black or white before halving down to the first step that reaches.
 const FIX_STEPS: u32 = 200;
 
-const WHITE: Rgba = Rgba {
-    r: 1.0,
-    g: 1.0,
-    b: 1.0,
-    a: 1.0,
-};
+const WHITE: Rgba = Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
 
 fn ratio_of(text: Rgba, background: Rgba) -> f64 {
     let (a, b) = (luminance(text), luminance(background));
@@ -484,12 +388,7 @@ fn at_lightness(lightness: f64, chroma: f64, hue: f64) -> Rgba {
     let (r, g, b) = oklch_to_rgb(lightness, chroma, hue);
     let shown = into_gamut(Rgba { r, g, b, a: 1.0 });
     let rounded = |channel: f64| f64::from(byte(channel)) / 255.0;
-    Rgba {
-        r: rounded(shown.r),
-        g: rounded(shown.g),
-        b: rounded(shown.b),
-        a: 1.0,
-    }
+    Rgba { r: rounded(shown.r), g: rounded(shown.g), b: rounded(shown.b), a: 1.0 }
 }
 
 /// Lightness moved toward black or toward white, whichever reaches `level` with the smaller move:
@@ -497,8 +396,7 @@ fn at_lightness(lightness: f64, chroma: f64, hue: f64) -> Rgba {
 fn fix(text: Rgba, background: Rgba, level: WcagLevel) -> ContrastFix {
     let target = level.ratio();
     let (lightness, chroma, hue) = rgb_to_oklch(text.r, text.g, text.b);
-    let reaches =
-        |candidate: f64| ratio_of(at_lightness(candidate, chroma, hue), background) >= target;
+    let reaches = |candidate: f64| ratio_of(at_lightness(candidate, chroma, hue), background) >= target;
     let nearest = |end: f64| -> Option<f64> {
         if !reaches(end) {
             return None;
@@ -528,10 +426,7 @@ fn fix(text: Rgba, background: Rgba, level: WcagLevel) -> ContrastFix {
         .flatten()
         .min_by(|a, b| (a - lightness).abs().total_cmp(&(b - lightness).abs()));
     match found {
-        Some(found) => ContrastFix::Found {
-            level,
-            hex: write_hex(at_lightness(found, chroma, hue)),
-        },
+        Some(found) => ContrastFix::Found { level, hex: write_hex(at_lightness(found, chroma, hue)) },
         None => ContrastFix::Unreachable { level },
     }
 }
@@ -550,14 +445,8 @@ fn contrast(text: Rgba, background: Rgba) -> Contrast {
     Contrast {
         fix: level.map(|level| fix(text, background, level)),
         ratio,
-        aa: TextSizes {
-            normal: ratio >= 4.5,
-            large: ratio >= 3.0,
-        },
-        aaa: TextSizes {
-            normal: ratio >= 7.0,
-            large: ratio >= 4.5,
-        },
+        aa: TextSizes { normal: ratio >= 4.5, large: ratio >= 3.0 },
+        aaa: TextSizes { normal: ratio >= 7.0, large: ratio >= 4.5 },
     }
 }
 
@@ -565,9 +454,7 @@ pub fn describe(request: &ColourRequest) -> ColourAnswer {
     let (colour, text) = read(&request.colour);
     let (against, background) = read(&request.against);
     ColourAnswer {
-        contrast: text
-            .zip(background)
-            .map(|(text, background)| contrast(text, background)),
+        contrast: text.zip(background).map(|(text, background)| contrast(text, background)),
         colour,
         against,
     }
@@ -579,12 +466,7 @@ mod tests {
 
     fn notations_of(text: &str) -> (Notation, Notations, bool) {
         match read(text).0 {
-            ColourReading::Read {
-                given,
-                notations,
-                out_of_gamut,
-                ..
-            } => (given, notations, out_of_gamut),
+            ColourReading::Read { given, notations, out_of_gamut, .. } => (given, notations, out_of_gamut),
             other => panic!("{text}: {other:?}"),
         }
     }
@@ -639,13 +521,8 @@ mod tests {
         let (_, notations, out) = notations_of("oklch(70% 0.4 150)");
 
         assert!(out);
-        assert_eq!(
-            notations.oklch, "oklch(70% 0.4 150)",
-            "the colour asked for stays written"
-        );
-        let ColourReading::Read { swatch, .. } = read("oklch(70% 0.4 150)").0 else {
-            panic!()
-        };
+        assert_eq!(notations.oklch, "oklch(70% 0.4 150)", "the colour asked for stays written");
+        let ColourReading::Read { swatch, .. } = read("oklch(70% 0.4 150)").0 else { panic!() };
         let (lightness, chroma, hue) = {
             let rgba = parse_hex(&swatch).unwrap();
             rgb_to_oklch(rgba.r, rgba.g, rgba.b)
@@ -662,35 +539,20 @@ mod tests {
     }
 
     fn measured(text: &str, against: &str) -> Contrast {
-        describe(&ColourRequest {
-            colour: text.to_owned(),
-            against: against.to_owned(),
-        })
-        .contrast
-        .unwrap()
+        describe(&ColourRequest { colour: text.to_owned(), against: against.to_owned() })
+            .contrast
+            .unwrap()
     }
 
     #[test]
     fn contrast_is_the_wcag_ratio_with_its_verdicts() {
         let black = measured("#000", "#fff");
         assert!((black.ratio - 21.0).abs() < 1e-9);
-        assert_eq!(
-            black.aaa,
-            TextSizes {
-                normal: true,
-                large: true
-            }
-        );
+        assert_eq!(black.aaa, TextSizes { normal: true, large: true });
 
         let grey = measured("#777777", "#ffffff");
         assert!((grey.ratio - 4.48).abs() < 0.01);
-        assert_eq!(
-            grey.aa,
-            TextSizes {
-                normal: false,
-                large: true
-            }
-        );
+        assert_eq!(grey.aa, TextSizes { normal: false, large: true });
     }
 
     #[test]
@@ -702,22 +564,16 @@ mod tests {
 
     #[test]
     fn no_contrast_without_a_second_colour() {
-        let answer = describe(&ColourRequest {
-            colour: "#fff".to_owned(),
-            against: String::new(),
-        });
+        let answer = describe(&ColourRequest { colour: "#fff".to_owned(), against: String::new() });
 
         assert_eq!(answer.contrast, None);
         assert_eq!(answer.against, ColourReading::Empty);
     }
 
     fn contrast_of(text: &str, background: &str) -> Contrast {
-        describe(&ColourRequest {
-            colour: text.to_owned(),
-            against: background.to_owned(),
-        })
-        .contrast
-        .expect("both read")
+        describe(&ColourRequest { colour: text.to_owned(), against: background.to_owned() })
+            .contrast
+            .expect("both read")
     }
 
     fn fixed(text: &str, background: &str) -> (WcagLevel, String) {
@@ -743,17 +599,11 @@ mod tests {
         let original = original.unwrap();
         let (start, chroma, hue) = rgb_to_oklch(original.r, original.g, original.b);
         let a_little_less = at_lightness(lightness + (start - lightness) * 0.02, chroma, hue);
-        assert!(
-            ratio_of(a_little_less, WHITE) < 4.5,
-            "a step back toward the original falls short"
-        );
+        assert!(ratio_of(a_little_less, WHITE) < 4.5, "a step back toward the original falls short");
         let (_, shown) = read(&hex);
         let shown = shown.unwrap();
         let (_, _, kept_hue) = rgb_to_oklch(shown.r, shown.g, shown.b);
-        assert!(
-            (kept_hue - hue).abs() < 2.0,
-            "the hue is kept: {kept_hue} vs {hue}"
-        );
+        assert!((kept_hue - hue).abs() < 2.0, "the hue is kept: {kept_hue} vs {hue}");
     }
 
     #[test]
@@ -777,9 +627,56 @@ mod tests {
     fn a_level_no_text_reaches_on_a_mid_grey_is_said() {
         assert_eq!(
             contrast_of("#000000", "#777777").fix,
-            Some(ContrastFix::Unreachable {
-                level: WcagLevel::Aaa
-            })
+            Some(ContrastFix::Unreachable { level: WcagLevel::Aaa })
         );
+    }
+
+    /// White on grey, its ratio either side of each level.
+    #[test]
+    fn a_level_is_reached_at_its_own_ratio() {
+        let grey = |value: u8| Rgba {
+            r: f64::from(value) / 255.0,
+            g: f64::from(value) / 255.0,
+            b: f64::from(value) / 255.0,
+            a: 1.0,
+        };
+        let sizes = |value: u8| {
+            let judged = contrast(grey(value), WHITE);
+            (judged.ratio, judged.aa.normal, judged.aa.large, judged.aaa.normal, judged.aaa.large)
+        };
+        // The lightest grey that reaches 3, 4.5 and 7 on white, and the one after it.
+        for (value, aa, aa_large, aaa, aaa_large) in [
+            (149, false, false, false, false),
+            (148, false, true, false, false),
+            (119, false, true, false, false),
+            (118, true, true, false, true),
+            (90, true, true, false, true),
+            (89, true, true, true, true),
+        ] {
+            let (ratio, normal, large, high, high_large) = sizes(value);
+            assert_eq!((normal, large, high, high_large), (aa, aa_large, aaa, aaa_large), "{value}: {ratio}");
+        }
+    }
+
+    /// The level asked is the next one missed; nothing is mended past the highest.
+    #[test]
+    fn a_contrast_is_mended_to_the_level_it_misses() {
+        let fixed = |value: u8| {
+            let grey = f64::from(value) / 255.0;
+            contrast(Rgba { r: grey, g: grey, b: grey, a: 1.0 }, WHITE)
+                .fix
+                .map(|fix| match fix {
+                    ContrastFix::Found { level, hex } => (level, hex),
+                    ContrastFix::Unreachable { level } => (level, String::new()),
+                })
+        };
+
+        assert_eq!(fixed(149).map(|(level, _)| level), Some(WcagLevel::Aa));
+        assert_eq!(fixed(118).map(|(level, _)| level), Some(WcagLevel::Aaa));
+        assert_eq!(fixed(89), None);
+        // The nearest that does, not merely one that does.
+        let (_, hex) = fixed(149).unwrap();
+        let shade = u8::from_str_radix(&hex[1..3], 16).unwrap();
+        assert!((118..=119).contains(&shade), "{hex}");
     }
 }

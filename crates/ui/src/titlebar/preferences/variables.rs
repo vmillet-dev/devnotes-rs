@@ -2,6 +2,7 @@
 //! same footer: a panel where one page commits on blur and the others wait for a button would be
 //! worse than either rule alone. The rows live in the view until a button sends them.
 
+use crate::theme::tokens::{font, gap};
 use egui::{RichText, Ui};
 use i18n::{Key, Message, keys};
 
@@ -20,31 +21,27 @@ pub(super) fn page(ui: &mut Ui, state: &AppState, rows: &mut Option<Vec<Variable
     if rows.is_none() {
         rows.clone_from(&state.security.variables().map(<[Variable]>::to_vec));
     }
-    let intro = RichText::new(tr(variables::INTRO))
-        .size(12.0)
-        .color(p.text_2);
+    let intro = RichText::new(tr(variables::INTRO)).size(font::LABEL).color(p.text_2);
     ui.add(egui::Label::new(intro).wrap());
-    ui.add_space(10.0);
+    ui.add_space(gap::INSET);
     let Some(rows) = rows else {
         return;
     };
     if rows.is_empty() {
-        let none = RichText::new(tr(variables::EMPTY))
-            .size(12.0)
-            .color(p.text_2);
+        let none = RichText::new(tr(variables::EMPTY)).size(font::LABEL).color(p.text_2);
         ui.label(none);
     }
     let mut removed = None;
     let twice = duplicates(rows);
     for (at, row) in rows.iter_mut().enumerate() {
-        let rejected = (!row.name.is_empty() && !api::notes::is_field_name(&row.name))
-            || twice.contains(&row.name);
+        let rejected =
+            (!row.name.is_empty() && !api::notes::is_field_name(&row.name)) || twice.contains(&row.name);
         ui.push_id(at, |ui| {
             if line(ui, state, row, rejected) {
                 removed = Some(at);
             }
         });
-        ui.add_space(6.0);
+        ui.add_space(gap::SNUG);
     }
     if let Some(at) = removed {
         rows.remove(at);
@@ -53,9 +50,9 @@ pub(super) fn page(ui: &mut Ui, state: &AppState, rows: &mut Option<Vec<Variable
         let said = Message::new(variables::DUPLICATE)
             .with("names", twice.join(", "))
             .text(language);
-        ui.label(RichText::new(said).size(11.5).color(p.red));
+        ui.label(RichText::new(said).size(font::CONTROL).color(p.red));
     }
-    ui.add_space(4.0);
+    ui.add_space(gap::TIGHT);
     if Button::new(&tr(variables::ADD), "variable-add")
         .icon(Icon::Plus)
         .show(ui)
@@ -63,10 +60,8 @@ pub(super) fn page(ui: &mut Ui, state: &AppState, rows: &mut Option<Vec<Variable
     {
         rows.push(Variable::default());
     }
-    ui.add_space(8.0);
-    let rule = RichText::new(tr(variables::NAME_RULE))
-        .size(11.5)
-        .color(p.text_2);
+    ui.add_space(gap::CONTROLS);
+    let rule = RichText::new(tr(variables::NAME_RULE)).size(font::CONTROL).color(p.text_2);
     ui.add(egui::Label::new(rule).wrap());
 }
 
@@ -77,8 +72,8 @@ fn line(ui: &mut Ui, state: &AppState, row: &mut Variable, rejected: bool) -> bo
     let tr = |key: Key| i18n::translate(language, key, &[]);
     let p = palette(ui.ctx());
     let shown = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        let brace = |text: &str| RichText::new(text).size(12.5).monospace().color(p.text_2);
+        ui.spacing_mut().item_spacing.x = gap::SNUG;
+        let brace = |text: &str| RichText::new(text).size(font::BODY).monospace().color(p.text_2);
         ui.label(brace("{{"));
         let (name, placeholder) = (tr(variables::NAME), tr(variables::NAME_PLACEHOLDER));
         ui.scope(|ui| {
@@ -99,18 +94,9 @@ fn line(ui: &mut Ui, state: &AppState, row: &mut Variable, rejected: bool) -> bo
                 .show(ui);
         });
         let label = Message::new(variables::REMOVE)
-            .with(
-                "name",
-                if row.name.is_empty() {
-                    "—"
-                } else {
-                    &row.name
-                },
-            )
+            .with("name", if row.name.is_empty() { "—" } else { &row.name })
             .text(language);
-        IconButton::new(Icon::X, &label, "variable-remove")
-            .show(ui)
-            .clicked()
+        IconButton::new(Icon::X, &label, "variable-remove").show(ui).clicked()
     });
     widgets::address(ui, &shown.response, "variable-row");
     shown.inner

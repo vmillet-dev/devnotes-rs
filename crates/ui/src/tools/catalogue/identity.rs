@@ -2,16 +2,16 @@
 //! identity card and imitates none: a monogram where a photo would be, no emblem, no flag, no
 //! machine-readable zone. Nothing here is a secret: the person is an output.
 
+use crate::theme::tokens::{font, gap, radius};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::{Datelike, Local, NaiveDate};
-use egui::{CornerRadius, FontId, Margin, Sense, Stroke, Ui, Vec2};
+use egui::{CornerRadius, FontId, Sense, Stroke, Ui, Vec2};
 use engine::notes::language::Language as NoteLanguage;
 use engine::tools::identity::{
-    AGES, Country, CsvSeparator, Identifier, IdentifierKind, Identity, IdentityAnswer,
-    IdentityOutcome, IdentityRequest, MAX_PEOPLE, PeopleBatch, PeopleExport, PeopleFormat, Sex,
-    UnreadableList,
+    AGES, Country, CsvSeparator, Identifier, IdentifierKind, Identity, IdentityAnswer, IdentityRequest,
+    MAX_PEOPLE, PeopleBatch, PeopleExport, PeopleFormat, Sex,
 };
 use i18n::{Language, Message, keys};
 use serde_json::json;
@@ -22,13 +22,11 @@ use crate::theme::icons::Icon;
 use crate::theme::palette;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::{
-    CopyValue, ResultRow, card, columns, group_title, hint, label, line, named, number_field,
-    paragraph, problem, result_rows, section_head, section_title,
+    CopyValue, ResultRow, card, columns, copies, copies_width, group_title, hint, label, line, named,
+    number_field, paragraph, result_rows, section_head, section_title,
 };
 use crate::tools::{Action, Drawn, Tool, ToolAction, ToolResult};
-use crate::widgets::{
-    self, Button, Chip, ChoiceMenu, IconButton, Segmented, TextField, address, tooltip,
-};
+use crate::widgets::{self, Button, Chip, ChoiceMenu, IconButton, Segmented, TextField, address, tooltip};
 
 /// What the options are back to on « Clear », and what a first visit opens on.
 const AGES_AT_FIRST: (u32, u32) = (18, 80);
@@ -36,9 +34,7 @@ const PEOPLE_AT_FIRST: u32 = 10;
 /// The seed a sample draws from: the same person for whoever opens the tool.
 const SAMPLE_SEED: &str = "devnotes";
 const MONOGRAM: f32 = 104.0;
-/// A compact copy button and the gap before it.
-const COPY_ROOM: f32 = 36.0;
-const FACT_GAP: f32 = 10.0;
+const FACT_GAP: f32 = gap::INSET;
 
 /// The request, and which draw of it: a new draw with the same options is a new request.
 type Asked = (IdentityRequest, u32);
@@ -69,16 +65,18 @@ impl Mark {
 struct Row {
     name: String,
     value: String,
+    /// The same, as it is stored: a number without its separators.
+    raw: Option<String>,
     mark: Option<Mark>,
 }
 
 impl Row {
     fn new(language: Language, name: i18n::Key, value: &str) -> Self {
-        Self {
-            name: i18n::translate(language, name, &[]),
-            value: value.to_owned(),
-            mark: None,
-        }
+        Self { name: i18n::translate(language, name, &[]), value: value.to_owned(), raw: None, mark: None }
+    }
+
+    fn number(language: Language, name: i18n::Key, value: &str) -> Self {
+        Self { raw: Some(api::tools::raw_number(value)), ..Self::new(language, name, value) }
     }
 
     fn marked(mut self, mark: Option<Mark>) -> Self {
@@ -108,7 +106,7 @@ pub(super) struct IdentityTool {
     /// What a batch adds to the card's own country, which is always in it.
     batch: Vec<Country>,
     draw: u32,
-    answer: Live<Asked, IdentityOutcome>,
+    answer: Live<Asked, IdentityAnswer>,
     wants_export: bool,
     exporting: Option<Exporting>,
 }
@@ -133,10 +131,7 @@ pub(super) fn make() -> Box<dyn Tool> {
 
 /// The age typed, or the one in force while the field is being written.
 fn age(typed: &str, otherwise: u32) -> u32 {
-    typed
-        .trim()
-        .parse()
-        .map_or(otherwise, |age: u32| age.clamp(AGES.0, AGES.1))
+    typed.trim().parse().map_or(otherwise, |age: u32| age.clamp(AGES.0, AGES.1))
 }
 
 /// The whole years between a birth date and today, read as calendar dates.
@@ -159,37 +154,13 @@ fn country_name(language: Language, country: Country) -> String {
     named(language, "tools.identity.countries", &json!(country))
 }
 
-fn list_problem(language: Language, list: &UnreadableList) -> Option<String> {
-    let path = format!("tools.identity.lists.{}", json!(list.problem).as_str()?);
-    let said = Message::new(i18n::Key::find(&path)?).with("file", list.file.as_str());
-    Some(said.text(language))
-}
-
-/// ⚠️ The lists are files beside the application: one that cannot be read is said, in place of a
-/// card.
-fn unreadable(ui: &mut Ui, list: &UnreadableList, language: Language) {
-    if let Some(said) = list_problem(language, list) {
-        problem(ui, &said, "identity-unreadable");
-    }
-    let said =
-        Message::new(keys::tools::identity::lists::WHERE).with("folder", list.folder.as_str());
-    hint(ui, &said.text(language));
-}
-
-fn identifier_rows(
-    identifiers: &[Identifier],
-    unkeyed: &[IdentifierKind],
-    language: Language,
-) -> Vec<Row> {
+fn identifier_rows(identifiers: &[Identifier], unkeyed: &[IdentifierKind], language: Language) -> Vec<Row> {
     identifiers
         .iter()
         .map(|identifier| Row {
-            name: named(
-                language,
-                "tools.identity.identifiers",
-                &json!(identifier.kind),
-            ),
+            name: named(language, "tools.identity.identifiers", &json!(identifier.kind)),
             value: identifier.value.clone(),
+            raw: Some(api::tools::raw_number(&identifier.value)),
             mark: unkeyed.contains(&identifier.kind).then_some(Mark::Unkeyed),
         })
         .collect()
@@ -201,8 +172,8 @@ fn contact_rows(answer: &IdentityAnswer, language: Language) -> Vec<Row> {
     let phones = (!answer.fiction_phones).then_some(Mark::MayRing);
     vec![
         Row::new(language, fields::ADDRESS, &person.address.formatted),
-        Row::new(language, fields::PHONE, &person.phone).marked(phones),
-        Row::new(language, fields::MOBILE, &person.mobile).marked(phones),
+        Row::number(language, fields::PHONE, &person.phone).marked(phones),
+        Row::number(language, fields::MOBILE, &person.mobile).marked(phones),
         Row::new(language, fields::EMAIL, &person.email),
     ]
 }
@@ -213,7 +184,7 @@ fn bank_rows(answer: &IdentityAnswer, language: Language) -> Vec<Row> {
     let bank = &answer.person.bank;
     let mut rows = vec![Row::new(language, fields::BANK, &bank.name)];
     if let Some(iban) = &bank.iban {
-        rows.push(Row::new(language, fields::IBAN, iban));
+        rows.push(Row::number(language, fields::IBAN, iban));
     }
     if let Some(bic) = &bank.bic {
         rows.push(Row::new(language, fields::BIC, bic));
@@ -226,11 +197,7 @@ fn company_rows(answer: &IdentityAnswer, language: Language) -> Vec<Row> {
     let company = &answer.person.company;
     let name = keys::tools::identity::fields::COMPANY;
     let mut rows = vec![Row::new(language, name, &company.name)];
-    rows.extend(identifier_rows(
-        &company.identifiers,
-        &answer.unkeyed,
-        language,
-    ));
+    rows.extend(identifier_rows(&company.identifiers, &answer.unkeyed, language));
     rows
 }
 
@@ -248,9 +215,8 @@ fn block(ui: &mut Ui, id: &str, title: i18n::Key, rows: &[Row], language: Langua
     let marks: Vec<String> = rows
         .iter()
         .map(|row| {
-            row.mark.map_or_else(String::new, |mark| {
-                i18n::translate(language, mark.word(), &[])
-            })
+            row.mark
+                .map_or_else(String::new, |mark| i18n::translate(language, mark.word(), &[]))
         })
         .collect();
     card(ui, &format!("identity-block-{id}"), |ui| {
@@ -258,7 +224,13 @@ fn block(ui: &mut Ui, id: &str, title: i18n::Key, rows: &[Row], language: Langua
         let shown: Vec<_> = rows
             .iter()
             .zip(&marks)
-            .map(|(row, mark)| ResultRow::new(&row.name, &row.value).meta(mark))
+            .map(|(row, mark)| {
+                let shown = ResultRow::new(&row.name, &row.value).meta(mark);
+                match &row.raw {
+                    Some(raw) => shown.raw(raw),
+                    None => shown,
+                }
+            })
             .collect();
         result_rows(ui, &shown, language);
     });
@@ -268,35 +240,35 @@ fn block(ui: &mut Ui, id: &str, title: i18n::Key, rows: &[Row], language: Langua
 fn fact_name(ui: &mut Ui, name: &str, mark: Option<&str>) {
     let p = palette(ui.ctx());
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        paragraph(ui, &name.to_uppercase(), (10.5, 500.0), p.text_2);
+        ui.spacing_mut().item_spacing.x = gap::CONTROLS;
+        paragraph(ui, &name.to_uppercase(), (font::CAPTION, 500.0), p.text_2);
         if let Some(mark) = mark {
-            paragraph(ui, mark, (10.5, 500.0), p.amber_text);
+            paragraph(ui, mark, (font::CAPTION, 500.0), p.amber_text);
         }
     });
 }
 
-/// A fact of the card with its name above it; `copied` is what its button gives.
+/// A fact of the card with its name above it; `raw` is how it is stored, copied beside it.
 fn fact(
     ui: &mut Ui,
     (name, value): (&str, &str),
     style: (f32, f32),
-    copied: Option<&str>,
+    raw: Option<&str>,
     author_id: &str,
     language: Language,
 ) {
     fact_name(ui, name, None);
     let ink = palette(ui.ctx()).text_0;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        let copy_room = if copied.is_some() { COPY_ROOM } else { 0.0 };
+        ui.spacing_mut().item_spacing.x = gap::CONTROLS;
+        let copy_room = raw.map_or(0.0, |_| copies_width(ui, (value, raw), language) + gap::CONTROLS);
         let room = ui.available_width() - copy_room;
         ui.allocate_ui(Vec2::new(room, 0.0), |ui| {
             let said = paragraph(ui, value, style, ink);
             address(ui, &said, author_id);
         });
-        if let Some(copied) = copied {
-            CopyValue::new(copied, name, language).compact().show(ui);
+        if raw.is_some() {
+            copies(ui, (value, raw), name, language);
         }
     });
     ui.add_space(FACT_GAP);
@@ -307,15 +279,13 @@ fn number(ui: &mut Ui, row: &Row, author_id: &str, language: Language) {
     let mark = row.mark.map(|it| i18n::translate(language, it.word(), &[]));
     fact_name(ui, &row.name, mark.as_deref());
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.spacing_mut().item_spacing.x = gap::CONTROLS;
         let shown = egui::RichText::new(&row.value)
-            .font(FontId::monospace(13.0))
+            .font(FontId::monospace(font::READING))
             .color(palette(ui.ctx()).text_0);
         let said = ui.add(egui::Label::new(shown).selectable(true));
         address(ui, &said, author_id);
-        CopyValue::new(&row.value, &row.name, language)
-            .compact()
-            .show(ui);
+        copies(ui, (&row.value, row.raw.as_deref()), &row.name, language);
     });
     ui.add_space(FACT_GAP);
 }
@@ -324,11 +294,10 @@ fn draw_monogram(ui: &mut Ui, letters: &str) {
     let p = palette(ui.ctx());
     let side = Vec2::new(MONOGRAM, MONOGRAM * 1.25);
     let (rect, response) = ui.allocate_exact_size(side, Sense::hover());
-    let corner = CornerRadius::same(10);
+    let corner = CornerRadius::same(radius::CARD);
     let edge = Stroke::new(1.0, p.line);
-    ui.painter()
-        .rect(rect, corner, p.bg_2, edge, egui::StrokeKind::Inside);
-    let shown = widgets::wrapped(ui, letters, (38.0, 700.0), p.text_2, MONOGRAM);
+    ui.painter().rect(rect, corner, p.bg_2, edge, egui::StrokeKind::Inside);
+    let shown = widgets::wrapped(ui, letters, (font::HERO, 700.0), p.text_2, MONOGRAM);
     let at = rect.center() - shown.size() / 2.0;
     shown.paint(ui, at, p.text_2);
     address(ui, &response, "identity-monogram");
@@ -339,19 +308,15 @@ fn card_head(ui: &mut Ui, person: &Identity, language: Language) {
     let kind = i18n::translate(language, keys::tools::identity::CARD_KIND, &[]);
     egui::Frame::new()
         .fill(p.amber_text.gamma_multiply(0.06))
-        .corner_radius(CornerRadius {
-            nw: 14,
-            ne: 14,
-            ..CornerRadius::ZERO
-        })
-        .inner_margin(Margin::symmetric(18, 10))
+        .corner_radius(CornerRadius { nw: 14, ne: 14, ..CornerRadius::ZERO })
+        .inner_margin(gap::margin(gap::BLOCKS, gap::INSET))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.set_width(ui.available_width());
-                paragraph(ui, &kind.to_uppercase(), (11.0, 700.0), p.amber_text);
+                paragraph(ui, &kind.to_uppercase(), (font::META, 700.0), p.amber_text);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let name = country_name(language, person.country);
-                    let said = paragraph(ui, &name, (12.0, 400.0), p.text_1);
+                    let said = paragraph(ui, &name, (font::LABEL, 400.0), p.text_1);
                     address(ui, &said, "identity-card-country");
                 });
             });
@@ -361,90 +326,42 @@ fn card_head(ui: &mut Ui, person: &Identity, language: Language) {
 fn card_facts(ui: &mut Ui, answer: &IdentityAnswer, today: NaiveDate, language: Language) {
     use keys::tools::identity as words;
     let tr = |key| i18n::translate(language, key, &[]);
-    ui.spacing_mut().item_spacing.y = 2.0;
+    ui.spacing_mut().item_spacing.y = gap::LINE;
     let person = &answer.person;
     let (given, copied) = (person.given_names.join(", "), person.given_names.join(" "));
     let (name, shown) = (tr(words::fields::SURNAME), person.surname.to_uppercase());
     let surname = (name.as_str(), shown.as_str());
-    fact(
-        ui,
-        surname,
-        (22.0, 700.0),
-        Some(&person.surname),
-        "identity-surname",
-        language,
-    );
+    fact(ui, surname, (font::DISPLAY, 700.0), Some(&person.surname), "identity-surname", language);
     let names = tr(words::fields::GIVEN_NAMES);
     let names = (names.as_str(), given.as_str());
-    fact(
-        ui,
-        names,
-        (16.0, 600.0),
-        Some(&copied),
-        "identity-given",
-        language,
-    );
+    fact(ui, names, (font::HEADING, 600.0), Some(&copied), "identity-given", language);
     let sex = named(language, "tools.identity.sexes", &json!(person.sex));
-    let nationality = named(
-        language,
-        "tools.identity.nationalities",
-        &json!(person.country),
-    );
+    let nationality = named(language, "tools.identity.nationalities", &json!(person.country));
     let place = format!("{} ({})", person.birth.city, person.birth.region);
     let born = person.birth.date.parse().ok().map_or_else(
         || person.birth.date.clone(),
         |birth| {
-            let aged = Message::new(words::AGED)
-                .with("count", age_on(birth, today))
-                .text(language);
+            let aged = Message::new(words::AGED).with("count", age_on(birth, today)).text(language);
             format!("{} {aged}", i18n::format::date_long(birth, language))
         },
     );
-    let short = (13.0, 500.0);
+    let short = (font::READING, 500.0);
     ui.columns(2, |halves| {
         let name = tr(words::SEX);
-        fact(
-            &mut halves[0],
-            (&name, &sex),
-            short,
-            None,
-            "identity-card-sex",
-            language,
-        );
+        fact(&mut halves[0], (&name, &sex), short, None, "identity-card-sex", language);
         let name = tr(words::fields::NATIONALITY);
         let shown = (name.as_str(), nationality.as_str());
-        fact(
-            &mut halves[1],
-            shown,
-            short,
-            None,
-            "identity-nationality",
-            language,
-        );
+        fact(&mut halves[1], shown, short, None, "identity-nationality", language);
         let name = tr(words::fields::BORN_ON);
         let copied = Some(person.birth.date.as_str());
-        fact(
-            &mut halves[0],
-            (&name, &born),
-            short,
-            copied,
-            "identity-birth",
-            language,
-        );
+        fact(&mut halves[0], (&name, &born), short, copied, "identity-birth", language);
         let name = tr(words::fields::BORN_IN);
-        fact(
-            &mut halves[1],
-            (&name, &place),
-            short,
-            None,
-            "identity-birth-place",
-            language,
-        );
+        fact(&mut halves[1], (&name, &place), short, None, "identity-birth-place", language);
     });
     for row in identifier_rows(&person.identifiers, &answer.unkeyed, language) {
         number(ui, &row, "identity-personal", language);
     }
-    let document = Row::new(language, words::fields::DOCUMENT, &person.document);
+    let document = Row::number(language, words::fields::DOCUMENT, &person.document);
     number(ui, &document, "identity-document", language);
 }
 
@@ -453,15 +370,15 @@ fn person_card(ui: &mut Ui, answer: &IdentityAnswer, today: NaiveDate, language:
     let shown = egui::Frame::new()
         .fill(p.bg_1)
         .stroke(Stroke::new(1.0, p.line))
-        .corner_radius(CornerRadius::same(14))
+        .corner_radius(CornerRadius::same(radius::DIALOG))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             card_head(ui, &answer.person, language);
             egui::Frame::new()
-                .inner_margin(Margin::same(18))
+                .inner_margin(gap::margin(gap::BLOCKS, gap::BLOCKS))
                 .show(ui, |ui| {
                     ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = 18.0;
+                        ui.spacing_mut().item_spacing.x = gap::BLOCKS;
                         draw_monogram(ui, &monogram(&answer.person));
                         ui.vertical(|ui| card_facts(ui, answer, today, language));
                     });
@@ -477,23 +394,14 @@ impl IdentityTool {
         IdentityRequest {
             country: self.country,
             sex: self.sex,
-            age_min: age(
-                &self.age_min,
-                asked.map_or(AGES_AT_FIRST.0, |it| it.age_min),
-            ),
-            age_max: age(
-                &self.age_max,
-                asked.map_or(AGES_AT_FIRST.1, |it| it.age_max),
-            ),
+            age_min: age(&self.age_min, asked.map_or(AGES_AT_FIRST.0, |it| it.age_min)),
+            age_max: age(&self.age_max, asked.map_or(AGES_AT_FIRST.1, |it| it.age_max)),
             seed: (!seed.is_empty()).then(|| seed.to_owned()),
         }
     }
 
     fn drawn(&self) -> Option<&IdentityAnswer> {
-        match self.answer.value()? {
-            IdentityOutcome::Drawn { answer } => Some(answer),
-            IdentityOutcome::Unreadable { .. } => None,
-        }
+        self.answer.value()
     }
 
     fn options(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -518,19 +426,9 @@ impl IdentityTool {
         Segmented::new(&sexes, "identity-sex").show(ui, &mut self.sex);
         label(ui, &tr(words::AGE));
         line(ui, |ui| {
-            number_field(
-                ui,
-                &mut self.age_min,
-                &tr(words::AGE_MIN),
-                "identity-age-min",
-            );
+            number_field(ui, &mut self.age_min, &tr(words::AGE_MIN), "identity-age-min");
             hint(ui, "-");
-            number_field(
-                ui,
-                &mut self.age_max,
-                &tr(words::AGE_MAX),
-                "identity-age-max",
-            );
+            number_field(ui, &mut self.age_max, &tr(words::AGE_MAX), "identity-age-max");
             hint(ui, &tr(words::YEARS));
         });
         self.seed_row(ui, language);
@@ -546,7 +444,7 @@ impl IdentityTool {
         let pinned = !self.seed.trim().is_empty();
         label(ui, &name);
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.spacing_mut().item_spacing.x = gap::CONTROLS;
             ui.scope(|ui| {
                 ui.set_max_width(160.0);
                 TextField::new(&mut self.seed, &name, "identity-seed")
@@ -555,9 +453,7 @@ impl IdentityTool {
                     .show(ui);
             });
             if !pinned && let Some(used) = &used {
-                let said = Message::new(words::SEED_USED)
-                    .with("seed", used.as_str())
-                    .text(language);
+                let said = Message::new(words::SEED_USED).with("seed", used.as_str()).text(language);
                 let said = hint(ui, &said);
                 address(ui, &said, "identity-seed-used");
             }
@@ -565,17 +461,9 @@ impl IdentityTool {
                 let pin = IconButton::new(Icon::Pin, &tr(words::PIN_SEED), "identity-pin-seed")
                     .pressed(pinned)
                     .show(ui);
-                let why = tr(if pinned {
-                    words::FREE_SEED
-                } else {
-                    words::KEEP_SEED
-                });
+                let why = tr(if pinned { words::FREE_SEED } else { words::KEEP_SEED });
                 if tooltip(pin, &why).clicked() {
-                    self.seed = if pinned {
-                        String::new()
-                    } else {
-                        used.clone().unwrap_or_default()
-                    };
+                    self.seed = if pinned { String::new() } else { used.clone().unwrap_or_default() };
                 }
             }
         });
@@ -589,12 +477,10 @@ impl IdentityTool {
         use keys::tools::identity as words;
         let language = drawn.language;
         let tr = |key| i18n::translate(language, key, &[]);
-        ui.add_space(8.0);
+        ui.add_space(gap::CONTROLS);
         section_title(ui, &tr(words::BATCH));
-        let formats = [
-            (PeopleFormat::Json, tr(words::formats::JSON)),
-            (PeopleFormat::Csv, tr(words::formats::CSV)),
-        ];
+        let formats =
+            [(PeopleFormat::Json, tr(words::formats::JSON)), (PeopleFormat::Csv, tr(words::formats::CSV))];
         let formats = formats.each_ref().map(|(id, name)| (*id, name.as_str()));
         line(ui, |ui| {
             let name = tr(words::PEOPLE);
@@ -605,15 +491,12 @@ impl IdentityTool {
         if self.format == PeopleFormat::Csv {
             self.separator_choice(ui, drawn);
         }
-        if Button::new(&tr(words::EXPORT), "identity-export")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&tr(words::EXPORT), "identity-export").show(ui).clicked() {
             self.wants_export = true;
         }
         label(ui, &tr(words::BATCH_COUNTRIES));
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::splat(6.0);
+            ui.spacing_mut().item_spacing = Vec2::splat(gap::SNUG);
             for code in Country::ALL {
                 self.batch_chip(ui, code, language);
             }
@@ -661,26 +544,11 @@ impl IdentityTool {
                 .label(words::COPY_JSON)
                 .show(ui);
         });
-        if let Some(IdentityOutcome::Unreadable { list }) = self.answer.value() {
-            unreadable(ui, list, language);
-        }
         let Some(answer) = self.drawn() else { return };
         let today = drawn.now.with_timezone(&Local).date_naive();
         person_card(ui, answer, today, language);
-        block(
-            ui,
-            "contact",
-            words::blocks::CONTACT,
-            &contact_rows(answer, language),
-            language,
-        );
-        block(
-            ui,
-            "bank",
-            words::blocks::BANK,
-            &bank_rows(answer, language),
-            language,
-        );
+        block(ui, "contact", words::blocks::CONTACT, &contact_rows(answer, language), language);
+        block(ui, "bank", words::blocks::BANK, &bank_rows(answer, language), language);
         let rows = company_rows(answer, language);
         block(ui, "company", words::blocks::COMPANY, &rows, language);
         if answer.person.company.identifiers.is_empty() {
@@ -729,23 +597,13 @@ impl IdentityTool {
                 let Some(answer) = pending.poll() else { return };
                 self.exporting = None;
                 match answer {
-                    Ok(PeopleExport::Written { people }) => turn.status.report(
-                        Message::new(keys::tools::identity::EXPORTED).with("count", people),
-                    ),
+                    Ok(PeopleExport::Written { people }) => turn
+                        .status
+                        .report(Message::new(keys::tools::identity::EXPORTED).with("count", people)),
                     Ok(PeopleExport::Failed { problem: reason }) => {
                         let path = format!("tools.files.{}", json!(reason).as_str().unwrap_or(""));
                         if let Some(key) = i18n::Key::find(&path) {
                             turn.errors.notify(Message::new(key));
-                        }
-                    }
-                    Ok(PeopleExport::Unreadable { list }) => {
-                        let path = format!(
-                            "tools.identity.lists.{}",
-                            json!(list.problem).as_str().unwrap_or("")
-                        );
-                        if let Some(key) = i18n::Key::find(&path) {
-                            let said = Message::new(key).with("file", list.file.as_str());
-                            turn.errors.notify(said);
                         }
                     }
                     Err(error) => turn.errors.report(keys::errors::TOOL_FAILED, &error),
@@ -761,10 +619,9 @@ impl Tool for IdentityTool {
         self.separator = turn.csv_separator;
         self.follow_export(turn);
         let asked = (self.request(), self.draw);
-        self.answer
-            .update(turn, Some(asked), |backend, (request, _)| {
-                api::tools::generate_identity(backend, request)
-            });
+        self.answer.update(turn, Some(asked), |backend, (request, _)| {
+            api::tools::generate_identity(backend, request)
+        });
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -790,11 +647,7 @@ impl Tool for IdentityTool {
     }
 
     fn actions(&self) -> Vec<ToolAction> {
-        vec![ToolAction {
-            id: "draw",
-            label: keys::tools::identity::AGAIN,
-            enabled: true,
-        }]
+        vec![ToolAction { id: "draw", label: keys::tools::identity::AGAIN, enabled: true }]
     }
 
     fn run_action(&mut self, id: &str, _: &egui::Context) {
@@ -833,46 +686,11 @@ impl IdentityTool {
 
 #[cfg(test)]
 mod tests {
-    use egui_kittest::kittest::{NodeT, Queryable};
-    use engine::tools::identity::ListProblem;
 
     use super::*;
-    use crate::testing;
 
     fn date(text: &str) -> NaiveDate {
         text.parse().unwrap()
-    }
-
-    #[test]
-    fn a_list_that_cannot_be_read_is_named_with_where_it_was_looked_for() {
-        for (problem, word) in [
-            (ListProblem::Missing, "not found"),
-            (ListProblem::Damaged, "unreadable"),
-        ] {
-            let list = UnreadableList {
-                problem,
-                file: "names.txt".to_owned(),
-                folder: "identity/".to_owned(),
-            };
-            let harness =
-                testing::harness().build_ui(move |ui| unreadable(ui, &list, Language::En));
-
-            let words = |node: &egui_kittest::Node<'_>| {
-                let node = node.accesskit_node();
-                node.value().or_else(|| node.label()).unwrap_or_default()
-            };
-            let said = harness.get_by(|node| node.author_id() == Some("identity-unreadable"));
-            let said = words(&said);
-            assert!(
-                said.contains("names.txt") && said.to_lowercase().contains(word),
-                "{said}"
-            );
-            let folder = harness.query_all_by(|node| {
-                let node = node.value().or_else(|| node.label()).unwrap_or_default();
-                node.contains("identity/")
-            });
-            assert_eq!(folder.count(), 1);
-        }
     }
 
     #[test]

@@ -25,18 +25,8 @@ pub struct Rebindable {
     pub scope: Scope,
 }
 
-const fn rebindable(
-    id: &'static str,
-    label: i18n::Key,
-    fallback: &'static str,
-    scope: Scope,
-) -> Rebindable {
-    Rebindable {
-        id,
-        label,
-        fallback,
-        scope,
-    }
+const fn rebindable(id: &'static str, label: i18n::Key, fallback: &'static str, scope: Scope) -> Rebindable {
+    Rebindable { id, label, fallback, scope }
 }
 
 pub const PALETTE: &str = "palette";
@@ -46,90 +36,20 @@ pub const RAIL: &str = "areas.rail";
 
 /// In the order the page lists them.
 pub const ACTIONS: [Rebindable; 14] = [
-    rebindable(
-        PALETTE,
-        keys::shortcuts::global::PALETTE,
-        "Ctrl+Alt+P",
-        Scope::Global,
-    ),
-    rebindable(
-        CAPTURE,
-        keys::shortcuts::global::CAPTURE,
-        "Ctrl+Alt+V",
-        Scope::Global,
-    ),
-    rebindable(
-        NEW_NOTE,
-        keys::shortcuts::global::NEW_NOTE,
-        "Ctrl+Alt+N",
-        Scope::Global,
-    ),
-    rebindable(
-        "canvas.newSnippet",
-        keys::shortcuts::canvas::NEW_SNIPPET,
-        "Ctrl+N",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.newNote",
-        keys::shortcuts::canvas::NEW_NOTE,
-        "Ctrl+Shift+N",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.newChecklist",
-        keys::shortcuts::canvas::NEW_CHECKLIST,
-        "Ctrl+Shift+L",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.newCalc",
-        keys::shortcuts::canvas::NEW_CALC,
-        "Ctrl+Shift+M",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.newDrawing",
-        keys::shortcuts::canvas::NEW_DRAWING,
-        "Ctrl+Shift+D",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.copy",
-        keys::shortcuts::canvas::COPY,
-        "C",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.pin",
-        keys::shortcuts::canvas::PIN,
-        "P",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.check",
-        keys::shortcuts::canvas::CHECK,
-        "X",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.align",
-        keys::shortcuts::canvas::ALIGN,
-        "A",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.trash",
-        keys::shortcuts::canvas::TRASH,
-        "Delete",
-        Scope::Canvas,
-    ),
-    rebindable(
-        "canvas.undo",
-        keys::shortcuts::canvas::UNDO,
-        "Ctrl+Z",
-        Scope::Canvas,
-    ),
+    rebindable(PALETTE, keys::shortcuts::global::PALETTE, "Ctrl+Alt+P", Scope::Global),
+    rebindable(CAPTURE, keys::shortcuts::global::CAPTURE, "Ctrl+Alt+V", Scope::Global),
+    rebindable(NEW_NOTE, keys::shortcuts::global::NEW_NOTE, "Ctrl+Alt+N", Scope::Global),
+    rebindable("canvas.newSnippet", keys::shortcuts::canvas::NEW_SNIPPET, "Ctrl+N", Scope::Canvas),
+    rebindable("canvas.newNote", keys::shortcuts::canvas::NEW_NOTE, "Ctrl+Shift+N", Scope::Canvas),
+    rebindable("canvas.newChecklist", keys::shortcuts::canvas::NEW_CHECKLIST, "Ctrl+Shift+L", Scope::Canvas),
+    rebindable("canvas.newCalc", keys::shortcuts::canvas::NEW_CALC, "Ctrl+Shift+M", Scope::Canvas),
+    rebindable("canvas.newDrawing", keys::shortcuts::canvas::NEW_DRAWING, "Ctrl+Shift+D", Scope::Canvas),
+    rebindable("canvas.copy", keys::shortcuts::canvas::COPY, "C", Scope::Canvas),
+    rebindable("canvas.pin", keys::shortcuts::canvas::PIN, "P", Scope::Canvas),
+    rebindable("canvas.check", keys::shortcuts::canvas::CHECK, "X", Scope::Canvas),
+    rebindable("canvas.align", keys::shortcuts::canvas::ALIGN, "A", Scope::Canvas),
+    rebindable("canvas.trash", keys::shortcuts::canvas::TRASH, "Delete", Scope::Canvas),
+    rebindable("canvas.undo", keys::shortcuts::canvas::UNDO, "Ctrl+Z", Scope::Canvas),
 ];
 
 /// The rail's, apart from the canvas's: it acts in the three areas.
@@ -187,19 +107,6 @@ pub fn key_named(name: &str) -> Option<Key> {
         return Some(*key);
     }
     Key::from_name(name).filter(|key| name_of(*key).is_some())
-}
-
-/// The W3C `code` of the position `key` stands at.
-pub fn code_of(key: Key) -> Option<String> {
-    let name = name_of(key)?;
-    let first = name.chars().next()?;
-    Some(if name.len() == 1 && first.is_ascii_alphabetic() {
-        format!("Key{name}")
-    } else if name.len() == 1 && first.is_ascii_digit() {
-        format!("Digit{name}")
-    } else {
-        name
-    })
 }
 
 /// `Ctrl+Alt+P`, the modifiers first. `Ctrl` covers ⌘ too.
@@ -269,14 +176,15 @@ pub enum Refused {
 }
 
 /// What a press means for `action`: a keystroke, or a refusal. `key` is the character on the
-/// keycap, `physical` its position: on AZERTY, `KeyA` is the key labelled `Q`.
+/// keycap, `physical` its position: on AZERTY, `KeyA` is the key labelled `Q`. A global key is
+/// read as the system will hear it (`platform::shortcuts::BY_POSITION`).
 pub fn capture(
     action: Rebindable,
     (key, physical): (Key, Option<Key>),
     modifiers: Modifiers,
     bindings: &Bindings,
 ) -> Result<String, Refused> {
-    let pressed = if action.scope == Scope::Global {
+    let pressed = if action.scope == Scope::Global && platform::shortcuts::BY_POSITION {
         physical.unwrap_or(key)
     } else {
         key
@@ -302,9 +210,7 @@ pub struct Bindings(BTreeMap<&'static str, String>);
 
 impl Bindings {
     pub fn of(&self, action: Rebindable) -> &str {
-        self.0
-            .get(action.id)
-            .map_or(action.fallback, String::as_str)
+        self.0.get(action.id).map_or(action.fallback, String::as_str)
     }
 
     pub fn is_default(&self, action: Rebindable) -> bool {
@@ -333,15 +239,9 @@ impl Bindings {
     pub fn conflicts(&self) -> Vec<(String, Vec<Rebindable>)> {
         let mut claims: BTreeMap<String, Vec<Rebindable>> = BTreeMap::new();
         for action in every() {
-            claims
-                .entry(self.of(action).to_owned())
-                .or_default()
-                .push(action);
+            claims.entry(self.of(action).to_owned()).or_default().push(action);
         }
-        claims
-            .into_iter()
-            .filter(|(_, actions)| actions.len() > 1)
-            .collect()
+        claims.into_iter().filter(|(_, actions)| actions.len() > 1).collect()
     }
 }
 
@@ -382,22 +282,34 @@ mod tests {
         for name in letters.chain(digits).chain(functions).chain(named) {
             let key = key_named(&name).unwrap_or_else(|| panic!("{name} has no key"));
             assert_eq!(name_of(key).as_deref(), Some(name.as_str()));
-            assert!(code_of(key).is_some(), "{name}");
         }
-        assert_eq!(code_of(Key::A).as_deref(), Some("KeyA"));
-        assert_eq!(code_of(Key::Num1).as_deref(), Some("Digit1"));
-        assert_eq!(code_of(Key::Backtick).as_deref(), Some("Backquote"));
     }
 
+    /// The key labelled Q on AZERTY is where A stands on QWERTY: the one pressed is the one
+    /// that answers, by position on macOS, by its letter elsewhere.
     #[test]
-    fn a_global_key_is_read_by_position_on_azerty_and_on_qwerty() {
+    fn a_global_key_is_read_as_the_system_hears_it() {
         let bindings = Bindings::default();
-        // The key labelled Q on AZERTY is where A stands on QWERTY.
-        let azerty = capture(GLOBAL, (Key::Q, Some(Key::A)), modified(), &bindings);
-        let qwerty = capture(GLOBAL, (Key::A, Some(Key::A)), modified(), &bindings);
 
-        assert_eq!(azerty.as_deref(), Ok("Ctrl+Alt+A"));
-        assert_eq!(azerty, qwerty);
+        let azerty = capture(GLOBAL, (Key::Q, Some(Key::A)), modified(), &bindings);
+
+        let heard = if platform::shortcuts::BY_POSITION { "Ctrl+Alt+A" } else { "Ctrl+Alt+Q" };
+        assert_eq!(azerty.as_deref(), Ok(heard));
+    }
+
+    /// AZERTY's `:` stands where QWERTY's `.` does: named after that place, it would answer on
+    /// another key wherever the system hears characters.
+    #[test]
+    fn a_mark_with_no_name_here_is_refused_rather_than_named_after_its_place() {
+        let bindings = Bindings::default();
+
+        let colon = capture(GLOBAL, (Key::Colon, Some(Key::Period)), modified(), &bindings);
+
+        if platform::shortcuts::BY_POSITION {
+            assert_eq!(colon.as_deref(), Ok("Ctrl+Alt+Period"));
+        } else {
+            assert_eq!(colon, Err(Refused::Unknown));
+        }
     }
 
     #[test]
@@ -417,10 +329,7 @@ mod tests {
             capture(GLOBAL, (Key::J, Some(Key::J)), Modifiers::NONE, &bindings),
             Err(Refused::NeedsModifier)
         );
-        assert_eq!(
-            capture(PIN, (Key::J, Some(Key::J)), Modifiers::NONE, &bindings).as_deref(),
-            Ok("J")
-        );
+        assert_eq!(capture(PIN, (Key::J, Some(Key::J)), Modifiers::NONE, &bindings).as_deref(), Ok("J"));
     }
 
     #[test]
@@ -428,10 +337,7 @@ mod tests {
         let bindings = Bindings::default();
 
         for key in [Key::ArrowLeft, Key::Tab, Key::Escape, Key::Space] {
-            assert_eq!(
-                capture(PIN, (key, Some(key)), Modifiers::NONE, &bindings),
-                Err(Refused::Reserved)
-            );
+            assert_eq!(capture(PIN, (key, Some(key)), Modifiers::NONE, &bindings), Err(Refused::Reserved));
         }
     }
 
@@ -441,13 +347,7 @@ mod tests {
 
         let refused = capture(CHECK, (Key::C, Some(Key::C)), Modifiers::NONE, &bindings);
 
-        assert_eq!(
-            refused,
-            Err(Refused::Taken {
-                accelerator: "C".to_owned(),
-                by: ACTIONS[8],
-            })
-        );
+        assert_eq!(refused, Err(Refused::Taken { accelerator: "C".to_owned(), by: ACTIONS[8] }));
     }
 
     #[test]
@@ -488,5 +388,83 @@ mod tests {
     fn global_keys_keep_the_reference_storage_names() {
         assert_eq!(preference_key(GLOBAL), "devnotes.paletteShortcut");
         assert_eq!(preference_key(PIN), "devnotes.shortcut.canvas.pin");
+    }
+
+    #[test]
+    fn a_keystroke_reads_back_as_it_was_written() {
+        for (written_key, key, modifiers) in [
+            ("P", Key::P, Modifiers::NONE),
+            ("Ctrl+Alt+P", Key::P, modified()),
+            ("Ctrl+Alt+Shift+F5", Key::F5, modified() | Modifiers::SHIFT),
+            (" Ctrl + K ", Key::K, Modifiers::COMMAND),
+            ("Super+Space", Key::Space, Modifiers::MAC_CMD),
+        ] {
+            assert_eq!(parse(written_key), Some((key, modifiers)), "{written_key}");
+        }
+        for unreadable in ["", "Ctrl", "Ctrl+", "Hyper+P", "Ctrl+Nothing", "P+Ctrl", "Ctrl++"] {
+            assert_eq!(parse(unreadable), None, "{unreadable}");
+        }
+    }
+
+    #[test]
+    fn modifiers_are_written_in_one_order_and_super_on_a_global_key_alone() {
+        let all = Modifiers::ALT | Modifiers::SHIFT | Modifiers::CTRL | Modifiers::MAC_CMD;
+
+        assert_eq!(written(all, "P", Scope::Global), "Ctrl+Alt+Shift+Super+P");
+        assert_eq!(written(all, "P", Scope::Canvas), "Ctrl+Alt+Shift+P");
+        assert_eq!(written(Modifiers::COMMAND, "P", Scope::Areas), "Ctrl+P");
+        assert_eq!(written(Modifiers::NONE, "P", Scope::Canvas), "P");
+    }
+
+    /// Its own key pressed again is not taken by another.
+    #[test]
+    fn an_action_keeps_the_key_it_has() {
+        let bindings = Bindings::default();
+
+        assert_eq!(capture(PIN, (Key::P, None), Modifiers::NONE, &bindings).as_deref(), Ok("P"));
+    }
+
+    #[test]
+    fn a_key_moved_away_is_free_for_another() {
+        let mut bindings = Bindings::default();
+        bindings.set(PIN, "J".to_owned());
+
+        assert_eq!(capture(CHECK, (Key::P, None), Modifiers::NONE, &bindings).as_deref(), Ok("P"));
+        assert!(matches!(
+            capture(CHECK, (Key::J, None), Modifiers::NONE, &bindings),
+            Err(Refused::Taken { by, .. }) if by == PIN
+        ));
+    }
+
+    /// The navigation's keys are a global key's like any other.
+    #[test]
+    fn a_global_key_may_be_one_the_navigation_keeps() {
+        let bindings = Bindings::default();
+
+        assert_eq!(
+            capture(GLOBAL, (Key::ArrowUp, Some(Key::ArrowUp)), modified(), &bindings).as_deref(),
+            Ok("Ctrl+Alt+ArrowUp")
+        );
+    }
+
+    #[test]
+    fn a_stored_key_that_does_not_read_answers_on_its_default() {
+        let mut bindings = Bindings::default();
+        bindings.set(PIN, "Hyper+P".to_owned());
+
+        assert_eq!(bindings.of(PIN), "Hyper+P");
+        assert_eq!(bindings.keystroke(PIN), Some((Key::P, Modifiers::NONE)));
+        bindings.reset(PIN);
+        assert!(bindings.is_default(PIN));
+    }
+
+    #[test]
+    fn a_key_with_no_name_is_told_from_one_that_starts_like_a_function_key() {
+        assert_eq!(name_of(Key::F), Some("F".to_owned()));
+        assert_eq!(name_of(Key::F12), Some("F12".to_owned()));
+        for key in [Key::Escape, Key::Plus, Key::Colon] {
+            assert_eq!(name_of(key), None, "{key:?}");
+        }
+        assert_eq!(key_named("Escape"), None, "it could not be written back");
     }
 }

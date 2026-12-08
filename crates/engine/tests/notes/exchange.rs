@@ -1,67 +1,103 @@
 use super::*;
 
-#[test]
-fn an_export_reads_every_live_note_of_a_space() {
-    let mut connection = open_in_memory().unwrap();
-    let personal = space(&mut connection, "Personal");
-    let boulot = space(&mut connection, "Boulot");
-    create(&mut connection, draft(&personal), t0()).unwrap();
-    let elsewhere = create(&mut connection, draft(&boulot), t0()).unwrap();
-    let thrown = create(&mut connection, draft(&personal), t0()).unwrap();
-    trash(&mut connection, &thrown.id, t1()).unwrap();
-
-    let exported = all(&mut connection, Some(&personal)).unwrap();
-
-    assert_eq!(exported.len(), 1);
-    assert_eq!(exported[0].tags, ["api", "auth"]);
-    assert_eq!(all(&mut connection, None).unwrap().len(), 2);
-    assert!(
-        all(&mut connection, None)
-            .unwrap()
-            .iter()
-            .any(|note| note.id == elsewhere.id)
-    );
+/// A note as an export file carries it: its own id and dates, its side tables.
+fn exported(space_id: &str, id: &str, created: &str) -> Note {
+    Note {
+        id: id.to_string(),
+        space_id: space_id.to_string(),
+        folder_id: None,
+        title: id.to_string(),
+        language: Language::Sql,
+        content: "select {{n}}".to_string(),
+        source: "from a file".to_string(),
+        tags: vec!["imported".to_string()],
+        pinned: true,
+        created_at: at(created),
+        updated_at: at(created),
+        lifecycle: NoteLifecycle::Expires { at: t1() },
+        kind: NoteKind::Snippet,
+        priority: Priority::High,
+        items: Vec::new(),
+        placeholder_values: values(&[("n", "1")]),
+    }
 }
 
 #[test]
-fn an_imported_note_keeps_its_identifier_and_its_dates() {
+fn an_imported_note_is_written_as_it_came() {
     let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let mut note = create(&mut connection, draft(&space_id), t0()).unwrap();
-    note.id = "imported".to_string();
+    let space_id = space(&mut connection, "Work");
+    let note = exported(&space_id, "n-1", "2020-01-01T00:00:00.000Z");
 
     assert!(insert_imported(&mut connection, &note).unwrap());
 
-    let found = all(&mut connection, None)
+    assert_eq!(get(&mut connection, "n-1").unwrap(), note);
+}
+
+#[test]
+fn an_import_whose_id_is_taken_writes_nothing() {
+    let mut connection = open_in_memory().unwrap();
+    let space_id = space(&mut connection, "Work");
+    let first = exported(&space_id, "n-1", "2020-01-01T00:00:00.000Z");
+    insert_imported(&mut connection, &first).unwrap();
+    let again = Note { title: "other".to_string(), ..first.clone() };
+
+    assert!(!insert_imported(&mut connection, &again).unwrap());
+    assert_eq!(get(&mut connection, "n-1").unwrap(), first);
+}
+
+/// An id in the trash is taken too: the note there can still come back.
+#[test]
+fn an_import_whose_id_waits_in_the_trash_writes_nothing() {
+    let mut connection = open_in_memory().unwrap();
+    let space_id = space(&mut connection, "Work");
+    let first = exported(&space_id, "n-1", "2020-01-01T00:00:00.000Z");
+    insert_imported(&mut connection, &first).unwrap();
+    trash(&mut connection, "n-1", t1());
+
+    assert!(!insert_imported(&mut connection, &first).unwrap());
+}
+
+#[test]
+fn an_export_takes_the_live_notes_oldest_first_of_a_space_or_all() {
+    let mut connection = open_in_memory().unwrap();
+    let work = space(&mut connection, "Work");
+    let home = space(&mut connection, "Home");
+    for (space_id, id, created) in [
+        (&work, "w-new", "2021-01-01T00:00:00.000Z"),
+        (&work, "w-old", "2020-01-01T00:00:00.000Z"),
+        (&home, "h", "2020-06-01T00:00:00.000Z"),
+        (&work, "w-gone", "2019-01-01T00:00:00.000Z"),
+    ] {
+        insert_imported(&mut connection, &exported(space_id, id, created)).unwrap();
+    }
+    trash(&mut connection, "w-gone", t1());
+    let ids = |notes: Vec<Note>| notes.into_iter().map(|note| note.id).collect::<Vec<_>>();
+
+    assert_eq!(ids(all(&mut connection, Some(&work)).unwrap()), ["w-old", "w-new"]);
+    assert_eq!(ids(all(&mut connection, None).unwrap()), ["w-old", "h", "w-new"]);
+    assert_eq!(all(&mut connection, Some(&work)).unwrap()[0].tags, ["imported"]);
+}
+
+#[test]
+fn notes_chosen_by_id_come_oldest_first_and_only_out_of_the_trash() {
+    let mut connection = open_in_memory().unwrap();
+    let work = space(&mut connection, "Work");
+    for (id, created) in [
+        ("b", "2021-01-01T00:00:00.000Z"),
+        ("a", "2020-01-01T00:00:00.000Z"),
+        ("gone", "2019-01-01T00:00:00.000Z"),
+    ] {
+        insert_imported(&mut connection, &exported(&work, id, created)).unwrap();
+    }
+    trash(&mut connection, "gone", t1());
+    let asked = ["b", "gone", "a", "missing"].map(String::from);
+
+    let chosen: Vec<String> = by_ids(&mut connection, &asked)
         .unwrap()
         .into_iter()
-        .find(|candidate| candidate.id == "imported")
-        .unwrap();
-    assert_eq!(found.created_at, t0());
-    assert_eq!(found.tags, ["api", "auth"]);
-}
+        .map(|note| note.id)
+        .collect();
 
-#[test]
-fn importing_the_same_note_twice_leaves_the_first_one_alone() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let mut note = create(&mut connection, draft(&space_id), t0()).unwrap();
-    note.title = "Écrasé ?".to_string();
-
-    assert!(!insert_imported(&mut connection, &note).unwrap());
-    assert_eq!(list(&mut connection).unwrap()[0].title, "Titre");
-}
-
-#[test]
-fn sharing_a_selection_reads_the_notes_it_names() {
-    let mut connection = open_in_memory().unwrap();
-    let space_id = space(&mut connection, "Personal");
-    let first = create(&mut connection, draft(&space_id), t0()).unwrap();
-    create(&mut connection, draft(&space_id), t0()).unwrap();
-
-    let selected = by_ids(&mut connection, std::slice::from_ref(&first.id)).unwrap();
-
-    assert_eq!(selected.len(), 1);
-    assert_eq!(selected[0].id, first.id);
+    assert_eq!(chosen, ["a", "b"]);
     assert!(by_ids(&mut connection, &[]).unwrap().is_empty());
 }

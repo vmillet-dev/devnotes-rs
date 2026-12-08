@@ -1,7 +1,8 @@
 //! The view flattened into rows of one height each — a section's heading, then its cards a
-//! row at a time — so that only the rows in the viewport are drawn (plan § 3.6). Cards are a
+//! row at a time — so that only the rows in the viewport are drawn. Cards are a
 //! fixed height in a grid of `repeat(auto-fill, minmax(220px, 1fr))`: the rows are uniform.
 
+use crate::theme::tokens::gap;
 use std::ops::Range;
 
 use engine::notes::view::NotesView;
@@ -9,7 +10,7 @@ use engine::notes::view::NotesView;
 const CARD_MIN_WIDTH: f32 = 220.0;
 /// A heading's line, 11 px uppercase, and the 12 px under it.
 pub const HEADING_HEIGHT: f32 = 15.0;
-const HEADING_GAP: f32 = 12.0;
+const HEADING_GAP: f32 = gap::GROUPS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Row {
@@ -40,11 +41,7 @@ impl Rows {
         let columns = columns(width, grid);
         #[expect(clippy::cast_precision_loss, reason = "a handful of columns")]
         let card_width = ((width - grid * (columns - 1) as f32) / columns as f32).max(0.0);
-        let mut rows = Self {
-            columns,
-            card_width,
-            ..Self::default()
-        };
+        let mut rows = Self { columns, card_width, ..Self::default() };
         for (index, shown) in view.sections.iter().enumerate() {
             let cells = shown.cards.len() + usize::from(shown.show_create_ghost);
             let after = if cells == 0 { section } else { HEADING_GAP };
@@ -53,13 +50,7 @@ impl Rows {
             while first < cells {
                 let last = first + columns >= cells;
                 let gap = if last { section } else { grid };
-                rows.push(
-                    Row::Cards {
-                        section: index,
-                        first,
-                    },
-                    card + gap,
-                );
+                rows.push(Row::Cards { section: index, first }, card + gap);
                 first += columns;
             }
         }
@@ -87,40 +78,25 @@ impl Rows {
     /// The rows that cross `top..bottom`, with where each starts.
     /// Where the row holding note `id` starts, if the view holds it.
     pub fn top_of(&self, view: &NotesView, id: &str) -> Option<f32> {
-        let (section, at) = view
-            .sections
-            .iter()
-            .enumerate()
-            .find_map(|(section, shown)| {
-                shown
-                    .cards
-                    .iter()
-                    .position(|card| card.id == id)
-                    .map(|at| (section, at))
-            })?;
-        self.all
-            .iter()
-            .zip(&self.tops)
-            .find_map(|(row, top)| match row {
-                Row::Cards { section: s, first }
-                    if *s == section && (*first..*first + self.columns).contains(&at) =>
-                {
-                    Some(*top)
-                }
-                _ => None,
-            })
+        let (section, at) = view.sections.iter().enumerate().find_map(|(section, shown)| {
+            shown.cards.iter().position(|card| card.id == id).map(|at| (section, at))
+        })?;
+        self.all.iter().zip(&self.tops).find_map(|(row, top)| match row {
+            Row::Cards { section: s, first }
+                if *s == section && (*first..*first + self.columns).contains(&at) =>
+            {
+                Some(*top)
+            }
+            _ => None,
+        })
     }
 
     pub fn visible(&self, top: f32, bottom: f32) -> impl Iterator<Item = (f32, Row)> + '_ {
-        self.range(top, bottom)
-            .map(|index| (self.tops[index], self.all[index]))
+        self.range(top, bottom).map(|index| (self.tops[index], self.all[index]))
     }
 
     fn range(&self, top: f32, bottom: f32) -> Range<usize> {
-        let first = self
-            .tops
-            .partition_point(|&start| start <= top)
-            .saturating_sub(1);
+        let first = self.tops.partition_point(|&start| start <= top).saturating_sub(1);
         let end = self.tops.partition_point(|&start| start < bottom);
         first..end.max(first)
     }

@@ -2,6 +2,7 @@
 //! its name, value and kind; one blank row at the end becomes a row once typed in. A secret stays
 //! masked until asked for, and what cannot be used is said under the table.
 
+use crate::theme::tokens::font;
 use std::collections::HashSet;
 
 use egui::{Id, Rect, Stroke, Ui, UiBuilder, Vec2, pos2};
@@ -95,8 +96,7 @@ pub(crate) fn show(
     for at in 0..=rows.len() {
         #[expect(clippy::cast_precision_loss, reason = "rows of a table")]
         let top = frame.top() + (at + 1) as f32 * ROW;
-        ui.painter()
-            .hline(frame.x_range(), top + 0.5, Stroke::new(1.0, p.line_soft));
+        ui.painter().hline(frame.x_range(), top + 0.5, Stroke::new(1.0, p.line_soft));
         let cell = Cell {
             id: id.with(at),
             top,
@@ -147,36 +147,18 @@ fn row_of(
     let tr = |key| i18n::translate(language, key, &[]);
     let mut changed = false;
     if !cell.blank {
-        let label = i18n::translate(
-            language,
-            keys::http::table::ENABLE,
-            &[("key", row.name.as_str().into())],
-        );
+        let label =
+            i18n::translate(language, keys::http::table::ENABLE, &[("key", row.name.as_str().into())]);
         let rect = Columns::at(columns.check, cell.top);
         changed |= table::tick(ui, rect, &mut row.enabled, &label, "http-variable-enabled");
     }
-    let ink = if row.enabled || cell.blank {
-        p.text_0
-    } else {
-        p.text_2
-    };
-    let faulty_name = matches!(
-        cell.fault,
-        Some(VariableFault::Name | VariableFault::Duplicate)
-    );
-    let hint = if cell.blank {
-        tr(keys::http::variables::NEW_NAME)
-    } else {
-        String::new()
-    };
+    let ink = if row.enabled || cell.blank { p.text_0 } else { p.text_2 };
+    let faulty_name = matches!(cell.fault, Some(VariableFault::Name | VariableFault::Duplicate));
+    let hint = if cell.blank { tr(keys::http::variables::NEW_NAME) } else { String::new() };
     changed |= table::text_cell(
         ui,
         (Columns::at(columns.name, cell.top), cell.id.with("name")),
-        (
-            &mut row.name,
-            &tr(keys::http::variables::NAME),
-            "http-variable-name",
-        ),
+        (&mut row.name, &tr(keys::http::variables::NAME), "http-variable-name"),
         (&hint, if faulty_name { p.red } else { ink }, true, false),
     )
     .changed();
@@ -184,9 +166,7 @@ fn row_of(
     let hidden = secret && !revealed.contains(&cell.at);
     let mut value_rect = Columns::at(columns.value, cell.top);
     if secret {
-        let eye = value_rect
-            .split_left_right_at_x(value_rect.right() - 28.0)
-            .1;
+        let eye = value_rect.split_left_right_at_x(value_rect.right() - 28.0).1;
         value_rect.set_right(eye.left());
         reveal(ui, eye, (&row.name, cell.at), revealed, language);
     }
@@ -199,11 +179,7 @@ fn row_of(
     changed |= table::text_cell(
         ui,
         (value_rect, cell.id.with("value")),
-        (
-            &mut row.value,
-            &tr(keys::http::variables::VALUE),
-            "http-variable-value",
-        ),
+        (&mut row.value, &tr(keys::http::variables::VALUE), "http-variable-value"),
         ("", if faulty_value { p.red } else { ink }, true, hidden),
     )
     .changed();
@@ -238,11 +214,8 @@ fn reveal(
 
 /// « filled by Login », at the end of the value: a click opens that request. `true` on a click.
 fn filled_by(ui: &mut Ui, value: &mut Rect, filled: &FilledBy, language: i18n::Language) -> bool {
-    let label = i18n::translate(
-        language,
-        keys::http::variables::FILLED_BY,
-        &[("name", filled.name.as_str().into())],
-    );
+    let label =
+        i18n::translate(language, keys::http::variables::FILLED_BY, &[("name", filled.name.as_str().into())]);
     let width = Button::width(ui, &label);
     let rect = Rect::from_min_max(pos2(value.right() - width, value.top()), value.max);
     value.set_right(rect.left());
@@ -272,18 +245,12 @@ fn kind_cell(
         (VariableKind::Number, names[1].as_str()),
         (VariableKind::Secret, names[2].as_str()),
     ];
-    let label = i18n::translate(
-        language,
-        keys::http::variables::KIND_OF,
-        &[("name", row.name.as_str().into())],
-    );
+    let label =
+        i18n::translate(language, keys::http::variables::KIND_OF, &[("name", row.name.as_str().into())]);
     let rect = Columns::at(columns.kind, cell.top).shrink2(Vec2::new(8.0, 4.0));
-    let mut over = ui.new_child(
-        UiBuilder::new()
-            .scope_id(cell.id.with("kind"))
-            .max_rect(rect),
-    );
+    let mut over = ui.new_child(UiBuilder::new().scope_id(cell.id.with("kind")).max_rect(rect));
     ChoiceMenu::new(&label, "http-variable-kind", &options)
+        .keyed(|kind| kind.as_str().to_owned())
         .show(&mut over, &mut row.kind)
         .changed()
 }
@@ -293,19 +260,19 @@ fn said(ui: &mut Ui, faults: &[Option<VariableFault>], language: i18n::Language)
     let p = palette(ui.ctx());
     for (fault, key) in [
         (VariableFault::Name, keys::http::variables::faults::NAME),
-        (
-            VariableFault::Duplicate,
-            keys::http::variables::faults::DUPLICATE,
-        ),
+        (VariableFault::Duplicate, keys::http::variables::faults::DUPLICATE),
         (VariableFault::Number, keys::http::variables::faults::NUMBER),
     ] {
         if !faults.contains(&Some(fault)) {
             continue;
         }
         let words = egui::RichText::new(i18n::translate(language, key, &[]))
-            .size(12.0)
+            .size(font::LABEL)
             .color(p.red);
         let shown = ui.add(egui::Label::new(words).wrap());
         widgets::address(ui, &shown, "http-variable-fault");
     }
 }
+
+#[cfg(test)]
+mod tests;

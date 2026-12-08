@@ -1,5 +1,3 @@
-#![allow(clippy::needless_pass_by_value)]
-
 pub mod board;
 pub mod model;
 pub mod store;
@@ -11,18 +9,19 @@ use crate::count::saturating_u32 as count;
 use crate::db::lock;
 use crate::error::AppError;
 use crate::index::Changed;
+use crate::notes::model::{HeldNotes, NotePlacement};
 
 use board::{
     BoardArrangement, BoardQuery, BoardScope, BoardView, CardPlacement, Occupancy, PreviewLines,
     ZonePlacement,
 };
-use model::{Folder, FolderColour, FolderDraft, FolderMove, Lineage, NoteFiling};
+use model::{Folder, FolderColour, FolderContents, FolderDraft, FolderMove, Lineage, NoteFiling};
 
 /// The second way to look at a space, one level at a time: the root's sub-folders as zones,
 /// each gathering what is under it, and what is filed in the root itself free beside them. It
 /// reads the whole space and marks what matches rather than narrowing. A card names its folder
 /// only when it comes from below its zone — a chip naming the zone it sits in is noise.
-pub fn board_view(engine: &Engine, query: BoardQuery) -> Result<BoardView, AppError> {
+pub fn board_view(engine: &Engine, query: &BoardQuery) -> Result<BoardView, AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
@@ -51,7 +50,7 @@ pub fn board_view(engine: &Engine, query: BoardQuery) -> Result<BoardView, AppEr
 
     drop(connection);
 
-    let mut view = board::build(notes, &folders, &frames, &positions, facets, &query);
+    let mut view = board::build(notes, &folders, &frames, &positions, &facets, query);
     decorations.apply(view.notes_mut());
     view.keep_chips_from_below();
 
@@ -63,124 +62,114 @@ pub fn board_view(engine: &Engine, query: BoardQuery) -> Result<BoardView, AppEr
 /// also the undo of [`arrange_board`], with the layout that one answered.
 pub fn save_board_layout(
     engine: &Engine,
-    root_id: Option<String>,
-    zones: Vec<ZonePlacement>,
-    cards: Vec<CardPlacement>,
+    root_id: Option<&String>,
+    zones: &[ZonePlacement],
+    cards: &[CardPlacement],
 ) -> Result<(), AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(store::board::save_layout(
-        &mut connection,
-        root_id.as_deref(),
-        &zones,
-        &cards,
-    )?)
+    Ok(store::board::save_layout(&mut connection, root_id.map(std::string::String::as_str), zones, cards)?)
 }
 
 /// `None` = every space, like [`crate::notes::view::NotesQuery::space_id`].
-pub fn list_folders(engine: &Engine, space_id: Option<String>) -> Result<Vec<Folder>, AppError> {
+pub fn list_folders(engine: &Engine, space_id: Option<&String>) -> Result<Vec<Folder>, AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(store::list(&mut connection, space_id.as_deref())?)
+    Ok(store::list(&mut connection, space_id.map(std::string::String::as_str))?)
 }
 
-pub fn create_folder(engine: &Engine, draft: FolderDraft) -> Result<Folder, AppError> {
+pub fn create_folder(engine: &Engine, draft: &FolderDraft) -> Result<Folder, AppError> {
     engine.write(|db| {
         let name = draft.validated_name()?;
 
         let mut connection = lock(db)?;
 
-        let answer = store::create(
-            &mut connection,
-            &draft.space_id,
-            draft.parent_id.as_deref(),
-            &name,
-            Utc::now(),
-        )?;
-        let changed = Changed {
-            folders: true,
-            ..Changed::default()
-        };
+        let answer =
+            store::create(&mut connection, &draft.space_id, draft.parent_id.as_deref(), &name, Utc::now())?;
+        let changed = Changed { folders: true, ..Changed::default() };
         Ok((answer, changed))
     })
 }
 
-pub fn rename_folder(engine: &Engine, id: String, name: String) -> Result<Folder, AppError> {
+pub fn rename_folder(engine: &Engine, id: &str, name: &str) -> Result<Folder, AppError> {
     engine.write(|db| {
-        let name = model::validated_name(&name)?;
+        let name = model::validated_name(name)?;
 
         let mut connection = lock(db)?;
 
-        let answer = store::rename(&mut connection, &id, &name)?;
-        let changed = Changed {
-            folders: true,
-            ..Changed::default()
-        };
+        let answer = store::rename(&mut connection, id, &name)?;
+        let changed = Changed { folders: true, ..Changed::default() };
         Ok((answer, changed))
     })
 }
 
-pub fn recolour_folder(
-    engine: &Engine,
-    id: String,
-    colour: FolderColour,
-) -> Result<Folder, AppError> {
+pub fn recolour_folder(engine: &Engine, id: &str, colour: FolderColour) -> Result<Folder, AppError> {
     engine.write(|db| {
         let mut connection = lock(db)?;
 
-        let answer = store::recolour(&mut connection, &id, colour)?;
-        let changed = Changed {
-            folders: true,
-            ..Changed::default()
-        };
+        let answer = store::recolour(&mut connection, id, colour)?;
+        let changed = Changed { folders: true, ..Changed::default() };
         Ok((answer, changed))
     })
 }
 
-/// Under another folder of its space, `None` at its top, with everything it holds. The answer
-/// is where it was: what [`move_folder_back`] puts back.
+/// Under a folder of `space_id`, `None` at its top, with everything it holds: into another
+/// space its sub-tree and the notes filed in it go along. The answer is where it was: what
+/// [`move_folder_back`] puts back.
 pub fn move_folder(
     engine: &Engine,
-    id: String,
-    parent_id: Option<String>,
+    id: &str,
+    (space_id, parent_id): (&str, Option<&String>),
 ) -> Result<FolderMove, AppError> {
     engine.write(|db| {
         let mut connection = lock(db)?;
 
-        let answer = store::move_to(&mut connection, &id, parent_id.as_deref())?;
-        let changed = Changed {
-            folders: true,
-            ..Changed::default()
-        };
+        let answer =
+            store::move_to(&mut connection, id, (space_id, parent_id.map(std::string::String::as_str)))?;
+        let changed = Changed { folders: true, ..Changed::notes(answer.notes.clone()) };
         Ok((answer, changed))
     })
 }
 
 /// The undo of [`move_folder`]; `false` when its old parent is gone or no longer a place for it.
-pub fn move_folder_back(engine: &Engine, was: FolderMove) -> Result<bool, AppError> {
+pub fn move_folder_back(engine: &Engine, was: &FolderMove) -> Result<bool, AppError> {
     engine.write(|db| {
         let mut connection = lock(db)?;
 
-        let answer = store::move_back(&mut connection, &was)?;
-        let changed = Changed {
-            folders: true,
-            ..Changed::default()
-        };
-        Ok((answer, changed))
+        let went = store::move_back(&mut connection, was)?;
+        let changed = Changed { folders: true, ..Changed::notes(went.clone().unwrap_or_default()) };
+        Ok((went.is_some(), changed))
     })
 }
 
-/// No refuge, unlike [`crate::spaces::delete_space`]: what it held goes to its parent, or
-/// loose at the top of the space. `lines` sizes the rows the parent's zone grows by.
-pub fn delete_folder(engine: &Engine, id: String, lines: PreviewLines) -> Result<(), AppError> {
+/// What deleting the folder would keep or trash, counted under the lock: its live notes and its
+/// sub-folders, all the way down.
+pub fn count_folder_contents(engine: &Engine, id: &str) -> Result<FolderContents, AppError> {
+    let db = &engine.db;
+    let mut connection = lock(db)?;
+
+    Ok(store::contents(&mut connection, id)?)
+}
+
+/// No refuge, unlike [`crate::spaces::delete_space`]: what it held goes to its parent, or loose
+/// at the top of the space. With `HeldNotes::Trash` its sub-folders go with it and every note
+/// under it goes to the trash, restored loose in the space. `lines` sizes the rows the parent's
+/// zone grows by. Answers how many live notes it held.
+pub fn delete_folder(
+    engine: &Engine,
+    id: &str,
+    lines: PreviewLines,
+    held: HeldNotes,
+) -> Result<u32, AppError> {
     engine.write(|db| {
         let mut connection = lock(db)?;
 
-        store::delete(&mut connection, &id, lines.card_height())?;
+        let trashed_at = (held == HeldNotes::Trash).then(Utc::now);
+        let held = store::delete(&mut connection, id, lines.card_height(), trashed_at)?;
         let changed = Changed::everything();
-        Ok(((), changed))
+        Ok((count(held), changed))
     })
 }
 
@@ -189,8 +178,8 @@ pub fn delete_folder(engine: &Engine, id: String, lines: PreviewLines) -> Result
 /// rows a zone grows by to show what was filed into it.
 pub fn file_notes(
     engine: &Engine,
-    ids: Vec<String>,
-    folder_id: Option<String>,
+    ids: &[String],
+    folder_id: Option<&String>,
     lines: PreviewLines,
 ) -> Result<Vec<NoteFiling>, AppError> {
     engine.write(|db| {
@@ -198,12 +187,28 @@ pub fn file_notes(
 
         let answer = store::file_many(
             &mut connection,
-            &ids,
-            folder_id.as_deref(),
-            Utc::now(),
+            ids,
+            folder_id.map(std::string::String::as_str),
             lines.card_height(),
         )?;
-        let changed = Changed::notes(ids.clone());
+        let changed = Changed::notes(ids.to_vec());
+        Ok((answer, changed))
+    })
+}
+
+/// Into a folder from whatever space each note is in, the folder's own becoming theirs. Undone
+/// by [`crate::notes::move_notes_back`].
+pub fn move_notes_into(
+    engine: &Engine,
+    ids: &[String],
+    folder_id: &str,
+    lines: PreviewLines,
+) -> Result<Vec<NotePlacement>, AppError> {
+    engine.write(|db| {
+        let mut connection = lock(db)?;
+
+        let answer = store::move_into(&mut connection, ids, folder_id, lines.card_height())?;
+        let changed = Changed::notes(ids.to_vec());
         Ok((answer, changed))
     })
 }
@@ -211,17 +216,13 @@ pub fn file_notes(
 /// The undo of [`file_notes`]: each note goes back to the folder it left, or to loose.
 pub fn file_notes_back(
     engine: &Engine,
-    filings: Vec<NoteFiling>,
+    filings: &[NoteFiling],
     lines: PreviewLines,
 ) -> Result<u32, AppError> {
     engine.write(|db| {
         let mut connection = lock(db)?;
 
-        let answer = count(store::restore_filings(
-            &mut connection,
-            &filings,
-            lines.card_height(),
-        )?);
+        let answer = count(store::restore_filings(&mut connection, filings, lines.card_height())?);
         let changed = Changed::notes(filings.iter().map(|one| one.note_id.clone()));
         Ok((answer, changed))
     })
@@ -232,8 +233,8 @@ pub fn file_notes_back(
 /// undo.
 pub fn arrange_board(
     engine: &Engine,
-    space_id: String,
-    root_id: Option<String>,
+    space_id: &str,
+    root_id: Option<&String>,
     scope: BoardScope,
     lines: PreviewLines,
 ) -> Result<BoardArrangement, AppError> {
@@ -242,8 +243,8 @@ pub fn arrange_board(
 
     Ok(store::board::arrange(
         &mut connection,
-        &space_id,
-        root_id.as_deref(),
+        space_id,
+        root_id.map(std::string::String::as_str),
         scope,
         lines.card_height(),
     )?)

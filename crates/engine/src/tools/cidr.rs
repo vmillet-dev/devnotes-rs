@@ -11,7 +11,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
 
 use ipnet::{IpNet, ipv4_mask_to_prefix, ipv6_mask_to_prefix};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 pub use forms::{CidrForms, ReverseDns};
 pub use masks::MaskRow;
@@ -24,8 +24,7 @@ const SPLIT_CHOICES: u8 = 3;
 /// 2¹²⁸, the addresses of `::/0`: one more than a `u128` holds.
 const ALL_IPV6: &str = "340282366920938463463374607431768211456";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IpFamily {
     V4,
     V6,
@@ -40,8 +39,7 @@ impl IpFamily {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct CidrRequest {
     pub network: String,
     /// `None` reads the family from the text.
@@ -86,8 +84,7 @@ pub enum BlockKind {
     Mixed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CidrBlock {
     pub family: IpFamily,
     pub cidr: String,
@@ -117,12 +114,7 @@ pub struct CidrBlock {
     pub forms: CidrForms,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CidrMembership {
     Empty,
     Unreadable,
@@ -133,15 +125,13 @@ pub enum CidrMembership {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Subnet {
     pub cidr: String,
     pub usable: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CidrSplit {
     pub prefix: u8,
     pub subnets: Vec<Subnet>,
@@ -149,8 +139,7 @@ pub struct CidrSplit {
     pub more: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CidrAnswer {
     pub block: Option<CidrBlock>,
     pub problem: Option<CidrProblem>,
@@ -206,11 +195,7 @@ impl Net {
 }
 
 fn ones(count: u8) -> u128 {
-    if count >= 128 {
-        u128::MAX
-    } else {
-        (1 << count) - 1
-    }
+    if count >= 128 { u128::MAX } else { (1 << count) - 1 }
 }
 
 fn address(family: IpFamily, value: u128) -> String {
@@ -250,9 +235,7 @@ pub fn describe(request: &CidrRequest) -> CidrAnswer {
             return answer;
         }
     };
-    answer.split_choices = (net.prefix + 1..=net.bits())
-        .take(usize::from(SPLIT_CHOICES))
-        .collect();
+    answer.split_choices = (net.prefix + 1..=net.bits()).take(usize::from(SPLIT_CHOICES)).collect();
     answer.split = request
         .split
         .filter(|prefix| (net.prefix + 1..=net.bits()).contains(prefix))
@@ -294,11 +277,7 @@ fn parse(text: &str) -> Result<(Net, u128), CidrProblem> {
         _ => return Err(CidrProblem::Unreadable),
     };
     let (family, typed) = split_ip(ip);
-    let mut net = Net {
-        family,
-        network: typed,
-        prefix,
-    };
+    let mut net = Net { family, network: typed, prefix };
     net.network = typed & net.net_mask();
     Ok((net, typed))
 }
@@ -311,26 +290,14 @@ fn forced(net: Net, typed: u128, family: Option<IpFamily>) -> Result<(Net, u128)
             Ok((net, typed))
         }
         (IpFamily::V4, Some(IpFamily::V6)) => Ok((
-            Net {
-                family: IpFamily::V6,
-                network: MAPPED | net.network,
-                prefix: net.prefix + 96,
-            },
+            Net { family: IpFamily::V6, network: MAPPED | net.network, prefix: net.prefix + 96 },
             MAPPED | typed,
         )),
         (IpFamily::V6, Some(IpFamily::V4)) => {
-            let mapped = Net {
-                family: IpFamily::V6,
-                network: MAPPED,
-                prefix: 96,
-            };
+            let mapped = Net { family: IpFamily::V6, network: MAPPED, prefix: 96 };
             if mapped.holds(net) {
                 Ok((
-                    Net {
-                        family: IpFamily::V4,
-                        network: net.network & ones(32),
-                        prefix: net.prefix - 96,
-                    },
+                    Net { family: IpFamily::V4, network: net.network & ones(32), prefix: net.prefix - 96 },
                     typed & ones(32),
                 ))
             } else {
@@ -380,11 +347,7 @@ fn host_range(net: Net) -> (u128, u128) {
 
 /// `2^bits`, in digits: `::/0` holds one more than a `u128`.
 fn count(bits: u8) -> String {
-    if bits >= 128 {
-        ALL_IPV6.to_owned()
-    } else {
-        (1_u128 << bits).to_string()
-    }
+    if bits >= 128 { ALL_IPV6.to_owned() } else { (1_u128 << bits).to_string() }
 }
 
 /// The network and broadcast addresses are not hosts, but on a `/31` (RFC 3021) and a `/32`.
@@ -407,18 +370,10 @@ fn blocks_between(family: IpFamily, mut start: u128, end: u128) -> Vec<Net> {
     let mut blocks = Vec::new();
     loop {
         let mut host_bits = u8::try_from(start.trailing_zeros().min(u32::from(bits))).unwrap_or(0);
-        while host_bits > 0
-            && start
-                .checked_add(ones(host_bits))
-                .is_none_or(|last| last > end)
-        {
+        while host_bits > 0 && start.checked_add(ones(host_bits)).is_none_or(|last| last > end) {
             host_bits -= 1;
         }
-        let block = Net {
-            family,
-            network: start,
-            prefix: bits - host_bits,
-        };
+        let block = Net { family, network: start, prefix: bits - host_bits };
         blocks.push(block);
         if block.last() >= end {
             return blocks;
@@ -454,24 +409,11 @@ fn binary(net: Net) -> (String, String) {
 fn special(family: IpFamily) -> Vec<(Net, BlockKind)> {
     let v4 = |a: u8, b: u8, c: u8, d: u8, prefix, kind| {
         (
-            Net {
-                family: IpFamily::V4,
-                network: u128::from(u32::from(Ipv4Addr::new(a, b, c, d))),
-                prefix,
-            },
+            Net { family: IpFamily::V4, network: u128::from(u32::from(Ipv4Addr::new(a, b, c, d))), prefix },
             kind,
         )
     };
-    let v6 = |network: u128, prefix, kind| {
-        (
-            Net {
-                family: IpFamily::V6,
-                network,
-                prefix,
-            },
-            kind,
-        )
-    };
+    let v6 = |network: u128, prefix, kind| (Net { family: IpFamily::V6, network, prefix }, kind);
     let mut table = match family {
         IpFamily::V4 => vec![
             v4(0, 0, 0, 0, 8, BlockKind::ThisNetwork),
@@ -529,9 +471,7 @@ fn membership(net: Net, member: &str) -> CidrMembership {
     };
     let (family, value) = split_ip(ip);
     if family == net.family && net.contains(value) {
-        CidrMembership::Inside {
-            host: (value - net.network).to_string(),
-        }
+        CidrMembership::Inside { host: (value - net.network).to_string() }
     } else {
         CidrMembership::Outside
     }
@@ -544,22 +484,11 @@ fn split(net: Net, prefix: u8) -> CidrSplit {
         .take_while(|index: &u128| count_bits >= 128 || *index < (1_u128 << count_bits))
         .take(SUBNETS_SHOWN)
         .map(|index| {
-            let subnet = Net {
-                family: net.family,
-                network: net.network + (index << step_bits),
-                prefix,
-            };
-            Subnet {
-                cidr: subnet.cidr(),
-                usable: usable(subnet),
-            }
+            let subnet = Net { family: net.family, network: net.network + (index << step_bits), prefix };
+            Subnet { cidr: subnet.cidr(), usable: usable(subnet) }
         })
         .collect();
-    CidrSplit {
-        prefix,
-        subnets,
-        more: more_than_shown(count_bits),
-    }
+    CidrSplit { prefix, subnets, more: more_than_shown(count_bits) }
 }
 
 fn more_than_shown(count_bits: u8) -> String {
@@ -586,9 +515,7 @@ mod tests {
     }
 
     fn block_of(network: &str) -> CidrBlock {
-        ask(network)
-            .block
-            .unwrap_or_else(|| panic!("{network} read as a block"))
+        ask(network).block.unwrap_or_else(|| panic!("{network} read as a block"))
     }
 
     fn member(network: &str, member: &str) -> CidrMembership {
@@ -623,15 +550,9 @@ mod tests {
         assert_eq!((block.prefix, block.host_bits), (21, 11));
         assert_eq!(block.mask.as_deref(), Some("255.255.248.0"));
         assert_eq!(block.inverse_mask.as_deref(), Some("0.0.7.255"));
-        assert_eq!(
-            (block.first.as_str(), block.last.as_str()),
-            ("10.24.8.1", "10.24.15.254")
-        );
+        assert_eq!((block.first.as_str(), block.last.as_str()), ("10.24.8.1", "10.24.15.254"));
         assert_eq!(block.broadcast.as_deref(), Some("10.24.15.255"));
-        assert_eq!(
-            (block.usable.as_str(), block.addresses.as_str()),
-            ("2046", "2048")
-        );
+        assert_eq!((block.usable.as_str(), block.addresses.as_str()), ("2046", "2048"));
         assert_eq!(
             (block.binary_network.as_str(), block.binary_host.as_str()),
             ("00001010.00011000.00001", "000.00000000")
@@ -649,14 +570,8 @@ mod tests {
     #[test]
     fn a_mask_reads_as_its_prefix_and_a_mask_with_holes_is_refused() {
         assert_eq!(block_of("192.168.1.0 255.255.255.0").cidr, "192.168.1.0/24");
-        assert_eq!(
-            ask("10.0.0.0 255.0.255.0").problem,
-            Some(CidrProblem::MaskWithHoles)
-        );
-        assert_eq!(
-            ask("10.0.0.0 ffff::").problem,
-            Some(CidrProblem::WrongFamily)
-        );
+        assert_eq!(ask("10.0.0.0 255.0.255.0").problem, Some(CidrProblem::MaskWithHoles));
+        assert_eq!(ask("10.0.0.0 ffff::").problem, Some(CidrProblem::WrongFamily));
     }
 
     #[test]
@@ -671,10 +586,7 @@ mod tests {
     #[test]
     fn slash_0_and_slash_8_count_their_addresses() {
         let all = block_of("0.0.0.0/0");
-        assert_eq!(
-            (all.addresses.as_str(), all.usable.as_str()),
-            ("4294967296", "4294967294")
-        );
+        assert_eq!((all.addresses.as_str(), all.usable.as_str()), ("4294967296", "4294967294"));
         assert_eq!(all.kind, BlockKind::Mixed);
 
         let eight = block_of("10.0.0.0/8");
@@ -685,18 +597,12 @@ mod tests {
     #[test]
     fn a_slash_31_and_a_slash_32_have_no_network_nor_broadcast_to_take_away() {
         let pair = block_of("192.0.2.4/31");
-        assert_eq!(
-            (pair.first.as_str(), pair.last.as_str()),
-            ("192.0.2.4", "192.0.2.5")
-        );
+        assert_eq!((pair.first.as_str(), pair.last.as_str()), ("192.0.2.4", "192.0.2.5"));
         assert_eq!((pair.broadcast, pair.usable.as_str()), (None, "2"));
 
         let one = block_of("192.0.2.4");
         assert_eq!(one.cidr, "192.0.2.4/32");
-        assert_eq!(
-            (one.first.as_str(), one.last.as_str()),
-            ("192.0.2.4", "192.0.2.4")
-        );
+        assert_eq!((one.first.as_str(), one.last.as_str()), ("192.0.2.4", "192.0.2.4"));
         assert_eq!((one.broadcast, one.usable.as_str()), (None, "1"));
         assert_eq!(one.binary_host, "");
     }
@@ -708,14 +614,8 @@ mod tests {
             (block.kind, block.range)
         };
 
-        assert_eq!(
-            kind("10.24.8.0/21"),
-            (BlockKind::Private, Some("10.0.0.0/8".to_owned()))
-        );
-        assert_eq!(
-            kind("172.20.0.0/16"),
-            (BlockKind::Private, Some("172.16.0.0/12".to_owned()))
-        );
+        assert_eq!(kind("10.24.8.0/21"), (BlockKind::Private, Some("10.0.0.0/8".to_owned())));
+        assert_eq!(kind("172.20.0.0/16"), (BlockKind::Private, Some("172.16.0.0/12".to_owned())));
         assert_eq!(kind("100.64.0.0/10").0, BlockKind::SharedAddressSpace);
         assert_eq!(kind("127.0.0.1").0, BlockKind::Loopback);
         assert_eq!(kind("169.254.10.0/24").0, BlockKind::LinkLocal);
@@ -738,10 +638,7 @@ mod tests {
 
         assert_eq!(block.cidr, "2001:db8:0:1::/64");
         assert!(block.normalised);
-        assert_eq!(
-            (block.mask, block.inverse_mask, block.broadcast),
-            (None, None, None)
-        );
+        assert_eq!((block.mask, block.inverse_mask, block.broadcast), (None, None, None));
         assert_eq!(block.first, "2001:db8:0:1::");
         assert_eq!(block.last, "2001:db8:0:1:ffff:ffff:ffff:ffff");
         assert_eq!(block.addresses, "18446744073709551616");
@@ -753,10 +650,7 @@ mod tests {
     #[test]
     fn an_ipv6_slash_128_is_one_address_and_slash_0_all_of_them_exactly() {
         let one = block_of("2001:db8::1/128");
-        assert_eq!(
-            (one.addresses.as_str(), one.first.as_str()),
-            ("1", "2001:db8::1")
-        );
+        assert_eq!((one.addresses.as_str(), one.first.as_str()), ("1", "2001:db8::1"));
 
         assert_eq!(block_of("::/0").addresses, ALL_IPV6);
     }
@@ -779,44 +673,20 @@ mod tests {
 
         let back = forced("::ffff:10.0.0.0/104", IpFamily::V4).block.unwrap();
         assert_eq!(back.cidr, "10.0.0.0/8");
-        assert_eq!(
-            forced("2001:db8::/32", IpFamily::V4).problem,
-            Some(CidrProblem::WrongFamily)
-        );
+        assert_eq!(forced("2001:db8::/32", IpFamily::V4).problem, Some(CidrProblem::WrongFamily));
     }
 
     #[test]
     fn an_address_is_inside_at_its_host_number_and_outside_past_the_edges() {
-        assert_eq!(
-            member("10.24.8.0/21", "10.24.12.40"),
-            CidrMembership::Inside {
-                host: "1064".to_owned()
-            }
-        );
-        assert_eq!(
-            member("10.24.8.0/21", "10.24.8.0"),
-            CidrMembership::Inside {
-                host: "0".to_owned()
-            }
-        );
+        assert_eq!(member("10.24.8.0/21", "10.24.12.40"), CidrMembership::Inside { host: "1064".to_owned() });
+        assert_eq!(member("10.24.8.0/21", "10.24.8.0"), CidrMembership::Inside { host: "0".to_owned() });
         assert_eq!(
             member("10.24.8.0/21", "10.24.15.255"),
-            CidrMembership::Inside {
-                host: "2047".to_owned()
-            }
+            CidrMembership::Inside { host: "2047".to_owned() }
         );
-        assert_eq!(
-            member("10.24.8.0/21", "10.24.16.0"),
-            CidrMembership::Outside
-        );
-        assert_eq!(
-            member("10.24.8.0/21", "10.24.7.255"),
-            CidrMembership::Outside
-        );
-        assert_eq!(
-            member("10.24.8.0/21", "2001:db8::1"),
-            CidrMembership::Outside
-        );
+        assert_eq!(member("10.24.8.0/21", "10.24.16.0"), CidrMembership::Outside);
+        assert_eq!(member("10.24.8.0/21", "10.24.7.255"), CidrMembership::Outside);
+        assert_eq!(member("10.24.8.0/21", "2001:db8::1"), CidrMembership::Outside);
         assert_eq!(member("10.24.8.0/21", "10.24"), CidrMembership::Unreadable);
         assert_eq!(member("10.24.8.0/21", " "), CidrMembership::Empty);
     }
@@ -831,21 +701,12 @@ mod tests {
         assert_eq!(
             split.subnets,
             vec![
-                Subnet {
-                    cidr: "10.24.8.0/22".to_owned(),
-                    usable: "1022".to_owned()
-                },
-                Subnet {
-                    cidr: "10.24.12.0/22".to_owned(),
-                    usable: "1022".to_owned()
-                },
+                Subnet { cidr: "10.24.8.0/22".to_owned(), usable: "1022".to_owned() },
+                Subnet { cidr: "10.24.12.0/22".to_owned(), usable: "1022".to_owned() },
             ]
         );
         assert_eq!(split.more, "0");
-        assert_eq!(
-            split_into("10.24.8.0/21", 23).subnets[3].cidr,
-            "10.24.14.0/23"
-        );
+        assert_eq!(split_into("10.24.8.0/21", 23).subnets[3].cidr, "10.24.14.0/23");
         assert_eq!(ask("10.0.0.1/31").split_choices, vec![32]);
         assert!(ask("10.0.0.1/32").split.is_none());
     }
@@ -867,5 +728,44 @@ mod tests {
     fn a_prefix_out_of_reach_falls_back_to_the_first_choice() {
         assert_eq!(split_into("10.24.8.0/21", 20).prefix, 22);
         assert_eq!(split_into("10.24.8.0/21", 33).prefix, 22);
+    }
+
+    /// IPv4 from `/30` up has a network and a broadcast that are no hosts; `/31` and `/32` have
+    /// neither, nor IPv6.
+    #[test]
+    fn the_narrowest_blocks_have_no_broadcast() {
+        for (block, broadcast, first, usable) in [
+            ("10.0.0.0/30", Some("10.0.0.3"), "10.0.0.1", "2"),
+            ("10.0.0.0/31", None, "10.0.0.0", "2"),
+            ("10.0.0.0/32", None, "10.0.0.0", "1"),
+            ("2001:db8::/126", None, "2001:db8::", "4"),
+        ] {
+            let read = block_of(block);
+            assert_eq!(
+                (read.broadcast.as_deref(), read.first.as_str(), read.usable.as_str()),
+                (broadcast, first, usable),
+                "{block}"
+            );
+        }
+    }
+
+    /// The whole table of a family is the last split of one.
+    #[test]
+    fn a_split_is_offered_down_to_one_address() {
+        for (block, choices) in
+            [("10.0.0.0/29", vec![30, 31, 32]), ("10.0.0.0/31", vec![32]), ("10.0.0.0/32", vec![])]
+        {
+            assert_eq!(ask(block).split_choices, choices, "{block}");
+        }
+        assert_eq!(split_into("10.0.0.0/24", 25).prefix, 25);
+        // A prefix that splits nothing is the first offered.
+        assert_eq!(split_into("10.0.0.0/24", 24).prefix, 25);
+    }
+
+    /// The same bits in the other family are another address.
+    #[test]
+    fn an_address_of_the_other_family_is_outside() {
+        assert_eq!(member("0.0.0.0/0", "::1"), CidrMembership::Outside);
+        assert_eq!(member("::/0", "0.0.0.1"), CidrMembership::Outside);
     }
 }

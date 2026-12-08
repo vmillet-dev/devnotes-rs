@@ -5,6 +5,7 @@
 mod forms;
 mod row;
 
+use crate::theme::tokens::{font, gap, radius};
 use egui::{
     CornerRadius, FontFamily, Key, Margin, Modifiers, Pos2, Rect, Role, Sense, Ui, UiBuilder, Vec2,
     WidgetInfo, pos2,
@@ -80,20 +81,17 @@ impl RailView {
 
 pub(super) fn show(ui: &mut Ui, state: &AppState, view: &mut RailView, actions: &mut Actions) {
     let s = spacing(ui.ctx());
-    // The tree is wider than the head by what the rail's padding can spare: the rows are what
-    // run out of room.
-    let margin = Margin {
-        left: 4,
-        right: 4,
-        top: to_margin(s.card),
-        bottom: to_margin(s.canvas),
-    };
+    // The tree is wider than the switch by what the rail's padding can spare: the rows are what
+    // run out of room, and the switch keeps the place it has in the other areas.
+    let margin = Margin { left: 4, right: 4, top: to_margin(s.card), bottom: to_margin(s.canvas) };
     let http = &state.http;
     let language = state.language;
     egui::Frame::new().inner_margin(margin).show(ui, |ui| {
         ui.set_min_height(ui.available_height());
-        ui.spacing_mut().item_spacing.y = 6.0;
-        crate::titlebar::area_switch::rail(ui, Area::Http, language, actions);
+        ui.spacing_mut().item_spacing.y = gap::SNUG;
+        egui::Frame::new().inner_margin(gap::margin(gap::SNUG, 0.0)).show(ui, |ui| {
+            crate::titlebar::area_switch::rail(ui, Area::Http, language, actions);
+        });
         head(ui, view, actions, language);
         if view.creating_under(None).is_some() {
             create_form(ui, view, actions, language);
@@ -118,7 +116,7 @@ const FOOT: f32 = 116.0;
 /// The pages that take the place of the requests, and the jar.
 fn foot(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
     let tr = |key| i18n::translate(state.language, key, &[]);
-    ui.spacing_mut().item_spacing.y = 2.0;
+    ui.spacing_mut().item_spacing.y = gap::LINE;
     let on = state.http.page() == Page::History;
     let words = tr(keys::http::history::TITLE);
     if foot_item(ui, &words, "http-history-open", on).clicked() {
@@ -131,10 +129,7 @@ fn foot(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
     }
     let words = tr(keys::http::cookies::OPEN);
     if foot_item(ui, &words, "http-cookies-open", false).clicked() {
-        push(
-            actions,
-            Action::Cookies(crate::state::http::cookies::Asked::Open),
-        );
+        push(actions, Action::Cookies(crate::state::http::cookies::Asked::Open));
     }
 }
 
@@ -147,15 +142,14 @@ fn foot_item(ui: &mut Ui, words: &str, author_id: &str, on: bool) -> egui::Respo
         Sense::click(),
         author_id,
         || WidgetInfo::selected(Role::Button, true, on, words),
-        CornerRadius::same(8),
+        CornerRadius::same(radius::MENU),
     );
     let rect = response.rect;
     if on || response.hovered() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(8), p.bg_2);
+        ui.painter().rect_filled(rect, CornerRadius::same(radius::MENU), p.bg_2);
     }
     let ink = if on { p.amber_text } else { p.text_1 };
-    let galley = widgets::text(ui, words, 13.0, 400.0, FontFamily::Proportional, ink);
+    let galley = widgets::text(ui, words, font::READING, 400.0, FontFamily::Proportional, ink);
     let at = pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, ink);
     response
@@ -172,10 +166,7 @@ fn push(actions: &mut Actions, action: Action) {
 }
 
 fn item(row: &RailRow) -> HttpItem {
-    HttpItem {
-        kind: row.kind,
-        id: row.id.clone(),
-    }
+    HttpItem { kind: row.kind, id: row.id.clone() }
 }
 
 /// « COLLECTIONS », and what makes one: its name when there is room, an icon otherwise. Not a
@@ -183,18 +174,12 @@ fn item(row: &RailRow) -> HttpItem {
 fn head(ui: &mut Ui, view: &mut RailView, actions: &mut Actions, language: i18n::Language) {
     let p = palette(ui.ctx());
     let new = i18n::translate(language, keys::http::rail::NEW_COLLECTION, &[]);
-    let worded = (ui.available_width() + 8.0 >= WORDED_FROM).then(|| {
-        format!(
-            "+ {}",
-            i18n::translate(language, keys::http::rail::COLLECTION, &[])
-        )
-    });
+    let worded = (ui.available_width() + 8.0 >= WORDED_FROM)
+        .then(|| format!("+ {}", i18n::translate(language, keys::http::rail::COLLECTION, &[])));
     ui.horizontal(|ui| {
         let title = i18n::translate(language, keys::http::rail::TITLE, &[]).to_uppercase();
-        let galley = widgets::text(ui, &title, 10.5, 600.0, FontFamily::Proportional, p.text_2);
-        let button = worded
-            .as_deref()
-            .map_or(widgets::MIN_TARGET, |words| Button::width(ui, words));
+        let galley = widgets::text(ui, &title, font::CAPTION, 600.0, FontFamily::Proportional, p.text_2);
+        let button = worded.as_deref().map_or(widgets::MIN_TARGET, |words| Button::width(ui, words));
         let room = ui.available_width() - button - ui.spacing().item_spacing.x;
         let (rect, response) =
             ui.allocate_exact_size(Vec2::new(room, widgets::MIN_TARGET), egui::Sense::hover());
@@ -239,16 +224,13 @@ fn empty(ui: &mut Ui, view: &mut RailView, actions: &mut Actions, language: i18n
     let words = i18n::translate(language, keys::http::rail::EMPTY, &[]);
     let new = i18n::translate(language, keys::http::rail::NEW_COLLECTION, &[]);
     egui::Frame::new()
-        .inner_margin(Margin::symmetric(10, 4))
+        .inner_margin(gap::margin(gap::INSET, gap::TIGHT))
         .show(ui, |ui| {
             let label =
-                egui::Label::new(egui::RichText::new(&words).size(11.5).color(p.text_2)).wrap();
+                egui::Label::new(egui::RichText::new(&words).size(font::CONTROL).color(p.text_2)).wrap();
             let response = ui.add(label);
             widgets::address(ui, &response, "http-rail-empty");
-            if Button::new(&new, "http-rail-empty-create")
-                .show(ui)
-                .clicked()
-            {
+            if Button::new(&new, "http-rail-empty-create").show(ui).clicked() {
                 start_collection(view, actions);
             }
         });
@@ -259,11 +241,7 @@ fn empty(ui: &mut Ui, view: &mut RailView, actions: &mut Actions, language: i18n
 fn tree(ui: &mut Ui, state: &AppState, view: &mut RailView, actions: &mut Actions) {
     let rows = state.http.rows();
     let attached = attached_row(state, view);
-    let extra = if attached.is_some() {
-        view.attached
-    } else {
-        0.0
-    };
+    let extra = if attached.is_some() { view.attached } else { 0.0 };
     let scroll_to = state
         .http
         .said()
@@ -286,10 +264,8 @@ fn tree(ui: &mut Ui, state: &AppState, view: &mut RailView, actions: &mut Action
                 if attached.is_some_and(|under| under < at) {
                     top += extra;
                 }
-                let rect = Rect::from_min_size(
-                    whole.min + Vec2::new(0.0, top),
-                    Vec2::new(width, row::HEIGHT),
-                );
+                let rect =
+                    Rect::from_min_size(whole.min + Vec2::new(0.0, top), Vec2::new(width, row::HEIGHT));
                 let seen = rect.translate(-whole.min.to_vec2());
                 if scroll_to.as_deref() == Some(row.id.as_str()) {
                     ui.scroll_to_rect(rect, None);
@@ -305,13 +281,9 @@ fn tree(ui: &mut Ui, state: &AppState, view: &mut RailView, actions: &mut Action
                 draw_row(&mut row_ui, state, view, actions, row);
                 view.drawn.push((rect, at));
                 if under {
-                    let below =
-                        Rect::from_min_size(rect.left_bottom(), Vec2::new(width, f32::INFINITY));
-                    let mut below_ui = ui.new_child(
-                        UiBuilder::new()
-                            .scope_id(id.with("attached"))
-                            .max_rect(below),
-                    );
+                    let below = Rect::from_min_size(rect.left_bottom(), Vec2::new(width, f32::INFINITY));
+                    let mut below_ui =
+                        ui.new_child(UiBuilder::new().scope_id(id.with("attached")).max_rect(below));
                     attached_under(&mut below_ui, state, view, actions, row);
                     measured = Some(below_ui.min_rect().height());
                 }
@@ -337,26 +309,13 @@ fn attached_row(state: &AppState, view: &RailView) -> Option<usize> {
     state.http.rows().iter().position(|row| row.id == id)
 }
 
-fn draw_row(
-    ui: &mut Ui,
-    state: &AppState,
-    view: &mut RailView,
-    actions: &mut Actions,
-    row: &RailRow,
-) {
+fn draw_row(ui: &mut Ui, state: &AppState, view: &mut RailView, actions: &mut Actions, row: &RailRow) {
     let language = state.language;
     let look = Look {
         active: state.http.tabs().active_request() == Some(row.id.as_str()),
-        drop: view
-            .drop
-            .as_ref()
-            .filter(|(id, _)| *id == row.id)
-            .map(|(_, zone)| *zone),
+        drop: view.drop.as_ref().filter(|(id, _)| *id == row.id).map(|(_, zone)| *zone),
         moved: moved(ui.ctx(), state, row),
-        dragged: view
-            .dragging
-            .as_ref()
-            .is_some_and(|dragged| dragged.id == row.id),
+        dragged: view.dragging.as_ref().is_some_and(|dragged| dragged.id == row.id),
         renaming: view.renaming(&row.id),
     };
     if look.moved.is_some() {
@@ -405,22 +364,12 @@ fn moved(ctx: &egui::Context, state: &AppState, row: &RailRow) -> Option<(Moved,
         return None;
     };
     // The mark is the style the fade comes down to: where motion is cut short it stays whole.
-    let strength = if state.reduced_motion {
-        1.0
-    } else {
-        crate::theme::motion::fading(ctx, mark.since)
-    };
+    let strength = if state.reduced_motion { 1.0 } else { crate::theme::motion::fading(ctx, mark.since) };
     Some((which, strength))
 }
 
 /// `Alt` and an arrow move the row, `F2` renames it, `Delete` asks before deleting it.
-fn row_keys(
-    ui: &Ui,
-    name: &egui::Response,
-    view: &mut RailView,
-    actions: &mut Actions,
-    row: &RailRow,
-) {
+fn row_keys(ui: &Ui, name: &egui::Response, view: &mut RailView, actions: &mut Actions, row: &RailRow) {
     if !widgets::takes_keys(ui, name) {
         return;
     }
@@ -432,14 +381,7 @@ fn row_keys(
     ];
     for (key, moved) in keys {
         if ui.input_mut(|input| input.consume_key(Modifiers::ALT, key)) {
-            push(
-                actions,
-                Action::KeyMove {
-                    item: item(row),
-                    name: row.name.clone(),
-                    key: moved,
-                },
-            );
+            push(actions, Action::KeyMove { item: item(row), name: row.name.clone(), key: moved });
         }
     }
     if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F2)) {
@@ -469,11 +411,7 @@ const RUN: &str = "http-node-run";
 
 /// A request holds nothing: it is renamed, copied or deleted. The three kinds of request sit
 /// behind one entry, as a card's priorities do.
-fn node_menu(
-    menu: &egui::Response,
-    row: &RailRow,
-    language: i18n::Language,
-) -> Option<&'static str> {
+fn node_menu(menu: &egui::Response, row: &RailRow, language: i18n::Language) -> Option<&'static str> {
     use keys::http::{kinds::new, rail::actions};
     let tr = |key| i18n::translate(language, key, &[]);
     let words = [
@@ -510,19 +448,9 @@ fn node_menu(
         ];
         widgets::menu(menu, &items).map(str::to_owned)
     }?;
-    [
-        NEW_HTTP,
-        NEW_GRAPHQL,
-        NEW_WEBSOCKET,
-        NEW_FOLDER,
-        RENAME,
-        DUPLICATE,
-        DELETE,
-        SETTINGS,
-        RUN,
-    ]
-    .into_iter()
-    .find(|known| *known == chosen)
+    [NEW_HTTP, NEW_GRAPHQL, NEW_WEBSOCKET, NEW_FOLDER, RENAME, DUPLICATE, DELETE, SETTINGS, RUN]
+        .into_iter()
+        .find(|known| *known == chosen)
 }
 
 fn on_menu(
@@ -544,25 +472,16 @@ fn on_menu(
         }
         RUN => {
             let target = crate::state::http::runner::Target {
-                item: HttpItem {
-                    kind: row.kind,
-                    id: row.id.clone(),
-                },
+                item: HttpItem { kind: row.kind, id: row.id.clone() },
                 name: row.name.clone(),
             };
             let asked = crate::state::http::runner::Asked::Open(target);
             return push(actions, Action::Runner(asked));
         }
         DUPLICATE => {
-            let name = i18n::translate(
-                language,
-                keys::http::rail::COPY_NAME,
-                &[("name", row.name.as_str().into())],
-            );
-            let write = Write::Duplicate {
-                item: item(row),
-                name,
-            };
+            let name =
+                i18n::translate(language, keys::http::rail::COPY_NAME, &[("name", row.name.as_str().into())]);
+            let write = Write::Duplicate { item: item(row), name };
             return push(actions, Action::Write(write));
         }
         _ => {
@@ -582,13 +501,7 @@ fn on_menu(
 }
 
 /// What opens under a row: the name of what is made in it, or the question before deleting it.
-fn attached_under(
-    ui: &mut Ui,
-    state: &AppState,
-    view: &mut RailView,
-    actions: &mut Actions,
-    row: &RailRow,
-) {
+fn attached_under(ui: &mut Ui, state: &AppState, view: &mut RailView, actions: &mut Actions, row: &RailRow) {
     let language = state.language;
     if let Some(deleting) = state.http.deleting()
         && deleting.item.id == row.id
@@ -623,15 +536,8 @@ fn create_form(ui: &mut Ui, view: &mut RailView, actions: &mut Actions, language
     let typed = ui
         .horizontal(|ui| {
             ui.add_space(indent);
-            ui.vertical(|ui| {
-                forms::name_form(
-                    ui,
-                    draft,
-                    &words,
-                    ("http-create-input", "http-create-submit"),
-                )
-            })
-            .inner
+            ui.vertical(|ui| forms::name_form(ui, draft, &words, ("http-create-input", "http-create-submit")))
+                .inner
         })
         .inner;
     match typed {
@@ -682,22 +588,14 @@ fn rename_form(
             .max_rect(rest)
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    let typed = forms::inline_form(
-        &mut inside,
-        draft,
-        &words,
-        ("http-rename-input", "http-rename-submit"),
-    );
+    let typed = forms::inline_form(&mut inside, draft, &words, ("http-rename-input", "http-rename-submit"));
     match typed {
         Typed::Typing => {}
         Typed::Dropped => view.form = None,
         Typed::Name(name) => {
             view.form = None;
             if name != row.name {
-                let write = Write::Rename {
-                    item: item(row),
-                    name,
-                };
+                let write = Write::Rename { item: item(row), name };
                 push(actions, Action::Write(write));
             }
         }
@@ -719,9 +617,7 @@ fn drop_dragged(ui: &Ui, state: &AppState, view: &mut RailView, actions: &mut Ac
         let zone = match target.kind {
             HttpItemKind::Request if share < 0.5 => DropZone::Before,
             HttpItemKind::Request => DropZone::After,
-            HttpItemKind::Collection if dragged.kind != HttpItemKind::Collection => {
-                DropZone::Inside
-            }
+            HttpItemKind::Collection if dragged.kind != HttpItemKind::Collection => DropZone::Inside,
             _ if share < 0.25 => DropZone::Before,
             _ if share > 0.75 => DropZone::After,
             _ => DropZone::Inside,

@@ -54,21 +54,13 @@ fn copy_name(id: &str, file_name: &str) -> String {
             }
         })
         .collect();
-    let mut name = replaced
-        .trim_end_matches(['.', ' '])
-        .trim_start()
-        .to_string();
+    let mut name = replaced.trim_end_matches(['.', ' ']).trim_start().to_string();
     if name.chars().count() > COPY_NAME_CHARS {
         let extension = extension_of(&name).map(|extension| format!(".{extension}"));
         let kept = COPY_NAME_CHARS - extension.as_ref().map_or(0, String::len);
         name = name.chars().take(kept).collect::<String>() + extension.as_deref().unwrap_or("");
     }
-    let stem = name
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim_end()
-        .to_ascii_uppercase();
+    let stem = name.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
     let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || ((stem.starts_with("COM") || stem.starts_with("LPT"))
             && stem.len() == 4
@@ -100,10 +92,7 @@ fn contained(id: &str) -> String {
 /// Lowercase and alphanumeric: separators, `..` or colons would escape the directory.
 fn extension_of(file_name: &str) -> Option<String> {
     let candidate = file_name.rsplit_once('.')?.1;
-    if candidate.is_empty()
-        || candidate.len() > 8
-        || !candidate.chars().all(|c| c.is_ascii_alphanumeric())
-    {
+    if candidate.is_empty() || candidate.len() > 8 || !candidate.chars().all(|c| c.is_ascii_alphanumeric()) {
         return None;
     }
 
@@ -141,12 +130,7 @@ pub fn mime_of(file_name: &str) -> String {
 
 /// Stripped of any path: an import must not show `../../secrets/key.pem` as a note's own.
 pub fn display_name(path: &str) -> Result<String, ValidationError> {
-    let trimmed = path
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_string();
+    let trimmed = path.rsplit(['/', '\\']).next().unwrap_or_default().trim().to_string();
 
     if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
         return Err(ValidationError::new("fileName", "unreadable file name"));
@@ -159,24 +143,14 @@ pub fn display_name(path: &str) -> Result<String, ValidationError> {
 /// `mime_of` answers `application/octet-stream` and skips the preview.
 pub fn png_name(base: &str) -> String {
     let trimmed = base.trim();
-    let stem = if trimmed.is_empty() {
-        "capture"
-    } else {
-        trimmed
-    };
+    let stem = if trimmed.is_empty() { "capture" } else { trimmed };
 
-    if stem.to_ascii_lowercase().ends_with(".png") {
-        stem.to_string()
-    } else {
-        format!("{stem}.png")
-    }
+    if stem.to_ascii_lowercase().ends_with(".png") { stem.to_string() } else { format!("{stem}.png") }
 }
 
 /// Encodes raw RGBA — what the system clipboard hands over — into PNG.
 pub fn encode_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, StorageError> {
-    let expected = (width as usize)
-        .saturating_mul(height as usize)
-        .saturating_mul(4);
+    let expected = (width as usize).saturating_mul(height as usize).saturating_mul(4);
     if width == 0 || height == 0 || rgba.len() < expected {
         return Err(StorageError::File(format!(
             "clipboard image of {width}×{height} carries {} bytes, {expected} expected",
@@ -190,9 +164,7 @@ pub fn encode_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, Stora
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         let mut writer = encoder.write_header().context("png header")?;
-        writer
-            .write_image_data(&rgba[..expected])
-            .context("png data")?;
+        writer.write_image_data(&rgba[..expected]).context("png data")?;
     }
 
     Ok(png)
@@ -205,10 +177,7 @@ const _: () = assert!(MAX_BYTES == MAX_MEGABYTES as u64 * 1024 * 1024);
 
 pub fn validate_size(byte_size: u64, name: &str) -> Result<u32, StorageError> {
     if byte_size > MAX_BYTES {
-        return Err(StorageError::TooLarge {
-            name: name.to_string(),
-            limit_mb: MAX_MEGABYTES,
-        });
+        return Err(StorageError::TooLarge { name: name.to_string(), limit_mb: MAX_MEGABYTES });
     }
 
     Ok(saturating_u32(byte_size))
@@ -216,63 +185,39 @@ pub fn validate_size(byte_size: u64, name: &str) -> Result<u32, StorageError> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use super::*;
 
-    #[test]
-    fn the_stored_name_comes_from_the_identifier_not_from_the_user() {
-        assert_eq!(stored_name("a-1", "capture.png"), "a-1.png");
-        assert_eq!(stored_name("a-2", "capture.png"), "a-2.png");
-    }
-
-    fn opened(id: &str, file_name: &str) -> PathBuf {
+    fn attachment(id: &str, file_name: &str) -> Attachment {
         Attachment {
             id: id.to_string(),
-            note_id: "n".to_string(),
+            note_id: "n-1".to_string(),
             file_name: file_name.to_string(),
             mime_type: mime_of(file_name),
-            byte_size: 1,
-            created_at: Utc::now(),
+            byte_size: 3,
+            created_at: DateTime::<Utc>::UNIX_EPOCH,
         }
-        .opened_copy()
     }
 
     #[test]
-    fn an_opened_copy_keeps_its_own_name_in_a_folder_of_its_own() {
-        assert_eq!(
-            opened("7d44d90f", "image-test.png"),
-            Path::new("7d44d90f").join("image-test.png")
-        );
-        assert_eq!(opened("../x", "a:b?.png"), Path::new("x").join("a_b_.png"));
-        assert_eq!(opened("a", "notes. "), Path::new("a").join("notes"));
-    }
+    fn a_stored_name_is_the_id_and_the_extension_lowercased() {
+        let cases = [
+            ("a-1", "Capture.PNG", "a-1.png"),
+            ("a-1", "archive.tar.gz", "a-1.gz"),
+            ("a-1", "notes", "a-1"),
+            ("3f2504e0-4f89-41d3-9a0c-0305e82c3301", "x.png", "3f2504e0-4f89-41d3-9a0c-0305e82c3301.png"),
+        ];
 
-    #[test]
-    fn a_name_windows_will_not_write_falls_back_on_the_stored_one() {
-        assert_eq!(opened("a", "CON.txt"), Path::new("a").join("a.txt"));
-        assert_eq!(opened("a", "lpt1"), Path::new("a").join("a"));
-        assert_eq!(opened("a", "..."), Path::new("a").join("a"));
-        let long = format!("{}.png", "x".repeat(300));
-        let cut = opened("a", &long);
-        let name = cut.file_name().unwrap().to_string_lossy();
-        assert_eq!(name.chars().count(), 100);
-        assert!(name.ends_with(".png"));
-    }
-
-    #[test]
-    fn a_hostile_extension_is_dropped_rather_than_written() {
-        for name in ["x.../../evil", "x.p g", "x.", "x.verylongextension"] {
-            assert_eq!(stored_name("a-1", name), "a-1");
+        for (id, file_name, stored) in cases {
+            assert_eq!(stored_name(id, file_name), stored, "{file_name}");
         }
     }
 
     /// An import decides the id: a record claiming `../vault` must not reach the key file.
     #[test]
-    fn a_hostile_identifier_cannot_leave_the_directory() {
+    fn a_stored_name_is_one_plain_component_whatever_id_it_is_given() {
         use std::path::{Component, Path};
 
-        for id in [
+        let hostile = [
             "../vault",
             "..\\vault",
             "../../../../Users/me/Startup/run",
@@ -282,81 +227,160 @@ mod tests {
             ".",
             "",
             "a/b",
-        ] {
+        ];
+
+        for id in hostile {
             for file_name in ["capture.png", "no-extension"] {
                 let name = stored_name(id, file_name);
-                let components: Vec<Component<'_>> = Path::new(&name).components().collect();
-
-                assert_eq!(
-                    components.len(),
-                    1,
-                    "{id:?} + {file_name:?} gave {name:?}, which is not one component"
-                );
+                let parts: Vec<Component<'_>> = Path::new(&name).components().collect();
                 assert!(
-                    matches!(components[0], Component::Normal(_)),
+                    matches!(parts.as_slice(), [Component::Normal(_)]),
                     "{id:?} + {file_name:?} gave {name:?}"
                 );
             }
         }
+        assert_eq!(stored_name("../../etc", "x.png"), "etc.png");
+        assert_eq!(stored_name("", "x.png"), "attachment.png");
     }
 
     #[test]
-    fn the_identifiers_the_application_generates_pass_through_untouched() {
-        let id = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+    fn a_stored_name_drops_an_extension_that_is_not_plain_letters_and_digits() {
+        let cases = [
+            ("a-1", "x.p/ng", "a-1"),
+            ("a-1", "x.ph:p", "a-1"),
+            ("a-1", "x.abcdefghi", "a-1"),
+            ("a-1", "x.", "a-1"),
+        ];
 
-        assert_eq!(stored_name(id, "capture.png"), format!("{id}.png"));
+        for (id, file_name, stored) in cases {
+            assert_eq!(stored_name(id, file_name), stored, "{id:?} {file_name:?}");
+        }
+    }
+
+    /// An unknown type stays attachable; it is only not previewed.
+    #[test]
+    fn a_type_is_read_from_the_extension() {
+        let cases = [
+            ("a.PNG", "image/png"),
+            ("a.jpeg", "image/jpeg"),
+            ("a.jpg", "image/jpeg"),
+            ("a.svg", "image/svg+xml"),
+            ("a.pdf", "application/pdf"),
+            ("a.log", "text/plain"),
+            ("a.csv", "text/csv"),
+            ("a.exe", "application/octet-stream"),
+            ("a", "application/octet-stream"),
+        ];
+
+        for (file_name, mime) in cases {
+            assert_eq!(mime_of(file_name), mime, "{file_name}");
+        }
     }
 
     #[test]
-    fn the_extension_decides_the_type_case_insensitively() {
-        assert_eq!(mime_of("Capture.PNG"), "image/png");
-        assert_eq!(mime_of("dump.unknown"), "application/octet-stream");
+    fn a_displayed_name_is_the_file_s_own_without_any_path() {
+        let cases = [
+            ("../../secrets/key.pem", "key.pem"),
+            ("C:\\Users\\me\\report.pdf", "report.pdf"),
+            ("  spaced.txt ", "spaced.txt"),
+        ];
+
+        for (path, shown) in cases {
+            assert_eq!(display_name(path), Ok(shown.to_string()), "{path}");
+        }
+        for unreadable in ["", "folder/", ".", "..", "  "] {
+            assert_eq!(display_name(unreadable).unwrap_err().field, "fileName", "{unreadable:?}");
+        }
+    }
+
+    /// Without its extension a pasted image would not be previewed.
+    #[test]
+    fn a_pasted_image_is_named_as_a_png() {
+        let cases = [
+            ("", "capture.png"),
+            (" shot ", "shot.png"),
+            ("Screen.PNG", "Screen.PNG"),
+            ("photo.jpg", "photo.jpg.png"),
+        ];
+
+        for (base, named) in cases {
+            assert_eq!(png_name(base), named, "{base:?}");
+        }
+    }
+
+    /// What the clipboard hands over is raw RGBA; bytes past the image are not read.
+    #[test]
+    fn raw_pixels_are_encoded_as_a_png() {
+        let red = [255, 0, 0, 255];
+
+        let png = encode_png(1, 1, &red).unwrap();
+
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert_eq!(encode_png(1, 1, &[red, red].concat()).unwrap(), png);
     }
 
     #[test]
-    fn only_the_last_segment_of_a_path_is_displayed() {
-        assert_eq!(
-            display_name(r"C:\Users\me\capture.png").unwrap(),
-            "capture.png"
-        );
-        assert_eq!(display_name("/home/me/capture.png").unwrap(), "capture.png");
+    fn an_image_without_pixels_or_short_of_them_is_refused() {
+        for (width, height, bytes) in [(0, 1, 4), (1, 0, 4), (2, 2, 15)] {
+            let rgba = vec![0; bytes];
+
+            assert!(
+                matches!(encode_png(width, height, &rgba), Err(StorageError::File(_))),
+                "{width}×{height} with {bytes} bytes"
+            );
+        }
     }
 
     #[test]
-    fn a_path_with_no_file_name_is_refused_with_its_field() {
-        assert_eq!(display_name("  ").unwrap_err().field, "fileName");
-        assert_eq!(display_name("/tmp/..").unwrap_err().field, "fileName");
-    }
-
-    #[test]
-    fn a_file_over_the_limit_is_refused_before_being_copied() {
-        assert!(validate_size(MAX_BYTES, "capture.png").is_ok());
+    fn a_file_is_attached_up_to_ten_megabytes_and_refused_past_them() {
+        assert_eq!(validate_size(MAX_BYTES, "big.bin").unwrap(), 10 * 1024 * 1024);
         assert!(matches!(
-            validate_size(MAX_BYTES + 1, "capture.mov"),
-            Err(StorageError::TooLarge { name, limit_mb: 10 }) if name == "capture.mov"
+            validate_size(MAX_BYTES + 1, "big.bin"),
+            Err(StorageError::TooLarge { name, limit_mb: 10 }) if name == "big.bin"
         ));
     }
 
+    /// Two copies of one name must not meet: each sits in a folder of its own.
     #[test]
-    fn a_pasted_image_always_ends_up_with_its_extension() {
-        assert_eq!(png_name("capture-2026"), "capture-2026.png");
-        assert_eq!(png_name("capture.PNG"), "capture.PNG");
-        assert_eq!(png_name("   "), "capture.png");
+    fn an_opened_copy_sits_in_a_folder_of_its_own_under_its_own_name() {
+        assert_eq!(attachment("a-1", "Rapport.pdf").opened_copy(), PathBuf::from("a-1").join("Rapport.pdf"));
+        assert_eq!(attachment("../a-1", "x.pdf").opened_copy(), PathBuf::from("a-1").join("x.pdf"));
     }
 
+    /// What Windows forbids is replaced; a device name or nothing left falls back on the
+    /// stored name.
     #[test]
-    fn raw_clipboard_pixels_become_a_readable_png() {
-        let rgba = vec![255u8; 2 * 2 * 4];
+    fn an_opened_copy_is_named_as_windows_accepts_a_file() {
+        let cases = [
+            ("a<b>:c?.txt", "a_b__c_.txt"),
+            ("tab\tname.txt", "tab_name.txt"),
+            ("name. . ", "name"),
+            ("  lead.txt", "lead.txt"),
+            ("CON.txt", "a-1.txt"),
+            ("nul", "a-1"),
+            ("com1.log", "a-1.log"),
+            ("LPT9", "a-1"),
+            ("COM10.txt", "COM10.txt"),
+            ("console.txt", "console.txt"),
+            ("...", "a-1"),
+        ];
 
-        let png = encode_png(2, 2, &rgba).unwrap();
-
-        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
-        assert_eq!(mime_of(&png_name("capture")), "image/png");
+        for (file_name, copy) in cases {
+            let opened = attachment("a-1", file_name).opened_copy();
+            assert_eq!(opened, PathBuf::from("a-1").join(copy), "{file_name:?}");
+        }
     }
 
+    /// The profile's path comes first: a long name is cut, its extension kept.
     #[test]
-    fn a_truncated_clipboard_image_is_refused_rather_than_written() {
-        assert!(encode_png(2, 2, &[0u8; 4]).is_err());
-        assert!(encode_png(0, 0, &[]).is_err());
+    fn a_long_opened_copy_name_is_cut_before_its_extension() {
+        let long = "a".repeat(150);
+
+        let with_extension = attachment("a-1", &format!("{long}.pdf")).opened_copy();
+        let without = attachment("a-1", &long).opened_copy();
+
+        let name = |path: &std::path::Path| path.file_name().unwrap().to_string_lossy().to_string();
+        assert_eq!(name(&with_extension), format!("{}.pdf", "a".repeat(96)));
+        assert_eq!(name(&without), "a".repeat(100));
     }
 }

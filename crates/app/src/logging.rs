@@ -2,37 +2,76 @@
 
 use std::panic::PanicHookInfo;
 use std::path::Path;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use flexi_logger::{Cleanup, Criterion, Duplicate, FileSpec, Logger, LoggerHandle, Naming};
 
+/// What is written, from `info` up. Two dependencies log an error they also return, which our
+/// own line already says: left out, or the terminal would read each failure twice.
+const WRITTEN: &str = "info, cargo_packager_updater = off, eframe::native::run = off";
+
 /// Kept by `main` until the end: dropping the handle stops the logger. `None` when the
-/// directory cannot be written, and the application runs without a log.
+/// directory cannot be written, and the application runs without a log. Errors alone reach the
+/// terminal: a warning there reads as a fault, and the user can do nothing about it.
 pub(crate) fn start(directory: &Path) -> Option<LoggerHandle> {
     let file = FileSpec::default()
         .directory(directory)
         .basename("devnotes")
         .suppress_timestamp();
-    Logger::try_with_str("info")
+    Logger::try_with_str(WRITTEN)
         .and_then(|logger| {
             logger
                 .log_to_file(file)
                 .append()
-                .rotate(
-                    Criterion::Size(5_000_000),
-                    Naming::Numbers,
-                    Cleanup::KeepLogFiles(3),
-                )
-                .duplicate_to_stderr(Duplicate::Warn)
+                .rotate(Criterion::Size(5_000_000), Naming::Numbers, Cleanup::KeepLogFiles(3))
+                .duplicate_to_stderr(Duplicate::Error)
                 .start()
         })
         .inspect_err(|error| eprintln!("devnotes: no log file: {error}"))
         .ok()
 }
 
-/// Replaces the default hook, which prints the message: a panic slicing a string quotes the
-/// string, a note's text perhaps (D18).
+/// What a process that panicked exits with, as Rust's own runtime does.
+const PANICKED: i32 = 101;
+
+/// What the person is told when the application stops: set once the language is known.
+static NOTICE: OnceLock<(String, String)> = OnceLock::new();
+static STOPPING: AtomicBool = AtomicBool::new(false);
+
+/// A panic ends the process, on whatever thread (D18): the place is logged, never the message
+/// — a panic slicing a string quotes it, a note's text perhaps —, the person is told, and the
+/// process exits. What was written is in SQLite's journal; the next open checks it (the gate).
+/// ⚠️ It leaves by `exit`: the abort that would follow hands the process, the open library in
+/// its memory, to the system's crash reports.
 pub(crate) fn install_panic_hook() {
-    std::panic::set_hook(Box::new(|info| log::error!("{}", report(info))));
+    std::panic::set_hook(Box::new(|info| {
+        log::error!("{}", report(info));
+        log::logger().flush();
+        // A second panic, the dialog's say, ends at once.
+        if STOPPING.swap(true, Ordering::SeqCst) {
+            std::process::exit(PANICKED);
+        }
+        if let Some((title, words)) = NOTICE.get() {
+            platform::dialog::stopped(title, words);
+        }
+        std::process::exit(PANICKED);
+    }));
+}
+
+/// The window's process says why it stopped, in `language`, naming the folder of its log.
+pub(crate) fn tell_when_stopped(language: i18n::Language, logs: &Path) {
+    let _ = NOTICE.set(notice(language, logs));
+}
+
+fn notice(language: i18n::Language, logs: &Path) -> (String, String) {
+    use i18n::{Value, keys};
+
+    let app = || Value::from(engine::app_info::METADATA.name.to_owned());
+    let title = i18n::translate(language, keys::crash::TITLE, &[("app", app())]);
+    let folder = Value::from(logs.display().to_string());
+    let words = i18n::translate(language, keys::crash::BODY, &[("app", app()), ("folder", folder)]);
+    (title, words)
 }
 
 /// Where and on which thread, never the payload.
@@ -40,12 +79,7 @@ fn report(info: &PanicHookInfo<'_>) -> String {
     let thread = std::thread::current();
     let name = thread.name().unwrap_or("unnamed");
     match info.location() {
-        Some(at) => format!(
-            "Panicked at {}:{}:{} on thread {name}",
-            at.file(),
-            at.line(),
-            at.column()
-        ),
+        Some(at) => format!("Panicked at {}:{}:{} on thread {name}", at.file(), at.line(), at.column()),
         None => format!("Panicked on thread {name}"),
     }
 }
@@ -88,15 +122,54 @@ mod tests {
         assert!(written.contains("a line the test looks for"), "{written}");
     }
 
+    /// Where the process whose terminal the test below reads writes its log.
+    const TERMINAL_IN: &str = "DEVNOTES_TEST_TERMINAL_IN";
+
+    /// Run again as a process of its own: its stderr is the terminal a person reads.
+    #[test]
+    fn only_errors_reach_the_terminal_and_a_dependency_s_echo_not_at_all() {
+        if let Some(directory) = std::env::var_os(TERMINAL_IN) {
+            let _logger = start(Path::new(&directory));
+            log::info!("an info line");
+            log::warn!("a warning line");
+            log::error!("an error line");
+            log::error!(target: "cargo_packager_updater", "the updater's echo");
+            log::error!(target: "eframe::native::run", "eframe's echo");
+            log::logger().flush();
+            std::process::exit(0);
+        }
+        let directory = tempfile::tempdir().unwrap();
+
+        let ended = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "logging::tests::only_errors_reach_the_terminal_and_a_dependency_s_echo_not_at_all",
+            ])
+            .env(TERMINAL_IN, directory.path())
+            .output()
+            .unwrap();
+
+        assert!(ended.status.success(), "{ended:?}");
+        let terminal = String::from_utf8_lossy(&ended.stderr);
+        assert!(terminal.contains("an error line"), "{terminal}");
+        for quiet in ["an info line", "a warning line", "echo"] {
+            assert!(!terminal.contains(quiet), "{quiet} in {terminal}");
+        }
+        let written: String = std::fs::read_dir(directory.path())
+            .unwrap()
+            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect();
+        assert!(written.contains("an info line"), "{written}");
+        assert!(written.contains("a warning line"), "{written}");
+        assert!(!written.contains("echo"), "{written}");
+    }
+
     #[test]
     fn a_failing_operation_is_logged_without_the_text_of_the_note() {
         logger();
         let profile = tempfile::tempdir().unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let paths = engine::Paths {
-            profile: profile.path().to_path_buf(),
-            resources: profile.path().to_path_buf(),
-        };
+        let paths = engine::Paths { profile: profile.path().to_path_buf() };
         let sink = Arc::new(engine::RecordingSink::default());
         let closed = engine::Engine::new(paths, sink, runtime.handle().clone());
         let patch = NotePatch {
@@ -105,11 +178,9 @@ mod tests {
             ..Default::default()
         };
 
-        let failed = engine::db::run_here(&closed, |engine| {
-            engine::notes::update_note(engine, "note-id".to_owned(), patch)
-        });
-        ui::services::errors::ErrorNotifier::default()
-            .report(i18n::keys::errors::NOTE_GONE, &failed.unwrap_err());
+        let failed =
+            engine::db::run_here(&closed, |engine| engine::notes::update_note(engine, "note-id", &patch));
+        ui::ErrorNotifier::default().report(i18n::keys::errors::NOTE_GONE, &failed.unwrap_err());
 
         let written = written();
         assert!(written.contains("errors.noteGone"), "{written}");
@@ -122,20 +193,15 @@ mod tests {
         logger();
         let profile = tempfile::tempdir().unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let paths = engine::Paths {
-            profile: profile.path().to_path_buf(),
-            resources: profile.path().to_path_buf(),
-        };
+        let paths = engine::Paths { profile: profile.path().to_path_buf() };
         let sink = Arc::new(engine::RecordingSink::default());
         let engine = engine::Engine::new(paths, sink, runtime.handle().clone());
-        let draft = || engine::spaces::model::SpaceDraft {
-            name: "Clients Dupont-Aignan".to_owned(),
-        };
+        let draft = || engine::spaces::model::SpaceDraft { name: "Clients Dupont-Aignan".to_owned() };
         let duplicate = engine::db::run_here(&engine, |engine| {
             let phrase = engine::vault::secret("correct horse battery staple".to_owned());
             engine::vault::create_vault(engine, phrase)?;
-            engine::spaces::create_space(engine, draft())?;
-            engine::spaces::create_space(engine, draft())
+            engine::spaces::create_space(engine, &draft())?;
+            engine::spaces::create_space(engine, &draft())
         })
         .unwrap_err();
         let too_large = engine::error::StorageError::TooLarge {
@@ -148,7 +214,7 @@ mod tests {
         };
         let script = engine::http::scripts::model::ScriptError::Stopped(stop);
 
-        let mut notifier = ui::services::errors::ErrorNotifier::default();
+        let mut notifier = ui::ErrorNotifier::default();
         notifier.report(i18n::keys::errors::NOTE_GONE, &duplicate);
         notifier.report(i18n::keys::errors::NOTE_GONE, &too_large.into());
         notifier.report(i18n::keys::errors::NOTE_GONE, &script.into());
@@ -176,5 +242,49 @@ mod tests {
         assert_eq!(reports.len(), 1);
         assert!(reports[0].contains("logging.rs"), "{}", reports[0]);
         assert!(!reports[0].contains("hunter2"), "{}", reports[0]);
+    }
+
+    #[test]
+    fn the_person_is_told_where_the_log_is_in_their_language() {
+        let logs = Path::new("C:/profil/logs");
+
+        let (title, words) = notice(i18n::Language::Fr, logs);
+        let (_, english) = notice(i18n::Language::En, logs);
+
+        assert!(title.contains(engine::app_info::METADATA.name), "{title}");
+        assert!(words.contains("C:/profil/logs"), "{words}");
+        assert_ne!(words, english);
+        assert!(!words.contains("{{") && !english.contains("{{"), "{words} {english}");
+    }
+
+    /// Where the process that panics for the test below writes its log.
+    const PANIC_IN: &str = "DEVNOTES_TEST_PANIC_IN";
+
+    /// Run again as a process of its own, which the hook ends: its log is read from here.
+    #[test]
+    fn a_panic_ends_the_process_once_its_place_is_in_the_log() {
+        if let Some(directory) = std::env::var_os(PANIC_IN) {
+            let _logger = start(Path::new(&directory));
+            install_panic_hook();
+            panic!("psql -h prod -W hunter2");
+        }
+        let directory = tempfile::tempdir().unwrap();
+
+        let ended = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "logging::tests::a_panic_ends_the_process_once_its_place_is_in_the_log"])
+            .env(PANIC_IN, directory.path())
+            .output()
+            .unwrap();
+
+        let said = String::from_utf8_lossy(&ended.stdout);
+        assert_eq!(ended.status.code(), Some(PANICKED));
+        assert!(!said.contains("test result"), "the harness went on: {said}");
+        let written: String = std::fs::read_dir(directory.path())
+            .unwrap()
+            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect();
+        assert!(written.contains("Panicked at"), "{written}");
+        assert!(written.contains("logging.rs"), "{written}");
+        assert!(!written.contains("hunter2"), "{written}");
     }
 }

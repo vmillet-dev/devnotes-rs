@@ -19,12 +19,7 @@ pub(super) fn state_of(directory: &Path) -> VaultState {
     }
 }
 
-pub(super) fn create(
-    passphrase: &str,
-    directory: &Path,
-    db: &Db,
-    cost: Cost,
-) -> Result<(), StorageError> {
+pub(super) fn create(passphrase: &str, directory: &Path, db: &Db, cost: Cost) -> Result<(), StorageError> {
     // The directory in the error: a full disk or a permission reaches this first, in a folder
     // the user has never opened.
     std::fs::create_dir_all(directory).context(directory.display())?;
@@ -102,79 +97,114 @@ fn install(directory: &Path, db: &Db, vault: Vault) -> Result<(), StorageError> 
 mod tests {
     use super::*;
 
+    const PHRASE: &str = "a passphrase";
+
+    /// A scratch library folder and the empty connection slot the gate fills.
+    fn folder() -> (tempfile::TempDir, Db) {
+        (tempfile::tempdir().unwrap(), std::sync::Mutex::new(None))
+    }
+
+    fn is_open(db: &Db) -> bool {
+        db.lock().unwrap().is_some()
+    }
+
     fn close(db: &Db) {
         *db.lock().unwrap() = None;
     }
 
+    /// ⚠️ A database without its key file is neither new nor locked: asking for a new phrase
+    /// would be the first step towards a key that opens nothing it holds.
     #[test]
-    fn a_library_created_is_open_and_unlocks_again_with_its_phrase_alone() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let db: Db = std::sync::Mutex::new(None);
+    fn a_folder_is_new_locked_or_missing_its_key_by_what_it_holds() {
+        let (scratch, db) = folder();
+        let directory = scratch.path();
 
-        create("a passphrase", &directory, &db, Cost::FOR_TESTS).unwrap();
-        assert!(db.lock().unwrap().is_some());
+        assert_eq!(state_of(directory), VaultState::Absent);
+        create(PHRASE, directory, &db, Cost::FOR_TESTS).unwrap();
         close(&db);
+        assert_eq!(state_of(directory), VaultState::Locked);
+        std::fs::remove_file(file::path_in(directory)).unwrap();
+        assert_eq!(state_of(directory), VaultState::KeyMissing);
+    }
 
-        assert!(unlock("not the phrase", &directory, &db).is_err());
-        unlock("a passphrase", &directory, &db).unwrap();
-        assert!(db.lock().unwrap().is_some());
+    /// Created, the library is open, with its attachments folder made for every writer.
+    #[test]
+    fn a_library_created_is_open_and_its_attachments_folder_is_there() {
+        let (scratch, db) = folder();
+        let directory = scratch.path().join("nested").join("library");
 
-        close(&db);
+        create(PHRASE, &directory, &db, Cost::FOR_TESTS).unwrap();
+
+        assert!(is_open(&db));
+        assert!(directory.join(crate::layout::ATTACHMENTS).is_dir());
     }
 
     #[test]
-    fn a_changed_phrase_opens_the_library_and_the_old_one_no_longer_does() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let db: Db = std::sync::Mutex::new(None);
-        create("a passphrase", &directory, &db, Cost::FOR_TESTS).unwrap();
-
-        let changed = change("a passphrase", "another phrase", &db, Cost::FOR_TESTS).unwrap();
+    fn a_library_unlocks_with_its_phrase_alone() {
+        let (scratch, db) = folder();
+        create(PHRASE, scratch.path(), &db, Cost::FOR_TESTS).unwrap();
         close(&db);
 
-        assert_eq!(changed.backups_left, 0);
-        assert!(unlock("a passphrase", &directory, &db).is_err());
-        unlock("another phrase", &directory, &db).unwrap();
+        let wrong = unlock("not the phrase", scratch.path(), &db);
 
+        assert!(matches!(wrong, Err(StorageError::WrongPassphrase)));
+        assert!(!is_open(&db));
+        unlock(PHRASE, scratch.path(), &db).unwrap();
+        assert!(is_open(&db));
+    }
+
+    /// The key file is the only way into the notes beside it: never written over, and a
+    /// database without one is answered as damaged rather than given a new key.
+    #[test]
+    fn a_library_is_never_created_over_a_key_file_or_a_database() {
+        let (scratch, db) = folder();
+        let directory = scratch.path();
+        create(PHRASE, directory, &db, Cost::FOR_TESTS).unwrap();
         close(&db);
+        let database = directory.join(crate::layout::DATABASE);
+        let key = file::path_in(directory);
+
+        let over_both = create("another phrase", directory, &db, Cost::FOR_TESTS);
+        let kept = std::fs::read(&database).unwrap();
+        std::fs::rename(&database, directory.join("aside")).unwrap();
+        let over_the_key = create("another phrase", directory, &db, Cost::FOR_TESTS);
+        std::fs::rename(directory.join("aside"), &database).unwrap();
+        std::fs::remove_file(&key).unwrap();
+        let over_the_database = create("another phrase", directory, &db, Cost::FOR_TESTS);
+
+        assert!(over_both.is_err());
+        assert!(matches!(over_the_key, Err(StorageError::Vault(_))));
+        assert!(matches!(over_the_database, Err(StorageError::Damaged(_))));
+        assert_eq!(std::fs::read(&database).unwrap(), kept);
+        assert!(!is_open(&db));
+    }
+
+    /// Not a re-encryption: the key is rewrapped, and the library stays open on it.
+    #[test]
+    fn a_changed_phrase_opens_the_library_and_the_retired_one_no_longer_does() {
+        let (scratch, db) = folder();
+        create(PHRASE, scratch.path(), &db, Cost::FOR_TESTS).unwrap();
+
+        let changed = change(PHRASE, "the next passphrase", &db, Cost::FOR_TESTS).unwrap();
+
+        assert_eq!((changed.backups_rewrapped, changed.backups_left), (0, 0));
+        assert!(is_open(&db));
+        close(&db);
+        assert!(matches!(unlock(PHRASE, scratch.path(), &db), Err(StorageError::WrongPassphrase)));
+        unlock("the next passphrase", scratch.path(), &db).unwrap();
     }
 
     #[test]
-    fn a_phrase_is_not_changed_on_a_library_nobody_opened() {
-        let db: Db = std::sync::Mutex::new(None);
+    fn a_phrase_is_changed_only_on_an_open_library_and_from_its_current_one() {
+        let (scratch, db) = folder();
+        create(PHRASE, scratch.path(), &db, Cost::FOR_TESTS).unwrap();
 
-        let refused = change("a passphrase", "another phrase", &db, Cost::FOR_TESTS);
+        let wrong = change("not the phrase", "the next passphrase", &db, Cost::FOR_TESTS);
+        close(&db);
+        let closed = change(PHRASE, "the next passphrase", &db, Cost::FOR_TESTS);
 
-        assert!(matches!(refused, Err(StorageError::Locked)));
-    }
-
-    /// A key written over a database it did not seal would open nothing that database holds.
-    #[test]
-    fn a_database_left_without_its_key_is_answered_as_damaged() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        assert!(refuse_a_database_without_its_key(&directory).is_ok());
-
-        std::fs::write(directory.join(crate::layout::DATABASE), b"a sealed library").unwrap();
-
-        assert!(matches!(
-            refuse_a_database_without_its_key(&directory),
-            Err(StorageError::Damaged(_))
-        ));
-    }
-
-    /// A database left without its key file is neither new nor locked.
-    #[test]
-    fn a_database_without_its_key_file_is_named_as_such() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        assert_eq!(state_of(&directory), VaultState::Absent);
-
-        std::fs::write(directory.join(crate::layout::DATABASE), b"a sealed library").unwrap();
-        assert_eq!(state_of(&directory), VaultState::KeyMissing);
-
-        file::create(&directory, "a passphrase", Cost::FOR_TESTS).unwrap();
-        assert_eq!(state_of(&directory), VaultState::Locked);
+        assert!(matches!(wrong, Err(StorageError::WrongPassphrase)));
+        assert!(matches!(closed, Err(StorageError::Locked)));
+        unlock(PHRASE, scratch.path(), &db).unwrap();
     }
 }
