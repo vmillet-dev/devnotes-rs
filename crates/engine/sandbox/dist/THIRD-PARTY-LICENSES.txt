@@ -1999,7 +1999,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------
 
-string_decoder 1.3.0 (MIT)
+string_decoder 1.4.0 (MIT)
 
 Node.js is licensed for use as follows:
 
