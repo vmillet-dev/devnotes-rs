@@ -10,6 +10,10 @@ pub struct SelectionState {
 }
 
 impl SelectionState {
+    pub fn count(&self) -> usize {
+        self.checked.len()
+    }
+
     pub fn armed(&self) -> Option<&str> {
         self.armed.as_deref()
     }
@@ -48,8 +52,7 @@ impl SelectionState {
             .and_then(|anchor| order.iter().position(|each| *each == anchor))
             .unwrap_or(to);
         let (low, high) = (from.min(to), from.max(to));
-        self.checked
-            .extend(order[low..=high].iter().map(|each| (*each).to_owned()));
+        self.checked.extend(order[low..=high].iter().map(|each| (*each).to_owned()));
     }
 
     /// Every one of `ids` ticked, none untoggled: a sweep or a whole zone.

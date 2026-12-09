@@ -1,6 +1,6 @@
 //! A value the core is asked for again whenever what it depends on changes: the list for a
 //! query, the board for a space. It replaces the reference's `resource()`, `linkedSignal` and
-//! `OneInFlight` (plan § 3.3.5).
+//! `OneInFlight`.
 
 use engine::error::AppError;
 
@@ -20,13 +20,7 @@ pub struct QueryCell<P, T> {
 
 impl<P: PartialEq + Clone, T> Default for QueryCell<P, T> {
     fn default() -> Self {
-        Self {
-            value: None,
-            error: None,
-            answered: None,
-            wanted: None,
-            in_flight: None,
-        }
+        Self { value: None, error: None, answered: None, wanted: None, in_flight: None }
     }
 }
 
@@ -34,6 +28,12 @@ impl<P: PartialEq + Clone, T> QueryCell<P, T> {
     /// What the screen now depends on. Asked of the core at the next [`Self::update`].
     pub fn want(&mut self, params: P) {
         self.wanted = Some(params);
+    }
+
+    /// Whether what is wanted already answers `is`: a caller that would copy a large parameter
+    /// at every frame compares it in place first.
+    pub fn wants(&self, is: impl FnOnce(&P) -> bool) -> bool {
+        self.wanted.as_ref().is_some_and(is)
     }
 
     /// Once a frame: adopts the answer that arrived, unless newer parameters were wanted since
@@ -155,16 +155,13 @@ mod tests {
         cell.update(asker(&backend, &calls));
 
         cell.want(2);
-        cell.update(|_| backend.db(|_| Err(engine::error::AppError::storage_unavailable())));
+        cell.update(|_| backend.db(|_| Err(engine::error::StorageError::Unavailable.into())));
         assert_eq!(cell.value(), Some(&1));
         backend.settle();
         assert!(cell.update(asker(&backend, &calls)));
 
         assert_eq!(cell.value(), Some(&1));
         assert!(cell.error().is_some());
-        assert!(
-            !cell.update(asker(&backend, &calls)),
-            "an error is not asked again in a loop"
-        );
+        assert!(!cell.update(asker(&backend, &calls)), "an error is not asked again in a loop");
     }
 }

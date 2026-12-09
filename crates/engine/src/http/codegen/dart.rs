@@ -27,19 +27,12 @@ pub fn write(request: &CodeRequest) -> String {
     lines.push("Future<void> main() async {".to_string());
     lines.push(format!(
         "  final request = http.{}({}, Uri.parse({}));",
-        if multipart {
-            "MultipartRequest"
-        } else {
-            "Request"
-        },
+        if multipart { "MultipartRequest" } else { "Request" },
         quoted(request.method.as_str()),
         quoted(&request.url)
     ));
     if !request.headers.is_empty() {
-        lines.push(format!(
-            "  request.headers.addAll({});",
-            map(&request.headers)
-        ));
+        lines.push(format!("  request.headers.addAll({});", map(&request.headers)));
     }
     if let Some((user, password)) = &request.basic {
         lines.push(format!(
@@ -68,18 +61,12 @@ pub fn write(request: &CodeRequest) -> String {
                 }
             }
         }
-        CodeBody::File(path) => lines.push(format!(
-            "  request.bodyBytes = await File({}).readAsBytes();",
-            quoted(path)
-        )),
+        CodeBody::File(path) => {
+            lines.push(format!("  request.bodyBytes = await File({}).readAsBytes();", quoted(path)));
+        }
     }
-    lines.push(format!(
-        "  request.followRedirects = {};",
-        request.follow_redirects
-    ));
-    lines.push(
-        "  final response = await http.Response.fromStream(await request.send());".to_string(),
-    );
+    lines.push(format!("  request.followRedirects = {};", request.follow_redirects));
+    lines.push("  final response = await http.Response.fromStream(await request.send());".to_string());
     lines.push("  print('${response.statusCode} ${response.body}');".to_string());
     lines.push("}".to_string());
     lines.join("\n")

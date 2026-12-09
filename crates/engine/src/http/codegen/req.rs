@@ -28,19 +28,14 @@ pub fn write(request: &CodeRequest) -> String {
         options.push(format!("headers: {}", pairs(&headers)));
     }
     if let Some((user, password)) = &request.basic {
-        options.push(format!(
-            "auth: {{:basic, {}}}",
-            quoted(&format!("{user}:{password}"))
-        ));
+        options.push(format!("auth: {{:basic, {}}}", quoted(&format!("{user}:{password}"))));
     }
     match &request.body {
         CodeBody::None => {}
         CodeBody::Text(text) => options.push(format!("body: {}", quoted(text))),
         CodeBody::Form(fields) => {
-            let fields: Vec<(String, String)> = fields
-                .iter()
-                .map(|(name, value)| (name.clone(), quoted(value)))
-                .collect();
+            let fields: Vec<(String, String)> =
+                fields.iter().map(|(name, value)| (name.clone(), quoted(value))).collect();
             options.push(format!("form: {}", pairs(&fields)));
         }
         CodeBody::Multipart(parts) => {
@@ -61,10 +56,7 @@ pub fn write(request: &CodeRequest) -> String {
     }
     options.push(format!("redirect: {}", request.follow_redirects));
     options.push("retry: false".to_string());
-    let options: Vec<String> = options
-        .into_iter()
-        .map(|option| format!("    {option}"))
-        .collect();
+    let options: Vec<String> = options.into_iter().map(|option| format!("    {option}")).collect();
     format!(
         "response =\n  Req.request!(\n{}\n  )\n\nIO.puts(\"#{{response.status}} #{{inspect(response.body)}}\")",
         options.join(",\n")

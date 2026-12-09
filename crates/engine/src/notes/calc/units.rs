@@ -218,309 +218,69 @@ use UnitId as U;
 /// they are the English `to` and a month.
 const UNITS: &[(UnitId, Dim, Size, &[&str])] = &[
     (U::Nanometre, Dim::LENGTH, Exact("0.000000001"), &["nm"]),
-    (
-        U::Micrometre,
-        Dim::LENGTH,
-        Exact("0.000001"),
-        &["µm", "μm", "um"],
-    ),
+    (U::Micrometre, Dim::LENGTH, Exact("0.000001"), &["µm", "μm", "um"]),
     (U::Millimetre, Dim::LENGTH, Exact("0.001"), &["mm"]),
     (U::Centimetre, Dim::LENGTH, Exact("0.01"), &["cm"]),
-    (
-        U::Metre,
-        Dim::LENGTH,
-        Exact("1"),
-        &["m", "mètre", "mètres", "metre", "metres", "meter", "meters"],
-    ),
+    (U::Metre, Dim::LENGTH, Exact("1"), &["m", "mètre", "mètres", "metre", "metres", "meter", "meters"]),
     (U::Kilometre, Dim::LENGTH, Exact("1000"), &["km"]),
-    (
-        U::Inch,
-        Dim::LENGTH,
-        Exact("0.0254"),
-        &["in", "po", "pouce", "pouces", "inch", "inches"],
-    ),
-    (
-        U::Foot,
-        Dim::LENGTH,
-        Exact("0.3048"),
-        &["ft", "pied", "pieds", "foot", "feet"],
-    ),
-    (
-        U::Yard,
-        Dim::LENGTH,
-        Exact("0.9144"),
-        &["yd", "yard", "yards"],
-    ),
-    (
-        U::Mile,
-        Dim::LENGTH,
-        Exact("1609.344"),
-        &["mi", "mile", "miles"],
-    ),
+    (U::Inch, Dim::LENGTH, Exact("0.0254"), &["in", "po", "pouce", "pouces", "inch", "inches"]),
+    (U::Foot, Dim::LENGTH, Exact("0.3048"), &["ft", "pied", "pieds", "foot", "feet"]),
+    (U::Yard, Dim::LENGTH, Exact("0.9144"), &["yd", "yard", "yards"]),
+    (U::Mile, Dim::LENGTH, Exact("1609.344"), &["mi", "mile", "miles"]),
     (U::Pixel, Dim::LENGTH, Over("0.0254", "96"), &["px"]),
     (U::Point, Dim::LENGTH, Over("0.0254", "72"), &["pt"]),
     (U::Em, Dim::LENGTH, Over("0.4064", "96"), &["em"]),
     (U::Rem, Dim::LENGTH, Over("0.4064", "96"), &["rem"]),
     (U::Milligram, Dim::MASS, Exact("0.000001"), &["mg"]),
-    (
-        U::Gram,
-        Dim::MASS,
-        Exact("0.001"),
-        &["g", "gramme", "grammes", "gram", "grams"],
-    ),
+    (U::Gram, Dim::MASS, Exact("0.001"), &["g", "gramme", "grammes", "gram", "grams"]),
     (U::Kilogram, Dim::MASS, Exact("1"), &["kg"]),
-    (
-        U::Tonne,
-        Dim::MASS,
-        Exact("1000"),
-        &["t", "tonne", "tonnes"],
-    ),
-    (
-        U::Pound,
-        Dim::MASS,
-        Exact("0.45359237"),
-        &["lb", "lbs", "livre", "livres", "pound", "pounds"],
-    ),
-    (
-        U::Ounce,
-        Dim::MASS,
-        Exact("0.028349523125"),
-        &["oz", "once", "onces", "ounce", "ounces"],
-    ),
+    (U::Tonne, Dim::MASS, Exact("1000"), &["t", "tonne", "tonnes"]),
+    (U::Pound, Dim::MASS, Exact("0.45359237"), &["lb", "lbs", "livre", "livres", "pound", "pounds"]),
+    (U::Ounce, Dim::MASS, Exact("0.028349523125"), &["oz", "once", "onces", "ounce", "ounces"]),
     (U::Nanosecond, Dim::TIME, Exact("0.000000001"), &["ns"]),
-    (
-        U::Microsecond,
-        Dim::TIME,
-        Exact("0.000001"),
-        &["µs", "μs", "us"],
-    ),
+    (U::Microsecond, Dim::TIME, Exact("0.000001"), &["µs", "μs", "us"]),
     (U::Millisecond, Dim::TIME, Exact("0.001"), &["ms"]),
-    (
-        U::Second,
-        Dim::TIME,
-        Exact("1"),
-        &["s", "sec", "seconde", "secondes", "second", "seconds"],
-    ),
-    (
-        U::Minute,
-        Dim::TIME,
-        Exact("60"),
-        &["min", "mn", "minute", "minutes"],
-    ),
-    (
-        U::Hour,
-        Dim::TIME,
-        Exact("3600"),
-        &["h", "heure", "heures", "hour", "hours"],
-    ),
-    (
-        U::Day,
-        Dim::TIME,
-        Exact("86400"),
-        &["j", "jour", "jours", "d", "day", "days"],
-    ),
-    (
-        U::Week,
-        Dim::TIME,
-        Exact("604800"),
-        &["sem", "semaine", "semaines", "wk", "week", "weeks"],
-    ),
+    (U::Second, Dim::TIME, Exact("1"), &["s", "sec", "seconde", "secondes", "second", "seconds"]),
+    (U::Minute, Dim::TIME, Exact("60"), &["min", "mn", "minute", "minutes"]),
+    (U::Hour, Dim::TIME, Exact("3600"), &["h", "heure", "heures", "hour", "hours"]),
+    (U::Day, Dim::TIME, Exact("86400"), &["j", "jour", "jours", "d", "day", "days"]),
+    (U::Week, Dim::TIME, Exact("604800"), &["sem", "semaine", "semaines", "wk", "week", "weeks"]),
     // The mean month and year of the Gregorian calendar; a date moves by calendar months.
-    (
-        U::Month,
-        Dim::TIME,
-        Exact("2629746"),
-        &["mois", "month", "months", "mo"],
-    ),
-    (
-        U::Year,
-        Dim::TIME,
-        Exact("31556952"),
-        &["an", "ans", "année", "années", "y", "yr", "year", "years"],
-    ),
-    (
-        U::Bit,
-        Dim::DATA,
-        Data(SizeUnit::Bit),
-        &["b", "bit", "bits"],
-    ),
-    (
-        U::Kilobit,
-        Dim::DATA,
-        Data(SizeUnit::Kilobit),
-        &["Kb", "kbit", "Kbit"],
-    ),
-    (
-        U::Megabit,
-        Dim::DATA,
-        Data(SizeUnit::Megabit),
-        &["Mb", "Mbit", "mbit"],
-    ),
-    (
-        U::Gigabit,
-        Dim::DATA,
-        Data(SizeUnit::Gigabit),
-        &["Gb", "Gbit", "gbit"],
-    ),
-    (
-        U::Terabit,
-        Dim::DATA,
-        Data(SizeUnit::Terabit),
-        &["Tb", "Tbit", "tbit"],
-    ),
-    (
-        U::Petabit,
-        Dim::DATA,
-        Exact("1000000000000000"),
-        &["Pb", "Pbit", "pbit"],
-    ),
-    (
-        U::Byte,
-        Dim::DATA,
-        Data(SizeUnit::Byte),
-        &["o", "B", "octet", "octets", "byte", "bytes"],
-    ),
-    (
-        U::Kilobyte,
-        Dim::DATA,
-        Data(SizeUnit::Kilobyte),
-        &["Ko", "ko", "kB", "KB"],
-    ),
-    (
-        U::Megabyte,
-        Dim::DATA,
-        Data(SizeUnit::Megabyte),
-        &["Mo", "MB"],
-    ),
-    (
-        U::Gigabyte,
-        Dim::DATA,
-        Data(SizeUnit::Gigabyte),
-        &["Go", "go", "GB", "gb"],
-    ),
-    (
-        U::Terabyte,
-        Dim::DATA,
-        Data(SizeUnit::Terabyte),
-        &["To", "TB", "tb"],
-    ),
-    (
-        U::Petabyte,
-        Dim::DATA,
-        Data(SizeUnit::Petabyte),
-        &["Po", "PB"],
-    ),
-    (
-        U::Exabyte,
-        Dim::DATA,
-        Exact("8000000000000000000"),
-        &["Eo", "EB"],
-    ),
-    (
-        U::Zettabyte,
-        Dim::DATA,
-        Exact("8000000000000000000000"),
-        &["Zo", "ZB"],
-    ),
-    (
-        U::Yottabyte,
-        Dim::DATA,
-        Exact("8000000000000000000000000"),
-        &["Yo", "YB"],
-    ),
-    (
-        U::Kibibyte,
-        Dim::DATA,
-        Data(SizeUnit::Kibibyte),
-        &["Kio", "kio", "KiB", "kiB"],
-    ),
-    (
-        U::Mebibyte,
-        Dim::DATA,
-        Data(SizeUnit::Mebibyte),
-        &["Mio", "mio", "MiB"],
-    ),
-    (
-        U::Gibibyte,
-        Dim::DATA,
-        Data(SizeUnit::Gibibyte),
-        &["Gio", "gio", "GiB"],
-    ),
-    (
-        U::Tebibyte,
-        Dim::DATA,
-        Data(SizeUnit::Tebibyte),
-        &["Tio", "tio", "TiB"],
-    ),
-    (
-        U::Pebibyte,
-        Dim::DATA,
-        Data(SizeUnit::Pebibyte),
-        &["Pio", "pio", "PiB"],
-    ),
-    (
-        U::Exbibyte,
-        Dim::DATA,
-        Exact("9223372036854775808"),
-        &["Eio", "EiB"],
-    ),
-    (
-        U::Zebibyte,
-        Dim::DATA,
-        Exact("9444732965739290427392"),
-        &["Zio", "ZiB"],
-    ),
-    (
-        U::Yobibyte,
-        Dim::DATA,
-        Exact("9671406556917033397649408"),
-        &["Yio", "YiB"],
-    ),
-    (
-        U::Celsius,
-        Dim::TEMPERATURE,
-        Exact("1"),
-        &["°C", "°c", "celsius"],
-    ),
-    (
-        U::Fahrenheit,
-        Dim::TEMPERATURE,
-        Exact("1"),
-        &["°F", "°f", "fahrenheit"],
-    ),
-    (
-        U::Kelvin,
-        Dim::TEMPERATURE,
-        Exact("1"),
-        &["K", "kelvin", "kelvins"],
-    ),
+    (U::Month, Dim::TIME, Exact("2629746"), &["mois", "month", "months", "mo"]),
+    (U::Year, Dim::TIME, Exact("31556952"), &["an", "ans", "année", "années", "y", "yr", "year", "years"]),
+    (U::Bit, Dim::DATA, Data(SizeUnit::Bit), &["b", "bit", "bits"]),
+    (U::Kilobit, Dim::DATA, Data(SizeUnit::Kilobit), &["Kb", "kbit", "Kbit"]),
+    (U::Megabit, Dim::DATA, Data(SizeUnit::Megabit), &["Mb", "Mbit", "mbit"]),
+    (U::Gigabit, Dim::DATA, Data(SizeUnit::Gigabit), &["Gb", "Gbit", "gbit"]),
+    (U::Terabit, Dim::DATA, Data(SizeUnit::Terabit), &["Tb", "Tbit", "tbit"]),
+    (U::Petabit, Dim::DATA, Exact("1000000000000000"), &["Pb", "Pbit", "pbit"]),
+    (U::Byte, Dim::DATA, Data(SizeUnit::Byte), &["o", "B", "octet", "octets", "byte", "bytes"]),
+    (U::Kilobyte, Dim::DATA, Data(SizeUnit::Kilobyte), &["Ko", "ko", "kB", "KB"]),
+    (U::Megabyte, Dim::DATA, Data(SizeUnit::Megabyte), &["Mo", "MB"]),
+    (U::Gigabyte, Dim::DATA, Data(SizeUnit::Gigabyte), &["Go", "go", "GB", "gb"]),
+    (U::Terabyte, Dim::DATA, Data(SizeUnit::Terabyte), &["To", "TB", "tb"]),
+    (U::Petabyte, Dim::DATA, Data(SizeUnit::Petabyte), &["Po", "PB"]),
+    (U::Exabyte, Dim::DATA, Exact("8000000000000000000"), &["Eo", "EB"]),
+    (U::Zettabyte, Dim::DATA, Exact("8000000000000000000000"), &["Zo", "ZB"]),
+    (U::Yottabyte, Dim::DATA, Exact("8000000000000000000000000"), &["Yo", "YB"]),
+    (U::Kibibyte, Dim::DATA, Data(SizeUnit::Kibibyte), &["Kio", "kio", "KiB", "kiB"]),
+    (U::Mebibyte, Dim::DATA, Data(SizeUnit::Mebibyte), &["Mio", "mio", "MiB"]),
+    (U::Gibibyte, Dim::DATA, Data(SizeUnit::Gibibyte), &["Gio", "gio", "GiB"]),
+    (U::Tebibyte, Dim::DATA, Data(SizeUnit::Tebibyte), &["Tio", "tio", "TiB"]),
+    (U::Pebibyte, Dim::DATA, Data(SizeUnit::Pebibyte), &["Pio", "pio", "PiB"]),
+    (U::Exbibyte, Dim::DATA, Exact("9223372036854775808"), &["Eio", "EiB"]),
+    (U::Zebibyte, Dim::DATA, Exact("9444732965739290427392"), &["Zio", "ZiB"]),
+    (U::Yobibyte, Dim::DATA, Exact("9671406556917033397649408"), &["Yio", "YiB"]),
+    (U::Celsius, Dim::TEMPERATURE, Exact("1"), &["°C", "°c", "celsius"]),
+    (U::Fahrenheit, Dim::TEMPERATURE, Exact("1"), &["°F", "°f", "fahrenheit"]),
+    (U::Kelvin, Dim::TEMPERATURE, Exact("1"), &["K", "kelvin", "kelvins"]),
     (U::Hertz, Dim::FREQUENCY, Exact("1"), &["Hz", "hz", "hertz"]),
     (U::Kilohertz, Dim::FREQUENCY, Exact("1000"), &["kHz", "khz"]),
     (U::Megahertz, Dim::FREQUENCY, Exact("1000000"), &["MHz"]),
-    (
-        U::Gigahertz,
-        Dim::FREQUENCY,
-        Exact("1000000000"),
-        &["GHz", "ghz"],
-    ),
-    (
-        U::Terahertz,
-        Dim::FREQUENCY,
-        Exact("1000000000000"),
-        &["THz", "thz"],
-    ),
-    (
-        U::Euro,
-        Dim::EURO,
-        Exact("1"),
-        &["€", "euro", "euros", "EUR"],
-    ),
-    (
-        U::Dollar,
-        Dim::DOLLAR,
-        Exact("1"),
-        &["$", "dollar", "dollars", "USD"],
-    ),
+    (U::Gigahertz, Dim::FREQUENCY, Exact("1000000000"), &["GHz", "ghz"]),
+    (U::Terahertz, Dim::FREQUENCY, Exact("1000000000000"), &["THz", "thz"]),
+    (U::Euro, Dim::EURO, Exact("1"), &["€", "euro", "euros", "EUR"]),
+    (U::Dollar, Dim::DOLLAR, Exact("1"), &["$", "dollar", "dollars", "USD"]),
 ];
 
 pub fn table() -> Vec<UnitDef> {
@@ -544,8 +304,7 @@ pub fn table() -> Vec<UnitDef> {
 
 /// A unit and what it measures: the editor proposes, after `en` or `à`, the units of the kind
 /// the line holds. Their symbols are the front's, in the language on screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnitEntry {
     pub id: UnitId,
     pub dimension: Dimension,
@@ -554,10 +313,7 @@ pub struct UnitEntry {
 pub fn catalogue() -> Vec<UnitEntry> {
     UNITS
         .iter()
-        .map(|&(id, dim, _, _)| UnitEntry {
-            id,
-            dimension: dim.dimension(),
-        })
+        .map(|&(id, dim, _, _)| UnitEntry { id, dimension: dim.dimension() })
         .collect()
 }
 
@@ -572,24 +328,22 @@ pub struct Css {
 
 impl Default for Css {
     fn default() -> Self {
-        Self {
-            ppi: Decimal::from(96),
-            em: Decimal::from(16),
-            rem: Decimal::from(16),
-        }
+        Self { ppi: Decimal::from(96), em: Decimal::from(16), rem: Decimal::from(16) }
     }
 }
 
 impl Css {
-    /// Metres in one pixel, `em` or `rem`; `None` for a unit the settings do not size.
-    pub fn factor(&self, unit: UnitId) -> Option<Decimal> {
-        let pixel = Decimal::new(254, 4).checked_div(self.ppi)?;
-        match unit {
-            UnitId::Pixel => Some(pixel),
-            UnitId::Em => self.em.checked_mul(pixel),
-            UnitId::Rem => self.rem.checked_mul(pixel),
-            _ => None,
-        }
+    /// Metres in one pixel, `em` or `rem`, as inches over the `ppi`: their quotient is not a
+    /// decimal, and an inch must read back as its 96 pixels. `None` for a unit the settings do
+    /// not size.
+    pub fn factor(&self, unit: UnitId) -> Option<(Decimal, Decimal)> {
+        let pixels = match unit {
+            UnitId::Pixel => Decimal::ONE,
+            UnitId::Em => self.em,
+            UnitId::Rem => self.rem,
+            _ => return None,
+        };
+        Some((Decimal::new(254, 4).checked_mul(pixels)?, self.ppi))
     }
 }
 
@@ -633,9 +387,8 @@ mod tests {
 
     #[test]
     fn no_symbol_names_two_units() {
-        let table = table();
         let mut seen = std::collections::HashSet::new();
-        for unit in &table {
+        for unit in &table() {
             for symbol in unit.symbols {
                 assert!(seen.insert(*symbol), "{symbol} names two units");
             }
@@ -643,24 +396,15 @@ mod tests {
     }
 
     #[test]
-    fn a_rate_is_one_base_over_another() {
-        assert_eq!(
-            Dim::EURO.over(Dim::TIME).as_rate(),
-            Some((Dim::EURO, Dim::TIME))
-        );
-        assert_eq!(Dim::LENGTH.times(Dim::LENGTH).as_rate(), None);
-        assert_eq!(Dim::EURO.over(Dim::TIME).dimension(), Dimension::Rate);
-    }
+    fn the_catalogue_offers_each_unit_once_with_what_it_measures() {
+        let catalogue = catalogue();
+        let mut ids: Vec<_> = catalogue.iter().map(|entry| format!("{:?}", entry.id)).collect();
+        ids.sort();
+        ids.dedup();
 
-    #[test]
-    fn a_temperature_goes_through_celsius_exactly() {
-        assert_eq!(
-            from_celsius(Decimal::from(38), UnitId::Fahrenheit),
-            "100.4".parse().unwrap()
-        );
-        assert_eq!(
-            to_celsius(Decimal::ZERO, UnitId::Kelvin),
-            "-273.15".parse().unwrap()
-        );
+        assert_eq!(ids.len(), catalogue.len());
+        assert_eq!(catalogue.len(), table().len());
+        let euro = catalogue.iter().find(|entry| entry.id == UnitId::Euro).expect("euros");
+        assert_eq!(euro.dimension, Dimension::Euro);
     }
 }

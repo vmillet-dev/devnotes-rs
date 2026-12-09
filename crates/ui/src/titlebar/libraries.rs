@@ -2,6 +2,7 @@
 //! panel goes with the rest, a panel left over the gate would be asking about a library nobody
 //! has opened yet.
 
+use crate::theme::tokens::{font, gap};
 use egui::{Align, FontFamily, Id, Key, Layout, Modifiers, RichText, Sense, Stroke, Ui, Vec2};
 use engine::libraries::registry::LibraryEntry;
 use i18n::{Key as Text, Language, Message, keys};
@@ -15,7 +16,7 @@ use crate::widgets::{self, Button, Kind, TextField};
 const WIDTH: f32 = 560.0;
 
 /// What the panel asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Ask {
     Close,
     Create(String),
@@ -38,7 +39,8 @@ pub(crate) fn id() -> Id {
 }
 
 pub(super) fn show(ctx: &egui::Context, state: &AppState, view: &mut View, actions: &mut Actions) {
-    let shown = widgets::dialog(ctx, &state.dialogs, id(), WIDTH, |ui| {
+    let cross = i18n::translate(state.language, keys::libraries::CLOSE, &[]);
+    let shown = widgets::dialog(ctx, &state.dialogs, (id(), (&cross, "libraries-close")), WIDTH, |ui| {
         body(ui, state, view, actions);
     });
     // Escape takes back a name being typed before it closes anything.
@@ -51,11 +53,11 @@ fn body(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Actions) {
     let language = state.language;
     let tr = |key: Text| i18n::translate(language, key, &[]);
     let p = palette(ui.ctx());
-    ui.spacing_mut().item_spacing.y = 6.0;
+    ui.spacing_mut().item_spacing.y = gap::SNUG;
     let title = widgets::text(
         ui,
         &tr(keys::libraries::TITLE),
-        15.0,
+        font::TITLE,
         600.0,
         FontFamily::Proportional,
         p.text_0,
@@ -64,12 +66,7 @@ fn body(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Actions) {
     ui.painter().galley(rect.min, title, p.text_0);
     widgets::address(ui, &heading, "libraries-dialog");
     ui.add(
-        egui::Label::new(
-            RichText::new(tr(keys::libraries::LEAD))
-                .size(11.5)
-                .color(p.text_2),
-        )
-        .wrap(),
+        egui::Label::new(RichText::new(tr(keys::libraries::LEAD)).size(font::CONTROL).color(p.text_2)).wrap(),
     );
     rule(ui);
     let several = state.libraries.libraries().len() > 1;
@@ -80,16 +77,8 @@ fn body(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Actions) {
     }
     rule(ui);
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.spacing_mut().item_spacing.x = gap::CONTROLS;
         creating(ui, state, view, actions);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if Button::new(&tr(keys::libraries::CLOSE), "libraries-close")
-                .show(ui)
-                .clicked()
-            {
-                actions.push(Asked::Menu(Action::Libraries(Ask::Close)));
-            }
-        });
     });
 }
 
@@ -123,11 +112,7 @@ fn creating(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Action
     });
     let name = view.new_name.trim().to_owned();
     let ready = !name.is_empty() && !state.libraries.is_working();
-    if Button::new(&create, "library-create")
-        .enabled(ready)
-        .show(ui)
-        .clicked()
-    {
+    if Button::new(&create, "library-create").enabled(ready).show(ui).clicked() {
         actions.push(Asked::Menu(Action::Libraries(Ask::Create(name))));
     }
 }
@@ -145,7 +130,7 @@ fn row(
     let open = state.libraries.is_open(&entry.id);
     let shown = ui.horizontal(|ui| {
         ui.set_min_height(38.0);
-        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.spacing_mut().item_spacing.x = gap::CONTROLS;
         if view.renaming.as_deref() == Some(&entry.id) {
             renaming(ui, entry, language, view, actions);
         } else {
@@ -188,7 +173,7 @@ fn name(ui: &mut Ui, entry: &LibraryEntry, open: bool, language: Language) {
     let shown = entry.name.trim();
     let unnamed = i18n::translate(language, keys::libraries::UNNAMED, &[]);
     let shown = if shown.is_empty() { &unnamed } else { shown };
-    ui.label(RichText::new(shown).size(12.5).color(p.text_1));
+    ui.label(RichText::new(shown).size(font::BODY).color(p.text_1));
     if open {
         let words = i18n::translate(language, keys::libraries::OPEN, &[]);
         let badge = widgets::hue_badge(ui, &words, p.amber_text);
@@ -196,13 +181,7 @@ fn name(ui: &mut Ui, entry: &LibraryEntry, open: bool, language: Language) {
     }
 }
 
-fn renaming(
-    ui: &mut Ui,
-    entry: &LibraryEntry,
-    language: Language,
-    view: &mut View,
-    actions: &mut Actions,
-) {
+fn renaming(ui: &mut Ui, entry: &LibraryEntry, language: Language, view: &mut View, actions: &mut Actions) {
     let label = i18n::translate(language, keys::libraries::RENAME, &[]);
     ui.scope(|ui| {
         ui.set_width(220.0);
@@ -234,24 +213,21 @@ fn confirm(ui: &mut Ui, state: &AppState, entry: &LibraryEntry, actions: &mut Ac
     let said = Message::new(keys::libraries::CONFIRM_DELETE)
         .with("name", entry.name.as_str())
         .text(language);
-    let words = ui.add(egui::Label::new(RichText::new(said).size(12.0).color(p.red)).wrap());
+    let words = ui.add(egui::Label::new(RichText::new(said).size(font::LABEL).color(p.red)).wrap());
     widgets::address(ui, &words, "library-confirm");
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.spacing_mut().item_spacing.x = gap::CONTROLS;
         if Button::new(&tr(keys::libraries::CANCEL), "library-cancel-delete")
             .show(ui)
             .clicked()
         {
             actions.push(Asked::Menu(Action::Libraries(Ask::KeepIt)));
         }
-        if Button::new(
-            &tr(keys::libraries::CONFIRM_DELETE_ACTION),
-            "library-confirm-delete",
-        )
-        .kind(Kind::Destructive)
-        .enabled(!state.libraries.is_working())
-        .show(ui)
-        .clicked()
+        if Button::new(&tr(keys::libraries::CONFIRM_DELETE_ACTION), "library-confirm-delete")
+            .kind(Kind::Destructive)
+            .enabled(!state.libraries.is_working())
+            .show(ui)
+            .clicked()
         {
             actions.push(Asked::Menu(Action::Libraries(Ask::ConfirmDelete)));
         }

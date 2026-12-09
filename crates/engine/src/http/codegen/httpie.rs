@@ -10,10 +10,7 @@ pub fn write(request: &CodeRequest, multiline: bool) -> String {
         arguments.push("--follow".to_string());
     }
     if let Some((user, password)) = &request.basic {
-        arguments.push(format!(
-            "--auth {}",
-            shell_quoted(&format!("{user}:{password}"))
-        ));
+        arguments.push(format!("--auth {}", shell_quoted(&format!("{user}:{password}"))));
     }
     match &request.body {
         CodeBody::Form(_) => arguments.push("--form".to_string()),
@@ -33,20 +30,13 @@ pub fn write(request: &CodeRequest, multiline: bool) -> String {
         CodeBody::Multipart(parts) => {
             for part in parts {
                 let separator = if part.file { "@" } else { "=" };
-                arguments.push(shell_quoted(&format!(
-                    "{}{separator}{}",
-                    part.name, part.value
-                )));
+                arguments.push(shell_quoted(&format!("{}{separator}{}", part.name, part.value)));
             }
         }
         CodeBody::File(path) => arguments.push(format!("< {}", shell_quoted(path))),
         CodeBody::None | CodeBody::Text(_) => {}
     }
-    let first = format!(
-        "http {} {}",
-        request.method.as_str(),
-        shell_quoted(&request.url)
-    );
+    let first = format!("http {} {}", request.method.as_str(), shell_quoted(&request.url));
     shell_lines(&first, &arguments, multiline)
 }
 

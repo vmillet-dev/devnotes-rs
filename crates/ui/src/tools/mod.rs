@@ -1,4 +1,4 @@
-//! The Tools area: its rail beside the home or the tool open (plan § 7 « Phase 7 »). A tool is a
+//! The Tools area: its rail beside the home or the tool open. A tool is a
 //! session of its own, in memory alone and gone with the library: one left and found again is as
 //! it was.
 
@@ -10,6 +10,7 @@ pub mod live;
 mod rail;
 pub mod ui;
 
+use crate::theme::tokens::{gap, radius};
 use std::collections::HashMap;
 
 use egui::{CornerRadius, Rect, Response, Role, Sense, Ui, UiBuilder, Vec2, WidgetInfo};
@@ -27,7 +28,7 @@ use live::Turn;
 use ui::note_picker::{self, PickedNote, Picker};
 
 /// What the area's controls ask, applied at the end of the frame.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Action {
     /// The whole catalogue, one category of it, or the favourites.
     Home(Option<Filter>),
@@ -108,6 +109,16 @@ pub struct ToolResult {
     pub warning: Option<i18n::Key>,
 }
 
+impl ToolResult {
+    /// Two parts of one page kept as one note, under the first one's title.
+    pub fn together(first: Option<Self>, second: Option<Self>) -> Option<Self> {
+        let (Some(first), Some(second)) = (&first, &second) else {
+            return first.or(second);
+        };
+        Some(Self { content: format!("{}\n\n{}", first.content, second.content), ..first.clone() })
+    }
+}
+
 /// A button of the tool's own in the frame's header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ToolAction {
@@ -150,10 +161,7 @@ impl View {
 
     /// The tool on screen, its session made the first time it is opened.
     fn session(&mut self, entry: &'static ToolEntry) -> &mut dyn Tool {
-        self.sessions
-            .entry(entry.id)
-            .or_insert_with(entry.make)
-            .as_mut()
+        self.sessions.entry(entry.id).or_insert_with(entry.make).as_mut()
     }
 
     pub fn update(&mut self, entry: &'static ToolEntry, turn: &mut Turn<'_>) {
@@ -188,13 +196,12 @@ impl View {
 }
 
 pub fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Actions) {
-    let region = widgets::area_room(ui, "area-tools");
+    let region =
+        widgets::area_room(ui, "area-tools", &i18n::translate(state.language, i18n::keys::areas::TOOLS, &[]));
     let rail = (state.settings.rail_shown, state.settings.rail_width);
-    let rest = view
-        .rail_width
-        .beside(ui, region, rail, "tools-rail-edge", |ui| {
-            rail::show(ui, state, actions);
-        });
+    let rest = view.rail_width.beside(ui, region, rail, "tools-rail-edge", |ui| {
+        rail::show(ui, state, actions);
+    });
     let mut page = ui.new_child(UiBuilder::new().max_rect(rest));
     page.set_clip_rect(rest);
     if let Some(entry) = state.tools.open_tool() {
@@ -212,7 +219,7 @@ pub fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Action
         }
     }
     save_as_note::show(ui, state, &mut view.note_form, actions);
-    if let Some(width) = view.rail_width.rested(ui, state.settings.rail_width) {
+    if let Some(width) = view.rail_width.rested(ui) {
         actions.push(Asked::App(AppAction::SetRailWidth(width)));
     }
 }
@@ -225,30 +232,22 @@ fn said_imported(note: &PickedNote) -> i18n::Message {
     }
 }
 
-/// How high the bar over the home and over a tool stands.
-const BAR: f32 = 57.0;
-
 /// The bar over the page: its hairline, the button of the rail, and what follows it.
-fn bar(
-    ui: &mut Ui,
-    rest: Rect,
-    margin: f32,
-    state: &AppState,
-    actions: &mut Actions,
-) -> (Ui, Rect) {
+fn bar(ui: &mut Ui, rest: Rect, state: &AppState, actions: &mut Actions) -> (Ui, Rect) {
+    use crate::theme::tokens::{BAR_HEIGHT, BAR_INSET};
     let p = palette(ui.ctx());
-    let (bar, body) = rest.split_top_bottom_at_y(rest.top() + BAR);
-    ui.painter()
-        .hline(bar.x_range(), bar.bottom() - 0.5, (1.0, p.line_soft));
-    let inner = bar.shrink2(Vec2::new(margin, 0.0));
+    let (bar, body) = rest.split_top_bottom_at_y(rest.top() + BAR_HEIGHT);
+    ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, (1.0, p.line_soft));
+    let inner = bar.shrink2(Vec2::new(BAR_INSET, 0.0));
     let mut row = ui.new_child(
         UiBuilder::new()
             .max_rect(inner)
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    row.spacing_mut().item_spacing.x = 12.0;
+    row.spacing_mut().item_spacing.x = gap::GROUPS;
     let toggle = i18n::translate(state.language, keys::sidebar::TOGGLE, &[]);
     if widgets::SquareButton::new(Icon::Sidebar, &toggle, "tools-rail-toggle")
+        .keys(state.settings.bindings.of(crate::services::shortcuts::RAIL_ACTION))
         .pressed(state.settings.rail_shown)
         .show(&mut row)
         .clicked()
@@ -260,7 +259,7 @@ fn bar(
 
 /// The star of a tool: muted until it is on, the amber of what is chosen and a full shape.
 fn star(ui: &mut Ui, on: bool, label: &str, author_id: &str, hint: &str) -> Response {
-    let corner = CornerRadius::same(6);
+    let corner = CornerRadius::same(radius::CONTROL);
     let response = interact(
         ui,
         Vec2::splat(28.0),
@@ -270,11 +269,7 @@ fn star(ui: &mut Ui, on: bool, label: &str, author_id: &str, hint: &str) -> Resp
         corner,
     );
     let p = palette(ui.ctx());
-    let ink = if on {
-        p.amber_text
-    } else {
-        towards(p.text_2, p.text_0, hovered(ui, &response))
-    };
+    let ink = if on { p.amber_text } else { towards(p.text_2, p.text_0, hovered(ui, &response)) };
     let glyph = Rect::from_center_size(response.rect.center(), Vec2::splat(15.0));
     let icon = if on { Icon::StarFilled } else { Icon::Star };
     icons::paint(ui, glyph, icon, ink);
@@ -282,11 +277,7 @@ fn star(ui: &mut Ui, on: bool, label: &str, author_id: &str, hint: &str) -> Resp
 }
 
 fn star_hint(language: Language, on: bool) -> String {
-    let key = if on {
-        keys::tools::favourites::REMOVE
-    } else {
-        keys::tools::favourites::ADD
-    };
+    let key = if on { keys::tools::favourites::REMOVE } else { keys::tools::favourites::ADD };
     i18n::translate(language, key, &[])
 }
 

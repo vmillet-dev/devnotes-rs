@@ -7,14 +7,7 @@ use super::reference::{Reference, Table, columns_of, facts, groups_of, text, wor
 use crate::tools::Tool;
 use crate::tools::ui::{Cell, ReferenceRow};
 
-const GROUPS: [&str; 6] = [
-    "terminal",
-    "stopping",
-    "faults",
-    "timers",
-    "events",
-    "application",
-];
+const GROUPS: [&str; 6] = ["terminal", "stopping", "faults", "timers", "events", "application"];
 const WIDE_CARD: f32 = 760.0;
 const NONE: &str = "—";
 
@@ -47,23 +40,13 @@ fn row(signal: &Value, language: Language) -> ReferenceRow {
     let linux = signal["linux"].as_str();
     let usage = word(language, &format!("tools.signals.words.signals.{name}"));
     let heading = word(language, &format!("tools.signals.groups.{group}"));
-    let action = word(
-        language,
-        &format!("tools.signals.actions.{}", text(signal, "action")),
-    );
-    let catchable = if signal["uncatchable"] == true {
-        words::NO
-    } else {
-        words::YES
-    };
+    let action = word(language, &format!("tools.signals.actions.{}", text(signal, "action")));
+    let catchable = if signal["uncatchable"] == true { words::NO } else { words::YES };
     let macos = signal["macos"].as_str().unwrap_or(NONE);
     let on_macos = Cell::mono(macos);
     // A number macOS gives otherwise is what the column is read for.
-    let on_macos = if linux.is_none_or(|number| number != macos) {
-        on_macos.hue(|p| p.amber_text)
-    } else {
-        on_macos
-    };
+    let on_macos =
+        if linux.is_none_or(|number| number != macos) { on_macos.hue(|p| p.amber_text) } else { on_macos };
     let cells = vec![
         Cell::mono(linux.unwrap_or(NONE)),
         Cell::mono(name),

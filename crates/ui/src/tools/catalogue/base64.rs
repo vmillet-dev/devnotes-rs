@@ -1,13 +1,14 @@
 //! A text in six encodings at once, and back from whichever one Rust recognises.
 
+use crate::theme::tokens::{font, gap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use egui::{ColorImage, TextureHandle, TextureOptions, Ui, Vec2};
 use engine::notes::language::Language as NoteLanguage;
 use engine::tools::bases::{
-    Base64FileAnswer, ByteEncoding, DecodeAnswer, DecodeRequest, DecodedBytes, DecodedImage,
-    EncodeRequest, Encodings, ImagePreview, SavedBytes,
+    Base64FileAnswer, ByteEncoding, DecodeAnswer, DecodeRequest, DecodedBytes, DecodedImage, EncodeRequest,
+    Encodings, ImagePreview, SavedBytes,
 };
 use engine::tools::image::ImageFormat;
 use i18n::{Language, Message, keys};
@@ -18,24 +19,24 @@ use crate::backend::Pending;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::note_picker::PickedNote;
 use crate::tools::ui::{
-    CopyValue, ResultRow, card, check, columns, hint, named, note_import, problem, result_rows,
-    section_head, section_title, text_area,
+    CopyValue, ResultRow, card, check, columns, hint, named, note_import, problem, result_rows, section_head,
+    section_title, text_area,
 };
 use crate::tools::{Drawn, Tool, ToolResult};
-use crate::widgets::{Button, Segmented, address};
+use crate::widgets::{self, Button, Segmented, address};
 
 /// What the page draws of a long result; the copy button still copies it whole.
 const SHOWN_CHARACTERS: usize = 4000;
 /// Under this many pixels on its longer side, a picture is drawn enlarged.
 const SMALL: f32 = 64.0;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Direction {
     Encode,
     Decode,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Source {
     Text,
     File,
@@ -48,10 +49,7 @@ enum Asked {
     Saving(Pending<SavedBytes>),
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "two options, two buttons pressed"
-)]
+#[expect(clippy::struct_excessive_bools, reason = "two options, two buttons pressed")]
 pub(super) struct Base64Tool {
     direction: Direction,
     source: Source,
@@ -125,12 +123,9 @@ impl Base64Tool {
     fn rows(&self) -> Vec<(&'static str, &str)> {
         if self.source == Source::File {
             return match self.encoded_file.value() {
-                Some(Base64FileAnswer::Encoded {
-                    base64, base64_url, ..
-                }) => vec![
-                    ("base64", base64.as_str()),
-                    ("base64Url", base64_url.as_str()),
-                ],
+                Some(Base64FileAnswer::Encoded { base64, base64_url, .. }) => {
+                    vec![("base64", base64.as_str()), ("base64Url", base64_url.as_str())]
+                }
                 _ => Vec::new(),
             };
         }
@@ -150,15 +145,10 @@ impl Base64Tool {
         use keys::tools::base64::{directions, sources};
         let language = drawn.language;
         let tr = |key| i18n::translate(language, key, &[]);
-        let options = [
-            (Direction::Encode, tr(directions::ENCODE)),
-            (Direction::Decode, tr(directions::DECODE)),
-        ];
+        let options =
+            [(Direction::Encode, tr(directions::ENCODE)), (Direction::Decode, tr(directions::DECODE))];
         let options = options.each_ref().map(|(id, name)| (*id, name.as_str()));
-        let origins = [
-            (Source::Text, tr(sources::TEXT)),
-            (Source::File, tr(sources::FILE)),
-        ];
+        let origins = [(Source::Text, tr(sources::TEXT)), (Source::File, tr(sources::FILE))];
         let origins = origins.each_ref().map(|(id, name)| (*id, name.as_str()));
         let (direction, source) = (&mut self.direction, &mut self.source);
         section_head(ui, &tr(keys::tools::INPUT), |ui| {
@@ -166,9 +156,13 @@ impl Base64Tool {
                 note_import(ui, drawn, "text");
             }
             if *direction == Direction::Encode {
-                Segmented::new(&origins, "base64-source").show(ui, source);
+                Segmented::new(&origins, "base64-source")
+                    .keyed(widgets::variant)
+                    .show(ui, source);
             }
-            Segmented::new(&options, "base64-direction").show(ui, direction);
+            Segmented::new(&options, "base64-direction")
+                .keyed(widgets::variant)
+                .show(ui, direction);
         });
         if self.direction == Direction::Encode && self.source == Source::File {
             self.file(ui, language);
@@ -237,7 +231,7 @@ impl Base64Tool {
             address(ui, &said, "base64-facts");
         }
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 14.0;
+            ui.spacing_mut().item_spacing.x = gap::BLOCKS;
             let words = tr(keys::tools::base64::SPACED);
             check(ui, &mut self.spaced, &words, "base64-spaced");
             let words = tr(keys::tools::base64::UPPERCASE);
@@ -344,28 +338,22 @@ impl Base64Tool {
                 section_head(ui, &name, |ui| {
                     CopyValue::new(text, &tr(keys::tools::RESULT), language).show(ui);
                 });
-                let shown = egui::RichText::new(text).font(egui::FontId::monospace(12.5));
+                let shown = egui::RichText::new(text).font(egui::FontId::monospace(font::BODY));
                 let label = ui.add(egui::Label::new(shown).selectable(true));
                 address(ui, &label, "base64-output");
             }
             DecodedBytes::Binary { bytes, preview } => {
-                let words = Message::new(keys::tools::base64::BINARY)
-                    .with("count", *bytes)
-                    .text(language);
+                let words = Message::new(keys::tools::base64::BINARY).with("count", *bytes).text(language);
                 let said = hint(ui, &words);
                 address(ui, &said, "base64-binary");
-                let shown = egui::RichText::new(preview).font(egui::FontId::monospace(12.0));
+                let shown = egui::RichText::new(preview).font(egui::FontId::monospace(font::LABEL));
                 ui.add(egui::Label::new(shown).selectable(true));
                 let words = tr(keys::tools::base64::SAVE_FILE);
                 if Button::new(&words, "base64-save-file").show(ui).clicked() {
                     self.wants_save = true;
                 }
             }
-            DecodedBytes::Invalid {
-                problem: reason,
-                at,
-                character,
-            } => {
+            DecodedBytes::Invalid { problem: reason, at, character } => {
                 let words = invalid_words(language, *reason, *at, character.as_deref());
                 problem(ui, &words, "base64-problem");
             }
@@ -418,10 +406,7 @@ impl Base64Tool {
         }
         if std::mem::take(&mut self.wants_save) {
             let format = self.decoded.value().and_then(|it| it.image.as_ref());
-            let name = format!(
-                "decoded.{}",
-                format.map_or("bin", |it| extension(it.format))
-            );
+            let name = format!("decoded.{}", format.map_or("bin", |it| extension(it.format)));
             let dialog = Arc::clone(turn.dialog);
             let pending = turn.backend.compute(move |_| Ok(dialog.save(&name)));
             self.asked = Some(Asked::Destination(pending));
@@ -441,10 +426,7 @@ impl Base64Tool {
                 let Some(answer) = pending.poll() else { return };
                 self.asked = None;
                 if let Ok(Some(path)) = answer {
-                    let request = DecodeRequest {
-                        text: self.text.clone(),
-                        reading: self.reading,
-                    };
+                    let request = DecodeRequest { text: self.text.clone(), reading: self.reading };
                     let path = path.display().to_string();
                     let saved = api::tools::save_bytes(turn.backend, request, path);
                     self.asked = Some(Asked::Saving(saved));
@@ -474,10 +456,7 @@ impl Base64Tool {
     /// The picture off the window's thread, once a frame until it is on the screen.
     fn follow_picture(&mut self, turn: &Turn<'_>) {
         let wanted = self.decoded.value().and_then(|it| match &it.image {
-            Some(DecodedImage {
-                preview: ImagePreview::Shown { data_url },
-                ..
-            }) => Some(data_url.clone()),
+            Some(DecodedImage { preview: ImagePreview::Shown { data_url }, .. }) => Some(data_url.clone()),
             _ => None,
         });
         let Some(wanted) = wanted else {
@@ -489,9 +468,7 @@ impl Base64Tool {
         let asked = self.drawing.as_ref().is_some_and(|(it, _)| *it == wanted);
         if !current && !asked {
             let uri = wanted.clone();
-            let pending = turn
-                .backend
-                .compute(move |_| Ok(crate::state::attachments::decode(&uri)));
+            let pending = turn.backend.compute(move |_| Ok(crate::state::attachments::decode(&uri)));
             self.drawing = Some((wanted, pending));
         }
         if let Some((uri, pending)) = &mut self.drawing
@@ -500,9 +477,7 @@ impl Base64Tool {
             let uri = std::mem::take(uri);
             self.drawing = None;
             if let Ok(Some(image)) = answer {
-                let texture =
-                    turn.ctx
-                        .load_texture("base64-picture", image, TextureOptions::NEAREST);
+                let texture = turn.ctx.load_texture("base64-picture", image, TextureOptions::NEAREST);
                 self.picture = Some((uri, texture));
             }
         }
@@ -518,15 +493,9 @@ fn invalid_words(
     let (Some(at), Some(character)) = (at, character) else {
         return i18n::translate(language, keys::tools::base64::problems::LENGTH, &[]);
     };
-    let path = format!(
-        "tools.base64.problems.{}",
-        json!(reason).as_str().unwrap_or_default()
-    );
+    let path = format!("tools.base64.problems.{}", json!(reason).as_str().unwrap_or_default());
     i18n::Key::find(&path).map_or_else(String::new, |key| {
-        Message::new(key)
-            .with("character", character)
-            .with("at", at + 1)
-            .text(language)
+        Message::new(key).with("character", character).with("at", at + 1).text(language)
     })
 }
 
@@ -537,9 +506,8 @@ fn drawn_picture(ui: &mut Ui, texture: &TextureHandle, image: &DecodedImage) {
     let scale = if small { 4.0 } else { 1.0 };
     let room = ui.available_width();
     let shown = size * scale * (room / (size.x * scale)).min(1.0);
-    let drawn = ui.add(
-        egui::Image::new((texture.id(), shown)).fit_to_exact_size(Vec2::new(shown.x, shown.y)),
-    );
+    let drawn =
+        ui.add(egui::Image::new((texture.id(), shown)).fit_to_exact_size(Vec2::new(shown.x, shown.y)));
     address(ui, &drawn, "base64-image-picture");
 }
 
@@ -549,25 +517,13 @@ impl Tool for Base64Tool {
         self.adopt_files(turn);
         let encoding = self.direction == Direction::Encode;
         let text = (encoding && self.source == Source::Text && !self.text.is_empty()).then(|| {
-            EncodeRequest {
-                text: self.text.clone(),
-                spaced: self.spaced,
-                uppercase: self.uppercase,
-            }
+            EncodeRequest { text: self.text.clone(), spaced: self.spaced, uppercase: self.uppercase }
         });
-        self.encoded_text
-            .update(turn, text, api::tools::encode_bytes);
-        let file = self
-            .path
-            .clone()
-            .filter(|_| encoding && self.source == Source::File);
-        self.encoded_file
-            .update(turn, file, api::tools::encode_base64_file);
+        self.encoded_text.update(turn, text, api::tools::encode_bytes);
+        let file = self.path.clone().filter(|_| encoding && self.source == Source::File);
+        self.encoded_file.update(turn, file, api::tools::encode_base64_file);
         let decoding = !encoding && !self.text.trim().is_empty();
-        let request = decoding.then(|| DecodeRequest {
-            text: self.text.clone(),
-            reading: self.reading,
-        });
+        let request = decoding.then(|| DecodeRequest { text: self.text.clone(), reading: self.reading });
         self.decoded.update(turn, request, api::tools::decode_bytes);
         self.follow_picture(turn);
     }
@@ -583,8 +539,7 @@ impl Tool for Base64Tool {
     fn result(&self, language: Language) -> Option<ToolResult> {
         let tr = |key| i18n::translate(language, key, &[]);
         if self.direction == Direction::Decode {
-            let Some(DecodedBytes::Text { text, .. }) = self.decoded.value().map(|it| &it.decoded)
-            else {
+            let Some(DecodedBytes::Text { text, .. }) = self.decoded.value().map(|it| &it.decoded) else {
                 return None;
             };
             return Some(ToolResult {
@@ -596,10 +551,7 @@ impl Tool for Base64Tool {
         }
         let rows = self.rows();
         let width = rows.iter().map(|(id, _)| id.len()).max()?;
-        let content: Vec<String> = rows
-            .iter()
-            .map(|(id, value)| format!("{id:width$}  {value}"))
-            .collect();
+        let content: Vec<String> = rows.iter().map(|(id, value)| format!("{id:width$}  {value}")).collect();
         Some(ToolResult {
             title: tr(keys::tools::base64::NOTE_ENCODED),
             language: NoteLanguage::Txt,

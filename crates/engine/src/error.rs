@@ -6,12 +6,6 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::http::model::{HeaderFault, HttpItemKind};
-use crate::http::runner::DataFault;
-use crate::http::scripts::model::{FailureKind, ScriptError};
-use crate::http::send::SendError;
-use crate::http::transport::{SetBy, readable_delay};
-
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("Invalid field \"{field}\": {detail}")]
 pub struct ValidationError {
@@ -22,10 +16,7 @@ pub struct ValidationError {
 
 impl ValidationError {
     pub fn new(field: &'static str, detail: impl Into<String>) -> Self {
-        Self {
-            field,
-            detail: detail.into(),
-        }
+        Self { field, detail: detail.into() }
     }
 }
 
@@ -81,7 +72,7 @@ pub enum StorageError {
     ImportFormat(String),
     #[error("Note \"{id}\" unreadable: field \"{field}\" is out of format")]
     CorruptRow { id: String, field: &'static str },
-    #[error("Database carrying migration \"{0}\", unknown to this version of DevNotes")]
+    #[error("Database carrying migration \"{0}\", unknown to this version")]
     SchemaTooRecent(String),
     #[error("Migration failed: {0}")]
     Migration(String),
@@ -120,8 +111,8 @@ impl<T, E: std::fmt::Display> FileContext<T> for Result<T, E> {
     }
 }
 
-/// ⚠️ A new variant breaks the front-end build until `CODE_KEYS`
-/// (`core/services/errors/error-notifier.service.ts`) and both locales have its key.
+/// A new variant does not compile until the interface's exhaustive `match`
+/// (`ui::services::errors`) and both locales have its key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ErrorCode {
@@ -196,8 +187,7 @@ pub enum ErrorCode {
     HttpRunData,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct AppError {
     pub code: ErrorCode,
     /// Values to interpolate into the translated message, e.g. `{ "name": "Personal" }`.
@@ -206,37 +196,17 @@ pub struct AppError {
 }
 
 impl AppError {
-    fn new(code: ErrorCode, detail: String) -> Self {
-        Self {
-            code,
-            params: BTreeMap::new(),
-            detail,
-        }
+    pub(crate) fn new(code: ErrorCode, detail: String) -> Self {
+        Self { code, params: BTreeMap::new(), detail }
     }
 
-    fn with(code: ErrorCode, detail: String, key: &str, value: &str) -> Self {
+    pub(crate) fn with(code: ErrorCode, detail: String, key: &str, value: &str) -> Self {
         Self::new(code, detail).and(key, value)
     }
 
-    fn and(mut self, key: &str, value: &str) -> Self {
+    pub(crate) fn and(mut self, key: &str, value: &str) -> Self {
         self.params.insert(key.to_string(), value.to_string());
         self
-    }
-
-    /// `source` picks the sentence — the request's own value, a folder's, the collection's or
-    /// the default — and `name` is the folder or the collection that set it.
-    fn set_by(self, set_by: &SetBy) -> Self {
-        match set_by {
-            SetBy::Request => self.and("source", "request"),
-            SetBy::Default => self.and("source", "default"),
-            SetBy::Above(origin) => {
-                let source = match origin.kind {
-                    HttpItemKind::Collection => "collection",
-                    HttpItemKind::Folder | HttpItemKind::Request => "folder",
-                };
-                self.and("source", source).and("name", &origin.name)
-            }
-        }
     }
 
     /// What a log line says of this error: its code, and its detail only for the codes whose
@@ -272,151 +242,13 @@ impl AppError {
                 | C::HttpScriptSkipped
                 | C::HttpRunData
         );
-        if plain {
-            format!("{:?}: {}", self.code, self.detail)
-        } else {
-            format!("{:?}", self.code)
-        }
-    }
-
-    pub fn storage_unavailable() -> Self {
-        Self::new(
-            ErrorCode::StorageUnavailable,
-            "Storage unavailable: a previous operation failed".to_string(),
-        )
+        if plain { format!("{:?}: {}", self.code, self.detail) } else { format!("{:?}", self.code) }
     }
 }
 
 impl From<ValidationError> for AppError {
     fn from(error: ValidationError) -> Self {
-        Self::with(
-            ErrorCode::InvalidInput,
-            error.to_string(),
-            "field",
-            error.field,
-        )
-    }
-}
-
-impl From<SendError> for AppError {
-    fn from(error: SendError) -> Self {
-        let detail = error.to_string();
-
-        match error {
-            SendError::Variable(name) => Self::with(ErrorCode::HttpVariable, detail, "name", &name),
-            SendError::InvalidUrl(_) => Self::new(ErrorCode::HttpInvalidUrl, detail),
-            SendError::Unresolved(_) => Self::new(ErrorCode::HttpUnresolved, detail),
-            SendError::Refused(_) => Self::new(ErrorCode::HttpRefused, detail),
-            SendError::Tls(_) => Self::new(ErrorCode::HttpTls, detail),
-            SendError::Timeout(limit) => {
-                let (amount, unit) = readable_delay(limit.value);
-                Self::new(ErrorCode::HttpTimeout, detail)
-                    .and("amount", &amount.to_string())
-                    .and("unit", unit)
-                    .set_by(&limit.set_by)
-            }
-            SendError::TooManyRedirects(limit) => {
-                Self::new(ErrorCode::HttpTooManyRedirects, detail)
-                    .and("count", &limit.value.to_string())
-                    .set_by(&limit.set_by)
-            }
-            SendError::FileUnreadable(path) => {
-                Self::with(ErrorCode::HttpFileUnreadable, detail, "path", &path)
-            }
-            SendError::FileTooLarge(path) => {
-                Self::with(ErrorCode::HttpFileTooLarge, detail, "path", &path)
-                    .and("limit", &crate::http::send::SENT_FILE_MEGABYTES.to_string())
-            }
-            SendError::Cancelled => Self::new(ErrorCode::HttpCancelled, detail),
-            SendError::Fell => Self::new(ErrorCode::HttpFell, detail),
-            SendError::GraphqlVariables(_) => Self::new(ErrorCode::HttpGraphqlVariables, detail),
-            SendError::Handshake(status) => Self::with(
-                ErrorCode::HttpWebsocketRefused,
-                detail,
-                "status",
-                &status.to_string(),
-            ),
-            // The cause's own words: « Erreur réseau » alone tells nothing.
-            SendError::Network(cause) => {
-                Self::with(ErrorCode::HttpNetwork, detail, "cause", &cause)
-            }
-            SendError::SocketScheme { twin } => {
-                let refused = Self::new(ErrorCode::HttpWebsocketScheme, detail);
-                match twin {
-                    Some(twin) => refused.and("twin", &twin),
-                    None => refused,
-                }
-            }
-            SendError::Header {
-                name,
-                fault,
-                set_by,
-            } => {
-                let code = match fault {
-                    HeaderFault::Name => ErrorCode::HttpHeaderName,
-                    HeaderFault::Value => ErrorCode::HttpHeaderValue,
-                };
-                Self::with(code, detail, "header", &name).set_by(&set_by)
-            }
-        }
-    }
-}
-
-impl From<DataFault> for AppError {
-    fn from(fault: DataFault) -> Self {
-        let detail = fault.to_string();
-        let said = match fault {
-            DataFault::Unreadable => "unreadable",
-            DataFault::Empty => "empty",
-        };
-        Self::with(ErrorCode::HttpRunData, detail, "fault", said)
-    }
-}
-
-impl From<ScriptError> for AppError {
-    fn from(error: ScriptError) -> Self {
-        let detail = error.to_string();
-
-        match error {
-            ScriptError::Stopped(stop) => {
-                let mut refused = Self::with(
-                    ErrorCode::HttpScript,
-                    detail,
-                    "failure",
-                    &stop.kind.to_string(),
-                );
-                for (key, value) in [
-                    ("level", stop.level.map(|level| level.to_string())),
-                    ("name", stop.name),
-                    ("owner", stop.owner),
-                    ("line", stop.line.map(|line| line.to_string())),
-                ] {
-                    if let Some(value) = value {
-                        refused = refused.and(key, &value);
-                    }
-                }
-                // What the script threw is its own words; the rest is said by the front.
-                if matches!(stop.kind, FailureKind::Error | FailureKind::Syntax) {
-                    refused = refused.and("message", &stop.message);
-                }
-                refused
-            }
-            ScriptError::Skipped => Self::new(ErrorCode::HttpScriptSkipped, detail),
-            ScriptError::File(path) => Self::with(ErrorCode::HttpScriptFile, detail, "path", &path),
-            ScriptError::Method(method) => {
-                Self::with(ErrorCode::HttpScriptMethod, detail, "method", &method)
-            }
-            ScriptError::Protected {
-                method,
-                environment,
-            } => Self::with(
-                ErrorCode::HttpScriptProtected,
-                detail,
-                "method",
-                &method.to_string(),
-            )
-            .and("environment", &environment),
-        }
+        Self::with(ErrorCode::InvalidInput, error.to_string(), "field", error.field)
     }
 }
 
@@ -425,27 +257,19 @@ impl From<StorageError> for AppError {
         let detail = error.to_string();
 
         match error {
-            StorageError::NoteNotFound(id) => {
-                Self::with(ErrorCode::NoteNotFound, detail, "id", &id)
-            }
-            StorageError::SpaceNotFound(id) => {
-                Self::with(ErrorCode::SpaceNotFound, detail, "id", &id)
-            }
+            StorageError::NoteNotFound(id) => Self::with(ErrorCode::NoteNotFound, detail, "id", &id),
+            StorageError::SpaceNotFound(id) => Self::with(ErrorCode::SpaceNotFound, detail, "id", &id),
             StorageError::DuplicateSpaceName(name) => {
                 Self::with(ErrorCode::DuplicateSpaceName, detail, "name", &name)
             }
-            StorageError::FolderNotFound(id) => {
-                Self::with(ErrorCode::FolderNotFound, detail, "id", &id)
-            }
+            StorageError::FolderNotFound(id) => Self::with(ErrorCode::FolderNotFound, detail, "id", &id),
             StorageError::DuplicateFolderName(name) => {
                 Self::with(ErrorCode::DuplicateFolderName, detail, "name", &name)
             }
             StorageError::AttachmentNotFound(id) => {
                 Self::with(ErrorCode::AttachmentNotFound, detail, "id", &id)
             }
-            StorageError::HttpItemNotFound(id) => {
-                Self::with(ErrorCode::HttpItemNotFound, detail, "id", &id)
-            }
+            StorageError::HttpItemNotFound(id) => Self::with(ErrorCode::HttpItemNotFound, detail, "id", &id),
             StorageError::HttpEnvironmentNotFound(id) => {
                 Self::with(ErrorCode::HttpEnvironmentNotFound, detail, "id", &id)
             }
@@ -453,23 +277,15 @@ impl From<StorageError> for AppError {
                 Self::with(ErrorCode::DuplicateEnvironmentName, detail, "name", &name)
             }
             StorageError::Invalid(error) => error.into(),
-            StorageError::RevisionNotFound(id) => {
-                Self::with(ErrorCode::RevisionNotFound, detail, "id", &id)
-            }
-            StorageError::LibraryNotFound(id) => {
-                Self::with(ErrorCode::LibraryNotFound, detail, "id", &id)
-            }
+            StorageError::RevisionNotFound(id) => Self::with(ErrorCode::RevisionNotFound, detail, "id", &id),
+            StorageError::LibraryNotFound(id) => Self::with(ErrorCode::LibraryNotFound, detail, "id", &id),
             StorageError::LibraryOpen => Self::new(ErrorCode::LibraryOpen, detail),
             StorageError::LastLibrary => Self::new(ErrorCode::LastLibrary, detail),
             StorageError::NothingToSetAside(path) => {
                 Self::with(ErrorCode::NothingToSetAside, detail, "path", &path)
             }
-            StorageError::BackupNotFound(id) => {
-                Self::with(ErrorCode::BackupNotFound, detail, "id", &id)
-            }
-            StorageError::BackupUnopenable(id) => {
-                Self::with(ErrorCode::BackupUnopenable, detail, "id", &id)
-            }
+            StorageError::BackupNotFound(id) => Self::with(ErrorCode::BackupNotFound, detail, "id", &id),
+            StorageError::BackupUnopenable(id) => Self::with(ErrorCode::BackupUnopenable, detail, "id", &id),
             StorageError::Unavailable => Self::new(ErrorCode::StorageUnavailable, detail),
             StorageError::WrongPassphrase => Self::new(ErrorCode::WrongPassphrase, detail),
             StorageError::PassphraseRequired => Self::new(ErrorCode::PassphraseRequired, detail),
@@ -477,8 +293,7 @@ impl From<StorageError> for AppError {
             StorageError::Damaged(_) => Self::new(ErrorCode::LibraryDamaged, detail),
             StorageError::File(_) => Self::new(ErrorCode::FileAccess, detail),
             StorageError::TooLarge { name, limit_mb } => {
-                Self::with(ErrorCode::FileTooLarge, detail, "name", &name)
-                    .and("limit", &limit_mb.to_string())
+                Self::with(ErrorCode::FileTooLarge, detail, "name", &name).and("limit", &limit_mb.to_string())
             }
             StorageError::ImportFormat(_) => Self::new(ErrorCode::ImportFormat, detail),
             // Nothing here gives the front anything to do beyond reporting the failure.
@@ -487,6 +302,149 @@ impl From<StorageError> for AppError {
             | StorageError::Vault(_)
             | StorageError::CorruptRow { .. }
             | StorageError::Sqlite(_) => Self::new(ErrorCode::Storage, detail),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::runner::DataFault;
+    use crate::http::send::SendError;
+
+    fn text(text: &str) -> String {
+        text.to_string()
+    }
+
+    /// Each failure of the storage, with the code it answers and the value its sentence states.
+    fn storage_errors() -> Vec<(StorageError, ErrorCode, Option<&'static str>)> {
+        use ErrorCode as C;
+        use StorageError as E;
+        vec![
+            (E::NoteNotFound(text("x")), C::NoteNotFound, Some("id")),
+            (E::SpaceNotFound(text("x")), C::SpaceNotFound, Some("id")),
+            (E::DuplicateSpaceName(text("x")), C::DuplicateSpaceName, Some("name")),
+            (E::FolderNotFound(text("x")), C::FolderNotFound, Some("id")),
+            (E::DuplicateFolderName(text("x")), C::DuplicateFolderName, Some("name")),
+            (E::AttachmentNotFound(text("x")), C::AttachmentNotFound, Some("id")),
+            (E::HttpItemNotFound(text("x")), C::HttpItemNotFound, Some("id")),
+            (E::HttpEnvironmentNotFound(text("x")), C::HttpEnvironmentNotFound, Some("id")),
+            (E::DuplicateEnvironmentName(text("x")), C::DuplicateEnvironmentName, Some("name")),
+            (E::RevisionNotFound(text("x")), C::RevisionNotFound, Some("id")),
+            (E::LibraryNotFound(text("x")), C::LibraryNotFound, Some("id")),
+            (E::LibraryOpen, C::LibraryOpen, None),
+            (E::LastLibrary, C::LastLibrary, None),
+            (E::NothingToSetAside(text("x")), C::NothingToSetAside, Some("path")),
+            (E::BackupNotFound(text("x")), C::BackupNotFound, Some("id")),
+            (E::BackupUnopenable(text("x")), C::BackupUnopenable, Some("id")),
+            (E::File(text("x")), C::FileAccess, None),
+            (E::ImportFormat(text("x")), C::ImportFormat, None),
+            (E::Damaged(text("x")), C::LibraryDamaged, None),
+            (E::WrongPassphrase, C::WrongPassphrase, None),
+            (E::PassphraseRequired, C::PassphraseRequired, None),
+            (E::Unavailable, C::StorageUnavailable, None),
+            (E::Locked, C::Locked, None),
+            // Nothing here gives the interface anything to do beyond reporting the failure.
+            (E::CorruptRow { id: text("x"), field: "tags" }, C::Storage, None),
+            (E::SchemaTooRecent(text("x")), C::Storage, None),
+            (E::Migration(text("x")), C::Storage, None),
+            (E::Vault(text("x")), C::Storage, None),
+            (E::Sqlite(diesel::result::Error::NotFound), C::Storage, None),
+        ]
+    }
+
+    #[test]
+    fn a_failure_of_the_storage_answers_its_code_and_what_its_sentence_states() {
+        for (error, code, named) in storage_errors() {
+            let answered = AppError::from(error);
+
+            assert_eq!(answered.code, code);
+            let stated: Vec<_> = answered
+                .params
+                .iter()
+                .map(|(key, value)| (key.as_str(), value.as_str()))
+                .collect();
+            let expected: Vec<_> = named.iter().map(|key| (*key, "x")).collect();
+            assert_eq!(stated, expected, "{code:?}");
+            assert!(!answered.detail.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_file_too_large_says_its_name_and_the_limit() {
+        let answered = AppError::from(StorageError::TooLarge { name: text("film.mp4"), limit_mb: 25 });
+
+        assert_eq!(answered.code, ErrorCode::FileTooLarge);
+        assert_eq!((answered.params["name"].as_str(), answered.params["limit"].as_str()), ("film.mp4", "25"));
+    }
+
+    #[test]
+    fn an_input_refused_names_its_field_wherever_it_was_refused() {
+        let refused = || ValidationError::new("folderId", "a folder cannot move into itself");
+
+        for answered in [AppError::from(refused()), AppError::from(StorageError::from(refused()))] {
+            assert_eq!(
+                (answered.code, answered.params["field"].as_str()),
+                (ErrorCode::InvalidInput, "folderId")
+            );
+        }
+    }
+
+    /// It aborts startup: `storage` is the honest code, and its version is in the detail.
+    #[test]
+    fn a_schema_too_recent_says_the_migration_it_does_not_know() {
+        let answered = AppError::from(StorageError::SchemaTooRecent(text("2099-01-01-000000")));
+
+        assert_eq!(answered.code, ErrorCode::Storage);
+        assert!(answered.detail.contains("2099-01-01-000000"));
+    }
+
+    /// ⚠️ Never a name, a file, a URL or a script's words: a log is read by others.
+    #[test]
+    fn a_log_never_says_what_was_typed() {
+        let typed = || text("s3cret-typed");
+        let errors = [
+            AppError::from(StorageError::DuplicateSpaceName(typed())),
+            StorageError::DuplicateFolderName(typed()).into(),
+            StorageError::DuplicateEnvironmentName(typed()).into(),
+            StorageError::NothingToSetAside(typed()).into(),
+            StorageError::File(typed()).into(),
+            StorageError::TooLarge { name: typed(), limit_mb: 1 }.into(),
+            StorageError::ImportFormat(typed()).into(),
+            ValidationError::new("title", typed()).into(),
+            SendError::Variable(typed()).into(),
+            SendError::InvalidUrl(typed()).into(),
+            SendError::Unresolved(typed()).into(),
+            SendError::Refused(typed()).into(),
+            SendError::Tls(typed()).into(),
+            SendError::FileUnreadable(typed()).into(),
+            SendError::FileTooLarge(typed()).into(),
+            SendError::GraphqlVariables(typed()).into(),
+            SendError::Network(typed()).into(),
+            SendError::SocketScheme { twin: Some(typed()) }.into(),
+        ];
+        for error in errors {
+            let line = error.for_log();
+            assert!(!line.contains("s3cret"), "{line}");
+            assert_eq!(line, format!("{:?}", error.code));
+        }
+    }
+
+    /// An identifier, an instant, a count: nothing anyone typed.
+    #[test]
+    fn a_log_says_the_detail_of_a_failure_that_holds_nothing_typed() {
+        let errors = [
+            AppError::from(StorageError::NoteNotFound(text("n-1"))),
+            StorageError::BackupNotFound(text("2026-07-25_09-05-07")).into(),
+            StorageError::Locked.into(),
+            StorageError::Damaged(text("page 3")).into(),
+            StorageError::CorruptRow { id: text("n-1"), field: "tags" }.into(),
+            SendError::Handshake(403).into(),
+            SendError::Fell.into(),
+            DataFault::Empty.into(),
+        ];
+        for error in errors {
+            assert_eq!(error.for_log(), format!("{:?}: {}", error.code, error.detail));
         }
     }
 }

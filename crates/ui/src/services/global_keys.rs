@@ -2,8 +2,8 @@
 //! of the preferences. Taking them at the launch and after a change says what another application
 //! holds; taking them back after a field listened says nothing, it was said when they were set.
 
-use i18n::{Message, keys};
-use platform::shortcuts::{Global, NoShortcuts, Shortcuts};
+use i18n::{Language, Message, keys};
+use platform::shortcuts::{Global, Holder, NoShortcuts, Shortcuts};
 
 use super::errors::ErrorNotifier;
 use super::shortcuts::{self, Bindings, Scope};
@@ -23,17 +23,17 @@ impl Default for GlobalKeys {
 
 impl GlobalKeys {
     pub fn with(system: Box<dyn Shortcuts>) -> Self {
-        Self {
-            system,
-            taken: Vec::new(),
-            released: false,
-            held: Vec::new(),
-        }
+        Self { system, taken: Vec::new(), released: false, held: Vec::new() }
     }
 
     /// What the last taking could not have: another application holds it.
     pub fn held(&self) -> &[String] {
         &self.held
+    }
+
+    /// Who holds them: the application, or under Wayland the desktop, or nobody.
+    pub fn holder(&self) -> Holder {
+        self.system.holder()
     }
 
     /// `listening`: a field of the preferences waits for a keystroke, and Windows would hand it
@@ -73,6 +73,17 @@ fn wanted(bindings: &Bindings) -> Vec<(Global, String)> {
         .iter()
         .filter(|action| action.scope == Scope::Global)
         .filter_map(|action| Some((global(action.id)?, bindings.of(*action).to_owned())))
+        .collect()
+}
+
+/// Each key's action in `language`, as a Wayland desktop lists it.
+pub fn described(language: Language) -> Vec<(Global, String)> {
+    shortcuts::ACTIONS
+        .iter()
+        .filter_map(|action| {
+            let words = i18n::translate(language, action.label, &[]);
+            Some((global(action.id)?, words))
+        })
         .collect()
 }
 
@@ -170,7 +181,7 @@ mod tests {
         let mut errors = ErrorNotifier::default();
         let bindings = Bindings::default();
         keys.update(&bindings, false, &mut errors);
-        errors.dismiss();
+        errors.dismiss(1);
 
         keys.update(&bindings, true, &mut errors);
         keys.update(&bindings, true, &mut errors);
@@ -179,5 +190,58 @@ mod tests {
         keys.update(&bindings, false, &mut errors);
         assert_eq!(fake.sets.lock().unwrap().len(), 2);
         assert!(errors.notice().is_none(), "it was said when they were set");
+    }
+
+    #[test]
+    fn a_key_that_is_free_again_is_held_no_more() {
+        let fake = Fake::default();
+        *fake.held_elsewhere.lock().unwrap() = vec!["Ctrl+Alt+P".to_owned()];
+        let mut keys = keys_on(&fake);
+        let mut errors = ErrorNotifier::default();
+        let mut bindings = Bindings::default();
+        keys.update(&bindings, false, &mut errors);
+
+        fake.held_elsewhere.lock().unwrap().clear();
+        bindings.set(shortcuts::ACTIONS[0], "Ctrl+Alt+K".to_owned());
+        keys.update(&bindings, false, &mut errors);
+
+        assert!(keys.held().is_empty());
+        assert_eq!(errors.shown().count(), 1, "nothing more to say");
+    }
+
+    #[test]
+    fn a_key_moved_while_a_field_listened_is_taken_when_it_is_done() {
+        let fake = Fake::default();
+        let mut keys = keys_on(&fake);
+        let mut errors = ErrorNotifier::default();
+        let mut bindings = Bindings::default();
+        keys.update(&bindings, false, &mut errors);
+        keys.update(&bindings, true, &mut errors);
+
+        bindings.set(shortcuts::ACTIONS[0], "Ctrl+Alt+K".to_owned());
+        keys.update(&bindings, true, &mut errors);
+        assert_eq!(fake.sets.lock().unwrap().len(), 1);
+        keys.update(&bindings, false, &mut errors);
+        assert_eq!(fake.sets.lock().unwrap()[1][0].1, "Ctrl+Alt+K");
+    }
+
+    #[test]
+    fn only_the_keys_of_the_whole_machine_are_taken_and_each_is_described() {
+        let each: Vec<Global> = wanted(&Bindings::default()).into_iter().map(|(key, _)| key).collect();
+
+        assert_eq!(each, [Global::Palette, Global::Capture, Global::NewNote]);
+        for language in Language::ALL {
+            let described = described(language);
+            assert!(described.iter().map(|(key, _)| *key).eq(each.iter().copied()));
+            assert!(described.iter().all(|(_, words)| !words.is_empty()));
+        }
+    }
+
+    #[test]
+    fn the_exit_lets_go_of_the_keys() {
+        let fake = Fake::default();
+        keys_on(&fake).release();
+
+        assert_eq!(*fake.releases.lock().unwrap(), 1);
     }
 }

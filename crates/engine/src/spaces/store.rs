@@ -9,11 +9,12 @@ use diesel::prelude::*;
 
 use super::model::{Space, SpaceContents};
 use crate::count::saturating_u32 as count;
-use crate::db::Library;
 use crate::db::schema::{folders, notes, spaces};
+use crate::db::{Library, iso8601};
 use crate::error::StorageError;
 use crate::name;
 use crate::vault::key::Vault;
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 /// Pinned first, then by name — the same shape the canvas gives notes. Folded for the
@@ -37,11 +38,7 @@ struct SpaceRow {
 
 impl SpaceRow {
     fn open(self, vault: &Vault) -> Result<Space, StorageError> {
-        Ok(Space {
-            name: vault.open(&self.name)?,
-            id: self.id,
-            pinned: self.pinned,
-        })
+        Ok(Space { name: vault.open(&self.name)?, id: self.id, pinned: self.pinned })
     }
 }
 
@@ -62,10 +59,7 @@ pub fn list(connection: &mut Library) -> Result<Vec<Space>, StorageError> {
 }
 
 /// For a caller already inside a transaction, which holds the two halves apart.
-pub(crate) fn list_in(
-    connection: &mut SqliteConnection,
-    vault: &Vault,
-) -> Result<Vec<Space>, StorageError> {
+pub(crate) fn list_in(connection: &mut SqliteConnection, vault: &Vault) -> Result<Vec<Space>, StorageError> {
     let mut spaces = all(connection, vault)?;
     in_display_order(&mut spaces);
 
@@ -112,9 +106,7 @@ fn ensure_unique_name(
     except_id: Option<&str>,
 ) -> Result<(), StorageError> {
     let spaces = all(connection, vault)?;
-    let held = spaces
-        .iter()
-        .map(|space| (space.id.as_str(), space.name.as_str()));
+    let held = spaces.iter().map(|space| (space.id.as_str(), space.name.as_str()));
 
     if name::is_taken(held, name, except_id) {
         return Err(StorageError::DuplicateSpaceName(name.to_string()));
@@ -137,17 +129,10 @@ pub(crate) fn create_in(
 ) -> Result<Space, StorageError> {
     ensure_unique_name(connection, vault, name, None)?;
 
-    let space = Space {
-        id: Uuid::new_v4().to_string(),
-        name: name.to_string(),
-        pinned: false,
-    };
+    let space = Space { id: Uuid::new_v4().to_string(), name: name.to_string(), pinned: false };
 
     diesel::insert_into(spaces::table)
-        .values((
-            spaces::id.eq(&space.id),
-            spaces::name.eq(vault.seal(&space.name)?),
-        ))
+        .values((spaces::id.eq(&space.id), spaces::name.eq(vault.seal(&space.name)?)))
         .execute(connection)?;
 
     Ok(space)
@@ -185,18 +170,29 @@ pub fn contents(connection: &mut Library, id: &str) -> Result<SpaceContents, Sto
         .count()
         .get_result::<i64>(connection)?;
 
-    Ok(SpaceContents {
-        notes: count(notes),
-        folders: count(folders),
-    })
+    Ok(SpaceContents { notes: count(notes), folders: count(folders) })
 }
 
-pub fn delete(connection: &mut Library, id: &str, target_id: &str) -> Result<(), StorageError> {
+/// Answers how many live notes it moved; `trashed_at`, they are trashed on the way.
+pub fn delete(
+    connection: &mut Library,
+    id: &str,
+    target_id: &str,
+    trashed_at: Option<DateTime<Utc>>,
+) -> Result<usize, StorageError> {
     connection.transaction(|connection, _vault| {
         if !exists(connection, target_id)? {
             return Err(StorageError::SpaceNotFound(target_id.to_string()));
         }
 
+        let live = notes::table.filter(notes::space_id.eq(id)).filter(notes::deleted_at.is_null());
+        // Before the move: after it, the refuge's own notes would be among them.
+        let moved = match trashed_at {
+            Some(at) => diesel::update(live)
+                .set(notes::deleted_at.eq(iso8601::format(at)))
+                .execute(connection)?,
+            None => usize::try_from(live.count().get_result::<i64>(connection)?).unwrap_or(0),
+        };
         diesel::update(notes::table.filter(notes::space_id.eq(id)))
             .set(notes::space_id.eq(target_id))
             .execute(connection)?;
@@ -204,6 +200,6 @@ pub fn delete(connection: &mut Library, id: &str, target_id: &str) -> Result<(),
             return Err(StorageError::SpaceNotFound(id.to_string()));
         }
 
-        Ok(())
+        Ok(moved)
     })
 }

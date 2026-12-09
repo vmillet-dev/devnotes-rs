@@ -1,10 +1,8 @@
 //! A JSON parser that keeps where each value sits, which `serde_json` does not.
 
-use serde::Serialize;
-
 /// Offsets in UTF-16 code units: the front's strings count in them, and "Voir dans le code"
 /// puts a caret with one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Span {
     pub start: u32,
     pub end: u32,
@@ -29,8 +27,7 @@ pub(crate) struct Node {
     pub(crate) span: Span,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JsonErrorReason {
     UnexpectedEnd,
     UnexpectedCharacter,
@@ -46,7 +43,7 @@ pub enum JsonErrorReason {
 }
 
 /// One-based line and column, the column in UTF-16 units like the offset.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JsonError {
     pub reason: JsonErrorReason,
     pub line: u32,
@@ -59,15 +56,9 @@ pub struct JsonError {
 pub(crate) const MAX_DEPTH: usize = 256;
 
 pub(crate) fn parse(text: &str) -> Result<Node, JsonError> {
-    let mut parser = Parser {
-        bytes: text.as_bytes(),
-        at: 0,
-        utf16: 0,
-    };
+    let mut parser = Parser { bytes: text.as_bytes(), at: 0, utf16: 0 };
 
-    let root = parser
-        .value(0)
-        .map_err(|reason| parser.error(text, reason))?;
+    let root = parser.value(0).map_err(|reason| parser.error(text, reason))?;
     parser.whitespace();
     if parser.at < parser.bytes.len() {
         return Err(parser.error(text, JsonErrorReason::TrailingCharacters));
@@ -133,13 +124,7 @@ impl Parser<'_> {
             Some(b'-' | b'0'..=b'9') => Value::Number(self.number()?),
             Some(_) => return Err(JsonErrorReason::UnexpectedCharacter),
         };
-        Ok(Node {
-            value,
-            span: Span {
-                start,
-                end: self.utf16,
-            },
-        })
+        Ok(Node { value, span: Span { start, end: self.utf16 } })
     }
 
     fn object(&mut self, depth: usize) -> Parsed<Value> {
@@ -295,10 +280,12 @@ impl Parser<'_> {
         if self.bytes.get(self.at..self.at + 2) != Some(b"\\u") {
             return Ok(char::REPLACEMENT_CHARACTER);
         }
+        let after_first = (self.at, self.utf16);
         self.bump();
         self.bump();
         let second = self.hex4()?;
         if !(0xDC00..=0xDFFF).contains(&second) {
+            (self.at, self.utf16) = after_first;
             return Ok(char::REPLACEMENT_CHARACTER);
         }
         let code = 0x10000 + ((first - 0xD800) << 10) + (second - 0xDC00);
@@ -310,9 +297,7 @@ impl Parser<'_> {
         for _ in 0..4 {
             let digit = match self.peek() {
                 None => return Err(JsonErrorReason::UnexpectedEnd),
-                Some(byte) => char::from(byte)
-                    .to_digit(16)
-                    .ok_or(JsonErrorReason::InvalidEscape)?,
+                Some(byte) => char::from(byte).to_digit(16).ok_or(JsonErrorReason::InvalidEscape)?,
             };
             self.bump();
             code = code * 16 + digit;
@@ -347,113 +332,181 @@ fn count(value: usize) -> u32 {
 mod tests {
     use super::*;
 
+    fn read(text: &str) -> Value {
+        parse(text).unwrap().value
+    }
+
+    fn string(text: &str) -> Value {
+        Value::String(text.to_string())
+    }
+
+    fn number(text: &str) -> Value {
+        Value::Number(text.to_string())
+    }
+
     fn error(text: &str) -> JsonError {
         parse(text).expect_err("an invalid document")
     }
 
-    /// The cursor stays on a character boundary, or the error's own message cuts inside one.
-    #[test]
-    fn an_escape_before_an_accent_is_said_where_it_is() {
-        let failed = error(r#"{"a": "x\é"}"#);
-
-        assert_eq!(failed.reason, JsonErrorReason::InvalidEscape);
+    fn items(text: &str) -> Vec<Node> {
+        match read(text) {
+            Value::Array(items) => items,
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]
-    fn keeps_every_value_and_where_it_sits() {
-        let root = parse(r#"{"a": [1, "é", true, null], "b": {}}"#).unwrap();
-        let Value::Object(members) = &root.value else {
+    fn every_kind_of_value_is_read_with_blanks_around_it() {
+        for (text, value) in [
+            (" \n 42 \t\r", number("42")),
+            ("\"é\"", string("é")),
+            ("true", Value::Bool(true)),
+            ("false", Value::Bool(false)),
+            ("null", Value::Null),
+            ("[ ]", Value::Array(Vec::new())),
+            ("{ }", Value::Object(Vec::new())),
+        ] {
+            assert_eq!(read(text), value, "{text}");
+        }
+    }
+
+    /// In the order they were written, a key said twice twice.
+    #[test]
+    fn members_keep_their_order_and_their_doubles() {
+        let Value::Object(members) = read(r#"{"b": 1, "a" : [2 , 3] , "b": { "c": 4 }}"#) else {
             panic!("an object");
         };
 
-        assert_eq!(members[0].0, "a");
-        let Value::Array(items) = &members[0].1.value else {
-            panic!("an array");
-        };
-        assert_eq!(items[0].value, Value::Number("1".into()));
-        assert_eq!(items[1].value, Value::String("é".into()));
-        assert_eq!(items[2].value, Value::Bool(true));
-        assert_eq!(items[3].value, Value::Null);
-        assert_eq!(members[0].1.span, Span { start: 6, end: 26 });
-        assert_eq!(root.span, Span { start: 0, end: 36 });
+        let keys: Vec<&str> = members.iter().map(|(key, _)| key.as_str()).collect();
+        assert_eq!(keys, ["b", "a", "b"]);
+        assert!(matches!(&members[1].1.value, Value::Array(items) if items[1].value == number("3")));
+        assert!(matches!(&members[2].1.value, Value::Object(inner) if inner[0].1.value == number("4")));
+    }
+
+    /// `1e3` stays `1e3`, and a number past `f64` loses nothing.
+    #[test]
+    fn a_number_is_kept_as_written() {
+        for text in ["0", "-0", "10", "-1.50", "1e3", "1E+3", "-1.5e-10", "123456789012345678901234567890"] {
+            assert_eq!(read(text), number(text));
+        }
     }
 
     #[test]
-    fn counts_offsets_in_utf16_units() {
-        let root = parse(r#"["😀", 1]"#).unwrap();
-        let Value::Array(items) = root.value else {
-            panic!("an array");
-        };
+    fn an_escape_is_read_as_its_character() {
+        for (text, read_as) in [
+            (r#""a\"b\\c\/d""#, "a\"b\\c/d"),
+            (r#""\b\f\n\r\t""#, "\u{8}\u{c}\n\r\t"),
+            (r#""\u00e9\u00E9""#, "éé"),
+            (r#""\ud83d\ude00!""#, "😀!"),
+            ("\"\u{1f600}\"", "😀"),
+        ] {
+            assert_eq!(read(text), string(read_as), "{text}");
+        }
+    }
 
-        // The emoji is one character, two UTF-16 units and four bytes.
-        assert_eq!(items[0].span, Span { start: 1, end: 5 });
-        assert_eq!(items[1].span, Span { start: 7, end: 8 });
+    /// Valid JSON, but no character: what follows is read as any other (#1772).
+    #[test]
+    fn half_a_surrogate_pair_is_one_replacement_and_what_follows_is_read() {
+        for (text, read_as) in [
+            (r#""\ud83d""#, "\u{fffd}"),
+            (r#""\ud83db""#, "\u{fffd}b"),
+            (r#""\ud83d\u0041b""#, "\u{fffd}Ab"),
+            (r#""\ud83d\n""#, "\u{fffd}\n"),
+            (r#""\ud83d\ud83d\ude00""#, "\u{fffd}😀"),
+            (r#""\ude00\u0041""#, "\u{fffd}A"),
+        ] {
+            assert_eq!(read(text), string(read_as), "{text}");
+        }
+    }
+
+    /// The front's strings count in UTF-16: an emoji is two units, and four bytes.
+    #[test]
+    fn a_value_says_where_it_sits_in_utf16_units() {
+        let text = r#" ["😀", "é", {"a": 1}] "#;
+        let root = parse(text).unwrap();
+
+        let spans: Vec<(u32, u32)> =
+            items(text).iter().map(|item| (item.span.start, item.span.end)).collect();
+        assert_eq!(root.span, Span { start: 1, end: 22 });
+        assert_eq!(spans, [(2, 6), (8, 11), (13, 21)]);
     }
 
     #[test]
-    fn decodes_escapes_and_surrogate_pairs() {
-        let root = parse(r#""a\"b\\c\/\né😀\ud800""#).unwrap();
-
-        assert_eq!(root.value, Value::String("a\"b\\c/\né😀\u{fffd}".into()));
+    fn what_is_wrong_is_named() {
+        use JsonErrorReason as Reason;
+        for (text, reason) in [
+            ("", Reason::UnexpectedEnd),
+            ("[1,", Reason::UnexpectedEnd),
+            ("[1", Reason::UnexpectedEnd),
+            ("{", Reason::UnexpectedEnd),
+            ("{\"a", Reason::UnexpectedEnd),
+            ("{\"a\"", Reason::UnexpectedEnd),
+            ("{\"a\":", Reason::UnexpectedEnd),
+            ("{\"a\":1", Reason::UnexpectedEnd),
+            ("{\"a\":1,", Reason::UnexpectedEnd),
+            ("\"\\", Reason::UnexpectedEnd),
+            ("\"\\u12", Reason::UnexpectedEnd),
+            ("\"\\ud83d\\u00", Reason::UnexpectedEnd),
+            ("tru", Reason::UnexpectedEnd),
+            ("nul!", Reason::UnexpectedCharacter),
+            ("?", Reason::UnexpectedCharacter),
+            ("[,]", Reason::UnexpectedCharacter),
+            ("[1 2]", Reason::UnexpectedCharacter),
+            ("[1,]", Reason::UnexpectedCharacter),
+            ("{1: 2}", Reason::UnexpectedCharacter),
+            ("{\"a\" 1}", Reason::UnexpectedCharacter),
+            ("{\"a\":1 \"b\":2}", Reason::UnexpectedCharacter),
+            ("{\"a\":1,}", Reason::UnexpectedCharacter),
+            ("-", Reason::InvalidNumber),
+            ("-a", Reason::InvalidNumber),
+            ("1.", Reason::InvalidNumber),
+            ("1.e3", Reason::InvalidNumber),
+            ("1e", Reason::InvalidNumber),
+            ("1e+", Reason::InvalidNumber),
+            ("\"\\x\"", Reason::InvalidEscape),
+            ("\"\\u12G4\"", Reason::InvalidEscape),
+            ("\"a\nb\"", Reason::ControlCharacter),
+            ("\"\u{1f}\"", Reason::ControlCharacter),
+            ("01", Reason::TrailingCharacters),
+            ("{} {}", Reason::TrailingCharacters),
+            ("1 // a comment", Reason::TrailingCharacters),
+        ] {
+            assert_eq!(error(text).reason, reason, "{text}");
+        }
     }
 
     #[test]
-    fn keeps_a_number_as_written() {
-        assert_eq!(
-            parse("-1.5e+10").unwrap().value,
-            Value::Number("-1.5e+10".into())
-        );
+    fn an_error_says_its_line_its_column_and_its_offset() {
+        for (text, at) in [
+            ("{\n  \"a\": 1,,\n}", (2, 10, 11)),
+            ("?", (1, 1, 0)),
+            ("[\n\n", (3, 1, 3)),
+            ("[\"😀\" ?]", (1, 7, 6)),
+        ] {
+            let broken = error(text);
+            assert_eq!((broken.line, broken.column, broken.offset), at, "{text}");
+        }
+    }
+
+    /// The cursor stays on a character boundary, or the error's own message cuts inside one.
+    #[test]
+    fn an_escape_before_an_accent_is_said_on_that_accent() {
+        let failed = error(r#"{"a": "x\é"}"#);
+
+        assert_eq!(failed.reason, JsonErrorReason::InvalidEscape);
+        assert_eq!((failed.line, failed.column), (1, 10));
     }
 
     #[test]
-    fn says_where_a_document_breaks() {
-        let broken = error("{\n  \"a\": 1,,\n}");
+    fn a_nesting_deeper_than_can_be_walked_is_refused() {
+        let nested = |depth: usize| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+        let objects = |depth: usize| format!("{}1{}", "{\"a\":".repeat(depth), "}".repeat(depth));
 
-        assert_eq!(broken.reason, JsonErrorReason::UnexpectedCharacter);
-        assert_eq!((broken.line, broken.column, broken.offset), (2, 10, 11));
-    }
-
-    #[test]
-    fn names_what_went_wrong() {
-        assert_eq!(error("").reason, JsonErrorReason::UnexpectedEnd);
-        assert_eq!(error("[1,").reason, JsonErrorReason::UnexpectedEnd);
-        assert_eq!(error("01").reason, JsonErrorReason::TrailingCharacters);
-        assert_eq!(error("1.").reason, JsonErrorReason::InvalidNumber);
-        assert_eq!(error("-").reason, JsonErrorReason::InvalidNumber);
-        assert_eq!(error("1e").reason, JsonErrorReason::InvalidNumber);
-        assert_eq!(error(r#""\x""#).reason, JsonErrorReason::InvalidEscape);
-        assert_eq!(error(r#""\u12G4""#).reason, JsonErrorReason::InvalidEscape);
-        assert_eq!(error("\"a\nb\"").reason, JsonErrorReason::ControlCharacter);
-        assert_eq!(error("{} {}").reason, JsonErrorReason::TrailingCharacters);
-        assert_eq!(
-            error("{\"a\" 1}").reason,
-            JsonErrorReason::UnexpectedCharacter
-        );
-        assert_eq!(error("{1: 2}").reason, JsonErrorReason::UnexpectedCharacter);
-        assert_eq!(error("[1 2]").reason, JsonErrorReason::UnexpectedCharacter);
-        assert_eq!(error("tru").reason, JsonErrorReason::UnexpectedEnd);
-        assert_eq!(error("nul!").reason, JsonErrorReason::UnexpectedCharacter);
-        assert_eq!(error("{\"a\":1").reason, JsonErrorReason::UnexpectedEnd);
-        assert_eq!(error("{\"a").reason, JsonErrorReason::UnexpectedEnd);
-        assert_eq!(error("{").reason, JsonErrorReason::UnexpectedEnd);
-        assert_eq!(error("\"\\").reason, JsonErrorReason::UnexpectedEnd);
-        assert_eq!(error("\"\\u12").reason, JsonErrorReason::UnexpectedEnd);
-        assert_eq!(error("?").reason, JsonErrorReason::UnexpectedCharacter);
-    }
-
-    #[test]
-    fn refuses_a_nesting_deeper_than_it_can_walk() {
-        let deep = "[".repeat(10_000);
-
-        assert_eq!(error(&deep).reason, JsonErrorReason::TooDeep);
-    }
-
-    #[test]
-    fn reads_a_scalar_document_and_blank_around_it() {
-        assert_eq!(
-            parse(" \n 42 \t").unwrap().value,
-            Value::Number("42".into())
-        );
-        assert_eq!(parse("[]").unwrap().value, Value::Array(Vec::new()));
+        assert!(parse(&nested(MAX_DEPTH + 1)).is_ok());
+        assert_eq!(error(&nested(MAX_DEPTH + 2)).reason, JsonErrorReason::TooDeep);
+        assert_eq!(error(&"[".repeat(10_000)).reason, JsonErrorReason::TooDeep);
+        assert!(parse(&objects(MAX_DEPTH)).is_ok());
+        let too_deep = error(&objects(MAX_DEPTH + 1));
+        assert_eq!(too_deep.reason, JsonErrorReason::TooDeep);
     }
 }

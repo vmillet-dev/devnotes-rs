@@ -1,6 +1,6 @@
 //! Passwords, drawn from the operating system's generator: never a seeded one.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::count::saturating_u32;
 
@@ -20,8 +20,7 @@ pub const MIN_LENGTH: u32 = 4;
 pub const MAX_LENGTH: u32 = 256;
 pub const MAX_PASSWORDS: u32 = 50;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CharacterSet {
     Lowercase,
     Uppercase,
@@ -40,8 +39,7 @@ impl CharacterSet {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PasswordRequest {
     pub length: u32,
     /// Each chosen set is in every password drawn.
@@ -73,12 +71,7 @@ impl Strength {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PasswordAnswer {
     Generated {
         passwords: Vec<String>,
@@ -119,9 +112,7 @@ pub fn passwords(request: &PasswordRequest) -> Result<PasswordAnswer, NoRandomne
         .map(|set| {
             set.characters()
                 .chars()
-                .filter(|character| {
-                    !(request.avoid_look_alikes && LOOK_ALIKES.contains(*character))
-                })
+                .filter(|character| !(request.avoid_look_alikes && LOOK_ALIKES.contains(*character)))
                 .collect()
         })
         .collect();
@@ -147,11 +138,7 @@ pub fn passwords(request: &PasswordRequest) -> Result<PasswordAnswer, NoRandomne
         .collect::<Result<Vec<_>, NoRandomness>>()?;
 
     let entropy_bits = f64::from(length) * f64::from(saturating_u32(alphabet.len())).log2();
-    Ok(PasswordAnswer::Generated {
-        passwords,
-        strength: Strength::of(entropy_bits),
-        entropy_bits,
-    })
+    Ok(PasswordAnswer::Generated { passwords, strength: Strength::of(entropy_bits), entropy_bits })
 }
 
 #[cfg(test)]
@@ -161,11 +148,7 @@ mod tests {
     fn request(length: u32) -> PasswordRequest {
         PasswordRequest {
             length,
-            sets: vec![
-                CharacterSet::Lowercase,
-                CharacterSet::Uppercase,
-                CharacterSet::Digits,
-            ],
+            sets: vec![CharacterSet::Lowercase, CharacterSet::Uppercase, CharacterSet::Digits],
             avoid_look_alikes: false,
             count: 3,
         }
@@ -173,11 +156,9 @@ mod tests {
 
     fn generated(answer: PasswordAnswer) -> (Vec<String>, f64, Strength) {
         match answer {
-            PasswordAnswer::Generated {
-                passwords,
-                entropy_bits,
-                strength,
-            } => (passwords, entropy_bits, strength),
+            PasswordAnswer::Generated { passwords, entropy_bits, strength } => {
+                (passwords, entropy_bits, strength)
+            }
             PasswordAnswer::NoCharacters => panic!("no characters"),
         }
     }
@@ -206,12 +187,8 @@ mod tests {
 
     #[test]
     fn look_alikes_are_left_out_when_asked() {
-        let answer = passwords(&PasswordRequest {
-            avoid_look_alikes: true,
-            count: 20,
-            ..request(64)
-        })
-        .unwrap();
+        let answer =
+            passwords(&PasswordRequest { avoid_look_alikes: true, count: 20, ..request(64) }).unwrap();
         let (passwords, bits, _) = generated(answer);
 
         assert!(
@@ -219,33 +196,59 @@ mod tests {
                 .iter()
                 .all(|password| !password.chars().any(|c| LOOK_ALIKES.contains(c)))
         );
-        assert!(
-            (bits - 64.0 * 57f64.log2()).abs() < 1e-9,
-            "25 + 24 + 8 characters"
-        );
+        assert!((bits - 64.0 * 57f64.log2()).abs() < 1e-9, "25 + 24 + 8 characters");
     }
 
     #[test]
     fn nothing_is_drawn_from_no_set() {
-        let answer = passwords(&PasswordRequest {
-            sets: vec![],
-            ..request(12)
-        });
+        let answer = passwords(&PasswordRequest { sets: vec![], ..request(12) });
 
         assert_eq!(answer, Ok(PasswordAnswer::NoCharacters));
     }
 
     #[test]
     fn a_length_is_kept_within_its_bounds() {
-        let (passwords, _, strength) = generated(
-            passwords(&PasswordRequest {
-                count: 1,
-                ..request(1)
-            })
-            .unwrap(),
-        );
+        let (passwords, _, strength) =
+            generated(passwords(&PasswordRequest { count: 1, ..request(1) }).unwrap());
 
         assert_eq!(passwords[0].len(), MIN_LENGTH as usize);
         assert_eq!(strength, Strength::VeryWeak);
+    }
+
+    /// The usual bands, each reached at its own number of bits.
+    #[test]
+    fn a_strength_is_the_band_its_bits_reach() {
+        for (bits, strength) in [
+            (0.0, Strength::VeryWeak),
+            (27.9, Strength::VeryWeak),
+            (28.0, Strength::Weak),
+            (36.0, Strength::Fair),
+            (60.0, Strength::Strong),
+            (127.9, Strength::Strong),
+            (128.0, Strength::VeryStrong),
+        ] {
+            assert_eq!(Strength::of(bits), strength, "{bits}");
+        }
+    }
+
+    /// A set chosen twice is one set: the alphabet, and the bits, are counted once.
+    #[test]
+    fn a_set_chosen_twice_counts_once() {
+        let bits = |sets: &[CharacterSet]| {
+            let request = PasswordRequest { sets: sets.to_vec(), ..request(20) };
+            generated(passwords(&request).unwrap()).1
+        };
+        let (one, other) = (CharacterSet::Lowercase, CharacterSet::Digits);
+
+        assert!((bits(&[one, other, one]) - bits(&[one, other])).abs() < f64::EPSILON);
+        assert!((bits(&[other, one]) - bits(&[one, other])).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn a_draw_is_below_its_bound() {
+        assert!((0..200).all(|_| uniform(3).unwrap() < 3));
+        assert_eq!(uniform(1), Ok(0));
+        let drawn: std::collections::BTreeSet<u32> = (0..200).map(|_| uniform(3).unwrap()).collect();
+        assert_eq!(drawn.len(), 3);
     }
 }

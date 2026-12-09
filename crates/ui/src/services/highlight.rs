@@ -1,4 +1,4 @@
-//! Code coloured without ever holding the frame (D22, ADR S5). A card's few lines are coloured at
+//! Code coloured without ever holding the frame (D22). A card's few lines are coloured at
 //! once and kept while drawn; a long text is coloured by windows, on a thread of its own that
 //! builds the parser's states from the top: a line it has not reached is drawn plain meanwhile.
 
@@ -180,11 +180,7 @@ fn parse(
             continue;
         }
         if let Some(lines) = parser.lines(line_of(&request.rope), request.visible.clone()) {
-            let answer = Answer {
-                generation: request.generation,
-                start: request.visible.start,
-                lines,
-            };
+            let answer = Answer { generation: request.generation, start: request.visible.start, lines };
             if answers.send(answer).is_err() {
                 return;
             }
@@ -261,66 +257,71 @@ mod tests {
         assert!(Colouring::new(&ctx, "Not a language").is_none());
     }
 
-    /// The `syntax-tokens` corpus, read as a report (gap E11): how many of the reference's
-    /// coloured characters take the same class here. `cargo test -p ui syntax_tokens_report --
-    /// --ignored --nocapture`.
+    /// Comments and emphasis lean; nothing else does.
     #[test]
-    #[ignore = "a report, not a check: TextMate grammars cut tokens otherwise than Lezer"]
-    fn syntax_tokens_report() {
-        text::highlight::warm();
-        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../golden/syntax-tokens/cases.json");
-        let cases: Vec<serde_json::Value> =
-            serde_json::from_str(&std::fs::read_to_string(corpus).unwrap()).unwrap();
-        let class = |token: Token| match token {
-            Token::Keyword => "tok-keyword",
-            Token::String => "tok-string",
-            Token::Literal => "tok-literal",
-            Token::Name => "tok-name",
-            Token::Property => "tok-property",
-            Token::Meta => "tok-meta",
-            Token::Comment => "tok-comment",
-            Token::Deleted => "tok-deleted",
-            Token::Emphasis => "tok-emphasis",
-            Token::Strong => "tok-strong",
-        };
-        let (mut same, mut total) = (0, 0);
-        for case in &cases {
-            let tag = case["input"]["language"].clone();
-            let language: engine::notes::language::Language = serde_json::from_value(tag).unwrap();
-            let code = case["input"]["text"].as_str().unwrap();
-            let chars: Vec<char> = code.chars().collect();
-            let mut ours = vec![""; chars.len()];
-            if let Some(syntax) = crate::notes::language::syntax(language) {
-                let mut at = 0;
-                for (line, coloured) in code
-                    .split_inclusive('\n')
-                    .zip(text::highlight::highlight(code, syntax))
-                {
-                    for (range, token) in coloured {
-                        for slot in &mut ours[at + range.start..at + range.end] {
-                            *slot = class(token);
-                        }
-                    }
-                    at += line.chars().count();
-                }
-            }
-            let (mut case_same, mut case_total) = (0, 0);
-            for range in case["output"].as_array().unwrap() {
-                let from = usize::try_from(range["from"].as_u64().unwrap()).unwrap();
-                let to = usize::try_from(range["to"].as_u64().unwrap()).unwrap();
-                let wanted = range["classes"].as_str().unwrap();
-                for slot in ours.iter().take(to.min(chars.len())).skip(from) {
-                    case_total += 1;
-                    if slot.contains(wanted) {
-                        case_same += 1;
-                    }
-                }
-            }
-            println!("{language:?}: {case_same}/{case_total}");
-            same += case_same;
-            total += case_total;
+    fn each_class_has_its_colour_and_two_lean() {
+        let p = &crate::theme::tokens::DARK;
+        for (token, expected, leans) in [
+            (Token::Keyword, p.blue, false),
+            (Token::String, p.green, false),
+            (Token::Literal, p.amber_text, false),
+            (Token::Name, p.purple, false),
+            (Token::Property, p.text_0, false),
+            (Token::Strong, p.text_0, false),
+            (Token::Meta, p.text_1, false),
+            (Token::Comment, p.text_2, true),
+            (Token::Deleted, p.red, false),
+            (Token::Emphasis, p.text_1, true),
+        ] {
+            assert_eq!(colour(p, token), (expected, leans), "{token:?}");
         }
-        println!("all: {same}/{total}");
+    }
+
+    #[test]
+    fn a_newer_window_keeps_the_earliest_edit_it_has_not_seen() {
+        let request = |generation, invalid_from| Request {
+            generation,
+            invalid_from,
+            rope: text::Rope::new(),
+            visible: 0..10,
+        };
+        for (older, newer, from) in [
+            (Some(3), Some(9), Some(3)),
+            (Some(9), Some(3), Some(3)),
+            (Some(3), None, Some(3)),
+            (None, Some(9), Some(9)),
+            (None, None, None),
+        ] {
+            let merged = merged(&request(1, older), request(2, newer));
+            assert_eq!((merged.generation, merged.invalid_from), (2, from));
+        }
+    }
+
+    #[test]
+    fn an_edit_leaves_the_lines_above_it_as_they_are() {
+        text::highlight::warm();
+        let rope = rope(100);
+        let mut colouring = Colouring::new(&egui::Context::default(), "JavaScript").unwrap();
+        assert!(coloured(&mut colouring, &rope, 0..50));
+
+        colouring.edited(30);
+        colouring.edited(40);
+        let fresh = |line: usize| colouring.fresh.contains(&line);
+        assert!((0..30).all(fresh) && !(30..50).any(fresh));
+        assert_eq!(colouring.invalid_from, Some(30), "from the first one");
+    }
+
+    #[test]
+    fn a_window_known_is_not_asked_again() {
+        text::highlight::warm();
+        let rope = rope(100);
+        let mut colouring = Colouring::new(&egui::Context::default(), "JavaScript").unwrap();
+        assert!(coloured(&mut colouring, &rope, 0..50));
+        colouring.asked = None;
+
+        colouring.window(&rope, 10..20);
+        assert!(colouring.asked.is_none());
+        colouring.window(&rope, 60..70);
+        assert_eq!(colouring.asked, Some((0, 60..70)));
     }
 }

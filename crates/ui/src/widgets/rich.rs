@@ -5,13 +5,15 @@
 //! it paints the selection under the text and says where each leaf was laid out, for the editor
 //! to place the caret and read a click.
 
+use crate::theme::tokens::{font, gap, radius};
 use std::sync::Arc;
 
 use egui::text::LayoutJob;
 use egui::{
-    Align2, Color32, CornerRadius, FontFamily, FontId, Galley, Pos2, Rect, Sense, Stroke,
-    StrokeKind, TextFormat, Ui, Vec2, pos2, vec2,
+    Align2, Color32, CornerRadius, FontFamily, FontId, Galley, Pos2, Rect, Sense, Stroke, StrokeKind,
+    TextFormat, Ui, Vec2, pos2, vec2,
 };
+use richtext::picture::drawing_id;
 use richtext::{Block, Document, Inline, Item, ListKind, Marks, Selection};
 
 use crate::theme::palette;
@@ -24,18 +26,6 @@ const LINE_HEIGHT: f32 = 1.65;
 const GAP: f32 = 0.7;
 const INDENT: f32 = 1.4;
 const CODE_SIZE: f32 = 12.5;
-
-/// What a frame of the reader was asked: a link clicked.
-#[derive(Debug, Default)]
-pub struct Read {
-    pub link: Option<String>,
-}
-
-/// The document read at `scale` (1 in a Note; Present's slides read larger).
-pub fn rich_reader(ui: &mut Ui, document: &Document, scale: f32) -> Read {
-    let painted = RichView::new(document).scale(scale).show(ui);
-    Read { link: painted.link }
-}
 
 /// A leaf as this frame laid it out.
 pub struct Laid {
@@ -54,10 +44,18 @@ pub struct Painted {
     pub link: Option<String>,
     /// The drawings whose picture was never asked for.
     pub wanted: Vec<String>,
+    /// Edited: every image, and the one clicked.
+    pub images: Vec<LaidImage>,
+    pub picked: Option<Vec<usize>>,
 }
 
-/// How a Note names a drawing it embeds: an image whose source is the drawing's id.
-pub const DRAWING_SOURCE: &str = "devnotes:drawing/";
+/// An image as this frame laid it out.
+pub struct LaidImage {
+    pub path: Vec<usize>,
+    pub rect: Rect,
+    /// What a drawing as wide as the text takes; `None` where no drawing shows.
+    pub whole: Option<f32>,
+}
 
 /// What stands where a Note embeds a drawing.
 pub enum Embedded {
@@ -81,11 +79,21 @@ pub struct RichView<'a> {
     pictures: Option<(Pictures<'a>, &'a str)>,
     /// Edited: the selection painted, links followed with Ctrl alone.
     selection: Option<&'a Selection>,
+    slide: Option<Slide>,
+}
+
+/// How a slide is drawn: the widest its text reads, and the scale of its title, which a slide
+/// drawn smaller to hold keeps.
+#[derive(Clone, Copy)]
+struct Slide {
+    widest: f32,
+    title: f32,
 }
 
 /// What every block of a frame is drawn with.
 struct Frame<'a> {
     size: f32,
+    slide: Option<Slide>,
     pictures: Option<(Pictures<'a>, &'a str)>,
     selection: Option<&'a Selection>,
     found: &'a [Found],
@@ -94,13 +102,15 @@ struct Frame<'a> {
 
 impl<'a> RichView<'a> {
     pub fn new(document: &'a Document) -> Self {
-        Self {
-            document,
-            scale: 1.0,
-            found: &[],
-            pictures: None,
-            selection: None,
-        }
+        Self { document, scale: 1.0, found: &[], pictures: None, selection: None, slide: None }
+    }
+
+    /// Presented: text no wider than `widest`, a code block no wider than its code, its lines
+    /// wrapped, centred in the whole room.
+    #[must_use]
+    pub fn slide(mut self, widest: f32, title: f32) -> Self {
+        self.slide = Some(Slide { widest, title });
+        self
     }
 
     /// The pictures of the drawings the Note embeds; without them, each one's name.
@@ -132,6 +142,7 @@ impl<'a> RichView<'a> {
     pub fn show(self, ui: &mut Ui) -> Painted {
         let mut frame = Frame {
             size: BODY * self.scale,
+            slide: self.slide,
             pictures: self.pictures,
             selection: self.selection,
             found: self.found,
@@ -178,6 +189,11 @@ fn draw_block(ui: &mut Ui, block: &Block, path: &mut Vec<usize>, frame: &mut Fra
     match block {
         Block::Paragraph(content) => paragraph(ui, content, Style::body(p, size), path, frame),
         Block::Heading { level, content } => {
+            let first = matches!(path.as_slice(), [0]);
+            let size = match frame.slide {
+                Some(slide) if first => BODY * slide.title,
+                _ => size,
+            };
             let style = Style {
                 size: heading_size(*level, size),
                 weight: 600.0,
@@ -190,12 +206,22 @@ fn draw_block(ui: &mut Ui, block: &Block, path: &mut Vec<usize>, frame: &mut Fra
         Block::Quote(inner) => quote(ui, inner, path, frame),
         Block::CodeBlock { language, text } => code_block(ui, language, text, path, frame),
         Block::Table(rows) => table(ui, rows, path, frame),
-        Block::Image { alt, src } => image(ui, alt, src, frame),
+        Block::Image { alt, src, width } => {
+            let laid = image(ui, alt, (src, *width), frame);
+            if frame.selection.is_some() {
+                if laid.clicked() {
+                    frame.painted.picked = Some(path.clone());
+                }
+                frame.painted.images.push(LaidImage {
+                    path: path.clone(),
+                    rect: laid.response.rect,
+                    whole: laid.whole,
+                });
+            }
+        }
         Block::Rule => {
-            let (rect, _) =
-                ui.allocate_exact_size(vec2(ui.available_width(), size), Sense::hover());
-            ui.painter()
-                .hline(rect.x_range(), rect.center().y, Stroke::new(1.0, p.line));
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), size), Sense::hover());
+            ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, p.line));
         }
     }
 }
@@ -213,13 +239,7 @@ struct Style {
 
 impl Style {
     fn body(p: &Palette, size: f32) -> Self {
-        Self {
-            size,
-            weight: 400.0,
-            line_height: LINE_HEIGHT,
-            colour: p.text_0,
-            struck: false,
-        }
+        Self { size, weight: 400.0, line_height: LINE_HEIGHT, colour: p.text_0, struck: false }
     }
 }
 
@@ -268,11 +288,7 @@ fn format(p: &Palette, marks: &Marks, style: Style) -> TextFormat {
         color: colour,
         italics: marks.italic,
         line_height: Some(style.size * style.line_height),
-        background: if marks.code {
-            p.bg_3
-        } else {
-            Color32::TRANSPARENT
-        },
+        background: if marks.code { p.bg_3 } else { Color32::TRANSPARENT },
         ..TextFormat::default()
     };
     let weight = if marks.bold { 650.0 } else { style.weight };
@@ -288,37 +304,52 @@ fn format(p: &Palette, marks: &Marks, style: Style) -> TextFormat {
 
 fn paragraph(ui: &mut Ui, content: &[Inline], style: Style, path: &[usize], frame: &mut Frame<'_>) {
     let p = palette(ui.ctx());
-    let (job, links) = job(p, content, style, ui.available_width());
+    let widest = frame.slide.map_or(f32::INFINITY, |slide| slide.widest);
+    let (job, links) = job(p, content, style, ui.available_width().min(widest));
     let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
-    let reading = frame.selection.is_none();
-    let sense = if reading && !links.is_empty() {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let (rect, response) = ui.allocate_exact_size(galley.size(), sense);
-    if reading {
+    let (rect, response) = ui.allocate_exact_size(galley.size(), sense_of(&links, frame));
+    if frame.selection.is_none() {
         let plain = richtext::inlines::plain(content);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &plain));
     }
-    if let Some(pointer) = ui.ctx().pointer_hover_pos().filter(|at| rect.contains(*at)) {
-        let at = galley.cursor_from_pos(pointer - rect.min).index.0;
-        if let Some((_, href)) = links.iter().find(|(range, _)| range.contains(&at)) {
-            let ctrl = ui.input(|input| input.modifiers.command);
-            if reading || ctrl {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-            let clicked = if reading {
-                response.clicked()
-            } else {
-                ctrl && ui.input(|input| input.pointer.primary_clicked())
-            };
-            if clicked && is_web(href) {
-                frame.painted.link = Some(href.clone());
-            }
-        }
-    }
+    follow(ui, &response, (&galley, rect.min), &links, frame);
     paint_leaf(ui, path, rect.min, galley, style.colour, frame);
+}
+
+/// Read, a leaf that holds a link takes the click; edited, the surface under it does.
+fn sense_of(links: &Links, frame: &Frame<'_>) -> Sense {
+    if frame.selection.is_none() && !links.is_empty() { Sense::click() } else { Sense::hover() }
+}
+
+/// The link under the pointer, followed by a click; edited, by Ctrl and a click.
+fn follow(
+    ui: &Ui,
+    response: &egui::Response,
+    (galley, origin): (&Galley, Pos2),
+    links: &Links,
+    frame: &mut Frame<'_>,
+) {
+    let within = Rect::from_min_size(origin, galley.size());
+    let Some(pointer) = ui.ctx().pointer_hover_pos().filter(|at| within.contains(*at)) else {
+        return;
+    };
+    let local = pointer - origin;
+    let cursor = galley.cursor_from_pos(local);
+    let before = local.x < galley.pos_from_cursor(cursor).center().x;
+    let under = cursor.index.0.saturating_sub(usize::from(before));
+    let Some((_, href)) = links.iter().find(|(range, _)| range.contains(&under)) else {
+        return;
+    };
+    let reading = frame.selection.is_none();
+    let ctrl = ui.input(|input| input.modifiers.command);
+    if reading || ctrl {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let clicked =
+        if reading { response.clicked() } else { ctrl && ui.input(|input| input.pointer.primary_clicked()) };
+    if clicked && is_web(href) {
+        frame.painted.link = Some(href.clone());
+    }
 }
 
 /// The selection under the text, then the text; the leaf kept for the editor.
@@ -333,8 +364,7 @@ fn paint_leaf(
     let p = palette(ui.ctx());
     for (_, range) in frame.found.iter().filter(|(at, _)| at.as_slice() == path) {
         for rect in crate::widgets::editor::selection_rects(&galley, range.clone(), false, 4.0) {
-            ui.painter()
-                .rect_filled(rect.translate(origin.to_vec2()), 2.0, p.bg_3);
+            ui.painter().rect_filled(rect.translate(origin.to_vec2()), 2.0, p.bg_3);
         }
     }
     if let Some(selection) = frame.selection {
@@ -342,26 +372,17 @@ fn paint_leaf(
         let path = path.to_vec();
         if start.path <= path && path <= end.path && start != end {
             let from = if path == start.path { start.offset } else { 0 };
-            let to = if path == end.path {
-                end.offset
-            } else {
-                galley.text().chars().count()
-            };
+            let to = if path == end.path { end.offset } else { galley.text().chars().count() };
             let past_end = path != end.path;
             let fill = p.amber_fill.gamma_multiply(0.3);
             for rect in crate::widgets::editor::selection_rects(&galley, from..to, past_end, 4.0) {
-                ui.painter()
-                    .rect_filled(rect.translate(origin.to_vec2()), 2.0, fill);
+                ui.painter().rect_filled(rect.translate(origin.to_vec2()), 2.0, fill);
             }
         }
     }
     ui.painter().galley(origin, Arc::clone(&galley), colour);
     if frame.selection.is_some() {
-        frame.painted.leaves.push(Laid {
-            path: path.to_vec(),
-            origin,
-            galley,
-        });
+        frame.painted.leaves.push(Laid { path: path.to_vec(), origin, galley });
     }
 }
 
@@ -374,11 +395,7 @@ fn is_web(href: &str) -> bool {
 fn list(ui: &mut Ui, kind: ListKind, items: &[Item], path: &mut Vec<usize>, frame: &mut Frame<'_>) {
     let p = palette(ui.ctx());
     let size = frame.size;
-    let indent = if kind == ListKind::Task {
-        14.0 * size / BODY + 8.0
-    } else {
-        INDENT * size
-    };
+    let indent = if kind == ListKind::Task { 14.0 * size / BODY + 8.0 } else { INDENT * size };
     for (at, item) in items.iter().enumerate() {
         if at > 0 {
             ui.add_space(0.2 * size);
@@ -390,8 +407,7 @@ fn list(ui: &mut Ui, kind: ListKind, items: &[Item], path: &mut Vec<usize>, fram
             match kind {
                 ListKind::Bullet => {
                     let centre = pos2(marker.right() - 0.6 * size, marker.center().y);
-                    ui.painter()
-                        .circle_filled(centre, 2.5 * size / BODY, p.text_1);
+                    ui.painter().circle_filled(centre, 2.5 * size / BODY, p.text_1);
                 }
                 ListKind::Ordered { start } => {
                     let number = format!("{}.", start + u64::try_from(at).unwrap_or(0));
@@ -405,13 +421,8 @@ fn list(ui: &mut Ui, kind: ListKind, items: &[Item], path: &mut Vec<usize>, fram
                 }
                 ListKind::Task => {
                     let rect = checkbox(ui, marker, item.checked, size);
-                    let sense = if frame.selection.is_some() {
-                        Sense::click()
-                    } else {
-                        Sense::hover()
-                    };
-                    let response =
-                        crate::widgets::region(ui, rect.expand(3.0), path.clone(), sense);
+                    let sense = if frame.selection.is_some() { Sense::click() } else { Sense::hover() };
+                    let response = crate::widgets::region(ui, rect.expand(3.0), path.clone(), sense);
                     let checked = item.checked;
                     let name = match item.blocks.first() {
                         Some(Block::Paragraph(content)) if !content.is_empty() => {
@@ -438,10 +449,7 @@ fn list(ui: &mut Ui, kind: ListKind, items: &[Item], path: &mut Vec<usize>, fram
                     path.push(index);
                     match block {
                         Block::Paragraph(content) if kind == ListKind::Task => {
-                            let style = Style {
-                                struck: item.checked,
-                                ..Style::body(p, size)
-                            };
+                            let style = Style { struck: item.checked, ..Style::body(p, size) };
                             paragraph(ui, content, style, path, frame);
                         }
                         _ => draw_block(ui, block, path, frame),
@@ -458,11 +466,8 @@ fn list(ui: &mut Ui, kind: ListKind, items: &[Item], path: &mut Vec<usize>, fram
 fn checkbox(ui: &Ui, marker: Rect, checked: bool, size: f32) -> Rect {
     let p = palette(ui.ctx());
     let edge = 14.0 * size / BODY;
-    let rect = Rect::from_min_size(
-        pos2(marker.left(), marker.center().y - edge / 2.0),
-        Vec2::splat(edge),
-    );
-    let corner = CornerRadius::same(3);
+    let rect = Rect::from_min_size(pos2(marker.left(), marker.center().y - edge / 2.0), Vec2::splat(edge));
+    let corner = CornerRadius::same(radius::TAG);
     if checked {
         ui.painter().rect_filled(rect, corner, p.amber_fill);
         let tick = [
@@ -470,8 +475,7 @@ fn checkbox(ui: &Ui, marker: Rect, checked: bool, size: f32) -> Rect {
             pos2(rect.left() + edge * 0.43, rect.bottom() - edge * 0.28),
             pos2(rect.right() - edge * 0.22, rect.top() + edge * 0.3),
         ];
-        ui.painter()
-            .line(tick.to_vec(), Stroke::new(1.6, p.amber_ink));
+        ui.painter().line(tick.to_vec(), Stroke::new(1.6, p.amber_ink));
     } else {
         ui.painter()
             .rect_stroke(rect, corner, Stroke::new(1.0, p.line), StrokeKind::Inside);
@@ -487,7 +491,7 @@ fn quote(ui: &mut Ui, inner: &[Block], path: &mut Vec<usize>, frame: &mut Frame<
         ui.add_space(14.0 + 3.0);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
-            ui.add_space(2.0);
+            ui.add_space(gap::LINE);
             for (at, block) in inner.iter().enumerate() {
                 if at > 0 {
                     ui.add_space(GAP * size);
@@ -495,24 +499,20 @@ fn quote(ui: &mut Ui, inner: &[Block], path: &mut Vec<usize>, frame: &mut Frame<
                 path.push(at);
                 match block {
                     Block::Paragraph(content) => {
-                        let style = Style {
-                            colour: p.text_1,
-                            ..Style::body(p, size)
-                        };
+                        let style = Style { colour: p.text_1, ..Style::body(p, size) };
                         paragraph(ui, content, style, path, frame);
                     }
                     _ => draw_block(ui, block, path, frame),
                 }
                 path.pop();
             }
-            ui.add_space(2.0);
+            ui.add_space(gap::LINE);
         });
     });
     let bottom = ui.cursor().top();
     let left = ui.max_rect().left();
     let bar = Rect::from_min_max(pos2(left, top), pos2(left + 3.0, bottom));
-    ui.painter()
-        .rect_filled(bar, CornerRadius::ZERO, p.amber_dim);
+    ui.painter().rect_filled(bar, CornerRadius::ZERO, p.amber_dim);
 }
 
 fn code_block(ui: &mut Ui, language: &str, text: &str, path: &[usize], frame: &mut Frame<'_>) {
@@ -528,19 +528,28 @@ fn code_block(ui: &mut Ui, language: &str, text: &str, path: &[usize], frame: &m
         let tokens = lines.as_ref().and_then(|lines| lines.get(at));
         append_coloured(&mut job, p, line, tokens, &font);
     }
-    job.wrap.max_width = f32::INFINITY;
-    let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
     let padding = vec2(14.0, 12.0);
-    let width = ui.available_width();
-    let height = galley.size().y;
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(width, height + 2.0 * padding.y), Sense::hover());
+    let column = ui.available_width();
+    job.wrap.max_width = if frame.slide.is_some() { column - 2.0 * padding.x } else { f32::INFINITY };
+    let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+    let width = if frame.slide.is_some() {
+        (galley.size().x + 2.0 * padding.x + fence_room(ui, language)).min(column)
+    } else {
+        column
+    };
+    let size = vec2(width, galley.size().y + 2.0 * padding.y);
+    let (rect, response) = ui
+        .horizontal(|ui| {
+            ui.add_space((column - width) / 2.0);
+            ui.allocate_exact_size(size, Sense::hover())
+        })
+        .inner;
     if frame.selection.is_none() {
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Code, true, text));
     }
     ui.painter().rect(
         rect,
-        CornerRadius::same(8),
+        CornerRadius::same(radius::MENU),
         p.bg_1,
         Stroke::new(1.0, p.line_soft),
         StrokeKind::Inside,
@@ -550,17 +559,29 @@ fn code_block(ui: &mut Ui, language: &str, text: &str, path: &[usize], frame: &m
             pos2(rect.right() - 10.0, rect.top() + 6.0),
             Align2::RIGHT_TOP,
             language,
-            FontId::monospace(10.0),
+            FontId::monospace(font::CAPTION),
             p.text_2,
         );
     }
     let mut clipped = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-    clipped.set_clip_rect(rect.shrink2(vec2(0.0, padding.y - 2.0)));
+    // ⚠️ Within the scroll area's clip, never instead of it: a block scrolled under the top of
+    // the body was painted over the editor's header.
+    clipped.set_clip_rect(rect.shrink2(vec2(0.0, padding.y - 2.0)).intersect(ui.clip_rect()));
     paint_leaf(&clipped, path, rect.min + padding, galley, p.text_0, frame);
 }
 
+/// What the fence's word takes in the corner of a block no wider than its code.
+fn fence_room(ui: &Ui, language: &str) -> f32 {
+    if language.is_empty() {
+        return 0.0;
+    }
+    let font = FontId::monospace(font::CAPTION);
+    let word = ui.painter().layout_no_wrap(language.to_owned(), font, Color32::PLACEHOLDER);
+    word.size().x + 10.0
+}
+
 /// A fence's word: a language's tag as the editor writes it, or a shell's usual name.
-fn syntax_of(fence: &str) -> Option<&'static str> {
+pub(crate) fn syntax_of(fence: &str) -> Option<&'static str> {
     use engine::notes::language::Language;
     let lower = fence.to_ascii_lowercase();
     let language = match lower.as_str() {
@@ -570,7 +591,7 @@ fn syntax_of(fence: &str) -> Option<&'static str> {
     language.and_then(crate::notes::language::syntax)
 }
 
-fn append_coloured(
+pub(crate) fn append_coloured(
     job: &mut LayoutJob,
     p: &Palette,
     line: &str,
@@ -582,11 +603,7 @@ fn append_coloured(
         job.append(line, 0.0, plain(p.text_0));
         return;
     };
-    let byte = |chars: usize| {
-        line.char_indices()
-            .nth(chars)
-            .map_or(line.len(), |(at, _)| at)
-    };
+    let byte = |chars: usize| line.char_indices().nth(chars).map_or(line.len(), |(at, _)| at);
     let mut from = 0;
     for (range, token) in tokens {
         let (start, end) = (byte(range.start), byte(range.end));
@@ -594,10 +611,7 @@ fn append_coloured(
             job.append(&line[from..start], 0.0, plain(p.text_0));
         }
         let (colour, leans) = crate::services::highlight::colour(p, *token);
-        let format = TextFormat {
-            italics: leans,
-            ..plain(colour)
-        };
+        let format = TextFormat { italics: leans, ..plain(colour) };
         job.append(&line[start..end.max(start)], 0.0, format);
         from = end.max(start);
     }
@@ -618,68 +632,101 @@ fn table(ui: &mut Ui, rows: &[Vec<richtext::Cell>], path: &[usize], frame: &mut 
     let padding = vec2(10.0, 6.0);
     for (at, row) in rows.iter().enumerate() {
         let header = at == 0;
-        let style = Style {
-            weight: if header { 600.0 } else { 400.0 },
-            ..Style::body(p, size)
-        };
-        let galleys: Vec<_> = (0..columns)
+        let style = Style { weight: if header { 600.0 } else { 400.0 }, ..Style::body(p, size) };
+        let cells: Vec<_> = (0..columns)
             .map(|index| {
-                let cell = row.get(index).map_or(&[][..], Vec::as_slice);
-                let (job, _) = job(p, cell, style, column - 2.0 * padding.x);
-                ui.fonts_mut(|fonts| fonts.layout_job(job))
+                let content = row.get(index).map_or(&[][..], Vec::as_slice);
+                let (job, links) = job(p, content, style, column - 2.0 * padding.x);
+                let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+                (content, galley, links)
             })
             .collect();
-        let height = galleys
+        let height = cells
             .iter()
-            .map(|galley| galley.size().y)
+            .map(|(_, galley, _)| galley.size().y)
             .fold(size * LINE_HEIGHT, f32::max)
             + 2.0 * padding.y;
         let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-        for (index, galley) in galleys.into_iter().enumerate() {
+        for (index, (content, galley, links)) in cells.into_iter().enumerate() {
             let left = rect.left() + column * f32::from(u16::try_from(index).unwrap_or(0));
             let cell = Rect::from_min_size(pos2(left, rect.top()), vec2(column, height));
             if header {
                 ui.painter().rect_filled(cell, CornerRadius::ZERO, p.bg_2);
             }
-            ui.painter().rect_stroke(
-                cell,
-                CornerRadius::ZERO,
-                Stroke::new(1.0, p.line),
-                StrokeKind::Middle,
-            );
+            ui.painter()
+                .rect_stroke(cell, CornerRadius::ZERO, Stroke::new(1.0, p.line), StrokeKind::Middle);
             let cell_path = [path, &[at, index]].concat();
-            paint_leaf(ui, &cell_path, cell.min + padding, galley, p.text_0, frame);
+            let sense = sense_of(&links, frame);
+            let response = crate::widgets::region(ui, cell, &cell_path, sense);
+            if frame.selection.is_none() {
+                let plain = richtext::inlines::plain(content);
+                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Cell, true, &plain));
+            }
+            let origin = cell.min + padding;
+            follow(ui, &response, (&galley, origin), &links, frame);
+            paint_leaf(ui, &cell_path, origin, galley, p.text_0, frame);
         }
     }
 }
 
-/// A drawing embedded by `devnotes:drawing/<id>`, its picture read by id where it is shown; any
-/// other image as it was written: a Note never fetches an address.
-/// The drawing at its own size, never wider than the text.
-fn picture_of(ui: &mut Ui, texture: &egui::TextureHandle, alt: &str) {
-    let natural = texture.size_vec2();
-    let scale = (ui.available_width() / natural.x).min(1.0);
-    let (rect, response) = ui.allocate_exact_size(natural * scale, Sense::hover());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, alt));
+/// What an image took, and `LaidImage::whole`.
+struct Drawn {
+    response: egui::Response,
+    whole: Option<f32>,
+}
+
+impl Drawn {
+    fn clicked(&self) -> bool {
+        self.response.clicked()
+    }
+}
+
+/// An image's room: edited, a click picks it.
+fn image_room(ui: &mut Ui, size: Vec2, words: &str, frame: &Frame<'_>) -> egui::Response {
+    let sense = if frame.selection.is_some() { Sense::CLICK } else { Sense::hover() };
+    let (_, response) = ui.allocate_exact_size(size, sense);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, words));
     crate::widgets::address(ui, &response, "rich-embed");
+    crate::widgets::pointer(ui, &response);
+    response
+}
+
+/// The drawing at its own size, never wider than the text, or at the width it was given: a part
+/// of the text's, and of it as drawn smaller for its slide to hold.
+fn picture_of(
+    ui: &mut Ui,
+    texture: &egui::TextureHandle,
+    (alt, width): (&str, Option<u8>),
+    frame: &Frame<'_>,
+) -> Drawn {
+    let natural = texture.size_vec2();
+    let whole = match frame.slide {
+        Some(slide) => ui.available_width().min(slide.widest) * frame.size / (BODY * slide.title),
+        None => ui.available_width(),
+    };
+    let shown = match width {
+        Some(percent) => whole * f32::from(percent) / 100.0,
+        None => natural.x.min(ui.available_width()),
+    };
+    let response = image_room(ui, natural * (shown / natural.x), alt, frame);
     ui.painter().image(
         texture.id(),
-        rect,
+        response.rect,
         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
         Color32::WHITE,
     );
+    Drawn { response, whole: Some(whole) }
 }
 
 /// Where a picture is coming, or says it will not.
-fn placeholder(ui: &mut Ui, words: &str, size: f32) {
+fn placeholder(ui: &mut Ui, words: &str, frame: &Frame<'_>) -> Drawn {
     let p = palette(ui.ctx());
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), 3.0 * size), Sense::hover());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, words));
-    crate::widgets::address(ui, &response, "rich-embed");
+    let size = vec2(ui.available_width(), 3.0 * frame.size);
+    let response = image_room(ui, size, words, frame);
+    let rect = response.rect;
     ui.painter().rect(
         rect,
-        CornerRadius::same(8),
+        CornerRadius::same(radius::MENU),
         p.bg_1,
         Stroke::new(1.0, p.line_soft),
         StrokeKind::Inside,
@@ -688,114 +735,34 @@ fn placeholder(ui: &mut Ui, words: &str, size: f32) {
         rect.center(),
         Align2::CENTER_CENTER,
         words,
-        FontId::proportional(12.0),
+        FontId::proportional(font::LABEL),
         p.text_2,
     );
+    Drawn { response, whole: None }
 }
 
-fn image(ui: &mut Ui, alt: &str, src: &str, frame: &mut Frame<'_>) {
-    let size = frame.size;
-    let id = src.strip_prefix(DRAWING_SOURCE);
+/// A drawing embedded by `<slug>:drawing/<id>`, its picture read by id where it is shown; any
+/// other image as it was written: a Note never fetches an address.
+fn image(ui: &mut Ui, alt: &str, (src, width): (&str, Option<u8>), frame: &mut Frame<'_>) -> Drawn {
+    let id = drawing_id(src);
     let embedded = id
         .zip(frame.pictures)
         .map(|(id, (pictures, missing))| (id, pictures(id), missing));
     if let Some((id, picture, missing)) = embedded {
         match picture {
-            Some(Embedded::Shown(texture)) => return picture_of(ui, &texture, alt),
-            Some(Embedded::Missing) => return placeholder(ui, missing, size),
+            Some(Embedded::Shown(texture)) => {
+                return picture_of(ui, &texture, (alt, width), frame);
+            }
+            Some(Embedded::Missing) => return placeholder(ui, missing, frame),
             Some(Embedded::Waiting) => {}
             None => frame.painted.wanted.push(id.to_owned()),
         }
-        return placeholder(ui, "", size);
+        return placeholder(ui, "", frame);
     }
     let written = format!("![{alt}]({src})");
     let words = if id.is_some() { alt } else { written.as_str() };
-    placeholder(ui, words, size);
+    placeholder(ui, words, frame)
 }
 
 #[cfg(test)]
-mod tests {
-    use egui_kittest::kittest::{NodeT, Queryable};
-
-    use super::*;
-
-    fn shown(markdown: &'static str) -> egui_kittest::Harness<'static, Option<String>> {
-        let document = richtext::read(markdown);
-        let mut harness = crate::testing::harness()
-            .with_size(vec2(700.0, 900.0))
-            .build_ui_state(
-                move |ui, link: &mut Option<String>| {
-                    if let Some(href) = rich_reader(ui, &document, 1.0).link {
-                        *link = Some(href);
-                    }
-                },
-                None,
-            );
-        harness.run();
-        harness
-    }
-
-    fn says<T>(harness: &egui_kittest::Harness<'_, T>, words: &str) -> bool {
-        harness
-            .query_all_by(|node| {
-                node.label()
-                    .or_else(|| node.value())
-                    .is_some_and(|said| said.contains(words))
-            })
-            .next()
-            .is_some()
-    }
-
-    #[test]
-    fn every_sample_note_reads_in_both_languages() {
-        let fr = i18n::translate(
-            i18n::Language::Fr,
-            i18n::keys::notes::samples::release::CONTENT,
-            &[],
-        );
-        let en = i18n::translate(
-            i18n::Language::En,
-            i18n::keys::notes::samples::release::CONTENT,
-            &[],
-        );
-        for content in [fr, en] {
-            let document = richtext::read(&content);
-            let mut harness = crate::testing::harness()
-                .with_size(vec2(700.0, 900.0))
-                .build_ui(move |ui| {
-                    rich_reader(ui, &document, 1.0);
-                });
-            harness.run();
-            let code = harness.get_by(|node| node.role() == egui::accesskit::Role::Code);
-            assert!(
-                code.accesskit_node()
-                    .label()
-                    .unwrap_or_default()
-                    .starts_with("kubectl rollout")
-            );
-        }
-    }
-
-    #[test]
-    fn headings_lists_tasks_quotes_and_tables_are_read() {
-        let harness = shown(
-            "# Titre\n\n- un\n  - deux\n\n1. premier\n\n- [x] fait\n\n> cité\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n---",
-        );
-        for words in ["Titre", "un", "deux", "premier", "fait", "cité"] {
-            assert!(says(&harness, words), "{words} is read");
-        }
-    }
-
-    #[test]
-    fn a_web_link_is_answered_and_another_scheme_is_not() {
-        let mut harness = shown("[le site](https://exemple.fr)");
-        harness.get_by_label("le site").click();
-        harness.run();
-        assert_eq!(harness.state().as_deref(), Some("https://exemple.fr"));
-
-        let mut harness = shown("[un fichier](file:///etc/passwd)");
-        harness.get_by_label("un fichier").click();
-        harness.run();
-        assert!(harness.state().is_none(), "never a file");
-    }
-}
+mod tests;

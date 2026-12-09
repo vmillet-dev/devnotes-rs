@@ -1,6 +1,6 @@
 [package]
 name = "ui"
-description = "The egui interface of DevNotes"
+description = "The egui interface of the application"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,12 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# What a scenario asks of the window that no person's launch can: only in the `e2e` flavour.
+e2e = []
+
 [dependencies]
+brand.workspace = true
 engine.workspace = true
 text.workspace = true
 richtext.workspace = true
@@ -26,6 +31,7 @@ serde_json.workspace = true
 rayon.workspace = true
 zeroize.workspace = true
 log.workspace = true
+strum.workspace = true
 base64.workspace = true
 png.workspace = true
 image.workspace = true

@@ -1,19 +1,15 @@
 //! A request's query string and its parameters table, kept in step both ways. Nothing is
 //! decoded or encoded: `{{page}}` and `%20` read back exactly as they were typed.
 
-use serde::{Deserialize, Serialize};
-
 use super::model::KeyValue;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuerySide {
     Url,
     Params,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncedQuery {
     pub url: String,
     pub params: Vec<KeyValue>,
@@ -22,14 +18,8 @@ pub struct SyncedQuery {
 /// The side that was edited wins; the other is rewritten from it.
 pub fn sync(url: &str, params: &[KeyValue], edited: QuerySide) -> SyncedQuery {
     match edited {
-        QuerySide::Url => SyncedQuery {
-            url: url.to_string(),
-            params: params_from_url(url, params),
-        },
-        QuerySide::Params => SyncedQuery {
-            url: url_with_params(url, params),
-            params: params.to_vec(),
-        },
+        QuerySide::Url => SyncedQuery { url: url.to_string(), params: params_from_url(url, params) },
+        QuerySide::Params => SyncedQuery { url: url_with_params(url, params), params: params.to_vec() },
     }
 }
 
@@ -46,39 +36,21 @@ fn parts(url: &str) -> (&str, Option<&str>, &str) {
 /// and stays where it was, and a description follows its key.
 fn params_from_url(url: &str, previous: &[KeyValue]) -> Vec<KeyValue> {
     let (_, query, _) = parts(url);
-    let mut typed = query
-        .unwrap_or("")
-        .split('&')
-        .filter(|pair| !pair.is_empty())
-        .map(|pair| {
-            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-            (key.to_string(), value.to_string())
-        });
+    let mut typed = query.unwrap_or("").split('&').filter(|pair| !pair.is_empty()).map(|pair| {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        (key.to_string(), value.to_string())
+    });
 
     let mut rows = Vec::with_capacity(previous.len());
     for row in previous {
         if !row.enabled {
             rows.push(row.clone());
         } else if let Some((key, value)) = typed.next() {
-            let description = if key == row.key {
-                row.description.clone()
-            } else {
-                String::new()
-            };
-            rows.push(KeyValue {
-                enabled: true,
-                key,
-                value,
-                description,
-            });
+            let description = if key == row.key { row.description.clone() } else { String::new() };
+            rows.push(KeyValue { enabled: true, key, value, description });
         }
     }
-    rows.extend(typed.map(|(key, value)| KeyValue {
-        enabled: true,
-        key,
-        value,
-        description: String::new(),
-    }));
+    rows.extend(typed.map(|(key, value)| KeyValue { enabled: true, key, value, description: String::new() }));
     rows
 }
 
@@ -101,79 +73,68 @@ fn url_with_params(url: &str, params: &[KeyValue]) -> String {
 mod tests {
     use super::*;
 
-    fn row(enabled: bool, key: &str, value: &str, description: &str) -> KeyValue {
-        KeyValue {
-            enabled,
-            key: key.to_string(),
-            value: value.to_string(),
-            description: description.to_string(),
-        }
+    fn row(key: &str, value: &str) -> KeyValue {
+        KeyValue { key: key.to_string(), value: value.to_string(), ..KeyValue::default() }
     }
 
-    #[test]
-    fn a_typed_query_fills_the_table_as_written() {
-        let synced = sync(
-            "{{baseUrl}}/customers/{{customerId}}/invoices?page=1&limit=50&q=a%20b&flag#top",
-            &[],
-            QuerySide::Url,
-        );
-
-        assert_eq!(
-            synced.params,
-            vec![
-                row(true, "page", "1", ""),
-                row(true, "limit", "50", ""),
-                row(true, "q", "a%20b", ""),
-                row(true, "flag", "", ""),
-            ]
-        );
+    fn described(key: &str, value: &str, description: &str) -> KeyValue {
+        KeyValue { description: description.to_string(), ..row(key, value) }
     }
 
+    fn off(key: &str, value: &str) -> KeyValue {
+        KeyValue { enabled: false, ..row(key, value) }
+    }
+
+    fn from_url(url: &str, params: &[KeyValue]) -> Vec<KeyValue> {
+        let synced = sync(url, params, QuerySide::Url);
+        assert_eq!(synced.url, url, "the URL edited is kept as typed");
+        synced.params
+    }
+
+    fn from_params(url: &str, params: &[KeyValue]) -> String {
+        let synced = sync(url, params, QuerySide::Params);
+        assert_eq!(synced.params, params, "the table edited is kept as typed");
+        synced.url
+    }
+
+    /// Nothing decoded: `{{page}}` and `%20` read back as typed; a pair without `=` has an empty
+    /// value, an empty pair is none, and the fragment ends the query.
     #[test]
-    fn a_disabled_row_stays_put_and_a_description_follows_its_key() {
-        let previous = [
-            row(true, "page", "1", "Page, à partir de 1"),
-            row(false, "status", "paid", "Filtrer par statut"),
-            row(true, "limit", "50", "100 au plus"),
+    fn the_url_s_pairs_become_rows_as_typed() {
+        let rows = from_url("https://shop.test/a?q=a%20b&&page={{page}}&flag#top?x=1", &[]);
+
+        assert_eq!(rows, [row("q", "a%20b"), row("page", "{{page}}"), row("flag", "")]);
+    }
+
+    /// The pairs take the enabled rows' places in order; a row switched off is not in the URL
+    /// and stays where it was; a description follows its key; rows the URL no longer holds go.
+    #[test]
+    fn the_url_s_pairs_replace_the_enabled_rows_in_order() {
+        let table = [
+            described("q", "old", "the search"),
+            off("debug", "1"),
+            described("page", "1", "which page"),
+            row("gone", "x"),
         ];
 
-        let synced = sync("/invoices?page=2&size=50", &previous, QuerySide::Url);
+        let rows = from_url("https://shop.test/a?q=new&sort=asc", &table);
 
-        assert_eq!(
-            synced.params,
-            vec![
-                row(true, "page", "2", "Page, à partir de 1"),
-                row(false, "status", "paid", "Filtrer par statut"),
-                row(true, "size", "50", ""),
-            ]
-        );
-        assert_eq!(
-            sync("/invoices", &previous, QuerySide::Url).params,
-            vec![previous[1].clone()]
-        );
+        assert_eq!(rows, [described("q", "new", "the search"), off("debug", "1"), row("sort", "asc"),]);
+        assert_eq!(from_url("https://shop.test/a", &table), [off("debug", "1")]);
     }
 
+    /// The enabled rows with a key, in order; none, no `?`; the fragment stays at the end.
     #[test]
-    fn the_table_rewrites_the_query_keeping_the_path_and_the_fragment() {
-        let params = [
-            row(true, "page", "{{page}}", ""),
-            row(false, "status", "paid", ""),
-            row(true, "", "orphan", ""),
-            row(true, "limit", "50", ""),
-        ];
+    fn the_rows_rewrite_the_url_s_query() {
+        let table = [row("q", "{{term}}"), off("debug", "1"), row("", "lost"), row("page", "2")];
 
         assert_eq!(
-            sync("{{baseUrl}}/invoices?old=1#top", &params, QuerySide::Params).url,
-            "{{baseUrl}}/invoices?page={{page}}&limit=50#top"
+            from_params("https://shop.test/a?old=1#top", &table),
+            "https://shop.test/a?q={{term}}&page=2#top"
         );
         assert_eq!(
-            sync(
-                "/invoices?old=1",
-                &[row(false, "a", "1", "")],
-                QuerySide::Params
-            )
-            .url,
-            "/invoices"
+            from_params("https://shop.test/a?old=1#top", &[off("debug", "1")]),
+            "https://shop.test/a#top"
         );
     }
 }

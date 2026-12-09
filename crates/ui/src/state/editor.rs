@@ -39,14 +39,7 @@ pub struct Edit {
 
 impl Edit {
     fn merge(&mut self, later: Edit) {
-        let Edit {
-            title,
-            source,
-            body,
-            tags,
-            lifecycle,
-            language,
-        } = later;
+        let Edit { title, source, body, tags, lifecycle, language } = later;
         self.title = title.or(self.title.take());
         self.source = source.or(self.source.take());
         self.body = body.or(self.body.take());
@@ -57,6 +50,25 @@ impl Edit {
 
     fn is_empty(&self) -> bool {
         *self == Edit::default()
+    }
+
+    /// The parts set, by name, for a log line: never what is in them.
+    fn parts(&self) -> String {
+        let Edit { title, source, body, tags, lifecycle, language } = self;
+        let body = body.as_ref().map(|body| match body {
+            Body::Content(_) => "content",
+            Body::Items(_) => "items",
+        });
+        let named = [
+            title.as_ref().map(|_| "title"),
+            source.as_ref().map(|_| "source"),
+            body,
+            tags.as_ref().map(|_| "tags"),
+            lifecycle.as_ref().map(|_| "expiry"),
+            language.as_ref().map(|_| "language"),
+        ];
+        let parts: Vec<&str> = named.into_iter().flatten().collect();
+        if parts.is_empty() { "nothing to write".to_owned() } else { parts.join(", ") }
     }
 
     /// Only what differs from `note`: a field left as it was makes no round trip.
@@ -70,9 +82,7 @@ impl Edit {
             source: self.source.filter(|source| *source != note.source),
             body,
             tags: self.tags.filter(|tags| *tags != note.tags),
-            lifecycle: self
-                .lifecycle
-                .filter(|lifecycle| *lifecycle != note.lifecycle),
+            lifecycle: self.lifecycle.filter(|lifecycle| *lifecycle != note.lifecycle),
             language: self.language.filter(|language| *language != note.language),
         }
     }
@@ -131,8 +141,8 @@ pub struct Opened {
     id: Option<String>,
     /// A body put back: the fields start again from the next read.
     reseed: bool,
-    /// Opened by J or K: the title does not take the keys that step on.
-    pub stepped: bool,
+    /// A new note, whose title takes the focus. One that exists leaves the keys to J and K.
+    pub new: bool,
 }
 
 impl Opened {
@@ -160,10 +170,7 @@ struct Picturing {
 }
 
 enum PictureStep {
-    Checking {
-        has: Pending<Option<String>>,
-        scene: (String, Arc<drawing::Palette>),
-    },
+    Checking { has: Pending<Option<String>>, scene: (String, Arc<drawing::Palette>) },
     Taking(Pending<DrawingPictures>),
     Taken(DrawingPictures),
 }
@@ -197,16 +204,8 @@ impl EditorState {
             read: QueryCell::default(),
             id: Some(id),
             reseed: false,
-            stepped: false,
+            new: false,
         });
-    }
-
-    /// As [`Self::open`], reached by J or K, which go on stepping.
-    pub fn step_to(&mut self, id: String) {
-        self.open(id);
-        if let Some(open) = self.open.as_mut() {
-            open.stepped = true;
-        }
     }
 
     /// A new note of `kind` in `space`, filed in `folder`: nothing is written yet.
@@ -236,7 +235,7 @@ impl EditorState {
             read: QueryCell::default(),
             id: None,
             reseed: false,
-            stepped: false,
+            new: true,
         });
     }
 
@@ -248,10 +247,7 @@ impl EditorState {
         title: String,
     ) {
         self.draft(kind, space, folder);
-        let edit = Edit {
-            title: Some(title),
-            ..Edit::default()
-        };
+        let edit = Edit { title: Some(title), ..Edit::default() };
         self.save(backend, self.sessions, edit);
     }
 
@@ -264,11 +260,7 @@ impl EditorState {
         language: Language,
     ) {
         self.draft(kind, space, folder);
-        let edit = Edit {
-            body: Some(Body::Content(content)),
-            language: Some(language),
-            ..Edit::default()
-        };
+        let edit = Edit { body: Some(Body::Content(content)), language: Some(language), ..Edit::default() };
         self.save(backend, self.sessions, edit);
     }
 
@@ -310,11 +302,7 @@ impl EditorState {
         if edit.is_empty() {
             return;
         }
-        if let Some(creating) = self
-            .creating
-            .iter_mut()
-            .find(|creating| creating.session == session)
-        {
+        if let Some(creating) = self.creating.iter_mut().find(|creating| creating.session == session) {
             creating.waiting.merge(edit);
             return;
         }
@@ -334,26 +322,26 @@ impl EditorState {
         };
         let edit = edit.changed_from(&note.note);
         if !edit.is_empty() {
-            self.writes
-                .push(api::notes::update(backend, id, edit.into_patch()));
+            self.writes.push(api::notes::update(backend, id, edit.into_patch()));
+        }
+    }
+
+    /// What `save` will write of `edit`, by part: only what differs from the note as read.
+    pub fn saving(&self, session: u64, edit: &Edit) -> String {
+        let open = self.open.as_ref().filter(|open| open.session == session);
+        match open.and_then(|open| open.id.as_ref().and(open.note())) {
+            Some(note) => edit.clone().changed_from(&note.note).parts(),
+            None => edit.parts(),
         }
     }
 
     /// A body formatted on save: into the opening if it is still open, by id once it is closed.
     pub fn save_body(&mut self, backend: &Backend, session: u64, id: String, body: String) {
-        let edit = Edit {
-            body: Some(Body::Content(body)),
-            ..Edit::default()
-        };
-        if self
-            .open
-            .as_ref()
-            .is_some_and(|open| open.session == session)
-        {
+        let edit = Edit { body: Some(Body::Content(body)), ..Edit::default() };
+        if self.open.as_ref().is_some_and(|open| open.session == session) {
             self.save(backend, session, edit);
         } else {
-            self.writes
-                .push(api::notes::update(backend, id, edit.into_patch()));
+            self.writes.push(api::notes::update(backend, id, edit.into_patch()));
         }
     }
 
@@ -385,10 +373,7 @@ impl EditorState {
     fn advance_pictures(&mut self, backend: &Backend, errors: &mut ErrorNotifier) {
         let mut writes = Vec::new();
         self.picturing.retain_mut(|entry| {
-            let step = std::mem::replace(
-                &mut entry.step,
-                PictureStep::Taken(DrawingPictures::default()),
-            );
+            let step = std::mem::replace(&mut entry.step, PictureStep::Taken(DrawingPictures::default()));
             entry.step = match step {
                 PictureStep::Checking { mut has, scene } => match has.poll() {
                     None => PictureStep::Checking { has, scene },
@@ -414,10 +399,7 @@ impl EditorState {
             true
         });
         for (id, pictures) in writes {
-            let patch = NotePatch {
-                pictures: Some(pictures),
-                ..NotePatch::default()
-            };
+            let patch = NotePatch { pictures: Some(pictures), ..NotePatch::default() };
             let writing = api::notes::update(backend, id.clone(), patch);
             self.pictured.push((id, writing));
         }
@@ -454,11 +436,7 @@ impl EditorState {
         let writing = self.creating.iter().any(|it| it.session == session);
         if let (Some(draft), false) = (&open.draft, writing) {
             let pending = api::notes::create(backend, new_note(&draft.note));
-            self.creating.push(Creating {
-                session,
-                pending,
-                waiting: Edit::default(),
-            });
+            self.creating.push(Creating { session, pending, waiting: Edit::default() });
         }
     }
 
@@ -484,17 +462,11 @@ impl EditorState {
             return;
         };
         // One creation per draft: what changes while it is written stays on screen only.
-        let writing = self
-            .creating
-            .iter()
-            .any(|creating| creating.session == open.session);
+        let writing = self.creating.iter().any(|creating| creating.session == open.session);
         if worth_keeping(&note) && !writing {
             let pending = api::notes::create(backend, new_note(&note));
-            self.creating.push(Creating {
-                session: open.session,
-                pending,
-                waiting: Edit::default(),
-            });
+            self.creating
+                .push(Creating { session: open.session, pending, waiting: Edit::default() });
         }
         open.draft = Some(api::notes::decorate(note));
     }
@@ -504,9 +476,7 @@ impl EditorState {
             && let Some(id) = &open.id
         {
             open.read.want((id.clone(), revision));
-            let read = open
-                .read
-                .update(|(id, _)| api::notes::get(backend, id.clone()));
+            let read = open.read.update(|(id, _)| api::notes::get(backend, id.clone()));
             if read && std::mem::take(&mut open.reseed) {
                 // A session number of its own, past every one given: `sessions` follows below.
                 open.session = self.sessions + 1;
@@ -526,36 +496,23 @@ impl EditorState {
     }
 
     /// The writes that answered; each one moves the revision.
-    pub fn adopt(
-        &mut self,
-        backend: &Backend,
-        revision: &mut Revision,
-        errors: &mut ErrorNotifier,
-    ) {
+    pub fn adopt(&mut self, backend: &Backend, revision: &mut Revision, errors: &mut ErrorNotifier) {
         let mut created = Vec::new();
-        self.creating
-            .retain_mut(|creating| match creating.pending.poll() {
-                None => true,
-                Some(answer) => {
-                    created.push((
-                        creating.session,
-                        std::mem::take(&mut creating.waiting),
-                        answer,
-                    ));
-                    false
-                }
-            });
+        self.creating.retain_mut(|creating| match creating.pending.poll() {
+            None => true,
+            Some(answer) => {
+                created.push((creating.session, std::mem::take(&mut creating.waiting), answer));
+                false
+            }
+        });
         for (session, waiting, answer) in created {
             match answer {
                 Ok(note) => {
                     revision.bump();
                     let waiting = waiting.changed_from(&note.note);
                     if !waiting.is_empty() {
-                        self.writes.push(api::notes::update(
-                            backend,
-                            note.id.clone(),
-                            waiting.into_patch(),
-                        ));
+                        self.writes
+                            .push(api::notes::update(backend, note.id.clone(), waiting.into_patch()));
                     }
                     for entry in &mut self.picturing {
                         if entry.session == session {
@@ -574,18 +531,17 @@ impl EditorState {
         }
         self.advance_pictures(backend, errors);
         let redrawn = &mut self.redrawn;
-        self.pictured
-            .retain_mut(|(id, pending)| match pending.poll() {
-                None => true,
-                Some(Ok(_)) => {
-                    redrawn.push(std::mem::take(id));
-                    false
-                }
-                Some(Err(error)) => {
-                    errors.report(keys::errors::NOTE_SAVE_FAILED, &error);
-                    false
-                }
-            });
+        self.pictured.retain_mut(|(id, pending)| match pending.poll() {
+            None => true,
+            Some(Ok(_)) => {
+                redrawn.push(std::mem::take(id));
+                false
+            }
+            Some(Err(error)) => {
+                errors.report(keys::errors::NOTE_SAVE_FAILED, &error);
+                false
+            }
+        });
         self.writes.retain_mut(|pending| match pending.poll() {
             None => true,
             Some(Ok(_)) => {
@@ -663,26 +619,13 @@ mod tests {
 
         let changed = edit.changed_from(&note);
 
-        assert_eq!(
-            changed,
-            Edit {
-                source: Some("Ops".into()),
-                ..Edit::default()
-            }
-        );
+        assert_eq!(changed, Edit { source: Some("Ops".into()), ..Edit::default() });
     }
 
     #[test]
     fn a_later_field_wins_and_an_earlier_one_stays() {
-        let mut first = Edit {
-            title: Some("a".into()),
-            source: Some("Ops".into()),
-            ..Edit::default()
-        };
-        first.merge(Edit {
-            title: Some("b".into()),
-            ..Edit::default()
-        });
+        let mut first = Edit { title: Some("a".into()), source: Some("Ops".into()), ..Edit::default() };
+        first.merge(Edit { title: Some("b".into()), ..Edit::default() });
 
         assert_eq!(first.title.as_deref(), Some("b"));
         assert_eq!(first.source.as_deref(), Some("Ops"));

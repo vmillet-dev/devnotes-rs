@@ -10,10 +10,6 @@ license.workspace = true
 readme = "../../README.md"
 autobenches = false
 
-[package.metadata.devnotes]
-display-name = "DevNotes"
-author-handle = "@vmillet-dev"
-
 [lib]
 bench = false
 
@@ -27,6 +23,7 @@ bench = false
 toml.workspace = true
 
 [dependencies]
+brand.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 diesel.workspace = true

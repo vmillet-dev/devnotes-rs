@@ -2,10 +2,11 @@
 //! or all that the search found, purged for good in two clicks. Ages without a round trip: the
 //! times are worded as it draws.
 
+use crate::theme::tokens::{font, gap, radius};
 use chrono::{DateTime, Utc};
 use egui::{
-    CornerRadius, FontFamily, Id, Margin, Rect, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder,
-    WidgetInfo, pos2, vec2,
+    CornerRadius, FontFamily, Id, Rect, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, pos2,
+    vec2,
 };
 use engine::notes::kind::NoteKind;
 use engine::notes::trash::TrashedNote;
@@ -15,13 +16,13 @@ use crate::action::{Action, Actions};
 use crate::notes::{Action as Asked, Trash};
 use crate::state::AppState;
 use crate::theme::icons::Icon;
-use crate::theme::{palette, spacing};
+use crate::theme::palette;
 use crate::widgets::{self, Button, IconButton, Kind, TextField};
 
 const WIDTH: f32 = 560.0;
 /// Every row as tall: the list draws only those in view.
 const ROW: f32 = 84.0;
-const GAP: f32 = 6.0;
+const GAP: f32 = gap::SNUG;
 const SNIPPET_LINES: usize = 2;
 
 #[derive(Default)]
@@ -34,12 +35,7 @@ pub(in crate::notes) struct TrashView {
     searching: bool,
 }
 
-pub(in crate::notes) fn show(
-    ui: &Ui,
-    state: &AppState,
-    view: &mut TrashView,
-    actions: &mut Actions,
-) {
+pub(in crate::notes) fn show(ui: &Ui, state: &AppState, view: &mut TrashView, actions: &mut Actions) {
     if !state.trash.is_open() {
         *view = TrashView::default();
         return;
@@ -49,19 +45,10 @@ pub(in crate::notes) fn show(
         view.searching = searching;
         view.confirming_empty = false;
     }
-    let p = palette(ui.ctx());
-    #[expect(clippy::cast_possible_truncation, reason = "a few points")]
-    let padding = spacing(ui.ctx()).canvas.round() as i8;
-    let frame = egui::Frame::new()
-        .fill(p.bg_1)
-        .stroke(Stroke::new(1.0, p.line))
-        .corner_radius(CornerRadius::same(14))
-        .shadow(p.shadow_overlay)
-        .inner_margin(Margin::same(padding));
-    let shown = egui::Modal::new(Id::unique("trash-panel"))
-        .backdrop_color(p.backdrop.gamma_multiply(0.7))
-        .frame(frame)
-        .show(ui.ctx(), |ui| panel(ui, state, view, actions));
+    let _p = palette(ui.ctx());
+    let shown = crate::widgets::modal_panel(ui.ctx(), Id::unique("trash-panel"), |ui| {
+        panel(ui, state, view, actions)
+    });
     if shown.inner || shown.should_close() {
         actions.push(Action::Notes(Asked::Trash(Trash::Close)));
     }
@@ -73,11 +60,11 @@ fn panel(ui: &mut Ui, state: &AppState, view: &mut TrashView, actions: &mut Acti
     let tr = |key| i18n::translate(language, key, &[]);
     let p = palette(ui.ctx());
     ui.set_width(WIDTH.min(ui.ctx().content_rect().width() * 0.9));
-    ui.spacing_mut().item_spacing.y = 10.0;
+    ui.spacing_mut().item_spacing.y = gap::INSET;
     let closed = ui
         .horizontal(|ui| {
             let title = tr(keys::trash::TITLE);
-            let words = widgets::text(ui, &title, 15.0, 600.0, FontFamily::Proportional, p.text_0);
+            let words = widgets::text(ui, &title, font::TITLE, 600.0, FontFamily::Proportional, p.text_0);
             let room = ui.available_width() - widgets::MIN_TARGET;
             let (rect, _) = ui.allocate_exact_size(vec2(room, words.size().y), Sense::hover());
             ui.painter().galley(rect.min, words, p.text_0);
@@ -90,10 +77,7 @@ fn panel(ui: &mut Ui, state: &AppState, view: &mut TrashView, actions: &mut Acti
     let notes = state.trash.notes();
     if !notes.is_empty() || state.trash.searching() {
         let mut typed = state.trash.search().to_owned();
-        let (label, hint) = (
-            tr(keys::trash::SEARCH_LABEL),
-            tr(keys::trash::SEARCH_PLACEHOLDER),
-        );
+        let (label, hint) = (tr(keys::trash::SEARCH_LABEL), tr(keys::trash::SEARCH_PLACEHOLDER));
         if TextField::new(&mut typed, &label, "trash-search")
             .hint(&hint)
             .show(ui)
@@ -105,11 +89,7 @@ fn panel(ui: &mut Ui, state: &AppState, view: &mut TrashView, actions: &mut Acti
     if state.trash.is_loading() {
         say(ui, &tr(keys::trash::LOADING), "trash-loading");
     } else if notes.is_empty() {
-        let key = if state.trash.searching() {
-            keys::trash::NO_MATCH
-        } else {
-            keys::trash::EMPTY
-        };
+        let key = if state.trash.searching() { keys::trash::NO_MATCH } else { keys::trash::EMPTY };
         say(ui, &tr(key), "trash-empty-state");
     } else {
         list(ui, state, notes, view, actions);
@@ -122,17 +102,11 @@ fn panel(ui: &mut Ui, state: &AppState, view: &mut TrashView, actions: &mut Acti
 fn say(ui: &mut Ui, words: &str, author_id: &str) {
     let p = palette(ui.ctx());
     let response =
-        ui.add(egui::Label::new(egui::RichText::new(words).size(12.0).color(p.text_2)).wrap());
+        ui.add(egui::Label::new(egui::RichText::new(words).size(font::LABEL).color(p.text_2)).wrap());
     widgets::address(ui, &response, author_id);
 }
 
-fn list(
-    ui: &mut Ui,
-    state: &AppState,
-    notes: &[TrashedNote],
-    view: &mut TrashView,
-    actions: &mut Actions,
-) {
+fn list(ui: &mut Ui, state: &AppState, notes: &[TrashedNote], view: &mut TrashView, actions: &mut Actions) {
     #[expect(clippy::cast_precision_loss, reason = "rows on a screen")]
     let whole = notes.len() as f32 * (ROW + GAP) - GAP;
     let tallest = (ui.ctx().content_rect().height() * 0.5).max(ROW * 2.0);
@@ -149,80 +123,39 @@ fn list(
                 row(ui, state, note, view, actions);
             }
         });
-    ui.spacing_mut().item_spacing.y = 10.0;
+    ui.spacing_mut().item_spacing.y = gap::INSET;
 }
 
-fn row(
-    ui: &mut Ui,
-    state: &AppState,
-    note: &TrashedNote,
-    view: &mut TrashView,
-    actions: &mut Actions,
-) {
+fn row(ui: &mut Ui, state: &AppState, note: &TrashedNote, view: &mut TrashView, actions: &mut Actions) {
     let p = palette(ui.ctx());
     let language = state.language;
     let tr = |key| i18n::translate(language, key, &[]);
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
-    let title = if note.note.title.trim().is_empty() {
-        tr(keys::trash::UNTITLED)
-    } else {
-        note.note.title.clone()
-    };
+    let title =
+        if note.note.title.trim().is_empty() { tr(keys::trash::UNTITLED) } else { note.note.title.clone() };
     response.widget_info(|| WidgetInfo::labeled(Role::ListItem, true, &title));
     widgets::address(ui, &response, "trash-row");
-    let corner = CornerRadius::same(8);
-    ui.painter().rect(
-        rect,
-        corner,
-        p.bg_2,
-        Stroke::new(1.0, p.line_soft),
-        StrokeKind::Inside,
-    );
+    let corner = CornerRadius::same(radius::MENU);
+    ui.painter()
+        .rect(rect, corner, p.bg_2, Stroke::new(1.0, p.line_soft), StrokeKind::Inside);
     let inner = rect.shrink2(vec2(11.0, 9.0));
     let left = buttons(ui, inner, state, &note.note.id, view, actions);
     let text = Rect::from_min_max(inner.min, pos2(left - 12.0, inner.bottom()));
     let mut words = ui.new_child(UiBuilder::new().max_rect(text));
     words.set_clip_rect(text.intersect(ui.clip_rect()));
-    words.spacing_mut().item_spacing.y = 4.0;
-    line(
-        &mut words,
-        &title,
-        12.5,
-        FontFamily::Proportional,
-        p.text_0,
-        "trash-row-title",
-        1,
-    );
+    words.spacing_mut().item_spacing.y = gap::TIGHT;
+    line(&mut words, &title, 12.5, FontFamily::Proportional, p.text_0, "trash-row-title", 1);
     let preview = if note.note.kind == NoteKind::Checklist {
         tr(keys::trash::CHECKLIST_NOTE)
     } else {
         note.preview.clone()
     };
-    let mono = if note.note.kind == NoteKind::Checklist {
-        FontFamily::Proportional
-    } else {
-        FontFamily::Monospace
-    };
-    line(
-        &mut words,
-        &preview,
-        11.0,
-        mono,
-        p.text_2,
-        "trash-row-snippet",
-        SNIPPET_LINES,
-    );
+    let mono =
+        if note.note.kind == NoteKind::Checklist { FontFamily::Proportional } else { FontFamily::Monospace };
+    line(&mut words, &preview, 11.0, mono, p.text_2, "trash-row-snippet", SNIPPET_LINES);
     let meta = meta(ui, state, note.deleted_at, note.purge_at);
-    line(
-        &mut words,
-        &meta,
-        11.0,
-        FontFamily::Proportional,
-        p.text_2,
-        "trash-row-meta",
-        1,
-    );
+    line(&mut words, &meta, 11.0, FontFamily::Proportional, p.text_2, "trash-row-meta", 1);
 }
 
 /// Restore, and the purge in two clicks, at the row's right; answers where they begin.
@@ -241,13 +174,9 @@ fn buttons(
             .max_rect(inner)
             .layout(egui::Layout::right_to_left(egui::Align::Min)),
     );
-    buttons.spacing_mut().item_spacing.x = 6.0;
+    buttons.spacing_mut().item_spacing.x = gap::SNUG;
     let confirming = view.confirming_purge.as_deref() == Some(id);
-    let purge = tr(if confirming {
-        keys::trash::PURGE_CONFIRM
-    } else {
-        keys::trash::PURGE
-    });
+    let purge = tr(if confirming { keys::trash::PURGE_CONFIRM } else { keys::trash::PURGE });
     if Button::new(&purge, "trash-purge")
         .kind(Kind::Destructive)
         .armed(confirming)
@@ -262,7 +191,7 @@ fn buttons(
         }
     }
     // Kept apart from the purge, which it must not look like.
-    buttons.add_space(8.0);
+    buttons.add_space(gap::CONTROLS);
     if Button::new(&tr(keys::trash::RESTORE), "trash-restore")
         .show(&mut buttons)
         .clicked()
@@ -301,11 +230,7 @@ fn meta(ui: &Ui, state: &AppState, deleted: DateTime<Utc>, purge: DateTime<Utc>)
     let language = state.language;
     let (ago, wait) = crate::services::time::relative(deleted, state.clock.as_ref());
     ui.ctx().request_repaint_after(wait);
-    let deleted = i18n::translate(
-        language,
-        keys::trash::DELETED_AT,
-        &[("when", ago.text(language).into())],
-    );
+    let deleted = i18n::translate(language, keys::trash::DELETED_AT, &[("when", ago.text(language).into())]);
     let purges = match days_left(purge, state.clock.now()) {
         0 => i18n::translate(language, keys::trash::PURGES_TODAY, &[]),
         days => i18n::translate(language, keys::trash::PURGES_IN, &[("count", days.into())]),
@@ -331,23 +256,16 @@ fn days_left(purge: DateTime<Utc>, now: DateTime<Utc>) -> u32 {
 /// Restore all, empty: the one action here nothing puts back says what it would erase and is
 /// confirmed elsewhere than on the button that asked. It stands aside while the trash is
 /// searched: it would erase notes not shown.
-fn footer(
-    ui: &mut Ui,
-    state: &AppState,
-    count: usize,
-    view: &mut TrashView,
-    actions: &mut Actions,
-) {
+fn footer(ui: &mut Ui, state: &AppState, count: usize, view: &mut TrashView, actions: &mut Actions) {
     let p = palette(ui.ctx());
     let language = state.language;
     let tr = |key| i18n::translate(language, key, &[]);
     let top = ui.cursor().top();
-    ui.painter()
-        .hline(ui.max_rect().x_range(), top, Stroke::new(1.0, p.line_soft));
-    ui.add_space(4.0);
+    ui.painter().hline(ui.max_rect().x_range(), top, Stroke::new(1.0, p.line_soft));
+    ui.add_space(gap::TIGHT);
     let count = u32::try_from(count).unwrap_or(u32::MAX);
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.spacing_mut().item_spacing.x = gap::CONTROLS;
         if view.confirming_empty {
             if Button::new(&tr(keys::trash::EMPTY_TRASH_CONFIRM), "trash-empty-confirm")
                 .kind(Kind::Destructive)
@@ -368,17 +286,13 @@ fn footer(
             let warning = if count == 1 {
                 tr(keys::trash::EMPTY_TRASH_WARNING_ONE)
             } else {
-                i18n::translate(
-                    language,
-                    keys::trash::EMPTY_TRASH_WARNING,
-                    &[("count", count.into())],
-                )
+                i18n::translate(language, keys::trash::EMPTY_TRASH_WARNING, &[("count", count.into())])
             };
             let room = ui.available_width();
             ui.allocate_ui(vec2(room, 24.0), |ui| {
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let response = ui.add(
-                        egui::Label::new(egui::RichText::new(&warning).size(11.5).color(p.red))
+                        egui::Label::new(egui::RichText::new(&warning).size(font::CONTROL).color(p.red))
                             .wrap(),
                     );
                     response.widget_info(|| WidgetInfo::labeled(Role::Alert, true, &warning));
@@ -395,16 +309,9 @@ fn footer(
         {
             view.confirming_empty = true;
         }
-        let key = if state.trash.searching() {
-            keys::trash::RESTORE_FOUND
-        } else {
-            keys::trash::RESTORE_ALL
-        };
+        let key = if state.trash.searching() { keys::trash::RESTORE_FOUND } else { keys::trash::RESTORE_ALL };
         let restore = i18n::translate(language, key, &[("count", count.into())]);
-        if Button::new(&restore, "trash-restore-all")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&restore, "trash-restore-all").show(ui).clicked() {
             actions.push(Action::Notes(Asked::Trash(Trash::RestoreAll)));
         }
     });
@@ -424,14 +331,9 @@ mod tests {
     fn trashed(gone: &[&str]) -> Harness<'static, Bench> {
         let (backend, profile) = testing::unlocked();
         testing::note(&backend, "kept");
-        let ids: Vec<String> = gone
-            .iter()
-            .map(|title| testing::note(&backend, title).id.clone())
-            .collect();
-        engine::db::run_here(backend.engine(), move |engine| {
-            engine::notes::delete_notes(engine, ids)
-        })
-        .unwrap();
+        let ids: Vec<String> = gone.iter().map(|title| testing::note(&backend, title).id.clone()).collect();
+        engine::db::run_here(backend.engine(), move |engine| engine::notes::delete_notes(engine, &ids))
+            .unwrap();
         let mut harness = area(backend, profile);
         click_id(&mut harness, "trash-open");
         harness
@@ -448,9 +350,7 @@ mod tests {
     }
 
     fn has(harness: &Harness<'_, Bench>, author_id: &str) -> bool {
-        harness
-            .query_by(|node| node.author_id() == Some(author_id))
-            .is_some()
+        harness.query_by(|node| node.author_id() == Some(author_id)).is_some()
     }
 
     #[test]
@@ -484,15 +384,11 @@ mod tests {
         harness
             .get_by(|node| node.author_id() == Some("trash-search"))
             .type_text("rollout");
-        until(&mut harness, "the search narrows the trash", |harness| {
-            rows(harness).len() == 2
-        });
+        until(&mut harness, "the search narrows the trash", |harness| rows(harness).len() == 2);
         assert!(!has(&harness, "trash-empty"), "emptying stands aside");
 
         click_id(&mut harness, "trash-restore-all");
-        until(&mut harness, "the found notes leave the trash", |harness| {
-            has(harness, "trash-empty-state")
-        });
+        until(&mut harness, "the found notes leave the trash", |harness| has(harness, "trash-empty-state"));
 
         assert_eq!(cards(&harness), 3);
     }
@@ -523,7 +419,7 @@ mod tests {
                 ..testing::snippet(space, "Archi".to_owned())
             };
             let id = engine::notes::create_note(engine, draft)?.id.clone();
-            engine::notes::delete_notes(engine, vec![id])
+            engine::notes::delete_notes(engine, &[id])
         })
         .unwrap();
         let mut harness = area(backend, profile);
@@ -556,5 +452,34 @@ mod tests {
         assert_eq!(days_left(purge, now), 30);
         assert_eq!(days_left(now + TimeDelta::hours(5), now), 0);
         assert_eq!(days_left(now - TimeDelta::hours(5), now), 0);
+    }
+
+    /// A list has no body to preview, a note with no title still has a row of its own.
+    #[test]
+    fn what_has_no_title_or_no_body_says_what_it_is() {
+        let (backend, profile) = testing::unlocked();
+        let id = testing::note(&backend, "gone").id.clone();
+        let patch = engine::notes::model::NotePatch {
+            title: Some(String::new()),
+            kind: Some(engine::notes::kind::NoteKind::Checklist),
+            content: Some(String::new()),
+            items: Some(vec![engine::notes::checklist::ChecklistItem {
+                text: "milk".to_owned(),
+                done: false,
+            }]),
+            ..Default::default()
+        };
+        engine::db::run_here(backend.engine(), move |engine| {
+            engine::notes::update_note(engine, &id, &patch)?;
+            engine::notes::delete_notes(engine, &[id])
+        })
+        .unwrap();
+        let mut harness = area(backend, profile);
+        click_id(&mut harness, "trash-open");
+        let tr = |key| i18n::translate(i18n::Language::En, key, &[]);
+
+        assert_eq!(rows(&harness), [tr(i18n::keys::trash::UNTITLED)]);
+        let painted = testing::painted(&harness);
+        assert!(painted.contains(&tr(i18n::keys::trash::CHECKLIST_NOTE)), "{painted:?}");
     }
 }

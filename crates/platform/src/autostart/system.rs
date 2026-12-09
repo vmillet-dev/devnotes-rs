@@ -1,4 +1,5 @@
-//! The entry itself, which only a session can answer for: the OS checklist's (plan § 8.5).
+//! The entry itself, which only a session can answer for: the OS checklist's
+//! (`docs/recette/recette.html`).
 
 use std::sync::Arc;
 
@@ -6,7 +7,7 @@ use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 
 use super::{Autostart, NoAutostart};
 
-const ENTRY: &str = "devnotes";
+const ENTRY: &str = brand::SLUG;
 
 struct System(AutoLaunch);
 
@@ -16,11 +17,7 @@ impl Autostart for System {
     }
 
     fn set(&self, enabled: bool) -> Result<(), String> {
-        let done = if enabled {
-            self.0.enable()
-        } else {
-            self.0.disable()
-        };
+        let done = if enabled { self.0.enable() } else { self.0.disable() };
         done.map_err(|error| error.to_string())
     }
 }
@@ -34,12 +31,8 @@ fn launched_file() -> Option<String> {
 }
 
 pub fn system() -> Arc<dyn Autostart + Send + Sync> {
-    let built = launched_file().map(|file| {
-        AutoLaunchBuilder::new()
-            .set_app_name(ENTRY)
-            .set_app_path(&file)
-            .build()
-    });
+    let built =
+        launched_file().map(|file| AutoLaunchBuilder::new().set_app_name(ENTRY).set_app_path(&file).build());
     match built {
         Some(Ok(entry)) => Arc::new(System(entry)),
         Some(Err(error)) => {

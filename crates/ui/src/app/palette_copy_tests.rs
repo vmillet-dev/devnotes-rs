@@ -2,11 +2,11 @@
 
 use std::sync::{Arc, Mutex};
 
-use egui::ViewportCommand as Command;
 use egui_kittest::Harness;
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{commands, open_library, settle};
+use crate::state::out_of_sight;
 
 #[derive(Default)]
 struct Toasts(Mutex<Vec<(String, String)>>);
@@ -18,10 +18,7 @@ impl platform::notify::Notifier for Toasts {
     }
 }
 
-fn copied_from_the_palette(
-    harness: &mut Harness<'_, DevNotesApp>,
-    from_elsewhere: bool,
-) -> Arc<Toasts> {
+fn copied_from_the_palette(harness: &mut Harness<'_, App>, from_elsewhere: bool) -> Arc<Toasts> {
     let toasts = Arc::new(Toasts::default());
     let ctx = harness.ctx.clone();
     let app = harness.state_mut();
@@ -29,8 +26,7 @@ fn copied_from_the_palette(
     app.state.palette.open(&app.backend, from_elsewhere);
     app.state.palette.copying();
     let said = i18n::Message::new(i18n::keys::settings::COPIED);
-    app.state
-        .copy_out(&ctx, &app.backend, "echo copied".to_owned(), said);
+    app.state.copy_out(&ctx, &app.backend, "echo copied".to_owned(), said);
     harness.step();
     toasts
 }
@@ -42,7 +38,7 @@ fn over_another_application_the_window_goes_and_a_toast_says_it() {
 
     let toasts = copied_from_the_palette(&mut harness, true);
 
-    assert!(commands(&harness).contains(&Command::Visible(false)));
+    assert!(commands(&harness).contains(&out_of_sight()));
     settle(&mut harness);
     assert_eq!(toasts.0.lock().unwrap().len(), 1);
     let state = harness.state().state();
@@ -51,13 +47,13 @@ fn over_another_application_the_window_goes_and_a_toast_says_it() {
 }
 
 #[test]
-fn with_devnotes_in_front_it_only_closes_and_says_so_in_the_window() {
+fn with_the_application_in_front_it_only_closes_and_says_so_in_the_window() {
     let directory = tempfile::tempdir().unwrap();
     let mut harness = open_library(directory.path());
 
     let toasts = copied_from_the_palette(&mut harness, false);
 
-    assert!(!commands(&harness).contains(&Command::Visible(false)));
+    assert!(!commands(&harness).contains(&out_of_sight()));
     settle(&mut harness);
     assert!(toasts.0.lock().unwrap().is_empty());
     assert!(harness.state().state().status.latest().is_some());
@@ -71,7 +67,7 @@ fn with_the_confirmation_off_the_window_goes_without_a_word() {
 
     let toasts = copied_from_the_palette(&mut harness, true);
 
-    assert!(commands(&harness).contains(&Command::Visible(false)));
+    assert!(commands(&harness).contains(&out_of_sight()));
     settle(&mut harness);
     assert!(toasts.0.lock().unwrap().is_empty());
 }

@@ -1,4 +1,4 @@
-//! Prettier's answers as the reference got them (`golden/format`): every parser, two indents,
+//! Prettier's answers (`golden/format`): every parser, two indents,
 //! `{{fields}}` kept.
 
 use serde_json::Value;
@@ -31,9 +31,7 @@ fn request(case: &Value) -> Request {
     let (input, options) = (&case["input"], &case["options"]);
     Request {
         text: input["text"].as_str().unwrap().to_owned(),
-        cursor: input["cursor"]
-            .as_u64()
-            .map_or(0, |at| usize::try_from(at).unwrap()),
+        cursor: input["cursor"].as_u64().map_or(0, |at| usize::try_from(at).unwrap()),
         parser: parser(input["parser"].as_str().unwrap()),
         options: Options {
             print_width: number(&options["printWidth"]),
@@ -59,17 +57,14 @@ fn expected(output: &Value) -> Answer {
                 .collect(),
         },
         "unchanged" => Answer::Unchanged,
-        "syntax" => Answer::Syntax {
-            line: number(&output["line"]),
-            column: number(&output["column"]),
-        },
+        "syntax" => Answer::Syntax { line: number(&output["line"]), column: number(&output["column"]) },
         "fields" => Answer::Fields,
         other => panic!("no answer {other}"),
     }
 }
 
 #[test]
-fn prettier_answers_every_golden_case_as_the_reference_did() {
+fn prettier_answers_every_golden_case() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("../../../../golden/format/cases.json")).unwrap();
     let differing: Vec<String> = cases
@@ -101,9 +96,5 @@ fn a_cursor_past_a_wide_character_lands_where_it_was() {
         panic!("{answer:?}");
     };
     assert_eq!(text, "const crab = '🦀';\nconst b = 1;");
-    assert_eq!(
-        cursor,
-        text.chars().count() - 1,
-        "after the 1, before the semicolon"
-    );
+    assert_eq!(cursor, text.chars().count() - 1, "after the 1, before the semicolon");
 }

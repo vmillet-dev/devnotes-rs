@@ -1,0 +1,76 @@
+name: deb
+description: >-
+  The Debian package of the build in target/release, signed and checked: the application alone,
+  its icon, its licence and this version's notes, no GTK. Gathered with its signature into `out`.
+
+inputs:
+  slug:
+    description: The application's slug (`scripts/names.mjs`), which names its binary and its files.
+    required: true
+  version:
+    description: The version the package carries.
+    required: true
+  private-key:
+    description: The minisign key that signs the package.
+    required: true
+  password:
+    description: Its password.
+    default: ''
+  out:
+    description: Where the package and its signature are gathered.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Package
+      shell: bash
+      env:
+        CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ inputs.private-key }}
+        CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ inputs.password }}
+      run: cargo packager -p app --release -f deb -o "$GITHUB_WORKSPACE/target/packages/deb"
+
+    - name: It holds the application alone
+      shell: bash
+      env:
+        SLUG: ${{ inputs.slug }}
+      run: |
+        binaries=$(dpkg-deb -c target/packages/deb/*.deb | awk '$6 ~ /^usr\/bin\/./ { print $6 }')
+        echo "$binaries"
+        test "$binaries" = "usr/bin/$SLUG"
+
+    - name: It carries the icon
+      shell: bash
+      env:
+        SLUG: ${{ inputs.slug }}
+      run: |
+        files=$(dpkg-deb -c target/packages/deb/*.deb | awk '{ print $6 }')
+        grep -qx "usr/share/icons/hicolor/512x512/apps/$SLUG.png" <<< "$files"
+        entry=$(dpkg-deb --fsys-tarfile target/packages/deb/*.deb | tar -xO "usr/share/applications/$SLUG.desktop")
+        grep -qx "Icon=$SLUG" <<< "$entry"
+
+    - name: It carries the licence and this version's notes
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        SLUG: ${{ inputs.slug }}
+      run: |
+        files=$(dpkg-deb -c target/packages/deb/*.deb | awk '{ print $6 }')
+        grep -qx "usr/share/doc/$SLUG/copyright" <<< "$files"
+        shipped=$(dpkg-deb --fsys-tarfile target/packages/deb/*.deb | tar -xO "usr/share/doc/$SLUG/changelog.gz" | gunzip)
+        test "$shipped" = "$(node scripts/release-notes.mjs extract --version "$VERSION")"
+
+    - name: It depends on no GTK
+      shell: bash
+      run: |
+        depends=$(dpkg-deb -f target/packages/deb/*.deb Depends)
+        echo "$depends"
+        if grep -qi gtk <<< "$depends"; then exit 1; fi
+
+    - name: Gather
+      shell: bash
+      env:
+        OUT: ${{ inputs.out }}
+      run: |
+        mkdir -p "$OUT"
+        cp target/packages/deb/*.deb target/packages/deb/*.deb.sig "$OUT/"

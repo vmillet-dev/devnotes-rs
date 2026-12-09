@@ -4,16 +4,14 @@ use percent_encoding::percent_decode_str;
 use serde::Serialize;
 use url::{ParseError, Url};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueryParameter {
     pub name: String,
     pub value: String,
 }
 
 /// The user and the password decoded, the path as written, the query both ways.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UrlParts {
     pub scheme: String,
     pub username: Option<String>,
@@ -41,8 +39,7 @@ pub enum UrlProblem {
     Other,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UrlAnswer {
     Parsed { parts: UrlParts },
     Invalid { problem: UrlProblem },
@@ -57,9 +54,7 @@ fn problem(error: ParseError) -> UrlProblem {
         ParseError::RelativeUrlWithoutBase => UrlProblem::NoScheme,
         ParseError::EmptyHost => UrlProblem::EmptyHost,
         ParseError::InvalidPort => UrlProblem::InvalidPort,
-        ParseError::InvalidIpv4Address | ParseError::InvalidIpv6Address => {
-            UrlProblem::InvalidAddress
-        }
+        ParseError::InvalidIpv4Address | ParseError::InvalidIpv6Address => UrlProblem::InvalidAddress,
         ParseError::InvalidDomainCharacter | ParseError::IdnaError => UrlProblem::InvalidDomain,
         _ => UrlProblem::Other,
     }
@@ -68,18 +63,14 @@ fn problem(error: ParseError) -> UrlProblem {
 pub fn parse_url(text: &str) -> UrlAnswer {
     let text = text.trim();
     if text.is_empty() {
-        return UrlAnswer::Invalid {
-            problem: UrlProblem::Empty,
-        };
+        return UrlAnswer::Invalid { problem: UrlProblem::Empty };
     }
 
     match Url::parse(text) {
         Ok(url) => UrlAnswer::Parsed {
             parts: UrlParts {
                 scheme: url.scheme().to_owned(),
-                username: Some(url.username())
-                    .filter(|name| !name.is_empty())
-                    .map(decoded),
+                username: Some(url.username()).filter(|name| !name.is_empty()).map(decoded),
                 password: url.password().map(decoded),
                 host: url.host_str().map(str::to_owned),
                 port: url.port_or_known_default(),
@@ -96,9 +87,7 @@ pub fn parse_url(text: &str) -> UrlAnswer {
                 fragment: url.fragment().map(decoded),
             },
         },
-        Err(error) => UrlAnswer::Invalid {
-            problem: problem(error),
-        },
+        Err(error) => UrlAnswer::Invalid { problem: problem(error) },
     }
 }
 
@@ -122,9 +111,8 @@ mod tests {
 
     #[test]
     fn a_url_is_taken_apart() {
-        let parts = parts(
-            "https://ana:s%C3%A9cret@api.exemple.fr:8443/v1/factures?statut=pay%C3%A9e&page=2#bas",
-        );
+        let parts =
+            parts("https://ana:s%C3%A9cret@api.exemple.fr:8443/v1/factures?statut=pay%C3%A9e&page=2#bas");
 
         assert_eq!(parts.scheme, "https");
         assert_eq!(parts.username.as_deref(), Some("ana"));
@@ -145,15 +133,7 @@ mod tests {
             .iter()
             .map(|parameter| (parameter.name.as_str(), parameter.value.as_str()))
             .collect();
-        assert_eq!(
-            pairs,
-            [
-                ("q", "café crème"),
-                ("tag", "a"),
-                ("tag", "b"),
-                ("vide", "")
-            ]
-        );
+        assert_eq!(pairs, [("q", "café crème"), ("tag", "a"), ("tag", "b"), ("vide", "")]);
     }
 
     #[test]
@@ -168,21 +148,13 @@ mod tests {
     fn a_refused_url_says_why() {
         assert_eq!(refused(""), UrlProblem::Empty);
         assert_eq!(refused("exemple.fr/chemin"), UrlProblem::NoScheme);
-        assert_eq!(
-            refused("https://exemple.fr:99999/"),
-            UrlProblem::InvalidPort
-        );
+        assert_eq!(refused("https://exemple.fr:99999/"), UrlProblem::InvalidPort);
         assert_eq!(refused("http://[::1"), UrlProblem::InvalidAddress);
         assert_eq!(refused("https://"), UrlProblem::EmptyHost);
     }
 
     #[test]
     fn an_answer_says_its_kind() {
-        let json = serde_json::to_value(parse_url("nope")).unwrap();
-
-        assert_eq!(
-            json,
-            serde_json::json!({ "kind": "invalid", "problem": "noScheme" })
-        );
+        assert_eq!(parse_url("nope"), UrlAnswer::Invalid { problem: UrlProblem::NoScheme });
     }
 }

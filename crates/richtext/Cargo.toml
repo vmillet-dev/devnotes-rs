@@ -10,6 +10,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+brand.workspace = true
 html5ever.workspace = true
 pulldown-cmark.workspace = true
 

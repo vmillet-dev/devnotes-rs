@@ -14,7 +14,7 @@ publish = false
 name = "devnotes"
 path = "src/main.rs"
 
-# The packages of a release (plan § 4.3, D8, D26): `cargo packager -p app --release`, after
+# The packages of a release (D8, D26): `cargo packager -p app --release`, after
 # `cargo build -p app --release`, which it does not run. Paths are read from this folder.
 [package.metadata.packager]
 product-name = "DevNotes"
@@ -25,44 +25,56 @@ license-file = "../../LICENSE"
 category = "DeveloperTool"
 binaries = [{ path = "devnotes", main = true }]
 icons = ["icons/32x32.png", "icons/128x128.png", "icons/icon.png", "icons/icon.ico"]
-# Read through `Paths::resources`: beside the executable (NSIS), under `lib/devnotes` (deb, AppImage).
-resources = [{ src = "../engine/resources/identity", target = "identity" }]
 
 # Per user, without administrator rights: the only Windows format (D8).
 [package.metadata.packager.nsis]
 installer-mode = "currentUser"
 
-# GTK for the tray alone (D29); xkbcommon, Vulkan and the indicator are opened at run time.
+# Signed by nobody (« - »): a Mac with Apple Silicon starts no downloaded build that is not signed at
+# all. The packager makes the icon of the PNGs above.
+[package.metadata.packager.macos]
+signing-identity = "-"
+minimum-system-version = "11.0"
+
+# The binary links the C library alone (D29): xkbcommon and Vulkan are opened at run time.
 [package.metadata.packager.deb]
 package-name = "devnotes"
 section = "devel"
-depends = ["libgtk-3-0", "libxkbcommon0", "libxkbcommon-x11-0", "libvulkan1", "libayatana-appindicator3-1"]
+depends = ["libxkbcommon0", "libxkbcommon-x11-0", "libvulkan1"]
 
-# `cargo generate-rpm -p crates/app`: the paths of the deb, which `Paths::resources` reads.
+# Where Debian looks for them. The notes are the version's own section, written by the package
+# action before the packager runs.
+[package.metadata.packager.deb.files]
+"packaging/copyright" = "usr/share/doc/devnotes/copyright"
+"../../target/release/notes/changelog.gz" = "usr/share/doc/devnotes/changelog.gz"
+
+# `cargo generate-rpm -p crates/app`: the paths of the deb.
 [package.metadata.generate-rpm]
 name = "devnotes"
 summary = "A developer's notes and snippets manager for the desktop"
 assets = [
     { source = "target/release/devnotes", dest = "/usr/bin/devnotes", mode = "755" },
-    { source = "../engine/resources/identity/**/*", dest = "/usr/lib/devnotes/identity/", mode = "644" },
     { source = "packaging/devnotes.desktop", dest = "/usr/share/applications/devnotes.desktop", mode = "644" },
+    { source = "icons/32x32.png", dest = "/usr/share/icons/hicolor/32x32/apps/devnotes.png", mode = "644" },
     { source = "icons/128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/devnotes.png", mode = "644" },
+    { source = "icons/icon.png", dest = "/usr/share/icons/hicolor/512x512/apps/devnotes.png", mode = "644" },
+    { source = "../../LICENSE", dest = "/usr/share/licenses/devnotes/LICENSE", mode = "644" },
+    { source = "target/release/notes/changelog.gz", dest = "/usr/share/doc/devnotes/changelog.gz", mode = "644", doc = true },
 ]
 
 [package.metadata.generate-rpm.requires]
-gtk3 = "*"
 libxkbcommon = "*"
 libxkbcommon-x11 = "*"
 vulkan-loader = "*"
-libayatana-appindicator-gtk3 = "*"
 
 [features]
 # The flavour the end-to-end scenarios drive: never in a release.
-e2e = ["eframe/inspection", "platform/e2e"]
+e2e = ["eframe/inspection", "platform/e2e", "ui/e2e"]
 # egui's frames, for `puffin_viewer` on 127.0.0.1:8585: never in a release.
 profiling = ["dep:profiling", "dep:puffin", "dep:puffin_http", "profiling/profile-with-puffin"]
 
 [dependencies]
+brand.workspace = true
 engine.workspace = true
 platform.workspace = true
 ui.workspace = true
@@ -75,15 +87,27 @@ profiling = { workspace = true, optional = true }
 puffin = { workspace = true, optional = true }
 puffin_http = { workspace = true, optional = true }
 
-[target.'cfg(target_os = "linux")'.dependencies]
-# The one eframe uses, for its X11 switch (D15).
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+# The one eframe uses, for its X11 switch (D15) and for macOS's menu bar.
 winit.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# The library winit opens under X11 and panics without: looked for first, to say so instead.
+xkbcommon-dl.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+toml.workspace = true
+winresource.workspace = true
+
 [dev-dependencies]
+# `examples/tours.rs`, which assembles the README's tours, and their test.
+image.workspace = true
 # `examples/icons.rs`, which draws the icons.
 resvg.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
+# `tests/names.rs`, which reads the manifest's literal names.
+toml.workspace = true
 
 [lints]
 workspace = true

@@ -39,14 +39,9 @@ pub fn write(request: &CodeRequest) -> String {
         CodeBody::None => None,
         CodeBody::Text(text) => Some(string(text)),
         CodeBody::Form(fields) => {
-            let entries: Vec<(String, String)> = fields
-                .iter()
-                .map(|(name, value)| (name.clone(), string(value)))
-                .collect();
-            Some(format!(
-                "new URLSearchParams({}).toString()",
-                object(&entries, "    ")
-            ))
+            let entries: Vec<(String, String)> =
+                fields.iter().map(|(name, value)| (name.clone(), string(value))).collect();
+            Some(format!("new URLSearchParams({}).toString()", object(&entries, "    ")))
         }
         CodeBody::Multipart(parts) => {
             for part in parts.iter().filter(|part| part.file) {
@@ -54,11 +49,7 @@ pub fn write(request: &CodeRequest) -> String {
             }
             lines.push("const form = new FormData();".to_string());
             for part in parts {
-                let value = if part.file {
-                    identifier(&part.name)
-                } else {
-                    string(&part.value)
-                };
+                let value = if part.file { identifier(&part.name) } else { string(&part.value) };
                 lines.push(format!("form.append({}, {value});", string(&part.name)));
             }
             Some("form".to_string())
@@ -73,10 +64,7 @@ pub fn write(request: &CodeRequest) -> String {
     }
     let mut options = Vec::new();
     if !headers.is_empty() {
-        options.push((
-            "headers".to_string(),
-            format!("new HttpHeaders({})", object(&headers, "    ")),
-        ));
+        options.push(("headers".to_string(), format!("new HttpHeaders({})", object(&headers, "    "))));
     }
     if let Some(body) = body {
         options.push(("body".to_string(), body));

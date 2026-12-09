@@ -1,13 +1,14 @@
 //! An instant in every form, the gap between two dates, an ISO 8601 duration. Every reading and
 //! every form is Rust's; how long ago is the page's, so it ages without a round trip.
 
+use crate::theme::tokens::{font, gap};
 use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Utc};
 use egui::Ui;
 use engine::notes::language::Language as NoteLanguage;
 use engine::tools::dates::{InstantAnswer, InstantForms, InstantRequest, Magnitude, ReadAs};
 use engine::tools::durations::{
-    CalendarGap, DurationAnswer, DurationParts, DurationsAnswer, DurationsRequest, GapAnswer,
-    GapField, Transition,
+    CalendarGap, DurationAnswer, DurationParts, DurationsAnswer, DurationsRequest, GapAnswer, GapField,
+    Transition,
 };
 use i18n::{Language, Message, keys};
 use serde_json::{Value, json};
@@ -17,20 +18,12 @@ use crate::backend::Pending;
 use crate::theme::palette;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::{
-    ResultRow, card, columns, group_title, hint, label, named, paragraph, problem, result_rows,
-    section_title,
+    ResultRow, card, columns, group_title, hint, label, named, paragraph, problem, result_rows, section_title,
 };
 use crate::tools::{Drawn, Tool, ToolResult};
 use crate::widgets::{Button, Segmented, TextField, address};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tab {
-    Convert,
-    Durations,
-}
-
 pub(super) struct DatesTool {
-    tab: Tab,
     text: String,
     magnitude: Option<Magnitude>,
     from: String,
@@ -44,7 +37,6 @@ pub(super) struct DatesTool {
 
 pub(super) fn make() -> Box<dyn Tool> {
     Box::new(DatesTool {
-        tab: Tab::Convert,
         text: String::new(),
         magnitude: None,
         from: String::new(),
@@ -85,10 +77,8 @@ fn long_date(epoch_milliseconds: f64, language: Language) -> Option<String> {
 
 /// « 29 March », the date itself and no zone.
 fn day_of_month(date: &str, language: Language) -> String {
-    NaiveDate::parse_from_str(date, "%Y-%m-%d").map_or_else(
-        |_| date.to_owned(),
-        |it| i18n::format::day_month(it, language),
-    )
+    NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .map_or_else(|_| date.to_owned(), |it| i18n::format::day_month(it, language))
 }
 
 /// A form of the instant: the key of its name, its value, and whether it is pasted anywhere.
@@ -108,10 +98,7 @@ fn groups_of(
     if let Some(nanos) = &forms.unix_nanoseconds {
         unix.push(plain("unixNanoseconds", nanos));
     }
-    let mut formats = vec![
-        plain("isoUtc", &forms.iso_utc),
-        plain("isoLocal", &forms.iso_local),
-    ];
+    let mut formats = vec![plain("isoUtc", &forms.iso_utc), plain("isoLocal", &forms.iso_local)];
     if let Some(rfc) = &forms.rfc2822 {
         formats.push(plain("rfc2822", rfc));
     }
@@ -121,11 +108,7 @@ fn groups_of(
         let words = i18n::time::span(at, now).text(language);
         landmarks.push(("relative", words, false));
     }
-    let weekday = said(
-        language,
-        &format!("tools.dates.weekdays.{}", forms.weekday),
-        &[],
-    );
+    let weekday = said(language, &format!("tools.dates.weekdays.{}", forms.weekday), &[]);
     landmarks.extend([
         ("weekday", weekday, true),
         plain("weekDate", &forms.week_date),
@@ -133,25 +116,13 @@ fn groups_of(
         plain("ordinalDate", &forms.ordinal_date),
         ("dayOfYear", forms.day_of_year.to_string(), true),
     ]);
-    [
-        ("unix", unix),
-        ("formats", formats),
-        ("landmarks", landmarks),
-    ]
+    [("unix", unix), ("formats", formats), ("landmarks", landmarks)]
 }
 
 /// « 6 months, 22 days, 7 h 41 min ».
 fn spell_calendar(calendar: &CalendarGap, negative: bool, language: Language) -> String {
-    let dates = [
-        ("years", calendar.years),
-        ("months", calendar.months),
-        ("days", calendar.days),
-    ];
-    let clock = [
-        ("hours", calendar.hours),
-        ("minutes", calendar.minutes),
-        ("seconds", calendar.seconds),
-    ];
+    let dates = [("years", calendar.years), ("months", calendar.months), ("days", calendar.days)];
+    let clock = [("hours", calendar.hours), ("minutes", calendar.minutes), ("seconds", calendar.seconds)];
     let mut parts: Vec<String> = dates
         .iter()
         .filter(|(_, count)| *count > 0)
@@ -209,32 +180,17 @@ fn transition_note(transition: &Transition, total_minutes: u32, language: Langua
         said(
             language,
             "tools.dates.elapsed.hours",
-            &[
-                ("hours", whole(minutes / 60, language).into()),
-                ("minutes", shown.into()),
-            ],
+            &[("hours", whole(minutes / 60, language).into()), ("minutes", shown.into())],
         )
     };
     let size = transition.minutes.unsigned_abs();
     let difference = if size.is_multiple_of(60) {
         counted(language, "tools.dates.transition.hoursApart", size / 60)
     } else {
-        said(
-            language,
-            "tools.dates.transition.minutesApart",
-            &[("minutes", size.into())],
-        )
+        said(language, "tools.dates.transition.minutesApart", &[("minutes", size.into())])
     };
-    let way = if transition.forward {
-        "forward"
-    } else {
-        "backward"
-    };
-    let undated = if transition.date.is_some() {
-        ""
-    } else {
-        "Undated"
-    };
+    let way = if transition.forward { "forward" } else { "backward" };
+    let undated = if transition.date.is_some() { "" } else { "Undated" };
     let date = transition
         .date
         .as_deref()
@@ -259,21 +215,17 @@ impl DatesTool {
     fn convert(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
         let language = drawn.language;
         let tr = |key| i18n::translate(language, key, &[]);
+        section_title(ui, &tr(keys::tools::dates::CONVERT_TITLE));
         let name = tr(keys::tools::dates::INPUT_LABEL);
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.spacing_mut().item_spacing.x = gap::CONTROLS;
             let room = ui.available_width() - 90.0;
             ui.scope(|ui| {
                 ui.set_max_width(room);
                 let hint_words = tr(keys::tools::dates::PLACEHOLDER);
-                TextField::new(&mut self.text, &name, "dates-input")
-                    .hint(&hint_words)
-                    .show(ui);
+                TextField::new(&mut self.text, &name, "dates-input").hint(&hint_words).show(ui);
             });
-            if Button::new(&tr(keys::tools::dates::NOW), "dates-now")
-                .show(ui)
-                .clicked()
-            {
+            if Button::new(&tr(keys::tools::dates::NOW), "dates-now").show(ui).clicked() {
                 self.wants_now = true;
             }
         });
@@ -285,14 +237,8 @@ impl DatesTool {
         use keys::tools::dates::magnitudes;
         let tr = |key| i18n::translate(language, key, &[]);
         let mut unix = self.magnitude.is_some();
-        if let Some(InstantAnswer::Read {
-            read_as,
-            magnitude,
-            guessed,
-            local_assumed,
-            ambiguous,
-            ..
-        }) = self.answer.value()
+        if let Some(InstantAnswer::Read { read_as, magnitude, guessed, local_assumed, ambiguous, .. }) =
+            self.answer.value()
         {
             let read: Value = match read_as {
                 ReadAs::Unix => json!(magnitude),
@@ -327,11 +273,9 @@ impl DatesTool {
             Segmented::new(&options, "dates-magnitude").show(ui, &mut self.magnitude);
         }
         let refused = match self.answer.value() {
-            Some(InstantAnswer::Unreadable { at }) => Some(
-                Message::new(keys::tools::dates::UNREADABLE)
-                    .with("at", *at)
-                    .text(language),
-            ),
+            Some(InstantAnswer::Unreadable { at }) => {
+                Some(Message::new(keys::tools::dates::UNREADABLE).with("at", *at).text(language))
+            }
             Some(InstantAnswer::Skipped) => Some(tr(keys::tools::dates::SKIPPED)),
             Some(InstantAnswer::OutOfRange) => Some(tr(keys::tools::dates::OUT_OF_RANGE)),
             _ => None,
@@ -345,33 +289,27 @@ impl DatesTool {
         let p = palette(ui.ctx());
         let Some(InstantAnswer::Read { forms, .. }) = self.answer.value() else {
             if self.answer.value().is_none() {
-                hint(
-                    ui,
-                    &i18n::translate(language, keys::tools::dates::EMPTY, &[]),
-                );
+                hint(ui, &i18n::translate(language, keys::tools::dates::EMPTY, &[]));
             }
             return;
         };
-        let heading = long_date(forms.epoch_milliseconds, language)
-            .unwrap_or_else(|| forms.iso_local.clone());
+        let heading =
+            long_date(forms.epoch_milliseconds, language).unwrap_or_else(|| forms.iso_local.clone());
         let zone = Message::new(keys::tools::dates::LOCAL_ZONE)
             .with("offset", forms.local_offset.as_str())
             .text(language);
         let groups = groups_of(forms, now, language);
         card(ui, "dates-forms", |ui| {
-            ui.add_space(12.0);
+            ui.add_space(gap::GROUPS);
             ui.horizontal(|ui| {
-                ui.add_space(16.0);
-                let said = paragraph(ui, &heading, (14.0, 600.0), p.text_0);
+                ui.add_space(gap::BLOCKS);
+                let said = paragraph(ui, &heading, (font::SUBTITLE, 600.0), p.text_0);
                 address(ui, &said, "dates-heading");
-                ui.add_space(12.0);
-                paragraph(ui, &zone, (11.5, 400.0), p.text_2);
+                ui.add_space(gap::GROUPS);
+                paragraph(ui, &zone, (font::CONTROL, 400.0), p.text_2);
             });
             for (group, rows) in &groups {
-                group_title(
-                    ui,
-                    &said(language, &format!("tools.dates.groups.{group}"), &[]),
-                );
+                group_title(ui, &said(language, &format!("tools.dates.groups.{group}"), &[]));
                 let names: Vec<String> = rows
                     .iter()
                     .map(|(id, _, _)| said(language, &format!("tools.dates.rows.{id}"), &[]))
@@ -396,32 +334,20 @@ impl DatesTool {
         let placeholder = tr(keys::tools::dates::DATE_PLACEHOLDER);
         let from = tr(keys::tools::dates::fields::FROM);
         label(ui, &from);
-        TextField::new(&mut self.from, &from, "dates-from")
-            .hint(&placeholder)
-            .show(ui);
+        TextField::new(&mut self.from, &from, "dates-from").hint(&placeholder).show(ui);
         let to = tr(keys::tools::dates::fields::TO);
         label(ui, &to);
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.spacing_mut().item_spacing.x = gap::CONTROLS;
             let room = ui.available_width() - 90.0;
             ui.scope(|ui| {
                 ui.set_max_width(room);
-                TextField::new(&mut self.to, &to, "dates-to")
-                    .hint(&placeholder)
-                    .show(ui);
+                TextField::new(&mut self.to, &to, "dates-to").hint(&placeholder).show(ui);
             });
-            if Button::new(&tr(keys::tools::dates::NOW), "dates-to-now")
-                .show(ui)
-                .clicked()
-            {
+            if Button::new(&tr(keys::tools::dates::NOW), "dates-to-now").show(ui).clicked() {
                 let now = Local.from_utc_datetime(&drawn.now.naive_utc());
-                self.to = format!(
-                    "{}-{:02}-{:02} {}",
-                    now.year(),
-                    now.month(),
-                    now.day(),
-                    now.format("%H:%M")
-                );
+                self.to =
+                    format!("{}-{:02}-{:02} {}", now.year(), now.month(), now.day(), now.format("%H:%M"));
             }
         });
         let Some(answer) = self.durations.value() else {
@@ -453,43 +379,36 @@ impl DatesTool {
             .hint("PT1H30M")
             .show(ui);
         match self.durations.value().and_then(|it| it.duration.as_ref()) {
-            Some(DurationAnswer::Read {
-                negative,
-                parts,
-                iso,
-                from_words,
-                totals,
-            }) => {
+            Some(DurationAnswer::Read { negative, parts, iso, from_words, totals }) => {
                 let p = palette(ui.ctx());
                 let words = spell_parts(parts, *negative, language);
-                let totals_shown: Vec<(String, String)> = totals
+                let totals_shown: Vec<(String, String, String)> = totals
                     .iter()
-                    .flat_map(|it| {
-                        [
-                            ("seconds", it.seconds),
-                            ("minutes", it.minutes),
-                            ("hours", it.hours),
-                        ]
-                    })
+                    .flat_map(|it| [("seconds", it.seconds), ("minutes", it.minutes), ("hours", it.hours)])
                     .map(|(id, value)| {
                         let path = format!("tools.dates.totals.{id}");
-                        (said(language, &path, &[]), number(value, language))
+                        let shown = number(value, language);
+                        (said(language, &path, &[]), shown, value.to_string())
                     })
                     .collect();
                 let iso_name = said(language, "tools.dates.totals.iso", &[]);
                 card(ui, "dates-duration-read", |ui| {
-                    ui.add_space(12.0);
+                    ui.add_space(gap::GROUPS);
                     ui.horizontal(|ui| {
-                        ui.add_space(16.0);
-                        let shown = paragraph(ui, &words, (14.0, 600.0), p.text_0);
+                        ui.add_space(gap::BLOCKS);
+                        let shown = paragraph(ui, &words, (font::SUBTITLE, 600.0), p.text_0);
                         address(ui, &shown, "dates-duration-words");
                     });
-                    ui.add_space(8.0);
+                    ui.add_space(gap::CONTROLS);
                     let mut rows = Vec::new();
                     if *from_words {
                         rows.push(ResultRow::new(&iso_name, iso));
                     }
-                    rows.extend(totals_shown.iter().map(|(n, v)| ResultRow::new(n, v)));
+                    rows.extend(
+                        totals_shown
+                            .iter()
+                            .map(|(name, shown, raw)| ResultRow::new(name, shown).raw(raw)),
+                    );
                     result_rows(ui, &rows, language);
                 });
                 if totals.is_none() {
@@ -497,14 +416,9 @@ impl DatesTool {
                     address(ui, &shown, "dates-no-totals");
                 }
             }
-            Some(DurationAnswer::Unreadable {
-                at,
-                problem: reason,
-            }) => {
-                let path = format!(
-                    "tools.dates.durationProblems.{}",
-                    json!(reason).as_str().unwrap_or_default()
-                );
+            Some(DurationAnswer::Unreadable { at, problem: reason }) => {
+                let path =
+                    format!("tools.dates.durationProblems.{}", json!(reason).as_str().unwrap_or_default());
                 let words = said(language, &path, &[("at", (*at).into())]);
                 problem(ui, &words, "dates-duration-problem");
             }
@@ -518,6 +432,13 @@ impl DatesTool {
             tr(keys::tools::dates::EXPLAIN_T)
         );
         hint(ui, &explained);
+    }
+
+    /// The time between two dates, then one written in words or as ISO.
+    fn durations(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
+        self.gap(ui, drawn);
+        ui.add_space(gap::GROUPS);
+        self.duration(ui, drawn);
     }
 
     fn durations_result(&self, language: Language) -> Option<ToolResult> {
@@ -576,22 +497,12 @@ fn gap_problem(answer: &GapAnswer, language: Language) -> String {
     said(
         language,
         &format!("tools.dates.gapProblems.{kind}"),
-        &[
-            ("field", field_name(field, language).into()),
-            ("at", at.into()),
-        ],
+        &[("field", field_name(field, language).into()), ("at", at.into())],
     )
 }
 
 fn measured(ui: &mut Ui, answer: &DurationsAnswer, language: Language) {
-    let Some(GapAnswer::Measured {
-        negative,
-        calendar,
-        elapsed,
-        iso,
-        transition,
-        ambiguous,
-    }) = &answer.gap
+    let Some(GapAnswer::Measured { negative, calendar, elapsed, iso, transition, ambiguous }) = &answer.gap
     else {
         return;
     };
@@ -616,10 +527,7 @@ fn measured(ui: &mut Ui, answer: &DurationsAnswer, language: Language) {
             said(
                 language,
                 "tools.dates.elapsed.weeks",
-                &[
-                    ("weeks", whole(elapsed.weeks, language).into()),
-                    ("days", elapsed.week_days.into()),
-                ],
+                &[("weeks", whole(elapsed.weeks, language).into()), ("days", elapsed.week_days.into())],
             ),
         ),
         (
@@ -627,10 +535,7 @@ fn measured(ui: &mut Ui, answer: &DurationsAnswer, language: Language) {
             said(
                 language,
                 "tools.dates.elapsed.hours",
-                &[
-                    ("hours", whole(elapsed.total_hours, language).into()),
-                    ("minutes", minutes.into()),
-                ],
+                &[("hours", whole(elapsed.total_hours, language).into()), ("minutes", minutes.into())],
             ),
         ),
         ("minutes", whole(elapsed.total_minutes, language)),
@@ -640,18 +545,22 @@ fn measured(ui: &mut Ui, answer: &DurationsAnswer, language: Language) {
         .each_ref()
         .map(|(id, _)| said(language, &format!("tools.dates.elapsedRows.{id}"), &[]));
     let words = spell_calendar(calendar, *negative, language);
+    let minutes = elapsed.total_minutes.to_string();
     card(ui, "dates-gap", |ui| {
-        ui.add_space(12.0);
+        ui.add_space(gap::GROUPS);
         ui.horizontal(|ui| {
-            ui.add_space(16.0);
-            let shown = paragraph(ui, &words, (14.0, 600.0), p.text_0);
+            ui.add_space(gap::BLOCKS);
+            let shown = paragraph(ui, &words, (font::SUBTITLE, 600.0), p.text_0);
             address(ui, &shown, "dates-gap-calendar");
         });
         group_title(ui, &tr(keys::tools::dates::ELAPSED_TITLE));
         let shown: Vec<_> = rows
             .iter()
             .zip(&names)
-            .map(|((_, value), name)| ResultRow::new(name, value))
+            .map(|((id, value), name)| match *id {
+                "minutes" => ResultRow::new(name, value).raw(&minutes),
+                _ => ResultRow::new(name, value),
+            })
             .collect();
         result_rows(ui, &shown, language);
     });
@@ -687,47 +596,20 @@ impl Tool for DatesTool {
                 self.text = now;
             }
         }
-        let request = (!self.text.trim().is_empty()).then(|| InstantRequest {
-            text: self.text.clone(),
-            magnitude: self.magnitude,
-        });
-        self.answer
-            .update(turn, request, api::tools::describe_instant);
+        let request = (!self.text.trim().is_empty())
+            .then(|| InstantRequest { text: self.text.clone(), magnitude: self.magnitude });
+        self.answer.update(turn, request, api::tools::describe_instant);
         let typed = [&self.from, &self.to, &self.duration];
-        let request = typed
-            .iter()
-            .any(|it| !it.trim().is_empty())
-            .then(|| DurationsRequest {
-                from: self.from.clone(),
-                to: self.to.clone(),
-                duration: self.duration.clone(),
-            });
-        self.durations
-            .update(turn, request, api::tools::measure_durations);
+        let request = typed.iter().any(|it| !it.trim().is_empty()).then(|| DurationsRequest {
+            from: self.from.clone(),
+            to: self.to.clone(),
+            duration: self.duration.clone(),
+        });
+        self.durations.update(turn, request, api::tools::measure_durations);
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
-        use keys::tools::dates::tabs;
-        let tr = |key| i18n::translate(drawn.language, key, &[]);
-        let options = [
-            (Tab::Convert, tr(tabs::CONVERT)),
-            (Tab::Durations, tr(tabs::DURATIONS)),
-        ];
-        let options = options.each_ref().map(|(id, name)| (*id, name.as_str()));
-        Segmented::new(&options, "dates-tab").show(ui, &mut self.tab);
-        ui.add_space(12.0);
-        match self.tab {
-            Tab::Convert => {
-                egui::ScrollArea::vertical()
-                    .id_salt("dates-convert")
-                    .auto_shrink(false)
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 10.0;
-                        self.convert(ui, drawn);
-                    });
-            }
-            Tab::Durations => columns(ui, self, drawn, (Self::gap, Self::duration)),
-        }
+        columns(ui, self, drawn, (Self::convert, Self::durations));
     }
 
     fn keeps_result(&self) -> bool {
@@ -735,10 +617,7 @@ impl Tool for DatesTool {
     }
 
     fn result(&self, language: Language) -> Option<ToolResult> {
-        match self.tab {
-            Tab::Convert => self.converted(language),
-            Tab::Durations => self.durations_result(language),
-        }
+        ToolResult::together(self.converted(language), self.durations_result(language))
     }
 
     fn has_sample(&self) -> bool {

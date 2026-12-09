@@ -3,6 +3,7 @@
 //! the body, alone or beside the code. Side by side the two select in step: a node chosen selects
 //! its text in the code without taking the keys, and the caret moved selects what it is in.
 
+use crate::theme::tokens::{font, gap};
 use std::ops::Range;
 
 use egui::{Align, Layout as Flow, Rect, Ui, UiBuilder, pos2};
@@ -42,11 +43,7 @@ pub(crate) struct Layout {
 
 impl Default for Layout {
     fn default() -> Self {
-        Self {
-            side_by_side: false,
-            code_hidden: false,
-            share: CODE_SHARE,
-        }
+        Self { side_by_side: false, code_hidden: false, share: CODE_SHARE }
     }
 }
 
@@ -121,31 +118,23 @@ pub(super) fn band(
     let language = state.language;
     let tr = |key| i18n::translate(language, key, &[]);
     let fits = body_width >= SIDE_BY_SIDE_FROM;
-    super::band(ui, egui::Margin::symmetric(20, 8), true, |ui| {
+    super::band(ui, gap::margin(gap::PANEL, gap::CONTROLS), true, |ui| {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().item_spacing.x = gap::TIGHT;
             for (tab, key, author_id) in [
                 (Tab::Code, keys::json::tabs::CODE, "editor-view-code"),
                 (Tab::Graph, keys::json::tabs::GRAPH, "editor-view-graph"),
                 (Tab::Tree, keys::json::tabs::TREE, "editor-view-tree"),
             ] {
                 let on = exploring.tab == tab;
-                let response = Button::new(&tr(key), author_id)
-                    .kind(Kind::Quiet)
-                    .armed(on)
-                    .show(ui);
-                ui.ctx()
-                    .accesskit_node_builder(response.id, |node| node.set_selected(on));
+                let response = Button::new(&tr(key), author_id).kind(Kind::Quiet).armed(on).show(ui);
+                ui.ctx().accesskit_node_builder(response.id, |node| node.set_selected(on));
                 if response.clicked() {
                     exploring.tab = tab;
                 }
             }
-            ui.add_space(12.0);
-            let hint = if fits {
-                keys::json::side_by_side::HINT
-            } else {
-                keys::json::side_by_side::NARROW
-            };
+            ui.add_space(gap::GROUPS);
+            let hint = if fits { keys::json::side_by_side::HINT } else { keys::json::side_by_side::NARROW };
             let toggle = Button::new(&tr(keys::json::side_by_side::TOGGLE), "editor-side-by-side")
                 .kind(Kind::Quiet)
                 .armed(layout.side_by_side)
@@ -158,11 +147,10 @@ pub(super) fn band(
                 }
             }
             if layout.side_by_side && fits && exploring.tab != Tab::Code {
-                let hide =
-                    Button::new(&tr(keys::json::side_by_side::HIDE_CODE), "editor-hide-code")
-                        .kind(Kind::Quiet)
-                        .armed(layout.code_hidden)
-                        .show(ui);
+                let hide = Button::new(&tr(keys::json::side_by_side::HIDE_CODE), "editor-hide-code")
+                    .kind(Kind::Quiet)
+                    .armed(layout.code_hidden)
+                    .show(ui);
                 if hide.clicked() {
                     layout.code_hidden = !layout.code_hidden;
                 }
@@ -171,7 +159,7 @@ pub(super) fn band(
                 let p = palette(ui.ctx());
                 let said = ui.label(
                     egui::RichText::new(tr(keys::json::side_by_side::NARROW))
-                        .size(11.5)
+                        .size(font::CONTROL)
                         .color(p.text_2),
                 );
                 widgets::address(ui, &said, "editor-side-by-side-narrow");
@@ -190,11 +178,9 @@ fn validity(ui: &mut Ui, view: &JsonView, format: StructureFormat, language: Lan
     let p = palette(ui.ctx());
     let name = json_explorer::format_name(format);
     let (mark, words, colour) = match &view.error {
-        None => (
-            Icon::Check,
-            i18n::translate(language, keys::json::VALID, &[("format", name.into())]),
-            p.green,
-        ),
+        None => {
+            (Icon::Check, i18n::translate(language, keys::json::VALID, &[("format", name.into())]), p.green)
+        }
         Some(error) => (
             Icon::X,
             i18n::translate(
@@ -205,7 +191,7 @@ fn validity(ui: &mut Ui, view: &JsonView, format: StructureFormat, language: Lan
             p.red,
         ),
     };
-    let said = ui.label(egui::RichText::new(words).size(11.5).color(colour));
+    let said = ui.label(egui::RichText::new(words).size(font::CONTROL).color(colour));
     let (glyph, _) = ui.allocate_exact_size(egui::Vec2::splat(14.0), egui::Sense::hover());
     icons::paint(ui, glyph, mark, colour);
     let invalid = view.error.is_some();
@@ -233,78 +219,41 @@ pub(super) fn body(
     let mode = exploring.mode();
     let beside = mode.is_some() && layout.side_by_side && fits && !layout.code_hidden;
     let explored = state.explored.of(session);
-    let mut shown = Shown {
-        changed: false,
-        left: false,
-    };
+    let mut shown = Shown { changed: false, left: false };
     match mode {
         None => {
-            let drawn =
-                super::code::show(ui, code, note.language, (state.language, &state.settings));
+            let drawn = super::code::show(ui, code, note.language, (state.language, &state.settings));
             (shown.changed, shown.left) = (drawn.changed, drawn.left);
         }
         Some(mode) if beside => {
             let split = rect.left() + (rect.width() * layout.share).max(CODE_FLOOR);
             let split = split.min(rect.right() - EXPLORER_FLOOR);
             let code_rect = Rect::from_min_max(rect.min, pos2(split - 4.0, rect.bottom()));
-            let mut code_ui = ui.new_child(
-                UiBuilder::new()
-                    .id_salt("side-by-side-code")
-                    .max_rect(code_rect),
-            );
-            let pane = widgets::region(
-                &mut code_ui,
-                code_rect,
-                "side-by-side-code",
-                egui::Sense::hover(),
-            );
+            let mut code_ui = ui.new_child(UiBuilder::new().id_salt("side-by-side-code").max_rect(code_rect));
+            let pane = widgets::region(&mut code_ui, code_rect, "side-by-side-code", egui::Sense::hover());
             widgets::address(&code_ui, &pane, "side-by-side-code");
             let before = code.editor.buffer.selection().head;
             code.lit = lit_lines(code, explored, &exploring.explorer);
-            let drawn = super::code::show(
-                &mut code_ui,
-                code,
-                note.language,
-                (state.language, &state.settings),
-            );
+            let drawn =
+                super::code::show(&mut code_ui, code, note.language, (state.language, &state.settings));
             (shown.changed, shown.left) = (drawn.changed, drawn.left);
             if code.editor.buffer.selection().head != before && !drawn.changed {
                 caret_moved(exploring, code, explored);
             }
-            let handle_rect = Rect::from_min_max(
-                pos2(split - 4.0, rect.top()),
-                pos2(split + 4.0, rect.bottom()),
-            );
-            let mut handle_ui = ui.new_child(
-                UiBuilder::new()
-                    .id_salt("side-by-side-handle")
-                    .max_rect(handle_rect),
-            );
+            let handle_rect =
+                Rect::from_min_max(pos2(split - 4.0, rect.top()), pos2(split + 4.0, rect.bottom()));
+            let mut handle_ui =
+                ui.new_child(UiBuilder::new().id_salt("side-by-side-handle").max_rect(handle_rect));
             let moved = widgets::split_handle(&mut handle_ui, "side-by-side-handle");
             if moved != 0.0 {
                 layout.share = ((split + moved - rect.left()) / rect.width()).clamp(0.1, 0.9);
             }
             let explorer_rect = Rect::from_min_max(pos2(split + 4.0, rect.top()), rect.max);
-            let mut explorer_ui = ui.new_child(
-                UiBuilder::new()
-                    .id_salt("side-by-side")
-                    .max_rect(explorer_rect),
-            );
-            let pane = widgets::region(
-                &mut explorer_ui,
-                explorer_rect,
-                "side-by-side",
-                egui::Sense::hover(),
-            );
+            let mut explorer_ui =
+                ui.new_child(UiBuilder::new().id_salt("side-by-side").max_rect(explorer_rect));
+            let pane = widgets::region(&mut explorer_ui, explorer_rect, "side-by-side", egui::Sense::hover());
             widgets::address(&explorer_ui, &pane, "side-by-side");
-            explore(
-                &mut explorer_ui,
-                state,
-                exploring,
-                code,
-                explored,
-                (mode, true),
-            );
+            explore(&mut explorer_ui, state, exploring, code, explored, (mode, true));
         }
         Some(mode) => {
             code.lit = 0..0;
@@ -327,13 +276,10 @@ fn ask(ui: &Ui, session: u64, exploring: &mut Exploring, code: &CodeView, action
             exploring.due = None;
             exploring.text = code.text();
         } else {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_secs_f64(due - now));
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(due - now));
         }
     }
-    let query = exploring
-        .explorer
-        .query(exploring.text.clone(), exploring.format);
+    let query = exploring.explorer.query(exploring.text.clone(), exploring.format);
     if exploring.asked.as_ref() != Some(&query) {
         exploring.asked = Some(query.clone());
         actions.push(super::editor(Editing::Explore { session, query }));
@@ -386,11 +332,7 @@ fn chars(code: &CodeView, span: Span) -> Range<usize> {
 }
 
 /// The lines of the explorer's selection, lit in the code beside it.
-fn lit_lines(
-    code: &CodeView,
-    answer: Option<(&JsonView, &str)>,
-    explorer: &Explorer,
-) -> Range<usize> {
+fn lit_lines(code: &CodeView, answer: Option<(&JsonView, &str)>, explorer: &Explorer) -> Range<usize> {
     let Some((view, _)) = answer else {
         return 0..0;
     };

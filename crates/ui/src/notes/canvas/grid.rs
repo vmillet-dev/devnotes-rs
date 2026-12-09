@@ -30,16 +30,13 @@ pub fn neighbour<'a>(
         Direction::Next if at + 1 < cards.len() => Some((section, at + 1)),
         Direction::Next => (section + 1 < filled.len()).then_some((section + 1, 0)),
         Direction::Previous if at > 0 => Some((section, at - 1)),
-        Direction::Previous => section
-            .checked_sub(1)
-            .map(|before| (before, filled[before].len() - 1)),
+        Direction::Previous => section.checked_sub(1).map(|before| (before, filled[before].len() - 1)),
         Direction::Down if at + columns < cards.len() => Some((section, at + columns)),
         // A shorter last row below: its last card.
-        Direction::Down if at / columns < (cards.len() - 1) / columns => {
-            Some((section, cards.len() - 1))
+        Direction::Down if at / columns < (cards.len() - 1) / columns => Some((section, cards.len() - 1)),
+        Direction::Down => {
+            (section + 1 < filled.len()).then(|| (section + 1, column.min(filled[section + 1].len() - 1)))
         }
-        Direction::Down => (section + 1 < filled.len())
-            .then(|| (section + 1, column.min(filled[section + 1].len() - 1))),
         Direction::Up if at >= columns => Some((section, at - columns)),
         Direction::Up => section.checked_sub(1).map(|before| {
             let above = filled[before].len();
@@ -51,12 +48,10 @@ pub fn neighbour<'a>(
 }
 
 fn locate(sections: &[&Vec<&str>], id: &str) -> Option<(usize, usize)> {
-    sections.iter().enumerate().find_map(|(section, cards)| {
-        cards
-            .iter()
-            .position(|card| *card == id)
-            .map(|at| (section, at))
-    })
+    sections
+        .iter()
+        .enumerate()
+        .find_map(|(section, cards)| cards.iter().position(|card| *card == id).map(|at| (section, at)))
 }
 
 #[cfg(test)]
@@ -75,10 +70,7 @@ mod tests {
     #[test]
     fn the_first_arrow_lands_on_the_first_card() {
         assert_eq!(neighbour(&sections(), 3, None, Direction::Down), Some("a"));
-        assert_eq!(
-            neighbour(&sections(), 3, Some("gone"), Direction::Next),
-            Some("a")
-        );
+        assert_eq!(neighbour(&sections(), 3, Some("gone"), Direction::Next), Some("a"));
     }
 
     #[test]

@@ -1,10 +1,10 @@
-//! The one field that holds a secret (plan § 3.8, § 3.13). egui's text editor keeps an undo
+//! The one field that holds a secret. egui's text editor keeps an undo
 //! history of what is typed, in its memory; this field keeps nothing of its own: the text is a
 //! `Zeroizing<String>` the screen owns, typed at its end, wiped when it is taken.
 
+use crate::theme::tokens::{font, gap, radius};
 use egui::{
-    CornerRadius, Event, FontFamily, Key, Margin, Response, Role, Sense, Stroke, StrokeKind, Ui,
-    Vec2, WidgetInfo,
+    CornerRadius, Event, FontFamily, Key, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
 };
 use zeroize::Zeroizing;
 
@@ -31,14 +31,7 @@ pub struct Typed {
 
 impl<'a> PassphraseField<'a> {
     pub fn new(value: &'a mut Zeroizing<String>, name: &'a str, author_id: &'a str) -> Self {
-        Self {
-            value,
-            name,
-            author_id,
-            revealed: false,
-            invalid: false,
-            enabled: true,
-        }
+        Self { value, name, author_id, revealed: false, invalid: false, enabled: true }
     }
 
     #[must_use]
@@ -66,15 +59,14 @@ impl<'a> PassphraseField<'a> {
         let response = widgets::interact(
             ui,
             Vec2::new(ui.available_width(), height),
-            if self.enabled {
-                Sense::click()
-            } else {
-                Sense::hover()
-            },
+            if self.enabled { Sense::click() } else { Sense::hover() },
             self.author_id,
             || WidgetInfo::labeled(Role::PasswordInput, true, name),
-            CornerRadius::same(8),
+            CornerRadius::same(radius::MENU),
         );
+        if self.enabled && response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+        }
         if response.clicked() {
             response.request_focus();
         }
@@ -87,24 +79,19 @@ impl<'a> PassphraseField<'a> {
         let edge = if self.invalid { p.red } else { p.line };
         ui.painter().rect(
             response.rect,
-            CornerRadius::same(8),
+            CornerRadius::same(radius::MENU),
             p.bg_1,
             Stroke::new(1.0, edge),
             StrokeKind::Inside,
         );
         let count = self.value.chars().count();
-        let shown: Zeroizing<String> = if self.revealed {
-            self.value.clone()
-        } else {
-            Zeroizing::new("•".repeat(count))
-        };
-        let galley = widgets::text(ui, &shown, 14.0, 400.0, FontFamily::Proportional, p.text_0);
-        let inner = response.rect - Margin::symmetric(11, 9);
+        let shown: Zeroizing<String> =
+            if self.revealed { self.value.clone() } else { Zeroizing::new("•".repeat(count)) };
+        let galley = widgets::text(ui, &shown, font::SUBTITLE, 400.0, FontFamily::Proportional, p.text_0);
+        let inner = response.rect - gap::margin(gap::INSET, gap::CONTROLS);
         let at = egui::pos2(inner.left(), inner.center().y - galley.size().y / 2.0);
         let caret_x = at.x + galley.size().x + 1.0;
-        ui.painter()
-            .with_clip_rect(inner)
-            .galley(at, galley, p.text_0);
+        ui.painter().with_clip_rect(inner).galley(at, galley, p.text_0);
         if response.has_focus() {
             ui.painter().vline(
                 caret_x,
@@ -123,24 +110,14 @@ fn edit(ui: &Ui, value: &mut Zeroizing<String>) -> Typed {
     ui.input_mut(|input| {
         input.events.retain(|event| {
             match event {
-                Event::Text(text)
-                | Event::Paste(text)
-                | Event::Ime(egui::ImeEvent::Commit(text)) => {
+                Event::Text(text) | Event::Paste(text) | Event::Ime(egui::ImeEvent::Commit(text)) => {
                     value.push_str(text);
                     typed.changed = true;
                 }
-                Event::Key {
-                    key: Key::Backspace,
-                    pressed: true,
-                    ..
-                } => {
+                Event::Key { key: Key::Backspace, pressed: true, .. } => {
                     typed.changed |= value.pop().is_some();
                 }
-                Event::Key {
-                    key: Key::Enter,
-                    pressed: true,
-                    ..
-                } => typed.submitted = true,
+                Event::Key { key: Key::Enter, pressed: true, .. } => typed.submitted = true,
                 _ => return true,
             }
             false
@@ -170,8 +147,7 @@ mod tests {
     fn form() -> egui_kittest::Harness<'static, Form> {
         crate::testing::harness().build_ui_state(
             |ui, form: &mut Form| {
-                let (_, typed) =
-                    PassphraseField::new(&mut form.phrase, "Phrase", "phrase").show(ui);
+                let (_, typed) = PassphraseField::new(&mut form.phrase, "Phrase", "phrase").show(ui);
                 form.submitted |= typed.submitted;
             },
             Form::default(),
@@ -182,9 +158,7 @@ mod tests {
     fn typed_letters_go_to_the_secret_and_nowhere_else() {
         let mut harness = form();
         harness.run();
-        harness
-            .get_by(|node| node.author_id() == Some("phrase"))
-            .click();
+        harness.get_by(|node| node.author_id() == Some("phrase")).click();
         harness.run();
 
         harness
@@ -207,9 +181,7 @@ mod tests {
         let mut harness = form();
         harness.input_mut().focused = false;
         harness.run();
-        harness
-            .get_by(|node| node.author_id() == Some("phrase"))
-            .click();
+        harness.get_by(|node| node.author_id() == Some("phrase")).click();
         harness.run();
 
         harness

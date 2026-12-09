@@ -72,3 +72,36 @@ impl Console {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn said(text: usize) -> ConsoleEvent {
+        ConsoleEvent {
+            id: "send".to_owned(),
+            at: chrono::DateTime::UNIX_EPOCH,
+            request: text.to_string(),
+            iteration: None,
+            line: ConsoleLine::Log {
+                level: engine::http::scripts::model::LogLevel::default(),
+                text: String::new(),
+                by: None,
+            },
+        }
+    }
+
+    #[test]
+    fn a_tab_keeps_its_last_lines_and_drops_the_oldest_past_them() {
+        let mut console = Console::default();
+        for rank in 0..LINES_KEPT {
+            console.take("tab", said(rank));
+        }
+        assert_eq!(console.lines_of("tab").count(), LINES_KEPT);
+        assert_eq!(console.lines_of("tab").next().unwrap().request, "0");
+
+        console.take("tab", said(LINES_KEPT));
+        assert_eq!(console.lines_of("tab").count(), LINES_KEPT);
+        assert_eq!(console.lines_of("tab").next().unwrap().request, "1");
+    }
+}

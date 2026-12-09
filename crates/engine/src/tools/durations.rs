@@ -4,25 +4,21 @@
 use std::fmt::Write;
 use std::str::FromStr;
 
-use chrono::{
-    DateTime, Datelike, Duration, LocalResult, Months, NaiveDateTime, Offset, TimeZone, Utc,
-};
+use chrono::{DateTime, Datelike, Duration, LocalResult, Months, NaiveDateTime, Offset, TimeZone, Utc};
 use chrono_tz::Tz;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::dates::{self, Parsed, Refusal};
 use crate::count::saturating_u32;
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DurationsRequest {
     pub from: String,
     pub to: String,
     pub duration: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DurationsAnswer {
     /// Where a date written without an offset is read: the machine's zone, UTC without one.
     pub zone: String,
@@ -39,8 +35,7 @@ pub enum GapField {
 }
 
 /// What a calendar counts: whole months first, each of its own length, then the wall clock.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CalendarGap {
     pub years: u32,
     pub months: u32,
@@ -51,8 +46,7 @@ pub struct CalendarGap {
 }
 
 /// What a clock counts between the two instants, cut several ways.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Elapsed {
     pub days: u32,
     pub hours: u32,
@@ -65,8 +59,7 @@ pub struct Elapsed {
 }
 
 /// The two counts part when the zone's offset differs at either end: a daylight-saving change.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Transition {
     /// The local date the clocks changed on — the last change, when there were several.
     pub date: Option<String>,
@@ -78,12 +71,7 @@ pub struct Transition {
     pub wall_minutes: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum GapAnswer {
     Measured {
         /// `to` before `from`: the parts are the gap's size, the ISO form carries the sign.
@@ -105,8 +93,7 @@ pub enum GapAnswer {
 }
 
 /// Each part as typed: a fraction is allowed on the last one only, so they are `f64`.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct DurationParts {
     pub years: f64,
     pub months: f64,
@@ -118,8 +105,7 @@ pub struct DurationParts {
 }
 
 /// A day is counted as 24 hours, and a week as 7 of them.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DurationTotals {
     pub seconds: f64,
     pub minutes: f64,
@@ -140,12 +126,7 @@ pub enum DurationProblem {
     FractionNotLast,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum DurationAnswer {
     Read {
         negative: bool,
@@ -164,19 +145,13 @@ pub enum DurationAnswer {
 pub fn measure(request: &DurationsRequest, zone: Tz) -> DurationsAnswer {
     let gap = (!request.from.trim().is_empty() && !request.to.trim().is_empty())
         .then(|| gap(&request.from, &request.to, zone));
-    let duration =
-        (!request.duration.trim().is_empty()).then(|| read_duration(request.duration.trim()));
-    DurationsAnswer {
-        zone: zone.name().to_owned(),
-        gap,
-        duration,
-    }
+    let duration = (!request.duration.trim().is_empty()).then(|| read_duration(request.duration.trim()));
+    DurationsAnswer { zone: zone.name().to_owned(), gap, duration }
 }
 
 /// The machine's zone by its IANA name, UTC when the system gives none the database knows.
 pub fn zone_named(name: Option<&str>) -> Tz {
-    name.and_then(|name| Tz::from_str(name).ok())
-        .unwrap_or(Tz::UTC)
+    name.and_then(|name| Tz::from_str(name).ok()).unwrap_or(Tz::UTC)
 }
 
 /// The instant a field names, and whether its local time came twice; or why it names none.
@@ -198,10 +173,7 @@ fn place(text: &str, zone: Tz) -> Result<(DateTime<Utc>, bool), Refusal> {
 
 fn refused(field: GapField, refusal: Refusal) -> GapAnswer {
     match refusal {
-        Refusal::Unreadable(at) => GapAnswer::Unreadable {
-            field,
-            at: saturating_u32(at).saturating_add(1),
-        },
+        Refusal::Unreadable(at) => GapAnswer::Unreadable { field, at: saturating_u32(at).saturating_add(1) },
         Refusal::Skipped => GapAnswer::Skipped { field },
         Refusal::OutOfRange => GapAnswer::OutOfRange { field },
     }
@@ -237,11 +209,7 @@ fn gap(from: &str, to: &str, zone: Tz) -> GapAnswer {
 /// Whole months from `earlier`, a day past the end of a month landing on its last (31 January
 /// plus a month is 28 February), then what the wall clock shows beyond.
 fn calendar(earlier: NaiveDateTime, later: NaiveDateTime) -> CalendarGap {
-    let shifted = |months: u32| {
-        earlier
-            .checked_add_months(Months::new(months))
-            .filter(|at| *at <= later)
-    };
+    let shifted = |months: u32| earlier.checked_add_months(Months::new(months)).filter(|at| *at <= later);
     let month = |at: NaiveDateTime| i32::try_from(at.month0()).unwrap_or(0);
     let span = (later.year() - earlier.year()) * 12 + month(later) - month(earlier);
     let mut months = u32::try_from(span).unwrap_or(0);
@@ -336,25 +304,16 @@ fn number(value: f64) -> String {
 }
 
 fn write_iso(negative: bool, parts: &DurationParts) -> String {
-    let date = [
-        (parts.years, 'Y'),
-        (parts.months, 'M'),
-        (parts.weeks, 'W'),
-        (parts.days, 'D'),
-    ];
-    let time = [
-        (parts.hours, 'H'),
-        (parts.minutes, 'M'),
-        (parts.seconds, 'S'),
-    ];
+    let date = [(parts.years, 'Y'), (parts.months, 'M'), (parts.weeks, 'W'), (parts.days, 'D')];
+    let time = [(parts.hours, 'H'), (parts.minutes, 'M'), (parts.seconds, 'S')];
     let written = |units: &[(f64, char)]| -> String {
-        units.iter().filter(|(value, _)| *value != 0.0).fold(
-            String::new(),
-            |mut text, (value, unit)| {
+        units
+            .iter()
+            .filter(|(value, _)| *value != 0.0)
+            .fold(String::new(), |mut text, (value, unit)| {
                 let _ = write!(text, "{}{unit}", number(*value));
                 text
-            },
-        )
+            })
     };
     let (date, time) = (written(&date), written(&time));
     let body = match (date.is_empty(), time.is_empty()) {
@@ -409,10 +368,7 @@ fn read_number(chars: &[char], at: usize) -> Option<(f64, usize, bool)> {
     if end == at {
         return None;
     }
-    let text: String = chars[at..end]
-        .iter()
-        .map(|c| if *c == ',' { '.' } else { *c })
-        .collect();
+    let text: String = chars[at..end].iter().map(|c| if *c == ',' { '.' } else { *c }).collect();
     text.parse().ok().map(|value| (value, end, fraction))
 }
 
@@ -439,8 +395,7 @@ fn iso_duration(chars: &[char]) -> Result<(bool, DurationParts), Located> {
             continue;
         }
         let start = at;
-        let (value, end, fraction) =
-            read_number(chars, at).ok_or((at, DurationProblem::Unexpected))?;
+        let (value, end, fraction) = read_number(chars, at).ok_or((at, DurationProblem::Unexpected))?;
         if fraction_seen {
             return Err((start, DurationProblem::FractionNotLast));
         }
@@ -499,8 +454,7 @@ fn words_duration(chars: &[char]) -> Result<(bool, DurationParts), Located> {
     skip_spaces(&mut at);
     while at < chars.len() {
         let start = at;
-        let (value, end, fraction) =
-            read_number(chars, at).ok_or((at, DurationProblem::Unexpected))?;
+        let (value, end, fraction) = read_number(chars, at).ok_or((at, DurationProblem::Unexpected))?;
         if fraction_seen {
             return Err((start, DurationProblem::FractionNotLast));
         }
@@ -559,11 +513,7 @@ fn read_duration(text: &str) -> DurationAnswer {
     let chars: Vec<char> = text.chars().collect();
     let body = chars.get(usize::from(chars.first() == Some(&'-')));
     let iso = matches!(body, Some('P' | 'p'));
-    let read = if iso {
-        iso_duration(&chars)
-    } else {
-        words_duration(&chars)
-    };
+    let read = if iso { iso_duration(&chars) } else { words_duration(&chars) };
     match read {
         Ok((negative, parts)) => {
             let parts = carried(parts);
@@ -575,11 +525,7 @@ fn read_duration(text: &str) -> DurationAnswer {
                         + parts.hours * 3600.0
                         + parts.minutes * 60.0
                         + parts.seconds);
-                DurationTotals {
-                    seconds,
-                    minutes: seconds / 60.0,
-                    hours: seconds / 3600.0,
-                }
+                DurationTotals { seconds, minutes: seconds / 60.0, hours: seconds / 3600.0 }
             });
             DurationAnswer::Read {
                 negative,
@@ -589,10 +535,9 @@ fn read_duration(text: &str) -> DurationAnswer {
                 totals,
             }
         }
-        Err((at, problem)) => DurationAnswer::Unreadable {
-            at: saturating_u32(at).saturating_add(1),
-            problem,
-        },
+        Err((at, problem)) => {
+            DurationAnswer::Unreadable { at: saturating_u32(at).saturating_add(1), problem }
+        }
     }
 }
 
@@ -606,11 +551,7 @@ mod tests {
 
     fn gap_of(from: &str, to: &str) -> GapAnswer {
         measure(
-            &DurationsRequest {
-                from: from.to_owned(),
-                to: to.to_owned(),
-                duration: String::new(),
-            },
+            &DurationsRequest { from: from.to_owned(), to: to.to_owned(), duration: String::new() },
             PARIS,
         )
         .gap
@@ -619,33 +560,20 @@ mod tests {
 
     fn measured(from: &str, to: &str) -> (bool, CalendarGap, Elapsed, String, Option<Transition>) {
         match gap_of(from, to) {
-            GapAnswer::Measured {
-                negative,
-                calendar,
-                elapsed,
-                iso,
-                transition,
-                ..
-            } => (negative, calendar, elapsed, iso, transition),
+            GapAnswer::Measured { negative, calendar, elapsed, iso, transition, .. } => {
+                (negative, calendar, elapsed, iso, transition)
+            }
             other => panic!("{other:?}"),
         }
     }
 
     fn calendar_of(years: u32, months: u32, days: u32, hours: u32, minutes: u32) -> CalendarGap {
-        CalendarGap {
-            years,
-            months,
-            days,
-            hours,
-            minutes,
-            seconds: 0,
-        }
+        CalendarGap { years, months, days, hours, minutes, seconds: 0 }
     }
 
     #[test]
     fn the_mockup_s_gap_counts_an_hour_more_on_the_calendar_than_on_the_clock() {
-        let (negative, calendar, elapsed, iso, transition) =
-            measured("2026-03-12 09:00", "2026-10-04 16:41");
+        let (negative, calendar, elapsed, iso, transition) = measured("2026-03-12 09:00", "2026-10-04 16:41");
 
         assert!(!negative);
         assert_eq!(calendar, calendar_of(0, 6, 22, 7, 41));
@@ -667,8 +595,7 @@ mod tests {
 
     #[test]
     fn falling_back_to_winter_time_counts_an_hour_less_on_the_calendar() {
-        let (_, calendar, elapsed, _, transition) =
-            measured("2026-10-24 12:00", "2026-10-26 12:00");
+        let (_, calendar, elapsed, _, transition) = measured("2026-10-24 12:00", "2026-10-26 12:00");
 
         assert_eq!(calendar, calendar_of(0, 0, 2, 0, 0));
         assert_eq!((elapsed.days, elapsed.hours), (2, 1));
@@ -680,22 +607,10 @@ mod tests {
 
     #[test]
     fn a_month_is_counted_by_the_calendar_and_ends_on_the_month_s_last_day() {
-        assert_eq!(
-            measured("2026-01-31", "2026-03-01").1,
-            calendar_of(0, 1, 1, 0, 0)
-        );
-        assert_eq!(
-            measured("2026-01-31", "2026-02-28").1,
-            calendar_of(0, 1, 0, 0, 0)
-        );
-        assert_eq!(
-            measured("2026-01-15", "2027-03-15").1,
-            calendar_of(1, 2, 0, 0, 0)
-        );
-        assert_eq!(
-            measured("2026-01-31 10:00", "2026-01-31 09:00").1,
-            calendar_of(0, 0, 0, 1, 0)
-        );
+        assert_eq!(measured("2026-01-31", "2026-03-01").1, calendar_of(0, 1, 1, 0, 0));
+        assert_eq!(measured("2026-01-31", "2026-02-28").1, calendar_of(0, 1, 0, 0, 0));
+        assert_eq!(measured("2026-01-15", "2027-03-15").1, calendar_of(1, 2, 0, 0, 0));
+        assert_eq!(measured("2026-01-31 10:00", "2026-01-31 09:00").1, calendar_of(0, 0, 0, 1, 0));
     }
 
     #[test]
@@ -705,11 +620,7 @@ mod tests {
         assert_eq!(calendar, calendar_of(0, 0, 2, 0, 0));
         assert_eq!(elapsed.days, 2);
         assert_eq!(iso, "P2D");
-        assert_eq!(
-            measured("2028-02-29", "2029-02-28").1,
-            calendar_of(1, 0, 0, 0, 0),
-            "clamped"
-        );
+        assert_eq!(measured("2028-02-29", "2029-02-28").1, calendar_of(1, 0, 0, 0, 0), "clamped");
     }
 
     #[test]
@@ -724,24 +635,13 @@ mod tests {
 
     #[test]
     fn a_time_the_clocks_skipped_is_refused_and_one_they_repeated_is_named() {
-        assert_eq!(
-            gap_of("2026-03-29 02:30", "2026-04-01"),
-            GapAnswer::Skipped {
-                field: GapField::From
-            }
-        );
-        let GapAnswer::Measured {
-            ambiguous, elapsed, ..
-        } = gap_of("2026-10-25 00:00", "2026-10-25 02:30")
+        assert_eq!(gap_of("2026-03-29 02:30", "2026-04-01"), GapAnswer::Skipped { field: GapField::From });
+        let GapAnswer::Measured { ambiguous, elapsed, .. } = gap_of("2026-10-25 00:00", "2026-10-25 02:30")
         else {
             panic!()
         };
         assert_eq!(ambiguous, [GapField::To]);
-        assert_eq!(
-            (elapsed.hours, elapsed.minutes),
-            (2, 30),
-            "the earlier 02:30"
-        );
+        assert_eq!((elapsed.hours, elapsed.minutes), (2, 30), "the earlier 02:30");
     }
 
     #[test]
@@ -753,30 +653,17 @@ mod tests {
 
     #[test]
     fn an_unreadable_date_is_located_in_its_own_field() {
-        assert_eq!(
-            gap_of("2026-03-12", "2026-13-01"),
-            GapAnswer::Unreadable {
-                field: GapField::To,
-                at: 6
-            }
-        );
+        assert_eq!(gap_of("2026-03-12", "2026-13-01"), GapAnswer::Unreadable { field: GapField::To, at: 6 });
         assert_eq!(
             gap_of("99999-01-01", "2026-01-01"),
-            GapAnswer::Unreadable {
-                field: GapField::From,
-                at: 5
-            }
+            GapAnswer::Unreadable { field: GapField::From, at: 5 }
         );
     }
 
     #[test]
     fn without_both_dates_there_is_no_gap_and_the_zone_is_said() {
         let answer = measure(
-            &DurationsRequest {
-                from: "2026-03-12".into(),
-                to: " ".into(),
-                duration: String::new(),
-            },
+            &DurationsRequest { from: "2026-03-12".into(), to: " ".into(), duration: String::new() },
             PARIS,
         );
 
@@ -797,14 +684,7 @@ mod tests {
             },
             Tz::UTC,
         );
-        let Some(GapAnswer::Measured {
-            transition,
-            elapsed,
-            ..
-        }) = answer.gap
-        else {
-            panic!()
-        };
+        let Some(GapAnswer::Measured { transition, elapsed, .. }) = answer.gap else { panic!() };
         assert_eq!(transition, None);
         assert_eq!((elapsed.days, elapsed.hours), (206, 7));
     }
@@ -815,13 +695,9 @@ mod tests {
 
     fn read(text: &str) -> (bool, DurationParts, String, bool, Option<DurationTotals>) {
         match duration(text) {
-            DurationAnswer::Read {
-                negative,
-                parts,
-                iso,
-                from_words,
-                totals,
-            } => (negative, parts, iso, from_words, totals),
+            DurationAnswer::Read { negative, parts, iso, from_words, totals } => {
+                (negative, parts, iso, from_words, totals)
+            }
             other @ DurationAnswer::Unreadable { .. } => panic!("{text}: {other:?}"),
         }
     }
@@ -840,14 +716,7 @@ mod tests {
         assert!(!negative && !words);
         assert_eq!((parts.hours, parts.minutes), (1.0, 30.0));
         assert_eq!(iso, "PT1H30M");
-        assert_eq!(
-            totals,
-            Some(DurationTotals {
-                seconds: 5400.0,
-                minutes: 90.0,
-                hours: 1.5
-            })
-        );
+        assert_eq!(totals, Some(DurationTotals { seconds: 5400.0, minutes: 90.0, hours: 1.5 }));
     }
 
     #[test]
@@ -885,11 +754,7 @@ mod tests {
         assert_eq!(refused("PT30M1H"), (7, DurationProblem::OutOfOrder));
         assert_eq!(refused("P1D2D"), (5, DurationProblem::Repeated));
         assert_eq!(refused("P1.5DT2H"), (7, DurationProblem::FractionNotLast));
-        assert_eq!(
-            refused("P1H"),
-            (3, DurationProblem::Unexpected),
-            "an hour before the T"
-        );
+        assert_eq!(refused("P1H"), (3, DurationProblem::Unexpected), "an hour before the T");
         assert_eq!(refused("PT1D"), (4, DurationProblem::Unexpected));
         assert_eq!(refused("P1DTT1H"), (5, DurationProblem::Repeated));
         assert_eq!(refused("PX"), (2, DurationProblem::Unexpected));
@@ -923,12 +788,85 @@ mod tests {
     fn words_that_are_no_duration_are_located() {
         assert_eq!(refused("1h 2h"), (4, DurationProblem::Repeated));
         assert_eq!(refused("12 parsecs"), (4, DurationProblem::Unexpected));
-        assert_eq!(
-            refused("30"),
-            (3, DurationProblem::Unexpected),
-            "a number alone"
-        );
+        assert_eq!(refused("30"), (3, DurationProblem::Unexpected), "a number alone");
         assert_eq!(refused("1.5h 30"), (6, DurationProblem::FractionNotLast));
         assert_eq!(refused("abc"), (1, DurationProblem::Unexpected));
+    }
+
+    /// Blanks are no date.
+    #[test]
+    fn a_gap_waits_for_both_dates() {
+        let asked = |from: &str, to: &str| {
+            let request =
+                DurationsRequest { from: from.to_owned(), to: to.to_owned(), duration: " ".to_owned() };
+            let answer = measure(&request, PARIS);
+            (answer.gap.is_some(), answer.duration.is_some())
+        };
+
+        assert_eq!(asked("2026-01-01", "2026-01-02"), (true, false));
+        assert_eq!(asked(" ", "2026-01-02"), (false, false));
+        assert_eq!(asked("2026-01-01", " "), (false, false));
+    }
+
+    #[test]
+    fn a_date_past_the_year_9999_is_out_of_range() {
+        assert!(matches!(gap_of("9999-06-01", "9999-12-01"), GapAnswer::Measured { .. }));
+        assert_eq!(
+            gap_of("2026-01-01", "9999-12-31T23:30:00-01:00"),
+            GapAnswer::OutOfRange { field: GapField::To }
+        );
+    }
+
+    #[test]
+    fn two_dates_of_one_instant_are_no_time_apart() {
+        let (negative, calendar, elapsed, iso, _) = measured("2026-01-31 10:00", "2026-01-31 10:00");
+
+        assert!(!negative);
+        assert_eq!(calendar, calendar_of(0, 0, 0, 0, 0));
+        assert_eq!((elapsed.total_minutes, iso.as_str()), (0, "PT0S"));
+    }
+
+    /// To the second: the clocks changed at 01:00 UTC.
+    #[test]
+    fn a_change_of_clocks_is_found_wherever_it_stands_between_the_dates() {
+        for (from, to) in [
+            ("2026-03-29T00:59:59Z", "2026-03-29T01:00:00Z"),
+            ("2026-03-28T23:30:00Z", "2026-03-30T12:00:00Z"),
+            ("2025-12-01", "2026-06-01"),
+        ] {
+            let transition = measured(from, to).4.unwrap();
+            assert_eq!(transition.date.as_deref(), Some("2026-03-29"), "{from}");
+            assert!(transition.forward);
+        }
+        assert_eq!(measured("2026-03-29T00:59:58Z", "2026-03-29T00:59:59Z").4, None);
+    }
+
+    #[test]
+    fn a_number_of_a_duration_is_read_whole() {
+        for (text, iso) in [
+            ("1,5h", "PT1.5H"),
+            ("1.5h", "PT1.5H"),
+            ("2h", "PT2H"),
+            ("1:30", "PT1H30M"),
+            ("1 h 30", "PT1H30M"),
+        ] {
+            let (_, _, written, ..) = read(text);
+            assert_eq!(written, iso, "{text}");
+        }
+    }
+
+    /// Where it goes wrong, from one.
+    #[test]
+    fn a_part_of_a_duration_out_of_its_place_is_located() {
+        for (text, at, problem) in [
+            ("1.h", 2, DurationProblem::Unexpected),
+            ("P1M1Y", 5, DurationProblem::OutOfOrder),
+            ("P1D1D", 5, DurationProblem::Repeated),
+            ("P1DT1H1H", 8, DurationProblem::Repeated),
+            ("PT1.5H1M", 7, DurationProblem::FractionNotLast),
+            ("1:2:3:4", 6, DurationProblem::Unexpected),
+        ] {
+            assert_eq!(refused(text), (at, problem), "{text}");
+        }
     }
 }

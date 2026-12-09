@@ -5,8 +5,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
-use serde::{Deserialize, Serialize};
-
 use super::model::{
     HttpItem, HttpItemKind, HttpMethod, HttpNode, HttpRequest, HttpTree, RequestKind, RunEntry,
 };
@@ -14,15 +12,15 @@ use super::scripts::model::{ScriptStop, TestResult};
 use super::send::SentResponse;
 use crate::error::{AppError, ErrorCode, FileContext};
 
-pub const HTTP_RUN_EVENT: &str = "http-run";
-
 /// The rows of a data file, each an iteration; its columns are `pm.iterationData`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunData {
     pub columns: Vec<String>,
     pub rows: Vec<BTreeMap<String, String>>,
 }
+
+/// The most a run's data file may weigh: past it, it is refused before it is read.
+pub const RUN_DATA_LIMIT: u64 = 50 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DataFault {
@@ -30,10 +28,16 @@ pub enum DataFault {
     Unreadable,
     #[error("The file holds no row")]
     Empty,
+    #[error("The file is past the size a run reads")]
+    TooLarge,
 }
 
 /// The file at `path`, read where it lies.
 pub fn read_file(path: &str) -> Result<RunData, AppError> {
+    let size = std::fs::metadata(path).context(path)?.len();
+    if size > RUN_DATA_LIMIT {
+        return Err(DataFault::TooLarge.into());
+    }
     let text = std::fs::read_to_string(path).context(path)?;
     read_data(&text).map_err(AppError::from)
 }
@@ -41,11 +45,7 @@ pub fn read_file(path: &str) -> Result<RunData, AppError> {
 /// A CSV with its header, or a JSON array of objects: what the file's text reads as.
 pub fn read_data(text: &str) -> Result<RunData, DataFault> {
     let text = text.trim_start_matches('\u{feff}');
-    let data = if text.trim_start().starts_with('[') {
-        from_json(text)?
-    } else {
-        from_csv(text)?
-    };
+    let data = if text.trim_start().starts_with('[') { from_json(text)? } else { from_csv(text)? };
     if data.rows.is_empty() {
         return Err(DataFault::Empty);
     }
@@ -145,8 +145,7 @@ fn from_csv(text: &str) -> Result<RunData, DataFault> {
 
 /// What a run is asked to do: its switches are the runner's checkboxes, each its own.
 #[allow(clippy::struct_excessive_bools)]
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct RunRequest {
     /// Chosen by the front: what its events and « Annuler » name it by.
     pub id: String,
@@ -169,16 +168,14 @@ pub struct RunRequest {
 }
 
 /// An error as its code and the values its sentence states.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunError {
     pub code: ErrorCode,
     pub params: BTreeMap<String, String>,
 }
 
 /// One request of one iteration, once it ended.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunResult {
     pub iteration: u32,
     pub request_id: String,
@@ -224,12 +221,7 @@ impl RunSummary {
     #[must_use]
     pub fn of(results: &[RunResult]) -> Self {
         let count = |held: usize| u32::try_from(held).unwrap_or(u32::MAX);
-        let ran = || {
-            results
-                .iter()
-                .flat_map(|result| &result.tests)
-                .filter(|test| !test.skipped)
-        };
+        let ran = || results.iter().flat_map(|result| &result.tests).filter(|test| !test.skipped);
         Self {
             failures: count(results.iter().filter(|result| result.failed()).count()),
             requests: count(results.len()),
@@ -245,12 +237,7 @@ pub fn run_of(send_id: &str) -> Option<&str> {
     send_id.strip_prefix("run:")?.split('#').next()
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunStep {
     /// A request is about to leave: the progress line says which.
     Started {
@@ -261,15 +248,25 @@ pub enum RunStep {
     Ended {
         result: Box<RunResult>,
     },
-    /// The run is over: ran to its end, stopped at a failure or by a script, or cancelled.
+    /// The run is over: ran to its end, stopped at a failure or by a script, cancelled, or
+    /// `capped` at [`MAX_STEPS`] in one iteration.
     Finished {
         cancelled: bool,
         millis: u32,
+        capped: bool,
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Requests one iteration sends at most: a script that names its own request again would
+/// otherwise loop until « Cancel », keeping a result a step.
+pub const MAX_STEPS: u32 = 1_000;
+
+/// Whether the run stops here rather than send the next request it was pointed to.
+pub(crate) fn capped(steps: u32, next: Option<usize>) -> bool {
+    next.is_some() && steps >= MAX_STEPS
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunEvent {
     pub id: String,
     pub step: RunStep,
@@ -338,10 +335,7 @@ pub fn run_order(saved: &[RunEntry], placed: &[Placed]) -> Vec<RunEntry> {
     }
     for request in placed {
         if !order.iter().any(|kept| kept.id == request.id) {
-            order.push(RunEntry {
-                id: request.id.clone(),
-                enabled: true,
-            });
+            order.push(RunEntry { id: request.id.clone(), enabled: true });
         }
     }
     order
@@ -383,10 +377,7 @@ pub fn result_of(
         }
         Err(error) if error.code == ErrorCode::HttpScriptSkipped => result.skipped = true,
         Err(error) => {
-            result.error = Some(RunError {
-                code: error.code,
-                params: error.params,
-            });
+            result.error = Some(RunError { code: error.code, params: error.params });
         }
     }
     result
@@ -406,10 +397,7 @@ pub fn gone(iteration: u32, placed: &Placed, error: AppError) -> RunResult {
         reason: String::new(),
         millis: 0,
         tests: Vec::new(),
-        error: Some(RunError {
-            code: error.code,
-            params: error.params,
-        }),
+        error: Some(RunError { code: error.code, params: error.params }),
         stop: None,
         skipped: false,
         response: None,
@@ -457,9 +445,7 @@ impl Runs {
 
     pub fn cancel_all(&self) {
         if let Ok(mut running) = self.running.lock() {
-            running
-                .values_mut()
-                .for_each(|(cancelled, _)| *cancelled = true);
+            running.values_mut().for_each(|(cancelled, _)| *cancelled = true);
         }
     }
 
@@ -490,6 +476,15 @@ pub fn next_index(order: &[Placed], at: usize, next: Option<&Next>) -> Option<us
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::http::model::{
+        HttpCollection, HttpCollectionNode, HttpFolder, HttpRequestSummary, RequestDocument,
+    };
+    use crate::http::scripts::model::ScriptsAnswer;
+    use crate::notes::language::Language;
+
+    fn columns(data: &RunData) -> Vec<&str> {
+        data.columns.iter().map(String::as_str).collect()
+    }
 
     fn row(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         pairs
@@ -498,177 +493,385 @@ mod tests {
             .collect()
     }
 
+    /// A JSON array of objects: its keys in the order first met, a text as it is and the rest
+    /// as JSON; a byte-order mark before it is no reason to refuse it.
     #[test]
-    fn a_csv_reads_with_its_header_quotes_and_blank_lines() {
-        let data = read_data(
-            "\u{feff}customer,amount,note\r\ncus_QX12a9,12,\"a, b\"\r\n\r\ncus_R7a01x,8,\"say \"\"hi\"\"\nthen\"\n",
-        )
-        .unwrap();
-        assert_eq!(data.columns, ["customer", "amount", "note"]);
+    fn a_json_array_of_objects_is_read_a_row_an_object() {
+        let data =
+            read_data("\u{feff}  [{\"user\":\"ada\",\"age\":36},{\"admin\":true,\"user\":\"bob\"}]").unwrap();
+
+        assert_eq!(columns(&data), ["user", "age", "admin"]);
+        assert_eq!(
+            data.rows,
+            [row(&[("user", "ada"), ("age", "36")]), row(&[("admin", "true"), ("user", "bob")])]
+        );
+    }
+
+    /// RFC 4180: a quoted field holds commas, line breaks and doubled quotes; a short row ends
+    /// on empty values, an unnamed column is left out, blank lines and CRs are nothing.
+    #[test]
+    fn a_csv_with_its_header_is_read_a_row_a_line() {
+        let data =
+            read_data("user , note,,age\r\nada,\"a, \"\"quoted\"\"\nnote\",x,36\r\n\r\nbob\n").unwrap();
+
+        assert_eq!(columns(&data), ["user", "note", "", "age"]);
         assert_eq!(
             data.rows,
             [
-                row(&[
-                    ("customer", "cus_QX12a9"),
-                    ("amount", "12"),
-                    ("note", "a, b")
-                ]),
-                row(&[
-                    ("customer", "cus_R7a01x"),
-                    ("amount", "8"),
-                    ("note", "say \"hi\"\nthen")
-                ]),
+                row(&[("user", "ada"), ("note", "a, \"quoted\"\nnote"), ("age", "36")]),
+                row(&[("user", "bob"), ("note", ""), ("age", "")]),
             ]
         );
-        let short = read_data("a,b\n1").unwrap();
-        assert_eq!(short.rows, [row(&[("a", "1"), ("b", "")])]);
     }
 
+    /// What reads as neither — a quote left open, a sentence alone, a JSON
+    /// that is no array of objects — is said so; a file of no row is said empty, a line of commas being blank.
     #[test]
-    fn a_json_array_of_objects_reads_a_row_an_object() {
-        let data =
-            read_data(r#"[{"customer":"cus_1","amount":12},{"customer":"cus_2","vip":true}]"#)
-                .unwrap();
-        assert_eq!(data.columns, ["customer", "amount", "vip"]);
-        assert_eq!(
-            data.rows[0],
-            row(&[("customer", "cus_1"), ("amount", "12")])
-        );
-        assert_eq!(data.rows[1], row(&[("customer", "cus_2"), ("vip", "true")]));
+    fn a_file_that_reads_as_no_data_is_refused_for_what_it_is() {
+        for (text, fault) in [
+            ("user\n\"ada", DataFault::Unreadable),
+            ("just a sentence here", DataFault::Unreadable),
+            (",,\nx,y", DataFault::Empty),
+            ("[1, 2]", DataFault::Unreadable),
+            ("[{\"a\":", DataFault::Unreadable),
+            ("user,age\n", DataFault::Empty),
+            ("[]", DataFault::Empty),
+            ("", DataFault::Empty),
+        ] {
+            assert_eq!(read_data(text), Err(fault), "{text:?}");
+        }
+        // A lone word is a header waiting for its rows, not a sentence.
+        assert_eq!(read_data("token"), Err(DataFault::Empty));
     }
 
+    /// Read where it lies; past the size a run reads, refused before it is read.
     #[test]
-    fn a_file_that_is_neither_or_holds_nothing_is_said() {
-        assert_eq!(read_data("[1, 2]"), Err(DataFault::Unreadable));
-        assert_eq!(read_data("a,b\n\"open"), Err(DataFault::Unreadable));
-        assert_eq!(read_data("a,b\n"), Err(DataFault::Empty));
-        assert_eq!(
-            read_data("ceci n’est ni un CSV avec en-tête ni un tableau JSON\n"),
-            Err(DataFault::Unreadable),
-            "one line without a separator"
-        );
-        assert!(read_data("id\n1\n").is_ok(), "one column, with its rows");
-        assert_eq!(
-            read_data("customer\n"),
-            Err(DataFault::Empty),
-            "a header alone"
-        );
-        assert_eq!(read_data("[]"), Err(DataFault::Empty));
-        assert_eq!(read_data(""), Err(DataFault::Empty));
+    fn a_data_file_is_read_from_disk_up_to_its_limit() {
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("users.csv");
+        std::fs::write(&path, "user\nada\n").unwrap();
+        let missing = scratch.path().join("missing.csv");
+
+        let data = read_file(path.to_str().unwrap()).unwrap();
+
+        assert_eq!(data.rows, [row(&[("user", "ada")])]);
+        assert_eq!(read_file(missing.to_str().unwrap()).unwrap_err().code, ErrorCode::FileAccess);
     }
 
+    /// A data file past the cap is refused before it is read whole (a defect once met).
     #[test]
-    fn the_order_kept_drops_what_is_gone_and_ends_on_what_was_added() {
-        let placed: Vec<Placed> = ["a", "b", "c", "d"]
-            .iter()
-            .map(|id| Placed {
-                id: (*id).to_string(),
-                name: (*id).to_uppercase(),
-                path: Vec::new(),
-            })
-            .collect();
-        let entry = |id: &str, enabled: bool| RunEntry {
-            id: id.to_string(),
-            enabled,
+    fn a_data_file_past_the_cap_is_refused_unread() {
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("rows.csv");
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(RUN_DATA_LIMIT + 1).unwrap();
+
+        let refused = read_file(path.to_str().unwrap()).unwrap_err();
+
+        assert_eq!(refused.params["fault"], "tooLarge");
+    }
+
+    fn folder(id: &str, name: &str, children: Vec<HttpNode>) -> HttpNode {
+        HttpNode::Folder {
+            folder: HttpFolder {
+                id: id.to_string(),
+                collection_id: "c-1".to_string(),
+                parent_id: None,
+                name: name.to_string(),
+                position: 0,
+            },
+            children,
+        }
+    }
+
+    fn request(id: &str) -> HttpNode {
+        HttpNode::Request {
+            request: HttpRequestSummary {
+                id: id.to_string(),
+                collection_id: "c-1".to_string(),
+                folder_id: None,
+                name: id.to_uppercase(),
+                kind: RequestKind::Http,
+                method: HttpMethod::Get,
+                position: 0,
+            },
+        }
+    }
+
+    fn tree() -> HttpTree {
+        let at = crate::db::iso8601::parse("2026-07-25T09:00:00.000Z").unwrap();
+        let collection = |id: &str, children| HttpCollectionNode {
+            collection: HttpCollection {
+                id: id.to_string(),
+                name: id.to_string(),
+                position: 0,
+                created_at: at,
+            },
+            children,
         };
+        HttpTree {
+            collections: vec![
+                collection(
+                    "c-1",
+                    vec![
+                        request("a"),
+                        folder("f-1", "Auth", vec![request("b"), folder("f-2", "Deep", vec![request("c")])]),
+                        request("d"),
+                    ],
+                ),
+                collection("c-2", vec![request("other")]),
+            ],
+        }
+    }
+
+    fn placed(item: HttpItemKind, id: &str) -> Vec<(String, Vec<String>)> {
+        placed_under(&tree(), &HttpItem { kind: item, id: id.to_string() })
+            .into_iter()
+            .map(|placed| (placed.id, placed.path))
+            .collect()
+    }
+
+    /// Each request under a collection or a folder, in the tree's order, with the folders
+    /// between; another collection's never, and a request is nothing to run under.
+    #[test]
+    fn the_requests_under_an_item_are_found_in_the_tree_s_order() {
+        let path = |names: &[&str]| names.iter().map(ToString::to_string).collect::<Vec<_>>();
 
         assert_eq!(
-            run_order(&[], &placed),
+            placed(HttpItemKind::Collection, "c-1"),
             [
-                entry("a", true),
-                entry("b", true),
-                entry("c", true),
-                entry("d", true)
-            ],
-            "nothing arranged: the tree's order"
+                ("a".to_string(), path(&[])),
+                ("b".to_string(), path(&["Auth"])),
+                ("c".to_string(), path(&["Auth", "Deep"])),
+                ("d".to_string(), path(&[])),
+            ]
+        );
+        assert_eq!(placed(HttpItemKind::Folder, "f-2"), [("c".to_string(), path(&[]))]);
+        assert!(placed(HttpItemKind::Folder, "missing").is_empty());
+        assert!(placed(HttpItemKind::Request, "a").is_empty());
+    }
+
+    fn entry(id: &str, enabled: bool) -> RunEntry {
+        RunEntry { id: id.to_string(), enabled }
+    }
+
+    /// The order last arranged, less what went since and once each, then what was added since
+    /// in the tree's order, switched on.
+    #[test]
+    fn a_run_takes_the_order_last_arranged_and_what_came_since() {
+        let here: Vec<Placed> =
+            placed_under(&tree(), &HttpItem { kind: HttpItemKind::Collection, id: "c-1".to_string() });
+        let saved = [entry("d", false), entry("gone", true), entry("b", true), entry("d", true)];
+
+        let order = run_order(&saved, &here);
+
+        assert_eq!(order, [entry("d", false), entry("b", true), entry("a", true), entry("c", true)]);
+    }
+
+    /// `run:<id>#<iteration>.<step>` belongs to its run; any other send to none.
+    #[test]
+    fn a_send_says_the_run_it_belongs_to() {
+        assert_eq!(run_of("run:r-1#2.3"), Some("r-1"));
+        assert_eq!(run_of("run:r-1"), Some("r-1"));
+        assert_eq!(run_of("send-7"), None);
+    }
+
+    fn held(name: &str) -> HttpRequest {
+        let at = crate::db::iso8601::parse("2026-07-25T09:00:00.000Z").unwrap();
+        HttpRequest {
+            id: name.to_lowercase(),
+            collection_id: "c-1".to_string(),
+            folder_id: None,
+            name: name.to_string(),
+            kind: RequestKind::Graphql,
+            method: HttpMethod::Post,
+            document: RequestDocument::default(),
+            created_at: at,
+            updated_at: at,
+        }
+    }
+
+    fn answer(tests: Vec<TestResult>, failure: Option<ScriptStop>) -> SentResponse {
+        SentResponse {
+            status: 201,
+            reason: "Created".to_string(),
+            millis: 42,
+            size: 3,
+            url: String::new(),
+            headers: Vec::new(),
+            body: String::new(),
+            binary: false,
+            cut: false,
+            incomplete: false,
+            redirects: Vec::new(),
+            language: Language::Txt,
+            pretty: None,
+            cookies: Vec::new(),
+            exchange: crate::http::send::Exchange {
+                method: HttpMethod::Post,
+                url: String::new(),
+                headers: Vec::new(),
+                body: crate::http::send::SentBody::None,
+            },
+            graphql: None,
+            scripts: ScriptsAnswer { failure, tests, ..ScriptsAnswer::default() },
+        }
+    }
+
+    fn test(name: &str, passed: bool, skipped: bool) -> TestResult {
+        TestResult { name: name.to_string(), passed, skipped, ..TestResult::default() }
+    }
+
+    /// An answer's status, time, tests and stop, its body kept only when asked; a skip is not a
+    /// failure; another error is kept as its code and what it states.
+    #[test]
+    fn a_request_of_a_run_ends_as_its_answer_says() {
+        let stop = ScriptStop { message: "boom".to_string(), ..ScriptStop::default() };
+        let answered = result_of(
+            2,
+            &held("Login"),
+            vec!["Auth".to_string()],
+            Ok(answer(vec![test("ok", true, false)], Some(stop.clone()))),
+            false,
+        );
+        let kept = result_of(1, &held("Login"), Vec::new(), Ok(answer(Vec::new(), None)), true);
+        let skipped = result_of(
+            1,
+            &held("Login"),
+            Vec::new(),
+            Err(AppError::new(ErrorCode::HttpScriptSkipped, String::new())),
+            true,
+        );
+        let failed = result_of(
+            1,
+            &held("Login"),
+            Vec::new(),
+            Err(AppError::with(ErrorCode::HttpTimeout, String::new(), "delay", "30 s")),
+            true,
+        );
+
+        assert_eq!(
+            (answered.iteration, answered.request_id.as_str(), answered.name.as_str()),
+            (2, "login", "Login")
         );
         assert_eq!(
-            run_order(
-                &[
-                    entry("c", true),
-                    entry("gone", true),
-                    entry("a", false),
-                    entry("c", false)
-                ],
-                &placed
-            ),
-            [
-                entry("c", true),
-                entry("a", false),
-                entry("b", true),
-                entry("d", true)
-            ]
+            (answered.kind, answered.method, answered.path.as_slice()),
+            (RequestKind::Graphql, HttpMethod::Post, ["Auth".to_string()].as_slice())
+        );
+        assert_eq!((answered.status, answered.reason.as_str(), answered.millis), (Some(201), "Created", 42));
+        assert_eq!((answered.tests.len(), answered.stop, answered.response), (1, Some(stop), None));
+        assert!(kept.response.is_some());
+        assert!(skipped.skipped && skipped.error.is_none() && !skipped.failed());
+        assert_eq!(
+            failed.error,
+            Some(RunError {
+                code: ErrorCode::HttpTimeout,
+                params: BTreeMap::from([("delay".to_string(), "30 s".to_string())])
+            })
         );
     }
 
+    /// No answer, a script that stopped, or a test that failed; a test skipped is no failure, and
+    /// a request skipped fails nothing.
     #[test]
-    fn a_run_goes_on_follows_the_request_a_script_named_or_stops() {
-        let order: Vec<Placed> = [("a", "Login"), ("b", "Payer"), ("c", "Reçu")]
+    fn a_result_fails_by_its_error_its_stop_or_a_test() {
+        let base = result_of(
+            1,
+            &held("A"),
+            Vec::new(),
+            Ok(answer(vec![test("ok", true, false), test("later", false, true)], None)),
+            false,
+        );
+        let failing_test = RunResult { tests: vec![test("bad", false, false)], ..base.clone() };
+        let stopped = RunResult { stop: Some(ScriptStop::default()), ..base.clone() };
+        let errored = RunResult {
+            error: Some(RunError { code: ErrorCode::HttpTimeout, params: BTreeMap::new() }),
+            ..base.clone()
+        };
+        let skipped = RunResult { skipped: true, ..failing_test.clone() };
+
+        assert!(!base.failed());
+        assert!(failing_test.failed() && stopped.failed() && errored.failed());
+        assert!(!skipped.failed());
+    }
+
+    /// The requests that failed of those that ended, the tests that passed of those that ran.
+    #[test]
+    fn a_report_sums_up_its_failures_and_its_tests() {
+        let base = result_of(
+            1,
+            &held("A"),
+            Vec::new(),
+            Ok(answer(vec![test("a", true, false), test("b", false, false), test("c", false, true)], None)),
+            false,
+        );
+        let clean = RunResult { tests: vec![test("d", true, false)], ..base.clone() };
+
+        let summary = RunSummary::of(&[base, clean]);
+
+        assert_eq!(summary, RunSummary { failures: 1, requests: 2, passed: 2, tests: 3 });
+        assert_eq!(RunSummary::of(&[]), RunSummary::default());
+    }
+
+    /// A request gone when its turn comes ends as the error that says so, under its place.
+    #[test]
+    fn a_request_gone_since_ends_as_its_error() {
+        let placed =
+            Placed { id: "r-9".to_string(), name: "Gone".to_string(), path: vec!["Auth".to_string()] };
+
+        let result =
+            gone(3, &placed, AppError::with(ErrorCode::HttpItemNotFound, String::new(), "id", "r-9"));
+
+        assert_eq!((result.iteration, result.request_id.as_str(), result.name.as_str()), (3, "r-9", "Gone"));
+        assert_eq!(result.path, ["Auth"]);
+        assert_eq!(result.error.unwrap().code, ErrorCode::HttpItemNotFound);
+        assert_eq!(result.status, None);
+    }
+
+    /// On, to the request a script named — by its name —, or to the end; a name not in the
+    /// order ends it too.
+    #[test]
+    fn a_run_goes_on_to_the_next_request_or_where_a_script_points() {
+        let order: Vec<Placed> = ["a", "b", "c"]
             .iter()
-            .map(|(id, name)| Placed {
-                id: (*id).to_string(),
-                name: (*name).to_string(),
-                path: Vec::new(),
-            })
+            .map(|name| Placed { id: (*name).to_string(), name: name.to_uppercase(), path: Vec::new() })
             .collect();
+
         assert_eq!(next_index(&order, 0, None), Some(1));
         assert_eq!(next_index(&order, 2, None), None);
-        let to = |name: &str| Next::To(name.to_string());
-        assert_eq!(next_index(&order, 0, Some(&to("Reçu"))), Some(2));
-        assert_eq!(next_index(&order, 2, Some(&to("Login"))), Some(0));
-        assert_eq!(next_index(&order, 0, Some(&to("Ailleurs"))), None);
+        assert_eq!(next_index(&order, 2, Some(&Next::To("A".to_string()))), Some(0));
+        assert_eq!(next_index(&order, 0, Some(&Next::To("missing".to_string()))), None);
         assert_eq!(next_index(&order, 0, Some(&Next::End)), None);
     }
 
+    /// A script naming its own request again would loop until « Cancel »: one iteration sends
+    /// at most so many, and only stops where it would go on.
     #[test]
-    fn a_result_fails_on_an_error_a_stop_or_a_failed_test_never_when_skipped() {
-        let base = RunResult {
-            iteration: 0,
-            request_id: "a".to_string(),
-            name: "Login".to_string(),
-            path: Vec::new(),
-            kind: RequestKind::Http,
-            method: HttpMethod::Get,
-            status: Some(200),
-            reason: "OK".to_string(),
-            millis: 1,
-            tests: vec![TestResult {
-                passed: true,
-                ..TestResult::default()
-            }],
-            error: None,
-            stop: None,
-            skipped: false,
-            response: None,
-        };
-        assert!(!base.failed());
-        let failing_test = RunResult {
-            tests: vec![TestResult::default()],
-            ..base.clone()
-        };
-        assert!(failing_test.failed());
-        assert!(
-            RunResult {
-                error: Some(RunError {
-                    code: ErrorCode::HttpRefused,
-                    params: BTreeMap::new(),
-                }),
-                ..base.clone()
-            }
-            .failed()
-        );
-        assert!(
-            !RunResult {
-                skipped: true,
-                ..failing_test
-            }
-            .failed()
-        );
+    fn an_iteration_stops_at_the_most_steps_it_sends() {
+        assert!(capped(MAX_STEPS, Some(0)));
+        assert!(!capped(MAX_STEPS - 1, Some(0)));
+        assert!(!capped(MAX_STEPS, None));
     }
 
+    /// « Annuler » reaches the run and the send it is at; a run not under way is cancelled as far
+    /// as anyone asks, and answers no send; leaving cancels them all.
     #[test]
-    fn a_send_names_the_run_it_belongs_to() {
-        assert_eq!(run_of("run:7#0.3"), Some("7"));
-        assert_eq!(run_of("send-7"), None);
+    fn a_run_under_way_is_cancelled_with_the_send_it_is_at() {
+        let runs = Runs::default();
+        runs.start("r-1");
+        runs.start("r-2");
+        assert!(!runs.cancelled("r-1"));
+
+        runs.at("r-1", "run:r-1#1.1");
+        runs.at("missing", "x");
+
+        assert_eq!(runs.cancel("r-1"), Some(Some("run:r-1#1.1".to_string())));
+        assert!(runs.cancelled("r-1"));
+        assert_eq!(runs.cancel("missing"), None);
+        assert!(runs.cancelled("missing"));
+        runs.cancel_all();
+        assert!(runs.cancelled("r-2"));
+        runs.finish("r-2");
+        assert_eq!(runs.cancel("r-2"), None);
     }
 }

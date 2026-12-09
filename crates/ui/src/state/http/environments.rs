@@ -3,9 +3,7 @@
 //! typed until they are written, once the keys rest; every other write is read back.
 
 use engine::folders::model::FolderColour;
-use engine::http::environments::{
-    Environment, EnvironmentPatch, HttpEnvironments, Variable, VariableKind,
-};
+use engine::http::environments::{Environment, EnvironmentPatch, HttpEnvironments, Variable, VariableKind};
 use i18n::keys;
 
 use crate::api;
@@ -17,7 +15,7 @@ use crate::state::query::QueryCell;
 
 /// In the library's preferences: the environment a request is sent with belongs to its
 /// collections.
-pub const ACTIVE_KEY: &str = "devnotes.notes.http.environment";
+pub const ACTIVE_KEY: &str = "notes.http.environment";
 
 /// How long the keys rest before a table is written, in seconds.
 const SAVE_AFTER: f64 = 0.4;
@@ -31,7 +29,7 @@ pub enum Target {
 }
 
 /// What the page asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Asked {
     Select(Target),
     Create(String),
@@ -83,10 +81,7 @@ pub struct Environments {
 
 impl Environments {
     pub fn restore(&mut self, preferences: &Preferences) {
-        self.active = preferences
-            .get(ACTIVE_KEY)
-            .filter(|id| !id.is_empty())
-            .map(str::to_owned);
+        self.active = preferences.get(ACTIVE_KEY).filter(|id| !id.is_empty()).map(str::to_owned);
     }
 
     pub fn remember(&self, preferences: &mut Preferences) {
@@ -156,10 +151,7 @@ impl Environments {
         let write = match &typed.target {
             Target::Globals => api::http::save_globals(backend, rows),
             Target::Environment(id) => {
-                let patch = EnvironmentPatch {
-                    variables: Some(rows),
-                    ..EnvironmentPatch::default()
-                };
+                let patch = EnvironmentPatch { variables: Some(rows), ..EnvironmentPatch::default() };
                 api::http::save_environment(backend, id.clone(), patch)
             }
         };
@@ -167,36 +159,27 @@ impl Environments {
     }
 
     pub fn ask(&mut self, backend: &Backend, asked: Asked, now: f64) {
-        let patch =
-            |patch: EnvironmentPatch, id: String| api::http::save_environment(backend, id, patch);
+        let patch = |patch: EnvironmentPatch, id: String| api::http::save_environment(backend, id, patch);
         match asked {
             Asked::Select(target) => {
                 self.flush(backend);
                 self.target = target;
             }
             Asked::Create(name) => {
+                self.flush(backend);
                 let write = api::http::create_environment(backend, name);
                 self.writes.push(write);
             }
             Asked::Rename { id, name } => {
-                let change = EnvironmentPatch {
-                    name: Some(name),
-                    ..EnvironmentPatch::default()
-                };
+                let change = EnvironmentPatch { name: Some(name), ..EnvironmentPatch::default() };
                 self.writes.push(patch(change, id));
             }
             Asked::Recolour { id, colour } => {
-                let change = EnvironmentPatch {
-                    colour: Some(colour),
-                    ..EnvironmentPatch::default()
-                };
+                let change = EnvironmentPatch { colour: Some(colour), ..EnvironmentPatch::default() };
                 self.writes.push(patch(change, id));
             }
             Asked::Protect { id, protect } => {
-                let change = EnvironmentPatch {
-                    protected: Some(protect),
-                    ..EnvironmentPatch::default()
-                };
+                let change = EnvironmentPatch { protected: Some(protect), ..EnvironmentPatch::default() };
                 self.writes.push(patch(change, id));
             }
             Asked::Duplicate { id, name } => {
@@ -207,23 +190,14 @@ impl Environments {
             Asked::Delete(id) => self.delete(backend, id),
             Asked::Use(id) => self.choose(Some(id)),
             Asked::Rows(rows) => {
-                self.typed = Some(Typed {
-                    target: self.target.clone(),
-                    rows,
-                    at: now,
-                    writing: false,
-                });
+                self.typed = Some(Typed { target: self.target.clone(), rows, at: now, writing: false });
             }
         }
     }
 
     fn delete(&mut self, backend: &Backend, id: String) {
         let gone = Target::Environment(id.clone());
-        if self
-            .typed
-            .as_ref()
-            .is_some_and(|typed| typed.target == gone)
-        {
+        if self.typed.as_ref().is_some_and(|typed| typed.target == gone) {
             self.typed = None;
         }
         if self.target == gone {
@@ -239,31 +213,23 @@ impl Environments {
     /// value to type.
     pub fn define(&mut self, backend: &Backend, name: String, now: f64) {
         self.flush(backend);
-        self.target = self.active().map_or(Target::Globals, |active| {
-            Target::Environment(active.id.clone())
-        });
+        self.target = self
+            .active()
+            .map_or(Target::Globals, |active| Target::Environment(active.id.clone()));
         if self.rows().iter().any(|row| row.name == name) {
             return;
         }
         let mut rows = self.rows().to_vec();
-        rows.push(Variable {
-            name,
-            kind: VariableKind::Text,
-            ..Variable::default()
-        });
+        rows.push(Variable { name, kind: VariableKind::Text, ..Variable::default() });
         self.ask(backend, Asked::Rows(rows), now);
     }
 
     pub fn all(&self) -> &[Environment] {
-        self.sets
-            .value()
-            .map_or(&[], |sets| sets.environments.as_slice())
+        self.sets.value().map_or(&[], |sets| sets.environments.as_slice())
     }
 
     pub fn globals(&self) -> &[Variable] {
-        self.sets
-            .value()
-            .map_or(&[], |sets| sets.globals.as_slice())
+        self.sets.value().map_or(&[], |sets| sets.globals.as_slice())
     }
 
     pub fn is_loaded(&self) -> bool {
@@ -298,15 +264,10 @@ impl Environments {
 
     /// What the page's table shows: the rows as typed, until they are read back.
     pub fn rows(&self) -> &[Variable] {
-        if let Some(typed) = self
-            .typed
-            .as_ref()
-            .filter(|typed| typed.target == self.target)
-        {
+        if let Some(typed) = self.typed.as_ref().filter(|typed| typed.target == self.target) {
             return &typed.rows;
         }
-        self.shown()
-            .map_or_else(|| self.globals(), |shown| shown.variables.as_slice())
+        self.shown().map_or_else(|| self.globals(), |shown| shown.variables.as_slice())
     }
 
     pub fn asking(&self) -> Option<&str> {

@@ -12,12 +12,9 @@ use platform::dialog::FileDialog;
 use crate::backend::{Backend, Pending};
 
 /// `json` stays on the way in: an export written before the archive is still importable.
-const READABLE: [&str; 2] = ["devnotes", "json"];
+const READABLE: [&str; 2] = [brand::EXTENSION, "json"];
 
-pub fn pick_bundle(
-    backend: &Backend,
-    dialog: Arc<dyn FileDialog + Send + Sync>,
-) -> Pending<Option<PathBuf>> {
+pub fn pick_bundle(backend: &Backend, dialog: Arc<dyn FileDialog + Send + Sync>) -> Pending<Option<PathBuf>> {
     backend.compute(move |_| Ok(dialog.open_of(&READABLE)))
 }
 
@@ -30,7 +27,7 @@ pub fn choose_destination(
 }
 
 pub fn count(backend: &Backend, scope: ExportScope) -> Pending<u32> {
-    backend.db(move |engine| transfer::count_export(engine, scope))
+    backend.db(move |engine| transfer::count_export(engine, &scope))
 }
 
 pub fn export(
@@ -39,21 +36,17 @@ pub fn export(
     scope: ExportScope,
     passphrase: Option<String>,
 ) -> Pending<ExportReport> {
-    backend.db(move |engine| transfer::export_notes(engine, path, scope, passphrase))
+    backend.spawn(move |engine| transfer::export_notes(engine, path, scope, passphrase))
 }
 
 pub fn is_protected(backend: &Backend, path: String) -> Pending<bool> {
-    backend.compute(move |_| transfer::export_is_protected(path))
+    backend.compute(move |_| transfer::export_is_protected(&path))
 }
 
-pub fn import(
-    backend: &Backend,
-    path: String,
-    passphrase: Option<String>,
-) -> Pending<ImportReport> {
-    backend.db(move |engine| transfer::import_notes(engine, path, passphrase))
+pub fn import(backend: &Backend, path: String, passphrase: Option<String>) -> Pending<ImportReport> {
+    backend.spawn(move |engine| transfer::import_notes(engine, path, passphrase))
 }
 
 pub fn share(backend: &Backend, ids: Vec<String>) -> Pending<String> {
-    backend.db(move |engine| transfer::share_notes(engine, ids))
+    backend.db(move |engine| transfer::share_notes(engine, &ids))
 }

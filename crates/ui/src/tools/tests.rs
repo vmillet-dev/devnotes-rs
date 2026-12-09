@@ -26,19 +26,13 @@ fn click(harness: &mut Harness<'_, Bench>, id: &str) {
 }
 
 fn present(harness: &Harness<'_, Bench>, id: &str) -> bool {
-    harness
-        .query_by(|node| node.author_id() == Some(id))
-        .is_some()
+    harness.query_by(|node| node.author_id() == Some(id)).is_some()
 }
 
 fn type_search(harness: &mut Harness<'_, Bench>, text: &str) {
-    harness
-        .get_by(|node| node.author_id() == Some("tools-search"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("tools-search")).focus();
     harness.step();
-    harness
-        .get_by(|node| node.author_id() == Some("tools-search"))
-        .type_text(text);
+    harness.get_by(|node| node.author_id() == Some("tools-search")).type_text(text);
     settle(harness);
 }
 
@@ -61,10 +55,7 @@ fn the_home_lists_the_catalogue_and_says_how_many() {
 
     assert_eq!(entries(&harness).len(), 32);
     let count = harness.get_by(|node| node.author_id() == Some("tools-count"));
-    assert_eq!(
-        count.accesskit_node().value().as_deref(),
-        Some("32 utilities, all offline")
-    );
+    assert_eq!(count.accesskit_node().value().as_deref(), Some("32 utilities, all offline"));
 }
 
 #[test]

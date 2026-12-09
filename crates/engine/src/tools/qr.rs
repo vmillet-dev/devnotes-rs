@@ -5,7 +5,6 @@ use std::fmt::Write as _;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use qrcode::bits::Bits;
 use qrcode::{Color, EcLevel, QrCode, Version};
-use serde::{Deserialize, Serialize};
 
 use super::files::{self, FileProblem};
 use crate::count::saturating_u32;
@@ -17,14 +16,9 @@ const SVG_PIXELS_PER_MODULE: u32 = 8;
 const VCARD_LINE_OCTETS: usize = 75;
 
 /// What `mailto:` leaves alone in a subject or a body: RFC 6068's unreserved characters.
-const MAILTO: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'_')
-    .remove(b'.')
-    .remove(b'~');
+const MAILTO: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QrCorrection {
     Low,
     Medium,
@@ -53,60 +47,30 @@ impl QrCorrection {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WifiSecurity {
     Wpa,
     Wep,
     Open,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum QrContent {
-    Text {
-        text: String,
-    },
-    Url {
-        url: String,
-    },
-    Wifi {
-        ssid: String,
-        password: String,
-        security: WifiSecurity,
-        hidden: bool,
-    },
-    Email {
-        to: String,
-        subject: String,
-        body: String,
-    },
-    Contact {
-        name: String,
-        phone: String,
-        email: String,
-        organisation: String,
-    },
+    Text { text: String },
+    Url { url: String },
+    Wifi { ssid: String, password: String, security: WifiSecurity, hidden: bool },
+    Email { to: String, subject: String, body: String },
+    Contact { name: String, phone: String, email: String, organisation: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct QrRequest {
     pub content: QrContent,
     pub correction: QrCorrection,
     pub margin: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QrAnswer {
     Empty,
     TooLong {
@@ -129,19 +93,13 @@ pub enum QrAnswer {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QrFormat {
     Svg,
     Png,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SavedCode {
     Saved { bytes: u32 },
     Nothing,
@@ -178,12 +136,7 @@ impl Drawn {
                     x += 1;
                 }
                 let run = x - start;
-                let _ = write!(
-                    path,
-                    "M{},{}h{run}v1h-{run}z",
-                    start + self.margin,
-                    y + self.margin
-                );
+                let _ = write!(path, "M{},{}h{run}v1h-{run}z", start + self.margin, y + self.margin);
             }
         }
         path
@@ -243,9 +196,7 @@ pub fn describe(request: &QrRequest) -> QrAnswer {
 
 /// Byte mode whatever the text: the capacity then reads in the bytes the user typed.
 fn byte_capacity(version: i16, level: EcLevel) -> usize {
-    let data_bits = Bits::new(Version::Normal(version))
-        .max_len(level)
-        .unwrap_or(0);
+    let data_bits = Bits::new(Version::Normal(version)).max_len(level).unwrap_or(0);
     let count_bits = if version <= 9 { 8 } else { 16 };
     data_bits.saturating_sub(4 + count_bits) / 8
 }
@@ -258,11 +209,7 @@ fn draw(payload: &str, version: i16, request: &QrRequest) -> Option<Drawn> {
     let code = QrCode::with_bits(bits, level).ok()?;
     Some(Drawn {
         width: code.width(),
-        dark: code
-            .to_colors()
-            .into_iter()
-            .map(|colour| colour == Color::Dark)
-            .collect(),
+        dark: code.to_colors().into_iter().map(|colour| colour == Color::Dark).collect(),
         margin: request.margin.min(MAX_MARGIN) as usize,
     })
 }
@@ -311,9 +258,7 @@ pub fn save(request: &QrRequest, format: QrFormat, path: &str) -> SavedCode {
         },
     };
     match files::write(path, &bytes) {
-        Ok(()) => SavedCode::Saved {
-            bytes: saturating_u32(bytes.len()),
-        },
+        Ok(()) => SavedCode::Saved { bytes: saturating_u32(bytes.len()) },
         Err(problem) => SavedCode::Failed { problem },
     }
 }
@@ -321,10 +266,7 @@ pub fn save(request: &QrRequest, format: QrFormat, path: &str) -> SavedCode {
 /// What the clipboard takes: RGBA at the PNG's scale, or nothing when there is no code.
 pub fn rgba(request: &QrRequest) -> Option<(u32, Vec<u8>)> {
     let (pixels, grey) = drawn(request)?.raster(PNG_PIXELS_PER_MODULE as usize);
-    let rgba = grey
-        .into_iter()
-        .flat_map(|value| [value, value, value, u8::MAX])
-        .collect();
+    let rgba = grey.into_iter().flat_map(|value| [value, value, value, u8::MAX]).collect();
     Some((pixels, rgba))
 }
 
@@ -336,22 +278,14 @@ pub(crate) fn payload(content: &QrContent) -> Option<String> {
             let url = url.trim();
             (!url.is_empty()).then(|| url.to_owned())
         }
-        QrContent::Wifi {
-            ssid,
-            password,
-            security,
-            hidden,
-        } => (!ssid.is_empty()).then(|| wifi(ssid, password, *security, *hidden)),
+        QrContent::Wifi { ssid, password, security, hidden } => {
+            (!ssid.is_empty()).then(|| wifi(ssid, password, *security, *hidden))
+        }
         QrContent::Email { to, subject, body } => {
             let to = to.trim();
             (!to.is_empty()).then(|| mailto(to, subject, body))
         }
-        QrContent::Contact {
-            name,
-            phone,
-            email,
-            organisation,
-        } => {
+        QrContent::Contact { name, phone, email, organisation } => {
             let card = Card {
                 name: name.trim(),
                 phone: phone.trim(),
@@ -367,9 +301,7 @@ pub(crate) fn payload(content: &QrContent) -> Option<String> {
 fn has_scheme(url: &str) -> bool {
     url.split_once(':').is_some_and(|(scheme, _)| {
         scheme.starts_with(|c: char| c.is_ascii_alphabetic())
-            && scheme
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-'))
+            && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-'))
     })
 }
 
@@ -408,11 +340,7 @@ fn mailto(to: &str, subject: &str, body: &str) -> String {
         .filter(|(_, value)| !value.is_empty())
         .map(|(name, value)| format!("{name}={}", utf8_percent_encode(value, MAILTO)))
         .collect();
-    if fields.is_empty() {
-        format!("mailto:{to}")
-    } else {
-        format!("mailto:{to}?{}", fields.join("&"))
-    }
+    if fields.is_empty() { format!("mailto:{to}") } else { format!("mailto:{to}?{}", fields.join("&")) }
 }
 
 struct Card<'a> {
@@ -446,21 +374,13 @@ impl Card<'_> {
             format!("N:{};{};;;", escape_vcard(family), escape_vcard(given)),
             format!("FN:{}", escape_vcard(shown)),
         ];
-        for (property, value) in [
-            ("ORG", self.organisation),
-            ("TEL", self.phone),
-            ("EMAIL", self.email),
-        ] {
+        for (property, value) in [("ORG", self.organisation), ("TEL", self.phone), ("EMAIL", self.email)] {
             if !value.is_empty() {
                 lines.push(format!("{property}:{}", escape_vcard(value)));
             }
         }
         lines.push("END:VCARD".to_owned());
-        lines
-            .iter()
-            .map(|line| fold(line))
-            .collect::<Vec<_>>()
-            .join("\r\n")
+        lines.iter().map(|line| fold(line)).collect::<Vec<_>>().join("\r\n")
     }
 }
 
@@ -500,33 +420,20 @@ mod tests {
     use super::*;
 
     fn request(content: QrContent, correction: QrCorrection) -> QrRequest {
-        QrRequest {
-            content,
-            correction,
-            margin: 4,
-        }
+        QrRequest { content, correction, margin: 4 }
     }
 
     fn url(url: &str) -> QrContent {
-        QrContent::Url {
-            url: url.to_owned(),
-        }
+        QrContent::Url { url: url.to_owned() }
     }
 
     fn text(text: &str) -> QrContent {
-        QrContent::Text {
-            text: text.to_owned(),
-        }
+        QrContent::Text { text: text.to_owned() }
     }
 
     fn wifi_payload(ssid: &str, password: &str, security: WifiSecurity, hidden: bool) -> String {
-        payload(&QrContent::Wifi {
-            ssid: ssid.to_owned(),
-            password: password.to_owned(),
-            security,
-            hidden,
-        })
-        .unwrap()
+        payload(&QrContent::Wifi { ssid: ssid.to_owned(), password: password.to_owned(), security, hidden })
+            .unwrap()
     }
 
     fn contact(name: &str, phone: &str, email: &str, organisation: &str) -> Option<String> {
@@ -540,21 +447,10 @@ mod tests {
 
     #[test]
     fn a_url_of_22_bytes_is_a_version_2_at_medium_with_26_bytes_of_room() {
-        let answer = describe(&request(
-            url("https://exemple.fr/doc"),
-            QrCorrection::Medium,
-        ));
+        let answer = describe(&request(url("https://exemple.fr/doc"), QrCorrection::Medium));
 
-        let QrAnswer::Code {
-            version,
-            modules,
-            bytes,
-            capacity,
-            recoverable,
-            side,
-            missing_scheme,
-            ..
-        } = answer
+        let QrAnswer::Code { version, modules, bytes, capacity, recoverable, side, missing_scheme, .. } =
+            answer
         else {
             panic!("a code, not {answer:?}");
         };
@@ -565,19 +461,12 @@ mod tests {
 
     #[test]
     fn the_modules_are_the_ones_the_crate_draws_for_that_version() {
-        let drawn = drawn(&request(
-            url("https://exemple.fr/doc"),
-            QrCorrection::Medium,
-        ))
-        .unwrap();
+        let drawn = drawn(&request(url("https://exemple.fr/doc"), QrCorrection::Medium)).unwrap();
         let reference =
             QrCode::with_version("https://exemple.fr/doc", Version::Normal(2), EcLevel::M).unwrap();
 
-        let expected: Vec<bool> = reference
-            .to_colors()
-            .into_iter()
-            .map(|colour| colour == Color::Dark)
-            .collect();
+        let expected: Vec<bool> =
+            reference.to_colors().into_iter().map(|colour| colour == Color::Dark).collect();
         assert_eq!(drawn.dark, expected);
         // The top-left finder: a dark 7×7 ring around a light ring around a dark 3×3.
         assert!((0..7).all(|i| drawn.is_dark(i, 0) && drawn.is_dark(0, i)));
@@ -588,8 +477,7 @@ mod tests {
     #[test]
     fn each_level_has_its_byte_capacity_from_version_1_to_40() {
         let capacities = |version| {
-            [EcLevel::L, EcLevel::M, EcLevel::Q, EcLevel::H]
-                .map(|level| byte_capacity(version, level))
+            [EcLevel::L, EcLevel::M, EcLevel::Q, EcLevel::H].map(|level| byte_capacity(version, level))
         };
 
         assert_eq!(capacities(1), [17, 14, 11, 7]);
@@ -599,20 +487,14 @@ mod tests {
 
     #[test]
     fn a_higher_level_takes_a_larger_code_for_the_same_text() {
-        let version =
-            |correction| match describe(&request(url("https://exemple.fr/doc"), correction)) {
-                QrAnswer::Code { version, .. } => version,
-                other => panic!("a code, not {other:?}"),
-            };
+        let version = |correction| match describe(&request(url("https://exemple.fr/doc"), correction)) {
+            QrAnswer::Code { version, .. } => version,
+            other => panic!("a code, not {other:?}"),
+        };
 
         assert_eq!(
-            [
-                QrCorrection::Low,
-                QrCorrection::Medium,
-                QrCorrection::Quartile,
-                QrCorrection::High
-            ]
-            .map(version),
+            [QrCorrection::Low, QrCorrection::Medium, QrCorrection::Quartile, QrCorrection::High]
+                .map(version),
             [2, 2, 3, 3]
         );
     }
@@ -621,25 +503,13 @@ mod tests {
     fn a_payload_past_version_40_says_the_maximum() {
         let answer = describe(&request(text(&"a".repeat(1274)), QrCorrection::High));
 
-        assert_eq!(
-            answer,
-            QrAnswer::TooLong {
-                bytes: 1274,
-                maximum: 1273
-            }
-        );
+        assert_eq!(answer, QrAnswer::TooLong { bytes: 1274, maximum: 1273 });
     }
 
     #[test]
     fn nothing_to_encode_is_empty_not_a_code() {
-        assert_eq!(
-            describe(&request(text(""), QrCorrection::Medium)),
-            QrAnswer::Empty
-        );
-        assert_eq!(
-            describe(&request(url("  "), QrCorrection::Medium)),
-            QrAnswer::Empty
-        );
+        assert_eq!(describe(&request(text(""), QrCorrection::Medium)), QrAnswer::Empty);
+        assert_eq!(describe(&request(url("  "), QrCorrection::Medium)), QrAnswer::Empty);
         assert_eq!(contact(" ", "", "", ""), None);
     }
 
@@ -647,12 +517,7 @@ mod tests {
     fn a_url_without_a_scheme_is_said_not_mended() {
         let answer = describe(&request(url("exemple.fr/doc"), QrCorrection::Medium));
 
-        let QrAnswer::Code {
-            payload,
-            missing_scheme,
-            ..
-        } = answer
-        else {
+        let QrAnswer::Code { payload, missing_scheme, .. } = answer else {
             panic!("a code");
         };
         assert_eq!(payload, "exemple.fr/doc");
@@ -671,10 +536,7 @@ mod tests {
             wifi_payload("Maison", "secret", WifiSecurity::Wep, true),
             "WIFI:T:WEP;S:Maison;P:secret;H:true;;"
         );
-        assert_eq!(
-            wifi_payload("Invités", "ignoré", WifiSecurity::Open, false),
-            "WIFI:T:nopass;S:Invités;;"
-        );
+        assert_eq!(wifi_payload("Invités", "ignoré", WifiSecurity::Open, false), "WIFI:T:nopass;S:Invités;;");
     }
 
     #[test]
@@ -698,13 +560,7 @@ mod tests {
     #[test]
     fn a_contact_is_a_vcard_3_with_its_values_escaped() {
         assert_eq!(
-            contact(
-                "Ada Lovelace",
-                "+33 6 12 34 56 78",
-                "ada@exemple.fr",
-                "Analytical; Engines"
-            )
-            .unwrap(),
+            contact("Ada Lovelace", "+33 6 12 34 56 78", "ada@exemple.fr", "Analytical; Engines").unwrap(),
             [
                 "BEGIN:VCARD",
                 "VERSION:3.0",
@@ -717,25 +573,15 @@ mod tests {
             ]
             .join("\r\n")
         );
-        assert!(
-            contact("", "", "", "DevNotes")
-                .unwrap()
-                .contains("N:;;;;\r\nFN:DevNotes")
-        );
+        assert!(contact("", "", "", "Notebook").unwrap().contains("N:;;;;\r\nFN:Notebook"));
     }
 
     #[test]
     fn a_long_vcard_line_is_folded_at_75_octets_between_characters() {
         let card = contact("", "", "", &"é".repeat(60)).unwrap();
-        let org = card
-            .lines()
-            .skip_while(|line| !line.starts_with("ORG:"))
-            .collect::<Vec<_>>();
+        let org = card.lines().skip_while(|line| !line.starts_with("ORG:")).collect::<Vec<_>>();
 
-        assert!(
-            card.lines()
-                .all(|line| line.trim_end_matches('\r').len() <= 75)
-        );
+        assert!(card.lines().all(|line| line.trim_end_matches('\r').len() <= 75));
         assert!(org[1].starts_with(' '));
         assert_eq!(
             org.iter()
@@ -751,7 +597,7 @@ mod tests {
 
     #[test]
     fn the_path_covers_every_dark_module_inside_the_margin() {
-        let drawn = drawn(&request(text("DevNotes"), QrCorrection::Low)).unwrap();
+        let drawn = drawn(&request(text("Notebook"), QrCorrection::Low)).unwrap();
         let path = drawn.path();
 
         let covered: usize = path
@@ -766,7 +612,7 @@ mod tests {
 
     #[test]
     fn the_svg_file_is_the_preview_on_white() {
-        let drawn = drawn(&request(text("DevNotes"), QrCorrection::Low)).unwrap();
+        let drawn = drawn(&request(text("Notebook"), QrCorrection::Low)).unwrap();
         let file = svg(&drawn);
 
         assert!(file.contains(r#"viewBox="0 0 29 29" width="232" height="232""#));
@@ -776,7 +622,7 @@ mod tests {
 
     #[test]
     fn the_png_is_ten_pixels_a_module_with_its_margin_white() {
-        let drawn = drawn(&request(text("DevNotes"), QrCorrection::Low)).unwrap();
+        let drawn = drawn(&request(text("Notebook"), QrCorrection::Low)).unwrap();
         let bytes = png(&drawn).unwrap();
 
         let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
@@ -793,10 +639,7 @@ mod tests {
     #[test]
     fn a_margin_is_capped_and_zero_is_allowed() {
         let side = |margin| {
-            let request = QrRequest {
-                margin,
-                ..request(text("DevNotes"), QrCorrection::Low)
-            };
+            let request = QrRequest { margin, ..request(text("Notebook"), QrCorrection::Low) };
             match describe(&request) {
                 QrAnswer::Code { side, .. } => side,
                 other => panic!("a code, not {other:?}"),
@@ -810,30 +653,90 @@ mod tests {
     fn saving_writes_the_chosen_format_and_says_its_size() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("qr.svg").to_string_lossy().into_owned();
-        let code = request(text("DevNotes"), QrCorrection::Low);
+        let code = request(text("Notebook"), QrCorrection::Low);
 
         let saved = save(&code, QrFormat::Svg, &path);
 
         let written = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(
-            saved,
-            SavedCode::Saved {
-                bytes: saturating_u32(written.len())
-            }
-        );
+        assert_eq!(saved, SavedCode::Saved { bytes: saturating_u32(written.len()) });
         assert!(written.starts_with("<svg"));
-        assert_eq!(
-            save(&request(text(""), QrCorrection::Low), QrFormat::Png, &path),
-            SavedCode::Nothing
-        );
+        assert_eq!(save(&request(text(""), QrCorrection::Low), QrFormat::Png, &path), SavedCode::Nothing);
     }
 
     #[test]
     fn the_clipboard_gets_opaque_rgba_at_the_png_scale() {
-        let (pixels, rgba) = rgba(&request(text("DevNotes"), QrCorrection::Low)).unwrap();
+        let (pixels, rgba) = rgba(&request(text("Notebook"), QrCorrection::Low)).unwrap();
 
         assert_eq!(pixels, 290);
         assert_eq!(rgba.len(), 290 * 290 * 4);
         assert!(rgba.chunks(4).all(|pixel| pixel[3] == u8::MAX));
+    }
+
+    /// Byte for byte what a code holds, the version past nine counting its length on more bits.
+    #[test]
+    fn a_text_as_long_as_a_version_holds_is_that_version() {
+        for correction in [QrCorrection::Low, QrCorrection::High] {
+            for version in [1, 9, 10, 40] {
+                let room = byte_capacity(version, correction.level());
+                let answer = describe(&request(text(&"a".repeat(room)), correction));
+                let QrAnswer::Code { version: drawn, capacity, bytes, .. } = answer else {
+                    panic!("{version}: {answer:?}");
+                };
+                assert_eq!((drawn, capacity), (u32::from(version.unsigned_abs()), bytes));
+            }
+        }
+    }
+
+    #[test]
+    fn a_scheme_is_spelled_as_rfc_3986_spells_one() {
+        for (url, spelled) in [
+            ("https://a", true),
+            ("git+ssh://a", true),
+            ("x-app:a", true),
+            ("h2:a", true),
+            ("2h:a", false),
+            ("ex.fr:80/a", false),
+            ("a/b", false),
+        ] {
+            assert_eq!(has_scheme(url), spelled, "{url}");
+        }
+    }
+
+    /// A text is not asked for a scheme.
+    #[test]
+    fn only_a_url_is_said_to_miss_its_scheme() {
+        for (content, missing) in
+            [(url("exemple.fr"), true), (url("https://exemple.fr"), false), (text("exemple.fr"), false)]
+        {
+            let QrAnswer::Code { missing_scheme, .. } = describe(&request(content, QrCorrection::Medium))
+            else {
+                panic!("no code");
+            };
+            assert_eq!(missing_scheme, missing);
+        }
+    }
+
+    /// A line of exactly its room is not folded; a line goes on with its space counted.
+    #[test]
+    fn a_vcard_line_is_folded_past_its_room_and_no_sooner() {
+        let room = VCARD_LINE_OCTETS;
+
+        assert_eq!(fold(&"a".repeat(room)), "a".repeat(room));
+        let folded = fold(&"a".repeat(room * 2));
+        let lines: Vec<&str> = folded.split("\r\n").collect();
+        assert_eq!(lines.iter().map(|line| line.len()).collect::<Vec<_>>(), [room, room, 2]);
+        assert!(lines[1..].iter().all(|line| line.starts_with(' ')));
+    }
+
+    /// A viewer reads the PNG as it was drawn: eight bits of grey a pixel.
+    #[test]
+    fn the_png_says_how_its_pixels_are_written() {
+        let drawn = drawn(&request(text("a"), QrCorrection::Low)).unwrap();
+
+        let bytes = png(&drawn).unwrap();
+
+        let reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
+        let info = reader.info();
+        assert_eq!((info.color_type, info.bit_depth), (png::ColorType::Grayscale, png::BitDepth::Eight));
     }
 }

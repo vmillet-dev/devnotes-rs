@@ -22,7 +22,7 @@ pub enum Switch {
 }
 
 /// What the dialog asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Asked {
     /// On the tab it was opened from.
     Open(String),
@@ -48,12 +48,7 @@ struct Question {
 }
 
 fn fresh_options() -> CodeOptions {
-    CodeOptions {
-        resolve_variables: true,
-        include_secrets: false,
-        multiline: true,
-        follow_redirects: false,
-    }
+    CodeOptions { resolve_variables: true, include_secrets: false, multiline: true, follow_redirects: false }
 }
 
 #[derive(Default)]

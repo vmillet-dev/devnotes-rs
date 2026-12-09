@@ -49,14 +49,10 @@ pub enum Connection {
     Adsl,
 }
 
-const CONNECTIONS: [(Connection, u64); 3] = [
-    (Connection::Fibre, 1_000_000_000),
-    (Connection::Mobile4g, 30_000_000),
-    (Connection::Adsl, 10_000_000),
-];
+const CONNECTIONS: [(Connection, u64); 3] =
+    [(Connection::Fibre, 1_000_000_000), (Connection::Mobile4g, 30_000_000), (Connection::Adsl, 10_000_000)];
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TransferRequest {
     /// A quantity, with its unit or without one.
     pub size: String,
@@ -69,8 +65,7 @@ pub struct TransferRequest {
 }
 
 /// A length of time to the nearest second, for the front to spell. Past a year it stays in days.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TransferTime {
     pub days: u32,
     pub hours: u32,
@@ -80,8 +75,7 @@ pub struct TransferTime {
     pub under_a_second: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConnectionEstimate {
     /// `None` for the rate typed.
     pub connection: Option<Connection>,
@@ -97,12 +91,7 @@ pub enum TransferField {
     Rate,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TransferAnswer {
     Estimated {
         /// At the rate typed, slowed by the efficiency.
@@ -145,49 +134,32 @@ fn span(seconds: Decimal) -> TransferTime {
 fn rate_bits(text: &str, unit: RateUnit) -> Result<Decimal, TransferAnswer> {
     let field = TransferField::Rate;
     let (value, end) = numbers::leading_number(text).map_err(|problem| match problem {
-        NumberProblem::Unreadable(at) => TransferAnswer::Unreadable {
-            field,
-            at: saturating_u32(at) + 1,
-        },
+        NumberProblem::Unreadable(at) => TransferAnswer::Unreadable { field, at: saturating_u32(at) + 1 },
         NumberProblem::TooLarge => TransferAnswer::TooLarge,
     })?;
     if value.is_sign_negative() && !value.is_zero() {
         let at = text.chars().position(|c| c == '-').unwrap_or(0);
-        return Err(TransferAnswer::Negative {
-            field,
-            at: saturating_u32(at) + 1,
-        });
+        return Err(TransferAnswer::Negative { field, at: saturating_u32(at) + 1 });
     }
     let rest: String = text.chars().skip(end).collect();
     if !rest.trim().is_empty() {
         let at = end + rest.chars().take_while(|c| c.is_whitespace()).count();
-        return Err(TransferAnswer::Unreadable {
-            field,
-            at: saturating_u32(at) + 1,
-        });
+        return Err(TransferAnswer::Unreadable { field, at: saturating_u32(at) + 1 });
     }
     if value.is_zero() {
         return Err(TransferAnswer::ZeroRate);
     }
-    value
-        .checked_mul(unit.bits())
-        .ok_or(TransferAnswer::TooLarge)
+    value.checked_mul(unit.bits()).ok_or(TransferAnswer::TooLarge)
 }
 
 pub fn estimate(request: &TransferRequest) -> TransferAnswer {
     let bits = match sizes::read_quantity(&request.size, request.size_unit) {
         Ok((bits, ..)) => bits,
         Err(QuantityProblem::Unreadable(at)) => {
-            return TransferAnswer::Unreadable {
-                field: TransferField::Size,
-                at,
-            };
+            return TransferAnswer::Unreadable { field: TransferField::Size, at };
         }
         Err(QuantityProblem::Negative(at)) => {
-            return TransferAnswer::Negative {
-                field: TransferField::Size,
-                at,
-            };
+            return TransferAnswer::Negative { field: TransferField::Size, at };
         }
         Err(QuantityProblem::TooLarge) => return TransferAnswer::TooLarge,
     };
@@ -195,9 +167,7 @@ pub fn estimate(request: &TransferRequest) -> TransferAnswer {
         Ok(rate) => rate,
         Err(refused) => return refused,
     };
-    let efficiency = request
-        .efficiency
-        .clamp(EFFICIENCY_PERCENT.0, EFFICIENCY_PERCENT.1);
+    let efficiency = request.efficiency.clamp(EFFICIENCY_PERCENT.0, EFFICIENCY_PERCENT.1);
     let share = Decimal::from(efficiency) / Decimal::ONE_HUNDRED;
 
     let time_at = |rate: Decimal| bits.checked_div(rate * share);
@@ -248,24 +218,15 @@ mod tests {
 
     fn spans(answer: &TransferAnswer) -> (TransferTime, TransferTime, &[ConnectionEstimate]) {
         match answer {
-            TransferAnswer::Estimated {
-                estimate,
-                theoretical,
-                connections,
-                ..
-            } => (*estimate, *theoretical, connections),
+            TransferAnswer::Estimated { estimate, theoretical, connections, .. } => {
+                (*estimate, *theoretical, connections)
+            }
             other => panic!("{other:?}"),
         }
     }
 
     fn of(days: u32, hours: u32, minutes: u32, seconds: u32) -> TransferTime {
-        TransferTime {
-            days,
-            hours,
-            minutes,
-            seconds,
-            under_a_second: false,
-        }
+        TransferTime { days, hours, minutes, seconds, under_a_second: false }
     }
 
     #[test]
@@ -300,18 +261,13 @@ mod tests {
 
     #[test]
     fn the_efficiency_is_held_between_half_and_all_of_the_rate() {
-        let TransferAnswer::Estimated { efficiency, .. } =
-            ask("1", "1", RateUnit::GigabitPerSecond, 10)
+        let TransferAnswer::Estimated { efficiency, .. } = ask("1", "1", RateUnit::GigabitPerSecond, 10)
         else {
             panic!()
         };
         assert_eq!(efficiency, 50);
-        let TransferAnswer::Estimated {
-            efficiency,
-            estimate,
-            theoretical,
-            ..
-        } = ask("1", "1", RateUnit::GigabitPerSecond, 140)
+        let TransferAnswer::Estimated { efficiency, estimate, theoretical, .. } =
+            ask("1", "1", RateUnit::GigabitPerSecond, 140)
         else {
             panic!()
         };
@@ -321,37 +277,22 @@ mod tests {
 
     #[test]
     fn a_rate_of_nothing_is_said_and_a_negative_one_located() {
-        assert_eq!(
-            ask("1", "0", RateUnit::MegabitPerSecond, 90),
-            TransferAnswer::ZeroRate
-        );
+        assert_eq!(ask("1", "0", RateUnit::MegabitPerSecond, 90), TransferAnswer::ZeroRate);
         assert_eq!(
             ask("1", " -5", RateUnit::MegabitPerSecond, 90),
-            TransferAnswer::Negative {
-                field: TransferField::Rate,
-                at: 2
-            }
+            TransferAnswer::Negative { field: TransferField::Rate, at: 2 }
         );
         assert_eq!(
             ask("-1", "5", RateUnit::MegabitPerSecond, 90),
-            TransferAnswer::Negative {
-                field: TransferField::Size,
-                at: 1
-            }
+            TransferAnswer::Negative { field: TransferField::Size, at: 1 }
         );
         assert_eq!(
             ask("1", "5 Mbit/s", RateUnit::MegabitPerSecond, 90),
-            TransferAnswer::Unreadable {
-                field: TransferField::Rate,
-                at: 3
-            }
+            TransferAnswer::Unreadable { field: TransferField::Rate, at: 3 }
         );
         assert_eq!(
             ask("", "5", RateUnit::MegabitPerSecond, 90),
-            TransferAnswer::Unreadable {
-                field: TransferField::Size,
-                at: 1
-            }
+            TransferAnswer::Unreadable { field: TransferField::Size, at: 1 }
         );
     }
 
@@ -363,16 +304,33 @@ mod tests {
 
         let (estimate, ..) = spans(&ask("1 o", "1", RateUnit::GigabitPerSecond, 100));
         assert!(estimate.under_a_second);
-        assert_eq!(
-            estimate,
-            TransferTime {
-                under_a_second: true,
-                ..of(0, 0, 0, 0)
-            }
-        );
-        assert_eq!(
-            ask(&"9".repeat(40), "1", RateUnit::BitPerSecond, 100),
-            TransferAnswer::TooLarge
-        );
+        assert_eq!(estimate, TransferTime { under_a_second: true, ..of(0, 0, 0, 0) });
+        assert_eq!(ask(&"9".repeat(40), "1", RateUnit::BitPerSecond, 100), TransferAnswer::TooLarge);
+    }
+
+    /// Nothing takes no time at all, which is not less than a second of it.
+    #[test]
+    fn a_transfer_of_nothing_takes_no_time() {
+        let nothing = spans(&ask("0", "1", RateUnit::GigabitPerSecond, 100)).0;
+        assert_eq!(nothing, of(0, 0, 0, 0));
+
+        let little = spans(&ask("0,000001", "1", RateUnit::GigabitPerSecond, 100)).0;
+        assert!(little.under_a_second);
+    }
+
+    /// Where it goes wrong, from one; minus nothing is nothing.
+    #[test]
+    fn a_rate_that_does_not_read_is_located() {
+        let field = TransferField::Rate;
+        for (rate, expected) in [
+            ("x", TransferAnswer::Unreadable { field, at: 1 }),
+            ("  x", TransferAnswer::Unreadable { field, at: 3 }),
+            ("10  x", TransferAnswer::Unreadable { field, at: 5 }),
+            (" -1", TransferAnswer::Negative { field, at: 2 }),
+            ("0", TransferAnswer::ZeroRate),
+            ("-0", TransferAnswer::ZeroRate),
+        ] {
+            assert_eq!(ask("1", rate, RateUnit::MegabitPerSecond, 100), expected, "{rate:?}");
+        }
     }
 }

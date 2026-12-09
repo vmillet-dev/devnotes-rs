@@ -3,9 +3,8 @@
 //! a twisty it does not have, nor at rest for its `⋯`, drawn over the end of the row once the
 //! pointer or the keyboard is on it.
 
-use egui::{
-    Color32, CornerRadius, FontFamily, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2,
-};
+use crate::theme::tokens::{font, radius};
+use egui::{Color32, CornerRadius, FontFamily, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2};
 use engine::http::model::HttpItemKind;
 use i18n::keys;
 
@@ -49,8 +48,7 @@ pub(super) struct Drawn {
 }
 
 pub(super) fn show(ui: &mut Ui, row: &RailRow, look: &Look, language: i18n::Language) -> Drawn {
-    let (whole, _) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), HEIGHT), Sense::hover());
+    let (whole, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HEIGHT), Sense::hover());
     level_lines(ui, whole, row.depth);
     #[expect(clippy::cast_precision_loss, reason = "a few levels")]
     let indent = row.depth as f32 * INDENT;
@@ -67,24 +65,14 @@ pub(super) fn show(ui: &mut Ui, row: &RailRow, look: &Look, language: i18n::Lang
     let twisty = (row.kind != HttpItemKind::Request).then(|| twisty(&mut inside, row, language));
     let rest = Rect::from_min_max(inside.cursor().min, rest.max);
     if look.renaming {
-        return Drawn {
-            twisty,
-            name: None,
-            menu: None,
-            rest,
-        };
+        return Drawn { twisty, name: None, menu: None, rest };
     }
     let lit = inside.rect_contains_pointer(rest);
     let (name, menu) = name_and_menu(&mut inside, row, look, (lit, language));
     if let Some(zone) = look.drop {
         drop_mark(ui, rest, zone);
     }
-    Drawn {
-        twisty,
-        name: Some(name),
-        menu: Some(menu),
-        rest,
-    }
+    Drawn { twisty, name: Some(name), menu: Some(menu), rest }
 }
 
 /// A line a level, so that depth is read at rest: at 8 px a level, a row above a folder and a
@@ -94,18 +82,13 @@ fn level_lines(ui: &Ui, row: Rect, depth: usize) {
     for level in 0..depth {
         #[expect(clippy::cast_precision_loss, reason = "a few levels")]
         let x = row.left() + level as f32 * INDENT + INDENT / 2.0;
-        ui.painter()
-            .vline(x.round() + 0.5, row.y_range(), Stroke::new(1.0, p.line));
+        ui.painter().vline(x.round() + 0.5, row.y_range(), Stroke::new(1.0, p.line));
     }
 }
 
 fn twisty(ui: &mut Ui, row: &RailRow, language: i18n::Language) -> Response {
     let p = palette(ui.ctx());
-    let key = if row.expanded {
-        keys::http::rail::COLLAPSE
-    } else {
-        keys::http::rail::EXPAND
-    };
+    let key = if row.expanded { keys::http::rail::COLLAPSE } else { keys::http::rail::EXPAND };
     let label = i18n::translate(language, key, &[("name", row.name.as_str().into())]);
     let response = interact(
         ui,
@@ -113,16 +96,11 @@ fn twisty(ui: &mut Ui, row: &RailRow, language: i18n::Language) -> Response {
         Sense::click(),
         "http-node-twisty",
         || egui::WidgetInfo::labeled(Role::Button, true, &label),
-        CornerRadius::same(5),
+        CornerRadius::same(radius::CONTROL),
     );
     let expanded = row.expanded;
-    ui.ctx()
-        .accesskit_node_builder(response.id, |node| node.set_expanded(expanded));
-    let ink = if response.hovered() {
-        p.text_0
-    } else {
-        p.text_2
-    };
+    ui.ctx().accesskit_node_builder(response.id, |node| node.set_expanded(expanded));
+    let ink = if response.hovered() { p.text_0 } else { p.text_2 };
     widgets::triangle(ui, response.rect.center(), row.expanded, ink);
     response
 }
@@ -134,7 +112,7 @@ fn name_and_menu(
     (lit, language): (bool, i18n::Language),
 ) -> (Response, Response) {
     let p = palette(ui.ctx());
-    let corner = CornerRadius::same(6);
+    let corner = CornerRadius::same(radius::CONTROL);
     let label = match row.badge {
         Some(badge) => format!("{} {}", badge.short(), row.name),
         None => row.name.clone(),
@@ -151,8 +129,7 @@ fn name_and_menu(
     );
     if row.kind != HttpItemKind::Request {
         let expanded = row.expanded;
-        ui.ctx()
-            .accesskit_node_builder(name.id, |node| node.set_expanded(expanded));
+        ui.ctx().accesskit_node_builder(name.id, |node| node.set_expanded(expanded));
     }
     let rect = name.rect;
     let collection = row.kind == HttpItemKind::Collection;
@@ -177,32 +154,21 @@ fn name_and_menu(
     let middle = rect.center().y;
     if let Some(badge) = row.badge {
         let hue = badge_hue(ui, badge);
-        let galley = widgets::text(ui, badge.short(), 10.0, 700.0, FontFamily::Monospace, hue);
+        let galley = widgets::text(ui, badge.short(), font::CAPTION, 700.0, FontFamily::Monospace, hue);
         let width = galley.size().x;
-        ui.painter().galley(
-            egui::pos2(left, middle - galley.size().y / 2.0),
-            galley,
-            hue,
-        );
+        ui.painter()
+            .galley(egui::pos2(left, middle - galley.size().y / 2.0), galley, hue);
         left += width + 6.0;
     }
-    let right = if shown {
-        menu_rect.left()
-    } else {
-        rect.right() - 5.0
-    };
+    let right = if shown { menu_rect.left() } else { rect.right() - 5.0 };
     let weight = if collection { 600.0 } else { 400.0 };
-    let galley = widgets::one_line(ui, &row.name, (12.5, weight), ink, right - left);
-    ui.painter().galley(
-        egui::pos2(left, middle - galley.size().y / 2.0),
-        galley,
-        ink,
-    );
+    let galley = widgets::one_line(ui, &row.name, (font::BODY, weight), ink, right - left);
+    ui.painter()
+        .galley(egui::pos2(left, middle - galley.size().y / 2.0), galley, ink);
     if shown {
         let glyph = Rect::from_center_size(menu_rect.center(), Vec2::splat(16.0));
         if menu.hovered() {
-            ui.painter()
-                .rect_filled(menu_rect, CornerRadius::same(5), p.bg_3);
+            ui.painter().rect_filled(menu_rect, CornerRadius::same(radius::CONTROL), p.bg_3);
         }
         icons::paint(ui, glyph, Icon::Ellipsis, p.text_0);
     }
@@ -211,11 +177,7 @@ fn name_and_menu(
 
 /// Over the end of the name, there at rest for the keyboard's order, inked only when shown.
 fn menu_button(ui: &mut Ui, rect: Rect, row: &RailRow, language: i18n::Language) -> Response {
-    let label = i18n::translate(
-        language,
-        keys::http::rail::OPTIONS,
-        &[("name", row.name.as_str().into())],
-    );
+    let label = i18n::translate(language, keys::http::rail::OPTIONS, &[("name", row.name.as_str().into())]);
     let mut over = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     interact(
         &mut over,
@@ -223,7 +185,7 @@ fn menu_button(ui: &mut Ui, rect: Rect, row: &RailRow, language: i18n::Language)
         Sense::click(),
         "http-node-menu",
         || egui::WidgetInfo::labeled(Role::Button, true, &label),
-        CornerRadius::same(5),
+        CornerRadius::same(radius::CONTROL),
     )
 }
 
@@ -239,22 +201,16 @@ fn drop_mark(ui: &Ui, rest: Rect, zone: DropZone) {
             egui::pos2(rest.left() + 4.0, y - 1.0),
             egui::pos2(rest.right() - 4.0, y + 1.0),
         );
-        ui.painter()
-            .rect_filled(bar, CornerRadius::same(1), p.amber_text);
+        ui.painter().rect_filled(bar, CornerRadius::same(radius::MARK), p.amber_text);
     };
     match zone {
         DropZone::Before => line(rest.top()),
         DropZone::After => line(rest.bottom()),
         DropZone::Inside => {
-            let corner = CornerRadius::same(6);
+            let corner = CornerRadius::same(radius::CONTROL);
+            ui.painter().rect_filled(rest, corner, p.amber_text.gamma_multiply(0.08));
             ui.painter()
-                .rect_filled(rest, corner, p.amber_text.gamma_multiply(0.08));
-            ui.painter().rect_stroke(
-                rest,
-                corner,
-                Stroke::new(1.0, p.amber_dim),
-                StrokeKind::Inside,
-            );
+                .rect_stroke(rest, corner, Stroke::new(1.0, p.amber_dim), StrokeKind::Inside);
         }
     }
 }
@@ -266,7 +222,7 @@ fn moved_mark(ui: &Ui, rect: Rect, moved: Option<(Moved, f32)>) {
         return;
     };
     let p = palette(ui.ctx());
-    let corner = CornerRadius::same(6);
+    let corner = CornerRadius::same(radius::CONTROL);
     let painter = ui.painter();
     match moved {
         Moved::Row => {

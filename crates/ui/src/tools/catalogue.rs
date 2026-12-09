@@ -57,15 +57,8 @@ pub enum Category {
 }
 
 impl Category {
-    pub const ALL: [Self; 7] = [
-        Self::Text,
-        Self::Crypto,
-        Self::Encode,
-        Self::Generate,
-        Self::Time,
-        Self::Calc,
-        Self::Reference,
-    ];
+    pub const ALL: [Self; 7] =
+        [Self::Text, Self::Crypto, Self::Encode, Self::Generate, Self::Time, Self::Calc, Self::Reference];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -126,22 +119,11 @@ pub struct NoteInput {
 }
 
 /// A todo list gives its Markdown, as copying it does.
-const ANY_NOTE: NoteInput = NoteInput {
-    kinds: &[],
-    languages: &[],
-};
-const JSON_SNIPPET: NoteInput = NoteInput {
-    kinds: &[NoteKind::Snippet],
-    languages: &[NoteLanguage::Json],
-};
+const ANY_NOTE: NoteInput = NoteInput { kinds: &[], languages: &[] };
+const JSON_SNIPPET: NoteInput = NoteInput { kinds: &[NoteKind::Snippet], languages: &[NoteLanguage::Json] };
 const STRUCTURED_SNIPPET: NoteInput = NoteInput {
     kinds: &[NoteKind::Snippet],
-    languages: &[
-        NoteLanguage::Json,
-        NoteLanguage::Yml,
-        NoteLanguage::Toml,
-        NoteLanguage::Xml,
-    ],
+    languages: &[NoteLanguage::Json, NoteLanguage::Yml, NoteLanguage::Toml, NoteLanguage::Xml],
 };
 
 /// Its name and its line are the keys `tools.<id>.name` and `tools.<id>.description`.
@@ -192,13 +174,7 @@ const fn reference(
     keywords: &'static [&'static str],
     make: fn() -> Box<dyn Tool>,
 ) -> ToolEntry {
-    ToolEntry {
-        id,
-        category: Category::Reference,
-        keywords,
-        from_note: &[],
-        make,
-    }
+    ToolEntry { id, category: Category::Reference, keywords, from_note: &[], make }
 }
 
 type BuildTable = fn(Language) -> reference::Table;
@@ -266,18 +242,14 @@ pub static TOOLS: [ToolEntry; 32] = [
     ToolEntry {
         id: "diff",
         category: Category::Text,
-        keywords: &[
-            "diff", "compare", "patch", "diff -u", "unified", "json", "rfc 6902",
-        ],
+        keywords: &["diff", "compare", "patch", "diff -u", "unified", "json", "rfc 6902"],
         from_note: &[("text", ANY_NOTE), ("structured", STRUCTURED_SNIPPET)],
         make: diff::make,
     },
     ToolEntry {
         id: "hash",
         category: Category::Crypto,
-        keywords: &[
-            "md5", "sha1", "sha256", "sha512", "sha3", "hmac", "digest", "checksum", "webhook",
-        ],
+        keywords: &["md5", "sha1", "sha256", "sha512", "sha3", "hmac", "digest", "checksum", "webhook"],
         from_note: &[("text", ANY_NOTE)],
         make: hash::make,
     },
@@ -310,31 +282,14 @@ pub static TOOLS: [ToolEntry; 32] = [
     ToolEntry {
         id: "jwt",
         category: Category::Crypto,
-        keywords: &[
-            "jwt",
-            "json web token",
-            "bearer",
-            "hs256",
-            "claims",
-            "exp",
-            "token",
-        ],
+        keywords: &["jwt", "json web token", "bearer", "hs256", "claims", "exp", "token"],
         from_note: &[],
         make: jwt::make,
     },
     ToolEntry {
         id: "url-codec",
         category: Category::Encode,
-        keywords: &[
-            "url",
-            "uri",
-            "query",
-            "querystring",
-            "percent",
-            "encodeURIComponent",
-            "escape",
-            "parse",
-        ],
+        keywords: &["url", "uri", "query", "querystring", "percent", "encodeURIComponent", "escape", "parse"],
         from_note: &[("text", ANY_NOTE)],
         make: url_codec::make,
     },
@@ -406,41 +361,21 @@ pub static TOOLS: [ToolEntry; 32] = [
     ToolEntry {
         id: "qr",
         category: Category::Generate,
-        keywords: &[
-            "qr", "qr code", "qrcode", "wifi", "vcard", "mailto", "svg", "png", "barcode",
-        ],
+        keywords: &["qr", "qr code", "qrcode", "wifi", "vcard", "mailto", "svg", "png", "barcode"],
         from_note: &[("text", ANY_NOTE)],
         make: qr::make,
     },
     ToolEntry {
         id: "dates",
         category: Category::Time,
-        keywords: &[
-            "timestamp",
-            "unix",
-            "epoch",
-            "iso 8601",
-            "rfc 3339",
-            "rfc 2822",
-            "date",
-            "now",
-        ],
+        keywords: &["timestamp", "unix", "epoch", "iso 8601", "rfc 3339", "rfc 2822", "date", "now"],
         from_note: &[],
         make: dates::make,
     },
     ToolEntry {
         id: "zones",
         category: Category::Time,
-        keywords: &[
-            "timezone",
-            "time zone",
-            "tz",
-            "iana",
-            "utc",
-            "gmt",
-            "dst",
-            "offset",
-        ],
+        keywords: &["timezone", "time zone", "tz", "iana", "utc", "gmt", "dst", "offset"],
         from_note: &[],
         make: zones::make,
     },
@@ -454,18 +389,14 @@ pub static TOOLS: [ToolEntry; 32] = [
     ToolEntry {
         id: "sizes",
         category: Category::Calc,
-        keywords: &[
-            "byte", "octet", "kb", "mb", "gb", "kib", "mib", "gib", "bit", "mbit", "size",
-        ],
+        keywords: &["byte", "octet", "kb", "mb", "gb", "kib", "mib", "gib", "bit", "mbit", "size"],
         from_note: &[],
         make: sizes::make,
     },
     ToolEntry {
         id: "permissions",
         category: Category::Calc,
-        keywords: &[
-            "chmod", "umask", "rwx", "octal", "setuid", "setgid", "sticky", "ls -l",
-        ],
+        keywords: &["chmod", "umask", "rwx", "octal", "setuid", "setgid", "sticky", "ls -l"],
         from_note: &[],
         make: permissions::make,
     },
@@ -517,114 +448,53 @@ pub static TOOLS: [ToolEntry; 32] = [
     },
     reference(
         "http-status",
-        &[
-            "http", "status", "statut", "code", "rfc 9110", "404", "500", "redirect", "nginx",
-        ],
+        &["http", "status", "statut", "code", "rfc 9110", "404", "500", "redirect", "nginx"],
         http_status::make,
     ),
     reference(
         "http-headers",
-        &[
-            "header",
-            "en-tête",
-            "cors",
-            "csp",
-            "hsts",
-            "cookie",
-            "cache-control",
-            "content-type",
-        ],
+        &["header", "en-tête", "cors", "csp", "hsts", "cookie", "cache-control", "content-type"],
         http_headers::make,
     ),
     reference(
         "mime-types",
-        &[
-            "mime",
-            "media type",
-            "content-type",
-            "extension",
-            "json",
-            "png",
-            "pdf",
-        ],
+        &["mime", "media type", "content-type", "extension", "json", "png", "pdf"],
         mime_types::make,
     ),
     reference(
         "ports",
-        &[
-            "port",
-            "tcp",
-            "udp",
-            "iana",
-            "ssh",
-            "postgresql",
-            "redis",
-            "firewall",
-            "pare-feu",
-        ],
+        &["port", "tcp", "udp", "iana", "ssh", "postgresql", "redis", "firewall", "pare-feu"],
         ports::make,
     ),
     reference(
         "signals",
-        &[
-            "signal", "kill", "sigterm", "sigkill", "sighup", "sigint", "posix", "trap",
-        ],
+        &["signal", "kill", "sigterm", "sigkill", "sighup", "sigint", "posix", "trap"],
         signals::make,
     ),
     reference(
         "ascii",
-        &[
-            "ascii",
-            "character",
-            "caractère",
-            "code",
-            "hex",
-            "control",
-            "newline",
-            "escape",
-        ],
+        &["ascii", "character", "caractère", "code", "hex", "control", "newline", "escape"],
         ascii::make,
     ),
     reference(
         "regex-sheet",
-        &[
-            "regex",
-            "regexp",
-            "expression régulière",
-            "pcre",
-            "lookbehind",
-            "lookahead",
-            "cheat sheet",
-        ],
+        &["regex", "regexp", "expression régulière", "pcre", "lookbehind", "lookahead", "cheat sheet"],
         regex_sheet::make,
     ),
     reference(
         "markdown-sheet",
-        &[
-            "markdown",
-            "md",
-            "gfm",
-            "commonmark",
-            "readme",
-            "cheat sheet",
-        ],
+        &["markdown", "md", "gfm", "commonmark", "readme", "cheat sheet"],
         markdown_sheet::make,
     ),
     reference(
         "mustache-sheet",
-        &[
-            "mustache",
-            "handlebars",
-            "template",
-            "gabarit",
-            "{{",
-            "partial",
-            "cheat sheet",
-        ],
+        &["mustache", "handlebars", "template", "gabarit", "{{", "partial", "cheat sheet"],
         mustache_sheet::make,
     ),
 ];
 
+#[cfg(test)]
+mod answers_tests;
 #[cfg(test)]
 mod calc_tests;
 #[cfg(test)]

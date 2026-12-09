@@ -4,12 +4,9 @@
 use std::net::IpAddr;
 use std::str::FromStr;
 
-use serde::Serialize;
-
 use super::{IpFamily, Net, blocks_between, ones, parse, split_ip};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FamilySummary {
     pub family: IpFamily,
     pub blocks: Vec<String>,
@@ -19,8 +16,7 @@ pub struct FamilySummary {
     pub extra: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CidrSummary {
     /// IPv4 first, then IPv6, each when the list holds some.
     pub families: Vec<FamilySummary>,
@@ -30,11 +26,7 @@ pub struct CidrSummary {
 pub(super) fn summarise(text: &str) -> Option<CidrSummary> {
     let mut ranges: Vec<(IpFamily, u128, u128)> = Vec::new();
     let mut unreadable = Vec::new();
-    for entry in text
-        .split(['\n', ',', ';'])
-        .map(str::trim)
-        .filter(|entry| !entry.is_empty())
-    {
+    for entry in text.split(['\n', ',', ';']).map(str::trim).filter(|entry| !entry.is_empty()) {
         match range(entry) {
             Some(range) => ranges.push(range),
             None => unreadable.push(entry.to_owned()),
@@ -54,10 +46,7 @@ pub(super) fn summarise(text: &str) -> Option<CidrSummary> {
             (!own.is_empty()).then(|| family_summary(family, &mut own))
         })
         .collect();
-    Some(CidrSummary {
-        families,
-        unreadable,
-    })
+    Some(CidrSummary { families, unreadable })
 }
 
 /// `10.0.0.0/24`, `10.0.0.0 255.255.255.0`, one address, or `first - last`.
@@ -89,11 +78,7 @@ fn family_summary(family: IpFamily, ranges: &mut [(u128, u128)]) -> FamilySummar
     } else {
         u8::try_from(differing.leading_zeros()).unwrap_or(0) - (128 - bits)
     };
-    let mut supernet = Net {
-        family,
-        network: low,
-        prefix,
-    };
+    let mut supernet = Net { family, network: low, prefix };
     supernet.network &= supernet.net_mask();
     // One less than the addresses covered, which cannot pass a `u128` when the list is all of IPv6.
     let covered_less_one = merged
@@ -119,19 +104,15 @@ mod tests {
     use super::*;
 
     fn summary_of(list: &str) -> CidrSummary {
-        describe(&CidrRequest {
-            list: list.to_owned(),
-            ..CidrRequest::default()
-        })
-        .summary
-        .unwrap()
+        describe(&CidrRequest { list: list.to_owned(), ..CidrRequest::default() })
+            .summary
+            .unwrap()
     }
 
     #[test]
     fn neighbours_merge_and_a_range_becomes_the_blocks_it_spans() {
-        let summary = summary_of(
-            "10.24.9.0/24\n10.24.8.0/24\n10.24.10.0/23, 10.24.12.0/24\n10.24.13.20 - 10.24.13.5",
-        );
+        let summary =
+            summary_of("10.24.9.0/24\n10.24.8.0/24\n10.24.10.0/23, 10.24.12.0/24\n10.24.13.20 - 10.24.13.5");
 
         assert!(summary.unreadable.is_empty());
         assert_eq!(
@@ -159,10 +140,7 @@ mod tests {
 
         let v4 = &summary.families[0];
         assert_eq!(v4.blocks, vec!["192.168.0.0/23"]);
-        assert_eq!(
-            (v4.supernet.as_str(), v4.extra.as_str()),
-            ("192.168.0.0/23", "0")
-        );
+        assert_eq!((v4.supernet.as_str(), v4.extra.as_str()), ("192.168.0.0/23", "0"));
     }
 
     #[test]
@@ -175,10 +153,7 @@ mod tests {
                 .iter()
                 .map(|family| (family.family, family.supernet.as_str()))
                 .collect::<Vec<_>>(),
-            vec![
-                (IpFamily::V4, "10.0.0.1/32"),
-                (IpFamily::V6, "2001:db8::/47"),
-            ]
+            vec![(IpFamily::V4, "10.0.0.1/32"), (IpFamily::V6, "2001:db8::/47"),]
         );
         assert_eq!(summary.unreadable, vec!["ici", "10.0.0.1 - ::1"]);
     }
@@ -195,12 +170,33 @@ mod tests {
     #[test]
     fn a_blank_list_is_none() {
         assert!(
-            describe(&CidrRequest {
-                list: " , \n".to_owned(),
-                ..CidrRequest::default()
-            })
-            .summary
-            .is_none()
+            describe(&CidrRequest { list: " , \n".to_owned(), ..CidrRequest::default() })
+                .summary
+                .is_none()
         );
+    }
+
+    #[test]
+    fn a_list_none_of_which_reads_is_still_summarised_as_such() {
+        let summary = summary_of("ici");
+
+        assert!(summary.families.is_empty());
+        assert_eq!(summary.unreadable, ["ici"]);
+        let empty = describe(&CidrRequest { list: " ,;\n".to_owned(), ..CidrRequest::default() });
+        assert_eq!(empty.summary, None);
+    }
+
+    /// Alone at the end of its block, or with the whole space to cover.
+    #[test]
+    fn a_range_is_covered_by_the_fewest_blocks() {
+        for (list, blocks) in [
+            ("10.0.0.255", vec!["10.0.0.255/32"]),
+            ("10.0.0.0 - 10.0.0.255", vec!["10.0.0.0/24"]),
+            ("10.0.0.1 - 10.0.0.2", vec!["10.0.0.1/32", "10.0.0.2/32"]),
+            ("0.0.0.0 - 255.255.255.255", vec!["0.0.0.0/0"]),
+            ("::/0", vec!["::/0"]),
+        ] {
+            assert_eq!(summary_of(list).families[0].blocks, blocks, "{list}");
+        }
     }
 }

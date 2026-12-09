@@ -102,17 +102,6 @@ updates:
           - 'quick-xml'
           - 'yaml-rust2'
 
-  # Prettier alone: Node is a build tool here.
-  - package-ecosystem: npm
-    directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    groups:
-      npm:
-        update-types: [minor, patch]
-        patterns:
-          - '*'
   # The request-script libraries, bundled into the binary: an update needs `dist/` rebuilt,
   # which the Script libraries job checks.
   - package-ecosystem: npm
@@ -122,6 +111,18 @@ updates:
       day: monday
     groups:
       script-libraries:
+        update-types: [minor, patch]
+        patterns:
+          - '*'
+  # The showcase site (website/): Angular and its tooling, one pull request a week; a major comes
+  # alone.
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      website:
         update-types: [minor, patch]
         patterns:
           - '*'

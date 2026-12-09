@@ -1,24 +1,34 @@
-//! The egui interface of DevNotes: the application frame, its state and its screens. It
-//! calls the core directly, in the same process (plan § 3.3).
+//! The egui interface: the application's frame, its state and its screens. It
+//! calls the core directly, in the same process.
 
-pub mod action;
-pub mod api;
+// The modules are private, so that rustc reports what nothing in the crate uses any more.
+#![allow(unreachable_pub, reason = "`pub` inside the crate says: for its other modules")]
+
+mod action;
+mod api;
 mod app;
-pub mod backend;
+mod backend;
 mod banners;
-pub mod gate;
-pub mod http;
-pub mod inputs;
-pub mod keys;
-pub mod notes;
-pub mod palette;
-pub mod services;
-pub mod state;
+mod gate;
+mod http;
+mod inputs;
+mod keys;
+mod notes;
+mod palette;
+mod services;
+mod state;
 #[cfg(test)]
 mod testing;
-pub mod theme;
+mod theme;
 mod titlebar;
-pub mod tools;
-pub mod widgets;
+mod tools;
+mod widgets;
 
-pub use app::{Desktop, DevNotesApp, Startup};
+pub use app::{App, Desktop, Startup};
+pub use backend::current_action;
+pub use inputs::{Inbox, Input, channel};
+pub use services::errors::ErrorNotifier;
+pub use services::global_keys::described as global_keys;
+pub use services::preferences::Preferences;
+pub use services::settings::Settings;
+pub use services::tray::labels as tray_labels;

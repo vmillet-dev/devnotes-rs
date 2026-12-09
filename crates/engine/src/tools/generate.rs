@@ -5,7 +5,6 @@ mod lorem;
 mod schema;
 
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
-use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
 
 use crate::count::saturating_u32;
@@ -67,9 +66,8 @@ impl Draw {
 
 /// FNV-1a over the text as it is written.
 pub(crate) fn fnv1a(text: &str) -> u32 {
-    text.bytes().fold(0x811c_9dc5, |hash: u32, byte| {
-        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
-    })
+    text.bytes()
+        .fold(0x811c_9dc5, |hash: u32, byte| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193))
 }
 
 /// A seed as typed: a number is itself, any other text its hash — « recette » is a seed like `7`.
@@ -106,18 +104,11 @@ pub(crate) fn text(draw: &mut Draw, kind: TextKind, words: usize) -> String {
         TextKind::Email => format!("{}.{}@example.com", lorem::word(draw), lorem::word(draw)),
         TextKind::Uuid => {
             let bytes: [u8; 16] = std::array::from_fn(|_| draw.next().to_le_bytes()[0]);
-            uuid::Builder::from_random_bytes(bytes)
-                .into_uuid()
-                .hyphenated()
-                .to_string()
+            uuid::Builder::from_random_bytes(bytes).into_uuid().hyphenated().to_string()
         }
         TextKind::DateTime => instant(draw).to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         TextKind::Date => instant(draw).date_naive().to_string(),
-        TextKind::Uri => format!(
-            "https://example.com/{}/{}",
-            lorem::word(draw),
-            lorem::word(draw)
-        ),
+        TextKind::Uri => format!("https://example.com/{}/{}", lorem::word(draw), lorem::word(draw)),
         // TEST-NET-1: an address documentation may use, reachable nowhere.
         TextKind::Ipv4 => format!("192.0.2.{}", draw.between(1, 254)),
         TextKind::Hostname => format!("{}.example.com", lorem::word(draw)),
@@ -139,12 +130,7 @@ fn kind_of(example: &str) -> TextKind {
         TextKind::Date
     } else if example.starts_with("http://") || example.starts_with("https://") {
         TextKind::Uri
-    } else if example.contains('@')
-        && example
-            .rsplit('@')
-            .next()
-            .is_some_and(|domain| domain.contains('.'))
-    {
+    } else if example.contains('@') && example.rsplit('@').next().is_some_and(|domain| domain.contains('.')) {
         TextKind::Email
     } else if example.parse::<std::net::Ipv4Addr>().is_ok() {
         TextKind::Ipv4
@@ -170,27 +156,17 @@ fn like(example: &Value, draw: &mut Draw) -> Value {
         }
         Value::Array(items) if items.is_empty() => Value::Array(Vec::new()),
         Value::Array(items) => {
-            let low = i64::try_from(items.len())
-                .unwrap_or(1)
-                .saturating_sub(1)
-                .max(1);
+            let low = i64::try_from(items.len()).unwrap_or(1).saturating_sub(1).max(1);
             let length = draw.between(low, low + 2);
             Value::Array(
                 (0..length)
-                    .map(|index| {
-                        like(
-                            &items[usize::try_from(index).unwrap_or(0) % items.len()],
-                            draw,
-                        )
-                    })
+                    .map(|index| like(&items[usize::try_from(index).unwrap_or(0) % items.len()], draw))
                     .collect(),
             )
         }
-        Value::Object(map) => Value::Object(
-            map.iter()
-                .map(|(key, value)| (key.clone(), like(value, draw)))
-                .collect(),
-        ),
+        Value::Object(map) => {
+            Value::Object(map.iter().map(|(key, value)| (key.clone(), like(value, draw))).collect())
+        }
     }
 }
 
@@ -215,15 +191,13 @@ fn like_number(number: &Number, draw: &mut Draw) -> Value {
 
 // --- The command's shape.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JsonSource {
     Schema,
     Example,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct GenerateRequest {
     pub source: JsonSource,
     pub text: String,
@@ -232,16 +206,14 @@ pub struct GenerateRequest {
     pub seed: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unsupported {
     pub keyword: String,
     /// A `JSONPath` into the schema.
     pub path: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GenerateAnswer {
     Generated {
         text: String,
@@ -281,12 +253,7 @@ pub fn generate(request: &GenerateRequest) -> GenerateAnswer {
     let count = request.count.clamp(1, MAX_DOCUMENTS);
 
     let (documents, unsupported) = match request.source {
-        JsonSource::Example => (
-            (0..count)
-                .map(|_| like(&source, &mut draw))
-                .collect::<Vec<_>>(),
-            Vec::new(),
-        ),
+        JsonSource::Example => ((0..count).map(|_| like(&source, &mut draw)).collect::<Vec<_>>(), Vec::new()),
         JsonSource::Schema => {
             match &source {
                 Value::Object(map) if !schema::reads_as_a_schema(map) => {
@@ -296,9 +263,7 @@ pub fn generate(request: &GenerateRequest) -> GenerateAnswer {
                 _ => return GenerateAnswer::NotASchema,
             }
             let mut generator = schema::Generator::new(&source);
-            let documents = (0..count)
-                .map(|_| generator.value(&source, "$", &mut draw, 0))
-                .collect();
+            let documents = (0..count).map(|_| generator.value(&source, "$", &mut draw, 0)).collect();
             (documents, generator.unsupported())
         }
     };
@@ -321,32 +286,22 @@ mod tests {
 
     use super::*;
 
-    fn generated(
-        source: JsonSource,
-        text: &str,
-        count: u32,
-        seed: u32,
-    ) -> (Value, Vec<Unsupported>) {
+    fn generated(source: JsonSource, text: &str, count: u32, seed: u32) -> (Value, Vec<Unsupported>) {
         match generate(&GenerateRequest {
             source,
             text: text.to_owned(),
             count,
             seed: Some(seed.to_string()),
         }) {
-            GenerateAnswer::Generated {
-                text, unsupported, ..
-            } => (serde_json::from_str(&text).unwrap(), unsupported),
+            GenerateAnswer::Generated { text, unsupported, .. } => {
+                (serde_json::from_str(&text).unwrap(), unsupported)
+            }
             other => panic!("{other:?}"),
         }
     }
 
     fn answered(source: JsonSource, text: &str) -> GenerateAnswer {
-        generate(&GenerateRequest {
-            source,
-            text: text.to_owned(),
-            count: 3,
-            seed: Some("1".to_owned()),
-        })
+        generate(&GenerateRequest { source, text: text.to_owned(), count: 3, seed: Some("1".to_owned()) })
     }
 
     /// The sample document, with « Schéma » chosen above it, answered three strings of lorem
@@ -362,16 +317,9 @@ mod tests {
             r#"{"properties":{"colour":"red"},"name":"box"}"#,
             r#"{"title":"A post","description":"Its line","author":"Ada"}"#,
         ] {
-            assert_eq!(
-                answered(JsonSource::Schema, example),
-                GenerateAnswer::AnExample,
-                "{example}"
-            );
+            assert_eq!(answered(JsonSource::Schema, example), GenerateAnswer::AnExample, "{example}");
             // Under its own switch it is drawn from.
-            assert!(matches!(
-                answered(JsonSource::Example, example),
-                GenerateAnswer::Generated { .. }
-            ));
+            assert!(matches!(answered(JsonSource::Example, example), GenerateAnswer::Generated { .. }));
         }
     }
 
@@ -396,17 +344,11 @@ mod tests {
             r#"{"type":"object","properties":{"id":{"type":"integer"}},"x-internal":true}"#,
         ] {
             assert!(
-                matches!(
-                    answered(JsonSource::Schema, schema),
-                    GenerateAnswer::Generated { .. }
-                ),
+                matches!(answered(JsonSource::Schema, schema), GenerateAnswer::Generated { .. }),
                 "{schema}"
             );
         }
-        assert_eq!(
-            answered(JsonSource::Schema, "[1, 2]"),
-            GenerateAnswer::NotASchema
-        );
+        assert_eq!(answered(JsonSource::Schema, "[1, 2]"), GenerateAnswer::NotASchema);
     }
 
     /// The warning is deserved here, and names the keyword with the place it stands at.
@@ -423,10 +365,7 @@ mod tests {
 
         assert_eq!(
             unsupported,
-            [Unsupported {
-                keyword: "patternProperties".to_owned(),
-                path: "$.properties.meta".to_owned(),
-            }]
+            [Unsupported { keyword: "patternProperties".to_owned(), path: "$.properties.meta".to_owned() }]
         );
     }
 
@@ -455,23 +394,17 @@ mod tests {
                 seed: Some(seed.to_owned()),
             })
         };
-        let GenerateAnswer::Generated { seed, text, .. } = drawn(" recette ") else {
-            panic!()
-        };
+        let GenerateAnswer::Generated { seed, text, .. } = drawn(" recette ") else { panic!() };
 
         assert_eq!(seed, fnv1a("recette"));
         assert_eq!(drawn("recette"), drawn(" recette "));
         assert_ne!(drawn("recette"), drawn("Recette"));
         assert_eq!(
             text,
-            serde_json::to_string_pretty(&generated(JsonSource::Example, example, 3, seed).0)
-                .unwrap()
+            serde_json::to_string_pretty(&generated(JsonSource::Example, example, 3, seed).0).unwrap()
         );
         assert_eq!(drawn("7"), drawn(&7.to_string()));
-        assert!(matches!(
-            drawn("7"),
-            GenerateAnswer::Generated { seed: 7, .. }
-        ));
+        assert!(matches!(drawn("7"), GenerateAnswer::Generated { seed: 7, .. }));
     }
 
     #[test]
@@ -482,9 +415,7 @@ mod tests {
             count: 1,
             seed: None,
         });
-        let GenerateAnswer::Generated { seed, text, .. } = answer else {
-            panic!()
-        };
+        let GenerateAnswer::Generated { seed, text, .. } = answer else { panic!() };
 
         assert_eq!(
             generated(JsonSource::Example, "{\"a\":1}", 1, seed).0,
@@ -537,26 +468,10 @@ mod tests {
         assert!(DateTime::parse_from_rfc3339(object["created"].as_str().unwrap()).is_ok());
         assert!(NaiveDate::parse_from_str(object["day"].as_str().unwrap(), "%Y-%m-%d").is_ok());
         assert!(object["site"].as_str().unwrap().starts_with("https://"));
-        assert!(
-            object["name"]
-                .as_str()
-                .unwrap()
-                .chars()
-                .next()
-                .unwrap()
-                .is_uppercase()
-        );
-        assert!(
-            object["amount"].is_f64() && object["count"].is_i64() && object["paid"].is_boolean()
-        );
+        assert!(object["name"].as_str().unwrap().chars().next().unwrap().is_uppercase());
+        assert!(object["amount"].is_f64() && object["count"].is_i64() && object["paid"].is_boolean());
         assert!(object["note"].is_null());
-        assert!(
-            object["lines"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .all(|line| line["quantity"].is_i64())
-        );
+        assert!(object["lines"].as_array().unwrap().iter().all(|line| line["quantity"].is_i64()));
     }
 
     #[test]
@@ -586,5 +501,108 @@ mod tests {
             }),
             GenerateAnswer::NotASchema
         );
+    }
+
+    /// `SplitMix64`'s published sequence: what a seed drew yesterday, it draws tomorrow.
+    #[test]
+    fn a_seed_s_sequence_is_split_mix_64_s() {
+        let mut draw = Draw::new(1_234_567);
+
+        let drawn = [draw.next(), draw.next(), draw.next()];
+
+        assert_eq!(drawn, [6_457_827_717_110_365_317, 3_203_168_211_198_807_973, 9_817_491_932_198_370_423]);
+    }
+
+    #[test]
+    fn a_draw_stays_within_its_range_and_reaches_both_ends() {
+        let mut draw = Draw::new(1);
+        let drawn: std::collections::BTreeSet<i64> = (0..200).map(|_| draw.between(-1, 1)).collect();
+
+        assert_eq!(drawn, [-1, 0, 1].into());
+        assert_eq!((draw.between(5, 5), draw.between(5, 1)), (5, 5));
+        assert!(!draw.chance(0.0) && draw.chance(1.0));
+    }
+
+    /// FNV-1a's published value.
+    #[test]
+    fn a_word_s_seed_is_its_hash() {
+        assert_eq!(
+            (fnv1a(""), fnv1a("a"), seed_of("7"), seed_of("a")),
+            (0x811c_9dc5, 0xe40c_292c, 7, 0xe40c_292c)
+        );
+    }
+
+    #[test]
+    fn a_text_is_of_the_kind_it_reads_as() {
+        for (example, kind) in [
+            ("01922b6e-4b30-7cc4-9a5c-6f2d8e1b3a77", TextKind::Uuid),
+            ("2026-01-02T03:04:05Z", TextKind::DateTime),
+            ("2026-01-02", TextKind::Date),
+            ("http://a", TextKind::Uri),
+            ("https://a", TextKind::Uri),
+            ("ftp://a", TextKind::Words),
+            ("ada@exemple.fr", TextKind::Email),
+            ("ada@exemple", TextKind::Words),
+            ("exemple.fr", TextKind::Words),
+            ("10.0.0.1", TextKind::Ipv4),
+            ("10.0.0.256", TextKind::Words),
+            ("", TextKind::Words),
+        ] {
+            assert_eq!(kind_of(example), kind, "{example}");
+        }
+    }
+
+    fn drawn_like(example: &Value) -> Vec<Value> {
+        (0..40).map(|seed| like(example, &mut Draw::new(seed))).collect()
+    }
+
+    /// A list of about as many items, never none; an empty one stays so.
+    #[test]
+    fn a_list_drawn_is_about_as_long() {
+        let lengths = |items: usize| -> std::collections::BTreeSet<usize> {
+            let example = Value::from(vec![1; items]);
+            drawn_like(&example)
+                .iter()
+                .map(|drawn| drawn.as_array().unwrap().len())
+                .collect()
+        };
+
+        assert_eq!(lengths(0), [0].into());
+        assert_eq!(lengths(1), [1, 2, 3].into());
+        assert_eq!(lengths(4), [3, 4, 5].into());
+    }
+
+    /// Of the same sign, and no more than twice as large — ten at least.
+    #[test]
+    fn a_number_drawn_is_of_the_same_sign_and_size() {
+        let range = |example: Value| {
+            let drawn: Vec<f64> = drawn_like(&example).iter().map(|value| value.as_f64().unwrap()).collect();
+            (drawn.iter().copied().fold(f64::MAX, f64::min), drawn.iter().copied().fold(f64::MIN, f64::max))
+        };
+        for (example, low, high) in [
+            (Value::from(100), 0.0, 200.0),
+            (Value::from(-100), -200.0, 0.0),
+            (Value::from(0), 0.0, 20.0),
+            (Value::from(1.5), 0.0, 3.0),
+            (Value::from(-1.5), -3.0, 0.0),
+            (Value::from(0.0), 0.0, 2.0),
+        ] {
+            let (least, most) = range(example.clone());
+            assert!(least >= low && most <= high && least < most, "{example}: {least}..{most}");
+        }
+    }
+
+    #[test]
+    fn both_booleans_are_drawn_and_a_capital_is_kept() {
+        let drawn = drawn_like(&Value::Bool(true));
+        assert!(drawn.contains(&Value::Bool(true)) && drawn.contains(&Value::Bool(false)));
+
+        let capitals = |text: &str| {
+            drawn_like(&Value::from(text))
+                .iter()
+                .filter(|drawn| drawn.as_str().unwrap().starts_with(char::is_uppercase))
+                .count()
+        };
+        assert_eq!((capitals("Two words"), capitals("two words"), capitals("ADA@exemple.fr")), (40, 0, 0));
     }
 }

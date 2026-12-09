@@ -36,6 +36,8 @@ pub struct SocketState {
     /// Why it would not open, or why it broke.
     pub notice: Option<AppError>,
     pub log: VecDeque<SocketEntry>,
+    /// How many times the log moved: what is worked out of it is kept until this changes.
+    pub moves: u64,
 }
 
 #[derive(Default)]
@@ -45,6 +47,12 @@ pub struct Sockets {
     connecting: Vec<(String, Pending<()>)>,
     /// A send and a close answer only whether a socket was there: nothing to say of it.
     asked: Vec<Pending<bool>>,
+}
+
+impl SocketState {
+    pub fn socket_id(&self) -> &str {
+        &self.socket_id
+    }
 }
 
 impl Sockets {
@@ -92,19 +100,12 @@ impl Sockets {
     }
 
     pub fn connect(&mut self, backend: &Backend, tab: &Tab, environment_id: Option<String>) {
-        if self
-            .phase(&tab.key)
-            .is_some_and(|phase| phase != Phase::Closed)
-        {
+        if self.phase(&tab.key).is_some_and(|phase| phase != Phase::Closed) {
             return;
         }
         self.connections += 1;
         let socket_id = format!("{}#{}", tab.key, self.connections);
-        let log = self
-            .by_tab
-            .remove(&tab.key)
-            .map(|state| state.log)
-            .unwrap_or_default();
+        let log = self.by_tab.remove(&tab.key).map(|state| state.log).unwrap_or_default();
         self.by_tab.insert(
             tab.key.clone(),
             SocketState {
@@ -113,6 +114,7 @@ impl Sockets {
                 protocol: None,
                 notice: None,
                 log,
+                moves: 0,
             },
         );
         let request = WebsocketRequest {
@@ -149,6 +151,7 @@ impl Sockets {
     pub fn clear_log(&mut self, key: &str) {
         if let Some(state) = self.by_tab.get_mut(key) {
             state.log.clear();
+            state.moves += 1;
         }
     }
 
@@ -163,8 +166,7 @@ impl Sockets {
         if let Some(state) = self.by_tab.remove(key)
             && state.phase != Phase::Closed
         {
-            self.asked
-                .push(api::http::close_socket(backend, state.socket_id));
+            self.asked.push(api::http::close_socket(backend, state.socket_id));
         }
     }
 
@@ -185,17 +187,9 @@ impl Sockets {
                 state.notice = None;
             }
             SocketEvent::Closed { .. } => state.phase = Phase::Closed,
-            SocketEvent::Failed {
-                code,
-                params,
-                detail,
-            } => {
+            SocketEvent::Failed { code, params, detail } => {
                 state.phase = Phase::Closed;
-                state.notice = Some(AppError {
-                    code: *code,
-                    params: params.clone(),
-                    detail: detail.clone(),
-                });
+                state.notice = Some(AppError { code: *code, params: params.clone(), detail: detail.clone() });
             }
             SocketEvent::Sent { .. } | SocketEvent::Received { .. } => {}
         }
@@ -203,5 +197,6 @@ impl Sockets {
         if state.log.len() > LOG_KEPT {
             state.log.pop_front();
         }
+        state.moves += 1;
     }
 }

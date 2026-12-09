@@ -1,5 +1,5 @@
-//! The HTTP area: its rail of collections beside the open requests (plan § 7 « Phase 6 »). The
-//! rail is the library's, and so is its width.
+//! The HTTP area: its rail of collections beside the open requests. The rail is the library's,
+//! and so is its width.
 
 mod close;
 mod code;
@@ -22,7 +22,8 @@ mod socket_log;
 mod tabs;
 mod variables_table;
 
-use egui::{Color32, Rect, Sense, Ui, UiBuilder, Vec2, pos2};
+use crate::theme::tokens::radius;
+use egui::{Color32, Rect, Ui, UiBuilder, Vec2};
 use engine::http::model::{HttpMethod, RequestKind};
 use i18n::keys;
 
@@ -31,10 +32,10 @@ use crate::state::AppState;
 use crate::state::http::Page;
 use crate::state::http::tree::Badge;
 use crate::theme::{palette, spacing};
-use crate::widgets::{self, address};
+use crate::widgets::{self};
 
 /// What the area's controls ask, applied at the end of the frame.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Action {
     /// A collection or a folder folded or unfolded.
     Toggle(String),
@@ -53,6 +54,16 @@ pub enum Action {
     /// A draft of that kind, written nowhere until saved.
     NewRequest(engine::http::model::RequestKind),
     Activate(String),
+    /// A tab dropped in the strip at a gap between two others: 0 before the first.
+    MoveTab {
+        key: String,
+        gap: usize,
+    },
+    /// `Alt` and an arrow on a tab: one place to the left or to the right.
+    NudgeTab {
+        key: String,
+        right: bool,
+    },
     /// Closed at once, or asked first when it holds changes.
     AskClose(String),
     /// Closed, what was typed left.
@@ -169,6 +180,7 @@ pub enum Action {
 pub struct View {
     rail_width: widgets::RailWidth,
     rail: rail::RailView,
+    tabs: tabs::TabsView,
     editor: request::EditorView,
     environments: environments::PageView,
     history: history::PageView,
@@ -187,13 +199,12 @@ pub struct View {
 }
 
 pub fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Actions) {
-    let region = widgets::area_room(ui, "area-http");
+    let region =
+        widgets::area_room(ui, "area-http", &i18n::translate(state.language, i18n::keys::areas::HTTP, &[]));
     let rail = (state.settings.rail_shown, state.settings.rail_width);
-    let rest = view
-        .rail_width
-        .beside(ui, region, rail, "http-rail-edge", |ui| {
-            rail::show(ui, state, &mut view.rail, actions);
-        });
+    let rest = view.rail_width.beside(ui, region, rail, "http-rail-edge", |ui| {
+        rail::show(ui, state, &mut view.rail, actions);
+    });
     match state.http.page() {
         Page::Environments => {
             let mut page = ui.new_child(UiBuilder::new().max_rect(rest));
@@ -216,36 +227,54 @@ pub fn show(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Action
     save_request::show(ui, state, &mut view.save_form, actions);
     save_as_note::show(ui, state, &mut view.note_form, actions);
     extract::show(ui, state, view.response.extracting(), actions);
-    if let Some(width) = view.rail_width.rested(ui, state.settings.rail_width) {
+    if let Some(width) = view.rail_width.rested(ui) {
         actions.push(Asked::App(AppAction::SetRailWidth(width)));
     }
 }
 
-/// The area's dialogs: one frame, Escape and a click outside asking to close.
+/// The area's dialogs: one frame, a cross, Escape and a click outside asking to close.
+/// A page of the area (environments, history): its background, a head band ruled under, and
+/// the body below. Answers the head's `Ui` and the body's rect.
+pub(super) fn page(ui: &mut Ui, region: Rect) -> (Ui, Rect) {
+    use crate::theme::tokens::{BAR_HEIGHT, BAR_INSET};
+    let p = palette(ui.ctx());
+    ui.painter().rect_filled(region, egui::CornerRadius::ZERO, p.bg_0);
+    let head = Rect::from_min_size(region.min, egui::Vec2::new(region.width(), BAR_HEIGHT));
+    let inset = head.shrink2(egui::Vec2::new(BAR_INSET, 0.0));
+    let top = ui.new_child(egui::UiBuilder::new().max_rect(inset));
+    ui.painter()
+        .hline(region.x_range(), head.bottom() - 0.5, egui::Stroke::new(1.0, p.line_soft));
+    (top, Rect::from_min_max(egui::pos2(region.left(), head.bottom()), region.max))
+}
+
 pub(crate) fn modal<T>(
     ui: &Ui,
-    id: &str,
+    (id, cross): (&str, widgets::Cross<'_>),
     content: impl FnOnce(&mut Ui) -> T,
-) -> egui::ModalResponse<T> {
+) -> widgets::Shown<T> {
     let p = palette(ui.ctx());
     #[expect(clippy::cast_possible_truncation, reason = "a few points")]
     let padding = spacing(ui.ctx()).canvas.round() as i8;
     let frame = egui::Frame::new()
         .fill(p.bg_1)
         .stroke(egui::Stroke::new(1.0, p.line))
-        .corner_radius(egui::CornerRadius::same(14))
+        .corner_radius(egui::CornerRadius::same(radius::DIALOG))
         .shadow(p.shadow_overlay)
         .inner_margin(egui::Margin::same(padding));
-    egui::Modal::new(egui::Id::unique(id))
+    let shown = egui::Modal::new(egui::Id::unique(id))
         .backdrop_color(p.backdrop.gamma_multiply(0.7))
         .frame(frame)
-        .show(ui.ctx(), content)
+        .show(ui.ctx(), |ui| {
+            let inner = content(ui);
+            (inner, widgets::dialog::cross(ui, cross, f32::from(padding)))
+        });
+    widgets::dialog::shown(shown)
 }
 
 /// The open requests under their tabs.
 fn requests(ui: &mut Ui, rest: Rect, state: &AppState, view: &mut View, actions: &mut Actions) {
     let mut strip = ui.new_child(UiBuilder::new().max_rect(rest));
-    tabs::show(&mut strip, state, actions);
+    tabs::show(&mut strip, state, &mut view.tabs, actions);
     let below = Rect::from_min_max(rest.min + Vec2::new(0.0, tabs::HEIGHT), rest.max);
     let mut workspace = ui.new_child(UiBuilder::new().max_rect(below));
     match state.http.tabs().active() {
@@ -272,17 +301,10 @@ fn split(
     actions: &mut Actions,
 ) {
     let total = region.height();
-    let share = view
-        .dragged_share
-        .unwrap_or(state.settings.http_request_share);
-    let wanted = if share > 0 {
-        total * f32::from(share) / 1000.0
-    } else {
-        view.editor_height.min(total * 0.6)
-    };
-    let upper = wanted
-        .max(FLOORS.0)
-        .min((total - FLOORS.1 - HANDLE).max(FLOORS.0));
+    let share = view.dragged_share.unwrap_or(state.settings.http_request_share);
+    let wanted =
+        if share > 0 { total * f32::from(share) / 1000.0 } else { view.editor_height.min(total * 0.6) };
+    let upper = wanted.max(FLOORS.0).min((total - FLOORS.1 - HANDLE).max(FLOORS.0));
     let top = Rect::from_min_size(region.min, Vec2::new(region.width(), upper));
     let line = Rect::from_min_size(top.left_bottom(), Vec2::new(region.width(), HANDLE));
     let bottom = Rect::from_min_max(line.left_bottom(), region.max);
@@ -305,6 +327,7 @@ fn split(
         actions.push(Asked::Http(Action::SetShare(0)));
     }
     if widgets::takes_keys(ui, &handle) {
+        widgets::keep_arrows(ui, &handle);
         for (key, step) in [(egui::Key::ArrowUp, -16.0), (egui::Key::ArrowDown, 16.0)] {
             if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key)) {
                 actions.push(Asked::Http(Action::SetShare(share_at(upper + step, total))));
@@ -328,10 +351,7 @@ fn split(
     response::show(&mut answer, state, (tab, &mut view.response), actions);
     let mut lines = ui.new_child(UiBuilder::new().max_rect(below));
     lines.set_clip_rect(below);
-    let of = console::Of {
-        key: &tab.key,
-        name: &tab.draft.name,
-    };
+    let of = console::Of { key: &tab.key, name: &tab.draft.name };
     console::show(&mut lines, state, (of, &mut view.console), actions);
 }
 
@@ -339,60 +359,36 @@ fn split(
 fn share_at(upper: f32, total: f32) -> u16 {
     let (min, max) = crate::services::settings::HTTP_SHARE;
     let tenths = (upper / total.max(1.0) * 1000.0).round();
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "clamped"
-    )]
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped")]
     let tenths = tenths.clamp(f32::from(min), f32::from(max)) as u16;
     tenths
 }
 
 /// The first screen of the area says what it can do: the three kinds, as buttons.
 fn empty_workspace(ui: &mut Ui, region: Rect, language: i18n::Language, actions: &mut Actions) {
-    let p = palette(ui.ctx());
     let words = i18n::translate(language, keys::http::workspace::EMPTY, &[]);
-    let names: Vec<String> = tabs::KINDS
+    let names: Vec<(String, String)> = tabs::KINDS
         .iter()
         .map(|(_, id)| {
-            i18n::Key::find(&format!("http.kinds.new.{id}"))
+            let name = i18n::Key::find(&format!("http.kinds.new.{id}"))
                 .map(|key| i18n::translate(language, key, &[]))
-                .unwrap_or_default()
+                .unwrap_or_default();
+            (name, format!("http-workspace-new-{id}"))
         })
         .collect();
-    let row: f32 = names
+    // The one primary action of an empty area, amber as « New note » is: a request.
+    let buttons: Vec<widgets::EmptyAction<'_>> = tabs::KINDS
         .iter()
-        .map(|name| widgets::Button::width(ui, name) + 8.0)
-        .sum::<f32>()
-        - 8.0;
-    let height = 13.0 * 1.6 + 14.0 + 30.0;
-    let top = region.center().y - height / 2.0;
-    let mut column = ui.new_child(
-        UiBuilder::new()
-            .max_rect(Rect::from_min_max(
-                pos2(region.left(), top),
-                pos2(region.right(), region.bottom()),
-            ))
-            .layout(egui::Layout::top_down(egui::Align::Center)),
-    );
-    column.spacing_mut().item_spacing.y = 14.0;
-    let label = egui::Label::new(egui::RichText::new(&words).size(13.0).color(p.text_2));
-    let said = column.add(label);
-    address(&column, &said, "http-workspace-empty");
-    let (rect, _) = column.allocate_exact_size(Vec2::new(row, 30.0), Sense::hover());
-    let mut buttons = column.new_child(
-        UiBuilder::new()
-            .max_rect(rect)
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-    );
-    buttons.spacing_mut().item_spacing.x = 8.0;
-    for ((kind, id), name) in tabs::KINDS.iter().zip(&names) {
-        if widgets::Button::new(name, &format!("http-workspace-new-{id}"))
-            .show(&mut buttons)
-            .clicked()
-        {
-            actions.push(Asked::Http(Action::NewRequest(*kind)));
-        }
+        .zip(&names)
+        .map(|((kind, _), (label, author_id))| widgets::EmptyAction {
+            label,
+            author_id,
+            primary: *kind == RequestKind::Http,
+        })
+        .collect();
+    let said = (words.as_str(), "http-workspace-empty");
+    if let Some(rank) = widgets::empty_state(ui, region, said, &buttons) {
+        actions.push(Asked::Http(Action::NewRequest(tabs::KINDS[rank].0)));
     }
 }
 

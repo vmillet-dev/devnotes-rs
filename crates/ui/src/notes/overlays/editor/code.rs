@@ -62,10 +62,7 @@ impl CodeView {
 fn fields(text: &str) -> Vec<Decoration> {
     api::notes::field_ranges(text)
         .into_iter()
-        .map(|range| Decoration {
-            range,
-            mark: Mark::Field,
-        })
+        .map(|range| Decoration { range, mark: Mark::Field })
         .collect()
 }
 
@@ -83,8 +80,7 @@ pub(super) fn show(
 ) -> Shown {
     if code.language != language || (code.colouring.is_none() && text::highlight::is_ready()) {
         code.language = language;
-        code.colouring =
-            language::syntax(language).and_then(|syntax| Colouring::new(ui.ctx(), syntax));
+        code.colouring = language::syntax(language).and_then(|syntax| Colouring::new(ui.ctx(), syntax));
     }
     let mut changed = false;
     if let Some(replacing) = search_bar::shortcut(ui) {
@@ -105,20 +101,12 @@ pub(super) fn show(
     let mut decorations = code.fields.clone();
     if code.search.open {
         let selected = code.editor.buffer.selection().range();
-        decorations.extend(
-            code.editor
-                .buffer
-                .find(&code.search.query, text::COUNT_CAP)
-                .into_iter()
-                .map(|range| Decoration {
-                    mark: if range == selected {
-                        Mark::CurrentMatch
-                    } else {
-                        Mark::Match
-                    },
-                    range,
-                }),
-        );
+        decorations.extend(code.editor.buffer.find(&code.search.query, text::COUNT_CAP).into_iter().map(
+            |range| Decoration {
+                mark: if range == selected { Mark::CurrentMatch } else { Mark::Match },
+                range,
+            },
+        ));
     }
     let p = palette(ui.ctx());
     let colouring = code.colouring.as_mut();
@@ -130,12 +118,7 @@ pub(super) fn show(
     let colours = |line: usize, _: &str| -> Vec<(std::ops::Range<usize>, Color32)> {
         window
             .and_then(|colouring| colouring.line(line))
-            .map(|tokens| {
-                tokens
-                    .iter()
-                    .map(|(range, token)| (range.clone(), tint(p, *token)))
-                    .collect()
-            })
+            .map(|tokens| tokens.iter().map(|(range, token)| (range.clone(), tint(p, *token))).collect())
             .unwrap_or_default()
     };
     let label = i18n::translate(locale, keys::editor::CONTENT_LABEL, &[]);
@@ -155,10 +138,7 @@ pub(super) fn show(
         code.edited(line);
         changed = true;
     }
-    Shown {
-        changed,
-        left: output.response.lost_focus(),
-    }
+    Shown { changed, left: output.response.lost_focus() }
 }
 
 fn tint(p: &crate::theme::tokens::Palette, token: Token) -> Color32 {

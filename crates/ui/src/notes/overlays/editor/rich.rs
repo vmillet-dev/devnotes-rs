@@ -3,25 +3,30 @@
 //! goes through `richtext::edit` and its undo; the Markdown is written back only once the user
 //! changed something, so a Note opened and left keeps its stored body byte for byte.
 
+use crate::theme::tokens::gap;
 use egui::text::CCursor;
 use egui::{Event, Key, Modifiers, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
 use i18n::{Language, keys};
 use richtext::edit::{self, ordered};
 use richtext::inlines::{self, Mark};
+use richtext::picture::{self, Beside};
 use richtext::{Document, History, ListKind, Marks, Position, Selection, tree};
+use text::{Direction, Unit};
 
 use crate::state::AppState;
 use crate::theme::palette;
 use crate::widgets;
-use crate::widgets::rich::{Embedded, Laid, RichView};
+use crate::widgets::rich::{Embedded, Laid, LaidImage, RichView};
 
 const TOOLBAR_HEIGHT: f32 = 40.0;
-const PADDING: egui::Vec2 = egui::vec2(32.0, 20.0);
+const PADDING: egui::Vec2 = egui::vec2(gap::PAGE, gap::PANEL);
 
 /// What the last change was: typing in a row is undone as one step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
     Typing,
+    /// A drawing made larger or smaller, from where it was taken to where it is let go.
+    Sizing,
     Other,
 }
 
@@ -44,6 +49,9 @@ pub(super) struct RichEditor {
     stored: Option<Marks>,
     /// Where each leaf was laid out last frame.
     laid: Vec<Laid>,
+    images: Vec<LaidImage>,
+    /// The image the keys are for, in the caret's place.
+    picked: Option<Vec<usize>>,
     /// The caret's x, kept through ↑ and ↓.
     goal_x: Option<f32>,
     link: Option<LinkForm>,
@@ -60,22 +68,18 @@ impl RichEditor {
         if document.blocks.is_empty() {
             document.blocks.push(richtext::Block::Paragraph(Vec::new()));
         }
-        let first = tree::leaves(&document)
-            .into_iter()
-            .next()
-            .unwrap_or_default();
+        let first = tree::leaves(&document).into_iter().next().unwrap_or_default();
         Self {
             document,
-            selection: Selection::caret(Position {
-                path: first,
-                offset: 0,
-            }),
+            selection: Selection::caret(Position { path: first, offset: 0 }),
             history: History::default(),
             last: None,
             edited: false,
             changes: 0,
             stored: None,
             laid: Vec::new(),
+            images: Vec::new(),
+            picked: None,
             goal_x: None,
             link: None,
             reveal: false,
@@ -91,9 +95,11 @@ impl RichEditor {
 
     /// Before a change: undo comes back here.
     fn record(&mut self, step: Step) {
-        if !(step == Step::Typing && self.last == Some(Step::Typing)) {
+        let same = step != Step::Other && self.last == Some(step);
+        if !same {
             self.history.record(&self.document, &self.selection);
         }
+        self.picked = None;
         self.last = Some(step);
         self.edited = true;
         self.changes += 1;
@@ -113,12 +119,9 @@ impl RichEditor {
     /// Text typed, then the input rule it closes, undone on its own.
     fn type_text(&mut self, text: &str) {
         let marks = self.stored.take().unwrap_or_else(|| self.marks_here());
-        self.change(Step::Typing, |document, selection| {
-            edit::insert_text(document, selection, text, &marks)
-        });
+        self.change(Step::Typing, |document, selection| edit::insert_text(document, selection, text, &marks));
         let before = self.document.clone();
-        let Some(applied) = richtext::rules::after_typing(&mut self.document, &self.selection)
-        else {
+        let Some(applied) = richtext::rules::after_typing(&mut self.document, &self.selection) else {
             return;
         };
         let typed = std::mem::replace(&mut self.document, before);
@@ -161,14 +164,11 @@ impl RichEditor {
 
     fn undo(&mut self, redo: bool) {
         let now = (&self.document, &self.selection);
-        let back = if redo {
-            self.history.redo(now)
-        } else {
-            self.history.undo(now)
-        };
+        let back = if redo { self.history.redo(now) } else { self.history.undo(now) };
         if let Some((document, selection)) = back {
             self.document = document;
             self.selection = selection;
+            self.picked = None;
             self.last = None;
             self.edited = true;
             self.changes += 1;
@@ -183,54 +183,101 @@ impl RichEditor {
         };
         let end = tree::leaf(&self.document, last).map_or(0, |leaf| leaf.len());
         self.selection = Selection {
-            anchor: Position {
-                path: first.clone(),
-                offset: 0,
-            },
-            head: Position {
-                path: last.clone(),
-                offset: end,
-            },
+            anchor: Position { path: first.clone(), offset: 0 },
+            head: Position { path: last.clone(), offset: end },
         };
     }
 
-    /// The caret one `char` along, across leaves; `extend` keeps the anchor.
-    fn step(&mut self, forward: bool, extend: bool) {
+    /// The text of the leaf at `path`, as its offsets count it.
+    fn leaf_text(&self, path: &[usize]) -> Option<String> {
+        match tree::leaf(&self.document, path)? {
+            tree::Leaf::Inlines(content) => Some(inlines::plain(content)),
+            tree::Leaf::Code(text) => Some(text.clone()),
+        }
+    }
+
+    /// The offset one `unit` along in the caret's leaf; `None` at its edge.
+    fn along(&self, forward: bool, unit: Unit) -> Option<usize> {
+        let head = &self.selection.head;
+        let direction = if forward { Direction::Forward } else { Direction::Backward };
+        let buffer = text::Buffer::new(&self.leaf_text(&head.path)?);
+        let offset = buffer.step(head.offset, direction, unit);
+        (offset != head.offset).then_some(offset)
+    }
+
+    /// The caret one `unit` along, across leaves; `extend` keeps the anchor.
+    fn step(&mut self, forward: bool, extend: bool, unit: Unit) {
         let head = self.selection.head.clone();
-        if !extend && !self.selection.is_empty() {
+        if !extend && unit == Unit::Grapheme && !self.selection.is_empty() {
             let (start, end) = ordered(&self.selection);
             self.selection = Selection::caret(if forward { end } else { start });
             return;
         }
-        let length = tree::leaf(&self.document, &head.path).map_or(0, |leaf| leaf.len());
-        let leaves = tree::leaves(&self.document);
-        let index = leaves.iter().position(|path| *path == head.path);
-        let next = match (forward, index) {
-            (true, _) if head.offset < length => Some(Position {
-                offset: head.offset + 1,
-                ..head
-            }),
-            (false, _) if head.offset > 0 => Some(Position {
-                offset: head.offset - 1,
-                ..head
-            }),
-            (true, Some(at)) => leaves.get(at + 1).map(|path| Position {
-                path: path.clone(),
-                offset: 0,
-            }),
-            (false, Some(at)) => at.checked_sub(1).map(|at| Position {
-                path: leaves[at].clone(),
-                offset: tree::leaf(&self.document, &leaves[at]).map_or(0, |leaf| leaf.len()),
-            }),
-            _ => None,
-        };
-        if let Some(next) = next {
-            self.move_head(next, extend);
+        if let Some(offset) = self.along(forward, unit) {
+            self.move_head(Position { offset, ..head }, extend);
+        } else {
+            self.step_past(head.path, forward, extend);
         }
         self.goal_x = None;
     }
 
+    /// The selection, or one `unit` from the caret; at a leaf's edge, what the document makes of it.
+    fn delete(&mut self, forward: bool, unit: Unit) {
+        let within = self.selection.is_empty().then(|| self.along(forward, unit));
+        let Some(offset) = within.flatten() else {
+            let delete = if forward { edit::delete_forward } else { edit::delete_backward };
+            self.change(Step::Other, delete);
+            return;
+        };
+        let anchor = self.selection.head.clone();
+        let head = Position { offset, ..anchor.clone() };
+        let taken = Selection { anchor, head };
+        self.change(Step::Other, |document, _| edit::delete_selection(document, &taken));
+    }
+
+    /// Off a leaf or an image: onto the image beside it, which a selection goes over.
+    fn step_past(&mut self, mut path: Vec<usize>, forward: bool, extend: bool) {
+        loop {
+            match picture::beside(&self.document, &path, forward) {
+                Some(Beside::Image(image)) if extend => path = image,
+                Some(Beside::Image(image)) => return self.pick(image),
+                Some(Beside::Leaf(position)) => return self.move_head(position, extend),
+                None => return,
+            }
+        }
+    }
+
+    /// The word holding the `char` at `at`, as the code editor reads a word; `extend`, the
+    /// selection stretched to it.
+    fn select_word(&mut self, at: Position, extend: bool) {
+        let Some(text) = self.leaf_text(&at.path) else {
+            return;
+        };
+        let word = text::word_around(&text, at.offset);
+        let start = Position { path: at.path.clone(), offset: word.start };
+        let end = Position { path: at.path, offset: word.end };
+        if extend {
+            let head = if start >= self.selection.anchor { end } else { start };
+            self.move_head(head, true);
+        } else {
+            self.move_head(start, false);
+            self.move_head(end, true);
+        }
+        self.goal_x = None;
+    }
+
+    /// The whole paragraph, heading, item's line, cell or code block at `path`.
+    fn select_leaf(&mut self, path: Vec<usize>) {
+        let Some(len) = tree::leaf(&self.document, &path).map(|leaf| leaf.len()) else {
+            return;
+        };
+        self.move_head(Position { path: path.clone(), offset: 0 }, false);
+        self.move_head(Position { path, offset: len }, true);
+        self.goal_x = None;
+    }
+
     fn move_head(&mut self, head: Position, extend: bool) {
+        self.picked = None;
         if extend {
             self.selection.head = head;
         } else {
@@ -252,18 +299,37 @@ impl RichEditor {
         Some(local.translate(laid.origin.to_vec2()))
     }
 
-    /// The place under a point: the leaf whose lines it is on, or the nearest one.
-    fn position_at(&self, point: Pos2) -> Option<Position> {
-        let laid = self
-            .laid
+    /// The leaf whose lines a point is on, or the nearest one.
+    fn laid_at(&self, point: Pos2) -> Option<&Laid> {
+        self.laid
             .iter()
-            .min_by(|a, b| distance(a, point).total_cmp(&distance(b, point)))?;
+            .min_by(|a, b| distance(a, point).total_cmp(&distance(b, point)))
+    }
+
+    /// The place under a point: the boundary between two `char`s nearest it.
+    fn position_at(&self, point: Pos2) -> Option<Position> {
+        let laid = self.laid_at(point)?;
+        let offset = laid.galley.cursor_from_pos(point - laid.origin).index.0;
+        Some(Position { path: laid.path.clone(), offset })
+    }
+
+    /// The `char` under a point: before the nearest boundary when the point is left of it.
+    fn char_at(&self, point: Pos2) -> Option<Position> {
+        let laid = self.laid_at(point)?;
         let local = point - laid.origin;
-        let offset = laid.galley.cursor_from_pos(local).index.0;
-        Some(Position {
-            path: laid.path.clone(),
-            offset,
-        })
+        let cursor = laid.galley.cursor_from_pos(local);
+        let before = local.x < laid.galley.pos_from_cursor(cursor).center().x;
+        Some(Position { path: laid.path.clone(), offset: cursor.index.0.saturating_sub(usize::from(before)) })
+    }
+
+    /// ↓ with nothing under a code block: a paragraph is opened there.
+    fn leave_code(&mut self) {
+        let path = &self.selection.head.path;
+        if matches!(tree::leaf(&self.document, path), Some(tree::Leaf::Code(_))) {
+            self.change(Step::Other, |document, selection| {
+                edit::leave_code(document, selection).unwrap_or_else(|| selection.clone())
+            });
+        }
     }
 
     /// ↑ and ↓: a line up or down at the same x, into the leaf above or below.
@@ -272,15 +338,8 @@ impl RichEditor {
             return;
         };
         let x = *self.goal_x.get_or_insert(caret.left());
-        let y = if down {
-            caret.bottom() + 2.0
-        } else {
-            caret.top() - 2.0
-        };
-        let inside = self
-            .laid
-            .iter()
-            .find(|laid| laid_rect(laid).y_range().contains(y));
+        let y = if down { caret.bottom() + 2.0 } else { caret.top() - 2.0 };
+        let inside = self.laid.iter().find(|laid| laid_rect(laid).y_range().contains(y));
         let target = inside.or_else(|| {
             if down {
                 self.laid
@@ -295,19 +354,15 @@ impl RichEditor {
             }
         });
         let Some(target) = target else {
+            if down && !extend {
+                self.leave_code();
+            }
             return;
         };
         let rect = laid_rect(target);
         let y = y.clamp(rect.top() + 1.0, rect.bottom() - 1.0);
-        let offset = target
-            .galley
-            .cursor_from_pos(pos2(x, y) - target.origin)
-            .index
-            .0;
-        let head = Position {
-            path: target.path.clone(),
-            offset,
-        };
+        let offset = target.galley.cursor_from_pos(pos2(x, y) - target.origin).index.0;
+        let head = Position { path: target.path.clone(), offset };
         let goal = self.goal_x;
         self.move_head(head, extend);
         self.goal_x = goal;
@@ -367,11 +422,14 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
         top = bar_ui.min_rect().bottom();
     }
     let p = palette(ui.ctx());
-    ui.painter()
-        .hline(whole.x_range(), top, Stroke::new(1.0, p.line_soft));
+    ui.painter().hline(whole.x_range(), top, Stroke::new(1.0, p.line_soft));
     let body = Rect::from_min_max(pos2(whole.left(), top + 1.0), whole.max);
     let mut body_ui = ui.new_child(UiBuilder::new().id_salt("rich-body").max_rect(body));
     let surface = widgets::region(&mut body_ui, body, "editor-rich", Sense::click_and_drag());
+    // Before the body is drawn: a link under the pointer says it is one.
+    if surface.hovered() || surface.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+    }
     widgets::address(ui, &surface, "editor-rich");
     describe(ui, &surface, view, language);
     let reveal = std::mem::take(&mut view.reveal);
@@ -384,7 +442,7 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
         .auto_shrink([false, false])
         .show(&mut body_ui, |ui| {
             egui::Frame::new()
-                .inner_margin(egui::Margin::symmetric(32, 20))
+                .inner_margin(gap::margin(gap::PAGE, gap::PANEL))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let painted = RichView::new(&view.document)
@@ -395,12 +453,18 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
                     if reveal && let Some(caret) = caret {
                         ui.scroll_to_rect(caret.expand(PADDING.y), None);
                     }
+                    images::controls(ui, view, &painted.images, language);
                     painted
                 })
                 .inner
         });
     let painted = scrolled.inner;
     view.laid = painted.leaves;
+    view.images = painted.images;
+    if let Some(image) = painted.picked {
+        view.pick(image);
+        view.refocus = true;
+    }
     shown.wanted = painted.wanted;
     if let Some(link) = painted.link {
         shown.link = Some(link);
@@ -420,10 +484,13 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
         surface.request_focus();
     }
     pointer(ui, view, &surface);
+    menu(view, &surface, state.language);
     if focused {
         lock_keys(ui, surface.id);
         shown.code_paste = keys(ui, view, state.clipboard.as_ref());
-        paint_caret(ui, view, body);
+        if view.picked.is_none() {
+            paint_caret(ui, view, body);
+        }
     }
     shown.left = surface.lost_focus();
     shown.changed = view.changes != before;
@@ -437,19 +504,15 @@ pub(in crate::notes) fn embedded(state: &AppState, id: &str) -> Option<Embedded>
     match state.caches.pictures.get(&Thumbnails::embedded(id)) {
         Thumbnail::Unknown => None,
         Thumbnail::Waiting => Some(Embedded::Waiting),
-        Thumbnail::Missing => Some(Embedded::Missing),
+        Thumbnail::Empty | Thumbnail::Missing => Some(Embedded::Missing),
         Thumbnail::Shown(texture) => Some(Embedded::Shown(texture.clone())),
     }
 }
 
 /// Tab and the arrows are the text's while it has the keys; Escape is not, it closes.
 fn lock_keys(ui: &Ui, id: egui::Id) {
-    let filter = egui::EventFilter {
-        tab: true,
-        horizontal_arrows: true,
-        vertical_arrows: true,
-        escape: false,
-    };
+    let filter =
+        egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false };
     ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
 }
 
@@ -458,11 +521,7 @@ fn describe(ui: &Ui, surface: &egui::Response, view: &RichEditor, language: Lang
     let label = i18n::translate(language, keys::editor::CONTENT_LABEL, &[]);
     let value: String = tree::leaves(&view.document)
         .iter()
-        .filter_map(|path| match tree::leaf(&view.document, path) {
-            Some(tree::Leaf::Inlines(content)) => Some(inlines::plain(content)),
-            Some(tree::Leaf::Code(text)) => Some(text.clone()),
-            None => None,
-        })
+        .filter_map(|path| view.leaf_text(path))
         .collect::<Vec<_>>()
         .join("\n");
     surface.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, &label));
@@ -473,15 +532,28 @@ fn describe(ui: &Ui, surface: &egui::Response, view: &RichEditor, language: Lang
     });
 }
 
-/// A press places the caret, a drag extends it, Shift extends from where it is.
-/// The keys stay on the surface.
+/// A press places the caret, a drag extends it, Shift extends from where it is; a double click
+/// takes the word, a triple the paragraph. The keys stay on the surface.
 fn pointer(ui: &Ui, view: &mut RichEditor, surface: &egui::Response) {
     let Some(at) = surface.interact_pointer_pos() else {
         return;
     };
     let shift = ui.input(|input| input.modifiers.shift);
-    if (surface.drag_started() || surface.clicked())
+    // A drag is known as one once the pointer left where it was pressed.
+    let pressed = ui.input(|input| input.pointer.press_origin()).unwrap_or(at);
+    // egui reports the click of a double click too, and both of a triple: the longest first.
+    if surface.triple_clicked()
         && let Some(position) = view.position_at(at)
+    {
+        view.select_leaf(position.path);
+        surface.request_focus();
+    } else if surface.double_clicked()
+        && let Some(position) = view.char_at(at)
+    {
+        view.select_word(position, shift);
+        surface.request_focus();
+    } else if (surface.drag_started() || surface.clicked())
+        && let Some(position) = view.position_at(pressed)
     {
         view.move_head(position, shift);
         view.goal_x = None;
@@ -494,13 +566,12 @@ fn pointer(ui: &Ui, view: &mut RichEditor, surface: &egui::Response) {
 }
 
 /// The frame's keys and clipboard events; code pasted into the empty Note is answered.
-fn keys(
-    ui: &Ui,
-    view: &mut RichEditor,
-    clipboard: &dyn platform::clipboard::Clipboard,
-) -> Option<String> {
+fn keys(ui: &Ui, view: &mut RichEditor, clipboard: &dyn platform::clipboard::Clipboard) -> Option<String> {
     let events = ui.input(|input| input.events.clone());
     let mut code_paste = None;
+    // A shortcut the text ran is taken from the frame, or the area's keys would run it too:
+    // `Ctrl+B` is bold here and the rail's elsewhere (D14).
+    let mut ran = Vec::new();
     for event in events {
         match event {
             Event::Text(text) | Event::Ime(egui::ImeEvent::Commit(text)) => view.type_text(&text),
@@ -510,16 +581,20 @@ fn keys(
                 copy(ui, view);
                 view.change(Step::Other, edit::delete_selection);
             }
-            Event::Key {
-                key,
-                physical_key,
-                pressed: true,
-                modifiers,
-                ..
-            } => key_pressed(view, key, physical_key, modifiers),
+            Event::Key { key, physical_key, pressed: true, modifiers, .. } => {
+                let shortcut = key_pressed(ui, view, key, physical_key, modifiers);
+                if shortcut {
+                    ran.push((modifiers, key));
+                }
+            }
             _ => {}
         }
     }
+    ui.input_mut(|input| {
+        for (modifiers, key) in ran {
+            input.consume_key(modifiers, key);
+        }
+    });
     code_paste
 }
 
@@ -531,9 +606,7 @@ fn paste(
 ) -> Option<String> {
     if let Some(html) = clipboard.html().filter(|html| richtext::formatted(html)) {
         let pasted = richtext::from_html(&html);
-        view.change(Step::Other, |document, selection| {
-            edit::insert_document(document, selection, pasted)
-        });
+        view.change(Step::Other, |document, selection| edit::insert_document(document, selection, pasted));
         return None;
     }
     let text = text.replace("\r\n", "\n");
@@ -549,33 +622,89 @@ fn paste(
     None
 }
 
+/// The selection as text, its lists' markers kept.
 fn copy(ui: &Ui, view: &RichEditor) {
     if !view.selection.is_empty() {
-        ui.ctx()
-            .copy_text(edit::selected_text(&view.document, &view.selection));
+        ui.ctx().copy_text(edit::copied(&view.document, &view.selection));
     }
 }
 
-fn key_pressed(view: &mut RichEditor, key: Key, physical: Option<Key>, modifiers: Modifiers) {
-    if let Some(command) = shortcuts::find(key, physical, modifiers) {
-        run_command(view, command);
-        return;
+fn copy_markdown(ui: &Ui, view: &RichEditor) {
+    if !view.selection.is_empty() {
+        ui.ctx().copy_text(edit::copied_markdown(&view.document, &view.selection));
     }
+}
+
+/// Cut, copy, copy as Markdown, paste, select all. Paste asks the window for the clipboard: it
+/// arrives at the next frame as an event the keys take.
+fn menu(view: &mut RichEditor, surface: &egui::Response, language: Language) {
+    use i18n::keys::editor::menu as words;
+    let popup = egui::Popup::context_menu(surface).frame(crate::widgets::menu_frame(&surface.ctx));
+    popup.show(|ui| {
+        crate::widgets::fitted_menu(ui, 0.0, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let entries = [
+                (words::CUT, "rich-menu-cut"),
+                (words::COPY, "rich-menu-copy"),
+                (words::COPY_MARKDOWN, "rich-menu-copy-markdown"),
+                (words::PASTE, "rich-menu-paste"),
+                (words::SELECT_ALL, "rich-menu-select-all"),
+            ];
+            for (key, author_id) in entries {
+                let label = i18n::translate(language, key, &[]);
+                if !crate::widgets::menu_entry(ui, &label, author_id, false, false, false).clicked() {
+                    continue;
+                }
+                match author_id {
+                    "rich-menu-cut" if !view.selection.is_empty() => {
+                        copy(ui, view);
+                        view.change(Step::Other, edit::delete_selection);
+                    }
+                    "rich-menu-copy" => copy(ui, view),
+                    "rich-menu-copy-markdown" => copy_markdown(ui, view),
+                    "rich-menu-paste" => ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste),
+                    "rich-menu-select-all" => view.select_all(),
+                    _ => {}
+                }
+                ui.close();
+                surface.request_focus();
+            }
+        });
+    });
+}
+
+/// `true` when the key was one of the text's shortcuts.
+fn key_pressed(
+    ui: &Ui,
+    view: &mut RichEditor,
+    key: Key,
+    physical: Option<Key>,
+    modifiers: Modifiers,
+) -> bool {
+    if let Some(command) = shortcuts::find(key, physical, modifiers) {
+        run_command(ui, view, command);
+        return true;
+    }
+    if let Some(shortcut) = images::key_pressed(view, key, modifiers) {
+        return shortcut;
+    }
+    let unit = if modifiers.command { Unit::Word } else { Unit::Grapheme };
     match key {
         Key::Enter => view.change(Step::Other, edit::split),
-        Key::Backspace => view.change(Step::Other, edit::delete_backward),
-        Key::Delete => view.change(Step::Other, edit::delete_forward),
-        Key::ArrowLeft => view.step(false, modifiers.shift),
-        Key::ArrowRight => view.step(true, modifiers.shift),
+        Key::Backspace => view.delete(false, unit),
+        Key::Delete => view.delete(true, unit),
+        Key::ArrowLeft => view.step(false, modifiers.shift, unit),
+        Key::ArrowRight => view.step(true, modifiers.shift, unit),
         Key::ArrowUp => view.vertical(false, modifiers.shift),
         Key::ArrowDown => view.vertical(true, modifiers.shift),
         Key::Home | Key::End => line_edge(view, key == Key::End, modifiers),
         Key::Tab => tab(view, modifiers.shift),
         _ => {}
     }
+    false
 }
 
-fn run_command(view: &mut RichEditor, command: shortcuts::Command) {
+fn run_command(ui: &Ui, view: &mut RichEditor, command: shortcuts::Command) {
     use shortcuts::Command;
     use toolbar::Tool;
     match command {
@@ -600,27 +729,19 @@ fn run_command(view: &mut RichEditor, command: shortcuts::Command) {
         Command::Undo => view.undo(false),
         Command::Redo => view.undo(true),
         Command::SelectAll => view.select_all(),
+        Command::CopyMarkdown => copy_markdown(ui, view),
     }
 }
 
 /// Home and End: the line's edges; with Ctrl, the document's.
 fn line_edge(view: &mut RichEditor, end: bool, modifiers: Modifiers) {
+    view.goal_x = None;
     if modifiers.command {
         let leaves = tree::leaves(&view.document);
         let target = if end { leaves.last() } else { leaves.first() };
         if let Some(path) = target {
-            let offset = if end {
-                tree::leaf(&view.document, path).map_or(0, |leaf| leaf.len())
-            } else {
-                0
-            };
-            view.move_head(
-                Position {
-                    path: path.clone(),
-                    offset,
-                },
-                modifiers.shift,
-            );
+            let offset = if end { tree::leaf(&view.document, path).map_or(0, |leaf| leaf.len()) } else { 0 };
+            view.move_head(Position { path: path.clone(), offset }, modifiers.shift);
         }
         return;
     }
@@ -629,16 +750,8 @@ fn line_edge(view: &mut RichEditor, end: bool, modifiers: Modifiers) {
         return;
     };
     let caret = laid.galley.pos_from_cursor(CCursor::new(head.offset));
-    let x = if end {
-        f32::INFINITY
-    } else {
-        f32::NEG_INFINITY
-    };
-    let offset = laid
-        .galley
-        .cursor_from_pos(egui::vec2(x, caret.center().y))
-        .index
-        .0;
+    let x = if end { f32::INFINITY } else { f32::NEG_INFINITY };
+    let offset = laid.galley.cursor_from_pos(egui::vec2(x, caret.center().y)).index.0;
     view.move_head(Position { offset, ..head }, modifiers.shift);
 }
 
@@ -654,24 +767,18 @@ fn tab(view: &mut RichEditor, back: bool) {
     if let Some(tree::Leaf::Code(_)) = tree::leaf(&view.document, &path) {
         let unit = code_indent(view);
         if back {
-            view.change(Step::Other, |document, selection| {
-                edit::outdent_code(document, selection, &unit)
-            });
+            view.change(Step::Other, |document, selection| edit::outdent_code(document, selection, &unit));
         } else {
             view.type_text(&unit);
         }
         return;
     }
-    let item = tree::innermost_item(&view.document, &path);
-    match (item, back) {
-        (Some(_), false) => view.change(Step::Other, edit::sink_item),
-        (Some((list, item, _)), true) => {
-            view.change(Step::Other, |document, _| {
-                edit::lift_item(document, &list, item)
-            });
-        }
-        (None, false) => view.type_text("\t"),
-        (None, true) => untab(view),
+    let in_item = tree::innermost_item(&view.document, &path).is_some();
+    match (in_item, back) {
+        (true, false) => view.change(Step::Other, edit::sink_item),
+        (true, true) => view.change(Step::Other, edit::lift_item),
+        (false, false) => view.type_text("\t"),
+        (false, true) => untab(view),
     }
 }
 
@@ -681,9 +788,7 @@ fn code_indent(view: &RichEditor) -> String {
         Some(richtext::Block::CodeBlock { language, .. }) => language.parse().ok(),
         _ => None,
     };
-    language
-        .map_or("  ", crate::notes::language::indent_unit)
-        .to_owned()
+    language.map_or("  ", crate::notes::language::indent_unit).to_owned()
 }
 
 /// Shift+Tab outside a list: the tab a line starts with goes.
@@ -696,17 +801,10 @@ fn untab(view: &mut RichEditor) {
     if !starts {
         return;
     }
-    let tab = Selection {
-        anchor: Position {
-            path: path.clone(),
-            offset: 0,
-        },
-        head: Position { path, offset: 1 },
-    };
+    let tab =
+        Selection { anchor: Position { path: path.clone(), offset: 0 }, head: Position { path, offset: 1 } };
     let offset = view.selection.head.offset.saturating_sub(1);
-    view.change(Step::Other, |document, _| {
-        edit::delete_selection(document, &tab)
-    });
+    view.change(Step::Other, |document, _| edit::delete_selection(document, &tab));
     view.selection.head.offset = offset;
     view.selection.anchor = view.selection.head.clone();
 }
@@ -719,15 +817,10 @@ fn paint_caret(ui: &Ui, view: &RichEditor, body: Rect) {
         return;
     }
     let p = palette(ui.ctx());
-    ui.painter().with_clip_rect(body).vline(
-        caret.left(),
-        caret.y_range(),
-        Stroke::new(1.5, p.text_0),
-    );
-    let to_global = ui
-        .ctx()
-        .layer_transform_to_global(ui.layer_id())
-        .unwrap_or_default();
+    ui.painter()
+        .with_clip_rect(body)
+        .vline(caret.left(), caret.y_range(), Stroke::new(1.5, p.text_0));
+    let to_global = ui.ctx().layer_transform_to_global(ui.layer_id()).unwrap_or_default();
     ui.ctx().output_mut(|output| {
         output.ime = Some(egui::output::IMEOutput {
             purpose: egui::IMEPurpose::Normal,
@@ -738,6 +831,7 @@ fn paint_caret(ui: &Ui, view: &RichEditor, body: Rect) {
     });
 }
 
+mod images;
 mod search;
 mod shortcuts;
 mod toolbar;

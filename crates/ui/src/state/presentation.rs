@@ -64,11 +64,7 @@ impl PresentationState {
         self.sessions += 1;
         self.shown = Some(Presenting {
             title,
-            slides: presentation
-                .slides
-                .iter()
-                .map(|slide| richtext::read(slide))
-                .collect(),
+            slides: presentation.slides.iter().map(|slide| richtext::read(slide)).collect(),
             map: presentation.map,
             session: self.sessions,
         });
@@ -90,28 +86,20 @@ mod tests {
     use super::*;
 
     fn presentation() -> Presentation {
-        Presentation {
-            slides: vec!["## One".to_owned()],
-            map: Vec::new(),
-        }
+        Presentation { slides: vec!["## One".to_owned()], map: Vec::new() }
     }
 
     /// The commands a frame sent the window, its full screen as `full`.
     fn sent(full: bool, mut frame: impl FnMut(&Context)) -> Vec<ViewportCommand> {
         let mut harness = crate::testing::harness().build_ui(|_| {});
-        harness.input_mut().viewports.insert(
-            ViewportId::ROOT,
-            ViewportInfo {
-                fullscreen: Some(full),
-                ..ViewportInfo::default()
-            },
-        );
+        harness
+            .input_mut()
+            .viewports
+            .insert(ViewportId::ROOT, ViewportInfo { fullscreen: Some(full), ..ViewportInfo::default() });
         harness.step();
         frame(&harness.ctx);
         harness.step();
-        harness.output().viewport_output[&ViewportId::ROOT]
-            .commands
-            .clone()
+        harness.output().viewport_output[&ViewportId::ROOT].commands.clone()
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! A fictitious person whose every identifier passes its own check: test data for a form or a
 //! database, drawn from a seed so that the same one comes back. ⚠️ The names are one list for
-//! every country, with no origin attached to any — a file shipped beside the application and
-//! read there (`identity/data.rs`) — and a country is a profile — its
+//! every country, with no origin attached to any — a file compiled into the application
+//! (`identity/data.rs`) — and a country is a profile — its
 //! places, its formats (`identity/profile.rs`) — with the numbers it gives a person, a firm
 //! and an account (`identity/papers.rs`), each key computed in `identity/numbers.rs`. ⚠️ An
 //! identifier that encodes the person is computed from them, never drawn beside them: the
@@ -12,13 +12,10 @@ mod numbers;
 mod papers;
 mod profile;
 
-use std::path::Path;
-
 use chrono::{Datelike, NaiveDate};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use self::data::{Land, Library, Place};
-pub use self::data::{ListProblem, UnreadableList};
 use self::papers::Bearer;
 use self::profile::Profile;
 use super::files::{self, FileProblem};
@@ -100,8 +97,7 @@ closed_enum! {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct IdentityRequest {
     pub country: Country,
     /// `None` draws it.
@@ -180,8 +176,7 @@ pub struct Identity {
     pub company: Company,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IdentityAnswer {
     /// The seed that was used: the one given, or the one drawn.
     pub seed: String,
@@ -220,30 +215,13 @@ impl CsvSeparator {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PeopleExport {
-    Written {
-        people: u32,
-    },
-    Failed {
-        problem: FileProblem,
-    },
-    /// Nothing was written: a list the people are drawn from cannot be read.
-    Unreadable {
-        list: UnreadableList,
-    },
+    Written { people: u32 },
+    Failed { problem: FileProblem },
 }
 
-/// A person, or the list that kept one from being drawn.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum IdentityOutcome {
-    Drawn { answer: Box<IdentityAnswer> },
-    Unreadable { list: UnreadableList },
-}
-
-/// The seed as it is written, hashed: « devnotes » is a seed like `42` is.
+/// The seed as it is written, hashed: « hello » is a seed like `42` is.
 fn seed_number(seed: &str) -> u32 {
     super::generate::fnv1a(seed)
 }
@@ -269,12 +247,7 @@ struct Lists<'a> {
 
 impl<'a> Lists<'a> {
     fn of(library: &'a Library, country: Country) -> Self {
-        Self {
-            country,
-            profile: profile::of(country),
-            library,
-            land: library.land(country),
-        }
+        Self { country, profile: profile::of(country), library, land: library.land(country) }
     }
 }
 
@@ -284,8 +257,7 @@ fn days_in(year: i32, month: u32) -> u32 {
     } else {
         NaiveDate::from_ymd_opt(year, month + 1, 1)
     };
-    next.and_then(|first| first.pred_opt())
-        .map_or(28, |last| last.day())
+    next.and_then(|first| first.pred_opt()).map_or(28, |last| last.day())
 }
 
 /// An address that reaches nobody: the three domains kept for examples.
@@ -305,11 +277,7 @@ fn email(given: &str, surname: &str, draw: &mut Draw) -> String {
 /// its draw, so that the same seed gives the same person but for what the options change.
 fn person(lists: &Lists<'_>, request: &IdentityRequest, year: i32, draw: &mut Draw) -> Identity {
     let profile = lists.profile;
-    let drawn_sex = if draw.chance(0.5) {
-        Sex::Female
-    } else {
-        Sex::Male
-    };
+    let drawn_sex = if draw.chance(0.5) { Sex::Female } else { Sex::Male };
     let sex = request.sex.unwrap_or(drawn_sex);
 
     // ⚠️ From the one list, whatever the country: a name says nothing of where its bearer lives.
@@ -325,10 +293,11 @@ fn person(lists: &Lists<'_>, request: &IdentityRequest, year: i32, draw: &mut Dr
     let slots = [(); 3].map(|()| draw.below(1 << 20));
     let mut given_names: Vec<String> = Vec::new();
     for slot in slots.into_iter().take(count) {
-        let mut at = slot % given.len();
-        while given_names.iter().any(|kept| kept == given[at]) {
-            at = (at + 1) % given.len();
-        }
+        // A list shorter than the names drawn runs out: the person wears fewer.
+        let free = (0..given.len())
+            .map(|step| (slot + step) % given.len())
+            .find(|&at| !given_names.iter().any(|kept| kept == given[at]));
+        let Some(at) = free else { break };
         given_names.push(given[at].to_owned());
     }
 
@@ -350,10 +319,7 @@ fn person(lists: &Lists<'_>, request: &IdentityRequest, year: i32, draw: &mut Dr
     // Half the people still live where they were born.
     let elsewhere: Place = *draw.pick(&lists.land.places);
     let home = if draw.chance(0.5) { born_in } else { elsewhere };
-    let street = profile.street(
-        draw.between(1, 140),
-        draw.pick(lists.land.streets(home.tag)),
-    );
+    let street = profile.street(draw.between(1, 140), draw.pick(lists.land.streets(home.tag)));
     let postcode = Profile::postcode(&home, draw);
     let address = Address {
         formatted: profile.address(&street, &postcode, &home),
@@ -363,10 +329,8 @@ fn person(lists: &Lists<'_>, request: &IdentityRequest, year: i32, draw: &mut Dr
         region: home.region.to_owned(),
     };
 
-    let company = Company {
-        name: profile.firm(&surname, &home, draw),
-        identifiers: papers::firm(lists.country, draw),
-    };
+    let company =
+        Company { name: profile.firm(&surname, &home, draw), identifiers: papers::firm(lists.country, draw) };
     let document: String = (0..9).map(|_| *draw.pick(&DOCUMENT_ALPHABET)).collect();
     let email = email(&given_names[0], &surname, draw);
     let phone = profile.landline(&home, draw);
@@ -405,8 +369,8 @@ fn person(lists: &Lists<'_>, request: &IdentityRequest, year: i32, draw: &mut Dr
 
 /// No `0`, `O`, `1` nor `I`: read aloud or typed again, each character is one character.
 const DOCUMENT_ALPHABET: [char; 32] = [
-    '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L',
-    'M', 'N', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
+    '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L', 'M', 'N',
+    'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
 ];
 
 /// `count` people from one seed: the first is the one the card shows for it. Several
@@ -426,10 +390,7 @@ fn people(
             turns.push(*country);
         }
     }
-    let lists: Vec<Lists<'_>> = turns
-        .into_iter()
-        .map(|country| Lists::of(library, country))
-        .collect();
+    let lists: Vec<Lists<'_>> = turns.into_iter().map(|country| Lists::of(library, country)).collect();
     let count = usize::try_from(count.clamp(1, MAX_PEOPLE)).unwrap_or(1);
     let people = (0..count)
         .map(|at| person(&lists[at % lists.len()], request, today.year(), &mut draw))
@@ -459,15 +420,19 @@ fn drawn(request: &IdentityRequest, today: NaiveDate, library: &Library) -> Iden
     }
 }
 
-/// A person drawn from the lists in `lists`, the folder the application ships — or the list
-/// that cannot be read there.
-pub fn generate(request: &IdentityRequest, today: NaiveDate, lists: &Path) -> IdentityOutcome {
-    match data::library(lists) {
-        Ok(library) => IdentityOutcome::Drawn {
-            answer: Box::new(drawn(request, today, library)),
-        },
-        Err(list) => IdentityOutcome::Unreadable { list },
-    }
+/// A person drawn from the lists compiled into the application.
+/// Where an account is written as an IBAN.
+pub(crate) fn has_iban(country: Country) -> bool {
+    !matches!(country, Country::Us | Country::Ca)
+}
+
+/// An account's IBAN as it is printed, its national keys right; none where there is no IBAN.
+pub(crate) fn iban(country: Country, draw: &mut Draw) -> Option<String> {
+    papers::bank(country, draw).iban
+}
+
+pub fn generate(request: &IdentityRequest, today: NaiveDate) -> IdentityAnswer {
+    drawn(request, today, data::library())
 }
 
 fn csv_field(value: &str, separator: char) -> String {
@@ -548,8 +513,7 @@ fn exported(
 }
 
 /// What a batch is made of, beside the person asked for.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PeopleBatch {
     /// The countries that take their turn after the request's own; none is that one alone.
     pub countries: Vec<Country>,
@@ -559,18 +523,8 @@ pub struct PeopleBatch {
 }
 
 /// A batch written where the user chose: never a note, a hundred people are a file.
-pub fn export(
-    request: &IdentityRequest,
-    batch: &PeopleBatch,
-    path: &str,
-    today: NaiveDate,
-    lists: &Path,
-) -> PeopleExport {
-    let library = match data::library(lists) {
-        Ok(library) => library,
-        Err(list) => return PeopleExport::Unreadable { list },
-    };
-    let (text, people) = exported(request, batch, today, library);
+pub fn export(request: &IdentityRequest, batch: &PeopleBatch, path: &str, today: NaiveDate) -> PeopleExport {
+    let (text, people) = exported(request, batch, today, data::library());
     match files::write(path, text.as_bytes()) {
         Ok(()) => PeopleExport::Written { people },
         Err(problem) => PeopleExport::Failed { problem },
@@ -583,9 +537,7 @@ mod tests {
 
     use super::numbers::as_digits;
     use super::*;
-    use crate::tools::checks::{
-        CheckAnswer, CheckKind, CheckRequest, IbanVerdict, check, passes_luhn,
-    };
+    use crate::tools::checks::{CheckAnswer, CheckKind, CheckRequest, IbanVerdict, check, passes_luhn};
 
     fn today() -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, 10, 12).unwrap()
@@ -593,7 +545,7 @@ mod tests {
 
     /// A person from the lists the application ships.
     fn generate(request: &IdentityRequest, today: NaiveDate) -> IdentityAnswer {
-        super::drawn(request, today, data::shipped())
+        super::drawn(request, today, data::library())
     }
 
     fn exported(
@@ -603,23 +555,13 @@ mod tests {
         format: PeopleFormat,
         today: NaiveDate,
     ) -> (String, u32) {
-        let batch = PeopleBatch {
-            countries: countries.to_vec(),
-            count,
-            format,
-            separator: CsvSeparator::Comma,
-        };
-        super::exported(request, &batch, today, data::shipped())
+        let batch =
+            PeopleBatch { countries: countries.to_vec(), count, format, separator: CsvSeparator::Comma };
+        super::exported(request, &batch, today, data::library())
     }
 
     fn asked_in(country: Country, seed: &str) -> IdentityRequest {
-        IdentityRequest {
-            country,
-            sex: None,
-            age_min: 18,
-            age_max: 80,
-            seed: Some(seed.to_owned()),
-        }
+        IdentityRequest { country, sex: None, age_min: 18, age_max: 80, seed: Some(seed.to_owned()) }
     }
 
     fn asked(seed: &str) -> IdentityRequest {
@@ -632,7 +574,7 @@ mod tests {
 
     /// As many people of a country as asked, a seed each, its lists read once.
     fn crowd(country: Country, count: u32) -> Vec<Identity> {
-        let lists = Lists::of(data::shipped(), country);
+        let lists = Lists::of(data::library(), country);
         (0..count)
             .map(|seed| {
                 let seed = seed.to_string();
@@ -642,19 +584,43 @@ mod tests {
             .collect()
     }
 
+    /// A list of fewer given names than a person may wear: a draw ends, each name once
+    /// (#1477, N50).
+    #[test]
+    fn a_short_list_of_given_names_ends_every_draw() {
+        let library: &'static data::Library = Box::leak(Box::new(
+            data::read_with(
+                "f:Ana,Eva
+m:Jo,Al
+s:Ba
+",
+            )
+            .unwrap(),
+        ));
+
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let lists = Lists::of(library, Country::Fr);
+            for seed in 0..200 {
+                let seed = seed.to_string();
+                let mut draw = Draw::new(seed_number(&seed));
+                let person = person(&lists, &asked(&seed), 2026, &mut draw);
+                let mut names = person.given_names.clone();
+                names.dedup();
+                assert_eq!(names, person.given_names);
+            }
+            done.send(()).unwrap();
+        });
+
+        assert!(finished.recv_timeout(std::time::Duration::from_secs(10)).is_ok(), "a draw never ended");
+    }
+
     /// The number of that kind, with nothing but its letters and digits.
     fn of(identifiers: &[Identifier], wanted: IdentifierKind) -> String {
-        let Some(identifier) = identifiers
-            .iter()
-            .find(|identifier| identifier.kind == wanted)
-        else {
+        let Some(identifier) = identifiers.iter().find(|identifier| identifier.kind == wanted) else {
             panic!("no {wanted}");
         };
-        identifier
-            .value
-            .chars()
-            .filter(char::is_ascii_alphanumeric)
-            .collect()
+        identifier.value.chars().filter(char::is_ascii_alphanumeric).collect()
     }
 
     /// Digits as `9`, letters as `A`: what a format looks like.
@@ -670,32 +636,18 @@ mod tests {
 
     #[test]
     fn the_same_seed_gives_the_same_person_and_another_gives_another() {
-        assert_eq!(drawn("devnotes"), drawn("devnotes"));
-        assert_ne!(drawn("devnotes"), drawn("devnotes2"));
+        assert_eq!(drawn("seed"), drawn("seed"));
+        assert_ne!(drawn("seed"), drawn("seed2"));
         // All year: only the year of « today » is read.
         assert_eq!(
-            generate(
-                &asked("devnotes"),
-                NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()
-            )
-            .person,
-            generate(
-                &asked("devnotes"),
-                NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()
-            )
-            .person
+            generate(&asked("seed"), NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()).person,
+            generate(&asked("seed"), NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()).person
         );
     }
 
     #[test]
     fn a_seed_that_was_drawn_is_said_and_gives_that_person_again() {
-        let first = generate(
-            &IdentityRequest {
-                seed: None,
-                ..asked("")
-            },
-            today(),
-        );
+        let first = generate(&IdentityRequest { seed: None, ..asked("") }, today());
 
         assert!(first.seed.parse::<u32>().is_ok(), "{}", first.seed);
         assert_eq!(drawn(&first.seed), first.person);
@@ -716,15 +668,8 @@ mod tests {
                     assert!(person.bank.local.len() >= 2, "{country}");
                     continue;
                 };
-                let answer = check(&CheckRequest {
-                    text: iban.clone(),
-                    kind: Some(CheckKind::Iban),
-                });
-                let CheckAnswer::Iban {
-                    verdict: IbanVerdict::Valid { rib_key, .. },
-                    ..
-                } = answer
-                else {
+                let answer = check(&CheckRequest { text: iban.clone(), kind: Some(CheckKind::Iban) });
+                let CheckAnswer::Iban { verdict: IbanVerdict::Valid { rib_key, .. }, .. } = answer else {
                     panic!("{country} {seed}: {iban} is no valid IBAN: {answer:?}");
                 };
                 assert!(iban.starts_with(country.as_str()));
@@ -744,10 +689,7 @@ mod tests {
         assert_eq!(establishment.len(), 14);
         assert!(establishment.starts_with(&siren));
         assert!(passes_luhn(&as_digits(&establishment)), "{establishment}");
-        assert_eq!(
-            of(&person.company.identifiers, IdentifierKind::Vat),
-            numbers::french_vat(&siren)
-        );
+        assert_eq!(of(&person.company.identifiers, IdentifierKind::Vat), numbers::french_vat(&siren));
         let nir = of(&person.identifiers, IdentifierKind::Nir);
         assert_eq!(nir.len(), 15);
         assert_eq!(numbers::nir_key(&nir[..13]), &nir[13..], "NIR {nir}");
@@ -764,36 +706,19 @@ mod tests {
             );
             let enterprise = of(&person.company.identifiers, IdentifierKind::Bce);
             assert_eq!(numbers::belgian_enterprise(&enterprise[..8]), enterprise);
-            assert_eq!(
-                of(&person.company.identifiers, IdentifierKind::BeVat),
-                format!("BE{enterprise}")
-            );
+            assert_eq!(of(&person.company.identifiers, IdentifierKind::BeVat), format!("BE{enterprise}"));
             return;
         }
         let citizen = of(&person.identifiers, IdentifierKind::Bsn);
         assert_eq!(citizen.len(), 9);
-        assert_eq!(
-            numbers::dutch_citizen_key(&citizen[..8]),
-            citizen[8..].parse().ok(),
-            "BSN {citizen}"
-        );
+        assert_eq!(numbers::dutch_citizen_key(&citizen[..8]), citizen[8..].parse().ok(), "BSN {citizen}");
         let vat = of(&person.company.identifiers, IdentifierKind::Btw);
         assert_eq!((&vat[..2], &vat[11..]), ("NL", "B01"), "{vat}");
-        assert_eq!(
-            numbers::dutch_citizen_key(&vat[2..10]),
-            vat[10..11].parse().ok()
-        );
-        assert_eq!(
-            of(&person.company.identifiers, IdentifierKind::Kvk).len(),
-            8
-        );
+        assert_eq!(numbers::dutch_citizen_key(&vat[2..10]), vat[10..11].parse().ok());
+        assert_eq!(of(&person.company.identifiers, IdentifierKind::Kvk).len(), 8);
         // The account inside the IBAN passes the same proof, weighted from 10 to 1.
         let iban: String = person.bank.iban.clone().unwrap().replace(' ', "");
-        assert_eq!(
-            numbers::dutch_account_key(&iban[8..17]),
-            iban[17..].parse().ok(),
-            "{iban}"
-        );
+        assert_eq!(numbers::dutch_account_key(&iban[8..17]), iban[17..].parse().ok(), "{iban}");
     }
 
     fn holds_in_germany_and_switzerland(person: &Identity) {
@@ -816,16 +741,10 @@ mod tests {
         }
         let insured = of(&person.identifiers, IdentifierKind::Ahv);
         assert_eq!((insured.len(), &insured[..3]), (13, "756"));
-        assert_eq!(
-            numbers::ean_13_key(&insured[..12]).to_string(),
-            &insured[12..]
-        );
+        assert_eq!(numbers::ean_13_key(&insured[..12]).to_string(), &insured[12..]);
         let company = of(&person.company.identifiers, IdentifierKind::Uid);
         assert_eq!((company.len(), &company[..3]), (12, "CHE"));
-        assert_eq!(
-            numbers::swiss_company_key(&company[3..11]),
-            company[11..].parse().ok()
-        );
+        assert_eq!(numbers::swiss_company_key(&company[3..11]), company[11..].parse().ok());
     }
 
     fn holds_in_the_south(person: &Identity) {
@@ -833,16 +752,10 @@ mod tests {
             Country::Es => {
                 let dni = of(&person.identifiers, IdentifierKind::Dni);
                 assert_eq!(dni.len(), 9);
-                assert_eq!(
-                    numbers::dni_letter(dni[..8].parse().unwrap()).to_string(),
-                    &dni[8..]
-                );
+                assert_eq!(numbers::dni_letter(dni[..8].parse().unwrap()).to_string(), &dni[8..]);
                 let company = of(&person.company.identifiers, IdentifierKind::NifEs);
                 assert_eq!((company.len(), &company[..1]), (9, "B"));
-                assert_eq!(
-                    numbers::spanish_company_key(&company[1..8]).to_string(),
-                    &company[8..]
-                );
+                assert_eq!(numbers::spanish_company_key(&company[1..8]).to_string(), &company[8..]);
                 let iban = person.bank.iban.clone().unwrap().replace(' ', "");
                 assert_eq!(
                     numbers::spanish_account_key(&iban[4..8], &iban[8..12], &iban[14..]),
@@ -853,18 +766,12 @@ mod tests {
             Country::It => {
                 let code = of(&person.identifiers, IdentifierKind::CodiceFiscale);
                 assert_eq!(code.len(), 16);
-                assert_eq!(
-                    numbers::italian_control(&code[..15]).to_string(),
-                    &code[15..]
-                );
+                assert_eq!(numbers::italian_control(&code[..15]).to_string(), &code[15..]);
                 let vat = of(&person.company.identifiers, IdentifierKind::PartitaIva);
                 assert_eq!(vat.len(), 11);
                 assert!(passes_luhn(&as_digits(&vat)), "{vat}");
                 let iban = person.bank.iban.clone().unwrap().replace(' ', "");
-                assert_eq!(
-                    numbers::italian_control(&iban[5..]).to_string(),
-                    &iban[4..5]
-                );
+                assert_eq!(numbers::italian_control(&iban[5..]).to_string(), &iban[4..5]);
             }
             _ => {
                 for (number, first) in [
@@ -873,10 +780,7 @@ mod tests {
                 ] {
                     assert_eq!(number.len(), 9);
                     assert!(first.contains(&number[..1]), "{number}");
-                    assert_eq!(
-                        numbers::portuguese_key(&number[..8]).to_string(),
-                        &number[8..]
-                    );
+                    assert_eq!(numbers::portuguese_key(&number[..8]).to_string(), &number[8..]);
                 }
                 let iban = person.bank.iban.clone().unwrap().replace(' ', "");
                 assert_eq!(numbers::portuguese_account_key(&iban[4..23]), &iban[23..]);
@@ -890,26 +794,12 @@ mod tests {
                 let vat = of(&person.company.identifiers, IdentifierKind::GbVat);
                 assert_eq!((vat.len(), &vat[..2]), (11, "GB"));
                 assert_eq!(numbers::british_vat_key(&vat[2..9]), &vat[9..]);
-                assert_eq!(
-                    shape(&person.identifiers[0].value),
-                    "AA 99 99 99 A",
-                    "{:?}",
-                    person.identifiers
-                );
-                assert_eq!(
-                    of(&person.company.identifiers, IdentifierKind::Crn).len(),
-                    8
-                );
+                assert_eq!(shape(&person.identifiers[0].value), "AA 99 99 99 A", "{:?}", person.identifiers);
+                assert_eq!(of(&person.company.identifiers, IdentifierKind::Crn).len(), 8);
                 // The sort code and the account are the ones inside the IBAN.
                 let iban = person.bank.iban.clone().unwrap().replace(' ', "");
-                assert_eq!(
-                    of(&person.bank.local, IdentifierKind::SortCode),
-                    &iban[8..14]
-                );
-                assert_eq!(
-                    of(&person.bank.local, IdentifierKind::AccountNumber),
-                    &iban[14..]
-                );
+                assert_eq!(of(&person.bank.local, IdentifierKind::SortCode), &iban[8..14]);
+                assert_eq!(of(&person.bank.local, IdentifierKind::AccountNumber), &iban[14..]);
             }
             Country::Pl => {
                 let pesel = of(&person.identifiers, IdentifierKind::Pesel);
@@ -922,10 +812,7 @@ mod tests {
                 assert_eq!(regon.len(), 9);
                 assert_eq!(numbers::regon_key(&regon[..8]).to_string(), &regon[8..]);
                 let iban = person.bank.iban.clone().unwrap().replace(' ', "");
-                assert_eq!(
-                    numbers::polish_branch_key(&iban[4..11]).to_string(),
-                    &iban[11..12]
-                );
+                assert_eq!(numbers::polish_branch_key(&iban[4..11]).to_string(), &iban[11..12]);
             }
             _ => {
                 let number = of(&person.identifiers, IdentifierKind::Personnummer);
@@ -935,10 +822,7 @@ mod tests {
                 assert_eq!(company.len(), 10);
                 assert!(passes_luhn(&as_digits(&company)), "{company}");
                 assert!(&company[2..3] >= "2");
-                assert_eq!(
-                    of(&person.company.identifiers, IdentifierKind::Moms),
-                    format!("SE{company}01")
-                );
+                assert_eq!(of(&person.company.identifiers, IdentifierKind::Moms), format!("SE{company}01"));
             }
         }
     }
@@ -960,12 +844,7 @@ mod tests {
         assert_eq!(number.len(), 9);
         assert!(number.starts_with('0'));
         assert!(passes_luhn(&as_digits(&number)), "{number}");
-        assert_eq!(
-            shape(&person.bank.local[0].value),
-            "99999-999",
-            "{:?}",
-            person.bank.local
-        );
+        assert_eq!(shape(&person.bank.local[0].value), "99999-999", "{:?}", person.bank.local);
     }
 
     /// Each number with a key carries the one its country computes — verified by the key's own
@@ -1012,29 +891,16 @@ mod tests {
         for person in &crowd(Country::It, 500) {
             let code = of(&person.identifiers, IdentifierKind::CodiceFiscale);
             assert_eq!(&code[6..8], year(person));
-            let letter = "ABCDEHLMPRST"
-                .chars()
-                .nth(usize::try_from(month(person)).unwrap() - 1)
-                .unwrap();
+            let letter = "ABCDEHLMPRST".chars().nth(usize::try_from(month(person)).unwrap() - 1).unwrap();
             assert_eq!(&code[8..9], letter.to_string());
             let written: u32 = code[9..11].parse().unwrap();
             let born: u32 = day(person).parse().unwrap();
-            assert_eq!(
-                written,
-                born + if person.sex == Sex::Female { 40 } else { 0 }
-            );
-            assert_eq!(
-                &code[11..15],
-                place_of(Country::It, &person.birth.city).code
-            );
+            assert_eq!(written, born + if person.sex == Sex::Female { 40 } else { 0 });
+            assert_eq!(&code[11..15], place_of(Country::It, &person.birth.city).code);
         }
         for person in &crowd(Country::Pl, 500) {
             let pesel = of(&person.identifiers, IdentifierKind::Pesel);
-            let century = if person.birth.date.as_str() >= "2000" {
-                20
-            } else {
-                0
-            };
+            let century = if person.birth.date.as_str() >= "2000" { 20 } else { 0 };
             assert_eq!(&pesel[..2], year(person));
             assert_eq!(pesel[2..4].parse::<u32>().unwrap(), month(person) + century);
             assert_eq!(&pesel[4..6], day(person));
@@ -1051,7 +917,7 @@ mod tests {
     }
 
     fn place_of(country: Country, city: &str) -> Place {
-        *data::shipped()
+        *data::library()
             .land(country)
             .places
             .iter()
@@ -1061,11 +927,7 @@ mod tests {
 
     #[test]
     fn a_swede_of_a_hundred_writes_a_plus_where_there_was_a_hyphen() {
-        let request = IdentityRequest {
-            age_min: 100,
-            age_max: 105,
-            ..asked_in(Country::Se, "old")
-        };
+        let request = IdentityRequest { age_min: 100, age_max: 105, ..asked_in(Country::Se, "old") };
         let person = generate(&request, today()).person;
         assert!(person.identifiers[0].value.contains('+'), "{person:?}");
     }
@@ -1083,17 +945,14 @@ mod tests {
             (Country::Pt, &["9999-999"]),
             (Country::Nl, &["9999 AA"]),
             (Country::Ch, &["9999"]),
-            (
-                Country::Gb,
-                &["A9 9AA", "A99 9AA", "AA9 9AA", "AA99 9AA", "AA9A 9AA"],
-            ),
+            (Country::Gb, &["A9 9AA", "A99 9AA", "AA9 9AA", "AA99 9AA", "AA9A 9AA"]),
             (Country::Pl, &["99-999"]),
             (Country::Se, &["999 99"]),
             (Country::Us, &["99999"]),
             (Country::Ca, &["A9A 9A9"]),
         ];
         for (country, shapes) in POSTCODES {
-            let land = data::shipped().land(*country);
+            let land = data::library().land(*country);
             for person in &crowd(*country, 300) {
                 let address = &person.address;
                 assert!(
@@ -1128,55 +987,27 @@ mod tests {
     fn a_phone_number_has_the_shape_its_country_writes() {
         const PHONES: &[(Country, &[&str], &[&str])] = &[
             (Country::Fr, &["99 99 99 99 99"], &["99 99 99 99 99"]),
-            (
-                Country::Be,
-                &["99 999 99 99", "999 99 99 99"],
-                &["9999 99 99 99"],
-            ),
+            (Country::Be, &["99 999 99 99", "999 99 99 99"], &["9999 99 99 99"]),
             (
                 Country::De,
                 &["999 9999999", "9999 9999999", "99999 9999999"],
                 &["9999 99999999", "9999 9999999"],
             ),
             (Country::Es, &["999 999 999"], &["999 999 999"]),
-            (
-                Country::It,
-                &["99 99999999", "999 9999999", "9999 999999"],
-                &["999 9999999"],
-            ),
+            (Country::It, &["99 99999999", "999 9999999", "9999 999999"], &["999 9999999"]),
             (Country::Pt, &["999 999 999"], &["999 999 999"]),
-            (
-                Country::Nl,
-                &["999 999 9999", "9999 99 99 99"],
-                &["99 99999999"],
-            ),
+            (Country::Nl, &["999 999 9999", "9999 99 99 99"], &["99 99999999"]),
             (Country::Ch, &["999 999 99 99"], &["999 999 99 99"]),
-            (
-                Country::Gb,
-                &["999 9999 9999", "9999 999 9999", "99999 999999"],
-                &["99999 999999"],
-            ),
+            (Country::Gb, &["999 9999 9999", "9999 999 9999", "99999 999999"], &["99999 999999"]),
             (Country::Pl, &["99 999 99 99"], &["999 999 999"]),
-            (
-                Country::Se,
-                &["99-999 999 99", "999-999 99 99", "9999-99 99 99"],
-                &["999-999 99 99"],
-            ),
+            (Country::Se, &["99-999 999 99", "999-999 99 99", "9999-99 99 99"], &["999-999 99 99"]),
             (Country::Us, &["(999) 999-9999"], &["(999) 999-9999"]),
             (Country::Ca, &["(999) 999-9999"], &["(999) 999-9999"]),
         ];
         for (country, landlines, mobiles) in PHONES {
             for person in &crowd(*country, 300) {
-                assert!(
-                    landlines.contains(&shape(&person.phone).as_str()),
-                    "{country}: {}",
-                    person.phone
-                );
-                assert!(
-                    mobiles.contains(&shape(&person.mobile).as_str()),
-                    "{country}: {}",
-                    person.mobile
-                );
+                assert!(landlines.contains(&shape(&person.phone).as_str()), "{country}: {}", person.phone);
+                assert!(mobiles.contains(&shape(&person.mobile).as_str()), "{country}: {}", person.mobile);
                 // The landline starts with what its own town writes first.
                 let home = place_of(*country, &person.address.city);
                 assert!(
@@ -1210,15 +1041,9 @@ mod tests {
         for person in &crowd(Country::Fr, 300) {
             assert!(person.mobile.starts_with("06 39 98 "), "{}", person.mobile);
             assert!(
-                [
-                    "01 99 00 ",
-                    "02 61 91 ",
-                    "03 53 01 ",
-                    "04 65 71 ",
-                    "05 36 49 "
-                ]
-                .iter()
-                .any(|block| person.phone.starts_with(block)),
+                ["01 99 00 ", "02 61 91 ", "03 53 01 ", "04 65 71 ", "05 36 49 "]
+                    .iter()
+                    .any(|block| person.phone.starts_with(block)),
                 "{}",
                 person.phone
             );
@@ -1226,16 +1051,9 @@ mod tests {
         for person in &crowd(Country::Gb, 300) {
             assert!(person.mobile.starts_with("07700 900"), "{}", person.mobile);
             assert!(
-                [
-                    "01632 960",
-                    " 496 0",
-                    " 498 0",
-                    "020 7946 0",
-                    "028 9649 6",
-                    "029 2018 0"
-                ]
-                .iter()
-                .any(|block| person.phone.contains(block)),
+                ["01632 960", " 496 0", " 498 0", "020 7946 0", "028 9649 6", "029 2018 0"]
+                    .iter()
+                    .any(|block| person.phone.contains(block)),
                 "{}",
                 person.phone
             );
@@ -1250,10 +1068,7 @@ mod tests {
             .into_iter()
             .filter(|country| generate(&asked_in(*country, "a"), today()).fiction_phones)
             .collect();
-        assert_eq!(
-            fiction,
-            [Country::Fr, Country::Gb, Country::Us, Country::Ca]
-        );
+        assert_eq!(fiction, [Country::Fr, Country::Gb, Country::Us, Country::Ca]);
     }
 
     /// What has no key is said, so that nobody takes a format for a number that was checked.
@@ -1273,14 +1088,8 @@ mod tests {
             ]
         );
         assert_eq!(unkeyed(Country::Nl), [IdentifierKind::Kvk]);
-        assert_eq!(
-            unkeyed(Country::Us),
-            [IdentifierKind::Ssn, IdentifierKind::AccountNumber]
-        );
-        assert_eq!(
-            unkeyed(Country::Ca),
-            [IdentifierKind::TransitNumber, IdentifierKind::AccountNumber]
-        );
+        assert_eq!(unkeyed(Country::Us), [IdentifierKind::Ssn, IdentifierKind::AccountNumber]);
+        assert_eq!(unkeyed(Country::Ca), [IdentifierKind::TransitNumber, IdentifierKind::AccountNumber]);
     }
 
     #[test]
@@ -1288,14 +1097,8 @@ mod tests {
         let years = |min: u32, max: u32| -> HashSet<i32> {
             (0..400)
                 .map(|seed| {
-                    let request = IdentityRequest {
-                        age_min: min,
-                        age_max: max,
-                        ..asked(&seed.to_string())
-                    };
-                    2026 - generate(&request, today()).person.birth.date[..4]
-                        .parse::<i32>()
-                        .unwrap()
+                    let request = IdentityRequest { age_min: min, age_max: max, ..asked(&seed.to_string()) };
+                    2026 - generate(&request, today()).person.birth.date[..4].parse::<i32>().unwrap()
                 })
                 .collect()
         };
@@ -1311,14 +1114,7 @@ mod tests {
     fn a_sex_that_is_asked_is_the_sex_and_changes_nothing_else_of_the_draw() {
         for (seed, sex) in [("a", Sex::Female), ("b", Sex::Male), ("c", Sex::Female)] {
             let free = drawn(seed);
-            let asked = generate(
-                &IdentityRequest {
-                    sex: Some(sex),
-                    ..asked(seed)
-                },
-                today(),
-            )
-            .person;
+            let asked = generate(&IdentityRequest { sex: Some(sex), ..asked(seed) }, today()).person;
 
             assert_eq!(asked.sex, sex);
             assert_eq!(asked.surname, free.surname);
@@ -1327,15 +1123,9 @@ mod tests {
         }
         let women: Vec<Sex> = (0..50)
             .map(|seed| {
-                generate(
-                    &IdentityRequest {
-                        sex: Some(Sex::Female),
-                        ..asked(&seed.to_string())
-                    },
-                    today(),
-                )
-                .person
-                .sex
+                generate(&IdentityRequest { sex: Some(Sex::Female), ..asked(&seed.to_string()) }, today())
+                    .person
+                    .sex
             })
             .collect();
         assert!(women.iter().all(|sex| *sex == Sex::Female));
@@ -1361,12 +1151,9 @@ mod tests {
     /// The whole list is there to be drawn: most of it comes out in a few thousand people.
     #[test]
     fn a_few_thousand_people_bring_out_most_of_the_names() {
-        let names = &data::shipped().names;
+        let names = &data::library().names;
         let people = crowd(Country::Fr, 4000);
-        let surnames: HashSet<&str> = people
-            .iter()
-            .map(|person| person.surname.as_str())
-            .collect();
+        let surnames: HashSet<&str> = people.iter().map(|person| person.surname.as_str()).collect();
         let given: HashSet<&str> = people
             .iter()
             .flat_map(|person| person.given_names.iter().map(String::as_str))
@@ -1378,17 +1165,8 @@ mod tests {
             surnames.len(),
             names.surnames.len()
         );
-        let all = names
-            .female
-            .iter()
-            .chain(&names.male)
-            .collect::<HashSet<_>>()
-            .len();
-        assert!(
-            given.len() * 10 > all * 9,
-            "{} of {all} given names",
-            given.len()
-        );
+        let all = names.female.iter().chain(&names.male).collect::<HashSet<_>>().len();
+        assert!(given.len() * 10 > all * 9, "{} of {all} given names", given.len());
     }
 
     #[test]
@@ -1401,9 +1179,7 @@ mod tests {
 
         assert!(women.iter().any(|surname| surname.ends_with("ska")));
         assert!(
-            !women
-                .iter()
-                .any(|surname| surname.ends_with("ski") || surname.ends_with("cki")),
+            !women.iter().any(|surname| surname.ends_with("ski") || surname.ends_with("cki")),
             "{women:?}"
         );
     }
@@ -1420,11 +1196,7 @@ mod tests {
                 *born.entry(person.birth.city).or_default() += 1;
             }
 
-            assert_eq!(
-                born.len(),
-                data::shipped().land(country).places.len(),
-                "{country}"
-            );
+            assert_eq!(born.len(), data::library().land(country).places.len(), "{country}");
             let most = born.values().max().unwrap();
             assert!(*most < 80, "{country}: one place takes {most} of 1000");
             assert!(moved > 350 && moved < 650, "{country}: {moved} moved");
@@ -1436,10 +1208,7 @@ mod tests {
         let mut counts = HashSet::new();
         for person in crowd(Country::Fr, 300) {
             counts.insert(person.given_names.len());
-            assert_eq!(
-                person.given_names.iter().collect::<HashSet<_>>().len(),
-                person.given_names.len()
-            );
+            assert_eq!(person.given_names.iter().collect::<HashSet<_>>().len(), person.given_names.len());
             assert_eq!(person.document.chars().count(), 9);
             assert!(!person.document.contains(['0', 'O', '1', 'I']));
             assert!(person.company.name.starts_with(&person.surname));
@@ -1450,7 +1219,7 @@ mod tests {
     /// What « Copier en JSON » writes: stable names, and the very person of the card.
     #[test]
     fn the_json_names_its_fields_as_the_note_documents_them() {
-        let answer = generate(&asked("devnotes"), today());
+        let answer = generate(&asked("seed"), today());
         let json: serde_json::Value = serde_json::from_str(&answer.json).unwrap();
 
         for field in [
@@ -1471,19 +1240,13 @@ mod tests {
             assert!(json.get(field).is_some(), "{field} is missing");
         }
         assert_eq!(json["country"], "FR");
-        assert_eq!(
-            json["bank"]["iban"].as_str(),
-            answer.person.bank.iban.as_deref()
-        );
-        assert_eq!(
-            json["address"]["formatted"],
-            answer.person.address.formatted
-        );
+        assert_eq!(json["bank"]["iban"].as_str(), answer.person.bank.iban.as_deref());
+        assert_eq!(json["address"]["formatted"], answer.person.address.formatted);
         assert_eq!(json["identifiers"][0]["kind"], "nir");
         assert_eq!(json["company"]["identifiers"][2]["kind"], "vat");
 
         // A country without an IBAN writes none, and what it has instead.
-        let american = generate(&asked_in(Country::Us, "devnotes"), today());
+        let american = generate(&asked_in(Country::Us, "seed"), today());
         let json: serde_json::Value = serde_json::from_str(&american.json).unwrap();
         assert!(json["bank"]["iban"].is_null());
         assert_eq!(json["bank"]["local"][0]["kind"], "routingNumber");
@@ -1492,10 +1255,10 @@ mod tests {
 
     #[test]
     fn an_export_holds_as_many_people_as_asked_the_first_being_the_card_s() {
-        let (json, count) = exported(&asked("devnotes"), &[], 5, PeopleFormat::Json, today());
+        let (json, count) = exported(&asked("seed"), &[], 5, PeopleFormat::Json, today());
         let people: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
         assert_eq!((people.len(), count), (5, 5));
-        assert_eq!(people[0]["surname"], drawn("devnotes").surname);
+        assert_eq!(people[0]["surname"], drawn("seed").surname);
         assert_ne!(people[0], people[1]);
         assert!(people.iter().all(|person| person["country"] == "FR"));
 
@@ -1509,33 +1272,24 @@ mod tests {
     #[test]
     fn an_export_of_several_countries_gives_each_its_turn() {
         let (json, _) = exported(
-            &asked("devnotes"),
+            &asked("seed"),
             &[Country::It, Country::Fr, Country::Us],
             7,
             PeopleFormat::Json,
             today(),
         );
         let people: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
-        let countries: Vec<&str> = people
-            .iter()
-            .map(|person| person["country"].as_str().unwrap())
-            .collect();
+        let countries: Vec<&str> = people.iter().map(|person| person["country"].as_str().unwrap()).collect();
 
         assert_eq!(countries, ["FR", "IT", "US", "FR", "IT", "US", "FR"]);
-        assert_eq!(people[0]["surname"], drawn("devnotes").surname);
+        assert_eq!(people[0]["surname"], drawn("seed").surname);
         assert_eq!(people[1]["identifiers"][0]["kind"], "codiceFiscale");
         assert!(people[2]["bank"]["iban"].is_null());
     }
 
     #[test]
     fn a_csv_has_a_header_a_row_a_person_and_quotes_what_holds_a_comma() {
-        let (csv, _) = exported(
-            &asked("devnotes"),
-            &[Country::Gb],
-            4,
-            PeopleFormat::Csv,
-            today(),
-        );
+        let (csv, _) = exported(&asked("seed"), &[Country::Gb], 4, PeopleFormat::Csv, today());
         let rows: Vec<&str> = csv.trim_end().split("\r\n").collect();
 
         assert_eq!(rows.len(), 5);
@@ -1543,11 +1297,7 @@ mod tests {
         assert!(rows[0].ends_with("account,identifiers,company,companyIdentifiers"));
         assert!(rows[1].starts_with("FR,"));
         // The address holds a comma, and is quoted; the numbers are named, a bar between.
-        assert!(
-            rows[1].contains(",\"") && rows[1].contains("nir:"),
-            "{}",
-            rows[1]
-        );
+        assert!(rows[1].contains(",\"") && rows[1].contains("nir:"), "{}", rows[1]);
         assert!(rows[1].contains("|siret:") && rows[1].contains("|vat:FR"));
         assert!(rows[2].starts_with("GB,") && rows[2].contains("sortCode:"));
         assert_eq!(csv_field("a,b", ','), "\"a,b\"");
@@ -1564,7 +1314,7 @@ mod tests {
             format: PeopleFormat::Csv,
             separator: CsvSeparator::Semicolon,
         };
-        let (csv, _) = super::exported(&asked("devnotes"), &batch, today(), data::shipped());
+        let (csv, _) = super::exported(&asked("seed"), &batch, today(), data::library());
         let rows: Vec<&str> = csv.trim_end().split("\r\n").collect();
 
         assert!(rows[0].starts_with("\u{feff}country;sex;surname;givenNames"));
@@ -1577,62 +1327,53 @@ mod tests {
     fn an_export_is_written_where_asked_or_says_why_not() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("people.csv");
-        let batch = |format| PeopleBatch {
-            countries: Vec::new(),
-            count: 2,
-            format,
-            separator: CsvSeparator::Comma,
-        };
+        let batch =
+            |format| PeopleBatch { countries: Vec::new(), count: 2, format, separator: CsvSeparator::Comma };
 
-        let lists = data::shipped_folder();
         assert_eq!(
-            export(
-                &asked("devnotes"),
-                &batch(PeopleFormat::Csv),
-                &path.to_string_lossy(),
-                today(),
-                &lists
-            ),
+            export(&asked("seed"), &batch(PeopleFormat::Csv), &path.to_string_lossy(), today(),),
             PeopleExport::Written { people: 2 }
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 3);
         assert_eq!(
             export(
-                &asked("devnotes"),
+                &asked("seed"),
                 &batch(PeopleFormat::Json),
-                &folder
-                    .path()
-                    .join("absent")
-                    .join("people.json")
-                    .to_string_lossy(),
+                &folder.path().join("absent").join("people.json").to_string_lossy(),
                 today(),
-                &lists
             ),
-            PeopleExport::Failed {
-                problem: FileProblem::Unwritable
-            }
+            PeopleExport::Failed { problem: FileProblem::Unwritable }
         );
     }
 
-    /// ⚠️ The lists are files beside the application, no longer part of it: a folder that does
-    /// not hold them is said — to the card and to an export, which then writes nothing.
+    /// The service draws from the lists compiled in: the same person as from the library.
     #[test]
-    fn a_folder_without_its_lists_is_said_and_the_shipped_one_draws_the_same_person() {
-        let request = asked("devnotes");
-        assert_eq!(
-            super::generate(&request, today(), &data::shipped_folder()),
-            IdentityOutcome::Drawn {
-                answer: Box::new(generate(&request, today()))
-            }
-        );
+    fn the_lists_compiled_in_draw_the_same_person_for_a_seed() {
+        let request = asked("seed");
+        assert_eq!(super::generate(&request, today()), generate(&request, today()));
+    }
 
-        // Asked first of a folder that holds nothing: nothing is kept of a failed reading.
-        let empty = tempfile::tempdir().unwrap();
-        let Err(list) = data::read(empty.path()) else {
-            panic!("an empty folder holds no list");
-        };
-        assert_eq!(list.problem, ListProblem::Missing);
-        assert_eq!(list.file, "names.txt");
-        assert_eq!(list.folder, empty.path().to_string_lossy());
+    #[test]
+    fn a_month_has_its_own_days() {
+        for (year, month, days) in [
+            (2023, 2, 28),
+            (2024, 2, 29),
+            (2100, 2, 28),
+            (2026, 1, 31),
+            (2026, 4, 30),
+            (2026, 11, 30),
+            (2026, 12, 31),
+        ] {
+            assert_eq!(days_in(year, month), days, "{year}-{month}");
+        }
+    }
+
+    #[test]
+    fn an_account_is_an_iban_where_the_country_writes_one() {
+        let mut draw = Draw::new(1);
+        for country in Country::ALL {
+            assert_eq!(has_iban(country), iban(country, &mut draw).is_some(), "{country}");
+            assert_eq!(has_iban(country), !matches!(country, Country::Us | Country::Ca), "{country}");
+        }
     }
 }

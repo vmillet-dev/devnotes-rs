@@ -1,0 +1,56 @@
+// The application's window, redrawn for a block of code: its head, its title and its language.
+// Global because the documentation and the download page both draw it.
+
+.window {
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.win-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  min-width: 0;
+}
+
+.win-title {
+  font-weight: 680;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip-lang {
+  flex: none;
+  font: 650 10px/1 var(--font-mono);
+  padding: 4px 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  letter-spacing: 0.02em;
+}
+
+.l-sh {
+  color: var(--green);
+}
+
+.l-yml {
+  color: var(--pink);
+}
+
+.l-sql,
+.l-ts {
+  color: var(--blue);
+}
+
+.l-json {
+  color: var(--purple);
+}

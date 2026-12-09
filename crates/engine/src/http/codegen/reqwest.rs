@@ -40,17 +40,9 @@ pub fn write(request: &CodeRequest) -> String {
         for (at, part) in parts.iter().enumerate() {
             let end = if at == last { ";" } else { "" };
             if part.file {
-                lines.push(format!(
-                    "        .file({}, {})?{end}",
-                    quoted(&part.name),
-                    quoted(&part.value)
-                ));
+                lines.push(format!("        .file({}, {})?{end}", quoted(&part.name), quoted(&part.value)));
             } else {
-                lines.push(format!(
-                    "        .text({}, {}){end}",
-                    quoted(&part.name),
-                    quoted(&part.value)
-                ));
+                lines.push(format!("        .text({}, {}){end}", quoted(&part.name), quoted(&part.value)));
             }
         }
     }
@@ -61,18 +53,10 @@ pub fn write(request: &CodeRequest) -> String {
         quoted(&request.url)
     ));
     for (name, value) in &request.headers {
-        lines.push(format!(
-            "        .header({}, {})",
-            quoted(name),
-            quoted(value)
-        ));
+        lines.push(format!("        .header({}, {})", quoted(name), quoted(value)));
     }
     if let Some((user, password)) = &request.basic {
-        lines.push(format!(
-            "        .basic_auth({}, Some({}))",
-            quoted(user),
-            quoted(password)
-        ));
+        lines.push(format!("        .basic_auth({}, Some({}))", quoted(user), quoted(password)));
     }
     match &request.body {
         CodeBody::None => {}
@@ -86,10 +70,7 @@ pub fn write(request: &CodeRequest) -> String {
         }
         CodeBody::Multipart(_) => lines.push("        .multipart(form)".to_string()),
         CodeBody::File(path) => {
-            lines.push(format!(
-                "        .body(std::fs::File::open({})?)",
-                quoted(path)
-            ));
+            lines.push(format!("        .body(std::fs::File::open({})?)", quoted(path)));
         }
     }
     lines.push("        .send()?;".to_string());

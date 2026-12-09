@@ -16,7 +16,9 @@ import {
   kindOf,
   LEAD_HEADING,
   leadItems,
+  NOTHING_TO_SEE,
   parsePrNumber,
+  promptNotes,
   publishedNumbers,
   renderSections,
   sectionFor,
@@ -119,6 +121,28 @@ describe('sectionFor', () => {
     assert.equal(via, 'préfixe (fix)');
   });
 
+  it('files the website and the documentation in sections of their own, by their labels', () => {
+    assert.deepEqual(sectionFor({ issueLabels: [{ issue: 632, label: 'website' }] }), {
+      section: 'website',
+      via: 'label ticket #632 (website)',
+    });
+    assert.equal(sectionFor({ labels: ['documentation'] }).section, 'documentation');
+    assert.equal(sectionFor({ title: 'docs: a guide' }).section, 'documentation');
+  });
+
+  it('puts them after Security and before Under the hood, Documentation first', () => {
+    const groups = groupEntries([
+      { section: 'internal', text: 'E2E: faster (#4)' },
+      { section: 'website', text: 'Website: new design (#3)' },
+      { section: 'documentation', text: 'README: new captures (#2)' },
+      { section: 'security', text: 'TLS: updated (#1)' },
+    ]);
+    assert.deepEqual(
+      groups.map((group) => group.heading),
+      ['🔒 Security', '📖 Documentation', '🌐 Website', '🧰 Under the hood'],
+    );
+  });
+
   it('files what nothing classifies under the hood', () => {
     assert.deepEqual(sectionFor({ title: 'Something nobody labelled' }), {
       section: 'internal',
@@ -184,7 +208,7 @@ describe('groupEntries', () => {
 });
 
 describe('renderSections', () => {
-  it('emits the exact bytes Prettier leaves alone', () => {
+  it('puts a blank line around each heading and ends on one newline', () => {
     const rendered = renderSections([
       { heading: '✨ Added', items: ['a', 'b'] },
       { heading: '🐛 Fixed', items: ['c'] },
@@ -417,5 +441,74 @@ describe('a summary written by hand', () => {
 
   it('renders as a section the changelog grammar reads', () => {
     assert.equal(renderSections(withLead([], ['Faster'])), `### ${LEAD_HEADING}\n\n- Faster\n`);
+  });
+});
+
+describe('promptNotes', () => {
+  const body = [
+    `### ${LEAD_HEADING}`,
+    '',
+    '- A native application.',
+    '',
+    '### ✨ Added',
+    '',
+    '- Tabs: a dragged tab is raised (#1)',
+    '',
+    '### 🧰 Under the hood',
+    '',
+    '- E2E: passphrase typed once the panel rests (#2)',
+    '',
+    '### 🌐 Website',
+    '',
+    '- Website: new design (#5)',
+    '',
+    '### 🔒 Security',
+    '',
+    '- Log: errors no longer write what the user typed (#3)',
+    '',
+    '### 📦 Dependencies',
+    '',
+    '- Bump serde (#4)',
+    '',
+  ].join('\n');
+
+  it('leaves out the technical work, the site and the dependencies, wherever they stand', () => {
+    assert.equal(
+      promptNotes(body),
+      [
+        `### ${LEAD_HEADING}`,
+        '',
+        '- A native application.',
+        '',
+        '### ✨ Added',
+        '',
+        '- Tabs: a dragged tab is raised (#1)',
+        '',
+        '### 🔒 Security',
+        '',
+        '- Log: errors no longer write what the user typed (#3)',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('keeps every section a user can see, and a heading written by hand', () => {
+    const seen = ['✨ Added', '🔧 Changed', '🐛 Fixed', '🗑️ Removed', '🔒 Security', 'By hand'];
+    const all = seen.map((heading) => `### ${heading}\n\n- One (#1)\n`).join('\n');
+
+    assert.equal(promptNotes(all), all);
+  });
+
+  it('says so when nothing is left to show', () => {
+    const internal =
+      '### 🧰 Under the hood\n\n- E2E: faster (#2)\n\n### 📖 Documentation\n\n- README: redone (#3)\n';
+
+    assert.equal(promptNotes(internal), `${NOTHING_TO_SEE}\n`);
+  });
+
+  it('takes nothing from the changelog, whose section stays whole', () => {
+    const changelog = `# Changelog\n\n## [1.2.0] - 2026-12-01\n\n${body}`;
+
+    assert.equal(extractSection(changelog, '1.2.0'), body);
   });
 });

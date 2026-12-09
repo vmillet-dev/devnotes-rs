@@ -63,8 +63,7 @@ pub enum DigestEncoding {
     Base64,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub enum HashInput {
     Text {
         text: String,
@@ -75,8 +74,7 @@ pub enum HashInput {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct HashRequest {
     /// `None` to read a pasted digest's shape alone.
     pub input: Option<HashInput>,
@@ -88,8 +86,7 @@ pub struct HashRequest {
     pub expected: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DigestValue {
     pub algorithm: HashAlgorithm,
     pub bits: u32,
@@ -97,8 +94,7 @@ pub struct DigestValue {
 }
 
 /// What a digest is from its length alone: an HMAC has the shape of the hash it uses.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DigestShape {
     Hex {
         characters: u32,
@@ -113,24 +109,13 @@ pub enum DigestShape {
     Unknown,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DigestVerdict {
-    Matches {
-        algorithm: HashAlgorithm,
-        encoding: DigestEncoding,
-    },
-    NoMatch {
-        shape: DigestShape,
-    },
+    Matches { algorithm: HashAlgorithm, encoding: DigestEncoding },
+    NoMatch { shape: DigestShape },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HashAnswer {
     Hashed {
         bytes: u32,
@@ -185,9 +170,9 @@ fn sink(algorithm: HashAlgorithm, key: Option<&[u8]>) -> Box<dyn Sink> {
             match key {
                 None => Box::new(Plain(<$digest>::new())),
                 // A `SimpleHmac` takes a key of any length, so this cannot fail.
-                Some(key) => Box::new(Keyed(
-                    SimpleHmac::<$digest>::new_from_slice(key).expect("any key length"),
-                )),
+                Some(key) => {
+                    Box::new(Keyed(SimpleHmac::<$digest>::new_from_slice(key).expect("any key length")))
+                }
             }
         };
     }
@@ -203,14 +188,10 @@ fn sink(algorithm: HashAlgorithm, key: Option<&[u8]>) -> Box<dyn Sink> {
 
 fn encode(bytes: &[u8], encoding: DigestEncoding) -> String {
     match encoding {
-        DigestEncoding::Hex => {
-            bytes
-                .iter()
-                .fold(String::with_capacity(bytes.len() * 2), |mut hex, byte| {
-                    let _ = write!(hex, "{byte:02x}");
-                    hex
-                })
-        }
+        DigestEncoding::Hex => bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        }),
         DigestEncoding::Base64 => STANDARD.encode(bytes),
     }
 }
@@ -228,19 +209,13 @@ fn as_hex(expected: &str) -> Option<String> {
 
 fn as_base64(expected: &str) -> Option<String> {
     let base64: String = expected.chars().filter(|c| !c.is_whitespace()).collect();
-    let base64 = base64
-        .trim_end_matches('=')
-        .replace('-', "+")
-        .replace('_', "/");
+    let base64 = base64.trim_end_matches('=').replace('-', "+").replace('_', "/");
     // Canonical only: the bits past the last whole byte are zero, so `zzz` is not Base64.
     (!base64.is_empty() && STANDARD_NO_PAD.decode(&base64).is_ok()).then_some(base64)
 }
 
 fn of_length(bytes: usize) -> Vec<HashAlgorithm> {
-    ALGORITHMS
-        .into_iter()
-        .filter(|algorithm| algorithm.bytes() == bytes)
-        .collect()
+    ALGORITHMS.into_iter().filter(|algorithm| algorithm.bytes() == bytes).collect()
 }
 
 /// Hex first: a hex digest is also valid Base64, and hex is what digests are pasted as.
@@ -252,10 +227,7 @@ fn shape(expected: &str) -> DigestShape {
         }
     } else if let Some(base64) = as_base64(expected) {
         let bytes = base64.len() * 3 / 4;
-        DigestShape::Base64 {
-            bytes: saturating_u32(bytes as u64),
-            algorithms: of_length(bytes),
-        }
+        DigestShape::Base64 { bytes: saturating_u32(bytes as u64), algorithms: of_length(bytes) }
     } else {
         DigestShape::Unknown
     }
@@ -279,14 +251,9 @@ fn judge(expected: &str, computed: &[(HashAlgorithm, Vec<u8>)]) -> DigestVerdict
             } else {
                 None
             }
-            .map(|encoding| DigestVerdict::Matches {
-                algorithm: *algorithm,
-                encoding,
-            })
+            .map(|encoding| DigestVerdict::Matches { algorithm: *algorithm, encoding })
         })
-        .unwrap_or_else(|| DigestVerdict::NoMatch {
-            shape: shape(expected),
-        })
+        .unwrap_or_else(|| DigestVerdict::NoMatch { shape: shape(expected) })
 }
 
 /// Every algorithm asked for, and all of them when a digest is to be recognised.
@@ -303,9 +270,7 @@ fn feed(input: &HashInput, sinks: &mut [Box<dyn Sink>]) -> Result<(u64, bool), F
             let mut buffer = vec![0u8; 64 * 1024];
             let (mut total, mut last) = (0u64, None);
             loop {
-                let read = file
-                    .read(&mut buffer)
-                    .map_err(|_| FileProblem::Unreadable)?;
+                let read = file.read(&mut buffer).map_err(|_| FileProblem::Unreadable)?;
                 if read == 0 {
                     break;
                 }
@@ -321,18 +286,12 @@ fn feed(input: &HashInput, sinks: &mut [Box<dyn Sink>]) -> Result<(u64, bool), F
 }
 
 pub fn hash(mut request: HashRequest) -> HashAnswer {
-    let expected = request
-        .expected
-        .as_deref()
-        .map(str::trim)
-        .filter(|text| !text.is_empty());
+    let expected = request.expected.as_deref().map(str::trim).filter(|text| !text.is_empty());
     let Some(input) = &request.input else {
         if let Some(key) = request.key.as_mut() {
             key.zeroize();
         }
-        return HashAnswer::Shaped {
-            shape: expected.map_or(DigestShape::Unknown, shape),
-        };
+        return HashAnswer::Shaped { shape: expected.map_or(DigestShape::Unknown, shape) };
     };
     let computed_for: Vec<HashAlgorithm> = if expected.is_some() {
         ALGORITHMS.to_vec()
@@ -344,10 +303,7 @@ pub fn hash(mut request: HashRequest) -> HashAnswer {
     };
 
     let key = request.key.as_deref().map(str::as_bytes);
-    let mut sinks: Vec<Box<dyn Sink>> = computed_for
-        .iter()
-        .map(|&algorithm| sink(algorithm, key))
-        .collect();
+    let mut sinks: Vec<Box<dyn Sink>> = computed_for.iter().map(|&algorithm| sink(algorithm, key)).collect();
     let fed = feed(input, &mut sinks);
     if let Some(key) = request.key.as_mut() {
         key.zeroize();
@@ -387,9 +343,7 @@ mod tests {
 
     fn text(algorithms: &[HashAlgorithm], key: Option<&str>, expected: Option<&str>) -> HashAnswer {
         hash(HashRequest {
-            input: Some(HashInput::Text {
-                text: EVENT.to_owned(),
-            }),
+            input: Some(HashInput::Text { text: EVENT.to_owned() }),
             algorithms: algorithms.to_vec(),
             encoding: DigestEncoding::Hex,
             key: key.map(str::to_owned),
@@ -399,10 +353,9 @@ mod tests {
 
     fn digests(answer: &HashAnswer) -> Vec<(HashAlgorithm, &str)> {
         match answer {
-            HashAnswer::Hashed { digests, .. } => digests
-                .iter()
-                .map(|digest| (digest.algorithm, digest.value.as_str()))
-                .collect(),
+            HashAnswer::Hashed { digests, .. } => {
+                digests.iter().map(|digest| (digest.algorithm, digest.value.as_str())).collect()
+            }
             other => panic!("not hashed: {other:?}"),
         }
     }
@@ -410,9 +363,7 @@ mod tests {
     #[test]
     fn plain_digests_match_the_references() {
         let answer = hash(HashRequest {
-            input: Some(HashInput::Text {
-                text: "abc".to_owned(),
-            }),
+            input: Some(HashInput::Text { text: "abc".to_owned() }),
             algorithms: ALGORITHMS.to_vec(),
             encoding: DigestEncoding::Hex,
             key: None,
@@ -420,42 +371,24 @@ mod tests {
         });
 
         let found = digests(&answer);
-        assert_eq!(
-            found[0],
-            (HashAlgorithm::Md5, "900150983cd24fb0d6963f7d28e17f72")
-        );
-        assert_eq!(
-            found[1],
-            (
-                HashAlgorithm::Sha1,
-                "a9993e364706816aba3e25717850c26c9cd0d89d"
-            )
-        );
+        assert_eq!(found[0], (HashAlgorithm::Md5, "900150983cd24fb0d6963f7d28e17f72"));
+        assert_eq!(found[1], (HashAlgorithm::Sha1, "a9993e364706816aba3e25717850c26c9cd0d89d"));
         assert_eq!(
             found[2],
-            (
-                HashAlgorithm::Sha256,
-                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-            )
+            (HashAlgorithm::Sha256, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         );
         assert_eq!(
             found[5],
-            (
-                HashAlgorithm::Sha3_256,
-                "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"
-            )
+            (HashAlgorithm::Sha3_256, "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532")
         );
     }
 
     const FOX: &str = "The quick brown fox jumps over the lazy dog";
-    const FOX_HMAC_SHA256: &str =
-        "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8";
+    const FOX_HMAC_SHA256: &str = "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8";
 
     fn fox(algorithms: &[HashAlgorithm], expected: Option<&str>) -> HashAnswer {
         hash(HashRequest {
-            input: Some(HashInput::Text {
-                text: FOX.to_owned(),
-            }),
+            input: Some(HashInput::Text { text: FOX.to_owned() }),
             algorithms: algorithms.to_vec(),
             encoding: DigestEncoding::Hex,
             key: Some("key".to_owned()),
@@ -476,39 +409,24 @@ mod tests {
 
     #[test]
     fn a_pasted_signature_is_recognised_in_any_algorithm_and_encoding() {
-        let answer = fox(
-            &[HashAlgorithm::Sha1],
-            Some(&FOX_HMAC_SHA256.to_ascii_uppercase()),
-        );
+        let answer = fox(&[HashAlgorithm::Sha1], Some(&FOX_HMAC_SHA256.to_ascii_uppercase()));
 
-        let HashAnswer::Hashed {
-            verdict, digests, ..
-        } = answer
-        else {
-            panic!()
-        };
+        let HashAnswer::Hashed { verdict, digests, .. } = answer else { panic!() };
         assert_eq!(
             verdict,
-            Some(DigestVerdict::Matches {
-                algorithm: HashAlgorithm::Sha256,
-                encoding: DigestEncoding::Hex
-            })
+            Some(DigestVerdict::Matches { algorithm: HashAlgorithm::Sha256, encoding: DigestEncoding::Hex })
         );
         assert_eq!(digests.len(), 1, "only what was asked for is sent");
 
         let abc_sha256_base64 = "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0";
         let answer = hash(HashRequest {
-            input: Some(HashInput::Text {
-                text: "abc".to_owned(),
-            }),
+            input: Some(HashInput::Text { text: "abc".to_owned() }),
             algorithms: vec![],
             encoding: DigestEncoding::Hex,
             key: None,
             expected: Some(abc_sha256_base64.to_owned()),
         });
-        let HashAnswer::Hashed { verdict, .. } = answer else {
-            panic!()
-        };
+        let HashAnswer::Hashed { verdict, .. } = answer else { panic!() };
         assert_eq!(
             verdict,
             Some(DigestVerdict::Matches {
@@ -527,17 +445,9 @@ mod tests {
             .collect();
 
         for pasted in [pairs.join(":"), pairs.join(" ").to_ascii_uppercase()] {
-            let HashAnswer::Hashed { verdict, .. } = fox(&[], Some(&pasted)) else {
-                panic!()
-            };
+            let HashAnswer::Hashed { verdict, .. } = fox(&[], Some(&pasted)) else { panic!() };
             assert!(
-                matches!(
-                    verdict,
-                    Some(DigestVerdict::Matches {
-                        algorithm: HashAlgorithm::Sha256,
-                        ..
-                    })
-                ),
+                matches!(verdict, Some(DigestVerdict::Matches { algorithm: HashAlgorithm::Sha256, .. })),
                 "{pasted}"
             );
         }
@@ -545,9 +455,7 @@ mod tests {
 
     #[test]
     fn a_signature_of_nothing_known_is_no_match_and_says_its_shape() {
-        let HashAnswer::Hashed { verdict, .. } = text(&[], None, Some(FOX_HMAC_SHA256)) else {
-            panic!()
-        };
+        let HashAnswer::Hashed { verdict, .. } = text(&[], None, Some(FOX_HMAC_SHA256)) else { panic!() };
 
         assert_eq!(
             verdict,
@@ -574,17 +482,11 @@ mod tests {
     }
 
     fn hex(characters: u32, algorithms: &[HashAlgorithm]) -> DigestShape {
-        DigestShape::Hex {
-            characters,
-            algorithms: algorithms.to_vec(),
-        }
+        DigestShape::Hex { characters, algorithms: algorithms.to_vec() }
     }
 
     fn base64(bytes: u32, algorithms: &[HashAlgorithm]) -> DigestShape {
-        DigestShape::Base64 {
-            bytes,
-            algorithms: algorithms.to_vec(),
-        }
+        DigestShape::Base64 { bytes, algorithms: algorithms.to_vec() }
     }
 
     #[test]
@@ -611,21 +513,10 @@ mod tests {
             "unpadded"
         );
         assert_eq!(shaped(&"x".repeat(64)), base64(48, &[Sha384]));
-        assert_eq!(
-            shaped(&format!("{}w==", "_".repeat(85))),
-            base64(64, &[Sha512])
-        );
-        assert_eq!(
-            shaped("abcde"),
-            DigestShape::Unknown,
-            "a sixth of a byte left over"
-        );
+        assert_eq!(shaped(&format!("{}w==", "_".repeat(85))), base64(64, &[Sha512]));
+        assert_eq!(shaped("abcde"), DigestShape::Unknown, "a sixth of a byte left over");
         assert_eq!(shaped("not a digest!"), DigestShape::Unknown);
-        assert_eq!(
-            shaped("zzz"),
-            DigestShape::Unknown,
-            "bits set past the last byte"
-        );
+        assert_eq!(shaped("zzz"), DigestShape::Unknown, "bits set past the last byte");
         assert_eq!(shaped("zzw"), base64(2, &[]));
     }
 
@@ -639,24 +530,12 @@ mod tests {
             expected: None,
         });
 
-        assert_eq!(
-            answer,
-            HashAnswer::Shaped {
-                shape: DigestShape::Unknown
-            }
-        );
+        assert_eq!(answer, HashAnswer::Shaped { shape: DigestShape::Unknown });
     }
 
     #[test]
     fn the_input_is_measured_and_its_final_newline_seen() {
-        let HashAnswer::Hashed {
-            bytes,
-            ends_with_newline,
-            ..
-        } = text(&[], None, None)
-        else {
-            panic!()
-        };
+        let HashAnswer::Hashed { bytes, ends_with_newline, .. } = text(&[], None, None) else { panic!() };
         assert_eq!((bytes, ends_with_newline), (62, false));
     }
 
@@ -667,39 +546,22 @@ mod tests {
         std::fs::write(&path, format!("{EVENT}\n")).unwrap();
 
         let answer = hash(HashRequest {
-            input: Some(HashInput::File {
-                path: path.to_string_lossy().into_owned(),
-            }),
+            input: Some(HashInput::File { path: path.to_string_lossy().into_owned() }),
             algorithms: vec![HashAlgorithm::Md5],
             encoding: DigestEncoding::Base64,
             key: None,
             expected: None,
         });
-        let HashAnswer::Hashed {
-            bytes,
-            ends_with_newline,
-            digests,
-            ..
-        } = answer
-        else {
-            panic!()
-        };
+        let HashAnswer::Hashed { bytes, ends_with_newline, digests, .. } = answer else { panic!() };
         assert_eq!((bytes, ends_with_newline), (63, true));
         let text_answer = hash(HashRequest {
-            input: Some(HashInput::Text {
-                text: format!("{EVENT}\n"),
-            }),
+            input: Some(HashInput::Text { text: format!("{EVENT}\n") }),
             algorithms: vec![HashAlgorithm::Md5],
             encoding: DigestEncoding::Base64,
             key: None,
             expected: None,
         });
-        let HashAnswer::Hashed {
-            digests: from_text, ..
-        } = text_answer
-        else {
-            panic!()
-        };
+        let HashAnswer::Hashed { digests: from_text, .. } = text_answer else { panic!() };
         assert_eq!(digests, from_text);
     }
 
@@ -720,11 +582,14 @@ mod tests {
             expected: None,
         });
 
-        assert_eq!(
-            answer,
-            HashAnswer::Failed {
-                problem: FileProblem::NotFound
-            }
-        );
+        assert_eq!(answer, HashAnswer::Failed { problem: FileProblem::NotFound });
+    }
+
+    /// Blanks alone are no digest of any length.
+    #[test]
+    fn blanks_have_no_shape() {
+        for expected in ["", "  ", ":", "="] {
+            assert_eq!(shaped(expected), DigestShape::Unknown, "{expected:?}");
+        }
     }
 }

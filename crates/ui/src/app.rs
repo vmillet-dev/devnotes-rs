@@ -1,4 +1,4 @@
-//! The application frame: what every frame does, in its order (plan § 3.3.7).
+//! The application frame: what every frame does, in its order.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,7 +16,6 @@ use platform::tray::{self, Tray};
 use platform::updater::{NoUpdater, Updater};
 use platform::window::Geometry;
 
-use crate::action::AppAction;
 use crate::action::{Action, Actions, GlobalAction};
 use crate::backend::Backend;
 use crate::inputs::{Inbox, Input, Waker};
@@ -75,7 +74,7 @@ impl Default for Desktop {
     }
 }
 
-pub struct DevNotesApp {
+pub struct App {
     backend: Backend,
     state: AppState,
     inputs: Receiver<Input>,
@@ -88,15 +87,14 @@ pub struct DevNotesApp {
     was_minimized: bool,
 }
 
-impl DevNotesApp {
+impl App {
     /// Where the core is born, once the waker can reach the window (D20). The library stays
     /// closed: the first frame is the gate.
     pub fn new(cc: &eframe::CreationContext<'_>, startup: Startup) -> std::io::Result<Self> {
         startup.waker.fill(&cc.egui_ctx);
         cc.egui_ctx.set_fonts(theme::fonts::definitions());
         // Like the reference's WebView: Ctrl+plus is not a zoom.
-        cc.egui_ctx
-            .options_mut(|options| options.zoom_with_keyboard = false);
+        cc.egui_ctx.options_mut(|options| options.zoom_with_keyboard = false);
         let mut state = AppState::new(startup.preferences, startup.reduced_motion);
         state.global_keys = GlobalKeys::with(startup.desktop.shortcuts);
         state.autostart = AutostartState::with(startup.desktop.autostart);
@@ -114,6 +112,7 @@ impl DevNotesApp {
             ctx.request_repaint();
         });
         let backend = Backend::start(startup.paths, Arc::new(startup.inbox), startup.waker)?;
+        api::backups::keep_launch_copies(&backend, state.settings.automatic_backups);
         // A crash reaches no exit: what it left goes before anyone unlocks anything.
         drop(api::attachments::sweep_copies(&backend));
         state.gate.ask(&backend);
@@ -155,9 +154,7 @@ impl DevNotesApp {
         }
         if let Some(inner) = viewport.inner_rect {
             // Native Wayland names no place: nothing reads it back there either.
-            let place = viewport
-                .outer_rect
-                .map_or(egui::Pos2::ZERO, |outer| outer.min);
+            let place = viewport.outer_rect.map_or(egui::Pos2::ZERO, |outer| outer.min);
             self.geometry = Some(Geometry {
                 x: place.x,
                 y: place.y,
@@ -184,16 +181,37 @@ fn in_front(ctx: &egui::Context) -> bool {
     })
 }
 
-impl DevNotesApp {
+impl App {
     /// Read before the window is brought back: afterwards it is always in front.
     fn asked_from_outside(&mut self, action: GlobalAction, ctx: &egui::Context) {
-        let action = if action == GlobalAction::Palette && in_front(ctx) {
-            GlobalAction::PaletteHere
-        } else {
-            action
-        };
+        let action =
+            if action == GlobalAction::Palette && in_front(ctx) { GlobalAction::PaletteHere } else { action };
         reveal(ctx);
-        self.state.apply(Action::Global(action), ctx, &self.backend);
+        self.state.act(Action::Global(action), ctx, &self.backend);
+    }
+
+    /// A second launch's `--action`. The `e2e` flavour also hears `close`, the event the close
+    /// button sends, and `tray:<entry>`, what the tray's menu hands over: no scenario reaches the
+    /// system's own button or icon.
+    fn asked_by_name(&mut self, name: &str, ctx: &egui::Context) {
+        #[cfg(feature = "e2e")]
+        if name == "close" {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        #[cfg(feature = "e2e")]
+        if let Some(asked) = name.strip_prefix("tray:").and_then(tray::asked_by) {
+            self.asked_by_tray(asked, ctx);
+            return;
+        }
+        match GlobalAction::named(name) {
+            // What a desktop's own shortcut runs is a global key pressed: the window comes back.
+            Some(action @ (GlobalAction::Palette | GlobalAction::Capture | GlobalAction::NewNote)) => {
+                self.asked_from_outside(action, ctx);
+            }
+            Some(action) => self.state.act(Action::Global(action), ctx, &self.backend),
+            None => log::warn!("A second launch asked for an unknown action"),
+        }
     }
 
     fn asked_by_tray(&mut self, asked: tray::Asked, ctx: &egui::Context) {
@@ -203,8 +221,7 @@ impl DevNotesApp {
             tray::Asked::Capture => self.asked_from_outside(GlobalAction::Capture, ctx),
             tray::Asked::Palette => self.asked_from_outside(GlobalAction::Palette, ctx),
             tray::Asked::Quit => {
-                self.state
-                    .apply(Action::Global(GlobalAction::Quit), ctx, &self.backend);
+                self.state.act(Action::Global(GlobalAction::Quit), ctx, &self.backend);
             }
         }
     }
@@ -223,8 +240,7 @@ impl DevNotesApp {
     fn keep_the_tray_in_the_language(&mut self) {
         if self.tray_language != self.state.language {
             self.tray_language = self.state.language;
-            self.tray
-                .set_labels(&crate::services::tray::labels(self.tray_language));
+            self.tray.set_labels(&crate::services::tray::labels(self.tray_language));
         }
     }
 
@@ -241,9 +257,10 @@ impl DevNotesApp {
         self.state.http_view = view;
     }
 
-    /// Both need a tray: hidden without one, nothing could call the window back.
+    /// Hidden even where no icon shows it: the process stays to answer the global keys, and a
+    /// second launch, from the menu as from a shortcut of the desktop's, brings it back.
     fn hides_on_close(&self) -> bool {
-        !self.state.quitting && self.state.settings.close_to_tray && self.tray.exists()
+        !self.state.quitting && self.state.settings.close_to_tray
     }
 
     /// To the tray; or hidden, its queue drained behind it (`on_exit`); or kept for an answer.
@@ -266,60 +283,24 @@ impl DevNotesApp {
     /// On the way down only: a window still minimised while it comes back stays.
     fn follow_the_minimize(&mut self, viewport: &egui::ViewportInfo, ctx: &egui::Context) {
         let minimized = viewport.minimized == Some(true);
-        if minimized
-            && !self.was_minimized
-            && self.state.settings.minimize_to_tray
-            && self.tray.exists()
-        {
+        if minimized && !self.was_minimized && self.state.settings.minimize_to_tray && self.tray.exists() {
             put_away(ctx);
         }
         self.was_minimized = minimized;
     }
 }
 
-impl DevNotesApp {
-    /// Who reads what the widgets left of the keys, on what is on screen.
-    fn dispatch_keys(&self, ctx: &egui::Context) -> Option<Action> {
-        let notes_shown = self.state.gate.is_open() && self.state.settings.area == Area::Notes;
-        let bindings = &self.state.settings.bindings;
-        let canvas = notes::canvas::shortcuts::bound_to(bindings);
-        let rail = [keys::rail(bindings)];
-        // A modal over the canvas takes its keys: the canvas's stand aside.
-        let levels: &[&[keys::Binding]] = if self.state.dialogs.top().is_some() {
-            &[]
-        } else if self.state.palette.is_open() {
-            &[&keys::APPLICATION]
-        } else if notes_shown && !self.state.modal_open() {
-            &[&keys::NOTES, &rail, &canvas, &keys::APPLICATION]
-        } else if notes_shown && !self.state.overlay_open() {
-            &[&keys::NOTES, &rail, &keys::EDITOR, &keys::APPLICATION]
-        } else if notes_shown {
-            &[&keys::NOTES, &rail, &keys::APPLICATION]
-        } else if self.state.gate.is_open()
-            && self.state.settings.area == Area::Http
-            && self.state.http.tabs().closing().is_none()
-            && !self.state.http.leave().is_asking()
-        {
-            &[&keys::HTTP, &rail, &keys::APPLICATION]
-        } else if self.state.gate.is_open()
-            && self.state.settings.area == Area::Tools
-            && !self.state.tools_view.is_picking()
-            && self.state.http.kept().asked().is_none()
-        {
-            &[&keys::TOOLS, &rail, &keys::APPLICATION]
-        } else {
-            &[&keys::APPLICATION]
-        };
-        keys::dispatch(ctx, levels)
-    }
-}
-
-impl eframe::App for DevNotesApp {
+impl eframe::App for App {
     /// Runs while the window is hidden too: eframe draws nothing then, so the window is shown
     /// from here, once it exists at its restored geometry.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if !self.shown {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            // ⚠️ Asked again once shown: an X11 window manager ignores what a window still
+            // hidden asks, and the window was created maximised that way.
+            if self.geometry.is_some_and(|geometry| geometry.maximized) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+            }
             self.shown = true;
         }
         theme::focus::track(ctx);
@@ -327,10 +308,7 @@ impl eframe::App for DevNotesApp {
         for input in inputs.try_iter() {
             match input {
                 Input::Instance(Message::Reveal) => reveal(ctx),
-                Input::Instance(Message::Action(name)) => match GlobalAction::named(&name) {
-                    Some(action) => self.state.apply(Action::Global(action), ctx, &self.backend),
-                    None => log::warn!("A second launch asked for an unknown action"),
-                },
+                Input::Instance(Message::Action(name)) => self.asked_by_name(&name, ctx),
                 Input::Tray(asked) => self.asked_by_tray(asked, ctx),
                 Input::Shortcut(key) => self.asked_by_a_key(key, ctx),
                 Input::NoFileDialog => {
@@ -350,16 +328,19 @@ impl eframe::App for DevNotesApp {
                     self.state.http.receive_console(event);
                 }
                 Input::Engine(EngineEvent::Run(event)) => self.state.http.receive_run(event),
+                Input::Engine(EngineEvent::SendNotKept) => {
+                    let said = i18n::Message::new(i18n::keys::errors::SEND_NOT_KEPT);
+                    self.state.errors.notify(said);
+                }
             }
         }
+        self.state.tray_shown = self.tray.exists();
         self.state.update(ctx, &self.backend);
         self.keep_the_tray_in_the_language();
         let listening = self.state.titlebar_view.listens_for_a_global_key();
-        self.state.global_keys.update(
-            &self.state.settings.bindings,
-            listening,
-            &mut self.state.errors,
-        );
+        self.state
+            .global_keys
+            .update(&self.state.settings.bindings, listening, &mut self.state.errors);
         let viewport = ctx.input(|input| input.viewport().clone());
         self.remember(&viewport);
         self.follow_the_minimize(&viewport, ctx);
@@ -368,7 +349,7 @@ impl eframe::App for DevNotesApp {
         }
     }
 
-    /// Draw, then the keys the widgets left, then the actions: always in this order (§ 3.3.7).
+    /// Draw, then the keys the widgets left, then the actions: always in this order.
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let mut actions = Actions::default();
         let language = self.state.language;
@@ -380,26 +361,6 @@ impl eframe::App for DevNotesApp {
                 titlebar::show(ui, &self.state, &mut view, &mut actions);
                 self.state.titlebar_view = view;
             });
-        if let Some(notice) = self.state.errors.notice() {
-            let notice = notice.clone();
-            egui::Panel::top("error-banner")
-                .frame(egui::Frame::NONE.fill(ui.visuals().panel_fill))
-                .show(ui, |ui| {
-                    if banners::error_banner(ui, &notice, language) {
-                        actions.push(Action::App(AppAction::DismissError));
-                    }
-                });
-        }
-        if let Some((_, status)) = self.state.status.latest() {
-            let status = status.clone();
-            egui::Panel::top("status-toast")
-                .frame(egui::Frame::NONE.fill(ui.visuals().panel_fill))
-                .show(ui, |ui| {
-                    if banners::status_toast(ui, &status, language) {
-                        actions.push(Action::App(AppAction::DismissStatus));
-                    }
-                });
-        }
         // Flush with the window, as the reference: egui's 8 px margin cost the header its one row.
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(ui.visuals().panel_fill))
@@ -424,15 +385,25 @@ impl eframe::App for DevNotesApp {
                     }
                 } else {
                     let mut asked = Vec::new();
-                    gate::show(
+                    let updates = &self.state.updates;
+                    let offer = updates.offered().map(|update| gate::Offer {
+                        version: &update.version,
+                        status: updates.status(),
+                        percent: updates.progress(),
+                    });
+                    let install = gate::show(
                         ui,
                         &self.state.gate,
                         &mut self.state.gate_view,
-                        language,
+                        (language, offer),
                         &mut asked,
                     );
                     for action in asked {
                         actions.push(Action::Gate(action));
+                    }
+                    if install {
+                        let asked = crate::banners::update_prompt::Ask::Install;
+                        actions.push(Action::Menu(crate::titlebar::Action::Update(asked)));
                     }
                 }
             });
@@ -443,11 +414,13 @@ impl eframe::App for DevNotesApp {
         let mut view = std::mem::take(&mut self.state.titlebar_view);
         titlebar::dialogs(ui.ctx(), &self.state, &mut view, &mut actions);
         self.state.titlebar_view = view;
-        if let Some(action) = self.dispatch_keys(ui.ctx()) {
+        banners::toasts::show(ui.ctx(), &self.state, &mut actions);
+        titlebar::window::show(ui.ctx(), language, &mut actions);
+        if let Some(action) = keys::read(&self.state, ui.ctx()) {
             actions.push(action);
         }
         for action in actions.drain() {
-            self.state.apply(action, ui.ctx(), &self.backend);
+            self.state.act(action, ui.ctx(), &self.backend);
         }
     }
 
@@ -459,6 +432,7 @@ impl eframe::App for DevNotesApp {
     fn on_exit(&mut self) {
         self.state.http.leaving(&self.backend);
         drop(api::attachments::sweep_copies(&self.backend));
+        drop(api::libraries::wipe_index(&self.backend));
         if !self.backend.drain(EXIT_LIMIT) {
             log::warn!("The exit did not wait any longer for the database to finish");
         }
@@ -475,6 +449,8 @@ impl eframe::App for DevNotesApp {
 
 #[cfg(test)]
 mod captures;
+#[cfg(test)]
+mod modal_tests;
 
 #[cfg(test)]
 mod perf;
@@ -489,10 +465,16 @@ mod area_switch_tests;
 mod library_panel_tests;
 
 #[cfg(test)]
+mod gate_update_tests;
+#[cfg(test)]
+mod rail_toggle_tests;
+#[cfg(test)]
 mod update_prompt_tests;
 
 #[cfg(test)]
 mod about_link_tests;
+#[cfg(test)]
+mod docs_tests;
 
 #[cfg(test)]
 mod prompt_tests;
@@ -501,10 +483,15 @@ mod prompt_tests;
 mod window_tests;
 
 #[cfg(test)]
+mod titlebar_tests;
+
+#[cfg(test)]
 mod global_key_tests;
 
 #[cfg(test)]
 mod palette_copy_tests;
+#[cfg(test)]
+mod preferences_tests;
 
 #[cfg(test)]
 mod tests {
@@ -513,23 +500,20 @@ mod tests {
     use super::*;
     use crate::inputs;
 
-    pub(super) fn settle(harness: &mut Harness<'_, DevNotesApp>) {
-        crate::testing::settle(harness, DevNotesApp::backend);
+    pub(super) fn settle(harness: &mut Harness<'_, App>) {
+        crate::testing::settle(harness, App::backend);
     }
 
     pub(super) fn startup(directory: &std::path::Path) -> Startup {
         startup_with(directory, inputs::channel())
     }
 
-    fn startup_with(
+    pub(super) fn startup_with(
         directory: &std::path::Path,
         (inbox, waker, receiver): (Inbox, Waker, Receiver<Input>),
     ) -> Startup {
         Startup {
-            paths: Paths {
-                profile: directory.to_path_buf(),
-                resources: directory.to_path_buf(),
-            },
+            paths: Paths { profile: directory.to_path_buf() },
             window_file: directory.join("window.json"),
             geometry: None,
             reduced_motion: false,
@@ -558,24 +542,21 @@ mod tests {
         }
 
         fn remove(&self) {
-            self.removed
-                .store(true, std::sync::atomic::Ordering::Relaxed);
+            self.removed.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }
 
-    pub(super) fn with_a_tray(
-        directory: &std::path::Path,
-    ) -> (Harness<'static, DevNotesApp>, FakeTray, Inbox) {
+    pub(super) fn with_a_tray(directory: &std::path::Path) -> (Harness<'static, App>, FakeTray, Inbox) {
         let fake = FakeTray::default();
         let (inbox, waker, receiver) = inputs::channel();
         let posted = inbox.clone();
         let mut startup = startup_with(directory, (inbox, waker, receiver));
         startup.desktop.tray = Box::new(fake.clone());
-        let harness = Harness::new_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+        let harness = Harness::new_eframe(|cc| App::new(cc, startup).unwrap());
         (harness, fake, posted)
     }
 
-    pub(super) fn commands(harness: &Harness<'_, DevNotesApp>) -> Vec<egui::ViewportCommand> {
+    pub(super) fn commands(harness: &Harness<'_, App>) -> Vec<egui::ViewportCommand> {
         harness
             .output()
             .viewport_output
@@ -614,9 +595,7 @@ mod tests {
         let mut harness = open_library(directory.path());
         let ctx = harness.ctx.clone();
 
-        harness
-            .state_mut()
-            .asked_by_tray(tray::Asked::Palette, &ctx);
+        harness.state_mut().asked_by_tray(tray::Asked::Palette, &ctx);
         settle(&mut harness);
 
         assert!(harness.state().state().palette.is_open());
@@ -632,24 +611,30 @@ mod tests {
         };
 
         harness.step();
-        assert!(
-            fake.labels.lock().unwrap().is_empty(),
-            "built with its menu"
-        );
+        assert!(fake.labels.lock().unwrap().is_empty(), "built with its menu");
 
         harness.state_mut().state.language = other;
         harness.step();
         harness.step();
-        assert_eq!(
-            *fake.labels.lock().unwrap(),
-            [crate::services::tray::labels(other)]
-        );
+        assert_eq!(*fake.labels.lock().unwrap(), [crate::services::tray::labels(other)]);
 
         eframe::App::on_exit(harness.state_mut());
         assert!(!fake.exists());
     }
 
-    fn visible_requests(harness: &Harness<'_, DevNotesApp>) -> usize {
+    /// The notes are in the clear in the index for as long as the library is open, and no longer.
+    #[test]
+    fn the_exit_wipes_the_index_once_everything_is_written() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut harness = open_library(directory.path());
+        assert!(harness.state().backend().engine().indexed() > 0, "the samples");
+
+        eframe::App::on_exit(harness.state_mut());
+
+        assert_eq!(harness.state().backend().engine().indexed(), 0);
+    }
+
+    fn visible_requests(harness: &Harness<'_, App>) -> usize {
         harness
             .output()
             .viewport_output
@@ -662,8 +647,7 @@ mod tests {
     #[test]
     fn the_window_is_shown_once_its_first_frame_is_ready() {
         let directory = tempfile::tempdir().unwrap();
-        let mut harness =
-            Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
+        let mut harness = Harness::new_eframe(|cc| App::new(cc, startup(directory.path())).unwrap());
 
         // The harness runs its first frames while it is built: the request is behind us.
         assert!(harness.state().shown);
@@ -679,7 +663,7 @@ mod tests {
         let (inbox, waker, receiver) = inputs::channel();
         let posted = inbox.clone();
         let mut harness = Harness::new_eframe(|cc| {
-            DevNotesApp::new(cc, startup_with(directory.path(), (inbox, waker, receiver))).unwrap()
+            App::new(cc, startup_with(directory.path(), (inbox, waker, receiver))).unwrap()
         });
 
         posted.post(Input::Instance(Message::Reveal));
@@ -707,8 +691,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let copies = left_in_the_plain_copies(directory.path());
 
-        let mut harness =
-            Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
+        let mut harness = Harness::new_eframe(|cc| App::new(cc, startup(directory.path())).unwrap());
         settle(&mut harness);
         assert!(!copies.exists(), "before anything is unlocked");
 
@@ -731,14 +714,10 @@ mod tests {
     #[test]
     fn the_engine_starts_on_a_profile_with_no_library_yet() {
         let directory = tempfile::tempdir().unwrap();
-        let mut harness =
-            Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
+        let mut harness = Harness::new_eframe(|cc| App::new(cc, startup(directory.path())).unwrap());
         harness.step();
 
-        let state = engine::db::run_here(
-            harness.state().backend().engine(),
-            engine::vault::vault_state,
-        );
+        let state = engine::db::run_here(harness.state().backend().engine(), engine::vault::vault_state);
 
         assert_eq!(state.unwrap(), engine::vault::VaultState::Absent);
     }
@@ -746,26 +725,16 @@ mod tests {
     #[test]
     fn a_maximised_window_keeps_the_size_it_had_before() {
         let directory = tempfile::tempdir().unwrap();
-        let mut harness =
-            Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
+        let mut harness = Harness::new_eframe(|cc| App::new(cc, startup(directory.path())).unwrap());
         let placed = egui::ViewportInfo {
-            outer_rect: Some(egui::Rect::from_min_size(
-                egui::pos2(10.0, 20.0),
-                egui::vec2(820.0, 640.0),
-            )),
-            inner_rect: Some(egui::Rect::from_min_size(
-                egui::pos2(10.0, 50.0),
-                egui::vec2(800.0, 600.0),
-            )),
+            outer_rect: Some(egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(820.0, 640.0))),
+            inner_rect: Some(egui::Rect::from_min_size(egui::pos2(10.0, 50.0), egui::vec2(800.0, 600.0))),
             ..Default::default()
         };
         let app = harness.state_mut();
 
         app.remember(&placed);
-        app.remember(&egui::ViewportInfo {
-            maximized: Some(true),
-            ..placed.clone()
-        });
+        app.remember(&egui::ViewportInfo { maximized: Some(true), ..placed.clone() });
 
         let geometry = app.geometry.unwrap();
         assert!(geometry.maximized);
@@ -773,47 +742,167 @@ mod tests {
         assert!((geometry.x - 10.0).abs() < f32::EPSILON);
     }
 
-    pub(super) fn present(harness: &Harness<'_, DevNotesApp>, author_id: &str) -> bool {
+    pub(super) fn present(harness: &Harness<'_, App>, author_id: &str) -> bool {
         use egui_kittest::kittest::Queryable;
-        harness
-            .query_by(|node| node.author_id() == Some(author_id))
-            .is_some()
+        harness.query_by(|node| node.author_id() == Some(author_id)).is_some()
     }
 
-    pub(super) fn click(harness: &mut Harness<'_, DevNotesApp>, author_id: &str) {
+    pub(super) fn click(harness: &mut Harness<'_, App>, author_id: &str) {
         use egui_kittest::kittest::Queryable;
-        harness
-            .get_by(|node| node.author_id() == Some(author_id))
-            .click();
+        harness.get_by(|node| node.author_id() == Some(author_id)).click();
         settle(harness);
     }
 
-    pub(super) fn type_into(harness: &mut Harness<'_, DevNotesApp>, author_id: &str, words: &str) {
+    pub(super) fn type_into(harness: &mut Harness<'_, App>, author_id: &str, words: &str) {
         use egui_kittest::kittest::Queryable;
         click(harness, author_id);
-        harness
-            .get_by(|node| node.author_id() == Some(author_id))
-            .type_text(words);
+        harness.get_by(|node| node.author_id() == Some(author_id)).type_text(words);
         settle(harness);
     }
 
     /// Through the gate, as a first launch does it.
-    pub(super) fn open_library(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
+    fn top_of(harness: &Harness<'_, App>, author_id: &str) -> f64 {
+        use egui_kittest::kittest::{NodeT, Queryable};
+        harness
+            .get_by(|node| node.author_id() == Some(author_id))
+            .accesskit_node()
+            .bounding_box()
+            .unwrap()
+            .y0
+    }
+
+    #[test]
+    fn a_report_moves_nothing_and_goes_by_itself() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut harness = open_library(directory.path());
+        let before = top_of(&harness, "search-input");
+
+        harness
+            .state_mut()
+            .state
+            .status
+            .report(i18n::Message::new(i18n::keys::attachments::SAVED));
+        settle(&mut harness);
+
+        assert!(present(&harness, "status-toast"));
+        assert!((top_of(&harness, "search-input") - before).abs() < 0.5);
+        let gone = f64::from(crate::theme::motion::REPORT) + 1.0;
+        let started = harness.ctx.input(|input| input.time);
+        while harness.ctx.input(|input| input.time) - started < gone {
+            harness.step();
+        }
+        settle(&mut harness);
+        assert!(!present(&harness, "status-toast"));
+    }
+
+    fn toasts(harness: &Harness<'_, App>) -> Vec<egui::Rect> {
+        use egui_kittest::kittest::Queryable;
+        harness
+            .query_all_by(|node| node.author_id() == Some("status-toast"))
+            .map(|toast| toast.rect())
+            .collect()
+    }
+
+    #[test]
+    fn reports_stack_in_the_corner_and_one_is_dismissed_alone() {
+        use egui_kittest::kittest::Queryable;
+        let directory = tempfile::tempdir().unwrap();
+        let mut harness = open_library(directory.path());
+        for path in ["a.pdf", "b.pdf", "c.pdf"] {
+            let said = i18n::Message::new(i18n::keys::attachments::SAVED).with("path", path);
+            harness.state_mut().state.status.report(said);
+        }
+        settle(&mut harness);
+
+        let stacked = toasts(&harness);
+        assert_eq!(stacked.len(), 3);
+        let window = harness.ctx.content_rect();
+        for toast in &stacked {
+            assert!(window.contains_rect(*toast) && toast.left() > window.center().x);
+            assert!(toast.top() > window.center().y, "not under the title bar");
+        }
+        let apart = |a: &egui::Rect, b: &egui::Rect| a.bottom() <= b.top() || b.bottom() <= a.top();
+        assert!(apart(&stacked[0], &stacked[1]) && apart(&stacked[1], &stacked[2]));
+        let name = harness.get_by(|node| {
+            node.author_id() == Some("status-toast")
+                && node.label().is_some_and(|said| said.contains("c.pdf"))
+        });
+        assert!(stacked.iter().all(|toast| toast.top() >= name.rect().top()), "the latest is on top");
+
+        let crosses = harness.query_all_by(|node| node.author_id() == Some("status-dismiss"));
+        crosses.last().unwrap().click();
+        settle(&mut harness);
+        assert_eq!(toasts(&harness).len(), 2);
+    }
+
+    #[test]
+    fn what_failed_stays_under_the_reports_and_moves_nothing() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut harness = open_library(directory.path());
+        let before = top_of(&harness, "search-input");
+        let state = &mut harness.state_mut().state;
+        let failed = [i18n::keys::errors::ATTACHMENTS_LOAD_FAILED, i18n::keys::errors::NOTE_SAVE_FAILED];
+        for key in [failed[0], failed[1], failed[0]] {
+            state.errors.notify(i18n::Message::new(key));
+        }
+        let said = i18n::Message::new(i18n::keys::attachments::SAVED);
+        state.status.report(said);
+        settle(&mut harness);
+
+        assert_eq!(count(&harness, "error-banner"), 2, "the same one once");
+        assert!((top_of(&harness, "search-input") - before).abs() < 0.5);
+        assert!(top_of(&harness, "status-toast") < top_of_first(&harness, "error-banner"));
+
+        let gone = f64::from(crate::theme::motion::REPORT) + 1.0;
+        let started = harness.ctx.input(|input| input.time);
+        while harness.ctx.input(|input| input.time) - started < gone {
+            harness.step();
+        }
+        settle(&mut harness);
+        assert!(!present(&harness, "status-toast"));
+        assert_eq!(count(&harness, "error-banner"), 2, "until dismissed");
+    }
+
+    fn top_of_first(harness: &Harness<'_, App>, author_id: &str) -> f64 {
+        use egui_kittest::kittest::{NodeT, Queryable};
+        let nodes = harness.query_all_by(|node| node.author_id() == Some(author_id));
+        nodes
+            .map(|node| node.accesskit_node().bounding_box().unwrap().y0)
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    #[test]
+    fn a_report_stands_clear_of_the_undo_bar_in_a_narrow_window() {
+        use egui_kittest::kittest::Queryable;
+        let directory = tempfile::tempdir().unwrap();
+        let mut harness = open_library(directory.path());
+        harness.set_size(egui::vec2(700.0, 620.0));
+        let now = harness.ctx.input(|input| input.time);
+        let pinned =
+            crate::api::undo::Reversible::Pin { ids: vec!["a".to_owned(), "b".to_owned()], pinned: true };
+        harness.state_mut().state.undo.record(pinned, now);
+        let said = i18n::Message::new(i18n::keys::attachments::SAVED);
+        harness.state_mut().state.status.report(said);
+        settle(&mut harness);
+
+        let bar = harness.get_by(|node| node.author_id() == Some("undo-bar"));
+        let bar = bar.rect();
+        let toast = toasts(&harness)[0];
+        assert!(!bar.intersects(toast), "{bar:?} {toast:?}");
+    }
+
+    pub(super) fn open_library(directory: &std::path::Path) -> Harness<'static, App> {
         let startup = startup(directory);
         let mut harness = Harness::builder()
             .with_size(egui::vec2(1100.0, 720.0))
-            .build_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+            .build_eframe(|cc| App::new(cc, startup).unwrap());
         // The window finds the arrows in the system's fonts, which a bench has not.
         harness
             .ctx
             .set_missing_glyph_policy(egui::epaint::text::MissingGlyphPolicy::Tofu);
         settle(&mut harness);
         type_into(&mut harness, "vault-passphrase", crate::testing::PASSPHRASE);
-        type_into(
-            &mut harness,
-            "vault-confirmation",
-            crate::testing::PASSPHRASE,
-        );
+        type_into(&mut harness, "vault-confirmation", crate::testing::PASSPHRASE);
         click(&mut harness, "vault-submit");
         settle(&mut harness);
         assert!(harness.state().state().gate.is_open());
@@ -823,22 +912,19 @@ mod tests {
     #[test]
     fn the_areas_are_offered_only_once_the_library_is_open() {
         let directory = tempfile::tempdir().unwrap();
-        let mut harness =
-            Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
+        let mut harness = Harness::new_eframe(|cc| App::new(cc, startup(directory.path())).unwrap());
         settle(&mut harness);
 
         assert!(present(&harness, "theme-toggle"));
         assert!(!present(&harness, "area-switch"));
     }
 
-    pub(super) fn count(harness: &Harness<'_, DevNotesApp>, author_id: &str) -> usize {
+    pub(super) fn count(harness: &Harness<'_, App>, author_id: &str) -> usize {
         use egui_kittest::kittest::Queryable;
-        harness
-            .query_all_by(|node| node.author_id() == Some(author_id))
-            .count()
+        harness.query_all_by(|node| node.author_id() == Some(author_id)).count()
     }
 
-    fn seeded_mark(harness: &Harness<'_, DevNotesApp>) -> Option<String> {
+    fn seeded_mark(harness: &Harness<'_, App>) -> Option<String> {
         let directory = engine::db::run_here(
             harness.state().backend().engine(),
             engine::libraries::open_library_directory,
@@ -907,8 +993,7 @@ mod tests {
     #[test]
     fn the_file_menu_is_offered_with_the_library_and_quits_on_the_second_click() {
         let directory = tempfile::tempdir().unwrap();
-        let mut harness =
-            Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
+        let mut harness = Harness::new_eframe(|cc| App::new(cc, startup(directory.path())).unwrap());
         settle(&mut harness);
         assert!(!present(&harness, "file-menu"));
 
@@ -917,6 +1002,33 @@ mod tests {
         click(&mut harness, "file-quit");
         assert!(present(&harness, "file-option-exportAll"), "still open");
         assert!(!present(&harness, "passphrase-prompt"));
+    }
+
+    /// The colour `words` were painted in by the last frame.
+    fn ink_of(harness: &Harness<'_, App>, words: &str) -> Option<egui::Color32> {
+        harness.output().shapes.iter().find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if text.galley.text() == words => {
+                Some(text.galley.job.sections[0].format.color)
+            }
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn the_quit_entry_is_red_while_it_asks_and_the_arrows_call_it_off() {
+        let mut harness = open_library(tempfile::tempdir().unwrap().path());
+        let red = crate::theme::palette(&harness.ctx).red;
+        let language = harness.state().state.language;
+        let asks = i18n::translate(language, i18n::keys::file::QUIT_CONFIRM, &[]);
+        click(&mut harness, "file-menu");
+        assert_eq!(ink_of(&harness, &asks), None);
+
+        click(&mut harness, "file-quit");
+        assert_eq!(ink_of(&harness, &asks), Some(red));
+
+        harness.key_press(egui::Key::ArrowUp);
+        settle(&mut harness);
+        assert_eq!(ink_of(&harness, &asks), None);
     }
 
     #[test]
@@ -943,21 +1055,18 @@ mod tests {
         let said = i18n::Message::new(i18n::keys::settings::COPIED);
 
         app.state.settings.copy_confirmation = false;
-        app.state
-            .copy_out(&ctx, &app.backend, "echo quiet".to_owned(), said.clone());
+        app.state.copy_out(&ctx, &app.backend, "echo quiet".to_owned(), said.clone());
         assert!(app.state.status.latest().is_none());
 
         app.state.settings.copy_confirmation = true;
-        app.state
-            .copy_out(&ctx, &app.backend, "echo said".to_owned(), said);
+        app.state.copy_out(&ctx, &app.backend, "echo said".to_owned(), said);
         assert!(app.state.status.latest().is_some());
     }
 
     #[test]
     fn the_about_menu_stays_at_the_gate() {
         let directory = tempfile::tempdir().unwrap();
-        let mut harness =
-            Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
+        let mut harness = Harness::new_eframe(|cc| App::new(cc, startup(directory.path())).unwrap());
         settle(&mut harness);
         assert!(!present(&harness, "file-menu"));
 
@@ -984,31 +1093,6 @@ mod tests {
     }
 
     #[test]
-    fn the_guide_walks_jumps_and_closes_from_any_chapter() {
-        use egui_kittest::kittest::{NodeT, Queryable};
-        let directory = tempfile::tempdir().unwrap();
-        let mut harness = open_library(directory.path());
-        let chapter = |harness: &Harness<'_, DevNotesApp>| {
-            let node = harness.get_by(|node| node.author_id() == Some("guide-chapter"));
-            node.accesskit_node().value().unwrap_or_default()
-        };
-
-        click(&mut harness, "about-open");
-        click(&mut harness, "about-getting-started");
-        let first = chapter(&harness);
-        click(&mut harness, "guide-next");
-        let second = chapter(&harness);
-        assert_ne!(first, second);
-
-        click(&mut harness, "guide-dot-http");
-        assert!(!present(&harness, "guide-next"), "the last has no next");
-        assert_ne!(chapter(&harness), second);
-
-        click(&mut harness, "guide-close");
-        assert!(!present(&harness, "guide-chapter"));
-    }
-
-    #[test]
     fn the_sheet_lists_its_groups_and_escape_closes_it() {
         let directory = tempfile::tempdir().unwrap();
         let mut harness = open_library(directory.path());
@@ -1025,8 +1109,7 @@ mod tests {
     #[test]
     fn the_toggle_switches_to_the_other_theme() {
         let directory = tempfile::tempdir().unwrap();
-        let mut harness =
-            Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
+        let mut harness = Harness::new_eframe(|cc| App::new(cc, startup(directory.path())).unwrap());
         settle(&mut harness);
         let before = harness.ctx.theme();
 
@@ -1038,16 +1121,13 @@ mod tests {
     #[test]
     fn a_banner_stays_until_it_is_dismissed() {
         let directory = tempfile::tempdir().unwrap();
-        let mut harness =
-            Harness::new_eframe(|cc| DevNotesApp::new(cc, startup(directory.path())).unwrap());
+        let mut harness = Harness::new_eframe(|cc| App::new(cc, startup(directory.path())).unwrap());
         let state = &mut harness.state_mut().state;
         state.errors.report(
             i18n::keys::errors::ATTACHMENTS_LOAD_FAILED,
             &engine::error::AppError::from(engine::error::StorageError::Locked),
         );
-        state
-            .status
-            .report(i18n::Message::new(i18n::keys::attachments::SAVED));
+        state.status.report(i18n::Message::new(i18n::keys::attachments::SAVED));
         settle(&mut harness);
         assert!(present(&harness, "error-banner"));
         assert!(present(&harness, "status-toast"));

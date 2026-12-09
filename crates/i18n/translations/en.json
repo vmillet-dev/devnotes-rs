@@ -13,7 +13,6 @@
     "spaceOptionsLabel": "Options for space {{name}}",
     "pinSpace": "Pin this space",
     "unpinSpace": "Unpin",
-    "pinnedSpace": "Pinned space",
     "renameSpaceLabel": "New space name",
     "renameSpaceSubmit": "Rename",
     "moveNotesTo": "Move notes to",
@@ -21,20 +20,26 @@
     "deleteSpaceConfirm": "Confirm?",
     "deleteSpaceNotes": "{count, plural, one {Its note goes} other {Its # notes go}} to “{{refuge}}”, out of any folder.",
     "deleteSpaceNoNotes": "It holds no note.",
+    "deleteSpaceTrashNotes": "{count, plural, one {Its note goes to the trash; restored, it comes back in “{{refuge}}”.} other {Its # notes go to the trash; restored, they come back in “{{refuge}}”.}}",
+    "heldNotes": "Its notes",
+    "keepNotes": "Keep them",
+    "trashNotes": "Put them in the trash",
+    "restoreNotesIn": "Restore them in",
+    "spaceDeleted": "{count, plural, =0 {Space deleted.} one {Space deleted: its note is in “{{refuge}}”.} other {Space deleted: its # notes are in “{{refuge}}”.}}",
+    "spaceDeletedTrashed": "{count, plural, =0 {Space deleted.} one {Space deleted: its note is in the trash.} other {Space deleted: its # notes are in the trash.}}",
     "deleteSpaceFolders": "{count, plural, one {Its folder goes with it.} other {Its # folders go with it.}}",
     "deleteSpaceNeedsAnother": "Create a second space before deleting this one: its notes need somewhere to go.",
     "noteOptionsLabel": "Options for note {{title}}",
-    "moveToSpace": "Move to",
+    "moveToSpace": "Move to a space",
     "tags": "Tags",
-    "tagsGroupLabel": "Filter by tag",
     "languages": "Format",
-    "languagesGroupLabel": "Filter by format",
     "kinds": "Type",
-    "kindsGroupLabel": "Filter by type",
     "kindAll": "All",
     "priorities": "Priority",
-    "prioritiesGroupLabel": "Filter by priority",
     "priorityAll": "All",
+    "tagAll": "All",
+    "languageAll": "All",
+    "facetTicked": "{{group}}, {{count}} ticked",
     "kindPlural": {
       "snippet": "Snippets",
       "note": "Notes",
@@ -44,7 +49,6 @@
     },
     "createOrPaste": "Paste or create",
     "copyContent": "Copy",
-    "copied": "Copied",
     "copiedNote": "“{{title}}” copied to the clipboard.",
     "copiedUntitled": "Untitled note copied to the clipboard.",
     "drawingNotCopied": "A drawing is not copied as text.",
@@ -57,7 +61,6 @@
     "clearFilters": "Clear the filters",
     "clearSearch": "Clear the search",
     "attachmentsCount": "{count, plural, =0 {no attachments} one {# attachment} other {# attachments}}",
-    "moreTags": "{count, plural, one {# more tag} other {# more tags}}",
     "placeholdersCount": "{count, plural, =0 {no fields to fill} one {# field to fill} other {# fields to fill}}",
     "selectNote": "Select note {{title}}",
     "keyboardHint": "↑↓←→ move · Enter open · C copy · X select · Del trash",
@@ -88,7 +91,6 @@
     "newRichNote": "Note",
     "newChecklist": "To-do list",
     "createMenuTitle": "Create",
-    "kindNew": "New",
     "kindLines": {
       "snippet": "A block of code, its language and its fields to fill in.",
       "note": "Formatted text: headings, lists, links, tables, code blocks.",
@@ -135,7 +137,6 @@
         "source": "TypeScript / Prettier"
       },
       "tags": {
-        "devnotes": "devnotes",
         "example": "example",
         "database": "sql",
         "json": "json",
@@ -150,13 +151,14 @@
     "copy": "Copy",
     "duplicate": "Duplicate",
     "copyTitle": "{{title}} (copy)",
-    "fileInto": "File into",
+    "moveTo": "Move to…",
+    "fileInto": "Move to a folder",
     "noFolder": "No folder",
     "newCalc": "Calculation",
-    "newDrawing": "Drawing"
+    "newDrawing": "Drawing",
+    "cards": "The cards"
   },
   "filters": {
-    "groupLabel": "Filter notes",
     "all": "All",
     "pinned": "Pinned",
     "untriaged": "Untriaged",
@@ -175,7 +177,6 @@
     "optionsLabel": "Options for folder {{name}}",
     "renameLabel": "Rename folder",
     "renameSubmit": "Rename",
-    "colourLabel": "Folder colour",
     "colour": {
       "blue": "Blue",
       "amber": "Amber",
@@ -185,8 +186,12 @@
     },
     "delete": "Delete folder",
     "deleteConfirm": "Confirm?",
-    "deleteKeepsNotes": "Its notes and sub-folders stay, one level up.",
-    "breadcrumbLabel": "Folder breadcrumb",
+    "deleteKeepNotes": "{count, plural, =0 {It holds no note.} one {Its note stays, one level up.} other {Its # notes stay, one level up.}}",
+    "deleteKeepFolders": "{count, plural, one {So does its sub-folder.} other {So do its # sub-folders.}}",
+    "deleteTrashNotes": "{count, plural, =0 {It holds no note.} one {Its note goes to the trash; restored, it comes back in the space, out of any folder.} other {Its # notes go to the trash; restored, they come back in the space, out of any folder.}}",
+    "deleteTrashFolders": "{count, plural, one {Its sub-folder goes with it.} other {Its # sub-folders go with it.}}",
+    "deleted": "{count, plural, =0 {Folder deleted.} one {Folder deleted: its note stays in the space.} other {Folder deleted: its # notes stay in the space.}}",
+    "deletedTrashed": "{count, plural, =0 {Folder deleted.} one {Folder deleted: its note is in the trash.} other {Folder deleted: its # notes are in the trash.}}",
     "selectNotes": "Select {count, plural, one {the note} other {all # notes}}"
   },
   "sidebar": {
@@ -195,12 +200,10 @@
     "expand": "Expand space {{name}}",
     "collapse": "Collapse space {{name}}",
     "noFolders": "No folder",
-    "resize": "Width of the side rail",
     "expandFolder": "Expand the folder {{name}}",
     "collapseFolder": "Collapse the folder {{name}}",
     "moved": {
-      "into": "“{{name}}” is now in {{other}}.",
-      "top": "“{{name}}” is now at the top of {{other}}.",
+      "already": "“{{name}}” is already there.",
       "refused": {
         "atTop": "“{{name}}” is already at the top of its space.",
         "noFolderAbove": "No folder above “{{name}}” to put it in.",
@@ -209,7 +212,6 @@
     }
   },
   "board": {
-    "viewSwitchLabel": "Choose the view",
     "listView": "List",
     "boardView": "Board",
     "needsASpace": "Pick a space to see its board.",
@@ -226,7 +228,8 @@
     "reorganise": "Reorganise {zones, plural, =0 {no folder} one {# folder} other {# folders}} and {cards, plural, =0 {no card} one {# card} other {# cards}}",
     "reorganiseHint": "Repositions and resizes the folders. Overwrites sizes chosen by hand; undoable.",
     "subFolders": "Sub-folders of {{name}}",
-    "subFoldersLabel": "Sub-folders"
+    "subFoldersLabel": "Sub-folders",
+    "surface": "Board surface"
   },
   "sort": {
     "label": "Sort and group",
@@ -270,7 +273,6 @@
     "week": "This week",
     "older": "Older",
     "results": "Results",
-    "inFolder": "In “{{name}}”",
     "all": "All notes",
     "noPriority": "No priority",
     "expiringHint": "to triage soon"
@@ -281,15 +283,8 @@
     "emptyBody": "Start writing…",
     "emptyRich": "Write, or paste a snippet: code keeps its language.",
     "code": {
-      "close": "close",
-      "currentMatch": "current match",
-      "onLine": "on line",
-      "replacedMatches": "replaced $ matches",
-      "replacedOnLine": "replaced match on line $",
       "goToLine": "Go to line:",
-      "go": "Go",
-      "controlCharacter": "Control character",
-      "selectionDeleted": "Selection deleted"
+      "go": "Go"
     },
     "search": {
       "find": "Find",
@@ -330,9 +325,7 @@
       "deleteTable": "Delete the table",
       "linkText": "Text",
       "linkAddress": "Link address",
-      "linkApply": "Apply",
-      "linkHint": "An empty address removes the link · Ctrl+click opens it",
-      "linkOpen": "Ctrl+click to open"
+      "linkApply": "Apply"
     },
     "languageLabel": "Content format",
     "placementLabel": "Location",
@@ -344,11 +337,11 @@
     "delete": "Delete",
     "deleteConfirm": "Confirm?",
     "close": "Close editor",
+    "closeKeys": "Esc",
     "header": {
       "title": "Header",
       "fold": "Fold the header",
       "unfold": "Unfold the header",
-      "show": "Show",
       "tags": "{count, plural, one {# tag} other {# tags}}",
       "attachments": "{count, plural, one {# attachment} other {# attachments}}"
     },
@@ -375,12 +368,10 @@
       "done": "Formatted with Prettier",
       "changed": "{count, plural, =0 {lines removed only} one {# line changed} other {# lines changed}}",
       "undo": "Undo",
-      "undoKeys": "Ctrl Z",
       "unchanged": "Already formatted: nothing to change.",
       "syntax": "Syntax error at line {{line}}, column {{column}}: the text is unchanged.",
       "fields": "A field would not have survived formatting: the text is unchanged.",
       "failed": "Prettier could not format this text.",
-      "footer": "Prettier 3 · library settings",
       "settings": "Format settings",
       "scope": "for the whole library",
       "printWidth": "Line width",
@@ -437,6 +428,7 @@
     "menu": {
       "cut": "Cut",
       "copy": "Copy",
+      "copyMarkdown": "Copy as Markdown",
       "paste": "Paste",
       "selectAll": "Select all"
     },
@@ -449,8 +441,7 @@
       "tags": "Tags",
       "priority": "Priority",
       "expires": "Expires",
-      "attachments": "Attachments",
-      "history": "History"
+      "attachments": "Attachments"
     },
     "export": "Export",
     "filledPreview": "Preview · with your fields",
@@ -506,8 +497,6 @@
   "errors": {
     "dismiss": "Dismiss message",
     "retry": "Retry",
-    "unexpected": "An unexpected error occurred.",
-    "ipcFailed": "Communication with the native engine failed ({{command}}).",
     "notesLoadFailed": "Could not load notes.",
     "noteSaveFailed": "Could not save the note. Your text is still on screen.",
     "noteCreateFailed": "Could not create the note.",
@@ -556,7 +545,6 @@
     "attachmentsLoadFailed": "The attachments of this note could not be read.",
     "attachmentReadFailed": "Could not read the attachment.",
     "attachmentDeleteFailed": "Could not remove the attachment.",
-    "copyFailed": "Copying to the clipboard failed.",
     "attachmentOpenFailed": "Could not open the attachment with an application.",
     "attachmentSaveFailed": "Could not save the attachment to that location.",
     "variablesLoadFailed": "Could not load the variables.",
@@ -575,9 +563,7 @@
     "boardLoadFailed": "The board could not be loaded.",
     "boardSaveFailed": "The board layout could not be saved.",
     "fileFailed": "The note could not be filed.",
-    "priorityFailed": "The priority could not be changed.",
     "convertFailed": "The note could not be converted.",
-    "pinFailed": "The note could not be pinned.",
     "boardArrangeFailed": "The board could not be tidied up.",
     "backupsListFailed": "The backup copies could not be read.",
     "backupRestoreFailed": "That copy could not be restored. The library was left in place.",
@@ -610,6 +596,7 @@
     "httpFileUnreadable": "The file {{path}} cannot be read.",
     "httpFileTooLarge": "The file {{path}} is over {{limit}} MB: a request sends none heavier.",
     "httpCancelled": "Send cancelled.",
+    "sendNotKept": "The answer arrived, but its history, its cookies or the variables its scripts set could not be saved.",
     "httpFell": "The send stopped on an internal error.",
     "httpNetwork": "Network error.",
     "httpWebsocketScheme": "A WebSocket opens on ws:// or wss://.",
@@ -638,7 +625,8 @@
     "httpScriptFile": "A script wants to send the file {{path}} without your yes: the request did not leave.",
     "httpRunData": {
       "unreadable": "This file reads neither as a CSV with its header nor as a JSON array of objects.",
-      "empty": "This file holds no row of data."
+      "empty": "This file holds no row of data.",
+      "tooLarge": "This file is larger than 50 MB, the most a run reads."
     },
     "noFileDialog": "This desktop has no file dialog to show: xdg-desktop-portal is missing.",
     "updateRefused": "This update was refused: its signature does not match. Nothing was installed.",
@@ -651,6 +639,12 @@
     "capture": "Paste from clipboard",
     "quit": "Quit {{app}}",
     "palette": "Palette"
+  },
+  "window": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close"
   },
   "locale": {
     "system": "System",
@@ -666,7 +660,6 @@
     "downloading": "Downloading…",
     "downloadingPercent": "Downloading… {{percent}}%",
     "restarting": "Restarting {{app}}…",
-    "progressLabel": "Download progress",
     "skipVersion": "Do not offer version {{version}} again"
   },
   "about": {
@@ -678,16 +671,15 @@
     "openAbout": "About {{app}}",
     "title": "{{app}}",
     "description": "Your notes, your snippets and your to-do lists, a shortcut away. Everything stays local.",
-    "versionLabel": "Version",
-    "versionUnknown": "unknown",
     "developedBy": "Developed by",
     "repository": "Repository",
     "builtWith": "Built with",
     "close": "Close",
     "whatsNew": "What's new",
-    "gettingStarted": "Getting started",
+    "documentation": "Documentation",
     "shortcuts": "Keyboard shortcuts",
-    "updateWaiting": "An update is available"
+    "updateWaiting": "An update is available",
+    "updateAvailable": "An update is available: {{version}}"
   },
   "trash": {
     "title": "Trash",
@@ -720,14 +712,15 @@
     "empty": "No tags yet.",
     "loading": "Loading…",
     "noteCount": "{count, plural, =0 {no notes} one {# note} other {# notes}}",
-    "selectLabel": "Select tag {{tag}}",
     "targetLabel": "Target name",
     "targetPlaceholder": "tag name",
     "rename": "Rename",
     "merge": "Merge",
     "delete": "Delete",
     "hint": "Renaming onto an existing tag merges the two.",
-    "selectionHint": "Select the tags to merge, then type their common name.",
+    "selectionHint": "Tick a tag: its name comes into the field, to be corrected. Tick several to merge them under one name.",
+    "noName": "Type the new name.",
+    "sameName": "That is already its name.",
     "confirmRename": "Rename #{{tag}} to #{{into}} on {count, plural, one {# note} other {# notes}}?",
     "confirmMerge": "⚠️ Merge {{tags}} tags into #{{into}} across {count, plural, one {# note} other {# notes}}? A merge cannot be undone: once they are one, nothing knows which note carried which.",
     "confirmDelete": "Strip {tags, plural, one {# tag} other {# tags}} from {count, plural, one {# note} other {# notes}}? The notes themselves stay.",
@@ -735,33 +728,29 @@
     "confirmCancel": "Cancel"
   },
   "selection": {
-    "label": "Selection actions",
     "count": "{count, plural, one {# selected} other {# selected}}",
     "clear": "Clear selection",
-    "moveTo": "Move to",
+    "moveTo": "Move to…",
     "priority": "Priority",
     "addTagLabel": "Add a tag to the selection",
     "addTagPlaceholder": "+ tag",
     "removeTag": "Remove a tag",
+    "addTag": "Add a tag",
+    "more": "More actions on the selection",
+    "copyMarkdown": "Copy as Markdown",
     "pin": "Pin",
     "unpin": "Unpin",
     "delete": "Move to trash",
-    "deleteConfirm": "Confirm?",
-    "fileInto": "File into",
-    "unfile": "Take out of folder"
+    "deleteConfirm": "Confirm?"
   },
   "palette": {
-    "title": "Palette",
     "placeholder": "A note, a request, a tool, a space…",
     "placeholderNarrowed": "Search…",
     "searchLabel": "Search everything: notes, requests, tools, spaces",
-    "resultsLabel": "Results",
     "removeChip": "Remove {{chip}}",
     "copyLabel": "Copy “{{title}}”",
     "createNote": "+ Create a note “{{query}}”",
     "copiedTitle": "Copied",
-    "copiedNote": "“{{title}}” is on the clipboard",
-    "copiedUntitled": "The note is on the clipboard",
     "groups": {
       "notes": "Notes",
       "requests": "Requests",
@@ -800,7 +789,6 @@
       "navigate": "move",
       "open": "open",
       "copy": "copy",
-      "copyBack": "copy and go back",
       "choose": "choose",
       "run": "run",
       "create": "create",
@@ -863,7 +851,6 @@
     "saved": "Attachment saved to {{path}}.",
     "added": "“{{name}}” attached to the note.",
     "dropHint": "Drop a file, or paste an image (Ctrl+V), to attach it — up to {{limit}} MB.",
-    "pasteEmpty": "The clipboard holds no image.",
     "zoom": "Enlarge {{name}}",
     "closeZoom": "Close the image"
   },
@@ -888,6 +875,7 @@
       "drawing": "Converted into a drawing"
     },
     "folderMoved": "“{{name}}” is now in {{into}}",
+    "folderMovedWithNotes": "“{{name}}” is now in {{into}}, with {count, plural, one {# note} other {# notes}}",
     "folderMovedTop": "“{{name}}” is now at the top of the space"
   },
   "file": {
@@ -906,6 +894,7 @@
     "importedWithoutSomeAttachments": "{notes, plural, =0 {No notes} one {# note} other {# notes}} imported from {{path}}. ⚠️ {missing, plural, one {# attachment} other {# attachments}} named by the file but missing: their preview will stay empty.",
     "exported": "{notes, plural, one {# note} other {# notes}} exported to {{path}}.",
     "exportedWithAttachments": "{notes, plural, one {# note} other {# notes}} and {attachments, plural, one {# attachment} other {# attachments}} exported to {{path}}.",
+    "exportedWithoutUnreadable": "{notes, plural, one {# note} other {# notes}} exported to {{path}}. ⚠️ {unreadable, plural, one {# attachment} other {# attachments}} could not be read and {unreadable, plural, one {was} other {were}} left out.",
     "exportedProtected": "{notes, plural, one {# note} other {# notes}} exported to {{path}}, sealed with the passphrase you gave it.",
     "exportedProtectedWithAttachments": "{notes, plural, one {# note} other {# notes}} and {attachments, plural, one {# attachment} other {# attachments}} exported to {{path}}, sealed with the passphrase you gave it.",
     "protectTitle": "Protect this export?",
@@ -919,11 +908,12 @@
     "cancel": "Cancel",
     "working": "Working…",
     "copied": "{notes, plural, one {# note} other {# notes}} copied as Markdown to the clipboard.",
-    "needsSelection": "Select at least one note.",
+    "needsSelection": "Tick some notes first",
     "emptyLibrary": "Nothing to export: this library has no notes.",
     "emptySpace": "Nothing to export: this space has no notes.",
     "preferences": "Preferences…",
-    "importedIntoFolders": "{notes, plural, =0 {No notes} one {# note} other {# notes}} imported from {{path}} into {folders, plural, one {# new folder} other {# new folders}}, {skipped, plural, one {# skipped} other {# skipped}}."
+    "importedIntoFolders": "{notes, plural, =0 {No notes} one {# note} other {# notes}} imported from {{path}} into {folders, plural, one {# new folder} other {# new folders}}, {skipped, plural, one {# skipped} other {# skipped}}.",
+    "needsSpace": "Choose a space first"
   },
   "shortcuts": {
     "unavailable": "{count, plural, one {Global shortcut unavailable} other {Global shortcuts unavailable}}: {{list}}. Another application already holds {count, plural, one {it} other {them}}.",
@@ -976,6 +966,8 @@
       "newDrawing": "New drawing"
     },
     "editor": {
+      "step": "Next or previous note, no field in focus",
+      "title": "Edit the title of the open note",
       "close": "Leave the code, then close the editor, saving",
       "newItem": "Add an item below this one",
       "removeItem": "Remove an empty item",
@@ -1000,6 +992,7 @@
       "taskList": "Task list",
       "quote": "Quote",
       "codeBlock": "Code block",
+      "copyMarkdown": "Copy as Markdown",
       "markdown": "Typed at the start of a line, then a space: heading, list, numbered list, task, quote, code block"
     },
     "palette": {
@@ -1025,12 +1018,12 @@
   },
   "settings": {
     "title": "Preferences",
-    "pagesLabel": "Preference sections",
     "pages": {
       "general": "General",
       "variables": "Variables",
       "shortcuts": "Shortcuts",
-      "security": "Security"
+      "security": "Security",
+      "backups": "Backups"
     },
     "copied": "Copied to the clipboard.",
     "appearance": {
@@ -1107,7 +1100,8 @@
       "startWithSystem": "Start with the system",
       "minimizeToTray": "Minimize to tray",
       "closeToTray": "Close to tray",
-      "trayNote": "Without a system tray the window minimizes and closes as usual: {{app}} refuses to hide where nothing could call it back."
+      "trayNote": "Closed, the window hides and {{app}} stays in the system tray, ready for its global shortcuts. Launching {{app}} again also brings it back.",
+      "noTrayNote": "This desktop shows no system tray icons (GNOME without its AppIndicator extension, for instance): closed, the window hides all the same, and launching {{app}} again or one of its global shortcuts brings it back. Minimized, it stays in the taskbar."
     },
     "quickPaste": {
       "title": "Palette",
@@ -1117,7 +1111,7 @@
       "passphrase": "Passphrase",
       "change": "Change…",
       "changing": "Changing…",
-      "note": "It opens the library at every launch. Changing it re-encrypts nothing: your notes stay sealed with the same key, which is why it takes a second rather than a rewrite.",
+      "note": "It opens the library at every launch; changing it re-encrypts nothing, which is why it takes a second.",
       "dialogTitle": "Change the passphrase",
       "dialogLead": "The new one applies at the next launch. This session carries on as it is.",
       "current": "Current passphrase",
@@ -1125,13 +1119,13 @@
       "cancel": "Cancel",
       "changed": "Passphrase changed. The old one no longer opens the library, nor the copies kept beside it.",
       "automaticBackups": "Copy the library at launch",
-      "backupsNote": "At most one copy a day, the last three kept beside the library — enough for an emptied trash or an update gone wrong. Not a defence against a dead disk: export somewhere else for that.",
+      "backupsNote": "At most one copy a day, the last three kept beside the library; against a dead disk, export somewhere else.",
       "changedOneLeft": "Passphrase changed, but one copy could not be rewrapped: it still opens with the old phrase.",
       "changedSomeLeft": "Passphrase changed, but {{count}} copies could not be rewrapped: they still open with the old phrase.",
-      "copiesNote": "The copies kept beside the library are rewrapped with it. A key file you copied somewhere else will still open with the old phrase.",
+      "copiesNote": "The copies kept beside the library are rewrapped with it; a key file copied elsewhere keeps the old phrase.",
       "backups": "Backups",
       "access": "Access",
-      "backupsLimit": "A copy carries the notes, the key that opens them and the attached files. The files are linked rather than duplicated, shared with the library, so a copy costs little more than its notes."
+      "backupsLimit": "A copy carries the notes, their key and the attached files, linked rather than duplicated."
     },
     "notifications": {
       "title": "Notifications",
@@ -1155,6 +1149,9 @@
     "shortcuts": {
       "reset": "Reset",
       "globalNote": "These three work everywhere, window closed included, so each needs at least one modifier — without one the key would be swallowed in every application you use. A combination another application already holds is reported under its field, and cannot be typed there: Windows hands it to that application.",
+      "globalPortalNote": "Under Wayland, these three are handed to the desktop, which asked you to accept them in its own window: it may have changed one, and shows them in its shortcut settings. They work everywhere, window closed included.",
+      "globalDesktopNote": "Under Wayland, these three are written into GNOME’s custom shortcuts (Settings, Keyboard), each running “{{binary}} --action …”: they work everywhere, window closed included, and stay there if the application is uninstalled.",
+      "globalNobodyNote": "Under Wayland, this desktop lets no application listen to the keyboard outside its windows, and offers no way to hand them over: bind these commands yourself in its shortcut settings. A second launch hands the action to the running one.",
       "canvasNote": "These only act on the canvas, never while typing, so a bare letter is enough. Click the field, then press the combination.",
       "areasNote": "This one acts in the three areas — Notes, Tools and HTTP — and, with Ctrl or Alt, while typing too.",
       "fixedNote": "The arrows, Escape, Tab and the Ctrl or Shift clicks do not move: they are the navigation, the way out and the selection, and a library you cannot step back through would be worse than a badly placed key.",
@@ -1173,72 +1170,18 @@
     "closeWithout": "Close without applying",
     "applyAndClose": "Apply and close"
   },
-  "gettingStarted": {
-    "title": "Getting started",
-    "subtitle": "What {{app}} can do, in the order you meet it.",
-    "close": "Close",
-    "chapters": {
-      "notes": {
-        "title": "Snippets, Notes and lists",
-        "body": "A note is a snippet — code, coloured by its language —, a Note — formatted text, stored as Markdown —, a todo list or a drawing — boxes, arrows and text; the editor's \"Kind\" menu turns one into another, but for a drawing, which exports as PNG or SVG and is inserted in a Note. \"Present\" shows a Note full screen, one section a slide. Click a card to open it, or copy it without opening, from its own button."
-      },
-      "spaces": {
-        "title": "Spaces to file things in",
-        "body": "Every note lives in a space: “Personal”, “Work”, whatever you like. Deleting one always asks where its notes should go — they never leave with it."
-      },
-      "folders": {
-        "title": "Folders, and a board",
-        "body": "A folder cuts a space into named, coloured regions, and can hold others. The “Board” view shows one level at a time: drag a card onto a zone or a row of the sidebar to file it, drop it on the background to bring it back to the board’s own level, and click a zone to open its board. A folder dragged onto another in the sidebar goes inside it, or Alt+← and Alt+→. Without a mouse: {{check}} to tick, then “File into”."
-      },
-      "organise": {
-        "title": "Finding things: search, tags, filters",
-        "body": "Search runs through titles, bodies, sources and list items, accents included. The quick filters isolate the pinned ones or the ones carrying a deadline; tags and formats sit behind the button beside them."
-      },
-      "fields": {
-        "title": "Fields to fill in",
-        "body": "Write a field in double braces inside a snippet and its value will be asked for at the moment you copy. What you type stays with the note, and a global variable proposes one for the whole library."
-      },
-      "checklists": {
-        "title": "Lists to tick",
-        "body": "A note is a snippet, a formatted note or a todo list — and a list is ticked from the card, without opening it. In the editor, Enter adds an item and Alt with an arrow moves it."
-      },
-      "explorer": {
-        "title": "A JSON seen as a tree or a graph",
-        "body": "A JSON, YAML, TOML or XML snippet is explored without leaving the editor: the tabs above the code show it as a tree or a graph, side by side with the text when the window allows. Clicking a node selects its lines in the code, and the other way round."
-      },
-      "history": {
-        "title": "The history, and searching the text",
-        "body": "Every edit keeps the body as it was: the last twenty versions open under \"History\", at the foot of the editor, compared with the current text before they are restored. In a snippet as in a Note, Ctrl+F finds and Ctrl+H replaces."
-      },
-      "palette": {
-        "title": "Pasting without leaving what you are doing",
-        "body": "{{palette}} opens the paste palette over any application: type, choose, it is on the clipboard. {{capture}} does the reverse and {{newNote}} opens an empty note, closed window included."
-      },
-      "attachments": {
-        "title": "Attachments",
-        "body": "Drop a file on the window while a note is open, or paste an image: it is copied beside the database and attached to the note. The card shows the count, and the preview grows on a click."
-      },
-      "trash": {
-        "title": "A trash, and Ctrl+Z",
-        "body": "A deleted note goes to the trash and stays there for thirty days. The banner that follows offers to undo, and Ctrl+Z still does it once the banner is gone."
-      },
-      "transfer": {
-        "title": "In and out",
-        "body": "The File menu exports everything, one space or the selection to a file it can read back, and re-imports it without ever making a duplicate. “Copy as Markdown” puts the selection on the clipboard."
-      },
-      "tools": {
-        "title": "Tools, offline",
-        "body": "The Tools area gathers some thirty utilities — encode, hash, convert dates or sizes, generate identifiers, read a JWT — without sending anything over the network. Ctrl+Shift+T opens their search, and \"Save as note\" keeps a result among your notes."
-      },
-      "http": {
-        "title": "Requests: HTTP, GraphQL, WebSocket",
-        "body": "The HTTP area keeps your requests in collections, sealed like your notes. What you begin is chosen as you create it — an HTTP request, a GraphQL request or a WebSocket — from “New request”, at the end of the tabs, or a collection's menu."
-      }
-    },
-    "chaptersLabel": "Guide chapters",
-    "previous": "Previous",
-    "next": "Next",
-    "openChapter": "How this works"
+  "docs": {
+    "title": "Documentation",
+    "close": "Close the documentation",
+    "search": "Search the documentation",
+    "searchHint": "Search",
+    "clear": "Clear the search",
+    "none": "No section mentions “{{query}}”.",
+    "tip": "Tip",
+    "warning": "Warning",
+    "copy": "Copy the example",
+    "copied": "Example copied.",
+    "howItWorks": "How this works"
   },
   "whatsNew": {
     "title": "What's new",
@@ -1250,6 +1193,7 @@
     "close": "Close"
   },
   "vault": {
+    "updateAvailable": "{{app}} {{version}} is available",
     "library": "Library",
     "switchLibrary": "Open another library",
     "createTitle": "Protect this library",
@@ -1299,10 +1243,6 @@
     "look": "View",
     "previewOf": "Version kept",
     "identical": "This version is the same as the current text.",
-    "restoredLegend": "comes back",
-    "droppedLegend": "goes",
-    "restoredLine": "Comes back:",
-    "droppedLine": "Goes:",
     "skipped": "{count, plural, one {… # unchanged line} other {… # unchanged lines}}",
     "consequence": "{count, plural, =0 {The current text will be replaced, and not kept.} one {The current text and the newer version will be erased.} other {The current text and the # newer versions will be erased.}}",
     "back": "Back to the list",
@@ -1327,7 +1267,6 @@
     "menuEntry": "Libraries…"
   },
   "json": {
-    "views": "View",
     "tabs": {
       "code": "Code",
       "graph": "Graph",
@@ -1337,9 +1276,7 @@
       "toggle": "Side by side",
       "hint": "The code on one side, the graph or the tree on the other",
       "narrow": "Too narrow for side by side",
-      "hideCode": "Hide the code",
-      "handle": "Width of the code",
-      "share": "The code takes {{share}} %"
+      "hideCode": "Hide the code"
     },
     "valid": "Valid {{format}}",
     "invalid": "Invalid {{format}} · line {{line}}",
@@ -1368,13 +1305,11 @@
     "resetLayout": "Reset the layout",
     "folded": "More than 2,000 nodes: arrays stay folded.",
     "showTree": "Show the tree",
-    "crumbs": "Path",
     "selectionLabel": "Selected node",
     "selection": "Selection",
     "copyPath": "Copy the path",
     "copyValue": "Copy the value",
     "extract": "Extract to a variable…",
-    "menu": "Value actions",
     "kinds": {
       "object": "{count, plural, =0 {Empty object} one {Object · # key} other {Object · # keys}}",
       "array": "{count, plural, =0 {Empty array} one {Array · # item} other {Array · # items}}",
@@ -1403,12 +1338,10 @@
     "hiddenRows": "{count, plural, one {+ # more} other {+ # more}}",
     "tree": "Document tree",
     "treeTruncated": "The tree stops at 5,000 lines: fold what you do not need.",
-    "zoom": "Zoom",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out"
   },
   "areas": {
-    "label": "Areas",
     "hint": "{{area}} ({{key}})",
     "notes": "Notes",
     "tools": "Tools",
@@ -1459,6 +1392,9 @@
     "copy": "Copy",
     "copied": "Copied",
     "copyWhat": "Copy {{what}}",
+    "copyRawWhat": "Copy {{what}}, raw",
+    "raw": "Raw",
+    "copyRawHint": "Copy the raw value",
     "case": {
       "name": "Case converter",
       "description": "camelCase, snake_case, dot.case, Train-Case…",
@@ -1988,12 +1924,7 @@
         "bank": "Bank",
         "company": "Company"
       },
-      "noFirmNumber": "No company number with a key in this country.",
-      "lists": {
-        "missing": "List not found: {{file}}.",
-        "damaged": "List unreadable: {{file}}.",
-        "where": "The lists are read from {{folder}}"
-      }
+      "noFirmNumber": "No company number with a key in this country."
     },
     "lorem": {
       "name": "Lorem ipsum",
@@ -2005,6 +1936,8 @@
         "paragraphs": "Paragraphs"
       },
       "count": "Count",
+      "fewer": "One fewer",
+      "more": "One more",
       "opening": "Start with “Lorem ipsum”",
       "again": "Regenerate",
       "noteTitle": "Lorem ipsum",
@@ -2082,11 +2015,7 @@
         "landmarks": "Landmarks"
       },
       "localZone": "local time · UTC{{offset}}",
-      "tab": "Tab",
-      "tabs": {
-        "convert": "Convert",
-        "durations": "Gap and durations"
-      },
+      "convertTitle": "Convert a date",
       "gapTitle": "Gap between two dates",
       "fields": {
         "from": "From",
@@ -2422,12 +2351,8 @@
       "tooLarge": "Too large to count exactly: 28 digits at most.",
       "empty": "Type a quantity, with its unit or without: every unit shows here.",
       "noteTitle": "{{value}} {{unit}} in every unit",
-      "value": "Value",
-      "tab": "Tab",
-      "tabs": {
-        "conversion": "Conversion",
-        "transfer": "Transfer"
-      },
+      "conversionTitle": "Convert a size",
+      "transferTitle": "Transfer time",
       "transferSize": "Size to transfer",
       "rate": "Rate",
       "rateUnit": "Rate unit",
@@ -2603,7 +2528,23 @@
       "account": "Account number",
       "rib": "RIB key",
       "ribWrong": "{{given}} · {{expected}} expected",
-      "compact": "Compact format",
+      "validateTitle": "Validate",
+      "generateTitle": "Generate",
+      "generateIntro": "Test numbers that pass: a series of digits that begins and ends as you choose, or the IBAN of a country.",
+      "prefix": "Begins with",
+      "suffix": "Ends with",
+      "numberLength": "Length",
+      "count": "Count",
+      "again": "Generate again",
+      "generated": "{count, plural, one {# number} other {# numbers}}",
+      "generatedAll": "All the numbers",
+      "generatedNote": "Drawn at random for tests: no card and no account stands behind them. The copy has no space.",
+      "generateProblems": {
+        "prefix": "The beginning holds something else than a digit at character {{at}}.",
+        "suffix": "The end holds something else than a digit at character {{at}}.",
+        "tooLong": "The beginning and the end hold {count, plural, one {# digit} other {# digits}}, more than the length.",
+        "impossible": "No digit is left to draw, and this number does not pass the check."
+      },
       "footnote": "A valid number follows the format and the check digits. It does not prove the account or the card exists."
     },
     "jwt": {
@@ -3385,7 +3326,6 @@
       "label": "Open requests",
       "untitled": "New request",
       "modified": "modified",
-      "sending": "being sent",
       "close": "Close {{name}}",
       "new": "+ New request",
       "newKind": "Choose the kind of request"
@@ -3397,8 +3337,8 @@
       "urlPlaceholder": "https://api.example.com/resource",
       "socketPlaceholder": "wss://api.example.com/stream",
       "save": "Save",
-      "saveHint": "Save (Ctrl+S)",
       "parts": "Parts of the request",
+      "moreParts": "Other parts of the request",
       "sections": {
         "params": "Params",
         "headers": "Headers",
@@ -3414,13 +3354,11 @@
       }
     },
     "table": {
-      "enabled": "Sent",
       "enable": "Send {{key}}",
       "key": "Key",
       "value": "Value",
       "description": "Description",
       "newKey": "New key",
-      "remove": "Remove",
       "removeRow": "Remove {{key}}",
       "faults": {
         "name": "A header name holds no space, no colon and no accent: the marked row cannot be sent.",
@@ -3508,7 +3446,6 @@
       "hide": "Hide the secret"
     },
     "body": {
-      "kind": "Body type",
       "kinds": {
         "none": "None",
         "json": "JSON",
@@ -3550,13 +3487,10 @@
       "sendFile": "Send the file"
     },
     "split": {
-      "label": "Height of the request — arrows to change it, double-click or Enter for automatic",
-      "auto": "automatic",
-      "value": "{{share}}% for the request"
+      "label": "Height of the request — arrows to change it, double-click or Enter for automatic"
     },
     "response": {
       "label": "Response",
-      "unsent": "Not sent",
       "clear": "Clear",
       "idle": "Send the request to read its response here.",
       "sending": "Sending…",
@@ -3573,17 +3507,13 @@
       "saved": "Response saved to {{path}}.",
       "saveFailed": "The response could not be saved.",
       "redirects": "{count, plural, one {after # redirect} other {after # redirects}}",
-      "graphqlErrors": "{count, plural, one {# error} other {# errors}}",
-      "parts": "Parts of the response",
       "sections": {
         "body": "Body",
         "tests": "Tests",
         "headers": "Headers",
         "cookies": "Cookies",
-        "timeline": "Timeline",
-        "errors": "Errors"
+        "timeline": "Timeline"
       },
-      "view": "Body view",
       "views": {
         "pretty": "Formatted",
         "raw": "Raw",
@@ -3598,12 +3528,7 @@
         "name": "Name",
         "value": "Value",
         "domain": "Domain",
-        "path": "Path",
-        "expires": "Expires",
-        "flags": "Attributes",
-        "session": "end of session",
-        "setBy": "Set by",
-        "byAnswer": "the answer"
+        "path": "Path"
       },
       "timeline": {
         "redirects": "Redirects",
@@ -3632,7 +3557,6 @@
       "replaceConfirm": "Replace",
       "delete": "Delete the send {{name}}",
       "deleted": "Send “{{name}}” deleted from the history.",
-      "resize": "Width of the list of sends",
       "failed": "The history could not be read."
     },
     "graphql": {
@@ -3641,7 +3565,6 @@
       "variables": "Variables",
       "operation": "Operation sent",
       "asGet": "Send as GET",
-      "at": "line:column {{location}}",
       "format": "Format",
       "variablesHint": "A JSON object: a value for each $variable of the query.",
       "variablesPlaceholder": "{ \"code\": \"FR\" }",
@@ -3716,7 +3639,6 @@
       "secrets": "{count, plural, one {# secret} other {# secrets}}",
       "nameLabel": "Environment name",
       "use": "Use",
-      "colour": "Environment colour",
       "protected": "Protected",
       "protectedNote": "Asks before sending anything but a GET, a HEAD or an OPTIONS, and before opening a WebSocket.",
       "duplicate": "Duplicate",
@@ -3737,7 +3659,6 @@
       "connectAnyway": "Connect anyway"
     },
     "scripts": {
-      "phase": "When the script runs",
       "phases": {
         "before": "Before the send",
         "after": "After the response",
@@ -3763,7 +3684,6 @@
       "hint": "JavaScript, in a process of its own, with no access to files",
       "examples": {
         "open": "Examples",
-        "title": "Insert at the end",
         "readResponse": "Read a value of the response",
         "setVariable": "Set a variable",
         "addHeader": "Add a header",
@@ -3820,7 +3740,6 @@
       "failed": "{count, plural, one {# failure} other {# failures}}",
       "allPassed": "All pass",
       "ratio": "{{passed}}/{total, plural, one {# test} other {# tests}}",
-      "bar": "{passed, plural, one {# test passed} other {# tests passed}} out of {{total}}",
       "groups": {
         "request": "{{name}}",
         "folder": "{{name}} · the folder’s tests",
@@ -3846,7 +3765,6 @@
     },
     "console": {
       "title": "Console",
-      "filter": "Filter the console",
       "filters": {
         "all": "All",
         "traffic": "Traffic",
@@ -3857,8 +3775,6 @@
       "clear": "Clear",
       "fold": "Fold the console",
       "unfold": "Unfold the console",
-      "split": "Share between the response and the console",
-      "exchange": "Open the exchange ›",
       "empty": "Nothing yet: what the request sends and what its scripts say show here.",
       "traffic": "{count, plural, =0 {no exchange} one {# exchange} other {# exchanges}}",
       "logs": "{count, plural, =0 {no log} one {# log} other {# logs}}",
@@ -3872,8 +3788,7 @@
         "sent": "pm.sendRequest · {{name}}",
         "before": "before the send · {{name}}",
         "after": "after the response · {{name}}",
-        "tests": "Tests · {{name}}",
-        "iteration": "{{name}} · iteration {{iteration}}"
+        "tests": "Tests · {{name}}"
       }
     },
     "runner": {
@@ -3884,7 +3799,6 @@
       "start": "Start",
       "again": "Run again",
       "startAnyway": "Start anyway",
-      "settings": "Run settings",
       "iterations": "Iterations",
       "delay": "Delay (ms)",
       "dataRows": "{count, plural, one {# row} other {# rows}}",
@@ -3896,17 +3810,16 @@
       "keepVariables": "Keep the variables changed",
       "keepResponses": "Keep the responses",
       "order": "Order · {{running}} of {count, plural, one {# request} other {# requests}}",
-      "orderLabel": "Order of the requests",
       "orderHint": "Drag, or Alt ↑ ↓ on the row; Space leaves it out.",
       "include": "Run {{name}}",
       "protected": "{{name}} is protected: {count, plural, one {# request} other {# requests}} of {{total}} can change it ({{requests}}).",
       "failed": "The run could not go to its end.",
       "failures": "{count, plural, one {# failure} other {# failures}}",
       "cancelled": "Cancelled · {{done}} of {count, plural, one {# request} other {# requests}}",
+      "capped": "Stopped after {count, plural, one {# request} other {# requests}} in one iteration: a script sends the run round",
       "allPassed": "All pass",
       "requests": "{count, plural, one {# request} other {# requests}}",
       "iterationsCount": "{count, plural, one {# iteration} other {# iterations}}",
-      "filter": "Filter the results",
       "filters": {
         "all": "All",
         "passed": "Passed",
@@ -3936,7 +3849,6 @@
         "number": "A Number variable expects a number."
       },
       "used": {
-        "label": "Variables of the request",
         "none": "not found",
         "define": "Set in {{name}}",
         "defineGlobals": "Set in the globals",
@@ -3962,9 +3874,7 @@
           "dynamic": "made at the send"
         }
       },
-      "filledBy": "filled by {{name}}",
-      "from": "from {{name}}",
-      "openFiller": "Open {{name}} on its scripts"
+      "filledBy": "filled by {{name}}"
     },
     "cookies": {
       "open": "Cookies",
@@ -3976,7 +3886,6 @@
       "count": "{count, plural, one {# cookie} other {# cookies}}",
       "removeDomain": "Delete the domain",
       "removeOne": "Delete the cookie {{name}}",
-      "remove": "Delete",
       "name": "Name",
       "value": "Value",
       "path": "Path",
@@ -3985,7 +3894,6 @@
       "session": "Session",
       "hostOnly": "Host only",
       "empty": "No cookies: those the answers set will show here.",
-      "close": "Close",
       "failed": "The cookies could not be read or deleted."
     },
     "code": {
@@ -3994,7 +3902,6 @@
       "title": "Generate code",
       "filter": "Filter languages",
       "filterHint": "Languages and tools",
-      "targets": "Language or tool",
       "groups": {
         "shell": "Shell",
         "javascript": "JavaScript",
@@ -4018,12 +3925,10 @@
       "copy": "Copy",
       "copied": "Code copied.",
       "noteTitle": "{{name}} · {{target}}",
-      "noteWhat": "The request’s code, for another tool.",
-      "multilineShell": "A program is laid out on its own: only a command line is cut."
+      "noteWhat": "The request’s code, for another tool."
     }
   },
   "choiceMenu": {
-    "filterLabel": "Filter {{menu}}",
     "filterPlaceholder": "Filter…",
     "noResults": "No results"
   },
@@ -4094,71 +3999,6 @@
       "euro": "€",
       "dollar": "$"
     },
-    "unitNames": {
-      "nanometre": "nanometres",
-      "micrometre": "micrometres",
-      "millimetre": "millimetres",
-      "centimetre": "centimetres",
-      "metre": "metres",
-      "kilometre": "kilometres",
-      "inch": "inches",
-      "foot": "feet",
-      "yard": "yards",
-      "mile": "miles",
-      "pixel": "pixels",
-      "point": "typographic points",
-      "em": "em (font size)",
-      "rem": "rem (root font size)",
-      "milligram": "milligrams",
-      "gram": "grams",
-      "kilogram": "kilograms",
-      "tonne": "tonnes",
-      "pound": "pounds",
-      "ounce": "ounces",
-      "nanosecond": "nanoseconds",
-      "microsecond": "microseconds",
-      "millisecond": "milliseconds",
-      "second": "seconds",
-      "minute": "minutes",
-      "hour": "hours",
-      "day": "days",
-      "week": "weeks",
-      "month": "months",
-      "year": "years",
-      "bit": "bits",
-      "kilobit": "kilobits",
-      "megabit": "megabits",
-      "gigabit": "gigabits",
-      "terabit": "terabits",
-      "petabit": "petabits",
-      "byte": "bytes",
-      "kilobyte": "kilobytes",
-      "megabyte": "megabytes",
-      "gigabyte": "gigabytes",
-      "terabyte": "terabytes",
-      "petabyte": "petabytes",
-      "exabyte": "exabytes",
-      "zettabyte": "zettabytes",
-      "yottabyte": "yottabytes",
-      "kibibyte": "kibibytes",
-      "mebibyte": "mebibytes",
-      "gibibyte": "gibibytes",
-      "tebibyte": "tebibytes",
-      "pebibyte": "pebibytes",
-      "exbibyte": "exbibytes",
-      "zebibyte": "zebibytes",
-      "yobibyte": "yobibytes",
-      "celsius": "degrees Celsius",
-      "fahrenheit": "degrees Fahrenheit",
-      "kelvin": "kelvins",
-      "hertz": "hertz",
-      "kilohertz": "kilohertz",
-      "megahertz": "megahertz",
-      "gigahertz": "gigahertz",
-      "terahertz": "terahertz",
-      "euro": "euros",
-      "dollar": "dollars"
-    },
     "dimensions": {
       "number": "a number",
       "length": "a length",
@@ -4195,7 +4035,6 @@
     "editor": {
       "label": "Calculation sheet",
       "placeholder": "One line, one result: price = 120 €, 3 h 20 min in min, 20 % of 340…",
-      "results": "Results",
       "lines": "{count, plural, one {# line} other {# lines}}",
       "variables": "{count, plural, one {# variable} other {# variables}}",
       "decimals": "Decimals",
@@ -4215,7 +4054,6 @@
     }
   },
   "presentation": {
-    "label": "Presenting “{{title}}”",
     "slide": "Slide {{at}} of {{count}}",
     "previous": "Previous slide (←)",
     "next": "Next slide (→)",
@@ -4225,15 +4063,14 @@
   },
   "drawing": {
     "label": "Drawing “{{title}}”",
-    "tools": "Drawing tools",
     "select": "Select (V)",
     "rectangle": "Rectangle (R)",
     "ellipse": "Ellipse (O)",
     "diamond": "Diamond (D)",
     "arrow": "Arrow (A): started on a shape, it follows it",
     "pen": "Freehand (P)",
+    "eraser": "Eraser (E): click or drag across shapes",
     "text": "Text (T)",
-    "colours": "Colour",
     "colour": {
       "ink": "Ink",
       "blue": "Blue",
@@ -4245,6 +4082,10 @@
     "remove": "Delete the selection (Del)",
     "undo": "Undo (Ctrl+Z)",
     "redo": "Redo (Ctrl+Y)",
+    "zoomIn": "Zoom in (Ctrl +)",
+    "zoomOut": "Zoom out (Ctrl −)",
+    "zoomReset": "Back to 100 % (Ctrl 0)",
+    "fit": "Show the whole drawing (F)",
     "exportPng": "Export as PNG",
     "exportSvg": "Export as SVG",
     "exported": "Drawing exported to {{name}}.",
@@ -4252,11 +4093,18 @@
     "empty": "Pick a tool, then draw.",
     "embed": "Insert a drawing",
     "embedNone": "No drawing to insert",
+    "embedOwnSize": "Auto",
+    "embedResize": "Resize the drawing (Alt + ← →)",
     "missing": "Drawing not found",
-    "noPicture": "No preview yet"
+    "noPicture": "No preview",
+    "emptyCard": "Empty drawing",
+    "preview": "Drawing preview"
   },
   "crash": {
     "title": "{{app}} stopped",
     "body": "An internal error closed {{app}}. Everything saved is intact; the details are in the log:\n{{folder}}"
+  },
+  "dialog": {
+    "close": "Close"
   }
 }

@@ -23,14 +23,17 @@ env:
 
 jobs:
   # A pull request that touches documentation alone builds and runs nothing: a README cannot
-  # break the application, and a flaky scenario must not block it. Lint docs still runs, as
-  # Prettier checks the Markdown. A push, to main or a milestone branch, checks everything.
+  # break the application, and a flaky scenario must not block it. The Rust side is skipped too when only `website/` changes: the
+  # site has a job of its own. The pages of `docs/content` are compiled in and held by Rust tests:
+  # they run on them, without the scenarios. A push, to main or a milestone branch, checks everything.
   changes:
     name: Changes
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      pages: ${{ steps.diff.outputs.pages }}
+      website: ${{ steps.diff.outputs.website }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: github.event_name == 'pull_request'
@@ -43,22 +46,37 @@ jobs:
         run: |
           if [ -z "$BASE" ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "pages=true" >> "$GITHUB_OUTPUT"
+            echo "website=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          code=$(git diff --name-only "$BASE" HEAD | grep -vE '\.md$|^docs/|^LICENSE$' || true)
+          changed=$(git diff --name-only "$BASE" HEAD)
+          # The site reads the documentation and copies the application's palette.
+          if echo "$changed" | grep -qE '^website/|^docs/content/|^crates/ui/src/theme/tokens\.rs$|^\.github/workflows/(ci|website)\.yml$'; then
+            echo "website=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "website=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$changed" | grep -q '^docs/content/'; then
+            echo "pages=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pages=false" >> "$GITHUB_OUTPUT"
+          fi
+          code=$(echo "$changed" | grep -vE '\.md$|^docs/|^LICENSE$|^website/' || true)
           if [ -n "$code" ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Documentation only: the build, the tests and the scenarios are skipped."
+            echo "No code: the build and the scenarios are skipped."
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
 
       # A failed job hands its run to `stop.yml`, which cancels it, and every other run of its
       # commit, seconds later. ⚠️ Not `gh run cancel` here: cancelled from inside, the job would
-      # end « cancelled » and hide what failed. A Dependabot run is read-only and says so.
+      # end « cancelled » and hide what failed. A Dependabot run is read-only and says so. A macOS
+      # leg off main decides nothing, and stops nothing.
       - &stop-the-run
         name: Stop the run
-        if: failure()
+        if: failure() && !(matrix.os == 'macos-latest' && github.ref != 'refs/heads/main' && github.base_ref != 'main')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,18 +91,46 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version-file: .nvmrc
+          node-version-file: website/.nvmrc
+
+      # The release scripts run on Node's own test runner: they have no dependency.
+      - run: node --test "scripts/*.test.mjs"
+
+      - *stop-the-run
+
+  # The showcase site (docs/architecture/project/website.md → "The website"): its own project and lockfile. The
+  # build fetches the latest release and asks GitHub for every download link.
+  website:
+    name: Website
+    needs: changes
+    if: needs.changes.outputs.website == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: website/.nvmrc
           cache: npm
+          cache-dependency-path: website/package-lock.json
 
       - run: npm ci
 
-      # Prettier over the Markdown, JSON and YAML, this workflow file included.
       - run: npm run lint
 
-      # The release scripts run on Node's own test runner.
       - run: npm run test:scripts
+
+      - run: npm test
+
+      - run: npm run build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       - *stop-the-run
 
@@ -125,9 +171,11 @@ jobs:
   test-rust:
     name: Test Rust (${{ matrix.os }})
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.pages == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # Off main, macOS answers without deciding: its runners are often missing, and main checks it.
+    continue-on-error: ${{ matrix.os == 'macos-latest' && github.ref != 'refs/heads/main' && github.base_ref != 'main' }}
 
     defaults:
       run:
@@ -140,7 +188,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        os: [ubuntu-22.04, windows-latest, macos-latest]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -173,7 +221,7 @@ jobs:
           echo "\`test-rust\` (${{ matrix.os }}) — $(($(date +%s) - start)) s" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test
-        if: runner.os == 'Windows'
+        if: runner.os != 'Linux'
         run: |
           start=$(date +%s)
 
@@ -207,6 +255,8 @@ jobs:
   sonar-rust:
     name: Sonar Rust
     needs: test-rust
+    # A macOS leg never given a runner off main must not take the coverage with it.
+    if: ${{ !cancelled() && contains(fromJSON('["success", "cancelled"]'), needs.test-rust.result) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 20
 
@@ -226,7 +276,7 @@ jobs:
           path: coverage
 
       - name: SonarCloud Scan
-        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
@@ -237,7 +287,7 @@ jobs:
             -Dsonar.tests=crates,e2e
             -Dsonar.test.inclusions=crates/*/tests/**,crates/*/benches/**,e2e/tests/**
             -Dsonar.exclusions=crates/engine/sandbox/dist/**,crates/engine/sandbox/node_modules/**
-            -Dsonar.coverage.exclusions=crates/engine/src/**/*.js,crates/engine/sandbox/*.mjs,e2e/**,crates/app/src/unpainted.rs,crates/app/src/desktop.rs,crates/platform/src/**/system.rs,crates/ui/src/app/screens.rs,crates/ui/src/app/perf.rs
+            -Dsonar.coverage.exclusions=crates/engine/src/**/*.js,crates/engine/sandbox/*.mjs,e2e/**,crates/app/src/unpainted.rs,crates/app/src/sight.rs,crates/app/src/desktop.rs,crates/platform/src/**/system.rs,crates/platform/src/**/system/*.rs,crates/ui/src/app/screens.rs,crates/ui/src/app/perf.rs
             -Dsonar.rust.cargo.manifestPaths=Cargo.toml
             -Dsonar.rust.lcov.reportPaths=coverage/lcov.info
             -Dsonar.qualitygate.wait=true
@@ -253,6 +303,8 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # As `test-rust`: on main alone does macOS decide.
+    continue-on-error: ${{ matrix.os == 'macos-latest' && github.ref != 'refs/heads/main' && github.base_ref != 'main' }}
 
     defaults:
       run:
@@ -261,25 +313,34 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        os: [ubuntu-22.04, windows-latest, macos-latest]
 
-    # The flavour in `target/debug`, where the cache is: nothing else builds `app` in this job.
     env:
-      DEVNOTES_E2E_BIN: ${{ github.workspace }}/target/debug/devnotes${{ matrix.os == 'windows-latest' && '.exe' || '' }}
       DEVNOTES_E2E_OUTPUT: ${{ github.workspace }}/scenarios
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The flavour in `target/debug`, where the cache is: nothing else builds `app` in this job.
+      - name: Where the flavour is
+        run: |
+          binary="$(node scripts/names.mjs slug)${{ matrix.os == 'windows-latest' && '.exe' || '' }}"
+          echo "DEVNOTES_E2E_BIN=${{ github.workspace }}/target/debug/$binary" >> "$GITHUB_ENV"
 
       - uses: ./.github/actions/setup-rust
         with:
           shared-key: e2e-${{ matrix.os }}
           save-if: 'true'
 
-      # The capture needs a rendered window, which xvfb gives without a window manager.
+      # The capture needs a rendered window, which xvfb gives; maximising one is a window
+      # manager's answer (journey 13), which openbox gives.
       - name: X server
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y --no-install-recommends xvfb
+        run: sudo apt-get install -y --no-install-recommends xvfb openbox
+
+      - name: A screen larger than the window
+        if: runner.os == 'macOS'
+        run: swift .github/scripts/largest-screen.swift
 
       - name: Build the flavour
         run: cargo build -p app --features e2e --locked
@@ -292,7 +353,8 @@ jobs:
           output="$RUNNER_TEMP/scenarios.log"
           set +e
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" cargo test -p e2e --locked -- --nocapture 2>&1 | tee "$output"
+            xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" \
+              sh -c 'openbox & cargo test -p e2e --locked -- --nocapture' 2>&1 | tee "$output"
             status=${PIPESTATUS[0]}
           else
             cargo test -p e2e --locked -- --nocapture 2>&1 | tee "$output"
@@ -302,7 +364,8 @@ jobs:
           {
             echo "\`e2e\` (${{ matrix.os }}) — $(($(date +%s) - start)) s"
             echo
-            sed 's/\x1b\[[0-9;]*m//g' "$output" | awk '
+            # perl: macOS's sed knows no \x1b.
+            perl -pe 's/\x1b\[[0-9;]*m//g' "$output" | awk '
               match($0, /tests.[0-9a-z_]+\.rs/) { name = substr($0, RSTART + 6, RLENGTH - 9); order[++n] = name; next }
               /Doc-tests/ { name = "" }
               /^▶ / { steps[name]++ }
@@ -313,7 +376,7 @@ jobs:
                 for (i = 1; i <= n; i++) {
                   k = order[i]
                   sub(/\.$/, "", result[k])
-                  printf "| `%s` | %d | %s | %s |\n", k, steps[k], result[k] == "" ? "not run" : result[k], time[k]
+                  printf "| `%s` | %d | %s | %s |\n", k, steps[k], (result[k] == "" ? "not run" : result[k]), time[k]
                 }
               }'
           } >> "$GITHUB_STEP_SUMMARY"
