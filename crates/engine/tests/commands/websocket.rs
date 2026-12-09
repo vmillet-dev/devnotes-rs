@@ -268,7 +268,7 @@ fn a_scheme_that_is_not_a_socket_s_is_refused_with_its_twin() {
 fn a_host_that_does_not_resolve_is_named_as_such() {
     let session = Session::open();
 
-    let answer = session.wait(|e| connect_websocket(e, request("wss://devnotes.invalid/")));
+    let answer = session.wait(|e| connect_websocket(e, request("wss://example.invalid/")));
 
     assert_eq!(code(answer), ErrorCode::HttpUnresolved);
 }

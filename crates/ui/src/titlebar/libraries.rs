@@ -16,7 +16,7 @@ use crate::widgets::{self, Button, Kind, TextField};
 const WIDTH: f32 = 560.0;
 
 /// What the panel asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Ask {
     Close,
     Create(String),

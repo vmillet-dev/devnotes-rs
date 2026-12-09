@@ -1,6 +1,6 @@
 using System;
 
-namespace DevNotes
+namespace Notes
 {
     class Program
     {

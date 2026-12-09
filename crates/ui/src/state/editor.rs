@@ -52,6 +52,25 @@ impl Edit {
         *self == Edit::default()
     }
 
+    /// The parts set, by name, for a log line: never what is in them.
+    fn parts(&self) -> String {
+        let Edit { title, source, body, tags, lifecycle, language } = self;
+        let body = body.as_ref().map(|body| match body {
+            Body::Content(_) => "content",
+            Body::Items(_) => "items",
+        });
+        let named = [
+            title.as_ref().map(|_| "title"),
+            source.as_ref().map(|_| "source"),
+            body,
+            tags.as_ref().map(|_| "tags"),
+            lifecycle.as_ref().map(|_| "expiry"),
+            language.as_ref().map(|_| "language"),
+        ];
+        let parts: Vec<&str> = named.into_iter().flatten().collect();
+        if parts.is_empty() { "nothing to write".to_owned() } else { parts.join(", ") }
+    }
+
     /// Only what differs from `note`: a field left as it was makes no round trip.
     fn changed_from(self, note: &Note) -> Edit {
         let body = self.body.filter(|body| match body {
@@ -304,6 +323,15 @@ impl EditorState {
         let edit = edit.changed_from(&note.note);
         if !edit.is_empty() {
             self.writes.push(api::notes::update(backend, id, edit.into_patch()));
+        }
+    }
+
+    /// What `save` will write of `edit`, by part: only what differs from the note as read.
+    pub fn saving(&self, session: u64, edit: &Edit) -> String {
+        let open = self.open.as_ref().filter(|open| open.session == session);
+        match open.and_then(|open| open.id.as_ref().and(open.note())) {
+            Some(note) => edit.clone().changed_from(&note.note).parts(),
+            None => edit.parts(),
         }
     }
 

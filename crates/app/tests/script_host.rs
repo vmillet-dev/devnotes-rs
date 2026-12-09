@@ -1,4 +1,4 @@
-//! The `devnotes` binary started again as a script host, as the application starts it.
+//! The binary started again as a script host, as the application starts it.
 
 use std::path::Path;
 use std::time::Duration;

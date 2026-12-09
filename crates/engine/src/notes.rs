@@ -5,6 +5,7 @@ pub mod drawing;
 pub(crate) mod duplicate;
 pub mod kind;
 pub mod language;
+pub(crate) mod logged;
 pub mod markdown;
 pub mod model;
 pub mod placeholder;
@@ -24,7 +25,10 @@ use crate::db::{Library, lock};
 use crate::error::{AppError, StorageError};
 use crate::folders;
 use crate::index::Changed;
+use crate::logged::{listed, written};
+use crate::sensitive::Sensitive;
 use crate::spaces::model::SpaceDraft;
+use logged::{holding, patched};
 use model::{DisplayNote, NoteDraft, NotePatch, SampleNote, TagUsage};
 use priority::Priority;
 use revision::{DiffLine, Revision};
@@ -107,14 +111,17 @@ fn picture_of(engine: &Engine, id: &str, which: pictures::Which) -> Result<Optio
 }
 
 pub fn create_note(engine: &Engine, draft: NoteDraft) -> Result<DisplayNote, AppError> {
-    engine.write(|db| {
+    let answer = engine.write(|db| {
         let mut connection = lock(db)?;
         let note = store::create(&mut connection, draft, Utc::now())?;
 
         let answer = display(&mut connection, note)?;
         let changed = Changed::notes([answer.note.id.clone()]);
         Ok((answer, changed))
-    })
+    })?;
+    let note = &answer.note;
+    log::info!("created {} ({}) in space {}: {}", note.id, note.kind, note.space_id, holding(note));
+    Ok(answer)
 }
 
 /// A Note cut into slides, with the mind map of its headings: what « Présenter » shows. The
@@ -126,14 +133,17 @@ pub fn present_note(markdown: &str) -> Result<model::Presentation, AppError> {
 /// A copy to start another note from, attachments included and history left behind. The
 /// title is the front end's: its suffix is a translation.
 pub fn duplicate_note(engine: &Engine, id: &str, title: String) -> Result<DisplayNote, AppError> {
-    engine.write(|db| {
+    let answer = engine.write(|db| {
         let mut connection = lock(db)?;
         let note = duplicate::duplicate(&mut connection, id, title, Utc::now())?;
 
         let answer = display(&mut connection, note)?;
         let changed = Changed { attachments: true, ..Changed::notes([answer.note.id.clone()]) };
         Ok((answer, changed))
-    })
+    })?;
+    let note = &answer.note;
+    log::info!("duplicated {id} into {} ({}): {}", note.id, note.kind, holding(note));
+    Ok(answer)
 }
 
 /// The first launch: the space, its folders and the notes in one transaction, since a space
@@ -145,7 +155,7 @@ pub fn seed_samples(
     folders: &[String],
     notes: Vec<SampleNote>,
 ) -> Result<crate::spaces::model::Space, AppError> {
-    engine.write(|db| {
+    let space = engine.write(|db| {
         let name = SpaceDraft { name: space_name }.validated_name()?;
         let folder_names = folders
             .iter()
@@ -157,11 +167,13 @@ pub fn seed_samples(
         let answer = store::seed(&mut connection, &name, &folder_names, notes, Utc::now())?;
         let changed = Changed::everything();
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("samples seeded in space {}", space.id);
+    Ok(space)
 }
 
 pub fn update_note(engine: &Engine, id: &str, patch: &NotePatch) -> Result<DisplayNote, AppError> {
-    engine.write(|db| {
+    let answer = engine.write(|db| {
         // Read before anything is locked: two PNGs, or the patch is refused.
         let drawn = patch.pictures.as_ref().map(drawing::DrawingPictures::decoded).transpose()?;
         // `Some(None)`: the pictures are taken away, the drawing having been emptied.
@@ -172,7 +184,9 @@ pub fn update_note(engine: &Engine, id: &str, patch: &NotePatch) -> Result<Displ
         let answer = display(&mut connection, note)?;
         let changed = Changed::notes([id.to_owned()]);
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("updated {id} ({}): {}", answer.note.kind, patched(patch, answer.note.kind));
+    Ok(answer)
 }
 
 /// The note rewritten as `into`, with the body it had: its undo is that body written back.
@@ -181,14 +195,16 @@ pub fn convert_note(
     id: &str,
     into: kind::NoteKind,
 ) -> Result<convert::NoteConversion, AppError> {
-    engine.write(|db| {
+    let answer = engine.write(|db| {
         let mut connection = lock(db)?;
         let (note, previous) = store::convert(&mut connection, id, into, Utc::now())?;
 
         let answer = convert::NoteConversion { note: display(&mut connection, note)?, previous };
         let changed = Changed::notes([id.to_owned()]);
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("converted {id} into {into}");
+    Ok(answer)
 }
 
 /// The bodies kept beside a note, newest first.
@@ -220,35 +236,41 @@ pub fn revision_diff(engine: &Engine, id: &str, revision_id: String) -> Result<V
 ///
 /// Leaves `updated_at` alone: putting something back is not editing it.
 pub fn restore_revision(engine: &Engine, id: &str, revision_id: &str) -> Result<DisplayNote, AppError> {
-    engine.write(|db| {
+    let answer = engine.write(|db| {
         let mut connection = lock(db)?;
         let note = store::restore_revision(&mut connection, id, revision_id)?;
 
         let answer = display(&mut connection, note)?;
         let changed = Changed::notes([id.to_owned()]);
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("revision {revision_id} of {id} restored");
+    Ok(answer)
 }
 
 /// Moves to the trash: the notes come back through [`restore_notes`] for [`trash::RETENTION`].
 pub fn delete_notes(engine: &Engine, ids: &[String]) -> Result<u32, AppError> {
-    engine.write(|db| {
+    let count = engine.write(|db| {
         let mut connection = lock(db)?;
 
         let answer = count(store::trash::trash_many(&mut connection, ids, Utc::now())?);
         let changed = Changed::notes(ids.to_vec());
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("{count} to the trash: {}", listed(ids));
+    Ok(count)
 }
 
 pub fn restore_notes(engine: &Engine, ids: &[String]) -> Result<u32, AppError> {
-    engine.write(|db| {
+    let count = engine.write(|db| {
         let mut connection = lock(db)?;
 
         let answer = count(store::trash::restore_many(&mut connection, ids)?);
         let changed = Changed::notes(ids.to_vec());
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("{count} restored from the trash: {}", listed(ids));
+    Ok(count)
 }
 
 /// Purges first: the trash must never show a note a restart would erase. `search` narrows it
@@ -267,7 +289,7 @@ pub fn list_trash(engine: &Engine, search: &str) -> Result<Vec<TrashedNote>, App
 
 /// What the trash lists for `search` back where it was: the way out of a mistaken bulk deletion.
 pub fn restore_trash(engine: &Engine, search: &str) -> Result<u32, AppError> {
-    engine.write(|db| {
+    let count = engine.write(|db| {
         let mut connection = lock(db)?;
         let ids: Vec<String> = trash_matching(&mut connection, search)?
             .into_iter()
@@ -277,7 +299,9 @@ pub fn restore_trash(engine: &Engine, search: &str) -> Result<u32, AppError> {
         let answer = count(store::trash::restore_many(&mut connection, &ids)?);
         let changed = Changed::notes(ids.clone());
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("{count} restored from the trash, matching {}", Sensitive(search));
+    Ok(count)
 }
 
 fn trash_matching(
@@ -293,14 +317,16 @@ fn trash_matching(
 }
 
 pub fn purge_notes(engine: &Engine, ids: &[String]) -> Result<u32, AppError> {
-    engine.write(|db| {
+    let count = engine.write(|db| {
         let changed = Changed { attachments: true, ..Changed::notes(ids.to_vec()) };
         Ok((count(trash::purge(db, ids)?), changed))
-    })
+    })?;
+    log::info!("{count} purged: {}", listed(ids));
+    Ok(count)
 }
 
 pub fn empty_trash(engine: &Engine) -> Result<u32, AppError> {
-    engine.write(|db| {
+    let count = engine.write(|db| {
         let ids = {
             let mut connection = lock(db)?;
             store::trash::trashed_ids(&mut connection)?
@@ -309,7 +335,9 @@ pub fn empty_trash(engine: &Engine) -> Result<u32, AppError> {
         let answer = count(trash::purge(db, &ids)?);
         let changed = Changed { attachments: true, ..Changed::default() };
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("trash emptied: {count} purged");
+    Ok(count)
 }
 
 pub fn move_notes(
@@ -317,29 +345,33 @@ pub fn move_notes(
     ids: &[String],
     space_id: &str,
 ) -> Result<Vec<model::NotePlacement>, AppError> {
-    engine.write(|db| {
+    let moved = engine.write(|db| {
         let mut connection = lock(db)?;
 
         let answer = store::move_many(&mut connection, ids, space_id)?;
         let changed = Changed::notes(ids.to_vec());
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("{} moved to space {space_id}: {}", moved.len(), listed(ids));
+    Ok(moved)
 }
 
 /// The undo of [`move_notes`]: each note goes back to the space it left.
 pub fn move_notes_back(engine: &Engine, placements: &[model::NotePlacement]) -> Result<u32, AppError> {
-    engine.write(|db| {
+    let count = engine.write(|db| {
         let mut connection = lock(db)?;
 
         let answer = count(store::restore_placements(&mut connection, placements)?);
         let changed = Changed::notes(placements.iter().map(|one| one.note_id.clone()));
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("{count} moved back: {}", listed(placements.iter().map(|one| &one.note_id)));
+    Ok(count)
 }
 
 /// Normalized here as everywhere else, or a typed `#urgent` would not join `urgent`.
 pub fn tag_notes(engine: &Engine, ids: &[String], tags: &[String]) -> Result<Vec<model::NoteTag>, AppError> {
-    engine.write(|db| {
+    let added = engine.write(|db| {
         let normalized = model::normalize_tags(tags);
 
         let mut connection = lock(db)?;
@@ -347,23 +379,29 @@ pub fn tag_notes(engine: &Engine, ids: &[String], tags: &[String]) -> Result<Vec
         let answer = store::tag_many(&mut connection, ids, &normalized)?;
         let changed = Changed::notes(ids.to_vec());
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("tagged {} with {}: {} tags added", listed(ids), written(tags), added.len());
+    Ok(added)
 }
 
 /// The undo of [`tag_notes`]: exactly the pairs it added, and nothing wider.
 pub fn untag_notes(engine: &Engine, pairs: &[model::NoteTag]) -> Result<u32, AppError> {
-    engine.write(|db| {
+    let count = engine.write(|db| {
         let mut connection = lock(db)?;
 
         let answer = count(store::untag_many(&mut connection, pairs)?);
         let changed = Changed::notes(pairs.iter().map(|one| one.note_id.clone()));
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("{count} tags taken back off: {}", listed(pairs.iter().map(|one| &one.note_id)));
+    Ok(count)
 }
 
 /// Answers the pairs it took off: normalized like every tag, so `#Urgent` finds `urgent`.
 pub fn remove_tag(engine: &Engine, ids: &[String], tag: String) -> Result<Vec<model::NoteTag>, AppError> {
-    engine.write(|db| {
+    // Formatted before the tag is normalized away.
+    let typed = Sensitive(&tag).to_string();
+    let removed = engine.write(|db| {
         let Some(tag) = model::normalize_tags(&[tag]).into_iter().next() else {
             return Ok((Vec::new(), Changed::default()));
         };
@@ -373,29 +411,36 @@ pub fn remove_tag(engine: &Engine, ids: &[String], tag: String) -> Result<Vec<mo
         let answer = store::remove_tag(&mut connection, ids, &tag)?;
         let changed = Changed::notes(ids.to_vec());
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("tag {typed} taken off {} of {}: {}", removed.len(), ids.len(), listed(ids));
+    Ok(removed)
 }
 
 /// The undo of [`remove_tag`]: exactly the pairs it took off.
 pub fn restore_tags(engine: &Engine, pairs: &[model::NoteTag]) -> Result<u32, AppError> {
-    engine.write(|db| {
+    let count = engine.write(|db| {
         let mut connection = lock(db)?;
 
         let answer = count(store::restore_tags(&mut connection, pairs)?);
         let changed = Changed::notes(pairs.iter().map(|one| one.note_id.clone()));
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("{count} tags put back: {}", listed(pairs.iter().map(|one| &one.note_id)));
+    Ok(count)
 }
 
 /// Answers the notes whose pin changed; undone by the same call, the other way, over those.
 pub fn set_pinned(engine: &Engine, ids: &[String], pinned: bool) -> Result<Vec<String>, AppError> {
-    engine.write(|db| {
+    let changed = engine.write(|db| {
         let mut connection = lock(db)?;
 
         let answer = store::set_pinned_many(&mut connection, ids, pinned)?;
         let changed = Changed::notes(answer.clone());
         Ok((answer, changed))
-    })
+    })?;
+    let pin = if pinned { "pinned" } else { "unpinned" };
+    log::info!("{} {pin}: {}", changed.len(), listed(&changed));
+    Ok(changed)
 }
 
 /// Answers each note whose priority moved, with the one it had; `updated_at` stays.
@@ -404,24 +449,28 @@ pub fn set_priority(
     ids: &[String],
     priority: Priority,
 ) -> Result<Vec<model::NotePriority>, AppError> {
-    engine.write(|db| {
+    let moved = engine.write(|db| {
         let mut connection = lock(db)?;
 
         let answer = store::set_priority_many(&mut connection, ids, priority)?;
         let changed = Changed::notes(ids.to_vec());
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("priority {priority} on {}", listed(moved.iter().map(|one| &one.note_id)));
+    Ok(moved)
 }
 
 /// The undo of [`set_priority`]: each note gets back the priority it had.
 pub fn restore_priorities(engine: &Engine, previous: &[model::NotePriority]) -> Result<u32, AppError> {
-    engine.write(|db| {
+    let count = engine.write(|db| {
         let mut connection = lock(db)?;
 
         let answer = count(store::restore_priorities(&mut connection, previous)?);
         let changed = Changed::notes(previous.iter().map(|one| one.note_id.clone()));
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("{count} priorities put back: {}", listed(previous.iter().map(|one| &one.note_id)));
+    Ok(count)
 }
 
 /// What a corpus-wide tag action is about to touch, asked before it runs.
@@ -450,7 +499,7 @@ pub fn list_tags(engine: &Engine) -> Result<Vec<TagUsage>, AppError> {
 /// Renames one tag or merges several: renaming onto an existing tag is a merge anyway,
 /// since a note cannot carry one twice.
 pub fn rename_tags(engine: &Engine, tags: &[String], into: &str) -> Result<u32, AppError> {
-    engine.write(|db| {
+    let count = engine.write(|db| {
         let (sources, target) = model::retagging(tags, into)?;
 
         let mut connection = lock(db)?;
@@ -458,12 +507,14 @@ pub fn rename_tags(engine: &Engine, tags: &[String], into: &str) -> Result<u32, 
         let answer = count(store::retag(&mut connection, &sources, &target)?);
         let changed = Changed::everything();
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("tags {} renamed {}: {count} notes", written(tags), Sensitive(into));
+    Ok(count)
 }
 
 /// A list rather than one tag at a time: one round trip per tag is one lock per tag.
 pub fn delete_tags(engine: &Engine, tags: &[String]) -> Result<u32, AppError> {
-    engine.write(|db| {
+    let count = engine.write(|db| {
         let tags = model::normalize_tags(tags);
 
         let mut connection = lock(db)?;
@@ -471,7 +522,9 @@ pub fn delete_tags(engine: &Engine, tags: &[String]) -> Result<u32, AppError> {
         let answer = count(store::drop_tags(&mut connection, &tags)?);
         let changed = Changed::everything();
         Ok((answer, changed))
-    })
+    })?;
+    log::info!("tags {} deleted: {count} notes", written(tags));
+    Ok(count)
 }
 
 /// A command of its own rather than a `NotePatch` field, so `updated_at` stays put: filling a
@@ -481,7 +534,7 @@ pub fn set_placeholder_values(
     id: &str,
     values: BTreeMap<String, String>,
 ) -> Result<DisplayNote, AppError> {
-    engine.write(|db| {
+    let answer = engine.write(|db| {
         let retained = placeholder::normalize_values(values);
 
         let mut connection = lock(db)?;
@@ -490,7 +543,14 @@ pub fn set_placeholder_values(
         let answer = display(&mut connection, note)?;
         let changed = Changed::notes([id.to_owned()]);
         Ok((answer, changed))
-    })
+    })?;
+    let values = answer
+        .note
+        .placeholder_values
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"));
+    log::info!("fields of {id} kept: {}", written(values));
+    Ok(answer)
 }
 
 /// No note identifier: the palette fills an unsaved draft as readily as a saved note.
@@ -519,7 +579,7 @@ pub fn set_global_placeholders(
     engine: &Engine,
     values: BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, String>, AppError> {
-    engine.write(|db| {
+    let values = engine.write(|db| {
         let retained = placeholder::normalize_values(values);
 
         let mut connection = lock(db)?;
@@ -528,7 +588,10 @@ pub fn set_global_placeholders(
         let answer = retained;
         let changed = Changed { globals: true, ..Changed::default() };
         Ok((answer, changed))
-    })
+    })?;
+    let set = values.iter().map(|(name, value)| format!("{name}={value}"));
+    log::info!("global fields set: {}", written(set));
+    Ok(values)
 }
 
 /// What only the database knows, each a query of its own: hence not in [`model::decorate`].

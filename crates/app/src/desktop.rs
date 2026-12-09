@@ -12,13 +12,10 @@ use platform::tray::{NoTray, Picture, Tray};
 use platform::updater::{Source, Updater};
 use ui::{Inbox, Input, Preferences, Settings};
 
-/// Who sends a toast on Windows.
-const IDENTIFIER: &str = "com.devnotes.app";
-
 /// The address and the key the published versions already use (D26).
 const UPDATES: Source<'_> = Source {
     version: env!("CARGO_PKG_VERSION"),
-    endpoint: "https://github.com/vmillet-dev/devnotes-rs/releases/latest/download/latest.json",
+    endpoint: concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest/download/latest.json"),
     public_key: "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZBMjJGNDA1RkVGMEEzNkYKUldSdm8vRCtCZlFpK3IzSFdQSFZ0YlM3VTh5eXNpVDhueWp2SzNPYyt6VmVHQVJ6eWs1ZDBzeE4K",
 };
 
@@ -29,7 +26,7 @@ pub(crate) fn start(preferences: &Preferences, inbox: &Inbox) -> ui::Desktop {
         tray: start_tray(preferences, inbox.clone()),
         shortcuts: take_shortcuts(preferences, inbox.clone()),
         autostart: autostart(),
-        notifier: platform::notify::system(METADATA.name, IDENTIFIER),
+        notifier: platform::notify::system(METADATA.name, brand::IDENTIFIER),
         dialog: dialog(inbox.clone()),
         updater: updater(),
         clipboard: platform::clipboard::system(),

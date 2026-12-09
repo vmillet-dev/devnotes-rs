@@ -4,6 +4,9 @@ description: >-
   install the application alone. Gathered with its signature into `out`.
 
 inputs:
+  slug:
+    description: The application's slug (`scripts/names.mjs`), which names its binary and its files.
+    required: true
   private-key:
     description: The minisign key that signs the installer.
     required: true
@@ -26,13 +29,15 @@ runs:
 
     - name: It installs the application alone
       shell: bash
+      env:
+        SLUG: ${{ inputs.slug }}
       run: |
         installer=$(cygpath -w target/packages/nsis/*-setup.exe)
         folder=$(cygpath -w "$RUNNER_TEMP/installed")
         pwsh -NoProfile -Command "Start-Process '$installer' -ArgumentList '/S','/D=$folder' -Wait"
         executables=$(find "$RUNNER_TEMP/installed" -maxdepth 1 -name '*.exe' -printf '%f\n' | sort | xargs)
         echo "$executables"
-        test "$executables" = 'devnotes.exe uninstall.exe'
+        test "$executables" = "$SLUG.exe uninstall.exe"
 
     - name: Gather
       shell: bash

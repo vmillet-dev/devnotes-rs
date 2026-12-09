@@ -35,7 +35,7 @@ use crate::theme::{palette, spacing};
 use crate::widgets::{self};
 
 /// What the area's controls ask, applied at the end of the frame.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Action {
     /// A collection or a folder folded or unfolded.
     Toggle(String),

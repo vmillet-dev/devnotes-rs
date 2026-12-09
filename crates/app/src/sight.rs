@@ -10,7 +10,7 @@ use egui::{Context, Sense, Ui, Vec2, ViewportCommand, ViewportId, WidgetInfo};
 /// minimised, eframe runs `logic` alone, outside any pass, and no plugin hook sees what it asks,
 /// the window brought back included. The commands are read after `logic` and again after `ui`.
 pub(crate) struct Watched {
-    app: ui::DevNotesApp,
+    app: ui::App,
     hidden: bool,
     put_away: u32,
     /// The root's commands of this pass already read: `ui` adds to the list `logic` began.
@@ -18,7 +18,7 @@ pub(crate) struct Watched {
 }
 
 impl Watched {
-    pub(crate) fn new(app: ui::DevNotesApp) -> Self {
+    pub(crate) fn new(app: ui::App) -> Self {
         Watched { app, hidden: false, put_away: 0, read: 0 }
     }
 

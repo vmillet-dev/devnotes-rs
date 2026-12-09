@@ -5,42 +5,42 @@ use egui::{Event, Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{click as click_at, count, open_library, present, settle, type_into};
 use crate::services::settings::Settings;
 use crate::testing::PASSPHRASE;
 
 const NEXT: &str = "another horse battery staple";
 
-fn preferences(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
+fn preferences(directory: &std::path::Path) -> Harness<'static, App> {
     let mut harness = open_library(directory);
     open(&mut harness);
     harness
 }
 
-fn open(harness: &mut Harness<'_, DevNotesApp>) {
+fn open(harness: &mut Harness<'_, App>) {
     click(harness, "file-menu");
     click(harness, "file-preferences");
 }
 
-fn page(directory: &std::path::Path, id: &str) -> Harness<'static, DevNotesApp> {
+fn page(directory: &std::path::Path, id: &str) -> Harness<'static, App> {
     let mut harness = preferences(directory);
     click(&mut harness, &format!("settings-page-{id}"));
     harness
 }
 
 /// Brought in view first: a click below the page is one on what is behind it.
-fn click(harness: &mut Harness<'_, DevNotesApp>, author_id: &str) {
+fn click(harness: &mut Harness<'_, App>, author_id: &str) {
     harness.get_by(|node| node.author_id() == Some(author_id)).scroll_to_me();
     settle(harness);
     click_at(harness, author_id);
 }
 
-fn settings<'a>(harness: &'a Harness<'_, DevNotesApp>) -> &'a Settings {
+fn settings<'a>(harness: &'a Harness<'_, App>) -> &'a Settings {
     &harness.state().state().settings
 }
 
-fn said(harness: &Harness<'_, DevNotesApp>, author_id: &str) -> String {
+fn said(harness: &Harness<'_, App>, author_id: &str) -> String {
     let node = harness.get_by(|node| node.author_id() == Some(author_id));
     let node = node.accesskit_node();
     node.value().or_else(|| node.label()).unwrap_or_default()
@@ -135,13 +135,13 @@ fn a_version_skipped_can_be_told_again() {
 
 // The keys
 
-fn listening(directory: &std::path::Path, action: &str) -> Harness<'static, DevNotesApp> {
+fn listening(directory: &std::path::Path, action: &str) -> Harness<'static, App> {
     let mut harness = page(directory, "shortcuts");
     click(&mut harness, &format!("shortcut-field-{action}"));
     harness
 }
 
-fn press(harness: &mut Harness<'_, DevNotesApp>, modifiers: Modifiers, key: Key) {
+fn press(harness: &mut Harness<'_, App>, modifiers: Modifiers, key: Key) {
     harness.event(Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers });
     settle(harness);
 }
@@ -203,13 +203,13 @@ fn two_actions_on_one_key_are_said() {
 
 // The passphrase
 
-fn change(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
+fn change(directory: &std::path::Path) -> Harness<'static, App> {
     let mut harness = page(directory, "security");
     click(&mut harness, "setting-change-passphrase");
     harness
 }
 
-fn fields(harness: &mut Harness<'_, DevNotesApp>, current: &str, next: &str, confirmation: &str) {
+fn fields(harness: &mut Harness<'_, App>, current: &str, next: &str, confirmation: &str) {
     for (id, words) in [
         ("change-passphrase-current", current),
         ("change-passphrase-next", next),
@@ -290,14 +290,14 @@ fn a_variable_added_is_proposed_once_applied() {
 }
 
 /// The library left and opened again: its launch copy is taken then, and listed on its page.
-fn copies(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
+fn copies(directory: &std::path::Path) -> Harness<'static, App> {
     let first = open_library(directory);
     crate::testing::close_library(first.state().backend());
     drop(first);
     let startup = super::tests::startup(directory);
     let mut harness = Harness::builder()
         .with_size(egui::vec2(1_100.0, 720.0))
-        .build_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+        .build_eframe(|cc| App::new(cc, startup).unwrap());
     harness
         .ctx
         .set_missing_glyph_policy(egui::epaint::text::MissingGlyphPolicy::Tofu);

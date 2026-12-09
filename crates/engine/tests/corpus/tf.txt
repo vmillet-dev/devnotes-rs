@@ -3,7 +3,7 @@ provider "aws" {
 }
 
 resource "aws_s3_bucket" "assets" {
-  bucket = "devnotes-assets"
+  bucket = "notes-assets"
   tags = {
     Environment = var.environment
   }

@@ -1,6 +1,6 @@
 import { Lang } from './lang';
 import RELEASE from './release-files.json';
-import { REPOSITORY } from './site';
+import { REPOSITORY, SLUG } from './site';
 
 /**
  * The version the site offers: the latest published release. `scripts/fetch-release.mjs` reads
@@ -48,8 +48,8 @@ const file = (lang: Lang, name: string, fileName: string, who: string): ReleaseF
   sha256: KNOWN[fileName]?.sha256 ?? '',
 });
 
-const APPLE_SILICON = `devnotes_${VERSION}_aarch64.dmg`;
-const INTEL = `devnotes_${VERSION}_x64.dmg`;
+const APPLE_SILICON = `${SLUG}_${VERSION}_aarch64.dmg`;
+const INTEL = `${SLUG}_${VERSION}_x64.dmg`;
 
 /** The first releases had no macOS files, and a release whose macOS build failed has none either. */
 const HAS_MACOS = APPLE_SILICON in KNOWN && INTEL in KNOWN;
@@ -85,7 +85,7 @@ export function offers(lang: Lang): readonly Offer[] {
       primary: file(
         lang,
         fr ? 'Installateur' : 'Installer',
-        `devnotes_${VERSION}_x64-setup.exe`,
+        `${SLUG}_${VERSION}_x64-setup.exe`,
         fr
           ? "Il s'installe pour votre compte, sans droits administrateur."
           : 'Installs for your account, no administrator rights needed.',
@@ -94,7 +94,7 @@ export function offers(lang: Lang): readonly Offer[] {
         file(
           lang,
           fr ? 'Exécutable portable' : 'Portable executable',
-          `devnotes-${VERSION}-windows.exe`,
+          `${SLUG}-${VERSION}-windows.exe`,
           fr ? "Sans installation, à lancer d'où vous voulez." : 'Nothing to install, run it from anywhere.',
         ),
       ],
@@ -107,26 +107,26 @@ export function offers(lang: Lang): readonly Offer[] {
       primary: file(
         lang,
         'AppImage',
-        `devnotes_${VERSION}_x86_64.AppImage`,
+        `${SLUG}_${VERSION}_x86_64.AppImage`,
         fr ? 'Toutes les distributions, rien à installer.' : 'Any distribution, nothing to install.',
       ),
       others: [
         file(
           lang,
           fr ? 'Paquet .deb' : '.deb package',
-          `devnotes_${VERSION}_amd64.deb`,
+          `${SLUG}_${VERSION}_amd64.deb`,
           fr ? 'Debian, Ubuntu et dérivées.' : 'Debian, Ubuntu and derivatives.',
         ),
         file(
           lang,
           fr ? 'Paquet .rpm' : '.rpm package',
-          `devnotes-${VERSION}.x86_64.rpm`,
+          `${SLUG}-${VERSION}.x86_64.rpm`,
           fr ? 'Fedora, RHEL et dérivées.' : 'Fedora, RHEL and derivatives.',
         ),
         file(
           lang,
           fr ? 'Binaire seul' : 'Bare binary',
-          `devnotes-${VERSION}-linux`,
+          `${SLUG}-${VERSION}-linux`,
           fr ? "L'exécutable, sans paquet." : 'The executable, without a package.',
         ),
       ],

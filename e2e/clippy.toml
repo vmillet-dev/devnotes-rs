@@ -1,5 +1,5 @@
 # Replaces the root's rather than adding to it: its line is repeated.
-doc-valid-idents = ["SQLite", "DevNotes", "TextMate", ".."]
+doc-valid-idents = ["SQLite", "TextMate", ".."]
 
 # A journey waits on a condition (an `expect_…` of the SDK), never on a duration.
 disallowed-methods = [

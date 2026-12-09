@@ -29,13 +29,13 @@ use super::{variables, websocket};
 use crate::notes::language::Language;
 
 /// What a request says it comes from when it says nothing: many APIs refuse one that is silent.
-pub const USER_AGENT: &str = concat!("DevNotes/", env!("CARGO_PKG_VERSION"));
+pub const USER_AGENT: &str = concat!(brand::display_name!(), "/", env!("CARGO_PKG_VERSION"));
 const ACCEPT_ANYTHING: &str = "*/*";
 
 /// Whether a header that left is one the application writes by itself, whatever its version:
 /// what is rebuilt from the history leaves it out, and it is written again when sent.
 pub fn is_default(name: &str, value: &str) -> bool {
-    (name.eq_ignore_ascii_case("user-agent") && value.starts_with("DevNotes/"))
+    (name.eq_ignore_ascii_case("user-agent") && value.starts_with(concat!(brand::display_name!(), "/")))
         || (name.eq_ignore_ascii_case("accept") && value == ACCEPT_ANYTHING)
 }
 
@@ -1395,7 +1395,10 @@ mod tests {
         );
         assert_eq!(value(&silenced, "User-Agent"), None);
         assert_eq!(value(&silenced_above, "User-Agent"), None);
-        assert!(is_default("user-agent", "DevNotes/0.1.0") && is_default("Accept", "*/*"));
+        assert!(
+            is_default("user-agent", concat!(brand::display_name!(), "/0.1.0"))
+                && is_default("Accept", "*/*")
+        );
         assert!(!is_default("User-Agent", "curl/8") && !is_default("Accept", "text/html"));
     }
 

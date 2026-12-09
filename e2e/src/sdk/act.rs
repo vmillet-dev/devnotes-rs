@@ -241,9 +241,22 @@ impl App {
         self.take_nth_keyboard(id, 0, name);
     }
 
+    /// Clicked again, aimed anew, while it does not hold the keyboard: a panel that grows under the
+    /// field — the gate's update offer arriving — moves it after it was aimed at.
     fn take_nth_keyboard(&mut self, id: &str, n: usize, name: &str) {
-        self.click_nth(id, n, name);
-        self.until(&format!("{name} holds the keyboard"), |tree| tree.nth_has_focus(id, n));
+        let until = Instant::now() + PATIENCE;
+        loop {
+            self.click_nth(id, n, name);
+            if (0..20).any(|_| self.tree().nth_has_focus(id, n)) {
+                return;
+            }
+            let keyboard = self.tree().keyboard();
+            assert!(
+                Instant::now() < until,
+                "« {} »: {name} never holds the keyboard; the keyboard is {keyboard}",
+                current_step()
+            );
+        }
     }
 
     /// Takes the keyboard to a control by Tab.

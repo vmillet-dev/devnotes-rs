@@ -5,16 +5,16 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use engine::http::model::{HttpMethod, RequestKind};
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{click, open_library, settle};
 
 /// The toggle's box, found by its address, in the window's points.
-fn toggle(harness: &Harness<'_, DevNotesApp>, author_id: &str) -> egui::Rect {
+fn toggle(harness: &Harness<'_, App>, author_id: &str) -> egui::Rect {
     harness.get_by(|node| node.author_id() == Some(author_id)).rect()
 }
 
 /// Every place the toggle is drawn, at the density chosen: where it stood, page by page.
-fn places(harness: &mut Harness<'static, DevNotesApp>) -> Vec<(&'static str, egui::Rect)> {
+fn places(harness: &mut Harness<'static, App>) -> Vec<(&'static str, egui::Rect)> {
     let mut seen = Vec::new();
     click(harness, "area-option-notes");
     seen.push(("notes", toggle(harness, "library-rail-toggle")));

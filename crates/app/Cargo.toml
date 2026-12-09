@@ -74,6 +74,7 @@ e2e = ["eframe/inspection", "platform/e2e", "ui/e2e"]
 profiling = ["dep:profiling", "dep:puffin", "dep:puffin_http", "profiling/profile-with-puffin"]
 
 [dependencies]
+brand.workspace = true
 engine.workspace = true
 platform.workspace = true
 ui.workspace = true
@@ -105,6 +106,8 @@ image.workspace = true
 resvg.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
+# `tests/names.rs`, which reads the manifest's literal names.
+toml.workspace = true
 
 [lints]
 workspace = true

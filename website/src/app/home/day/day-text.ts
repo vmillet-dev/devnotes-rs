@@ -1,4 +1,5 @@
 import { Lang, french } from '../../core/lang';
+import { NAME } from '../../core/site';
 import { Run } from '../runs';
 
 export type Scene =
@@ -32,7 +33,7 @@ interface DayText {
 const FR: DayText = {
   section: 'Une journée',
   span: 'Dix moments, de 08:52 à 18:10',
-  heading: 'Une journée avec DevNotes.',
+  heading: `Une journée avec ${NAME}.`,
   lede: "Une journée de développeur, de la liste du matin à la fermeture du soir : à chaque moment, ce que fait l'application.",
   before: 'Une journée de développeur',
   moments: [
@@ -164,7 +165,7 @@ const FR: DayText = {
       kind: 'Fermeture',
       title: 'On ferme. Tout est écrit, et chiffré.',
       text: [
-        'En quittant, DevNotes écrit ce qui reste et ferme la bibliothèque. Sur le disque, vos titres et vos contenus sont chiffrés ; demain, la première ouverture demandera la phrase de passe et prendra une copie.',
+        `En quittant, ${NAME} écrit ce qui reste et ferme la bibliothèque. Sur le disque, vos titres et vos contenus sont chiffrés ; demain, la première ouverture demandera la phrase de passe et prendra une copie.`,
       ],
     },
   ],
@@ -173,7 +174,7 @@ const FR: DayText = {
 const EN: DayText = {
   section: 'A day',
   span: 'Ten moments, from 08:52 to 18:10',
-  heading: 'A day with DevNotes.',
+  heading: `A day with ${NAME}.`,
   lede: "A developer's day, from the morning list to closing time: at each moment, what the application does.",
   before: "A developer's day",
   moments: [
@@ -305,7 +306,7 @@ const EN: DayText = {
       kind: 'Closing',
       title: 'Closing time. Everything is written, and encrypted.',
       text: [
-        'On quitting, DevNotes writes what is left and closes the library. On disk, your titles and contents are encrypted; tomorrow, the first launch will ask for the passphrase and take a copy.',
+        `On quitting, ${NAME} writes what is left and closes the library. On disk, your titles and contents are encrypted; tomorrow, the first launch will ask for the passphrase and take a copy.`,
       ],
     },
   ],

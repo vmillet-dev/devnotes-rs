@@ -80,13 +80,8 @@ fn the_open_library_s_folder_is_where_its_database_is() {
 fn the_identity_tool_draws_a_person_in_every_country_with_no_folder_to_read() {
     let session = Session::open();
     for country in Country::ALL {
-        let request = IdentityRequest {
-            country,
-            sex: None,
-            age_min: 18,
-            age_max: 80,
-            seed: Some("devnotes".to_string()),
-        };
+        let request =
+            IdentityRequest { country, sex: None, age_min: 18, age_max: 80, seed: Some("seed".to_string()) };
 
         let answer = session.call(|_| generate_identity(&request));
 
@@ -105,7 +100,7 @@ fn a_qr_code_is_drawn_as_square_rgba_for_the_shell_to_copy() {
         margin: 2,
     };
 
-    let drawn = engine::tools::qr::rgba(&request("devnotes"));
+    let drawn = engine::tools::qr::rgba(&request("hello"));
     let nothing = engine::tools::qr::rgba(&request(""));
 
     let (side, rgba) = drawn.unwrap();

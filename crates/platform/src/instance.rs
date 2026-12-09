@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Message {
     Reveal,
-    /// A global action by its name: `devnotes --action palette`, what a shortcut of the
+    /// A global action by its name: `<binary> --action palette`, what a shortcut of the
     /// desktop's runs, or a scenario in place of a key.
     Action(String),
 }
@@ -161,7 +161,7 @@ fn socket_name(profile: &Path) -> io::Result<String> {
         let _ = write!(hex, "{byte:02x}");
         hex
     });
-    Ok(format!("devnotes-{hex}"))
+    Ok(format!("{}-{hex}", brand::SLUG))
 }
 
 #[cfg(test)]

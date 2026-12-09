@@ -1,7 +1,7 @@
 // After `ng build website`: the files a static host reads beside the pages (the sitemap,
 // robots.txt, a 404 page at the root), then a check that every page was written as real
 // HTML. The site's address is read back from the home page's canonical link, so it is set
-// in one place: the build's `SITE_URL`.
+// in one place: `site` in the root Cargo.toml.
 import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 

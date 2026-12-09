@@ -194,14 +194,14 @@ fn drive(ctx: &Ctx<'_>, job: &Job, deadline: Instant, time: Duration) -> Outcome
         Err(failure) => return Outcome::failed(failure),
     };
     let started = (|| -> rquickjs::Result<(Promise<'_>, Loop<'_>)> {
-        let devnotes: Object<'_> = ctx.globals().get("__devnotes")?;
-        let phase: Function<'_> = devnotes.get("phase")?;
+        let prelude: Object<'_> = ctx.globals().get("__prelude")?;
+        let phase: Function<'_> = prelude.get("phase")?;
         let given = ctx.json_parse(serde_json::to_string(job).unwrap_or_default())?;
         let promise: Promise<'_> = phase.call((given, functions))?;
         let driven = Loop {
-            next_timer: devnotes.get("nextTimer")?,
-            fire_timers: devnotes.get("fireTimers")?,
-            wake_idle: devnotes.get("wakeIdle")?,
+            next_timer: prelude.get("nextTimer")?,
+            fire_timers: prelude.get("fireTimers")?,
+            wake_idle: prelude.get("wakeIdle")?,
         };
         Ok((promise, driven))
     })();
@@ -1114,14 +1114,14 @@ mod tests {
             ("expect({ a: 1 }).toEqual({ a: 2 })", false),
             ("expect([1]).toStrictEqual([1])", true),
             ("expect([1]).toStrictEqual([2])", false),
-            ("expect('DevNotes').toContain('Notes')", true),
+            ("expect('MyNotes').toContain('Notes')", true),
             ("expect([1, 2]).toContain(2)", true),
             ("expect([{ a: 1 }]).toContain({ a: 1 })", false),
             ("expect(null).toContain(1)", false),
             ("expect([{ a: 1 }]).toContainEqual({ a: 1 })", true),
             ("expect([{ a: 1 }]).toContainEqual({ a: 2 })", false),
-            ("expect('DevNotes').toMatch(/notes/i)", true),
-            ("expect('DevNotes').toMatch('notes')", false),
+            ("expect('MyNotes').toMatch(/notes/i)", true),
+            ("expect('MyNotes').toMatch('notes')", false),
             ("expect({ a: 1, b: { c: 2, d: 3 } }).toMatchObject({ b: { c: 2 } })", true),
             ("expect({ a: [1, 2] }).toMatchObject({ a: [1] })", false),
             ("expect({ a: 1 }).toMatchObject({ b: undefined })", false),
@@ -1446,8 +1446,8 @@ mod tests {
                 ("require('csv-parse/lib/sync')('a,b\\n1,2', { columns: true })", r#"[{"a":"1","b":"2"}]"#),
                 ("require('csv-parse/sync').parse('a,b\\n1,2')", r#"[["a","b"],["1","2"]]"#),
                 (
-                    "[Buffer.from('DevNotes').toString('base64'), require('node:buffer').Buffer === Buffer]",
-                    r#"["RGV2Tm90ZXM=",true]"#,
+                    "[Buffer.from('Notebook').toString('base64'), require('node:buffer').Buffer === Buffer]",
+                    r#"["Tm90ZWJvb2s=",true]"#,
                 ),
                 (
                     "(() => { const events = new (require('events'))(); let heard = 0; events.on('x', (n) => { heard = n; }); events.emit('x', 3); return heard; })()",

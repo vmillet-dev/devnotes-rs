@@ -45,7 +45,7 @@ pub const SCROLLBAR: i32 = 18;
 
 closed_enum! {
     /// How many lines a card shows of its note: the library's choice
-    /// (`devnotes.notes.previewLines`), since the board's loose cards are stored there in pixels.
+    /// (`<slug>.notes.previewLines`), since the board's loose cards are stored there in pixels.
     pub enum PreviewLines {
         Three = "3",
         #[default]

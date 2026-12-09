@@ -1,5 +1,5 @@
 //! The application's settings, read from its preferences under their reference keys
-//! (`devnotes.<setting>`), and the draft the preferences panel edits. A setting joins this
+//! (`<slug>.<setting>`), and the draft the preferences panel edits. A setting joins this
 //! struct with the screen that reads it; the file keeps the others untouched.
 
 use engine::notes::kind::NoteKind;
@@ -152,33 +152,33 @@ impl Default for Settings {
     }
 }
 
-const LOCALE: &str = "devnotes.locale";
-const THEME: &str = "devnotes.theme";
-const DENSITY: &str = "devnotes.density";
-const AREA: &str = "devnotes.area";
-const RAIL: &str = "devnotes.libraryRailWidth";
-const RAIL_SHOWN: &str = "devnotes.showLibraryRail";
-const EDITOR_FULLSCREEN: &str = "devnotes.editorFullscreen";
-const EDITOR_PANEL_WIDTH: &str = "devnotes.editorPanelWidth";
-const EDITOR_HEADER_FOLDED: &str = "devnotes.editorHeaderFolded";
-const EDITOR_FIELDS_OPEN: &str = "devnotes.editorFieldsPanel";
-const EDITOR_DETAILS_OPEN: &str = "devnotes.editorDetails";
-const HTTP_REQUEST_SHARE: &str = "devnotes.httpRequestShare";
-const HISTORY_LIST_WIDTH_KEY: &str = "devnotes.httpHistoryListWidth";
-const CODE_INDENT: &str = "devnotes.codeIndent";
-const CODE_WRAP: &str = "devnotes.codeWrap";
-const DEFAULT_NOTE_KIND: &str = "devnotes.defaultNoteKind";
-const START_WITH_SYSTEM: &str = "devnotes.startWithSystem";
-const MINIMIZE_TO_TRAY: &str = "devnotes.minimizeToTray";
-const CLOSE_TO_TRAY: &str = "devnotes.closeToTray";
-const SHOW_PINNED_FIRST: &str = "devnotes.showPinnedFirst";
-const AUTOMATIC_BACKUPS: &str = "devnotes.automaticBackups";
-const COPY_CONFIRMATION: &str = "devnotes.copyConfirmation";
-const UPDATE_NOTIFICATIONS: &str = "devnotes.updateNotifications";
-const SKIPPED_UPDATE: &str = "devnotes.skippedUpdate";
-const CALC_DECIMALS: &str = "devnotes.calcDecimals";
-const CALC_NUMBER_FORMAT: &str = "devnotes.calcNumberFormat";
-const CALC_DATE_FORMAT: &str = "devnotes.calcDateFormat";
+const LOCALE: &str = "locale";
+const THEME: &str = "theme";
+const DENSITY: &str = "density";
+const AREA: &str = "area";
+const RAIL: &str = "libraryRailWidth";
+const RAIL_SHOWN: &str = "showLibraryRail";
+const EDITOR_FULLSCREEN: &str = "editorFullscreen";
+const EDITOR_PANEL_WIDTH: &str = "editorPanelWidth";
+const EDITOR_HEADER_FOLDED: &str = "editorHeaderFolded";
+const EDITOR_FIELDS_OPEN: &str = "editorFieldsPanel";
+const EDITOR_DETAILS_OPEN: &str = "editorDetails";
+const HTTP_REQUEST_SHARE: &str = "httpRequestShare";
+const HISTORY_LIST_WIDTH_KEY: &str = "httpHistoryListWidth";
+const CODE_INDENT: &str = "codeIndent";
+const CODE_WRAP: &str = "codeWrap";
+const DEFAULT_NOTE_KIND: &str = "defaultNoteKind";
+const START_WITH_SYSTEM: &str = "startWithSystem";
+const MINIMIZE_TO_TRAY: &str = "minimizeToTray";
+const CLOSE_TO_TRAY: &str = "closeToTray";
+const SHOW_PINNED_FIRST: &str = "showPinnedFirst";
+const AUTOMATIC_BACKUPS: &str = "automaticBackups";
+const COPY_CONFIRMATION: &str = "copyConfirmation";
+const UPDATE_NOTIFICATIONS: &str = "updateNotifications";
+const SKIPPED_UPDATE: &str = "skippedUpdate";
+const CALC_DECIMALS: &str = "calcDecimals";
+const CALC_NUMBER_FORMAT: &str = "calcNumberFormat";
+const CALC_DATE_FORMAT: &str = "calcDateFormat";
 
 /// The number format that follows the language on screen.
 pub const CALC_LANGUAGE: &str = "language";
@@ -425,13 +425,13 @@ mod tests {
 
         chosen.write(&mut preferences);
 
-        assert_eq!(preferences.get("devnotes.theme"), Some("light"));
-        assert_eq!(preferences.get("devnotes.httpRequestShare"), Some("42.3"));
-        assert_eq!(preferences.get("devnotes.area"), Some("http"));
-        assert_eq!(preferences.get("devnotes.closeToTray"), Some("false"));
-        assert_eq!(preferences.get("devnotes.calcDecimals"), Some("3"));
-        assert_eq!(preferences.get("devnotes.shortcut.canvas.pin"), Some("J"));
-        assert_eq!(preferences.get("devnotes.shortcut.canvas.copy"), None);
+        assert_eq!(preferences.get("theme"), Some("light"));
+        assert_eq!(preferences.get("httpRequestShare"), Some("42.3"));
+        assert_eq!(preferences.get("area"), Some("http"));
+        assert_eq!(preferences.get("closeToTray"), Some("false"));
+        assert_eq!(preferences.get("calcDecimals"), Some("3"));
+        assert_eq!(preferences.get("shortcut.canvas.pin"), Some("J"));
+        assert_eq!(preferences.get("shortcut.canvas.copy"), None);
         assert_eq!(Settings::read(&preferences), chosen);
     }
 
@@ -441,7 +441,7 @@ mod tests {
         let read = |value: Option<&str>| {
             let mut preferences = Preferences::default();
             if let Some(value) = value {
-                preferences.set("devnotes.automaticBackups", value);
+                preferences.set("automaticBackups", value);
             }
             Settings::read(&preferences).automatic_backups
         };
@@ -453,7 +453,7 @@ mod tests {
     #[test]
     fn an_unknown_value_is_the_default() {
         let mut preferences = Preferences::default();
-        preferences.set("devnotes.theme", "sepia");
+        preferences.set("theme", "sepia");
 
         assert_eq!(Settings::read(&preferences).theme, Appearance::System);
     }
@@ -510,7 +510,7 @@ mod tests {
             ("-3", RAIL_DEFAULT),
             ("", RAIL_DEFAULT),
         ] {
-            assert_eq!(stored("devnotes.libraryRailWidth", written).rail_width, width, "{written}");
+            assert_eq!(stored("libraryRailWidth", written).rail_width, width, "{written}");
         }
     }
 
@@ -529,16 +529,16 @@ mod tests {
             ("NaN", 0),
             ("half", 0),
         ] {
-            assert_eq!(stored("devnotes.httpRequestShare", written).http_request_share, share, "{written}");
+            assert_eq!(stored("httpRequestShare", written).http_request_share, share, "{written}");
         }
     }
 
     #[test]
     fn a_number_that_does_not_read_is_the_default() {
-        assert_eq!(stored("devnotes.editorPanelWidth", "wide").editor_panel_width, 0);
-        assert_eq!(stored("devnotes.httpHistoryListWidth", "wide").history_list_width, 380);
+        assert_eq!(stored("editorPanelWidth", "wide").editor_panel_width, 0);
+        assert_eq!(stored("httpHistoryListWidth", "wide").history_list_width, 380);
         for (written, places) in [("auto", None), ("", None), ("2", Some(2)), ("-1", None)] {
-            assert_eq!(stored("devnotes.calcDecimals", written).calc_decimals, places, "{written}");
+            assert_eq!(stored("calcDecimals", written).calc_decimals, places, "{written}");
         }
     }
 
@@ -563,11 +563,10 @@ mod tests {
             ("updateNotifications", true, |s| s.update_notifications),
         ];
         for (name, shipped, read) in switches {
-            let key = format!("devnotes.{name}");
             let moves = if shipped { "false" } else { "true" };
-            assert_eq!(read(&stored(&key, moves)), !shipped, "{name}");
+            assert_eq!(read(&stored(name, moves)), !shipped, "{name}");
             for other in ["", "1", "0", "TRUE", "False", if shipped { "true" } else { "false" }] {
-                assert_eq!(read(&stored(&key, other)), shipped, "{name} {other}");
+                assert_eq!(read(&stored(name, other)), shipped, "{name} {other}");
             }
         }
     }
@@ -595,10 +594,10 @@ mod tests {
     fn a_key_put_back_leaves_the_file() {
         let mut preferences = Preferences::default();
         Settings { bindings: moved_key(), ..Settings::default() }.write(&mut preferences);
-        assert!(preferences.get("devnotes.shortcut.canvas.pin").is_some());
+        assert!(preferences.get("shortcut.canvas.pin").is_some());
 
         Settings::default().write(&mut preferences);
-        assert_eq!(preferences.get("devnotes.shortcut.canvas.pin"), None);
+        assert_eq!(preferences.get("shortcut.canvas.pin"), None);
     }
 
     #[test]

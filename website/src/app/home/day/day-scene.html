@@ -220,8 +220,8 @@
       <div class="line ch" style="--d: 0.8s">
         <u>2</u><s>{{ indent }}listen <em style="--d: 2.2s">80</em>;</s>
       </div>
-      <div class="line ch" style="--d: 1.1s"><u>3</u><s>{{ indent }}server_name devnotes.fr;</s></div>
-      <div class="line"><u>4</u><s>{{ indent }}root /var/www/devnotes;</s></div>
+      <div class="line ch" style="--d: 1.1s"><u>3</u><s>{{ indent }}server_name example.org;</s></div>
+      <div class="line"><u>4</u><s>{{ indent }}root /var/www/site;</s></div>
       <div class="line ch" style="--d: 1.4s">
         <u>5</u><s>{{ indent }}gzip <em style="--d: 2.4s">off</em>;</s>
       </div>
@@ -235,14 +235,14 @@
         <u>2</u><s>{{ indent }}listen <em style="--d: 2.2s">443 ssl</em>;</s>
       </div>
       <div class="line ch" style="--d: 1.1s">
-        <u>3</u><s>{{ indent }}server_name devnotes.fr<em style="--d: 2.3s"> www.devnotes.fr</em>;</s>
+        <u>3</u><s>{{ indent }}server_name example.org<em style="--d: 2.3s"> www.example.org</em>;</s>
       </div>
-      <div class="line"><u>4</u><s>{{ indent }}root /var/www/devnotes;</s></div>
+      <div class="line"><u>4</u><s>{{ indent }}root /var/www/site;</s></div>
       <div class="line ch" style="--d: 1.4s">
         <u>5</u><s>{{ indent }}gzip <em style="--d: 2.4s">on</em>;</s>
       </div>
       <div class="line add" style="--d: 1.7s">
-        <u>6</u><s>{{ indent }}ssl_certificate /etc/ssl/devnotes.pem;</s>
+        <u>6</u><s>{{ indent }}ssl_certificate /etc/ssl/site.pem;</s>
       </div>
       <div class="line"><u>7</u><s>{{ close }}</s></div>
     </div>

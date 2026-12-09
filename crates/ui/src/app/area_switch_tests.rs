@@ -4,11 +4,11 @@ use egui_kittest::kittest::Queryable;
 
 use super::tests::{click, open_library};
 
-fn switches(harness: &egui_kittest::Harness<'_, super::DevNotesApp>) -> usize {
+fn switches(harness: &egui_kittest::Harness<'_, super::App>) -> usize {
     harness.query_all_by(|node| node.author_id() == Some("area-switch")).count()
 }
 
-fn top(harness: &egui_kittest::Harness<'_, super::DevNotesApp>) -> f32 {
+fn top(harness: &egui_kittest::Harness<'_, super::App>) -> f32 {
     harness
         .get_by(|node| node.author_id() == Some("area-option-notes"))
         .rect()
@@ -42,7 +42,7 @@ fn each_area_is_reached_from_the_switch_of_its_rail() {
 }
 
 /// Where the three buttons are drawn, the area `area` on screen.
-fn places(harness: &mut egui_kittest::Harness<'_, super::DevNotesApp>, area: &str) -> Vec<egui::Rect> {
+fn places(harness: &mut egui_kittest::Harness<'_, super::App>, area: &str) -> Vec<egui::Rect> {
     click(harness, area);
     ["area-option-notes", "area-option-tools", "area-option-http"]
         .map(|author_id| harness.get_by(|node| node.author_id() == Some(author_id)).rect())
@@ -67,7 +67,7 @@ fn the_switch_is_at_one_place_and_one_size_on_every_area() {
 
 /// The two halves of a split button, and the one rounded outline it is drawn in.
 fn halves(
-    harness: &mut egui_kittest::Harness<'_, super::DevNotesApp>,
+    harness: &mut egui_kittest::Harness<'_, super::App>,
     area: &str,
     ids: [&str; 2],
 ) -> [egui::Rect; 2] {

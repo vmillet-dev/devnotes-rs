@@ -18,7 +18,7 @@ import { Lang, OTHER, french } from '../core/lang';
 import { Language } from '../core/language';
 import { ScrollFrame } from '../core/scroll-frame';
 import { Seo } from '../core/seo';
-import { absolute } from '../core/site';
+import { NAME, absolute } from '../core/site';
 import { DOC_INDEX, docGroups, docPath } from './doc-index';
 import { search, searchIndex } from './doc-search';
 import { questions } from './faq';
@@ -31,14 +31,14 @@ const READ_LINE = 140;
 
 const FR = {
   docs: 'Documentation',
-  title: (page: string) => `${page} – Documentation de DevNotes`,
-  home: 'Documentation de DevNotes',
+  title: (page: string) => `${page} – Documentation de ${NAME}`,
+  home: `Documentation de ${NAME}`,
   search: 'Rechercher dans la documentation',
   placeholder: 'Rechercher',
   none: (query: string) => `Aucune section ne parle de « ${query} ».`,
   found: (count: number) => (count === 1 ? 'Une section' : `${count} sections`),
   crumbs: 'Fil d’Ariane',
-  checked: 'Vérifié sur DevNotes',
+  checked: `Vérifié sur ${NAME}`,
   pager: 'Pages voisines',
   previous: 'Précédent',
   next: 'Suivant',
@@ -47,14 +47,14 @@ const FR = {
 
 const EN: typeof FR = {
   docs: 'Documentation',
-  title: (page: string) => `${page} – DevNotes documentation`,
-  home: 'DevNotes documentation',
+  title: (page: string) => `${page} – ${NAME} documentation`,
+  home: `${NAME} documentation`,
   search: 'Search the documentation',
   placeholder: 'Search the docs',
   none: (query: string) => `No section mentions “${query}”.`,
   found: (count: number) => (count === 1 ? 'One section' : `${count} sections`),
   crumbs: 'Breadcrumb',
-  checked: 'Checked on DevNotes',
+  checked: `Checked on ${NAME}`,
   pager: 'Neighbouring pages',
   previous: 'Previous',
   next: 'Next',

@@ -5,7 +5,9 @@ Before a release, pass the manual checklist (`docs/recette/recette.html`) on bot
 A release is a `workflow_dispatch`. One run writes the changelog, builds and packages every
 system with it, then commits, tags and publishes — there is no step to do by hand between them.
 **The irreversible comes last**: nothing is pushed until every package is built, signed and
-checked, so a release that stops before that leaves nothing to clean up.
+checked, so a release that stops before that leaves nothing to clean up. What these steps rest
+on — the updater, the workflow, the release binary — is
+[docs/architecture/project/releasing.md](architecture/project/releasing.md).
 
 ## The steps
 
@@ -33,7 +35,7 @@ checked, so a release that stops before that leaves nothing to clean up.
    publishes the site again: its download page offers the files of the latest release, whose
    version, sizes and SHA-256 `website/scripts/fetch-release.mjs` reads at build time. A dry run
    does not start it. → "The website" in
-   `docs/architecture.md`.
+   `docs/architecture/project/website.md`.
 
 ## A version on a branch of its own
 

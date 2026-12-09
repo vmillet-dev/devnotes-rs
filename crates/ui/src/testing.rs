@@ -236,6 +236,68 @@ pub(crate) fn serve() -> u16 {
     port
 }
 
+/// A line our crates logged.
+#[derive(Clone)]
+pub(crate) struct Line {
+    pub(crate) thread: std::thread::ThreadId,
+    pub(crate) level: log::Level,
+    pub(crate) target: String,
+    pub(crate) text: String,
+}
+
+/// The one logger of the crate's tests, set by the first that listens: tests run side by side, so
+/// a test reads its own thread's lines, or looks for what it alone could have written.
+pub(crate) struct Heard(std::sync::Mutex<Vec<Line>>);
+
+static HEARD: Heard = Heard(std::sync::Mutex::new(Vec::new()));
+
+/// The crates of the workspace this one runs, whose lines are heard.
+const OURS: [&str; 8] = ["ui", "engine", "platform", "text", "richtext", "drawing", "i18n", "brand"];
+
+impl log::Log for Heard {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        let target = metadata.target();
+        OURS.iter()
+            .any(|ours| target == *ours || target.starts_with(&format!("{ours}::")))
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if self.enabled(record.metadata()) {
+            self.0.lock().unwrap().push(Line {
+                thread: std::thread::current().id(),
+                level: record.level(),
+                target: record.target().to_owned(),
+                text: record.args().to_string(),
+            });
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+impl Heard {
+    /// Every line since the first test listened, whatever the thread.
+    pub(crate) fn lines(&self) -> Vec<Line> {
+        self.0.lock().unwrap().clone()
+    }
+
+    /// What `target` was told on this thread, at its level.
+    pub(crate) fn here(&self, target: &str) -> Vec<(log::Level, String)> {
+        let thread = std::thread::current().id();
+        let lines = self.0.lock().unwrap();
+        let here = lines.iter().filter(|line| line.thread == thread && line.target == target);
+        here.map(|line| (line.level, line.text.clone())).collect()
+    }
+}
+
+/// Every level of our crates, from now on.
+pub(crate) fn listen() -> &'static Heard {
+    if log::set_logger(&HEARD).is_ok() {
+        log::set_max_level(log::LevelFilter::Trace);
+    }
+    &HEARD
+}
+
 /// A 4 × 4 PNG: what `/image` answers.
 fn picture() -> Vec<u8> {
     let mut bytes = std::io::Cursor::new(Vec::new());

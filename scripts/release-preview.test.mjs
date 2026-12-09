@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
 import { preview, renamed } from './release-preview.mjs';
+import { name } from './names.mjs';
+
+/** The names of the release's files begin with the application's slug. */
+const SLUG = name(readFileSync('Cargo.toml', 'utf8'), 'slug');
 
 const RELEASE = {
   repo: 'owner/name',
@@ -11,16 +16,16 @@ const RELEASE = {
   subject: 'Website: language button named in full (#1652)',
   diff: '+## [1.2.0] - 2026-12-01\n+\n+- Tabs: raised (#1)',
   prompt: '### ✨ Added\n\n- Tabs: raised (#1)\n',
-  files: ['devnotes-1.2.0-linux', 'latest.json'],
+  files: [`${SLUG}-1.2.0-linux`, 'latest.json'],
 };
 
 describe('renamed', () => {
   it('puts the new version in the names of the last release', () => {
-    const files = ['devnotes_1.1.0_x64-setup.exe', 'devnotes-1.1.0-linux', 'latest.json'];
+    const files = [`${SLUG}_1.1.0_x64-setup.exe`, `${SLUG}-1.1.0-linux`, 'latest.json'];
 
     assert.deepEqual(renamed(files, '1.1.0', '1.2.0'), [
-      'devnotes_1.2.0_x64-setup.exe',
-      'devnotes-1.2.0-linux',
+      `${SLUG}_1.2.0_x64-setup.exe`,
+      `${SLUG}-1.2.0-linux`,
       'latest.json',
     ]);
   });
@@ -36,7 +41,7 @@ describe('preview', () => {
       '`chore(release): v1.2.0`',
       '`v1.2.0`, sur ce commit',
       'https://github.com/owner/name/compare/v1.1.0...v1.2.0',
-      '`devnotes-1.2.0-linux`<br>`latest.json`',
+      `\`${SLUG}-1.2.0-linux\`<br>\`latest.json\``,
     ]) {
       assert.ok(text.includes(said), said);
     }

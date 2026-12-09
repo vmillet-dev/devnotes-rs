@@ -221,7 +221,7 @@ pub enum PeopleExport {
     Failed { problem: FileProblem },
 }
 
-/// The seed as it is written, hashed: « devnotes » is a seed like `42` is.
+/// The seed as it is written, hashed: « hello » is a seed like `42` is.
 fn seed_number(seed: &str) -> u32 {
     super::generate::fnv1a(seed)
 }
@@ -636,12 +636,12 @@ s:Ba
 
     #[test]
     fn the_same_seed_gives_the_same_person_and_another_gives_another() {
-        assert_eq!(drawn("devnotes"), drawn("devnotes"));
-        assert_ne!(drawn("devnotes"), drawn("devnotes2"));
+        assert_eq!(drawn("seed"), drawn("seed"));
+        assert_ne!(drawn("seed"), drawn("seed2"));
         // All year: only the year of « today » is read.
         assert_eq!(
-            generate(&asked("devnotes"), NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()).person,
-            generate(&asked("devnotes"), NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()).person
+            generate(&asked("seed"), NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()).person,
+            generate(&asked("seed"), NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()).person
         );
     }
 
@@ -1219,7 +1219,7 @@ s:Ba
     /// What « Copier en JSON » writes: stable names, and the very person of the card.
     #[test]
     fn the_json_names_its_fields_as_the_note_documents_them() {
-        let answer = generate(&asked("devnotes"), today());
+        let answer = generate(&asked("seed"), today());
         let json: serde_json::Value = serde_json::from_str(&answer.json).unwrap();
 
         for field in [
@@ -1246,7 +1246,7 @@ s:Ba
         assert_eq!(json["company"]["identifiers"][2]["kind"], "vat");
 
         // A country without an IBAN writes none, and what it has instead.
-        let american = generate(&asked_in(Country::Us, "devnotes"), today());
+        let american = generate(&asked_in(Country::Us, "seed"), today());
         let json: serde_json::Value = serde_json::from_str(&american.json).unwrap();
         assert!(json["bank"]["iban"].is_null());
         assert_eq!(json["bank"]["local"][0]["kind"], "routingNumber");
@@ -1255,10 +1255,10 @@ s:Ba
 
     #[test]
     fn an_export_holds_as_many_people_as_asked_the_first_being_the_card_s() {
-        let (json, count) = exported(&asked("devnotes"), &[], 5, PeopleFormat::Json, today());
+        let (json, count) = exported(&asked("seed"), &[], 5, PeopleFormat::Json, today());
         let people: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
         assert_eq!((people.len(), count), (5, 5));
-        assert_eq!(people[0]["surname"], drawn("devnotes").surname);
+        assert_eq!(people[0]["surname"], drawn("seed").surname);
         assert_ne!(people[0], people[1]);
         assert!(people.iter().all(|person| person["country"] == "FR"));
 
@@ -1272,7 +1272,7 @@ s:Ba
     #[test]
     fn an_export_of_several_countries_gives_each_its_turn() {
         let (json, _) = exported(
-            &asked("devnotes"),
+            &asked("seed"),
             &[Country::It, Country::Fr, Country::Us],
             7,
             PeopleFormat::Json,
@@ -1282,14 +1282,14 @@ s:Ba
         let countries: Vec<&str> = people.iter().map(|person| person["country"].as_str().unwrap()).collect();
 
         assert_eq!(countries, ["FR", "IT", "US", "FR", "IT", "US", "FR"]);
-        assert_eq!(people[0]["surname"], drawn("devnotes").surname);
+        assert_eq!(people[0]["surname"], drawn("seed").surname);
         assert_eq!(people[1]["identifiers"][0]["kind"], "codiceFiscale");
         assert!(people[2]["bank"]["iban"].is_null());
     }
 
     #[test]
     fn a_csv_has_a_header_a_row_a_person_and_quotes_what_holds_a_comma() {
-        let (csv, _) = exported(&asked("devnotes"), &[Country::Gb], 4, PeopleFormat::Csv, today());
+        let (csv, _) = exported(&asked("seed"), &[Country::Gb], 4, PeopleFormat::Csv, today());
         let rows: Vec<&str> = csv.trim_end().split("\r\n").collect();
 
         assert_eq!(rows.len(), 5);
@@ -1314,7 +1314,7 @@ s:Ba
             format: PeopleFormat::Csv,
             separator: CsvSeparator::Semicolon,
         };
-        let (csv, _) = super::exported(&asked("devnotes"), &batch, today(), data::library());
+        let (csv, _) = super::exported(&asked("seed"), &batch, today(), data::library());
         let rows: Vec<&str> = csv.trim_end().split("\r\n").collect();
 
         assert!(rows[0].starts_with("\u{feff}country;sex;surname;givenNames"));
@@ -1331,13 +1331,13 @@ s:Ba
             |format| PeopleBatch { countries: Vec::new(), count: 2, format, separator: CsvSeparator::Comma };
 
         assert_eq!(
-            export(&asked("devnotes"), &batch(PeopleFormat::Csv), &path.to_string_lossy(), today(),),
+            export(&asked("seed"), &batch(PeopleFormat::Csv), &path.to_string_lossy(), today(),),
             PeopleExport::Written { people: 2 }
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 3);
         assert_eq!(
             export(
-                &asked("devnotes"),
+                &asked("seed"),
                 &batch(PeopleFormat::Json),
                 &folder.path().join("absent").join("people.json").to_string_lossy(),
                 today(),
@@ -1349,7 +1349,7 @@ s:Ba
     /// The service draws from the lists compiled in: the same person as from the library.
     #[test]
     fn the_lists_compiled_in_draw_the_same_person_for_a_seed() {
-        let request = asked("devnotes");
+        let request = asked("seed");
         assert_eq!(super::generate(&request, today()), generate(&request, today()));
     }
 

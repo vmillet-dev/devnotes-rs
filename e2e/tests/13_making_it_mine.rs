@@ -18,7 +18,7 @@ fn making_it_mine() {
     the_window(&mut app);
     what_the_about_menu_says(&mut app);
 
-    step("*File → Quit* asks for a second click, and ends DevNotes", || {
+    step("*File → Quit* asks for a second click, and ends the application", || {
         app.quit_from_the_menu();
     });
 }
@@ -255,11 +255,12 @@ fn the_areas(app: &mut App) {
     });
 }
 
-/// macOS keeps its own three buttons: the steps that press DevNotes' own say what it shows instead.
+/// macOS keeps its own three buttons: the steps that press the application's own say what it shows
+/// instead.
 fn the_window(app: &mut App) {
     if cfg!(target_os = "macos") {
         step("the window wears the system's own buttons", || {
-            app.expect(|s| !s.own_window_controls(), "DevNotes draws none of its own");
+            app.expect(|s| !s.own_window_controls(), "the application draws none of its own");
         });
         return;
     }
@@ -291,7 +292,7 @@ fn the_window(app: &mut App) {
         app.window().expect_back("the window went out of sight and is back");
     });
 
-    step("closed, with « Close to tray » off, it ends DevNotes", || {
+    step("closed, with « Close to tray » off, it ends the application", || {
         app.prefs().change(|prefs| prefs.flip(Switch::CloseToTray));
         app.window().close_for_good();
         app.start_after_the_end();
