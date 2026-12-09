@@ -318,6 +318,7 @@
       "codeBlock": "Code block (Ctrl+Alt+C)",
       "codeLanguage": "Code block language",
       "table": "Insert a table",
+      "image": "Insert an image",
       "addRow": "+ Row",
       "addColumn": "+ Column",
       "deleteRow": "− Row",
@@ -325,7 +326,9 @@
       "deleteTable": "Delete the table",
       "linkText": "Text",
       "linkAddress": "Link address",
-      "linkApply": "Apply"
+      "linkApply": "Apply",
+      "imageAlt": "Image description",
+      "imageAltHint": "What the image shows…"
     },
     "languageLabel": "Content format",
     "placementLabel": "Location",

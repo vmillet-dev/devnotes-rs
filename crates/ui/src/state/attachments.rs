@@ -39,14 +39,27 @@ pub(crate) fn is_shown_type(mime: &str) -> bool {
     SHOWN.contains(&mime)
 }
 
-/// What the strip asks.
+/// The files of D28's list, as the system's dialog offers them.
+const IMAGE_EXTENSIONS: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svg"];
+
+/// Where a file goes once attached: an image put in a Note's text is drawn there, anything else
+/// is in the strip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Strip,
+    Text,
+}
+
+/// What the strip and the Note's text ask.
 #[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Asked {
     /// From the system's dialog.
     Pick,
-    Dropped(Vec<PathBuf>),
+    /// An image from the system's dialog, for the Note's text.
+    PickImage,
+    Dropped(Vec<PathBuf>, Place),
     /// Named after its moment, by the state, which holds the clock.
-    Pasted(Arc<ColorImage>),
+    Pasted(Arc<ColorImage>, Place),
     Open(String),
     Save(String),
     Remove(String),
@@ -54,6 +67,8 @@ pub enum Asked {
     Zoom(bool),
     /// An image the Note's text shows, seen at its size.
     ZoomShown(String),
+    /// The image attached for the text is in it.
+    Placed(String),
 }
 
 /// What is left to attach once the note has a row.
@@ -90,10 +105,12 @@ pub struct AttachmentsState {
     note: Option<String>,
     list: Vec<Attachment>,
     reading: Option<Pending<Vec<Attachment>>>,
-    queue: VecDeque<ToAttach>,
+    queue: VecDeque<(ToAttach, Place)>,
     /// One at a time: the strip says so.
-    attaching: Option<Pending<Attachment>>,
-    picking: Vec<Pending<Option<PathBuf>>>,
+    attaching: Option<(Place, Pending<Attachment>)>,
+    picking: Vec<(Place, Pending<Option<PathBuf>>)>,
+    /// An image attached for the text, until the editor put it there.
+    for_text: Option<Attachment>,
     removing: Vec<(String, Pending<()>)>,
     saving: Vec<Saving>,
     opening: Vec<Pending<PathBuf>>,
@@ -124,6 +141,10 @@ impl AttachmentsState {
             Image::Shown(texture) => Some(texture),
             _ => None,
         }
+    }
+
+    pub fn for_text(&self) -> Option<&Attachment> {
+        self.for_text.as_ref()
     }
 
     /// The image of the Note's text the lightbox shows, by id, and its name.
@@ -166,10 +187,17 @@ impl AttachmentsState {
         match asked {
             Asked::Pick => {
                 let dialog = Arc::clone(dialog);
-                self.picking.push(backend.compute(move |_| Ok(dialog.open())));
+                self.picking.push((Place::Strip, backend.compute(move |_| Ok(dialog.open()))));
             }
-            Asked::Dropped(paths) => self.queue.extend(paths.into_iter().map(ToAttach::File)),
-            Asked::Pasted(image) => self.queue.push_back(ToAttach::Image(pasted_name, image)),
+            Asked::PickImage => {
+                let dialog = Arc::clone(dialog);
+                let picked = backend.compute(move |_| Ok(dialog.open_of(&IMAGE_EXTENSIONS)));
+                self.picking.push((Place::Text, picked));
+            }
+            Asked::Dropped(paths, place) => {
+                self.queue.extend(paths.into_iter().map(|path| (ToAttach::File(path), place)));
+            }
+            Asked::Pasted(image, place) => self.queue.push_back((ToAttach::Image(pasted_name, image), place)),
             Asked::Open(id) => self.opening.push(api::attachments::decrypted_copy(backend, id)),
             Asked::Save(id) => self.save(backend, dialog, id),
             Asked::Remove(id) => {
@@ -182,6 +210,11 @@ impl AttachmentsState {
                 self.zoomed_shown = None;
             }
             Asked::ZoomShown(id) => self.zoomed_shown = Some(id),
+            Asked::Placed(id) => {
+                if self.for_text.as_ref().is_some_and(|image| image.id == id) {
+                    self.for_text = None;
+                }
+            }
         }
     }
 
@@ -236,6 +269,7 @@ impl AttachmentsState {
         self.preview = None;
         self.zoomed = false;
         self.zoomed_shown = None;
+        self.for_text = None;
         self.reading = None;
         self.load(backend);
     }
@@ -259,12 +293,12 @@ impl AttachmentsState {
 
     fn adopt_picked(&mut self, reports: &mut Reports<'_>) {
         let queue = &mut self.queue;
-        self.picking.retain_mut(|pending| {
+        self.picking.retain_mut(|(place, pending)| {
             let Some(answer) = pending.poll() else {
                 return true;
             };
             match answer {
-                Ok(Some(path)) => queue.push_back(ToAttach::File(path)),
+                Ok(Some(path)) => queue.push_back((ToAttach::File(path), *place)),
                 Ok(None) => {}
                 Err(error) => reports.errors.report(keys::errors::ATTACH_FAILED, &error),
             }
@@ -276,19 +310,23 @@ impl AttachmentsState {
         let Some(note) = self.note.clone().filter(|_| self.attaching.is_none()) else {
             return;
         };
-        self.attaching = match self.queue.pop_front() {
-            Some(ToAttach::File(path)) => Some(api::attachments::attach(backend, note, &path)),
-            Some(ToAttach::Image(name, image)) => {
-                Some(api::attachments::attach_image(backend, note, name, &image))
-            }
-            None => None,
-        };
+        self.attaching = self.queue.pop_front().map(|(file, place)| {
+            let attaching = match file {
+                ToAttach::File(path) => api::attachments::attach(backend, note, &path),
+                ToAttach::Image(name, image) => api::attachments::attach_image(backend, note, name, &image),
+            };
+            (place, attaching)
+        });
     }
 
-    /// The file name is announced, and an image shown: otherwise attaching is only visible in
-    /// the strip.
+    /// The file name is announced, and an image shown, in the text it was put in or in the strip:
+    /// otherwise attaching is only visible in the strip.
     fn adopt_attached(&mut self, backend: &Backend, reports: &mut Reports<'_>) {
-        let Some(answer) = self.attaching.as_mut().and_then(Pending::poll) else {
+        let Some((place, answer)) = self
+            .attaching
+            .as_mut()
+            .and_then(|(place, pending)| Some((*place, pending.poll()?)))
+        else {
             return;
         };
         self.attaching = None;
@@ -298,7 +336,12 @@ impl AttachmentsState {
                 reports.revision.bump();
                 let said = Message::new(keys::attachments::ADDED).with("name", added.file_name.as_str());
                 reports.status.report(said);
-                if is_shown(&added) {
+                if !is_shown(&added) {
+                    return;
+                }
+                if place == Place::Text {
+                    self.for_text = Some(added);
+                } else {
                     self.toggle_preview(backend, added.id);
                 }
             }

@@ -626,6 +626,138 @@ fn an_attached_image_double_clicked_is_seen_at_its_size_and_takes_a_width() {
     assert!(stored(&harness, &id).contains("?w=50)\n\n![perdue]"));
 }
 
+fn attached(harness: &Harness<'_>, id: &str) -> Vec<engine::attachments::model::Attachment> {
+    let id = id.to_owned();
+    engine::db::run_here(harness.state().backend.engine(), move |engine| {
+        engine::attachments::list_attachments(engine, &id)
+    })
+    .unwrap()
+}
+
+fn strip(harness: &Harness<'_>) -> Vec<String> {
+    harness
+        .query_all_by(|node| node.author_id() == Some("attachment-open"))
+        .map(|node| node.accesskit_node().label().unwrap_or_default())
+        .collect()
+}
+
+/// A 40 × 20 picture in `folder`.
+fn picture_file(folder: &std::path::Path) -> std::path::PathBuf {
+    let path = folder.join("schema.png");
+    image::RgbaImage::from_pixel(40, 20, image::Rgba([40, 160, 240, 255]))
+        .save(&path)
+        .unwrap();
+    path
+}
+
+fn paste_picture(harness: &mut Harness<'_>) {
+    let image = egui::ColorImage::filled([40, 20], egui::Color32::RED);
+    harness.event(egui::Event::PasteImage(std::sync::Arc::new(image)));
+    settle(harness);
+}
+
+/// Once the image is drawn in the text: how the Note names it.
+fn put_in(harness: &mut Harness<'_>, id: &str) -> String {
+    crate::notes::bench::until(harness, "the image drawn in the text", |harness| {
+        present(harness, "rich-embed") && (drawn(harness).width() - 40.0).abs() < 1.0
+    });
+    let image = attached(harness, id)
+        .into_iter()
+        .find(|file| file.mime_type == "image/png")
+        .unwrap();
+    format!("![]({}{})", richtext::picture::ATTACHMENT_SOURCE, image.id)
+}
+
+#[test]
+fn an_image_pasted_into_a_note_is_drawn_at_the_caret_and_the_text_goes_on_past_it() {
+    let (mut harness, id) = note("avant");
+    at_end(&mut harness);
+
+    paste_picture(&mut harness);
+    let image = put_in(&mut harness, &id);
+    type_in(&mut harness, "après");
+
+    assert!(strip(&harness).is_empty(), "drawn in the text, not in the strip");
+    assert!(!present(&harness, "attachment-zoom"));
+    click_id(&mut harness, "editor-close");
+    assert_eq!(stored(&harness, &id), format!("avant\n\n{image}\n\naprès"));
+}
+
+#[test]
+fn a_picture_dropped_on_a_note_goes_in_its_text_and_another_file_in_the_strip() {
+    let (mut harness, id) = note("avant");
+    at_end(&mut harness);
+    let folder = tempfile::tempdir().unwrap();
+    let runbook = folder.path().join("runbook.txt");
+    std::fs::write(&runbook, "step one\n").unwrap();
+
+    crate::notes::bench::drop_file(&mut harness, &runbook);
+    crate::notes::bench::drop_file(&mut harness, &picture_file(folder.path()));
+    let image = put_in(&mut harness, &id);
+
+    assert_eq!(strip(&harness), ["Open runbook.txt"]);
+    click_id(&mut harness, "editor-close");
+    assert_eq!(stored(&harness, &id), format!("avant\n\n{image}"));
+}
+
+#[test]
+fn the_toolbar_s_image_asks_for_a_picture_and_puts_it_where_the_caret_is() {
+    let (mut harness, id) = note("avant\n\naprès");
+    click_id(&mut harness, "editor-rich");
+    press(&mut harness, Modifiers::COMMAND, Key::Home);
+    press(&mut harness, Modifiers::NONE, Key::End);
+    let folder = tempfile::tempdir().unwrap();
+    let dialog = platform::dialog::Fixed(picture_file(folder.path()));
+    harness.state_mut().state.dialog = std::sync::Arc::new(dialog);
+
+    click_id(&mut harness, "rich-image");
+    let image = put_in(&mut harness, &id);
+
+    click_id(&mut harness, "editor-close");
+    assert_eq!(stored(&harness, &id), format!("avant\n\n{image}\n\naprès"));
+}
+
+#[test]
+fn an_image_put_in_the_text_is_given_words_under_it() {
+    let (mut harness, id) = note("avant");
+    at_end(&mut harness);
+    paste_picture(&mut harness);
+    let image = put_in(&mut harness, &id);
+
+    click_id(&mut harness, "rich-embed-alt");
+    harness
+        .get_by(|node| node.author_id() == Some("rich-embed-alt"))
+        .type_text("le schéma");
+    settle(&mut harness);
+
+    assert_eq!(said(&harness), ["le schéma"]);
+    click_id(&mut harness, "editor-close");
+    assert_eq!(stored(&harness, &id), format!("avant\n\n{}", image.replace("![]", "![le schéma]")));
+}
+
+#[test]
+fn an_image_picked_and_deleted_leaves_the_text_and_its_file_shows_in_the_strip() {
+    let (mut harness, id) = note("avant");
+    at_end(&mut harness);
+    paste_picture(&mut harness);
+    put_in(&mut harness, &id);
+    assert!(strip(&harness).is_empty());
+
+    harness
+        .query_all_by(|node| node.author_id() == Some("rich-embed"))
+        .next()
+        .unwrap()
+        .click();
+    settle(&mut harness);
+    press(&mut harness, Modifiers::NONE, Key::Delete);
+
+    assert!(!present(&harness, "rich-embed"));
+    let listed = strip(&harness);
+    assert!(listed.len() == 1 && listed[0].starts_with("Open capture-"), "{listed:?}");
+    click_id(&mut harness, "editor-close");
+    assert!(!stored(&harness, &id).contains(richtext::picture::ATTACHMENT_SOURCE));
+}
+
 #[test]
 fn a_fence_in_a_language_the_editor_does_not_know_stays_code_and_keeps_its_word() {
     let written = "Avant\n\n```mermaid\ngraph TD\n  A-->B\n```";
@@ -1139,8 +1271,8 @@ fn at_the_panels_narrowest_every_tool_is_inside_it_and_the_text_starts_under_the
             .query_all_by(|node| node.author_id().is_some_and(|id| id.starts_with("rich-")))
             .map(|node| (node.accesskit_node().author_id().unwrap_or_default().to_owned(), node.rect()))
             .collect();
-        // The fourteen tools, « Insert a drawing », and those of the block.
-        assert_eq!(tools.len(), 15 + shown.len(), "{tools:?}");
+        // The fifteen tools, « Insert a drawing », and those of the block.
+        assert_eq!(tools.len(), 16 + shown.len(), "{tools:?}");
         assert!(shown.iter().all(|id| tools.iter().any(|(tool, _)| tool == id)));
         let panel = rect_of(&harness, "editor-panel-edge").center().x;
         let text = rect_of(&harness, "editor-rich");

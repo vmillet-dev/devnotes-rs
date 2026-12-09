@@ -318,6 +318,7 @@
       "codeBlock": "Bloc de code (Ctrl+Alt+C)",
       "codeLanguage": "Langage du bloc de code",
       "table": "Insérer un tableau",
+      "image": "Insérer une image",
       "addRow": "+ Ligne",
       "addColumn": "+ Colonne",
       "deleteRow": "− Ligne",
@@ -325,7 +326,9 @@
       "deleteTable": "Supprimer le tableau",
       "linkText": "Texte",
       "linkAddress": "Adresse du lien",
-      "linkApply": "Appliquer"
+      "linkApply": "Appliquer",
+      "imageAlt": "Description de l’image",
+      "imageAltHint": "Ce que montre l’image…"
     },
     "languageLabel": "Format du contenu",
     "placementLabel": "Emplacement",

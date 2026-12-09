@@ -63,6 +63,7 @@ pub enum Icon {
     Quote,
     Link,
     Table,
+    Image,
     FileText,
     Type,
     Lock,
@@ -210,6 +211,11 @@ impl Icon {
                 "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
                 "M3 9h18",
                 "M3 15h18",
+            ],
+            Self::Image => &[
+                "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+                "M7 9a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+                "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21",
             ],
             Self::FileText => &[
                 "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
@@ -402,7 +408,7 @@ fn rasterise(icon: Icon, pixels: u32) -> Option<ColorImage> {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 81] = [
+    const ALL: [Icon; 82] = [
         Icon::ArrowLeftRight,
         Icon::MoveHorizontal,
         Icon::Sidebar,
@@ -444,6 +450,7 @@ mod tests {
         Icon::Quote,
         Icon::Link,
         Icon::Table,
+        Icon::Image,
         Icon::FileText,
         Icon::Type,
         Icon::Lock,

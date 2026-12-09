@@ -5,7 +5,7 @@ use egui::{ColorImage, Event};
 use egui_kittest::kittest::Queryable;
 use engine::attachments::model::Attachment;
 
-use crate::notes::bench::{Bench, click_id, expanded_area, settle};
+use crate::notes::bench::{Bench, click_id, drop_file, expanded_area, settle};
 use crate::testing;
 
 type Harness = egui_kittest::Harness<'static, Bench>;
@@ -48,25 +48,6 @@ fn files(harness: &Harness, id: &str) -> Vec<Attachment> {
 fn answering(harness: &mut Harness, path: &Path) {
     let dialog = platform::dialog::Fixed(path.to_path_buf());
     harness.state_mut().state.dialog = Arc::new(dialog);
-}
-
-#[derive(Debug)]
-struct Dropped(PathBuf);
-
-impl egui::DroppedFile for Dropped {
-    fn path(&self) -> &Path {
-        &self.0
-    }
-
-    fn bytes(&self) -> Result<Vec<u8>, String> {
-        std::fs::read(&self.0).map_err(|error| error.to_string())
-    }
-}
-
-fn drop_file(harness: &mut Harness, path: &Path) {
-    let file = Dropped(path.to_path_buf());
-    harness.input_mut().dropped_files.push(Arc::new(file));
-    settle(harness);
 }
 
 /// Big enough to be clicked.

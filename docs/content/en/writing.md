@@ -63,6 +63,8 @@ What you type stays with the note, for next time. For a value valid everywhere, 
 
 A note is written formatted, and saved as Markdown. The toolbar and the shortcuts cover the essentials; a pasted code block keeps its language.
 
+An image pasted, dropped on the window or chosen with *Insert an image* goes into the text, where the caret is: it is encrypted and attached to the note, and the attachments strip does not repeat it. Clicked, it is resized by its corners or its sizes and takes an *Image description*; a double click shows it at its size, and <kbd>Delete</kbd> takes it out of the text and back to the strip.
+
 **Formatting a note**
 
 | Keys | Action |
@@ -115,7 +117,7 @@ A drawing is exported (*Export as PNG* or *Export as SVG*), and inserted into a 
 
 ## Attachments
 
-While a note is open, drop a file on the window, use *+ File*, or paste an image: it is encrypted and attached to the note. A file can weigh up to 10 MB. The card shows how many; a preview grows on click, and each attachment opens or is saved elsewhere.
+While a note is open, drop a file on the window, use *+ File*, or paste an image: it is encrypted and attached to the note. In a Note, an image pasted or dropped goes into the text. A file can weigh up to 10 MB. The card shows how many; a preview grows on click, and each attachment opens or is saved elsewhere.
 
 ## Pinning, prioritising, dating
 

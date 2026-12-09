@@ -178,3 +178,23 @@ pub(crate) fn until(
     }
     panic!("{what}: still not true");
 }
+
+#[derive(Debug)]
+struct Dropped(std::path::PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|error| error.to_string())
+    }
+}
+
+/// `path` let go over the window, as the system hands it.
+pub(crate) fn drop_file(harness: &mut Harness<'_, Bench>, path: &std::path::Path) {
+    let file = Dropped(path.to_path_buf());
+    harness.input_mut().dropped_files.push(std::sync::Arc::new(file));
+    settle(harness);
+}

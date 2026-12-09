@@ -174,6 +174,22 @@ impl Rich<'_> {
         drawn_width(&self.0.tree())
     }
 
+    /// Pastes a picture where the caret is: attached, then drawn in the text.
+    pub fn paste_picture(&mut self) {
+        self.0.attachments().paste_picture();
+        self.0.until("the picture is drawn in the Note", |tree| tree.has("rich-embed"));
+    }
+
+    /// From the end of the text, → picks the picture past it and Delete takes it out.
+    pub fn delete_last_picture(&mut self) {
+        self.0.take_keyboard("editor-rich", "the Note's text");
+        self.0.press(Shortcut::TextEnd);
+        self.0.press(Shortcut::Right);
+        self.0.until("the picture is picked", |tree| tree.has("rich-embed-alt"));
+        self.0.press(Shortcut::Delete);
+        self.0.until("the picture leaves the Note", |tree| !tree.has("rich-embed"));
+    }
+
     /// The Note's text, as it is read.
     pub fn expect_text(&mut self, text: &str, says: &str) {
         self.0.expect_eq(|s| s.editor().rich, text, says);
@@ -231,7 +247,7 @@ impl Screen {
         self.0.all("rich-task").into_iter().map(is_on).collect()
     }
 
-    /// The width of the drawing shown in the Note, in points.
+    /// The width of the first drawing or picture shown in the Note, in points.
     pub fn embedded_width(&self) -> Option<f64> {
         self.0.find("rich-embed").and_then(Node::bounds).map(|bounds| bounds.width())
     }

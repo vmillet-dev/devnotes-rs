@@ -8,7 +8,7 @@ use platform::desktop::Opener;
 use platform::dialog::{Fixed, NoDialog};
 
 use super::Area;
-use super::attachments::Asked as Attach;
+use super::attachments::{Asked as Attach, Place};
 use super::held::{Held, held};
 use crate::action::{Action, AppAction, GlobalAction};
 use crate::notes::{Action as Notes, Editing, bench};
@@ -292,7 +292,7 @@ fn with_a_file() -> (Held, String, tempfile::TempDir) {
     let file = directory.path().join("plan.txt");
     std::fs::write(&file, "the plan").unwrap();
     held.notes(Notes::OpenNote(id));
-    attach(&mut held, Attach::Dropped(vec![file]));
+    attach(&mut held, Attach::Dropped(vec![file], Place::Strip));
     let attached = held.state.attachments.list()[0].id.clone();
     (held, attached, directory)
 }
@@ -333,7 +333,7 @@ fn a_file_picked_is_attached_and_a_dialog_cancelled_attaches_none() {
 #[test]
 fn a_file_that_is_not_there_is_not_attached_and_says_so() {
     let (mut held, _, directory) = with_a_file();
-    attach(&mut held, Attach::Dropped(vec![directory.path().join("gone.txt")]));
+    attach(&mut held, Attach::Dropped(vec![directory.path().join("gone.txt")], Place::Strip));
 
     assert_eq!(held.state.attachments.list().len(), 1);
     assert!(held.failed().is_some());
@@ -392,7 +392,7 @@ fn a_picture_attached_is_shown_at_once_until_it_is_removed() {
     image::RgbaImage::from_pixel(4, 4, image::Rgba([240, 160, 40, 255]))
         .save(&picture)
         .unwrap();
-    attach(&mut held, Attach::Dropped(vec![picture]));
+    attach(&mut held, Attach::Dropped(vec![picture], Place::Strip));
     let mut listed = held.state.attachments.list().iter();
     let id = listed.find(|file| file.file_name == "plan.png").unwrap().id.clone();
     assert_eq!(held.state.attachments.preview_id(), Some(id.as_str()));
@@ -403,6 +403,29 @@ fn a_picture_attached_is_shown_at_once_until_it_is_removed() {
     assert_eq!(held.state.attachments.list().len(), 1);
     assert_eq!(held.state.attachments.preview_id(), None);
     assert!(held.state.attachments.zoomed().is_none());
+}
+
+/// The editor puts it in the Note's text; a file that is no image stays in the strip.
+#[test]
+fn a_picture_dropped_for_the_text_waits_for_the_editor_alone() {
+    let (mut held, _, directory) = with_a_file();
+    let picture = directory.path().join("schema.png");
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([40, 160, 240, 255]))
+        .save(&picture)
+        .unwrap();
+    let notes = directory.path().join("notes.txt");
+    std::fs::write(&notes, "à lire").unwrap();
+    attach(&mut held, Attach::Dropped(vec![notes], Place::Text));
+    assert!(held.state.attachments.for_text().is_none());
+    attach(&mut held, Attach::Dropped(vec![picture], Place::Text));
+
+    let id = held.state.attachments.for_text().unwrap().id.clone();
+    assert_eq!(held.state.attachments.list().len(), 3);
+    assert_eq!(held.state.attachments.preview_id(), None, "drawn in the text, not over the strip");
+    attach(&mut held, Attach::Placed("another".to_owned()));
+    assert!(held.state.attachments.for_text().is_some());
+    attach(&mut held, Attach::Placed(id));
+    assert!(held.state.attachments.for_text().is_none());
 }
 
 /// Anything else is opened, not shown.

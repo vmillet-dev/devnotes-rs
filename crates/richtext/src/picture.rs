@@ -35,6 +35,41 @@ pub fn source(src: &str) -> Option<(Source, &str)> {
     Some((source, id.split_once('?').map_or(id, |(id, _)| id)))
 }
 
+/// An image attached to the note, at its own size and with no words yet.
+pub fn attached(id: &str) -> Block {
+    Block::Image { alt: String::new(), src: format!("{ATTACHMENT_SOURCE}{id}"), width: None }
+}
+
+/// Where the image of `src` is, written as it was.
+pub fn find(document: &Document, src: &str) -> Option<Vec<usize>> {
+    let units = edit::units(document).into_iter().filter(|(_, leaf)| !leaf);
+    units
+        .map(|(unit, _)| unit)
+        .find(|unit| matches!(tree::block(document, unit), Some(Block::Image { src: written, .. }) if written == src))
+}
+
+/// What an image says in words: what a card, a search and a screen reader read of it.
+pub fn alt<'a>(document: &'a Document, path: &[usize]) -> Option<&'a str> {
+    match tree::block(document, path)? {
+        Block::Image { alt, .. } => Some(alt),
+        _ => None,
+    }
+}
+
+/// Whether the image says something else now.
+pub fn set_alt(document: &mut Document, path: &[usize], to: &str) -> bool {
+    let Some((blocks, index)) = tree::siblings_mut(document, path) else {
+        return false;
+    };
+    match &mut blocks[index] {
+        Block::Image { alt, .. } if alt != to => {
+            to.clone_into(alt);
+            true
+        }
+        _ => false,
+    }
+}
+
 /// The attachments the Note's images show, in the text's order.
 pub fn attachments(document: &Document) -> Vec<String> {
     let images = edit::units(document).into_iter().filter(|(_, leaf)| !leaf);
@@ -245,6 +280,29 @@ mod tests {
         ));
 
         assert_eq!(attachments(&document), ["one", "two"]);
+    }
+
+    #[test]
+    fn an_attached_image_inserted_is_one_step_and_round_trips_with_its_words() {
+        let mut document = read_note("avant\n\nla_suite {{host}}");
+        let mut history = crate::History::default();
+        let start = Selection::caret(Position { path: vec![0], offset: 5 });
+        history.record(&document, &start);
+        let pasted = Document { blocks: vec![attached("9b1c")] };
+        let selection = edit::insert_document(&mut document, &start, pasted);
+        let image = find(&document, &format!("{ATTACHMENT_SOURCE}9b1c")).unwrap();
+
+        assert!(set_alt(&mut document, &image, "le plan_v2 {{host}}"));
+        assert!(!set_alt(&mut document, &image, "le plan_v2 {{host}}"), "as it was");
+        assert_eq!(alt(&document, &image), Some("le plan_v2 {{host}}"));
+        let written = write(&document);
+        assert_eq!(
+            written,
+            format!("avant\n\n![le plan_v2 {{{{host}}}}]({ATTACHMENT_SOURCE}9b1c)\n\nla_suite {{{{host}}}}")
+        );
+        assert_eq!(write(&read_note(&written)), written);
+        let (undone, _) = history.undo((&document, &selection)).unwrap();
+        assert_eq!(write(&undone), "avant\n\nla_suite {{host}}");
     }
 
     #[test]

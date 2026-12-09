@@ -26,6 +26,8 @@ enum Step {
     Typing,
     /// An image made larger or smaller, from where it was taken to where it is let go.
     Sizing,
+    /// An image's words, typed in a row.
+    Describing,
     Other,
 }
 
@@ -406,6 +408,10 @@ pub(super) struct Shown {
     pub(super) wanted: Vec<(picture::Source, String)>,
     /// The attached image double-clicked, to be seen at its size.
     pub(super) zoomed: Option<String>,
+    /// The image attached for the text, now in it.
+    pub(super) placed: Option<String>,
+    /// « Insert an image »: a file to pick.
+    pub(super) pick_image: bool,
 }
 
 pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Shown {
@@ -413,25 +419,12 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
     let whole = ui.max_rect();
     let mut shown = Shown::default();
     let before = view.changes;
-    let mut bar_ui = ui.new_child(UiBuilder::new().id_salt("rich-toolbar").max_rect(whole));
-    let drawings = state.drawing_choices.value().map_or(&[][..], Vec::as_slice);
-    let mut top = toolbar::show(&mut bar_ui, view, drawings, language).bottom();
-    if view.link.is_some() {
-        let form = Rect::from_min_max(pos2(whole.left(), top), pos2(whole.right(), top + 40.0));
-        let mut form_ui = ui.new_child(UiBuilder::new().id_salt("rich-link").max_rect(form));
-        toolbar::link_form(&mut form_ui, view, language);
-        top = form.bottom();
+    if let Some(image) = state.attachments.for_text() {
+        view.put_attached(&image.id);
+        shown.placed = Some(image.id.clone());
     }
-    if view.search.open {
-        let room = Rect::from_min_max(pos2(whole.left(), top), whole.max);
-        let mut bar_ui = ui.new_child(UiBuilder::new().id_salt("rich-search").max_rect(room));
-        let mut bar = std::mem::take(&mut view.search);
-        if super::search_bar::show(&mut bar_ui, &mut bar, view, language).is_some() {
-            view.changes += 1;
-        }
-        view.search = bar;
-        top = bar_ui.min_rect().bottom();
-    }
+    let (top, pick_image) = bars(ui, view, state, whole);
+    shown.pick_image = pick_image;
     let p = palette(ui.ctx());
     ui.painter().hline(whole.x_range(), top, Stroke::new(1.0, p.line_soft));
     let body = Rect::from_min_max(pos2(whole.left(), top + 1.0), whole.max);
@@ -510,6 +503,33 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
     shown.changed = view.changes != before;
     ui.advance_cursor_after_rect(whole);
     shown
+}
+
+/// The toolbar, the link's form and the search bar, top to bottom: where the text starts, and
+/// whether « Insert an image » was clicked.
+fn bars(ui: &mut Ui, view: &mut RichEditor, state: &AppState, whole: Rect) -> (f32, bool) {
+    let language = state.language;
+    let mut bar_ui = ui.new_child(UiBuilder::new().id_salt("rich-toolbar").max_rect(whole));
+    let drawings = state.drawing_choices.value().map_or(&[][..], Vec::as_slice);
+    let (bar, pick_image) = toolbar::show(&mut bar_ui, view, drawings, language);
+    let mut top = bar.bottom();
+    if view.link.is_some() {
+        let form = Rect::from_min_max(pos2(whole.left(), top), pos2(whole.right(), top + 40.0));
+        let mut form_ui = ui.new_child(UiBuilder::new().id_salt("rich-link").max_rect(form));
+        toolbar::link_form(&mut form_ui, view, language);
+        top = form.bottom();
+    }
+    if view.search.open {
+        let room = Rect::from_min_max(pos2(whole.left(), top), whole.max);
+        let mut bar_ui = ui.new_child(UiBuilder::new().id_salt("rich-search").max_rect(room));
+        let mut bar = std::mem::take(&mut view.search);
+        if super::search_bar::show(&mut bar_ui, &mut bar, view, language).is_some() {
+            view.changes += 1;
+        }
+        view.search = bar;
+        top = bar_ui.min_rect().bottom();
+    }
+    (top, pick_image)
 }
 
 /// What a drawing and an attached image say once gone.
