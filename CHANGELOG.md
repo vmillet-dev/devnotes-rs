@@ -12,6 +12,53 @@ Keep the shape — a `## ` heading per release, `### ` headings for the categori
 bullet per entry — or the entry will not be rendered. It is deliberately untranslated, like
 the release notes the updater hands over.
 
+## [1.3.3] - 2026-12-09
+
+### 🔧 Changed
+
+- Logs: debug when developing, info in release, warnings in the file (#1900)
+
+### 📖 Documentation
+
+- Architecture: the wiki checked against the code, regrouped by area (#1911)
+- Architecture: the reference split into a wiki of pages by area (#1898)
+
+### 🧰 Under the hood
+
+- Logs: each action says which note or card it acts on
+- Logs: a line the core writes says which action it was written for
+- serde_json 1.0.157: three security advisories fixed
+- Logs: each write to requests and environments says what it changed (#1927)
+- Logs: each write to notes, folders and spaces says what it changed (#1926)
+- Logs: typed text shown in full in a development build's terminal (#1925)
+- Logs: a test fails when typed text reaches a log line (#1918)
+- App name: the documentation and the website read from the values (#1917)
+- App name: packages and CI named from the values (#1908)
+- Packages: the launch check lets the release's log lines through (#1921)
+- App name: internal names neutral, literal ones held by a test (#1907)
+- App name: the names in the code and on the disk read from the values (#1905)
+- App name: the six names written once, read by one crate (#1904)
+- Logs: the lines before a warning or a crash kept in the log file (#1903)
+- Logs: each call to the core logged with its duration and outcome (#1902)
+- Logs: each action of the person logged by name, in one place (#1901)
+- E2E: a field is clicked again until it holds the keyboard (#1912)
+
+### 📦 Dependencies
+
+- Bump dirs from 6.0.0 to 7.0.0 (#1440)
+- Bump the network group across 1 directory with 3 updates (#1929)
+- Bump skrifa from 0.44.0 to 0.50.0 (#1439)
+- Bump the rust-other group across 1 directory with 12 updates (#1933)
+- Bump uuid from 11.1.1 to 14.0.3 in /crates/engine/sandbox (#1521)
+- Bump string_decoder from 1.3.0 to 1.4.0 in /crates/engine/sandbox in the script-libraries group across 1 directory (#1686)
+- Bump vitest from 4.1.12 to 5.1.2 in /website (#1646)
+- Bump jsdom from 30.1.3 to 31.0.1 in /website (#1643)
+- Bump cross-spawn from 7.0.6 to 7.1.2 in /website (#1711)
+- Bump the website group across 1 directory with 14 updates (#1689)
+- Bump yaml-rust2 from 0.13.0 to 0.13.2 in the serialisation group across 1 directory (#1641)
+- Bump the crypto group across 1 directory with 2 updates (#1870)
+- Bump the actions group across 1 directory with 4 updates (#1928)
+
 ## [1.3.2] - 2026-12-05
 
 ### 🐛 Fixed
