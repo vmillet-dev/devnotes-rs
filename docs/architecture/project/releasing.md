@@ -70,9 +70,9 @@ fails before that leaves nothing on `main` and is run again; `finalize` run agai
 finds its tag on the same tree and only publishes (→ `docs/releasing.md`, "If something goes
 wrong").
 
-**Three platforms: Windows, Linux and macOS.** The CI matrix tests `windows-latest`,
-`ubuntu-22.04` and `macos-latest`; the release builds on the same, and on an Intel runner for the
-second macOS file. There is no Mac to try it by hand: what CI does not show of macOS is not known.
+**Three platforms: Windows, Linux and macOS.** The CI matrix tests `windows-latest` and
+`ubuntu-22.04`, and `macos-latest` on a pull request into main (→ "The suite blocks"); the release
+builds on the same three, and on an Intel runner for the second macOS file. There is no Mac to try it by hand: what CI does not show of macOS is not known.
 Its packages are signed ad hoc, by nobody, since Gatekeeper's own signature wants a paid Apple
 Developer account: a person opens the first one through the system's settings. Its two packages are
 required, as every other: a failed macOS leg costs a run, not a release without them.
