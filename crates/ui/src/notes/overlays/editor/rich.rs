@@ -18,7 +18,6 @@ use crate::theme::palette;
 use crate::widgets;
 use crate::widgets::rich::{Embedded, Laid, LaidImage, RichView};
 
-const TOOLBAR_HEIGHT: f32 = 40.0;
 const PADDING: egui::Vec2 = egui::vec2(gap::PAGE, gap::PANEL);
 
 /// What the last change was: typing in a row is undone as one step.
@@ -400,11 +399,9 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
     let whole = ui.max_rect();
     let mut shown = Shown::default();
     let before = view.changes;
-    let bar = Rect::from_min_max(whole.min, pos2(whole.right(), whole.top() + TOOLBAR_HEIGHT));
-    let mut bar_ui = ui.new_child(UiBuilder::new().id_salt("rich-toolbar").max_rect(bar));
+    let mut bar_ui = ui.new_child(UiBuilder::new().id_salt("rich-toolbar").max_rect(whole));
     let drawings = state.drawing_choices.value().map_or(&[][..], Vec::as_slice);
-    toolbar::show(&mut bar_ui, view, drawings, language);
-    let mut top = bar.bottom();
+    let mut top = toolbar::show(&mut bar_ui, view, drawings, language).bottom();
     if view.link.is_some() {
         let form = Rect::from_min_max(pos2(whole.left(), top), pos2(whole.right(), top + 40.0));
         let mut form_ui = ui.new_child(UiBuilder::new().id_salt("rich-link").max_rect(form));

@@ -1,9 +1,10 @@
 //! The toolbar over a Note (the reference's `TOOLS`): headings, marks and the link, lists and
 //! the quote, the code block and the table; while the caret is in a code block, its language;
-//! in a table, its tools. After a tool the text takes the keys back.
+//! in a table, its tools. After a tool the text takes the keys back. Too narrow for one line,
+//! a group goes whole to the next one, and the Note's text starts under the last.
 
 use crate::theme::tokens::gap;
-use egui::{Key, Sense, Ui, UiBuilder, vec2};
+use egui::{Key, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 use engine::notes::drawing::DrawingRef;
 use engine::notes::language::Language as Code;
 use i18n::{Language, keys};
@@ -88,45 +89,64 @@ const TABLE_TOOLS: [(Tool, &str, i18n::Key); 5] = {
     ]
 };
 
-pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, drawings: &[DrawingRef], language: Language) {
+/// The bar on one line, and its insets: a line of tools is centred in it.
+const ONE_LINE: f32 = 40.0;
+const INSIDE: Vec2 = vec2(24.0, 8.0);
+
+/// The bar at the top of the room, as tall as its lines of tools: the rectangle it took.
+pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, drawings: &[DrawingRef], language: Language) -> Rect {
     let tr = |key| i18n::translate(language, key, &[]);
-    let mut inner = ui.new_child(
-        UiBuilder::new()
-            .max_rect(ui.max_rect().shrink2(vec2(24.0, 6.0)))
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-    );
-    inner.spacing_mut().item_spacing.x = gap::LINE;
-    let group = widgets::region(&mut inner, ui.max_rect(), "rich-toolbar", Sense::hover());
+    let whole = ui.max_rect();
+    let mut inner = ui.new_child(UiBuilder::new().max_rect(whole.shrink2(INSIDE)));
+    let lines = inner.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(gap::LINE, gap::SNUG);
+        for (at, tools) in GROUPS.iter().enumerate() {
+            if at > 0 {
+                ui.add_space(gap::INSET);
+            }
+            widgets::wrap_before(ui, group_width(ui, tools));
+            for (tool, author_id, face, key) in *tools {
+                let name = tr(*key);
+                if button(ui, *face, &name, author_id, active(view, *tool)) {
+                    run(view, *tool);
+                    view.refocus = view.link.is_none();
+                }
+            }
+        }
+        ui.add_space(gap::INSET);
+        drawing_menu(ui, view, drawings, language);
+        if let Some(fence) = code_language(view) {
+            ui.add_space(gap::INSET);
+            language_menu(ui, view, &fence, (&tr(keys::editor::rich::CODE_LANGUAGE), language));
+        }
+        if table::cell_of(&view.document, &view.selection.head.path).is_some() {
+            ui.add_space(gap::INSET);
+            for (tool, author_id, key) in TABLE_TOOLS {
+                let clicked = Button::new(&tr(key), author_id).kind(Kind::Quiet).show(ui).clicked();
+                if clicked {
+                    run(view, tool);
+                    view.refocus = true;
+                }
+            }
+        }
+    });
+    let bottom = (lines.response.rect.bottom() + INSIDE.y).max(whole.top() + ONE_LINE);
+    let bar = Rect::from_min_max(whole.min, pos2(whole.right(), bottom));
+    let group = widgets::region(ui, bar, "rich-toolbar", Sense::hover());
     let label = tr(keys::editor::rich::TOOLBAR);
     group.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Toolbar, true, &label));
-    for (at, tools) in GROUPS.iter().enumerate() {
-        if at > 0 {
-            inner.add_space(gap::INSET);
-        }
-        for (tool, author_id, face, key) in *tools {
-            let name = tr(*key);
-            if button(&mut inner, *face, &name, author_id, active(view, *tool)) {
-                run(view, *tool);
-                view.refocus = view.link.is_none();
-            }
-        }
-    }
-    inner.add_space(gap::INSET);
-    drawing_menu(&mut inner, view, drawings, language);
-    if let Some(fence) = code_language(view) {
-        inner.add_space(gap::INSET);
-        language_menu(&mut inner, view, &fence, (&tr(keys::editor::rich::CODE_LANGUAGE), language));
-    }
-    if table::cell_of(&view.document, &view.selection.head.path).is_some() {
-        inner.add_space(gap::INSET);
-        for (tool, author_id, key) in TABLE_TOOLS {
-            let clicked = Button::new(&tr(key), author_id).kind(Kind::Quiet).show(&mut inner).clicked();
-            if clicked {
-                run(view, tool);
-                view.refocus = true;
-            }
-        }
-    }
+    bar
+}
+
+/// What a group of tools takes on a line, the gaps between them included.
+fn group_width(ui: &Ui, tools: &[Entry]) -> f32 {
+    let between = ui.spacing().item_spacing.x;
+    let widths = tools.iter().map(|(_, _, face, _)| match face {
+        Face::Icon(_) => widgets::MIN_TARGET,
+        // Quiet, the button is 6 px of padding a side, not the 12 its width counts.
+        Face::Text(text) => Button::width(ui, text) - 12.0,
+    });
+    widths.map(|width| width + between).sum::<f32>() - between
 }
 
 fn button(ui: &mut Ui, face: Face, name: &str, author_id: &str, on: bool) -> bool {
