@@ -344,11 +344,15 @@ Dependabot started has a read-only token and cannot dispatch: it runs to the end
 is not a weak signal, it is a false one. A flaky run blocking a merge until it is re-run is the
 price worth paying.
 
-**Except macOS, off main.** Its hosted runners are often missing (« not acquired … even after
-multiple attempts »), and a re-run each time was the cost. On a push to a milestone branch and a
-pull request into one, the macOS legs of `test-rust` and `e2e` carry `continue-on-error` and
-stop nothing; on main, and on the pull request that brings a milestone there, they decide as the
-others do. A macOS regression is seen on every run and cannot reach main.
+**macOS, once: on the pull request into main.** Its hosted runners are often missing (« not
+acquired … even after multiple attempts »): a leg that never gets one ends « cancelled » after a
+quarter of an hour and turns the run red, `continue-on-error` or not, and a re-run each time was
+the cost. So the macOS legs of `test-rust` and `e2e` run on a pull request into main alone, where
+they decide as the others do; a push, to main or a milestone branch, and a pull request into a
+milestone branch run Linux and Windows. The push that follows a pull request into main checks
+again the tree that pull request checked (its run is on the merge result): a macOS regression
+still cannot reach main, and the release, which builds and checks its two macOS packages, waits
+on no macOS run of CI.
 
 **What the journeys do not reach**: the system's file dialog (the flavour answers the path the
 journey fixed), the tray's icon outside Linux, a global accelerator pressed on the machine (a second launch's

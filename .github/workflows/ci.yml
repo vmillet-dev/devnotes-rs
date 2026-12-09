@@ -72,11 +72,10 @@ jobs:
 
       # A failed job hands its run to `stop.yml`, which cancels it, and every other run of its
       # commit, seconds later. ⚠️ Not `gh run cancel` here: cancelled from inside, the job would
-      # end « cancelled » and hide what failed. A Dependabot run is read-only and says so. A macOS
-      # leg off main decides nothing, and stops nothing.
+      # end « cancelled » and hide what failed. A Dependabot run is read-only and says so.
       - &stop-the-run
         name: Stop the run
-        if: failure() && !(matrix.os == 'macos-latest' && github.ref != 'refs/heads/main' && github.base_ref != 'main')
+        if: failure()
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -174,8 +173,6 @@ jobs:
     if: needs.changes.outputs.code == 'true' || needs.changes.outputs.pages == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    # Off main, macOS answers without deciding: its runners are often missing, and main checks it.
-    continue-on-error: ${{ matrix.os == 'macos-latest' && github.ref != 'refs/heads/main' && github.base_ref != 'main' }}
 
     defaults:
       run:
@@ -188,7 +185,9 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-latest]
+        # macOS once, on the pull request into main: its hosted runners are often missing, and the
+        # push that follows checks again the tree the pull request checked (its merge result).
+        os: &systems ${{ fromJSON(github.base_ref == 'main' && '["ubuntu-22.04", "windows-latest", "macos-latest"]' || '["ubuntu-22.04", "windows-latest"]') }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -255,8 +254,6 @@ jobs:
   sonar-rust:
     name: Sonar Rust
     needs: test-rust
-    # A macOS leg never given a runner off main must not take the coverage with it.
-    if: ${{ !cancelled() && contains(fromJSON('["success", "cancelled"]'), needs.test-rust.result) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 20
 
@@ -303,8 +300,6 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    # As `test-rust`: on main alone does macOS decide.
-    continue-on-error: ${{ matrix.os == 'macos-latest' && github.ref != 'refs/heads/main' && github.base_ref != 'main' }}
 
     defaults:
       run:
@@ -313,7 +308,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-latest]
+        os: *systems
 
     env:
       DEVNOTES_E2E_OUTPUT: ${{ github.workspace }}/scenarios
