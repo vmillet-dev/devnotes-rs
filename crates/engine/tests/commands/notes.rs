@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use engine::notes::checklist::ChecklistItem;
-use engine::notes::drawing::{DrawingPictures, uri_of};
+use engine::notes::drawing::{ByPaper, DrawingPictures, Paper, uri_of};
 use engine::notes::kind::NoteKind;
 use engine::notes::model::{NoteDraft, NotePatch, SampleNote};
 use engine::notes::revision::DiffLine;
@@ -121,9 +121,12 @@ fn a_note_that_is_not_there_is_answered_by_its_code() {
 fn a_drawing_s_pictures_are_checked_before_the_library_is_asked() {
     let session = Session::locked();
     let patch = NotePatch {
-        pictures: Some(DrawingPictures {
-            thumbnail: "data:image/svg+xml;base64,PHN2Zz4=".to_string(),
-            picture: png(2),
+        pictures: Some(ByPaper {
+            dark: DrawingPictures { thumbnail: png(1), picture: png(2) },
+            light: DrawingPictures {
+                thumbnail: "data:image/svg+xml;base64,PHN2Zz4=".to_string(),
+                picture: png(2),
+            },
         }),
         ..NotePatch::default()
     };
@@ -145,14 +148,19 @@ fn a_drawing_saved_with_its_pictures_shows_each_and_is_listed_to_embed() {
         },
     );
     let saved = NotePatch {
-        pictures: Some(DrawingPictures { thumbnail: png(1), picture: png(2) }),
+        pictures: Some(ByPaper {
+            dark: DrawingPictures { thumbnail: png(1), picture: png(2) },
+            light: DrawingPictures { thumbnail: png(3), picture: png(4) },
+        }),
         ..NotePatch::default()
     };
 
     session.call(|e| update_note(e, &id, &saved)).unwrap();
 
-    assert_eq!(session.call(|e| drawing_thumbnail(e, &id)).unwrap(), Some(png(1)));
-    assert_eq!(session.call(|e| drawing_picture(e, &id)).unwrap(), Some(png(2)));
+    assert_eq!(session.call(|e| drawing_thumbnail(e, &id, Paper::Dark)).unwrap(), Some(png(1)));
+    assert_eq!(session.call(|e| drawing_picture(e, &id, Paper::Dark)).unwrap(), Some(png(2)));
+    assert_eq!(session.call(|e| drawing_thumbnail(e, &id, Paper::Light)).unwrap(), Some(png(3)));
+    assert_eq!(session.call(|e| drawing_picture(e, &id, Paper::Light)).unwrap(), Some(png(4)));
     let drawings = session.call(list_drawings).unwrap();
     assert_eq!(drawings.len(), 1);
     assert_eq!(drawings[0].title, "Plan");

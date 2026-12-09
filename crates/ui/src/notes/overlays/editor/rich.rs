@@ -432,7 +432,8 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
     let reveal = std::mem::take(&mut view.reveal);
     let caret = view.caret_rect();
     let found = search::lit(view, &view.search);
-    let pictures = |id: &str| embedded(state, id);
+    let paper = crate::notes::paper(ui.ctx());
+    let pictures = |id: &str| embedded(state, id, paper);
     let missing = i18n::translate(language, keys::drawing::MISSING, &[]);
     let scrolled = egui::ScrollArea::vertical()
         .id_salt("rich-scroll")
@@ -495,10 +496,15 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
     shown
 }
 
-/// What stands where the Note embeds drawing `id`: its large picture, read by id once shown.
-pub(in crate::notes) fn embedded(state: &AppState, id: &str) -> Option<Embedded> {
+/// What stands where the Note embeds drawing `id`: its large picture on `paper`, read by id once
+/// shown.
+pub(in crate::notes) fn embedded(
+    state: &AppState,
+    id: &str,
+    paper: engine::notes::drawing::Paper,
+) -> Option<Embedded> {
     use crate::state::drawing_pictures::{Thumbnail, Thumbnails};
-    match state.caches.pictures.get(&Thumbnails::embedded(id)) {
+    match state.caches.pictures.get(&Thumbnails::embedded(id, paper)) {
         Thumbnail::Unknown => None,
         Thumbnail::Waiting => Some(Embedded::Waiting),
         Thumbnail::Empty | Thumbnail::Missing => Some(Embedded::Missing),

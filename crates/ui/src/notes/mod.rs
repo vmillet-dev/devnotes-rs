@@ -11,7 +11,7 @@ pub mod prettier;
 pub mod sidebar;
 pub mod ui;
 
-pub(crate) use overlays::editor::picture_palette;
+pub(crate) use overlays::editor::{paper, picture_palette};
 pub(crate) use overlays::undo_bar::layer as undo_bar_layer;
 
 use egui::{Rect, Ui, UiBuilder};
@@ -205,7 +205,6 @@ pub enum Editing {
     Pictures {
         session: u64,
         content: String,
-        palette: std::sync::Arc<drawing::Palette>,
         missing: bool,
     },
     Export(DrawingExport),

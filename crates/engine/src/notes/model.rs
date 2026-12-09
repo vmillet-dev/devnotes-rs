@@ -100,8 +100,8 @@ pub struct NotePatch {
     pub kind: Option<NoteKind>,
     /// Replaces the whole list, like `tags`: a position is all the identity an item has.
     pub items: Option<Vec<ChecklistItem>>,
-    /// A Dessin's two pictures, taken as it is saved; written beside the body, not in it.
-    pub pictures: Option<drawing::DrawingPictures>,
+    /// A Dessin's pictures on each paper, taken as it is saved; written beside the body, not in it.
+    pub pictures: Option<drawing::ByPaper<drawing::DrawingPictures>>,
 }
 
 impl NoteDraft {
@@ -722,7 +722,7 @@ mod tests {
 
     #[test]
     fn pictures_alone_are_no_edit_of_the_note() {
-        let patch = NotePatch { pictures: Some(drawing::DrawingPictures::default()), ..NotePatch::default() };
+        let patch = NotePatch { pictures: Some(drawing::ByPaper::default()), ..NotePatch::default() };
 
         assert_eq!(patched(note(), &patch), note());
     }

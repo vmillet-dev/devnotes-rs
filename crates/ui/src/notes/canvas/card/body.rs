@@ -411,7 +411,8 @@ fn item(ui: &mut Ui, row: Rect, item: &ChecklistItem, language: i18n::Language) 
 /// The picture, whole in the card's room: a sketch, not a crop of one. Asked for the first time
 /// the card is drawn.
 fn drawing(ui: &mut Ui, rect: Rect, note: &DisplayNote, context: &Context<'_>, actions: &mut Actions) {
-    let stamp = Stamp { id: note.id.clone(), updated_at: note.updated_at };
+    let stamp =
+        Stamp { id: note.id.clone(), updated_at: note.updated_at, paper: crate::notes::paper(ui.ctx()) };
     let says = |ui: &mut Ui, key| {
         let words = i18n::translate(context.language, key, &[]);
         prose(ui, rect, (&words, 1), false, "note-card-drawing-empty");
