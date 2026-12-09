@@ -91,7 +91,6 @@ fn a_note(app: &mut App) {
 
     step("a code block keeps its language, and the down arrow leaves it", || {
         app.notes().open("Product");
-        app.editor().flip_expanded();
         app.rich().go_to_end();
         app.rich().write_code("rust", "let x = 1;");
         app.press(Shortcut::Down);
@@ -99,13 +98,11 @@ fn a_note(app: &mut App) {
         app.rich().copy_as_markdown();
         app.clipboard()
             .expect_saying("```rs\nlet x = 1;\n```\n\nAfter the code", "the block is Rust's");
-        app.editor().flip_expanded();
         app.editor().close();
     });
 
     step("a table grows by a row and a column", || {
         app.notes().open(NOTE);
-        app.editor().flip_expanded();
         app.rich().go_to_end();
         app.rich().click(RichTool::Table);
         app.type_text("Environment");
@@ -113,7 +110,6 @@ fn a_note(app: &mut App) {
         app.rich().click(RichTool::ColumnAfter);
         app.rich()
             .copy_table_and_expect(4, 4, "three rows of three became four of four");
-        app.editor().flip_expanded();
         app.editor().close();
     });
 
