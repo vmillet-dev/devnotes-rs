@@ -626,6 +626,41 @@ fn an_attached_image_double_clicked_is_seen_at_its_size_and_takes_a_width() {
     assert!(stored(&harness, &id).contains("?w=50)\n\n![perdue]"));
 }
 
+/// The rectangles painted in `fill`, inside the shapes that group them.
+fn filled(shape: &egui::Shape, fill: egui::Color32, found: &mut Vec<egui::Rect>) {
+    match shape {
+        egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| filled(shape, fill, found)),
+        egui::Shape::Rect(rect) if rect.fill == fill => found.push(rect.rect),
+        _ => {}
+    }
+}
+
+#[test]
+fn the_sizes_and_words_of_a_picked_image_stand_on_a_surface_over_the_text_under_it() {
+    let (mut harness, _) = with_images();
+    harness
+        .query_all_by(|node| node.author_id() == Some("rich-embed"))
+        .next()
+        .unwrap()
+        .click();
+    settle(&mut harness);
+
+    let sizes = harness.get_by(|node| node.author_id() == Some("rich-embed-size-own")).rect();
+    let words = harness.get_by(|node| node.author_id() == Some("rich-embed-alt")).rect();
+    let controls = sizes.union(words);
+    let text = harness.get_by(|node| node.author_id() == Some("editor-rich")).rect();
+    let mut surfaces = Vec::new();
+    for clipped in &harness.output().shapes {
+        filled(&clipped.shape, crate::theme::palette(&harness.ctx).bg_2, &mut surfaces);
+    }
+    assert!(
+        surfaces
+            .iter()
+            .any(|surface| surface.contains_rect(controls) && surface.width() < text.width() / 2.0),
+        "{controls:?} on none of {surfaces:?}"
+    );
+}
+
 fn attached(harness: &Harness<'_>, id: &str) -> Vec<engine::attachments::model::Attachment> {
     let id = id.to_owned();
     engine::db::run_here(harness.state().backend.engine(), move |engine| {

@@ -165,6 +165,9 @@ fn sizes(ui: &mut Ui, view: &mut RichEditor, laid: &LaidImage, language: Languag
     let rows = 2.0 * size.y + gap::SNUG;
     let top = under.min(seen.bottom() - rows).max(seen.top());
     let at = egui::pos2(laid.rect.left(), top);
+    // They float over the text under the image: on a menu's surface, it does not show through.
+    let surface = widgets::menu_frame(ui.ctx()).paint(Rect::from_min_size(at, Vec2::new(size.x, rows)));
+    ui.painter().add(surface);
     let mut room = ui.new_child(
         egui::UiBuilder::new()
             .id_salt("rich-embed-size")
