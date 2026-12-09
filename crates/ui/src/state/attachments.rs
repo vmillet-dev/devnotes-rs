@@ -36,7 +36,7 @@ pub fn is_shown(attachment: &Attachment) -> bool {
 }
 
 /// What the strip asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Asked {
     /// From the system's dialog.
     Pick,
@@ -139,14 +139,11 @@ impl AttachmentsState {
         match asked {
             Asked::Pick => {
                 let dialog = Arc::clone(dialog);
-                self.picking
-                    .push(backend.compute(move |_| Ok(dialog.open())));
+                self.picking.push(backend.compute(move |_| Ok(dialog.open())));
             }
             Asked::Dropped(paths) => self.queue.extend(paths.into_iter().map(ToAttach::File)),
             Asked::Pasted(image) => self.queue.push_back(ToAttach::Image(pasted_name, image)),
-            Asked::Open(id) => self
-                .opening
-                .push(api::attachments::decrypted_copy(backend, id)),
+            Asked::Open(id) => self.opening.push(api::attachments::decrypted_copy(backend, id)),
             Asked::Save(id) => self.save(backend, dialog, id),
             Asked::Remove(id) => {
                 let removal = api::attachments::delete(backend, id.clone());
@@ -175,10 +172,7 @@ impl AttachmentsState {
             return;
         }
         let reading = api::attachments::read(backend, id.clone());
-        self.preview = Some(Preview {
-            id,
-            image: Image::Reading(reading),
-        });
+        self.preview = Some(Preview { id, image: Image::Reading(reading) });
     }
 
     /// Once a frame. `note` is the note open, by id; another one clears the image shown: the
@@ -227,9 +221,7 @@ impl AttachmentsState {
         self.reading = None;
         match answer {
             Ok(list) => self.list = list,
-            Err(error) => reports
-                .errors
-                .report(keys::errors::ATTACHMENTS_LOAD_FAILED, &error),
+            Err(error) => reports.errors.report(keys::errors::ATTACHMENTS_LOAD_FAILED, &error),
         }
     }
 
@@ -272,8 +264,7 @@ impl AttachmentsState {
             Ok(added) => {
                 self.load(backend);
                 reports.revision.bump();
-                let said =
-                    Message::new(keys::attachments::ADDED).with("name", added.file_name.as_str());
+                let said = Message::new(keys::attachments::ADDED).with("name", added.file_name.as_str());
                 reports.status.report(said);
                 if is_shown(&added) {
                     self.toggle_preview(backend, added.id);
@@ -291,9 +282,7 @@ impl AttachmentsState {
             };
             match answer {
                 Ok(()) => removed.push(std::mem::take(id)),
-                Err(error) => reports
-                    .errors
-                    .report(keys::errors::ATTACHMENT_DELETE_FAILED, &error),
+                Err(error) => reports.errors.report(keys::errors::ATTACHMENT_DELETE_FAILED, &error),
             }
             false
         });
@@ -319,9 +308,7 @@ impl AttachmentsState {
                         self.saving.push(Saving::Writing(path, writing));
                     }
                     Some(Ok(None)) => {}
-                    Some(Err(error)) => reports
-                        .errors
-                        .report(keys::errors::ATTACHMENT_SAVE_FAILED, &error),
+                    Some(Err(error)) => reports.errors.report(keys::errors::ATTACHMENT_SAVE_FAILED, &error),
                 },
                 Saving::Writing(path, mut writing) => match writing.poll() {
                     None => self.saving.push(Saving::Writing(path, writing)),
@@ -329,9 +316,7 @@ impl AttachmentsState {
                         let said = Message::new(keys::attachments::SAVED).with("path", path);
                         reports.status.report(said);
                     }
-                    Some(Err(error)) => reports
-                        .errors
-                        .report(keys::errors::ATTACHMENT_SAVE_FAILED, &error),
+                    Some(Err(error)) => reports.errors.report(keys::errors::ATTACHMENT_SAVE_FAILED, &error),
                 },
             }
         }
@@ -345,14 +330,10 @@ impl AttachmentsState {
             match answer {
                 Ok(path) => {
                     if opener.open(&path).is_err() {
-                        reports
-                            .errors
-                            .notify(Message::new(keys::errors::ATTACHMENT_OPEN_FAILED));
+                        reports.errors.notify(Message::new(keys::errors::ATTACHMENT_OPEN_FAILED));
                     }
                 }
-                Err(error) => reports
-                    .errors
-                    .report(keys::errors::ATTACHMENT_OPEN_FAILED, &error),
+                Err(error) => reports.errors.report(keys::errors::ATTACHMENT_OPEN_FAILED, &error),
             }
             false
         });
@@ -370,9 +351,7 @@ impl AttachmentsState {
                     preview.image = Image::Decoding(decoding);
                 }
                 Some(Err(error)) => {
-                    reports
-                        .errors
-                        .report(keys::errors::ATTACHMENT_READ_FAILED, &error);
+                    reports.errors.report(keys::errors::ATTACHMENT_READ_FAILED, &error);
                     self.preview = None;
                 }
             },
@@ -404,10 +383,7 @@ fn picture(mime: &str, bytes: &[u8]) -> Option<ColorImage> {
         return decode_svg(bytes);
     }
     let image = image::load_from_memory(bytes).ok()?.into_rgba8();
-    let size = [
-        usize::try_from(image.width()).ok()?,
-        usize::try_from(image.height()).ok()?,
-    ];
+    let size = [usize::try_from(image.width()).ok()?, usize::try_from(image.height()).ok()?];
     Some(ColorImage::from_rgba_unmultiplied(size, image.as_raw()))
 }
 
@@ -420,15 +396,8 @@ fn decode_svg(bytes: &[u8]) -> Option<ColorImage> {
     let scale = (LARGEST_SIDE / declared.width().max(declared.height())).min(1.0);
     let size = declared.scale_by(scale)?.to_int_size();
     let mut pixmap = resvg::tiny_skia::Pixmap::new(size.width(), size.height())?;
-    resvg::render(
-        &tree,
-        resvg::tiny_skia::Transform::from_scale(scale, scale),
-        &mut pixmap.as_mut(),
-    );
-    let size = [
-        usize::try_from(pixmap.width()).ok()?,
-        usize::try_from(pixmap.height()).ok()?,
-    ];
+    resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+    let size = [usize::try_from(pixmap.width()).ok()?, usize::try_from(pixmap.height()).ok()?];
     Some(ColorImage::from_rgba_premultiplied(size, pixmap.data()))
 }
 
@@ -447,7 +416,8 @@ mod tests {
 
     use super::*;
 
-    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const PNG: &str =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
     fn attachment(mime: &str) -> Attachment {
         Attachment {

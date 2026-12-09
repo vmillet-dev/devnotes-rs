@@ -129,12 +129,7 @@ pub enum JwtAnswer {
     },
 }
 
-fn malformed(
-    problem: JwtProblem,
-    segment: Option<Segment>,
-    segments: usize,
-    at: Option<usize>,
-) -> JwtAnswer {
+fn malformed(problem: JwtProblem, segment: Option<Segment>, segments: usize, at: Option<usize>) -> JwtAnswer {
     JwtAnswer::Malformed {
         problem,
         segment,
@@ -200,11 +195,7 @@ fn verify(algorithm: Option<&str>, signed: &str, signature: &[u8], key: &[u8]) -
             let mut mac = SimpleHmac::<$digest>::new_from_slice(key).expect("any key length");
             mac.update(signed.as_bytes());
             // `verify_slice` compares in constant time.
-            if mac.verify_slice(signature).is_ok() {
-                Verification::Valid
-            } else {
-                Verification::Invalid
-            }
+            if mac.verify_slice(signature).is_ok() { Verification::Valid } else { Verification::Invalid }
         }};
     }
     match algorithm {
@@ -231,11 +222,7 @@ fn decode_with(request: &JwtRequest, now: DateTime<Utc>) -> JwtAnswer {
         return malformed(JwtProblem::SegmentCount, None, segments.len(), None);
     }
     let lead = request.token.len() - request.token.trim_start().len()
-        + if request.token.trim_start().starts_with("Bearer ") {
-            7
-        } else {
-            0
-        };
+        + if request.token.trim_start().starts_with("Bearer ") { 7 } else { 0 };
     let header = match object(segments[0], lead) {
         Ok(header) => header,
         Err((problem, at)) => return malformed(problem, Some(Segment::Header), 3, at),
@@ -246,12 +233,7 @@ fn decode_with(request: &JwtRequest, now: DateTime<Utc>) -> JwtAnswer {
     };
     let signature_offset = lead + segments[0].len() + segments[1].len() + 2;
     let Ok(signature) = BASE64URL.decode(segments[2]) else {
-        return malformed(
-            JwtProblem::NotBase64,
-            Some(Segment::Signature),
-            3,
-            Some(signature_offset),
-        );
+        return malformed(JwtProblem::NotBase64, Some(Segment::Signature), 3, Some(signature_offset));
     };
 
     let algorithm = header.get("alg").and_then(Value::as_str).map(str::to_owned);
@@ -264,9 +246,7 @@ fn decode_with(request: &JwtRequest, now: DateTime<Utc>) -> JwtAnswer {
             let key = if request.secret_is_base64 {
                 BASE64URL
                     .decode(request.secret.trim())
-                    .or_else(|_| {
-                        base64::engine::general_purpose::STANDARD.decode(request.secret.trim())
-                    })
+                    .or_else(|_| base64::engine::general_purpose::STANDARD.decode(request.secret.trim()))
                     .ok()
             } else {
                 Some(request.secret.as_bytes().to_vec())
@@ -317,14 +297,7 @@ mod tests {
     }
 
     fn ask(token: &str, secret: &str, secret_is_base64: bool) -> JwtAnswer {
-        decode(
-            JwtRequest {
-                token: token.to_owned(),
-                secret: secret.to_owned(),
-                secret_is_base64,
-            },
-            now(),
-        )
+        decode(JwtRequest { token: token.to_owned(), secret: secret.to_owned(), secret_is_base64 }, now())
     }
 
     fn verification(answer: &JwtAnswer) -> Verification {
@@ -356,43 +329,26 @@ mod tests {
                 mac.finalize().into_bytes().to_vec()
             }
         };
-        format!(
-            "{signed}.{}",
-            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(signature)
-        )
+        format!("{signed}.{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(signature))
     }
 
     #[test]
     fn jwt_io_s_example_is_decoded_and_verified() {
         let answer = ask(JWT_IO, "your-256-bit-secret", false);
 
-        let JwtAnswer::Decoded {
-            header,
-            payload,
-            algorithm,
-            family,
-            dates,
-            state,
-            verification,
-            ..
-        } = answer
+        let JwtAnswer::Decoded { header, payload, algorithm, family, dates, state, verification, .. } =
+            answer
         else {
             panic!("decoded");
         };
         assert_eq!(header, "{\n  \"alg\": \"HS256\",\n  \"typ\": \"JWT\"\n}");
         assert!(payload.contains("\"name\": \"John Doe\""));
-        assert_eq!(
-            (algorithm.as_deref(), family),
-            (Some("HS256"), AlgorithmFamily::Hmac)
-        );
+        assert_eq!((algorithm.as_deref(), family), (Some("HS256"), AlgorithmFamily::Hmac));
         assert_eq!(dates[0].name, "iat");
         assert_eq!(dates[0].iso, "2018-01-18T01:30:22Z");
         assert_eq!(state, TokenState::Undated);
         assert_eq!(verification, Verification::Valid);
-        assert_eq!(
-            verification_of(JWT_IO, "wrong secret"),
-            Verification::Invalid
-        );
+        assert_eq!(verification_of(JWT_IO, "wrong secret"), Verification::Invalid);
         assert_eq!(verification_of(JWT_IO, ""), Verification::NotAsked);
     }
 
@@ -410,37 +366,22 @@ mod tests {
         };
         assert_eq!(state, TokenState::Expired, "exp is 2011-03-22");
         assert_eq!(dates[0].iso, "2011-03-22T18:43:00Z");
-        assert_eq!(
-            verification(&ask(RFC_7519, "not base64!", true)),
-            Verification::UnreadableSecret
-        );
+        assert_eq!(verification(&ask(RFC_7519, "not base64!", true)), Verification::UnreadableSecret);
     }
 
     #[test]
     fn each_hmac_algorithm_with_a_right_and_a_wrong_secret() {
         for algorithm in ["HS256", "HS384", "HS512"] {
             let token = signed(algorithm, &serde_json::json!({"sub": "42"}), b"s3cret");
-            assert_eq!(
-                verification_of(&token, "s3cret"),
-                Verification::Valid,
-                "{algorithm}"
-            );
-            assert_eq!(
-                verification_of(&token, "s3cre7"),
-                Verification::Invalid,
-                "{algorithm}"
-            );
+            assert_eq!(verification_of(&token, "s3cret"), Verification::Valid, "{algorithm}");
+            assert_eq!(verification_of(&token, "s3cre7"), Verification::Invalid, "{algorithm}");
         }
     }
 
     #[test]
     fn an_expired_and_a_not_yet_valid_token() {
         let expired = signed("HS256", &serde_json::json!({"exp": 1_790_000_000}), b"k");
-        let later = signed(
-            "HS256",
-            &serde_json::json!({"nbf": 1_900_000_000, "exp": 1_950_000_000}),
-            b"k",
-        );
+        let later = signed("HS256", &serde_json::json!({"nbf": 1_900_000_000, "exp": 1_950_000_000}), b"k");
         let valid = signed("HS256", &serde_json::json!({"exp": 1_900_000_000.5}), b"k");
         let state = |token: &str| match ask(token, "", false) {
             JwtAnswer::Decoded { state, .. } => state,
@@ -454,11 +395,8 @@ mod tests {
 
     #[test]
     fn alg_none_is_flagged_and_other_families_named() {
-        let none = format!(
-            "{}.{}.",
-            BASE64URL.encode(r#"{"alg":"none"}"#),
-            BASE64URL.encode(r#"{"sub":"42"}"#)
-        );
+        let none =
+            format!("{}.{}.", BASE64URL.encode(r#"{"alg":"none"}"#), BASE64URL.encode(r#"{"sub":"42"}"#));
         assert_eq!(verification_of(&none, "anything"), Verification::Unsigned);
 
         for (algorithm, family) in [
@@ -474,18 +412,10 @@ mod tests {
                 BASE64URL.encode("{}")
             );
             let answer = ask(&token, "secret", false);
-            let JwtAnswer::Decoded {
-                family: found,
-                verification,
-                ..
-            } = answer
-            else {
+            let JwtAnswer::Decoded { family: found, verification, .. } = answer else {
                 panic!("decoded");
             };
-            assert_eq!(
-                (found, verification),
-                (family, Verification::NotVerifiedHere)
-            );
+            assert_eq!((found, verification), (family, Verification::NotVerifiedHere));
         }
     }
 
@@ -493,17 +423,9 @@ mod tests {
     fn each_malformed_shape_says_what_and_where() {
         assert_eq!(
             ask("abc.def", "", false),
-            JwtAnswer::Malformed {
-                problem: JwtProblem::SegmentCount,
-                segment: None,
-                segments: 2,
-                at: None
-            }
+            JwtAnswer::Malformed { problem: JwtProblem::SegmentCount, segment: None, segments: 2, at: None }
         );
-        assert!(matches!(
-            ask("a.b.c.d.e", "", false),
-            JwtAnswer::Malformed { segments: 5, .. }
-        ));
+        assert!(matches!(ask("a.b.c.d.e", "", false), JwtAnswer::Malformed { segments: 5, .. }));
         assert_eq!(
             ask("eyJ!bGciOiJIUzI1NiJ9.e30.c2ln", "", false),
             JwtAnswer::Malformed {
@@ -513,52 +435,75 @@ mod tests {
                 at: Some(4)
             }
         );
-        let not_json = format!(
-            "{}.{}.c2ln",
-            BASE64URL.encode("{}"),
-            BASE64URL.encode("{oops")
-        );
+        let not_json = format!("{}.{}.c2ln", BASE64URL.encode("{}"), BASE64URL.encode("{oops"));
         assert!(matches!(
             ask(&not_json, "", false),
-            JwtAnswer::Malformed {
-                problem: JwtProblem::NotJson,
-                segment: Some(Segment::Payload),
-                ..
-            }
+            JwtAnswer::Malformed { problem: JwtProblem::NotJson, segment: Some(Segment::Payload), .. }
         ));
-        let not_object = format!(
-            "{}.{}.c2ln",
-            BASE64URL.encode("[1]"),
-            BASE64URL.encode("{}")
-        );
+        let not_object = format!("{}.{}.c2ln", BASE64URL.encode("[1]"), BASE64URL.encode("{}"));
         assert!(matches!(
             ask(&not_object, "", false),
-            JwtAnswer::Malformed {
-                problem: JwtProblem::NotObject,
-                segment: Some(Segment::Header),
-                ..
-            }
+            JwtAnswer::Malformed { problem: JwtProblem::NotObject, segment: Some(Segment::Header), .. }
         ));
         let bad_signature = format!("{}.{}.@@", BASE64URL.encode("{}"), BASE64URL.encode("{}"));
         assert!(matches!(
             ask(&bad_signature, "", false),
-            JwtAnswer::Malformed {
-                problem: JwtProblem::NotBase64,
-                segment: Some(Segment::Signature),
-                ..
-            }
+            JwtAnswer::Malformed { problem: JwtProblem::NotBase64, segment: Some(Segment::Signature), .. }
         ));
     }
 
     #[test]
     fn a_bearer_prefix_and_spaces_are_left_out() {
         assert_eq!(
-            verification(&ask(
-                &format!("  Bearer {JWT_IO} "),
-                "your-256-bit-secret",
-                false
-            )),
+            verification(&ask(&format!("  Bearer {JWT_IO} "), "your-256-bit-secret", false)),
             Verification::Valid
         );
+    }
+
+    /// At the very second it expires, a token has; at the one it starts, it may be used.
+    #[test]
+    fn a_token_s_state_changes_at_its_own_second() {
+        let dated = |name: &str, seconds: i64| {
+            #[allow(clippy::cast_precision_loss)]
+            let epoch_milliseconds = ((now().timestamp() + seconds) * 1000) as f64;
+            DatedClaim { name: name.to_owned(), epoch_milliseconds, ..dated_claim() }
+        };
+        for (claims, expected) in [
+            (vec![], TokenState::Undated),
+            (vec![dated("exp", 0)], TokenState::Expired),
+            (vec![dated("exp", 1)], TokenState::Valid),
+            (vec![dated("nbf", 0)], TokenState::Valid),
+            (vec![dated("nbf", 1)], TokenState::NotYetValid),
+            (vec![dated("nbf", 1), dated("exp", -1)], TokenState::Expired),
+        ] {
+            assert_eq!(state(&claims, now()), expected, "{claims:?}");
+        }
+    }
+
+    /// A claim of a token that expires in 2100.
+    fn dated_claim() -> DatedClaim {
+        let token = signed("HS256", &serde_json::json!({ "exp": 4_102_444_800_u64 }), b"k");
+        match ask(&token, "", false) {
+            JwtAnswer::Decoded { dates, .. } => dates[0].clone(),
+            other @ JwtAnswer::Malformed { .. } => panic!("{other:?}"),
+        }
+    }
+
+    /// Counted in the text as pasted: what is before the segment, its dots included.
+    #[test]
+    fn a_segment_that_does_not_read_is_located_in_the_text_as_pasted() {
+        let token = signed("HS256", &serde_json::json!({}), b"k");
+        let parts: Vec<&str> = token.split('.').collect();
+        for (text, segment, at) in [
+            (format!("*.{}.{}", parts[1], parts[2]), Segment::Header, 0),
+            (format!("{}.*.{}", parts[0], parts[2]), Segment::Payload, parts[0].len() + 1),
+            (format!("  Bearer {}.*.{}", parts[0], parts[2]), Segment::Payload, parts[0].len() + 1 + 9),
+            (format!("{}.{}.*", parts[0], parts[1]), Segment::Signature, parts[0].len() + parts[1].len() + 2),
+        ] {
+            let JwtAnswer::Malformed { segment: named, at: located, .. } = ask(&text, "", false) else {
+                panic!("{text}");
+            };
+            assert_eq!((named, located.map(|at| at as usize)), (Some(segment), Some(at + 1)), "{text}");
+        }
     }
 }

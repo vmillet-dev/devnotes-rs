@@ -44,15 +44,13 @@ pub fn search_docs(language: &str, query: &str) -> Vec<Hit> {
     let mut found: Vec<_> = sections(language)
         .iter()
         .filter(|section| {
-            terms.iter().all(|term| {
-                section.folded_heading.contains(term) || section.folded_text.contains(term)
-            })
+            terms
+                .iter()
+                .all(|term| section.folded_heading.contains(term) || section.folded_text.contains(term))
         })
         .collect();
     found.sort_by_key(|section| {
-        let named = terms
-            .iter()
-            .filter(|term| section.folded_heading.contains(**term));
+        let named = terms.iter().filter(|term| section.folded_heading.contains(**term));
         std::cmp::Reverse(named.count())
     });
     found
@@ -97,14 +95,7 @@ fn cut(page: &'static Page) -> Vec<Section> {
         .into_iter()
         .map(|(id, heading, words)| {
             let text = words.join(" ");
-            Section {
-                page,
-                id,
-                heading,
-                folded_heading: fold(heading),
-                folded_text: fold(&text),
-                text,
-            }
+            Section { page, id, heading, folded_heading: fold(heading), folded_text: fold(&text), text }
         })
         .collect()
 }
@@ -116,9 +107,7 @@ fn said(block: &Block) -> String {
         Block::List { items, .. } => join(items.iter().map(|item| text_of(item))),
         Block::Code { title, text, .. } => format!("{title} {text}"),
         Block::Shortcuts { title, rows } => {
-            let rows = rows
-                .iter()
-                .map(|Shortcut { keys, does }| format!("{} {does}", keys.join(" ")));
+            let rows = rows.iter().map(|Shortcut { keys, does }| format!("{} {does}", keys.join(" ")));
             format!("{title} {}", join(rows))
         }
         Block::Table { title, rows, .. } => {
@@ -159,10 +148,7 @@ mod tests {
     #[test]
     fn a_heading_comes_before_a_mention() {
         let hits = search_docs("en", "palette");
-        assert_eq!(
-            (hits[0].page.id.as_str(), hits[0].heading),
-            ("paste", "The palette")
-        );
+        assert_eq!((hits[0].page.id.as_str(), hits[0].heading), ("paste", "The palette"));
     }
 
     #[test]
@@ -187,10 +173,26 @@ mod tests {
     #[test]
     fn an_excerpt_says_where_it_was_cut() {
         let text = "un deux trois quatre cinq six sept huit neuf dix";
-        assert_eq!(
-            excerpt(text, "huit"),
-            "…deux trois quatre cinq six sept huit neuf dix"
-        );
+        assert_eq!(excerpt(text, "huit"), "…deux trois quatre cinq six sept huit neuf dix");
         assert_eq!(excerpt(text, "absent"), text);
+    }
+
+    /// Whether or not its own text says the word again.
+    #[test]
+    fn a_section_is_found_by_its_heading_alone() {
+        for language in ["fr", "en"] {
+            for section in sections(language) {
+                let word = section
+                    .folded_heading
+                    .split_whitespace()
+                    .find(|word| !section.folded_text.contains(*word));
+                let Some(word) = word else { continue };
+                let hits = search_docs(language, word);
+                assert!(
+                    hits.len() >= AT_MOST || hits.iter().any(|hit| hit.heading == section.heading),
+                    "{language}: {word}"
+                );
+            }
+        }
     }
 }

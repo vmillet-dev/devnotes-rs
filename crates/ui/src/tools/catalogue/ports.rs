@@ -98,13 +98,8 @@ fn matches_port(row: &ReferenceRow, query: &str) -> bool {
 fn row((port, transport, service): (u32, &str, &str), language: Language) -> ReferenceRow {
     let range = range_of(port);
     let note = word(language, &format!("tools.ports.words.ports.{port}"));
-    let carried = word(
-        language,
-        &format!(
-            "tools.ports.transports.{}",
-            json!(transport).as_str().unwrap_or("")
-        ),
-    );
+    let carried =
+        word(language, &format!("tools.ports.transports.{}", json!(transport).as_str().unwrap_or("")));
     let heading = word(language, &format!("tools.ports.ranges.{range}"));
     let cells = vec![
         Cell::mono(port.to_string()),
@@ -126,12 +121,7 @@ pub(crate) fn table(language: Language) -> Table {
         columns: columns_of(
             language,
             "tools.ports.columns",
-            &[
-                ("port", Some(0.11)),
-                ("transport", Some(0.16)),
-                ("service", Some(0.3)),
-                ("note", None),
-            ],
+            &[("port", Some(0.11)), ("transport", Some(0.16)), ("service", Some(0.3)), ("note", None)],
         ),
         caption: keys::tools::ports::NAME,
         placeholder: keys::tools::ports::PLACEHOLDER,

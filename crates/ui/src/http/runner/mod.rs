@@ -36,10 +36,7 @@ fn ask(actions: &mut Actions, asked: Ask) {
     actions.push(Asked::Http(Action::Runner(asked)));
 }
 
-fn badge_of(
-    kind: engine::http::model::RequestKind,
-    method: engine::http::model::HttpMethod,
-) -> Badge {
+fn badge_of(kind: engine::http::model::RequestKind, method: engine::http::model::HttpMethod) -> Badge {
     use engine::http::model::RequestKind;
     match kind {
         RequestKind::Http => Badge::Method(method),
@@ -69,8 +66,7 @@ pub(super) fn show(
     let mut top = ui.new_child(UiBuilder::new().max_rect(inset));
     head(&mut top, state, actions);
     let soft = Stroke::new(1.0, p.line_soft);
-    ui.painter()
-        .hline(region.x_range(), head_rect.bottom() - 0.5, soft);
+    ui.painter().hline(region.x_range(), head_rect.bottom() - 0.5, soft);
     let side_width = SIDE.min(region.width() * 0.5);
     let side_rect = Rect::from_min_max(
         pos2(region.left(), head_rect.bottom()),
@@ -82,8 +78,7 @@ pub(super) fn show(
             .max_rect(side_rect.shrink2(Vec2::new(16.0, 12.0))),
     );
     side(&mut side_ui, state, view, actions);
-    ui.painter()
-        .vline(side_rect.right(), side_rect.y_range(), soft);
+    ui.painter().vline(side_rect.right(), side_rect.y_range(), soft);
     let rest = Rect::from_min_max(side_rect.right_top(), region.max);
     report(ui, rest, state, view, actions);
 }
@@ -123,9 +118,7 @@ fn environment(ui: &mut Ui, state: &AppState) {
     let hue = active.map_or(p.text_2, |active| folder_hue(ui, active.colour));
     let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
     ui.painter().circle_filled(dot.center(), 4.0, hue);
-    let words = egui::RichText::new(environment_name(state))
-        .size(font::BODY)
-        .color(p.text_1);
+    let words = egui::RichText::new(environment_name(state)).size(font::BODY).color(p.text_1);
     let said = ui.add(egui::Label::new(words));
     widgets::address(ui, &said, "http-runner-environment");
 }
@@ -136,11 +129,8 @@ fn head_actions(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
     let tr = |key| i18n::translate(language, key, &[]);
     let runner = state.http.runner();
     if !runner.is_running() {
-        let key = if runner.results().is_empty() {
-            keys::http::runner::START
-        } else {
-            keys::http::runner::AGAIN
-        };
+        let key =
+            if runner.results().is_empty() { keys::http::runner::START } else { keys::http::runner::AGAIN };
         if Button::new(&tr(key), "http-runner-start")
             .kind(Kind::Filled)
             .enabled(runner.enabled_count() > 0)
@@ -188,11 +178,7 @@ fn number(
     ui.add(egui::Label::new(words));
     let mut text = typed.clone().unwrap_or_else(|| value.to_string());
     let response = ui
-        .add_enabled_ui(enabled, |ui| {
-            TextField::new(&mut text, label, author_id)
-                .compact()
-                .show(ui)
-        })
+        .add_enabled_ui(enabled, |ui| TextField::new(&mut text, label, author_id).compact().show(ui))
         .inner;
     let changed = response.changed();
     if changed {
@@ -258,9 +244,7 @@ fn side(ui: &mut Ui, state: &AppState, view: &mut RunnerView, actions: &mut Acti
         let label = tr(key);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap::TIGHT;
-            let shown = Checkbox::new(&mut on, &label, author_id)
-                .enabled(!running)
-                .show(ui);
+            let shown = Checkbox::new(&mut on, &label, author_id).enabled(!running).show(ui);
             if shown.changed() {
                 ask(actions, asked(on));
             }
@@ -269,8 +253,7 @@ fn side(ui: &mut Ui, state: &AppState, view: &mut RunnerView, actions: &mut Acti
         });
     }
     let line = ui.available_rect_before_wrap();
-    ui.painter()
-        .hline(line.x_range(), line.top(), Stroke::new(1.0, p.line_soft));
+    ui.painter().hline(line.x_range(), line.top(), Stroke::new(1.0, p.line_soft));
     ui.add_space(gap::CONTROLS);
     order::show(ui, state, &mut view.order, actions);
 }
@@ -282,13 +265,10 @@ fn data(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
     let runner = state.http.runner();
     let running = runner.is_running();
     let Some(file) = runner.data() else {
-        if Button::new(
-            &tr(keys::http::runner::DATA_CHOOSE),
-            "http-runner-data-choose",
-        )
-        .enabled(!running)
-        .show(ui)
-        .clicked()
+        if Button::new(&tr(keys::http::runner::DATA_CHOOSE), "http-runner-data-choose")
+            .enabled(!running)
+            .show(ui)
+            .clicked()
         {
             ask(actions, Ask::ChooseData);
         }
@@ -310,10 +290,7 @@ fn data(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
         let words = format!("{} · {rows} · {columns}", file.name);
         let words = egui::RichText::new(words).size(font::BODY).color(p.text_1);
         let width = (ui.available_width() - widgets::MIN_TARGET - 8.0).max(0.0);
-        let said = ui.add_sized(
-            Vec2::new(width, widgets::MIN_TARGET),
-            egui::Label::new(words).truncate(),
-        );
+        let said = ui.add_sized(Vec2::new(width, widgets::MIN_TARGET), egui::Label::new(words).truncate());
         widgets::address(ui, &said, "http-runner-data");
         let clear = tr(keys::http::runner::DATA_CLEAR);
         if widgets::IconButton::new(Icon::X, &clear, "http-runner-data-clear")
@@ -337,15 +314,8 @@ fn report(ui: &mut Ui, rect: Rect, state: &AppState, view: &mut RunnerView, acti
         };
         above.max.y = rect.bottom() - held;
         let pane = Rect::from_min_max(pos2(rect.left(), above.bottom()), rect.max);
-        let mut lines = ui.new_child(
-            UiBuilder::new()
-                .id_salt("http-runner-console")
-                .max_rect(pane),
-        );
-        let of = console::Of {
-            key: &key,
-            name: "",
-        };
+        let mut lines = ui.new_child(UiBuilder::new().id_salt("http-runner-console").max_rect(pane));
+        let of = console::Of { key: &key, name: "" };
         console::show(&mut lines, state, (of, &mut view.console), actions);
     }
     let mut body = ui.new_child(
@@ -378,21 +348,14 @@ fn asking(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
         keys::http::runner::PROTECTED,
         &[
             ("name", environment_name(state).into()),
-            (
-                "count",
-                u32::try_from(changing.len()).unwrap_or(u32::MAX).into(),
-            ),
+            ("count", u32::try_from(changing.len()).unwrap_or(u32::MAX).into()),
             ("total", runner.enabled_count().into()),
             ("requests", changing.join(", ").into()),
         ],
     );
     let go = i18n::translate(language, keys::http::runner::START_ANYWAY, &[]);
     let cancel = i18n::translate(language, keys::http::rail::CANCEL, &[]);
-    let ids = (
-        "http-runner-protected",
-        "http-runner-protected-go",
-        "http-runner-protected-cancel",
-    );
+    let ids = ("http-runner-protected", "http-runner-protected-go", "http-runner-protected-cancel");
     match super::request::protected_question(ui, (&question, &go, &cancel), ids) {
         Some(true) => ask(actions, Ask::StartAnyway),
         Some(false) => ask(actions, Ask::StopAsking),
@@ -404,28 +367,15 @@ fn empty(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
     let p = palette(ui.ctx());
     let language = state.language;
     let runner = state.http.runner();
-    let requests = i18n::translate(
-        language,
-        keys::http::runner::REQUESTS,
-        &[("count", runner.enabled_count().into())],
-    );
-    let iterations = i18n::translate(
-        language,
-        keys::http::runner::ITERATIONS_COUNT,
-        &[("count", runner.runs().into())],
-    );
-    let of_file = runner
-        .data()
-        .map_or_else(String::new, |file| format!(" ({})", file.name));
-    let ready = format!(
-        "{requests} · {iterations}{of_file} · {}",
-        environment_name(state)
-    );
+    let requests =
+        i18n::translate(language, keys::http::runner::REQUESTS, &[("count", runner.enabled_count().into())]);
+    let iterations =
+        i18n::translate(language, keys::http::runner::ITERATIONS_COUNT, &[("count", runner.runs().into())]);
+    let of_file = runner.data().map_or_else(String::new, |file| format!(" ({})", file.name));
+    let ready = format!("{requests} · {iterations}{of_file} · {}", environment_name(state));
     ui.vertical_centered(|ui| {
         ui.add_space((ui.available_height() / 2.0 - 40.0).max(0.0));
-        let words = egui::RichText::new(ready)
-            .size(font::READING)
-            .color(p.text_1);
+        let words = egui::RichText::new(ready).size(font::READING).color(p.text_1);
         let said = ui.add(egui::Label::new(words));
         widgets::address(ui, &said, "http-runner-ready");
         let word = i18n::translate(language, keys::http::runner::START, &[]);

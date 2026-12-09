@@ -32,6 +32,8 @@ use chrono::Utc;
 use crate::Engine;
 use crate::db::{self, lock};
 use crate::error::{AppError, FileContext};
+use crate::logged::written;
+use crate::sensitive::Sensitive;
 use crate::tools::off_thread;
 use collection_run::{RunStep, run_step, say_run, wait};
 use flight::Flight;
@@ -48,17 +50,11 @@ pub fn http_tree(engine: &Engine) -> Result<HttpTree, AppError> {
 }
 
 /// The palette's requests, ranked here: the URL is read from each sealed document.
-pub fn search_http_requests(
-    engine: &Engine,
-    search: &str,
-) -> Result<Vec<search::RequestHit>, AppError> {
+pub fn search_http_requests(engine: &Engine, search: &str) -> Result<Vec<search::RequestHit>, AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(search::rank(
-        store::search_candidates(&mut connection)?,
-        search,
-    ))
+    Ok(search::rank(store::search_candidates(&mut connection)?, search))
 }
 
 pub fn create_http_collection(engine: &Engine, name: &str) -> Result<HttpCollection, AppError> {
@@ -67,11 +63,9 @@ pub fn create_http_collection(engine: &Engine, name: &str) -> Result<HttpCollect
 
     let mut connection = lock(db)?;
 
-    Ok(store::create_collection(
-        &mut connection,
-        &name,
-        Utc::now(),
-    )?)
+    let collection = store::create_collection(&mut connection, &name, Utc::now())?;
+    log::info!("created collection {} {}", collection.id, Sensitive(&collection.name));
+    Ok(collection)
 }
 
 /// `parent_id` `None` puts it at the collection's root.
@@ -86,30 +80,32 @@ pub fn create_http_folder(
 
     let mut connection = lock(db)?;
 
-    Ok(store::create_folder(
+    let folder = store::create_folder(
         &mut connection,
         collection_id,
         parent_id.map(std::string::String::as_str),
         &name,
         Utc::now(),
-    )?)
+    )?;
+    log::info!("created folder {} {} in collection {collection_id}", folder.id, Sensitive(&folder.name));
+    Ok(folder)
 }
 
-pub fn create_http_request(
-    engine: &Engine,
-    draft: &HttpRequestDraft,
-) -> Result<HttpRequest, AppError> {
+pub fn create_http_request(engine: &Engine, draft: &HttpRequestDraft) -> Result<HttpRequest, AppError> {
     let db = &engine.db;
     let name = model::validated_name(&draft.name)?;
 
     let mut connection = lock(db)?;
 
-    Ok(store::create_request(
-        &mut connection,
-        draft,
-        &name,
-        Utc::now(),
-    )?)
+    let request = store::create_request(&mut connection, draft, &name, Utc::now())?;
+    log_created(&request);
+    Ok(request)
+}
+
+fn log_created(request: &HttpRequest) {
+    let (id, method, name) = (&request.id, request.method, Sensitive(&request.name));
+    let url = Sensitive(&request.document.url);
+    log::info!("created request {id} {method} {name} in collection {}: url {url}", request.collection_id);
 }
 
 /// The first save of a request where nothing holds it yet: what `create` names is created
@@ -121,27 +117,21 @@ pub fn create_http_request_in(
 ) -> Result<HttpRequest, AppError> {
     let db = &engine.db;
     let name = model::validated_name(&draft.name)?;
-    let collection = create
-        .collection
-        .as_deref()
-        .map(model::validated_name)
-        .transpose()?;
-    let folder = create
-        .folder
-        .as_deref()
-        .map(model::validated_name)
-        .transpose()?;
+    let collection = create.collection.as_deref().map(model::validated_name).transpose()?;
+    let folder = create.folder.as_deref().map(model::validated_name).transpose()?;
 
     let mut connection = lock(db)?;
 
-    Ok(store::create_request_in(
+    let request = store::create_request_in(
         &mut connection,
         draft,
         &name,
         collection.as_deref(),
         folder.as_deref(),
         Utc::now(),
-    )?)
+    )?;
+    log_created(&request);
+    Ok(request)
 }
 
 pub fn get_http_request(engine: &Engine, id: &str) -> Result<HttpRequest, AppError> {
@@ -157,21 +147,42 @@ pub fn save_http_request(
     patch: &HttpRequestPatch,
 ) -> Result<HttpRequest, AppError> {
     let db = &engine.db;
-    let name = patch
-        .name
-        .as_deref()
-        .map(model::validated_name)
-        .transpose()?;
+    let name = patch.name.as_deref().map(model::validated_name).transpose()?;
 
     let mut connection = lock(db)?;
 
-    Ok(store::save_request(
-        &mut connection,
-        id,
-        patch,
-        name.as_deref(),
-        Utc::now(),
-    )?)
+    let request = store::save_request(&mut connection, id, patch, name.as_deref(), Utc::now())?;
+    log::info!("saved request {id}: {}", saved(patch));
+    Ok(request)
+}
+
+/// The parts a patch sets: the name, the method, the URL; the rest of the document by its counts.
+fn saved(patch: &HttpRequestPatch) -> String {
+    let mut parts = Vec::new();
+    if let Some(name) = &patch.name {
+        parts.push(format!("name {}", Sensitive(name)));
+    }
+    if let Some(method) = patch.method {
+        parts.push(format!("method {method}"));
+    }
+    if let Some(document) = &patch.document {
+        let (params, headers) = (document.params.len(), document.headers.len());
+        let url = Sensitive(&document.url);
+        parts.push(format!("url {url}, {params} params, {headers} headers, body and scripts"));
+    }
+    if parts.is_empty() {
+        return "nothing".to_owned();
+    }
+    parts.join(", ")
+}
+
+/// How an item is named in a line.
+fn kind_of(item: &HttpItem) -> &'static str {
+    match item.kind {
+        model::HttpItemKind::Collection => "collection",
+        model::HttpItemKind::Folder => "folder",
+        model::HttpItemKind::Request => "request",
+    }
 }
 
 pub fn rename_http_item(engine: &Engine, item: &HttpItem, name: &str) -> Result<(), AppError> {
@@ -180,7 +191,9 @@ pub fn rename_http_item(engine: &Engine, item: &HttpItem, name: &str) -> Result<
 
     let mut connection = lock(db)?;
 
-    Ok(store::rename(&mut connection, item, &name)?)
+    store::rename(&mut connection, item, &name)?;
+    log::info!("{} {} renamed {}", kind_of(item), item.id, Sensitive(&name));
+    Ok(())
 }
 
 /// What a deletion would take with it, for the confirmation that comes first.
@@ -195,34 +208,33 @@ pub fn delete_http_item(engine: &Engine, item: &HttpItem) -> Result<(), AppError
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(store::delete(&mut connection, item)?)
+    store::delete(&mut connection, item)?;
+    log::info!("{} {} deleted", kind_of(item), item.id);
+    Ok(())
 }
 
 /// The copy's name comes from the front: no user-visible word is Rust's.
-pub fn duplicate_http_item(
-    engine: &Engine,
-    item: &HttpItem,
-    name: &str,
-) -> Result<HttpItem, AppError> {
+pub fn duplicate_http_item(engine: &Engine, item: &HttpItem, name: &str) -> Result<HttpItem, AppError> {
     let db = &engine.db;
     let name = model::validated_name(name)?;
 
     let mut connection = lock(db)?;
 
-    Ok(store::duplicate(&mut connection, item, &name, Utc::now())?)
+    let copy = store::duplicate(&mut connection, item, &name, Utc::now())?;
+    log::info!("{} {} duplicated into {} {}", kind_of(item), item.id, copy.id, Sensitive(&name));
+    Ok(copy)
 }
 
 pub fn move_http_item(engine: &Engine, item: &HttpItem, place: &HttpPlace) -> Result<(), AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(store::move_item(&mut connection, item, place)?)
+    store::move_item(&mut connection, item, place)?;
+    log::info!("{} {} moved", kind_of(item), item.id);
+    Ok(())
 }
 
-pub fn http_settings(
-    engine: &Engine,
-    item: &HttpItem,
-) -> Result<model::ContainerSettings, AppError> {
+pub fn http_settings(engine: &Engine, item: &HttpItem) -> Result<model::ContainerSettings, AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
@@ -252,12 +264,13 @@ pub fn save_http_settings(
 
     let mut connection = lock(db)?;
     // The dialog does not hold the run order: the one the runner left is kept.
-    let settings = model::ContainerSettings {
-        run_order: store::settings(&mut connection, item)?.run_order,
-        ..settings
-    };
+    let settings =
+        model::ContainerSettings { run_order: store::settings(&mut connection, item)?.run_order, ..settings };
 
-    Ok(store::save_settings(&mut connection, item, &settings)?)
+    store::save_settings(&mut connection, item, &settings)?;
+    let (headers, variables) = (settings.headers.len(), settings.variables.len());
+    log::info!("settings of {} {} saved: {headers} headers, {variables} variables", kind_of(item), item.id);
+    Ok(())
 }
 
 /// What a request placed there inherits, and from where: « héritée de la collection … ».
@@ -269,11 +282,7 @@ pub fn inherited_http_settings(
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(store::inherited(
-        &mut connection,
-        collection_id,
-        folder_id.map(std::string::String::as_str),
-    )?)
+    Ok(store::inherited(&mut connection, collection_id, folder_id.map(std::string::String::as_str))?)
 }
 
 /// What a body implies, whether a JSON one reads, and whether its method seldom carries one:
@@ -302,19 +311,6 @@ pub struct BodyAnswer {
     pub unusual: bool,
 }
 
-/// Each header's fault by its rank, or none: the table marks the row and says why. The rule is
-/// the model's; the table holds none.
-pub fn check_http_headers(
-    rows: &[model::KeyValue],
-) -> Result<Vec<Option<model::HeaderFault>>, AppError> {
-    Ok(model::header_faults(rows))
-}
-
-/// `Nom: valeur` typed in a name, or lines pasted from a browser's network tab, as rows.
-pub fn read_http_headers(text: &str) -> Result<Vec<model::KeyValue>, AppError> {
-    Ok(model::headers_from_text(text))
-}
-
 /// What a request sends without a row of its own — the body's type, what it inherits, the
 /// application's `User-Agent` — read as a send reads it: the editor lists the answer and
 /// decides none of it.
@@ -329,31 +325,20 @@ pub fn implied_http_headers(
     let inherited = match collection_id {
         Some(collection_id) => {
             let mut connection = lock(db)?;
-            store::inherited(
-                &mut connection,
-                &collection_id,
-                folder_id.map(std::string::String::as_str),
-            )?
+            store::inherited(&mut connection, &collection_id, folder_id.map(std::string::String::as_str))?
         }
         None => settings::inherit(&[]),
     };
     Ok(send::implied(kind, document, &inherited))
 }
 
-/// The edited side wins: the query string rewritten from the table, or the table from the URL.
-pub fn sync_http_query(
-    url: &str,
-    params: &[model::KeyValue],
-    edited: query::QuerySide,
-) -> Result<query::SyncedQuery, AppError> {
-    Ok(query::sync(url, params, edited))
-}
-
 pub fn reorder_http_collection(engine: &Engine, id: &str, index: u32) -> Result<(), AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(store::reorder_collection(&mut connection, id, index)?)
+    store::reorder_collection(&mut connection, id, index)?;
+    log::info!("collection {id} moved to {index}");
+    Ok(())
 }
 
 /// What it inherits is read under the lock, its files outside it, and the send waits on nothing
@@ -362,9 +347,21 @@ pub async fn send_http_request(
     engine: Arc<Engine>,
     request: send::SendRequest,
 ) -> Result<send::SentResponse, AppError> {
+    let sent = format!(
+        "{} {} {}",
+        request.request_id.as_deref().unwrap_or("a draft"),
+        request.method,
+        Sensitive(&request.document.url)
+    );
     let mut flight = Flight::new(engine, &request.id);
     let answer = flight.send(request).await;
     flight.keep().await;
+    match &answer {
+        Ok(response) => {
+            log::info!("sent {sent}: {} in {} ms, {} bytes", response.status, response.millis, response.size);
+        }
+        Err(error) => log::info!("sent {sent}: {:?}", error.code),
+    }
     answer
 }
 
@@ -388,12 +385,7 @@ fn resolver_for(
     inherited: &settings::Inherited,
     environment_id: Option<&str>,
 ) -> Result<variables::Resolver, crate::error::StorageError> {
-    Ok(variables::Resolver::new(&layers_for(
-        connection,
-        own,
-        inherited,
-        environment_id,
-    )?))
+    Ok(variables::Resolver::new(&layers_for(connection, own, inherited, environment_id)?))
 }
 
 fn layers_for(
@@ -405,11 +397,8 @@ fn layers_for(
     use variables::{VariableLayer, VariableScope};
 
     let sets = environments::store::list(connection)?;
-    let mut layers = vec![VariableLayer {
-        scope: VariableScope::Request,
-        from: String::new(),
-        variables: own.to_vec(),
-    }];
+    let mut layers =
+        vec![VariableLayer { scope: VariableScope::Request, from: String::new(), variables: own.to_vec() }];
     layers.extend(inherited.variables.iter().cloned());
     if let Some(environment) = sets
         .environments
@@ -437,31 +426,12 @@ pub fn generate_http_code(
     request: CodeRequestOf,
 ) -> Result<codegen::GeneratedCode, AppError> {
     let db = &engine.db;
-    let CodeRequestOf {
-        target,
-        options,
-        kind,
-        method,
-        document,
-        collection_id,
-        folder_id,
-        environment_id,
-    } = request;
+    let CodeRequestOf { target, options, kind, method, document, collection_id, folder_id, environment_id } =
+        request;
     let mut connection = lock(db)?;
-    let inherited = inherited_of(
-        &mut connection,
-        collection_id.as_deref(),
-        folder_id.as_deref(),
-    )?;
-    let layers = layers_for(
-        &mut connection,
-        &document.variables,
-        &inherited,
-        environment_id.as_deref(),
-    )?;
-    Ok(codegen::generate(
-        target, options, kind, method, &document, &inherited, &layers,
-    ))
+    let inherited = inherited_of(&mut connection, collection_id.as_deref(), folder_id.as_deref())?;
+    let layers = layers_for(&mut connection, &document.variables, &inherited, environment_id.as_deref())?;
+    Ok(codegen::generate(target, options, kind, method, &document, &inherited, &layers))
 }
 
 #[derive(Debug, Clone)]
@@ -483,25 +453,10 @@ pub fn http_variables(
     request: VariablesRequest,
 ) -> Result<Vec<variables::UsedVariable>, AppError> {
     let db = &engine.db;
-    let VariablesRequest {
-        kind,
-        document,
-        collection_id,
-        folder_id,
-        environment_id,
-    } = request;
+    let VariablesRequest { kind, document, collection_id, folder_id, environment_id } = request;
     let mut connection = lock(db)?;
-    let inherited = inherited_of(
-        &mut connection,
-        collection_id.as_deref(),
-        folder_id.as_deref(),
-    )?;
-    let resolver = resolver_for(
-        &mut connection,
-        &document.variables,
-        &inherited,
-        environment_id.as_deref(),
-    )?;
+    let inherited = inherited_of(&mut connection, collection_id.as_deref(), folder_id.as_deref())?;
+    let resolver = resolver_for(&mut connection, &document.variables, &inherited, environment_id.as_deref())?;
     Ok(resolver.used(&variables::texts(kind, &document, &inherited)))
 }
 
@@ -522,10 +477,7 @@ pub fn http_run_order(engine: &Engine, item: &HttpItem) -> Result<Vec<model::Run
     let tree = store::tree(&mut connection)?;
     let saved = store::settings(&mut connection, item)?.run_order;
 
-    Ok(runner::run_order(
-        &saved,
-        &runner::placed_under(&tree, item),
-    ))
+    Ok(runner::run_order(&saved, &runner::placed_under(&tree, item)))
 }
 
 /// The order the runner was left in, kept with the collection's or the folder's settings.
@@ -536,21 +488,17 @@ pub fn save_http_run_order(
 ) -> Result<(), AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
-    let settings = model::ContainerSettings {
-        run_order: order,
-        ..store::settings(&mut connection, item)?
-    };
+    let settings = model::ContainerSettings { run_order: order, ..store::settings(&mut connection, item)? };
 
-    Ok(store::save_settings(&mut connection, item, &settings)?)
+    store::save_settings(&mut connection, item, &settings)?;
+    log::info!("run order of {} {} saved: {} requests", kind_of(item), item.id, settings.run_order.len());
+    Ok(())
 }
 
 /// A collection or a folder run, one request after the other, each sent as a send is — its
 /// scripts, its tests, its extractions — but written in no history. Each step is said as an
 /// event; answers once the run is over. The lock is held for reads alone, never over a send.
-pub async fn run_http_collection(
-    engine: Arc<Engine>,
-    run: runner::RunRequest,
-) -> Result<(), AppError> {
+pub async fn run_http_collection(engine: Arc<Engine>, run: runner::RunRequest) -> Result<(), AppError> {
     let tree = db::run(Arc::clone(&engine), |engine| {
         let db = &engine.db;
         let mut connection = lock(db)?;
@@ -563,16 +511,9 @@ pub async fn run_http_collection(
         .iter()
         .filter_map(|id| placed.iter().find(|known| &known.id == id).cloned())
         .collect();
-    let rows = run
-        .data
-        .as_ref()
-        .map(|data| data.rows.clone())
-        .unwrap_or_default();
-    let iterations = if rows.is_empty() {
-        run.iterations.max(1)
-    } else {
-        u32::try_from(rows.len()).unwrap_or(u32::MAX)
-    };
+    let rows = run.data.as_ref().map(|data| data.rows.clone()).unwrap_or_default();
+    let iterations =
+        if rows.is_empty() { run.iterations.max(1) } else { u32::try_from(rows.len()).unwrap_or(u32::MAX) };
     let runs = &engine.runs;
     runs.start(&run.id);
     let started = std::time::Instant::now();
@@ -589,27 +530,13 @@ pub async fn run_http_collection(
             }
             steps += 1;
             let placed = &order[index];
-            let step = RunStep {
-                run: &run,
-                iteration,
-                iterations,
-                index,
-                steps,
-                placed,
-                row: &row,
-            };
+            let step = RunStep { run: &run, iteration, iterations, index, steps, placed, row: &row };
             let Some((result, next)) = run_step(&engine, step, &mut overlay).await else {
                 cancelled = true;
                 break 'run;
             };
             let failed = result.failed();
-            say_run(
-                &engine,
-                &run.id,
-                runner::RunStep::Ended {
-                    result: Box::new(result),
-                },
-            );
+            say_run(&engine, &run.id, runner::RunStep::Ended { result: Box::new(result) });
             if run.stop_on_failure && failed {
                 break 'run;
             }
@@ -630,15 +557,7 @@ pub async fn run_http_collection(
     }
     runs.finish(&run.id);
     let millis = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
-    say_run(
-        &engine,
-        &run.id,
-        runner::RunStep::Finished {
-            cancelled,
-            millis,
-            capped,
-        },
-    );
+    say_run(&engine, &run.id, runner::RunStep::Finished { cancelled, millis, capped });
     Ok(())
 }
 
@@ -665,15 +584,15 @@ pub fn cancel_http_send(engine: &Engine, id: &str) -> Result<bool, AppError> {
 }
 
 /// The whole body of the last answer to `id`, not the text shown: `false` when there is none.
-pub async fn save_http_response(
-    engine: Arc<Engine>,
-    id: String,
-    path: String,
-) -> Result<bool, AppError> {
+pub async fn save_http_response(engine: Arc<Engine>, id: String, path: String) -> Result<bool, AppError> {
     crate::transfer::model::validate_path(&path)?;
-    off_thread(move || engine.sending.save(&id, Path::new(&path)).context(&path))
-        .await?
-        .map_err(Into::into)
+    let saved = off_thread(move || {
+        let saved = engine.sending.save(&id, Path::new(&path)).context(&path)?;
+        log::info!("answer of {id} saved to {}", Sensitive(&path));
+        Ok::<_, crate::error::StorageError>(saved)
+    })
+    .await??;
+    Ok(saved)
 }
 
 /// A closed tab lets its last body go.
@@ -683,10 +602,7 @@ pub fn forget_http_response(engine: &Engine, id: &str) -> Result<(), AppError> {
 }
 
 /// The last answer to `id` as an image to show, when it is one.
-pub async fn http_response_image(
-    engine: Arc<Engine>,
-    id: String,
-) -> Result<Option<String>, AppError> {
+pub async fn http_response_image(engine: Arc<Engine>, id: String) -> Result<Option<String>, AppError> {
     off_thread(move || engine.sending.image(&id)).await
 }
 
@@ -701,17 +617,11 @@ pub async fn http_response_note(
 }
 
 /// What was sent, newest first, a group a local day.
-pub fn http_history(
-    engine: &Engine,
-    tz_offset_minutes: i32,
-) -> Result<Vec<history::HistoryDay>, AppError> {
+pub fn http_history(engine: &Engine, tz_offset_minutes: i32) -> Result<Vec<history::HistoryDay>, AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(history::by_day(
-        history::store::list(&mut connection)?,
-        tz_offset_minutes,
-    ))
+    Ok(history::by_day(history::store::list(&mut connection)?, tz_offset_minutes))
 }
 
 pub fn http_history_entry(engine: &Engine, id: &str) -> Result<history::HistoryEntry, AppError> {
@@ -733,28 +643,28 @@ pub fn clear_http_history(engine: &Engine) -> Result<u32, AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(history::store::clear(&mut connection)?)
+    let cleared = history::store::clear(&mut connection)?;
+    log::info!("history cleared: {cleared} sends");
+    Ok(cleared)
 }
 
 /// One entry gone, answered whole: its undo hands it back to `restore_http_history_entry`.
-pub fn delete_http_history_entry(
-    engine: &Engine,
-    id: &str,
-) -> Result<history::HistoryEntry, AppError> {
+pub fn delete_http_history_entry(engine: &Engine, id: &str) -> Result<history::HistoryEntry, AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(history::store::delete(&mut connection, id)?)
+    let entry = history::store::delete(&mut connection, id)?;
+    log::info!("history entry {id} deleted");
+    Ok(entry)
 }
 
-pub fn restore_http_history_entry(
-    engine: &Engine,
-    entry: &history::HistoryEntry,
-) -> Result<(), AppError> {
+pub fn restore_http_history_entry(engine: &Engine, entry: &history::HistoryEntry) -> Result<(), AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(history::store::restore(&mut connection, entry)?)
+    history::store::restore(&mut connection, entry)?;
+    log::info!("history entry {} put back", entry.item.id);
+    Ok(())
 }
 
 /// A send put back onto the request it came from, as changes to save or not, the request's own
@@ -775,11 +685,7 @@ pub fn http_history_onto_request(
         Err(crate::error::StorageError::HttpItemNotFound(_)) => return Ok(None),
         Err(error) => return Err(error.into()),
     };
-    let above = store::inherited(
-        &mut connection,
-        &current.collection_id,
-        current.folder_id.as_deref(),
-    )?;
+    let above = store::inherited(&mut connection, &current.collection_id, current.folder_id.as_deref())?;
     Ok(Some(history::onto(&entry, &current, &above.headers)))
 }
 
@@ -788,16 +694,11 @@ pub fn http_history_draft(engine: &Engine, id: &str) -> Result<history::HistoryD
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(history::draft_of(&history::store::entry(
-        &mut connection,
-        id,
-    )?))
+    Ok(history::draft_of(&history::store::entry(&mut connection, id)?))
 }
 
 /// The operations a GraphQL document names, and why its variables do not read.
-pub fn describe_graphql(
-    document: &graphql::GraphqlDocument,
-) -> Result<graphql::GraphqlAnswer, AppError> {
+pub fn describe_graphql(document: &graphql::GraphqlDocument) -> Result<graphql::GraphqlAnswer, AppError> {
     Ok(graphql::describe(document))
 }
 
@@ -818,54 +719,26 @@ pub struct WebsocketRequest {
 
 /// Its headers and auth composed like a request's, under the lock for what it inherits; the
 /// handshake waited on without it. Answers once the socket is open.
-pub async fn connect_websocket(
-    engine: Arc<Engine>,
-    request: WebsocketRequest,
-) -> Result<(), AppError> {
-    let WebsocketRequest {
-        id,
-        mut document,
-        collection_id,
-        folder_id,
-        environment_id,
-    } = request;
+pub async fn connect_websocket(engine: Arc<Engine>, request: WebsocketRequest) -> Result<(), AppError> {
+    let WebsocketRequest { id, mut document, collection_id, folder_id, environment_id } = request;
     document.body = model::RequestBody::None;
     let outgoing = db::run(Arc::clone(&engine), move |engine| {
         let db = &engine.db;
         let mut connection = lock(db)?;
-        let inherited = inherited_of(
-            &mut connection,
-            collection_id.as_deref(),
-            folder_id.as_deref(),
-        )?;
-        let resolver = resolver_for(
-            &mut connection,
-            &document.variables,
-            &inherited,
-            environment_id.as_deref(),
-        )?;
+        let inherited = inherited_of(&mut connection, collection_id.as_deref(), folder_id.as_deref())?;
+        let resolver =
+            resolver_for(&mut connection, &document.variables, &inherited, environment_id.as_deref())?;
         let (mut document, inherited) = variables::resolve(&document, &inherited, &resolver);
         document.url = websocket::socket_url(&document.url)?;
-        Ok(send::compose(
-            model::RequestKind::Http,
-            model::HttpMethod::Get,
-            &document,
-            &inherited,
-        )
-        .map(|outgoing| (outgoing, document.websocket.protocols))?)
+        Ok(send::compose(model::RequestKind::Http, model::HttpMethod::Get, &document, &inherited)
+            .map(|outgoing| (outgoing, document.websocket.protocols))?)
     })
     .await?;
 
     let (outgoing, protocols) = outgoing;
     Ok(engine
         .sockets
-        .connect(
-            &engine.runtime,
-            Arc::clone(&engine.events),
-            id,
-            outgoing,
-            &protocols,
-        )
+        .connect(&engine.runtime, Arc::clone(&engine.events), id, outgoing, &protocols)
         .await?)
 }
 
@@ -890,14 +763,18 @@ pub fn delete_http_cookie(engine: &Engine, id: &str) -> Result<u32, AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(cookies::store::delete(&mut connection, id)?)
+    let deleted = cookies::store::delete(&mut connection, id)?;
+    log::info!("cookie {id} deleted");
+    Ok(deleted)
 }
 
 pub fn delete_http_cookie_domain(engine: &Engine, domain: &str) -> Result<u32, AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(cookies::store::delete_domain(&mut connection, domain)?)
+    let deleted = cookies::store::delete_domain(&mut connection, domain)?;
+    log::info!("cookies of {} deleted: {deleted}", Sensitive(domain));
+    Ok(deleted)
 }
 
 /// What « Vider le bocal » says it removes.
@@ -912,7 +789,9 @@ pub fn clear_http_cookies(engine: &Engine) -> Result<u32, AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(cookies::store::clear(&mut connection)?)
+    let cleared = cookies::store::clear(&mut connection)?;
+    log::info!("cookie jar emptied: {cleared} cookies");
+    Ok(cleared)
 }
 
 /// The globals and every environment, in their order.
@@ -923,20 +802,15 @@ pub fn http_environments(engine: &Engine) -> Result<environments::HttpEnvironmen
     Ok(environments::store::list(&mut connection)?)
 }
 
-pub fn create_http_environment(
-    engine: &Engine,
-    name: &str,
-) -> Result<environments::Environment, AppError> {
+pub fn create_http_environment(engine: &Engine, name: &str) -> Result<environments::Environment, AppError> {
     let db = &engine.db;
     let name = environments::validated_name(name)?;
 
     let mut connection = lock(db)?;
 
-    Ok(environments::store::create(
-        &mut connection,
-        &name,
-        Utc::now(),
-    )?)
+    let environment = environments::store::create(&mut connection, &name, Utc::now())?;
+    log::info!("created environment {} {}", environment.id, Sensitive(&environment.name));
+    Ok(environment)
 }
 
 pub fn save_http_environment(
@@ -945,20 +819,38 @@ pub fn save_http_environment(
     patch: &environments::EnvironmentPatch,
 ) -> Result<environments::Environment, AppError> {
     let db = &engine.db;
-    let name = patch
-        .name
-        .as_deref()
-        .map(environments::validated_name)
-        .transpose()?;
+    let name = patch.name.as_deref().map(environments::validated_name).transpose()?;
 
     let mut connection = lock(db)?;
 
-    Ok(environments::store::save(
-        &mut connection,
-        id,
-        patch,
-        name.as_deref(),
-    )?)
+    let environment = environments::store::save(&mut connection, id, patch, name.as_deref())?;
+    log::info!("saved environment {id}: {}", environment_saved(patch));
+    Ok(environment)
+}
+
+/// The parts an environment's patch sets, its variables by name and value through `Sensitive`.
+fn environment_saved(patch: &environments::EnvironmentPatch) -> String {
+    let mut parts = Vec::new();
+    if let Some(name) = &patch.name {
+        parts.push(format!("name {}", Sensitive(name)));
+    }
+    if let Some(colour) = patch.colour {
+        parts.push(format!("colour {colour}"));
+    }
+    if let Some(protected) = patch.protected {
+        parts.push(format!("protected {protected}"));
+    }
+    if let Some(variables) = &patch.variables {
+        parts.push(format!("{} variables {}", variables.len(), variables_written(variables)));
+    }
+    if parts.is_empty() {
+        return "nothing".to_owned();
+    }
+    parts.join(", ")
+}
+
+fn variables_written(variables: &[environments::Variable]) -> String {
+    written(variables.iter().map(|variable| format!("{}={}", variable.name, variable.value)))
 }
 
 pub fn save_http_globals(
@@ -968,11 +860,9 @@ pub fn save_http_globals(
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(environments::store::save_globals(
-        &mut connection,
-        variables,
-        Utc::now(),
-    )?)
+    let saved = environments::store::save_globals(&mut connection, variables, Utc::now())?;
+    log::info!("globals saved: {} variables {}", saved.len(), variables_written(&saved));
+    Ok(saved)
 }
 
 /// The copy's name comes from the front: no user-visible word is Rust's.
@@ -986,24 +876,16 @@ pub fn duplicate_http_environment(
 
     let mut connection = lock(db)?;
 
-    Ok(environments::store::duplicate(
-        &mut connection,
-        id,
-        &name,
-        Utc::now(),
-    )?)
+    let copy = environments::store::duplicate(&mut connection, id, &name, Utc::now())?;
+    log::info!("environment {id} duplicated into {} {}", copy.id, Sensitive(&copy.name));
+    Ok(copy)
 }
 
 pub fn delete_http_environment(engine: &Engine, id: &str) -> Result<(), AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(environments::store::delete(&mut connection, id)?)
-}
-
-/// Each variable's fault by its rank, or none: the table marks the row, the rule is the model's.
-pub fn check_http_variables(
-    variables: &[environments::Variable],
-) -> Result<Vec<Option<environments::VariableFault>>, AppError> {
-    Ok(environments::variable_faults(variables))
+    environments::store::delete(&mut connection, id)?;
+    log::info!("environment {id} deleted");
+    Ok(())
 }

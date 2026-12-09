@@ -41,10 +41,7 @@ pub struct Refusal {
 impl Refusal {
     #[must_use]
     pub fn new(message: impl Into<String>, code: Option<&str>) -> Self {
-        Self {
-            message: message.into(),
-            code: code.map(str::to_string),
-        }
+        Self { message: message.into(), code: code.map(str::to_string) }
     }
 }
 
@@ -122,20 +119,12 @@ impl ScriptProcess {
         let missing = || std::io::Error::other("the script host has no standard streams");
         let input = child.stdin.take().ok_or_else(missing)?;
         let output = BufReader::new(child.stdout.take().ok_or_else(missing)?);
-        Ok(Self {
-            child: Arc::new(Mutex::new(child)),
-            input: Some(input),
-            output,
-            killed: Arc::default(),
-        })
+        Ok(Self { child: Arc::new(Mutex::new(child)), input: Some(input), output, killed: Arc::default() })
     }
 
     #[must_use]
     pub fn killer(&self) -> Killer {
-        Killer {
-            child: Arc::clone(&self.child),
-            killed: Arc::clone(&self.killed),
-        }
+        Killer { child: Arc::clone(&self.child), killed: Arc::clone(&self.killed) }
     }
 
     /// One phase, within `time`, its calls answered by `services`.
@@ -169,15 +158,8 @@ impl ScriptProcess {
                             serde_json::json!({ "error": refusal.message, "code": refusal.code })
                         }
                     };
-                    let reply = child::ToHost::Reply {
-                        id,
-                        answer: answer.to_string(),
-                    };
-                    if self
-                        .input
-                        .as_mut()
-                        .is_none_or(|input| write_line(input, &reply).is_err())
-                    {
+                    let reply = child::ToHost::Reply { id, answer: answer.to_string() };
+                    if self.input.as_mut().is_none_or(|input| write_line(input, &reply).is_err()) {
                         break host_failure("The script host cannot be reached");
                     }
                 }

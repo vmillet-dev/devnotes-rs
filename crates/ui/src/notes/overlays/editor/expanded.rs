@@ -9,8 +9,8 @@ use engine::notes::model::DisplayNote;
 use i18n::keys;
 
 use super::{
-    EditorView, ExplorerLayout, band, body, close_button, copy, drawing, editor, expand_button,
-    fields, format, header, json_view, language_menu, more_menu, pin, revisions, save, title,
+    EditorView, ExplorerLayout, band, body, close_button, copy, drawing, editor, expand_button, fields,
+    format, header, json_view, language_menu, more_menu, pin, revisions, save, title,
 };
 use crate::action::Actions;
 use crate::notes::Editing;
@@ -50,11 +50,7 @@ pub(super) fn show(
     let top = ui.cursor().top();
     let foot = whole.bottom() - STATUS_HEIGHT;
     let details = shows_details(state, whole.width());
-    let split = if details {
-        whole.right() - DETAILS_WIDTH
-    } else {
-        whole.right()
-    };
+    let split = if details { whole.right() - DETAILS_WIDTH } else { whole.right() };
     if details {
         let column = Rect::from_min_max(pos2(split, top), pos2(whole.right(), foot));
         let line = Stroke::new(1.0, palette(ui.ctx()).line_soft);
@@ -65,21 +61,9 @@ pub(super) fn show(
     let main = Rect::from_min_max(pos2(whole.left(), top), pos2(split, foot));
     let mut main_ui = child(ui, main, "editor-main");
     let history_below = !details;
-    main_column(
-        &mut main_ui,
-        state,
-        (session, note),
-        (editing, layout),
-        history_below,
-        actions,
-    );
+    main_column(&mut main_ui, state, (session, note), (editing, layout), history_below, actions);
     let status = Rect::from_min_max(pos2(whole.left(), foot), whole.max);
-    super::footer(
-        &mut child(ui, status, "editor-status"),
-        state,
-        note,
-        editing,
-    );
+    super::footer(&mut child(ui, status, "editor-status"), state, note, editing);
     ui.advance_cursor_after_rect(whole);
     closed
 }
@@ -129,18 +113,11 @@ fn main_column(
         });
     }
     let top = ui.cursor().top();
-    let history = if history_below {
-        revisions::height(state, whole.bottom() - top - super::BODY_FLOOR)
-    } else {
-        0.0
-    };
+    let history =
+        if history_below { revisions::height(state, whole.bottom() - top - super::BODY_FLOOR) } else { 0.0 };
     let bottom = whole.bottom() - history;
     let filled = !note.placeholders.is_empty() && editing.exploring.is_none();
-    let code_bottom = if filled {
-        (bottom - (bottom - top) * FILLED_SHARE).round()
-    } else {
-        bottom
-    };
+    let code_bottom = if filled { (bottom - (bottom - top) * FILLED_SHARE).round() } else { bottom };
     let body_rect = Rect::from_min_max(pos2(whole.left(), top), pos2(whole.right(), code_bottom));
     let mut inner = body_rect.shrink2(Vec2::new(20.0, 14.0));
     if note.kind == NoteKind::Checklist && inner.width() > TASKS_WIDTH {
@@ -149,14 +126,7 @@ fn main_column(
     let mut body_ui = ui.new_child(UiBuilder::new().max_rect(inner));
     body_ui.set_clip_rect(body_ui.clip_rect().intersect(body_rect));
     let typed = editing.body.clone();
-    let left = body(
-        &mut body_ui,
-        state,
-        (session, note),
-        (editing, layout),
-        false,
-        actions,
-    );
+    let left = body(&mut body_ui, state, (session, note), (editing, layout), false, actions);
     if left {
         save(session, note, editing, actions);
     }
@@ -170,11 +140,7 @@ fn main_column(
     }
     if history > 0.0 {
         let rect = Rect::from_min_max(pos2(whole.left(), bottom), whole.max);
-        revisions::show(
-            &mut ui.new_child(UiBuilder::new().max_rect(rect)),
-            state,
-            actions,
-        );
+        revisions::show(&mut ui.new_child(UiBuilder::new().max_rect(rect)), state, actions);
     }
 }
 
@@ -207,8 +173,7 @@ fn filled_below(
         editing.fields.asked = true;
         fields::preview(session, note, editing, actions);
     }
-    ui.painter()
-        .hline(rect.x_range(), rect.top(), Stroke::new(1.0, p.line_soft));
+    ui.painter().hline(rect.x_range(), rect.top(), Stroke::new(1.0, p.line_soft));
     let mut area = ui.new_child(
         UiBuilder::new()
             .max_rect(rect.shrink2(Vec2::new(20.0, 10.0)))
@@ -284,12 +249,10 @@ fn primary(
         .enabled(view.shapes() > 0)
         .show(ui);
     let mut chosen = None;
-    egui::Popup::menu(&trigger)
-        .frame(widgets::menu_frame(ui.ctx()))
-        .show(|ui| {
-            ui.spacing_mut().item_spacing.y = gap::TIGHT;
-            chosen = drawing::exports(ui, state.language);
-        });
+    egui::Popup::menu(&trigger).frame(widgets::menu_frame(ui.ctx())).show(|ui| {
+        ui.spacing_mut().item_spacing.y = gap::TIGHT;
+        chosen = drawing::exports(ui, state.language);
+    });
     if let Some(format) = chosen {
         super::export(ui, note, view, format, state, actions);
     }
@@ -299,18 +262,10 @@ fn primary(
 /// there is no room for it.
 fn details_button(ui: &mut Ui, state: &AppState, room: bool, actions: &mut Actions) {
     let open = state.settings.editor_details_open;
-    let key = if open {
-        keys::editor::details::HIDE
-    } else {
-        keys::editor::details::SHOW
-    };
+    let key = if open { keys::editor::details::HIDE } else { keys::editor::details::SHOW };
     let words = i18n::translate(state.language, keys::editor::details::SHOW, &[]);
     let hint = i18n::translate(state.language, key, &[]);
-    let icon = if open {
-        Icon::ChevronRight
-    } else {
-        Icon::ChevronLeft
-    };
+    let icon = if open { Icon::ChevronRight } else { Icon::ChevronLeft };
     let clicked = Button::new(&words, "editor-details")
         .kind(Kind::Outline)
         .icon(icon)
@@ -360,15 +315,8 @@ fn place_of(state: &AppState, note: &DisplayNote) -> String {
         .iter()
         .find(|space| space.id == note.space_id)
         .map(|space| space.name.clone());
-    let folders = note
-        .folder
-        .iter()
-        .flat_map(|folder| folder.path.iter().cloned());
-    space
-        .into_iter()
-        .chain(folders)
-        .collect::<Vec<_>>()
-        .join(" › ")
+    let folders = note.folder.iter().flat_map(|folder| folder.path.iter().cloned());
+    space.into_iter().chain(folders).collect::<Vec<_>>().join(" › ")
 }
 
 /// ‹ n / total ›: where the note open sits among the cards shown, and the way to its neighbours.
@@ -378,12 +326,7 @@ fn steps(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
     };
     let tr = |key| i18n::translate(state.language, key, &[]);
     let next = ui.add_enabled_ui(at + 1 < order.len(), |ui| {
-        IconButton::new(
-            Icon::ChevronRight,
-            &tr(keys::editor::NEXT_NOTE),
-            "editor-next",
-        )
-        .show(ui)
+        IconButton::new(Icon::ChevronRight, &tr(keys::editor::NEXT_NOTE), "editor-next").show(ui)
     });
     if next.inner.clicked() {
         actions.push(editor(Editing::Step(1)));
@@ -393,10 +336,7 @@ fn steps(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
         keys::editor::POSITION,
         &[
             ("at", u32::try_from(at + 1).unwrap_or(u32::MAX).into()),
-            (
-                "total",
-                u32::try_from(order.len()).unwrap_or(u32::MAX).into(),
-            ),
+            ("total", u32::try_from(order.len()).unwrap_or(u32::MAX).into()),
         ],
     );
     let shown = ui.label(

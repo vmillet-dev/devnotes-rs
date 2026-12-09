@@ -1,8 +1,8 @@
 name: Website
 
-# devnotes.fr: the site built from `website/` and `docs/content/`, pushed as the whole content of
-# one commit to the `main` of `vmillet-dev/devnotes-website`, whose webhook deploys it
-# (docs/architecture.md → "The website"). Two things change what it shows: a push to `main` that
+# The site (`site` in the root Cargo.toml), built from `website/` and `docs/content/`, pushed as the
+# whole content of one commit to the `main` of `<owner>/<slug>-website`, whose webhook deploys it
+# (docs/architecture/project/website.md → "The website"). Two things change what it shows: a push to `main` that
 # touches its sources, and a release, whose files the download page names. The second needs the
 # run that follows `Release`: what that workflow pushes with its own token triggers nothing.
 on:
@@ -51,9 +51,9 @@ jobs:
           ref: main
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version-file: .nvmrc
+          node-version-file: website/.nvmrc
           cache: npm
           cache-dependency-path: website/package-lock.json
 
@@ -81,8 +81,10 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          target="$GITHUB_REPOSITORY_OWNER/$(node scripts/names.mjs slug)-website"
+          address=$(node scripts/names.mjs site)
           if [ "$DRY_RUN" != true ] && [ -z "$DEPLOY_KEY" ]; then
-            echo "::error::the secret WEBSITE_DEPLOY_KEY is not set: no write access to devnotes-website"
+            echo "::error::the secret WEBSITE_DEPLOY_KEY is not set: no write access to $target"
             exit 1
           fi
           source=$(git rev-parse --short=8 HEAD)
@@ -90,14 +92,14 @@ jobs:
 
           if [ "$DRY_RUN" = true ]; then
             # The clone is public: a dry run never holds the key.
-            git clone --quiet --depth 1 https://github.com/vmillet-dev/devnotes-website.git "$site"
+            git clone --quiet --depth 1 "https://github.com/$target.git" "$site"
           else
             umask 077
             printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/deploy_key"
             # GitHub's host keys, read over HTTPS: nothing is trusted on first use.
             gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known_hosts"
             export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
-            git clone --quiet --depth 1 git@github.com:vmillet-dev/devnotes-website.git "$site"
+            git clone --quiet --depth 1 "git@github.com:$target.git" "$site"
             umask 022
           fi
 
@@ -119,7 +121,7 @@ jobs:
 
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -q -m "Build devnotes.fr from devnotes-rs $source"
+          git commit -q -m "Build ${address#https://} from ${GITHUB_REPOSITORY#*/} $source"
           # No force: a rejected push rebases once and tries again.
           git push origin HEAD:main || { git pull --rebase origin main && git push origin HEAD:main; }
 

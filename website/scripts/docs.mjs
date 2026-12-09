@@ -1,20 +1,33 @@
 // Before `ng build`, `ng serve` and `ng test`: the pages of `docs/content`, read from Markdown into
-// the blocks `DocBlocks` draws. Only what docs/content/README.md describes is read; anything else
-// stops the build with its file and line, rather than reaching the page as a near miss.
+// the blocks `DocBlocks` draws, and the application's names, read from the root Cargo.toml (D36).
+// Only what docs/content/README.md describes is read; anything else stops the build with its file
+// and line, rather than reaching the page as a near miss.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { Lexer } from 'marked';
 
+import { repository, workspaceNames } from '../../scripts/names.mjs';
 import { workspaceVersion } from '../../scripts/version.mjs';
 
 const CONTENT = fileURLToPath(new URL('../../docs/content', import.meta.url));
 const OUT = fileURLToPath(new URL('../src/app/docs/generated/pages.ts', import.meta.url));
-const CARGO = fileURLToPath(new URL('../../Cargo.toml', import.meta.url));
+const NAMES_OUT = fileURLToPath(new URL('../src/app/core/generated/names.ts', import.meta.url));
+const MANIFEST = readFileSync(fileURLToPath(new URL('../../Cargo.toml', import.meta.url)), 'utf8');
+const NAMES = workspaceNames(MANIFEST);
 const LANGS = ['fr', 'en'];
 /** A page of the site that is not documentation is named in full, and followed on the site itself. */
-const SITE = 'https://devnotes.fr/';
+export const SITE = `${NAMES.site}/`;
+/** What a page writes for each name, and the key of `[workspace.metadata]` that fills it. */
+const PLACEHOLDERS = {
+  '{{app}}': 'display-name',
+  '{{slug}}': 'slug',
+  '{{identifier}}': 'identifier',
+  '{{extension}}': 'file-extension',
+  '{{site}}': 'site',
+};
+const REPOSITORY = repository(MANIFEST);
 const TONES = { '[!TIP]': 'tip', '[!WARNING]': 'warn' };
 /** What heads a table of shortcuts, per language. */
 const SHORTCUTS = ['Touches', 'Keys'];
@@ -32,6 +45,13 @@ export function slug(heading) {
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .replace(/[\s-]+/g, '-')
     .replace(/^-|-$/g, '');
+}
+
+/** A page with the application's names in place of their placeholders, as the engine's `docs.rs` fills them. */
+export function named(markdown) {
+  return Object.entries(PLACEHOLDERS)
+    .reduce((text, [placeholder, key]) => text.replaceAll(placeholder, NAMES[key]), markdown)
+    .replaceAll('{{repository}}', REPOSITORY);
 }
 
 /** Two texts in a row are one: an escaped character cuts a sentence that holds no mark. */
@@ -240,12 +260,12 @@ function main() {
   const read = (lang) =>
     readPages(
       entries.map(({ id }) => id),
-      (id) => readFileSync(join(CONTENT, lang, `${id}.md`), 'utf8'),
+      (id) => named(readFileSync(join(CONTENT, lang, `${id}.md`), 'utf8')),
       (id) => path(id, lang),
       (id) => `docs/content/${lang}/${id}.md`,
     );
   const pages = Object.fromEntries(LANGS.map((lang) => [lang, read(lang)]));
-  const version = workspaceVersion(readFileSync(CARGO, 'utf8'));
+  const version = workspaceVersion(MANIFEST);
   if (!version) throw new Error('Cargo.toml: no version in [workspace.package]');
 
   mkdirSync(dirname(OUT), { recursive: true });
@@ -261,6 +281,24 @@ export const DOC_PAGES: Readonly<Record<Lang, readonly DocPage[]>> = { fr: frenc
 
 /** The version the pages describe, to the minor: the workspace's, in Cargo.toml. */
 export const CHECKED_ON = ${JSON.stringify(version.split('.').slice(0, 2).join('.'))};
+`,
+  );
+  mkdirSync(dirname(NAMES_OUT), { recursive: true });
+  writeFileSync(
+    NAMES_OUT,
+    `// Written by scripts/docs.mjs from the root Cargo.toml (D36).
+
+/** The application's name, as a person reads it. */
+export const NAME = ${JSON.stringify(NAMES['display-name'])};
+
+/** The name of its files: the binary, the packages, the release's files. */
+export const SLUG = ${JSON.stringify(NAMES.slug)};
+
+/** The site's address, with no slash at the end. */
+export const SITE = ${JSON.stringify(NAMES.site)};
+
+/** The repository the application is built from: the releases, the source, the changelog. */
+export const REPOSITORY = ${JSON.stringify(REPOSITORY)};
 `,
   );
   console.log(`${entries.length} pages read from docs/content, in ${LANGS.join(' and ')}.`);

@@ -2,9 +2,7 @@
 //! In the frame the three areas share, so going from one to the other moves nothing.
 
 use crate::theme::tokens::{font, gap, radius};
-use egui::{
-    Color32, CornerRadius, FontFamily, Margin, Pos2, Rect, Role, Sense, Ui, Vec2, WidgetInfo,
-};
+use egui::{Color32, CornerRadius, FontFamily, Margin, Pos2, Rect, Role, Sense, Ui, Vec2, WidgetInfo};
 use i18n::keys;
 
 use super::catalogue::{self, Category, TOOLS, ToolEntry};
@@ -19,12 +17,7 @@ use crate::widgets::{self, hovered, interact, towards};
 pub(super) fn show(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
     let s = spacing(ui.ctx());
     #[expect(clippy::cast_possible_truncation, reason = "a few points")]
-    let margin = Margin {
-        left: 10,
-        right: 10,
-        top: s.card as i8,
-        bottom: s.canvas as i8,
-    };
+    let margin = Margin { left: 10, right: 10, top: s.card as i8, bottom: s.canvas as i8 };
     egui::ScrollArea::vertical()
         .id_salt("tools-rail")
         .auto_shrink(false)
@@ -73,9 +66,7 @@ fn categories(ui: &mut Ui, state: &AppState, filter: Option<Filter>, actions: &m
         let words = i18n::translate(state.language, category.name(), &[]);
         let on = filter == Some(Filter::Category(category));
         let id = format!("tools-rail-category-{}", category.id());
-        let link = Link::new(&words, &id, on)
-            .lead(Lead::Hue(category.hue(p)))
-            .count(count);
+        let link = Link::new(&words, &id, on).lead(Lead::Hue(category.hue(p))).count(count);
         if link.show(ui).clicked() {
             actions.push(Asked::Tools(Action::Home(Some(Filter::Category(category)))));
         }
@@ -100,10 +91,7 @@ fn around_a_tool(ui: &mut Ui, state: &AppState, tool: &ToolEntry, actions: &mut 
     for sibling in catalogue::in_category(tool.category) {
         let words = sibling.name(language);
         let id = format!("tools-rail-tool-{}", sibling.id);
-        if Link::new(&words, &id, sibling.id == tool.id)
-            .show(ui)
-            .clicked()
-        {
+        if Link::new(&words, &id, sibling.id == tool.id).show(ui).clicked() {
             actions.push(Asked::Tools(Action::Open(sibling.id)));
         }
     }
@@ -114,11 +102,8 @@ fn around_a_tool(ui: &mut Ui, state: &AppState, tool: &ToolEntry, actions: &mut 
     ui.add_space(gap::GROUPS);
     let p = palette(ui.ctx());
     let (line, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().hline(
-        line.shrink2(Vec2::new(10.0, 0.0)).x_range(),
-        line.top(),
-        (1.0, p.line_soft),
-    );
+    ui.painter()
+        .hline(line.shrink2(Vec2::new(10.0, 0.0)).x_range(), line.top(), (1.0, p.line_soft));
     heading(ui, &i18n::translate(language, keys::tools::RECENTS, &[]));
     for recent in recents {
         let words = recent.name(language);
@@ -133,20 +118,11 @@ fn around_a_tool(ui: &mut Ui, state: &AppState, tool: &ToolEntry, actions: &mut 
 fn heading(ui: &mut Ui, words: &str) {
     let p = palette(ui.ctx());
     ui.add_space(gap::BLOCKS);
-    let galley = widgets::text(
-        ui,
-        words,
-        font::CONTROL,
-        500.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let galley = widgets::text(ui, words, font::CONTROL, 500.0, FontFamily::Proportional, p.text_2);
     let height = galley.size().y + 4.0;
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, words));
-    ui.painter()
-        .galley(rect.min + Vec2::new(10.0, 0.0), galley, p.text_2);
+    ui.painter().galley(rect.min + Vec2::new(10.0, 0.0), galley, p.text_2);
 }
 
 enum Lead {
@@ -166,13 +142,7 @@ struct Link<'a> {
 
 impl<'a> Link<'a> {
     fn new(words: &'a str, author_id: &'a str, on: bool) -> Self {
-        Self {
-            words,
-            author_id,
-            on,
-            lead: Lead::None,
-            count: None,
-        }
+        Self { words, author_id, on, lead: Lead::None, count: None }
     }
 
     fn lead(mut self, lead: Lead) -> Self {
@@ -192,14 +162,7 @@ impl<'a> Link<'a> {
         let width = ui.available_width();
         let count = self.count.map(|count| {
             let ink = if self.on { p.amber_text } else { p.text_2 };
-            widgets::text(
-                ui,
-                &count.to_string(),
-                font::META,
-                400.0,
-                FontFamily::Monospace,
-                ink,
-            )
+            widgets::text(ui, &count.to_string(), font::META, 400.0, FontFamily::Monospace, ink)
         });
         let lead = match self.lead {
             Lead::None => 0.0,
@@ -219,34 +182,26 @@ impl<'a> Link<'a> {
             corner,
         );
         let rect = response.rect;
-        let fill = if self.on {
-            p.bg_3
-        } else {
-            towards(Color32::TRANSPARENT, p.bg_2, hovered(ui, &response))
-        };
+        let fill =
+            if self.on { p.bg_3 } else { towards(Color32::TRANSPARENT, p.bg_2, hovered(ui, &response)) };
         ui.painter().rect_filled(rect, corner, fill);
         let middle = rect.center().y;
         let left = rect.left() + 10.0;
         match self.lead {
             Lead::None => {}
             Lead::Star => {
-                let glyph =
-                    Rect::from_center_size(Pos2::new(left + 6.5, middle), Vec2::splat(13.0));
+                let glyph = Rect::from_center_size(Pos2::new(left + 6.5, middle), Vec2::splat(13.0));
                 icons::paint(ui, glyph, Icon::StarFilled, p.amber_text);
             }
             Lead::Hue(hue) => {
                 let dot = Rect::from_center_size(Pos2::new(left + 4.0, middle), Vec2::splat(8.0));
-                ui.painter()
-                    .rect_filled(dot, CornerRadius::same(radius::MARK), hue);
+                ui.painter().rect_filled(dot, CornerRadius::same(radius::MARK), hue);
             }
         }
         let top = middle - label.size().y / 2.0;
         label.paint(ui, Pos2::new(left + lead, top), ink);
         if let Some(count) = count {
-            let at = Pos2::new(
-                rect.right() - 10.0 - count.size().x,
-                middle - count.size().y / 2.0,
-            );
+            let at = Pos2::new(rect.right() - 10.0 - count.size().x, middle - count.size().y / 2.0);
             ui.painter().galley(at, count, p.text_2);
         }
         response

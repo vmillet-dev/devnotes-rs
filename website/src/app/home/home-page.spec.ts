@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { renderPage } from '../../testing/render-page';
+import { NAME } from '../core/site';
 import { DAY_TEXT } from './day/day-text';
 import { SCENE_WORDS } from './day/scene-words';
 import { HomePage } from './home-page';
@@ -32,7 +33,7 @@ describe('HomePage', () => {
     const page = await renderPage(HomePage);
     const capture = page.querySelector<HTMLImageElement>('.shot img');
 
-    expect(capture?.getAttribute('alt')).toMatch(/^DevNotes\u00a0: /);
+    expect(capture?.getAttribute('alt')).toMatch(new RegExp(`^${NAME}\u00a0: `));
     expect(capture?.getAttribute('width')).toBe('2168');
     expect(capture?.getAttribute('height')).toBe('1362');
     expect(capture?.getAttribute('srcset')).toContain('/shots/notes-fr-dark-1084.webp 1084w');

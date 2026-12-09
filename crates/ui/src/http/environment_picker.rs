@@ -3,8 +3,8 @@
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::{
-    Color32, CornerRadius, FontFamily, Popup, PopupCloseBehavior, RectAlign, Response, Role, Sense,
-    Stroke, Ui, Vec2, WidgetInfo, pos2,
+    Color32, CornerRadius, FontFamily, Popup, PopupCloseBehavior, RectAlign, Response, Role, Sense, Stroke,
+    Ui, Vec2, WidgetInfo, pos2,
 };
 use engine::http::environments::{Environment, variable_counts};
 use i18n::keys;
@@ -29,8 +29,7 @@ fn dot(ui: &Ui, at: egui::Pos2, hue: Option<Color32>) {
             ui.painter().circle_filled(at, DOT / 2.0, hue);
         }
         None => {
-            ui.painter()
-                .circle_stroke(at, DOT / 2.0 - 0.5, Stroke::new(1.0, p.text_2));
+            ui.painter().circle_stroke(at, DOT / 2.0 - 0.5, Stroke::new(1.0, p.text_2));
         }
     }
 }
@@ -39,14 +38,7 @@ fn dot(ui: &Ui, at: egui::Pos2, hue: Option<Color32>) {
 pub(super) fn width(ui: &Ui, state: &AppState) -> f32 {
     let p = palette(ui.ctx());
     let name = active_name(state);
-    let galley = widgets::text(
-        ui,
-        &name,
-        font::BODY,
-        400.0,
-        FontFamily::Proportional,
-        p.text_1,
-    );
+    let galley = widgets::text(ui, &name, font::BODY, 400.0, FontFamily::Proportional, p.text_1);
     galley.size().x + 44.0
 }
 
@@ -85,33 +77,14 @@ fn trigger(ui: &mut Ui, state: &AppState) -> Response {
         corner,
     );
     let rect = response.rect;
-    ui.painter().rect(
-        rect,
-        corner,
-        p.bg_2,
-        Stroke::new(1.0, p.line_soft),
-        egui::StrokeKind::Inside,
-    );
-    let hue = state
-        .http
-        .environments()
-        .active()
-        .map(|active| folder_hue(ui, active.colour));
+    ui.painter()
+        .rect(rect, corner, p.bg_2, Stroke::new(1.0, p.line_soft), egui::StrokeKind::Inside);
+    let hue = state.http.environments().active().map(|active| folder_hue(ui, active.colour));
     dot(ui, pos2(rect.left() + 14.0, rect.center().y), hue);
-    let galley = widgets::text(
-        ui,
-        &name,
-        font::BODY,
-        400.0,
-        FontFamily::Proportional,
-        p.text_1,
-    );
+    let galley = widgets::text(ui, &name, font::BODY, 400.0, FontFamily::Proportional, p.text_1);
     let at = pos2(rect.left() + 24.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, p.text_1);
-    let caret = egui::Rect::from_center_size(
-        pos2(rect.right() - 12.0, rect.center().y),
-        Vec2::splat(12.0),
-    );
+    let caret = egui::Rect::from_center_size(pos2(rect.right() - 12.0, rect.center().y), Vec2::splat(12.0));
     crate::theme::icons::paint(ui, caret, crate::theme::icons::Icon::ChevronDown, p.text_2);
     response
 }
@@ -123,14 +96,7 @@ fn panel(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
     ui.set_width(PANEL);
     ui.spacing_mut().item_spacing.y = gap::LINE;
     let title = tr(keys::http::environments::ACTIVE_TITLE).to_uppercase();
-    let galley = widgets::text(
-        ui,
-        &title,
-        font::CAPTION,
-        600.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let galley = widgets::text(ui, &title, font::CAPTION, 600.0, FontFamily::Proportional, p.text_2);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(PANEL, 22.0), Sense::hover());
     ui.painter()
         .galley(pos2(rect.left() + 10.0, rect.top() + 6.0), galley, p.text_2);
@@ -159,13 +125,8 @@ fn panel(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
         }
     }
     ui.separator();
-    let manage = Entry {
-        name: &tr(keys::http::environments::MANAGE),
-        meta: "",
-        hue: None,
-        dotted: false,
-        on: false,
-    };
+    let manage =
+        Entry { name: &tr(keys::http::environments::MANAGE), meta: "", hue: None, dotted: false, on: false };
     if entry_of(ui, &manage, "http-environment-manage").clicked() {
         actions.push(Asked::Http(Action::ShowPage(Page::Environments)));
     }
@@ -181,11 +142,7 @@ fn meta(environment: &Environment, language: i18n::Language) -> String {
         return i18n::translate(language, keys::http::environments::PROTECTED_BADGE, &[]);
     }
     let count = variable_counts(&environment.variables).count;
-    i18n::translate(
-        language,
-        keys::http::environments::COUNT,
-        &[("count", count.into())],
-    )
+    i18n::translate(language, keys::http::environments::COUNT, &[("count", count.into())])
 }
 
 /// An entry of the panel.
@@ -214,40 +171,21 @@ fn entry_of(ui: &mut Ui, shown: &Entry<'_>, author_id: &str) -> Response {
     );
     let rect = response.rect;
     if response.hovered() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(radius::CONTROL), p.bg_3);
+        ui.painter().rect_filled(rect, CornerRadius::same(radius::CONTROL), p.bg_3);
     }
     let middle = rect.center().y;
     if shown.on {
-        let tick =
-            egui::Rect::from_center_size(pos2(rect.left() + 14.0, middle), Vec2::splat(12.0));
+        let tick = egui::Rect::from_center_size(pos2(rect.left() + 14.0, middle), Vec2::splat(12.0));
         crate::theme::icons::paint(ui, tick, crate::theme::icons::Icon::Check, p.amber_text);
     }
     if shown.dotted {
         dot(ui, pos2(rect.left() + 32.0, middle), shown.hue);
     }
-    let name = widgets::text(
-        ui,
-        shown.name,
-        font::BODY,
-        400.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    let name = widgets::text(ui, shown.name, font::BODY, 400.0, FontFamily::Proportional, p.text_0);
     let at = pos2(rect.left() + 44.0, middle - name.size().y / 2.0);
     ui.painter().galley(at, name, p.text_0);
-    let meta = widgets::text(
-        ui,
-        shown.meta,
-        font::META,
-        400.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
-    let at = pos2(
-        rect.right() - 10.0 - meta.size().x,
-        middle - meta.size().y / 2.0,
-    );
+    let meta = widgets::text(ui, shown.meta, font::META, 400.0, FontFamily::Proportional, p.text_2);
+    let at = pos2(rect.right() - 10.0 - meta.size().x, middle - meta.size().y / 2.0);
     ui.painter().galley(at, meta, p.text_2);
     response
 }

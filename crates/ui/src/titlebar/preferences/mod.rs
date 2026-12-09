@@ -31,7 +31,7 @@ const FOOTER: f32 = 56.0;
 const BUTTONS: f32 = 270.0;
 
 /// What the panel asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Ask {
     /// The theme or the density changed in the draft.
     Preview,
@@ -65,18 +65,10 @@ impl Page {
     /// what protects the library and its copies, then the corpus's own variables.
     const ALL: [(Self, Key, &'static str); 5] = [
         (Self::General, keys::settings::pages::GENERAL, "general"),
-        (
-            Self::Shortcuts,
-            keys::settings::pages::SHORTCUTS,
-            "shortcuts",
-        ),
+        (Self::Shortcuts, keys::settings::pages::SHORTCUTS, "shortcuts"),
         (Self::Security, keys::settings::pages::SECURITY, "security"),
         (Self::Backups, keys::settings::pages::BACKUPS, "backups"),
-        (
-            Self::Variables,
-            keys::settings::pages::VARIABLES,
-            "variables",
-        ),
+        (Self::Variables, keys::settings::pages::VARIABLES, "variables"),
     ];
 }
 
@@ -102,10 +94,7 @@ impl View {
     }
 
     pub(super) fn open(&mut self, settings: &Settings) {
-        *self = Self {
-            draft: Some(SettingsDraft::open(settings.clone())),
-            ..Self::default()
-        };
+        *self = Self { draft: Some(SettingsDraft::open(settings.clone())), ..Self::default() };
     }
 
     pub(super) fn previewed(&self) -> Option<Settings> {
@@ -122,10 +111,7 @@ impl View {
     }
 
     pub(super) fn changed_variables(&self, stored: Option<&[Variable]>) -> Option<Vec<Variable>> {
-        self.variables
-            .as_ref()
-            .filter(|rows| Some(rows.as_slice()) != stored)
-            .cloned()
+        self.variables.as_ref().filter(|rows| Some(rows.as_slice()) != stored).cloned()
     }
 
     pub(super) fn take_phrases(&mut self) -> (Zeroizing<String>, Zeroizing<String>) {
@@ -147,15 +133,9 @@ pub(crate) fn id() -> Id {
 pub(super) fn show(ctx: &egui::Context, state: &AppState, view: &mut View, actions: &mut Actions) {
     view.shortcuts.listens_for_a_global_key = false;
     let cross = i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]);
-    let shown = widgets::framed_dialog(
-        ctx,
-        &state.dialogs,
-        (id(), (&cross, "settings-cross")),
-        SIZE,
-        |ui| {
-            body(ui, state, view, actions);
-        },
-    );
+    let shown = widgets::framed_dialog(ctx, &state.dialogs, (id(), (&cross, "settings-cross")), SIZE, |ui| {
+        body(ui, state, view, actions);
+    });
     security::dialog(ctx, state, view, actions);
     if !shown.is_some_and(|shown| shown.should_close()) {
         return;
@@ -172,18 +152,8 @@ fn body(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Actions) {
     let whole = ui.max_rect();
     let language = state.language;
     let title = i18n::translate(language, keys::settings::TITLE, &[]);
-    let words = widgets::text(
-        ui,
-        &title,
-        font::TITLE,
-        600.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
-    let at = egui::pos2(
-        whole.left() + 20.0,
-        whole.top() + (HEADER - words.size().y) / 2.0,
-    );
+    let words = widgets::text(ui, &title, font::TITLE, 600.0, FontFamily::Proportional, p.text_0);
+    let at = egui::pos2(whole.left() + 20.0, whole.top() + (HEADER - words.size().y) / 2.0);
     let heading = ui.allocate_rect(Rect::from_min_size(at, words.size()), Sense::hover());
     ui.painter().galley(at, words, p.text_0);
     heading.widget_info(|| egui::WidgetInfo::labeled(Role::Heading, true, &title));
@@ -194,10 +164,7 @@ fn body(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Actions) {
     ui.painter().hline(whole.x_range(), top, line);
     ui.painter().hline(whole.x_range(), bottom, line);
 
-    let rail = Rect::from_min_max(
-        egui::pos2(whole.left(), top),
-        egui::pos2(whole.left() + RAIL, bottom),
-    );
+    let rail = Rect::from_min_max(egui::pos2(whole.left(), top), egui::pos2(whole.left() + RAIL, bottom));
     ui.painter().rect_filled(rail, CornerRadius::ZERO, p.bg_0);
     ui.painter().vline(rail.right(), rail.y_range(), line);
     let mut pages = ui.new_child(
@@ -207,37 +174,21 @@ fn body(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Actions) {
     );
     pages_rail(&mut pages, state, view);
 
-    let content = Rect::from_min_max(
-        egui::pos2(rail.right(), top),
-        egui::pos2(whole.right(), bottom),
-    );
-    let mut page = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(content)
-            .layout(Layout::top_down(Align::Min)),
-    );
+    let content = Rect::from_min_max(egui::pos2(rail.right(), top), egui::pos2(whole.right(), bottom));
+    let mut page =
+        ui.new_child(egui::UiBuilder::new().max_rect(content).layout(Layout::top_down(Align::Min)));
     let area = egui::ScrollArea::vertical()
         .id_salt("settings-content")
         .auto_shrink(false)
         .show(&mut page, |ui| {
             egui::Frame::new()
-                .inner_margin(egui::Margin {
-                    left: 20,
-                    right: 20,
-                    top: 16,
-                    bottom: 20,
-                })
+                .inner_margin(egui::Margin { left: 20, right: 20, top: 16, bottom: 20 })
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     current_page(ui, state, view, actions);
                 });
         });
-    let region = widgets::region(
-        ui,
-        area.inner_rect,
-        "settings-content-region",
-        Sense::hover(),
-    );
+    let region = widgets::region(ui, area.inner_rect, "settings-content-region", Sense::hover());
     // A place on screen for the scenarios to scroll over: a node with no role has none.
     region.widget_info(|| egui::WidgetInfo::labeled(Role::ScrollView, true, &title));
     widgets::address(ui, &region, "settings-content");
@@ -287,10 +238,7 @@ fn pages_rail(ui: &mut Ui, state: &AppState, view: &mut View) {
             p.text_1
         };
         let words = widgets::text(ui, &name, font::BODY, 400.0, FontFamily::Proportional, ink);
-        let at = egui::pos2(
-            response.rect.left() + 10.0,
-            response.rect.center().y - words.size().y / 2.0,
-        );
+        let at = egui::pos2(response.rect.left() + 10.0, response.rect.center().y - words.size().y / 2.0);
         ui.painter().galley(at, words, ink);
         if response.clicked() {
             view.page = page;
@@ -305,14 +253,7 @@ fn current_page(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Ac
         .find(|(page, ..)| *page == view.page)
         .unwrap_or(Page::ALL[0]);
     let name = i18n::translate(state.language, name, &[]);
-    let words = widgets::text(
-        ui,
-        &name,
-        font::READING,
-        600.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    let words = widgets::text(ui, &name, font::READING, 600.0, FontFamily::Proportional, p.text_0);
     let (rect, _) = ui.allocate_exact_size(words.size(), Sense::hover());
     ui.painter().galley(rect.min, words, p.text_0);
     ui.add_space(gap::BLOCKS);
@@ -369,10 +310,7 @@ fn buttons(ui: &mut Ui, state: &AppState, view: &View, actions: &mut Actions) {
         {
             ask(Ask::Apply);
         }
-        if Button::new(&tr(keys::settings::CANCEL), "settings-cancel")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&tr(keys::settings::CANCEL), "settings-cancel").show(ui).clicked() {
             ask(Ask::Discard);
         }
     });

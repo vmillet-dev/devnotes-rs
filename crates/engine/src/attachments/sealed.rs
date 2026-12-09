@@ -38,10 +38,7 @@ pub fn sweep_plaintext(paths: &Paths) {
     if let Err(error) = std::fs::remove_dir_all(&directory)
         && error.kind() != std::io::ErrorKind::NotFound
     {
-        log::warn!(
-            "Decrypted copies not swept from {}: {error}",
-            directory.display()
-        );
+        log::warn!("Decrypted copies not swept from {}: {error}", directory.display());
     }
 }
 
@@ -58,14 +55,9 @@ mod tests {
     #[test]
     fn the_decrypted_copies_live_under_the_profile_and_go_in_one_sweep() {
         let profile = tempfile::tempdir().unwrap();
-        let paths = Paths {
-            profile: profile.path().to_path_buf(),
-        };
+        let paths = Paths { profile: profile.path().to_path_buf() };
         let directory = plaintext_directory(&paths);
-        assert_eq!(
-            directory,
-            profile.path().join(crate::layout::PLAINTEXT_COPIES)
-        );
+        assert_eq!(directory, profile.path().join(crate::layout::PLAINTEXT_COPIES));
 
         sweep_plaintext(&paths);
         std::fs::create_dir_all(&directory).unwrap();
@@ -73,17 +65,6 @@ mod tests {
         sweep_plaintext(&paths);
 
         assert!(!directory.exists());
-    }
-
-    /// The property the name has to have, asserted without waiting for a coincidence.
-    #[test]
-    fn two_scratch_directories_are_never_the_same_one() {
-        let scratch = tempfile::tempdir().unwrap();
-        let first = scratch.path().to_path_buf();
-        let scratch = tempfile::tempdir().unwrap();
-        let second = scratch.path().to_path_buf();
-
-        assert_ne!(first, second);
     }
 
     #[test]
@@ -132,8 +113,7 @@ mod tests {
         let target = directory.join("capture.png");
         write_sealed(&vault(), &target, b"bytes").unwrap();
 
-        let other =
-            Vault::derive("another passphrase", b"0123456789abcdef", Cost::FOR_TESTS).unwrap();
+        let other = Vault::derive("another passphrase", b"0123456789abcdef", Cost::FOR_TESTS).unwrap();
 
         assert!(read_sealed(&other, &target).is_err());
     }

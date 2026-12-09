@@ -11,10 +11,7 @@ pub fn write(request: &CodeRequest, multiline: bool) -> String {
         arguments.push("--max-redirect 0".to_string());
     }
     for (name, value) in &request.headers {
-        arguments.push(format!(
-            "--header {}",
-            shell_quoted(&format!("{name}: {value}"))
-        ));
+        arguments.push(format!("--header {}", shell_quoted(&format!("{name}: {value}"))));
     }
     if let Some((user, password)) = &request.basic {
         // Without it, wget sends its credentials only once a server has asked for them.
@@ -25,10 +22,7 @@ pub fn write(request: &CodeRequest, multiline: bool) -> String {
     match &request.body {
         CodeBody::Text(text) => arguments.push(format!("--body-data {}", shell_quoted(text))),
         CodeBody::Form(fields) => {
-            arguments.push(format!(
-                "--body-data {}",
-                shell_quoted(&form_encoded(fields))
-            ));
+            arguments.push(format!("--body-data {}", shell_quoted(&form_encoded(fields))));
         }
         CodeBody::File(path) => arguments.push(format!("--body-file {}", shell_quoted(path))),
         CodeBody::None | CodeBody::Multipart(_) => {}

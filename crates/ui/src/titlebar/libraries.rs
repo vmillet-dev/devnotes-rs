@@ -16,7 +16,7 @@ use crate::widgets::{self, Button, Kind, TextField};
 const WIDTH: f32 = 560.0;
 
 /// What the panel asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Ask {
     Close,
     Create(String),
@@ -40,15 +40,9 @@ pub(crate) fn id() -> Id {
 
 pub(super) fn show(ctx: &egui::Context, state: &AppState, view: &mut View, actions: &mut Actions) {
     let cross = i18n::translate(state.language, keys::libraries::CLOSE, &[]);
-    let shown = widgets::dialog(
-        ctx,
-        &state.dialogs,
-        (id(), (&cross, "libraries-close")),
-        WIDTH,
-        |ui| {
-            body(ui, state, view, actions);
-        },
-    );
+    let shown = widgets::dialog(ctx, &state.dialogs, (id(), (&cross, "libraries-close")), WIDTH, |ui| {
+        body(ui, state, view, actions);
+    });
     // Escape takes back a name being typed before it closes anything.
     if shown.is_some_and(|shown| shown.should_close()) && view.renaming.take().is_none() {
         actions.push(Asked::Menu(Action::Libraries(Ask::Close)));
@@ -72,12 +66,7 @@ fn body(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Actions) {
     ui.painter().galley(rect.min, title, p.text_0);
     widgets::address(ui, &heading, "libraries-dialog");
     ui.add(
-        egui::Label::new(
-            RichText::new(tr(keys::libraries::LEAD))
-                .size(font::CONTROL)
-                .color(p.text_2),
-        )
-        .wrap(),
+        egui::Label::new(RichText::new(tr(keys::libraries::LEAD)).size(font::CONTROL).color(p.text_2)).wrap(),
     );
     rule(ui);
     let several = state.libraries.libraries().len() > 1;
@@ -123,11 +112,7 @@ fn creating(ui: &mut Ui, state: &AppState, view: &mut View, actions: &mut Action
     });
     let name = view.new_name.trim().to_owned();
     let ready = !name.is_empty() && !state.libraries.is_working();
-    if Button::new(&create, "library-create")
-        .enabled(ready)
-        .show(ui)
-        .clicked()
-    {
+    if Button::new(&create, "library-create").enabled(ready).show(ui).clicked() {
         actions.push(Asked::Menu(Action::Libraries(Ask::Create(name))));
     }
 }
@@ -196,13 +181,7 @@ fn name(ui: &mut Ui, entry: &LibraryEntry, open: bool, language: Language) {
     }
 }
 
-fn renaming(
-    ui: &mut Ui,
-    entry: &LibraryEntry,
-    language: Language,
-    view: &mut View,
-    actions: &mut Actions,
-) {
+fn renaming(ui: &mut Ui, entry: &LibraryEntry, language: Language, view: &mut View, actions: &mut Actions) {
     let label = i18n::translate(language, keys::libraries::RENAME, &[]);
     ui.scope(|ui| {
         ui.set_width(220.0);
@@ -244,14 +223,11 @@ fn confirm(ui: &mut Ui, state: &AppState, entry: &LibraryEntry, actions: &mut Ac
         {
             actions.push(Asked::Menu(Action::Libraries(Ask::KeepIt)));
         }
-        if Button::new(
-            &tr(keys::libraries::CONFIRM_DELETE_ACTION),
-            "library-confirm-delete",
-        )
-        .kind(Kind::Destructive)
-        .enabled(!state.libraries.is_working())
-        .show(ui)
-        .clicked()
+        if Button::new(&tr(keys::libraries::CONFIRM_DELETE_ACTION), "library-confirm-delete")
+            .kind(Kind::Destructive)
+            .enabled(!state.libraries.is_working())
+            .show(ui)
+            .clicked()
         {
             actions.push(Asked::Menu(Action::Libraries(Ask::ConfirmDelete)));
         }

@@ -17,9 +17,7 @@ enum Modality {
 pub fn track(ctx: &Context) {
     let last = ctx.input(|input| {
         input.events.iter().rev().find_map(|event| match event {
-            Event::Key {
-                key, pressed: true, ..
-            } if navigates(*key) => Some(Modality::Keyboard),
+            Event::Key { key, pressed: true, .. } if navigates(*key) => Some(Modality::Keyboard),
             Event::PointerButton { pressed: true, .. } => Some(Modality::Pointer),
             _ => None,
         })
@@ -54,8 +52,7 @@ fn modality_id() -> Id {
 /// Whether `response` wears the ring this frame.
 pub fn visible(ctx: &Context, response: &Response) -> bool {
     response.has_focus()
-        && ctx.data(|data| data.get_temp::<Modality>(modality_id()).unwrap_or_default())
-            == Modality::Keyboard
+        && ctx.data(|data| data.get_temp::<Modality>(modality_id()).unwrap_or_default()) == Modality::Keyboard
 }
 
 /// The ring around `response`, following its corners two pixels out.

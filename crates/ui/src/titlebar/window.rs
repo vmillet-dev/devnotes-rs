@@ -27,7 +27,7 @@ const EDGE: f32 = 4.0;
 const CORNER: f32 = 8.0;
 
 /// What the window is asked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Ask {
     Minimize,
     /// Maximised, or restored: what it becomes.
@@ -150,11 +150,8 @@ fn control(ui: &mut Ui, (icon, label): (Icon, &str), author_id: &str, closes: bo
         (p.bg_2, towards(p.text_1, p.text_0, hover))
     };
     if hover > 0.0 {
-        ui.painter().rect_filled(
-            response.rect,
-            CornerRadius::ZERO,
-            fill.gamma_multiply(hover),
-        );
+        ui.painter()
+            .rect_filled(response.rect, CornerRadius::ZERO, fill.gamma_multiply(hover));
     }
     let glyph = Rect::from_center_size(response.rect.center(), Vec2::splat(14.0));
     icons::paint(ui, glyph, icon, ink);
@@ -165,34 +162,16 @@ fn control(ui: &mut Ui, (icon, label): (Icon, &str), author_id: &str, closes: bo
 fn zones(screen: Rect) -> [(ResizeDirection, Rect); 8] {
     let (left, right, top, bottom) = (screen.left(), screen.right(), screen.top(), screen.bottom());
     let along = |x: [f32; 2], y: [f32; 2]| Rect::from_min_max(pos2(x[0], y[0]), pos2(x[1], y[1]));
-    let (inner_x, inner_y) = (
-        [left + CORNER, right - CORNER],
-        [top + CORNER, bottom - CORNER],
-    );
+    let (inner_x, inner_y) = ([left + CORNER, right - CORNER], [top + CORNER, bottom - CORNER]);
     [
         (ResizeDirection::North, along(inner_x, [top, top + EDGE])),
-        (
-            ResizeDirection::South,
-            along(inner_x, [bottom - EDGE, bottom]),
-        ),
+        (ResizeDirection::South, along(inner_x, [bottom - EDGE, bottom])),
         (ResizeDirection::West, along([left, left + EDGE], inner_y)),
         (ResizeDirection::East, along([right - EDGE, right], inner_y)),
-        (
-            ResizeDirection::NorthWest,
-            along([left, left + CORNER], [top, top + CORNER]),
-        ),
-        (
-            ResizeDirection::NorthEast,
-            along([right - CORNER, right], [top, top + CORNER]),
-        ),
-        (
-            ResizeDirection::SouthWest,
-            along([left, left + CORNER], [bottom - CORNER, bottom]),
-        ),
-        (
-            ResizeDirection::SouthEast,
-            along([right - CORNER, right], [bottom - CORNER, bottom]),
-        ),
+        (ResizeDirection::NorthWest, along([left, left + CORNER], [top, top + CORNER])),
+        (ResizeDirection::NorthEast, along([right - CORNER, right], [top, top + CORNER])),
+        (ResizeDirection::SouthWest, along([left, left + CORNER], [bottom - CORNER, bottom])),
+        (ResizeDirection::SouthEast, along([right - CORNER, right], [bottom - CORNER, bottom])),
     ]
 }
 

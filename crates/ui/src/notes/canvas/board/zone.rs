@@ -10,8 +10,8 @@ use egui::{
     StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use engine::folders::board::{
-    BoardChild, BoardFrame, BoardNote, BoardZone, CARD_WIDTH, GAP, ZONE_BORDER, ZONE_HEADER,
-    ZONE_PADDING, ZONE_SUBFOLDERS, columns_in,
+    BoardChild, BoardFrame, BoardNote, BoardZone, CARD_WIDTH, GAP, ZONE_BORDER, ZONE_HEADER, ZONE_PADDING,
+    ZONE_SUBFOLDERS, columns_in,
 };
 use engine::folders::model::FolderContents;
 use i18n::keys;
@@ -46,11 +46,7 @@ pub(super) fn show(
     let (rect, folder) = (drawn.rect, &zone.folder);
     let p = palette(ui.ctx());
     let hue = folder_hue(ui, folder.colour);
-    let mut zone_ui = ui.new_child(
-        UiBuilder::new()
-            .max_rect(rect)
-            .id_salt(("board-zone", &folder.id)),
-    );
+    let mut zone_ui = ui.new_child(UiBuilder::new().max_rect(rect).id_salt(("board-zone", &folder.id)));
     zone_ui.set_clip_rect(rect.intersect(ui.clip_rect()));
     let ui = &mut zone_ui;
     let corner = CornerRadius::same(radius::CARD);
@@ -60,11 +56,7 @@ pub(super) fn show(
     if moving {
         ui.painter().add(p.shadow_overlay.as_shape(rect, corner));
     }
-    let (fill, edge) = if drawn.lit {
-        (0.14, 2.0)
-    } else {
-        (0.08, px(ZONE_BORDER))
-    };
+    let (fill, edge) = if drawn.lit { (0.14, 2.0) } else { (0.08, px(ZONE_BORDER)) };
     ui.painter().rect(
         rect,
         corner,
@@ -89,29 +81,13 @@ pub(super) fn show(
     );
     let mut top = head.bottom();
     if !zone.children.is_empty() {
-        let row = Rect::from_min_size(
-            pos2(inside.left(), top),
-            vec2(inside.width(), px(ZONE_SUBFOLDERS)),
-        );
+        let row = Rect::from_min_size(pos2(inside.left(), top), vec2(inside.width(), px(ZONE_SUBFOLDERS)));
         children(ui, row, zone, context.language, actions);
         top = row.bottom();
     }
     let body = Rect::from_min_max(pos2(inside.left(), top), inside.max);
-    flow(
-        ui,
-        (body, drawn),
-        zone,
-        (context, &mut *hand),
-        (canvas_view, actions),
-    );
-    resize_corner(
-        ui,
-        rect,
-        (zone, drawn.frame),
-        context.language,
-        hand,
-        actions,
-    );
+    flow(ui, (body, drawn), zone, (context, &mut *hand), (canvas_view, actions));
+    resize_corner(ui, rect, (zone, drawn.frame), context.language, hand, actions);
 }
 
 /// The grip, the swatch, the title that opens the folder, the count, and the ⋯ that edits it —
@@ -134,8 +110,7 @@ fn header(
     grip(ui, grip_room, (zone, drawn.frame), language, hand, actions);
     let mut left = grip_room.right() + 4.0;
     let swatch = Rect::from_min_size(pos2(left, middle - 4.5), Vec2::splat(9.0));
-    ui.painter()
-        .rect_filled(swatch, CornerRadius::same(radius::MARK), hue);
+    ui.painter().rect_filled(swatch, CornerRadius::same(radius::MARK), hue);
     left = swatch.right() + 9.0;
 
     let menu_room = Rect::from_center_size(
@@ -143,23 +118,9 @@ fn header(
         Vec2::splat(widgets::MIN_TARGET),
     );
     let count = drawn.notes.len().to_string();
-    let count_galley = widgets::text(
-        ui,
-        &count,
-        font::CONTROL,
-        400.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let count_galley = widgets::text(ui, &count, font::CONTROL, 400.0, FontFamily::Proportional, p.text_2);
     let name_room = (menu_room.left() - 9.0 - count_galley.size().x - 9.0 - left).max(0.0);
-    let name = widgets::text(
-        ui,
-        &folder.name,
-        font::READING,
-        500.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    let name = widgets::text(ui, &folder.name, font::READING, 500.0, FontFamily::Proportional, p.text_0);
     let name_size = vec2(name.size().x.min(name_room), name.size().y);
     let target = Rect::from_min_size(
         pos2(left, middle - widgets::MIN_TARGET / 2.0),
@@ -181,13 +142,10 @@ fn header(
         .galley(at, name, p.text_0);
     if open.hovered() {
         let under = clip.bottom() + 1.0;
-        ui.painter()
-            .hline(clip.x_range(), under, Stroke::new(1.0, hue));
+        ui.painter().hline(clip.x_range(), under, Stroke::new(1.0, hue));
     }
     if open.clicked() {
-        actions.push(Action::Notes(crate::notes::Action::ChooseFolder(
-            folder.id.clone(),
-        )));
+        actions.push(Action::Notes(crate::notes::Action::ChooseFolder(folder.id.clone())));
     }
     let count_at = pos2(target.right() + 9.0, middle - count_galley.size().y / 2.0);
     let count_rect = Rect::from_min_size(count_at, count_galley.size());
@@ -198,32 +156,15 @@ fn header(
     if drawn.lit {
         drop_here(ui, head, hue, language);
     } else {
-        menu(
-            ui,
-            menu_room,
-            (zone, drawn.notes.len()),
-            (contents, language),
-            menu_edit,
-            actions,
-        );
+        menu(ui, menu_room, (zone, drawn.notes.len()), (contents, language), menu_edit, actions);
     }
 }
 
 /// « Drop here », said before the pointer lifts, where the ⋯ was.
 fn drop_here(ui: &mut Ui, head: Rect, hue: egui::Color32, language: i18n::Language) {
     let words = i18n::translate(language, keys::board::DROP_HERE, &[]);
-    let galley = widgets::text(
-        ui,
-        &words,
-        font::CONTROL,
-        400.0,
-        FontFamily::Proportional,
-        hue,
-    );
-    let at = pos2(
-        head.right() - 12.0 - galley.size().x,
-        head.center().y - galley.size().y / 2.0,
-    );
+    let galley = widgets::text(ui, &words, font::CONTROL, 400.0, FontFamily::Proportional, hue);
+    let at = pos2(head.right() - 12.0 - galley.size().x, head.center().y - galley.size().y / 2.0);
     let rect = Rect::from_min_size(at, galley.size());
     let response = ui.allocate_rect(rect, Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
@@ -242,11 +183,8 @@ fn grip(
     actions: &mut Actions,
 ) {
     let p = palette(ui.ctx());
-    let label = i18n::translate(
-        language,
-        keys::board::MOVE_ZONE,
-        &[("name", zone.folder.name.as_str().into())],
-    );
+    let label =
+        i18n::translate(language, keys::board::MOVE_ZONE, &[("name", zone.folder.name.as_str().into())]);
     let mut grip_ui = ui.new_child(UiBuilder::new().max_rect(room));
     let response = interact(
         &mut grip_ui,
@@ -260,11 +198,8 @@ fn grip(
     let response = widgets::tooltip(response, &label);
     let kind = Kind::MoveZone(zone.folder.id.clone());
     hand.grab(ui, &response, Some(kind), frame);
-    let ink = if response.hovered() || response.has_focus() {
-        p.text_0
-    } else {
-        p.text_2.gamma_multiply(0.6)
-    };
+    let ink =
+        if response.hovered() || response.has_focus() { p.text_0 } else { p.text_2.gamma_multiply(0.6) };
     // Six dots, ⠿: no embedded face has the braille block.
     for column in [-2.5, 2.5] {
         for row in [-4.0, 0.0, 4.0] {
@@ -284,11 +219,8 @@ fn resize_corner(
     hand: &mut Hand<'_>,
     actions: &mut Actions,
 ) {
-    let label = i18n::translate(
-        language,
-        keys::board::RESIZE_ZONE,
-        &[("name", zone.folder.name.as_str().into())],
-    );
+    let label =
+        i18n::translate(language, keys::board::RESIZE_ZONE, &[("name", zone.folder.name.as_str().into())]);
     let room = Rect::from_min_max(rect.max - Vec2::splat(widgets::MIN_TARGET), rect.max);
     let mut corner_ui = ui.new_child(UiBuilder::new().max_rect(room));
     let response = interact(
@@ -308,10 +240,8 @@ fn resize_corner(
     let hue = folder_hue(ui, zone.folder.colour);
     let tip = rect.max - Vec2::splat(4.0);
     let stroke = Stroke::new(2.0, hue);
-    ui.painter()
-        .line_segment([tip - vec2(12.0, 0.0), tip], stroke);
-    ui.painter()
-        .line_segment([tip - vec2(0.0, 12.0), tip], stroke);
+    ui.painter().line_segment([tip - vec2(12.0, 0.0), tip], stroke);
+    ui.painter().line_segment([tip - vec2(0.0, 12.0), tip], stroke);
     nudge(ui, &response, (zone, frame), true, actions);
 }
 
@@ -326,12 +256,7 @@ fn nudge(
     if !widgets::takes_keys(ui, response) {
         return;
     }
-    let kept = egui::EventFilter {
-        horizontal_arrows: true,
-        vertical_arrows: true,
-        ..egui::EventFilter::default()
-    };
-    ui.memory_mut(|memory| memory.set_focus_lock_filter(response.id, kept));
+    crate::widgets::keep_arrows(ui, response);
     let steps = [
         (Key::ArrowLeft, (-1, 0)),
         (Key::ArrowRight, (1, 0)),
@@ -341,12 +266,10 @@ fn nudge(
     for (key, step) in steps {
         let pressed = ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key));
         if pressed {
-            actions.push(Action::Notes(crate::notes::Action::Board(
-                BoardGesture::MoveZone {
-                    folder_id: zone.folder.id.clone(),
-                    frame: gesture::nudged(frame, step, resizing),
-                },
-            )));
+            actions.push(Action::Notes(crate::notes::Action::Board(BoardGesture::MoveZone {
+                folder_id: zone.folder.id.clone(),
+                frame: gesture::nudged(frame, step, resizing),
+            })));
         }
     }
 }
@@ -362,14 +285,10 @@ fn menu(
     actions: &mut Actions,
 ) {
     let folder = &zone.folder;
-    let label = i18n::translate(
-        language,
-        keys::folders::OPTIONS_LABEL,
-        &[("name", folder.name.as_str().into())],
-    );
+    let label =
+        i18n::translate(language, keys::folders::OPTIONS_LABEL, &[("name", folder.name.as_str().into())]);
     let mut menu_ui = ui.new_child(UiBuilder::new().max_rect(room));
-    let button =
-        widgets::IconButton::new(Icon::Ellipsis, &label, "board-zone-menu").show(&mut menu_ui);
+    let button = widgets::IconButton::new(Icon::Ellipsis, &label, "board-zone-menu").show(&mut menu_ui);
     let shown = Popup::menu(&button)
         .frame(widgets::menu_frame(ui.ctx()))
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
@@ -378,15 +297,9 @@ fn menu(
             if held > 0 {
                 #[expect(clippy::cast_possible_truncation, reason = "a zone's cards")]
                 let count = held as u32;
-                let words = i18n::translate(
-                    language,
-                    keys::folders::SELECT_NOTES,
-                    &[("count", count.into())],
-                );
-                if Button::new(&words, "folder-select-notes")
-                    .show(ui)
-                    .clicked()
-                {
+                let words =
+                    i18n::translate(language, keys::folders::SELECT_NOTES, &[("count", count.into())]);
+                if Button::new(&words, "folder-select-notes").show(ui).clicked() {
                     let ticked = BoardGesture::SelectFolder(folder.id.clone());
                     actions.push(Action::Notes(crate::notes::Action::Board(ticked)));
                     ui.close();
@@ -408,32 +321,16 @@ fn menu(
 
 /// One line of the zone's sub-folders, never wrapped: its height is the one Rust counts in the
 /// zone's. It scrolls sideways when they do not hold.
-fn children(
-    ui: &mut Ui,
-    row: Rect,
-    zone: &BoardZone,
-    language: i18n::Language,
-    actions: &mut Actions,
-) {
+fn children(ui: &mut Ui, row: Rect, zone: &BoardZone, language: i18n::Language, actions: &mut Actions) {
     let p = palette(ui.ctx());
-    let label = i18n::translate(
-        language,
-        keys::board::SUB_FOLDERS,
-        &[("name", zone.folder.name.as_str().into())],
-    );
+    let label =
+        i18n::translate(language, keys::board::SUB_FOLDERS, &[("name", zone.folder.name.as_str().into())]);
     let line = Rect::from_min_max(row.min + vec2(12.0, 0.0), row.max - vec2(12.0, 6.0));
     let node = ui.allocate_rect(line, Sense::hover());
     node.widget_info(|| WidgetInfo::labeled(Role::Navigation, true, &label));
     address(ui, &node, "board-zone-children");
     let caption = i18n::translate(language, keys::board::SUB_FOLDERS_LABEL, &[]);
-    let galley = widgets::text(
-        ui,
-        &caption,
-        font::META,
-        400.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let galley = widgets::text(ui, &caption, font::META, 400.0, FontFamily::Proportional, p.text_2);
     let at = pos2(line.left(), line.center().y - galley.size().y / 2.0);
     let width = galley.size().x;
     ui.painter().galley(at, galley, p.text_2);
@@ -451,9 +348,7 @@ fn children(
             ui.horizontal_centered(|ui| {
                 for child in &zone.children {
                     if chip(ui, child).clicked() {
-                        actions.push(Action::Notes(crate::notes::Action::ChooseFolder(
-                            child.id.clone(),
-                        )));
+                        actions.push(Action::Notes(crate::notes::Action::ChooseFolder(child.id.clone())));
                     }
                 }
             });
@@ -464,23 +359,9 @@ fn children(
 fn chip(ui: &mut Ui, child: &BoardChild) -> egui::Response {
     let p = palette(ui.ctx());
     let hue = folder_hue(ui, child.colour);
-    let name = widgets::text(
-        ui,
-        &child.name,
-        font::CONTROL,
-        400.0,
-        FontFamily::Proportional,
-        p.text_1,
-    );
+    let name = widgets::text(ui, &child.name, font::CONTROL, 400.0, FontFamily::Proportional, p.text_1);
     let count = child.count.to_string();
-    let counted = widgets::text(
-        ui,
-        &count,
-        font::CONTROL,
-        400.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let counted = widgets::text(ui, &count, font::CONTROL, 400.0, FontFamily::Proportional, p.text_2);
     let width = 8.0 + 7.0 + 6.0 + name.size().x + 6.0 + counted.size().x + 9.0;
     let corner = CornerRadius::same(radius::PANEL);
     let response = interact(
@@ -493,29 +374,16 @@ fn chip(ui: &mut Ui, child: &BoardChild) -> egui::Response {
     );
     let rect = response.rect;
     let edge = if response.hovered() { hue } else { p.line };
-    ui.painter().rect(
-        rect,
-        corner,
-        p.bg_2,
-        Stroke::new(1.0, edge),
-        StrokeKind::Inside,
-    );
+    ui.painter()
+        .rect(rect, corner, p.bg_2, Stroke::new(1.0, edge), StrokeKind::Inside);
     let middle = rect.center().y;
     let swatch = Rect::from_min_size(pos2(rect.left() + 8.0, middle - 3.5), Vec2::splat(7.0));
-    ui.painter()
-        .rect_filled(swatch, CornerRadius::same(radius::MARK), hue);
-    let ink = if response.hovered() {
-        p.text_0
-    } else {
-        p.text_1
-    };
+    ui.painter().rect_filled(swatch, CornerRadius::same(radius::MARK), hue);
+    let ink = if response.hovered() { p.text_0 } else { p.text_1 };
     let name_at = pos2(swatch.right() + 6.0, middle - name.size().y / 2.0);
     let name_width = name.size().x;
     ui.painter().galley(name_at, name, ink);
-    let count_at = pos2(
-        name_at.x + name_width + 6.0,
-        middle - counted.size().y / 2.0,
-    );
+    let count_at = pos2(name_at.x + name_width + 6.0, middle - counted.size().y / 2.0);
     ui.painter().galley(count_at, counted, p.text_2);
     response
 }
@@ -533,14 +401,7 @@ fn flow(
     if notes.is_empty() {
         let p = palette(ui.ctx());
         let words = i18n::translate(context.language, keys::board::EMPTY_ZONE, &[]);
-        let galley = widgets::text(
-            ui,
-            &words,
-            font::CONTROL,
-            400.0,
-            FontFamily::Proportional,
-            p.text_2,
-        );
+        let galley = widgets::text(ui, &words, font::CONTROL, 400.0, FontFamily::Proportional, p.text_2);
         let rect = Rect::from_min_size(body.min + Vec2::splat(padding), galley.size());
         let response = ui.allocate_rect(rect, Sense::hover());
         response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
@@ -548,21 +409,13 @@ fn flow(
         ui.painter().galley(rect.min, galley, p.text_2);
         return;
     }
-    let columns = usize::try_from(columns_in(drawn.frame.width))
-        .unwrap_or(1)
-        .max(1);
+    let columns = usize::try_from(columns_in(drawn.frame.width)).unwrap_or(1).max(1);
     let rows = notes.len().div_ceil(columns);
     let (width, height, gap) = (px(CARD_WIDTH), context.card_height(), px(GAP));
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a zone holds far under 2²⁴ rows"
-    )]
+    #[expect(clippy::cast_precision_loss, reason = "a zone holds far under 2²⁴ rows")]
     let tall = 2.0 * padding + rows as f32 * (height + gap) - gap;
-    let mut body_ui = ui.new_child(
-        UiBuilder::new()
-            .max_rect(body)
-            .id_salt(("board-zone-body", &zone.folder.id)),
-    );
+    let mut body_ui =
+        ui.new_child(UiBuilder::new().max_rect(body).id_salt(("board-zone-body", &zone.folder.id)));
     body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
     egui::ScrollArea::vertical()
         .id_salt(("board-zone-body", &zone.folder.id))
@@ -583,10 +436,7 @@ fn flow(
                 )
             };
             let requested = canvas_view.request.as_deref();
-            if let Some(at) = notes
-                .iter()
-                .position(|entry| Some(entry.note.id.as_str()) == requested)
-            {
+            if let Some(at) = notes.iter().position(|entry| Some(entry.note.id.as_str()) == requested) {
                 ui.scroll_to_rect(seat(at), None);
             }
             let clip = ui.clip_rect();

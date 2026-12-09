@@ -44,10 +44,9 @@ jobs:
           echo "::error::dispatched from $GITHUB_REF_NAME, the release goes out from main"
           exit 1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version-file: .nvmrc
-          cache: npm
+          node-version-file: website/.nvmrc
 
       - name: Read the version
         id: version
@@ -101,9 +100,7 @@ jobs:
             exit 1
           fi
 
-      - run: npm ci
-
-      - run: npm run test:scripts
+      - run: node --test "scripts/*.test.mjs"
 
       - name: Write the section
         env:
@@ -111,8 +108,6 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           node scripts/release-notes.mjs generate --version "$VERSION" --write --summary "$GITHUB_STEP_SUMMARY"
-          npx prettier --write CHANGELOG.md
-          npx prettier --check CHANGELOG.md
           node scripts/release-notes.mjs extract --version "$VERSION" \
             --out "$RUNNER_TEMP/release-notes.md" --prompt-out "$RUNNER_TEMP/prompt-notes.md"
 
@@ -144,6 +139,7 @@ jobs:
     needs: prepare
     if: ${{ !inputs.dry_run }}
     uses: ./.github/workflows/package.yml
+    secrets: inherit
     with:
       ref: ${{ needs.prepare.outputs.base }}
       changelog: changelog
@@ -225,7 +221,7 @@ jobs:
               "$GITHUB_REPOSITORY" "$previous" "$TAG" >> "$RUNNER_TEMP/release-body.md"
           fi
 
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           tag_name: ${{ env.TAG }}
           name: ${{ env.TAG }}

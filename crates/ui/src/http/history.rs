@@ -3,8 +3,8 @@
 use crate::theme::tokens::{font, gap, radius};
 use chrono::{Days, Local, NaiveDate};
 use egui::{
-    Align, CornerRadius, FontFamily, Key, Layout, Modifiers, Rect, Role, Sense, Ui, UiBuilder,
-    Vec2, WidgetInfo, pos2,
+    Align, CornerRadius, FontFamily, Key, Layout, Modifiers, Rect, Role, Sense, Ui, UiBuilder, Vec2,
+    WidgetInfo, pos2,
 };
 use engine::error::AppError;
 use engine::http::history::{HistoryDay, HistoryEntry, HistoryItem};
@@ -48,21 +48,13 @@ fn rows(days: &[HistoryDay]) -> Vec<Row<'_>> {
     rows
 }
 
-pub(super) fn show(
-    ui: &mut Ui,
-    region: Rect,
-    state: &AppState,
-    view: &mut PageView,
-    actions: &mut Actions,
-) {
+pub(super) fn show(ui: &mut Ui, region: Rect, state: &AppState, view: &mut PageView, actions: &mut Actions) {
     let (mut top, body) = super::page(ui, region);
     head(&mut top, state, actions);
     let setting = (state.settings.history_list_width, HISTORY_LIST_WIDTH);
-    let rest = view
-        .list_width
-        .show(ui, body, setting, "http-history-edge", |ui| {
-            list(ui, state, actions);
-        });
+    let rest = view.list_width.show(ui, body, setting, "http-history-edge", |ui| {
+        list(ui, state, actions);
+    });
     if let Some(width) = view.list_width.rested(ui) {
         actions.push(Asked::App(AppAction::SetHistoryWidth(width)));
     }
@@ -94,16 +86,9 @@ fn head(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = gap::CONTROLS;
             let question = history.confirming().map(|count| {
-                i18n::translate(
-                    language,
-                    keys::http::history::CONFIRM,
-                    &[("count", count.into())],
-                )
+                i18n::translate(language, keys::http::history::CONFIRM, &[("count", count.into())])
             });
-            let words = (
-                &*tr(keys::http::history::CLEAR),
-                &*tr(keys::http::rail::CANCEL),
-            );
+            let words = (&*tr(keys::http::history::CLEAR), &*tr(keys::http::rail::CANCEL));
             let pressed = widgets::ask_in_place(
                 ui,
                 words,
@@ -126,9 +111,7 @@ fn day_label(day: &str, today: NaiveDate, language: i18n::Language) -> String {
     let yesterday = today.checked_sub_days(Days::new(1));
     match NaiveDate::parse_from_str(day, "%Y-%m-%d") {
         Ok(date) if date == today => i18n::translate(language, keys::http::history::TODAY, &[]),
-        Ok(date) if Some(date) == yesterday => {
-            i18n::translate(language, keys::http::history::YESTERDAY, &[])
-        }
+        Ok(date) if Some(date) == yesterday => i18n::translate(language, keys::http::history::YESTERDAY, &[]),
         _ => day.to_owned(),
     }
 }
@@ -140,11 +123,7 @@ fn list(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
     let today = state.clock.now().with_timezone(&Local).date_naive();
     let rows = rows(history.days());
     ui.spacing_mut().item_spacing.y = 0.0;
-    let bottom = if history.removed().is_some() {
-        44.0
-    } else {
-        0.0
-    };
+    let bottom = if history.removed().is_some() { 44.0 } else { 0.0 };
     let room = Vec2::new(ui.available_width(), ui.available_height() - bottom);
     ui.allocate_ui(room, |ui| {
         ui.set_min_height(room.y);
@@ -154,16 +133,10 @@ fn list(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
             widgets::empty_state(ui, room, (&words, "http-history-empty"), &[]);
             return;
         }
-        virtual_list(
-            ui,
-            "http-history-list",
-            ROW,
-            rows.len(),
-            |ui, at| match rows[at] {
-                Row::Day(day) => day_row(ui, &day_label(&day.day, today, language)),
-                Row::Item(item) => item_row(ui, state, item, actions),
-            },
-        );
+        virtual_list(ui, "http-history-list", ROW, rows.len(), |ui, at| match rows[at] {
+            Row::Day(day) => day_row(ui, &day_label(&day.day, today, language)),
+            Row::Item(item) => item_row(ui, state, item, actions),
+        });
     });
     if let Some(removed) = history.removed() {
         undo(ui, removed, language, actions);
@@ -175,10 +148,7 @@ fn day_row(ui: &mut Ui, label: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::hover());
     let mut over = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(Vec2::new(12.0, 8.0))));
     over.with_layout(Layout::left_to_right(Align::Max), |ui| {
-        let words = egui::RichText::new(label)
-            .size(font::LABEL)
-            .strong()
-            .color(p.text_2);
+        let words = egui::RichText::new(label).size(font::LABEL).strong().color(p.text_2);
         let said = ui.add(egui::Label::new(words));
         widgets::address(ui, &said, "http-history-day");
     });
@@ -210,17 +180,14 @@ fn item_row(ui: &mut Ui, state: &AppState, item: &HistoryItem, actions: &mut Act
     );
     let rect = response.rect;
     if on {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(radius::MENU), p.bg_2);
+        ui.painter().rect_filled(rect, CornerRadius::same(radius::MENU), p.bg_2);
     } else if response.hovered() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(radius::MENU), p.bg_1);
+        ui.painter().rect_filled(rect, CornerRadius::same(radius::MENU), p.bg_1);
     }
     let method = item.method.as_str();
     let hue = badge_hue(ui, Badge::Method(item.method));
     let badge = widgets::text(ui, method, font::META, 700.0, FontFamily::Monospace, hue);
-    ui.painter()
-        .galley(pos2(rect.left() + 10.0, rect.top() + 9.0), badge, hue);
+    ui.painter().galley(pos2(rect.left() + 10.0, rect.top() + 9.0), badge, hue);
     let right = rect.right() - 36.0;
     let status = item.status.map_or_else(
         || i18n::translate(language, keys::http::history::NO_ANSWER, &[]),
@@ -232,34 +199,13 @@ fn item_row(ui: &mut Ui, state: &AppState, item: &HistoryItem, actions: &mut Act
     let mut over = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(at, galley.size())));
     let said = over.add(egui::Label::new(galley).selectable(false));
     widgets::address(ui, &said, "http-history-status");
-    let time = item
-        .sent_at
-        .with_timezone(&Local)
-        .format("%H:%M:%S")
-        .to_string();
-    let galley = widgets::text(
-        ui,
-        &time,
-        font::META,
-        400.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let time = item.sent_at.with_timezone(&Local).format("%H:%M:%S").to_string();
+    let galley = widgets::text(ui, &time, font::META, 400.0, FontFamily::Proportional, p.text_2);
     let at = pos2(right - galley.size().x, rect.top() + 27.0);
     ui.painter().galley(at, galley, p.text_2);
     let text_left = rect.left() + 64.0;
-    let clip = Rect::from_min_max(
-        pos2(text_left, rect.top()),
-        pos2(right - 64.0, rect.bottom()),
-    );
-    let name_ink = widgets::text(
-        ui,
-        name,
-        font::READING,
-        500.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    let clip = Rect::from_min_max(pos2(text_left, rect.top()), pos2(right - 64.0, rect.bottom()));
+    let name_ink = widgets::text(ui, name, font::READING, 500.0, FontFamily::Proportional, p.text_0);
     let width = name_ink.size().x;
     ui.painter_at(clip)
         .galley(pos2(text_left, rect.top() + 7.0), name_ink, p.text_0);
@@ -267,18 +213,11 @@ fn item_row(ui: &mut Ui, state: &AppState, item: &HistoryItem, actions: &mut Act
         let hue = folder_hue(ui, environment.colour);
         let dot = pos2(text_left + width + 12.0, rect.top() + 15.0);
         ui.painter_at(clip).circle_filled(dot, 3.5, hue);
-        let words = widgets::text(
-            ui,
-            &environment.name,
-            font::META,
-            400.0,
-            FontFamily::Proportional,
-            p.text_2,
-        );
+        let words =
+            widgets::text(ui, &environment.name, font::META, 400.0, FontFamily::Proportional, p.text_2);
         let at = pos2(dot.x + 8.0, rect.top() + 9.0);
         let size = words.size();
-        let mut over =
-            ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(at, size).intersect(clip)));
+        let mut over = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(at, size).intersect(clip)));
         let said = over.add(egui::Label::new(words).selectable(false).truncate());
         widgets::address(ui, &said, "http-history-environment");
     }
@@ -287,8 +226,7 @@ fn item_row(ui: &mut Ui, state: &AppState, item: &HistoryItem, actions: &mut Act
         response.request_focus();
         ask(actions, Ask::Select(item.id.clone()));
     }
-    if response.has_focus() && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Delete))
-    {
+    if response.has_focus() && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Delete)) {
         ask(actions, Ask::Delete(item.id.clone()));
     }
     remove(ui, rect, item, language, actions);
@@ -297,49 +235,26 @@ fn item_row(ui: &mut Ui, state: &AppState, item: &HistoryItem, actions: &mut Act
 /// Cut in what repeats, not at its end: the host gives way, the path and the query stay.
 fn url(ui: &Ui, clip: Rect, item: &HistoryItem) {
     let p = palette(ui.ctx());
-    let tail = widgets::text(
-        ui,
-        &item.url_tail,
-        font::CONTROL,
-        400.0,
-        FontFamily::Monospace,
-        p.text_1,
-    );
-    let head = widgets::text(
-        ui,
-        &item.url_head,
-        font::CONTROL,
-        400.0,
-        FontFamily::Monospace,
-        p.text_2,
-    );
+    let tail = widgets::text(ui, &item.url_tail, font::CONTROL, 400.0, FontFamily::Monospace, p.text_1);
+    let head = widgets::text(ui, &item.url_head, font::CONTROL, 400.0, FontFamily::Monospace, p.text_2);
     let top = clip.top() + 27.0;
     let room = clip.width();
     let tail_width = tail.size().x.min(room);
     let head_room = (room - tail_width).max(0.0);
     let head_clip = Rect::from_min_size(clip.min, Vec2::new(head_room, clip.height()));
-    ui.painter_at(head_clip)
-        .galley(pos2(clip.left(), top), head.clone(), p.text_2);
+    ui.painter_at(head_clip).galley(pos2(clip.left(), top), head.clone(), p.text_2);
     let at = clip.left() + head.size().x.min(head_room);
     ui.painter_at(clip).galley(pos2(at, top), tail, p.text_1);
 }
 
-fn remove(
-    ui: &mut Ui,
-    rect: Rect,
-    item: &HistoryItem,
-    language: i18n::Language,
-    actions: &mut Actions,
-) {
+fn remove(ui: &mut Ui, rect: Rect, item: &HistoryItem, language: i18n::Language, actions: &mut Actions) {
     let label = i18n::translate(
         language,
         keys::http::history::DELETE,
         &[("name", item.summary.name.as_str().into())],
     );
-    let at = Rect::from_center_size(
-        pos2(rect.right() - 18.0, rect.center().y),
-        Vec2::splat(widgets::MIN_TARGET),
-    );
+    let at =
+        Rect::from_center_size(pos2(rect.right() - 18.0, rect.center().y), Vec2::splat(widgets::MIN_TARGET));
     let mut over = ui.new_child(UiBuilder::new().max_rect(at));
     if IconButton::new(Icon::X, &label, "http-history-delete")
         .show(&mut over)
@@ -363,13 +278,9 @@ fn undo(ui: &mut Ui, removed: &HistoryEntry, language: i18n::Language, actions: 
         let said = ui.add(egui::Label::new(words).truncate());
         widgets::address(ui, &said, "http-history-undo");
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if IconButton::new(
-                Icon::X,
-                &tr(keys::undo::DISMISS),
-                "http-history-undo-dismiss",
-            )
-            .show(ui)
-            .clicked()
+            if IconButton::new(Icon::X, &tr(keys::undo::DISMISS), "http-history-undo-dismiss")
+                .show(ui)
+                .clicked()
             {
                 ask(actions, Ask::DismissUndo);
             }
@@ -417,11 +328,7 @@ fn detail(ui: &mut Ui, state: &AppState, view: &mut response::ResponseView, acti
 /// The sentence the send itself showed: the code, and the values it stated.
 fn failure(item: &HistoryItem, language: i18n::Language) -> String {
     let known = item.summary.failure.and_then(|code| {
-        let error = AppError {
-            code,
-            params: item.summary.failure_params.clone(),
-            detail: String::new(),
-        };
+        let error = AppError { code, params: item.summary.failure_params.clone(), detail: String::new() };
         crate::services::errors::message_of(&error)
     });
     known
@@ -463,31 +370,19 @@ fn entry_head(ui: &mut Ui, state: &AppState, entry: &HistoryEntry, actions: &mut
                 {
                     ask(actions, Ask::Reopen(true));
                 }
-                let question = i18n::translate(
-                    language,
-                    keys::http::history::REPLACE,
-                    &[("name", name.into())],
-                );
-                let question = egui::RichText::new(question)
-                    .size(font::BODY)
-                    .color(p.text_1);
+                let question =
+                    i18n::translate(language, keys::http::history::REPLACE, &[("name", name.into())]);
+                let question = egui::RichText::new(question).size(font::BODY).color(p.text_1);
                 let said = ui.add(egui::Label::new(question));
                 widgets::address(ui, &said, "http-history-replace");
             } else {
                 let words = state.http.reopen_into(&entry.item).map_or_else(
                     || tr(keys::http::history::REOPEN_DRAFT),
                     |name| {
-                        i18n::translate(
-                            language,
-                            keys::http::history::REOPEN_INTO,
-                            &[("name", name.into())],
-                        )
+                        i18n::translate(language, keys::http::history::REOPEN_INTO, &[("name", name.into())])
                     },
                 );
-                if Button::new(&words, "http-history-reopen")
-                    .show(ui)
-                    .clicked()
-                {
+                if Button::new(&words, "http-history-reopen").show(ui).clicked() {
                     ask(actions, Ask::Reopen(false));
                 }
             }
@@ -498,3 +393,6 @@ fn entry_head(ui: &mut Ui, state: &AppState, entry: &HistoryEntry, actions: &mut
         });
     });
 }
+
+#[cfg(test)]
+mod tests;

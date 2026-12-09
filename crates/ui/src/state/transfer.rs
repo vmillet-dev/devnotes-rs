@@ -103,19 +103,10 @@ impl TransferState {
             Stage::Protecting { path, .. } => (Purpose::Protect, path, false, false),
             Stage::Writing { path, .. } => (Purpose::Protect, path, false, true),
             Stage::Unlocking { path, refused } => (Purpose::Unlock, path, *refused, false),
-            Stage::Reading {
-                path,
-                protected: true,
-                ..
-            } => (Purpose::Unlock, path, false, true),
+            Stage::Reading { path, protected: true, .. } => (Purpose::Unlock, path, false, true),
             _ => return None,
         };
-        Some(Request {
-            purpose,
-            file_name: file_name(path),
-            refused,
-            working,
-        })
+        Some(Request { purpose, file_name: file_name(path), refused, working })
     }
 
     pub fn answer(&mut self, answer: Answer, backend: &Backend) {
@@ -131,13 +122,8 @@ impl TransferState {
         };
         match std::mem::replace(&mut self.stage, Stage::Idle) {
             Stage::Protecting { scope, path } => {
-                let report =
-                    api::transfer::export(backend, path.clone(), scope.clone(), passphrase);
-                self.stage = Stage::Writing {
-                    scope,
-                    path,
-                    report,
-                };
+                let report = api::transfer::export(backend, path.clone(), scope.clone(), passphrase);
+                self.stage = Stage::Writing { scope, path, report };
             }
             Stage::Unlocking { path, .. } => {
                 self.stage = reading(backend, path, passphrase, true);
@@ -156,22 +142,12 @@ impl TransferState {
         reports: &mut Reports<'_>,
     ) {
         self.stage = match std::mem::replace(&mut self.stage, Stage::Idle) {
-            Stage::Counting { scope, count } => {
-                counted(scope, count, (backend, dialog, now), reports)
-            }
+            Stage::Counting { scope, count } => counted(scope, count, (backend, dialog, now), reports),
             Stage::Placing { scope, place } => placed(scope, place, reports),
-            Stage::Writing {
-                scope,
-                path,
-                report,
-            } => written(scope, path, report, reports),
+            Stage::Writing { scope, path, report } => written(scope, path, report, reports),
             Stage::Picking(path) => picked(path, backend, reports),
             Stage::Probing { path, protected } => probed(path, protected, backend, reports),
-            Stage::Reading {
-                path,
-                protected,
-                report,
-            } => read(path, protected, report, reports),
+            Stage::Reading { path, protected, report } => read(path, protected, report, reports),
             Stage::Sharing { notes, markdown } => shared(notes, markdown, ctx, reports),
             waiting => waiting,
         };
@@ -199,17 +175,10 @@ fn counted(
     }
 }
 
-fn placed(
-    scope: ExportScope,
-    mut place: Pending<Option<PathBuf>>,
-    reports: &mut Reports<'_>,
-) -> Stage {
+fn placed(scope: ExportScope, mut place: Pending<Option<PathBuf>>, reports: &mut Reports<'_>) -> Stage {
     match place.poll() {
         None => Stage::Placing { scope, place },
-        Some(Ok(Some(path))) => Stage::Protecting {
-            scope,
-            path: path.to_string_lossy().into_owned(),
-        },
+        Some(Ok(Some(path))) => Stage::Protecting { scope, path: path.to_string_lossy().into_owned() },
         Some(Ok(None)) => Stage::Idle,
         Some(Err(error)) => failed(reports, keys::errors::EXPORT_FAILED, &error),
     }
@@ -222,11 +191,7 @@ fn written(
     reports: &mut Reports<'_>,
 ) -> Stage {
     match report.poll() {
-        None => Stage::Writing {
-            scope,
-            path,
-            report,
-        },
+        None => Stage::Writing { scope, path, report },
         Some(Ok(report)) => {
             reports.status.report(exported(&report, &scope, &path));
             Stage::Idle
@@ -235,11 +200,7 @@ fn written(
     }
 }
 
-fn picked(
-    mut path: Pending<Option<PathBuf>>,
-    backend: &Backend,
-    reports: &mut Reports<'_>,
-) -> Stage {
+fn picked(mut path: Pending<Option<PathBuf>>, backend: &Backend, reports: &mut Reports<'_>) -> Stage {
     match path.poll() {
         None => Stage::Picking(path),
         Some(Ok(Some(path))) => {
@@ -252,18 +213,10 @@ fn picked(
     }
 }
 
-fn probed(
-    path: String,
-    mut protected: Pending<bool>,
-    backend: &Backend,
-    reports: &mut Reports<'_>,
-) -> Stage {
+fn probed(path: String, mut protected: Pending<bool>, backend: &Backend, reports: &mut Reports<'_>) -> Stage {
     match protected.poll() {
         None => Stage::Probing { path, protected },
-        Some(Ok(true)) => Stage::Unlocking {
-            path,
-            refused: false,
-        },
+        Some(Ok(true)) => Stage::Unlocking { path, refused: false },
         Some(Ok(false)) => reading(backend, path, None, false),
         Some(Err(error)) => failed(reports, keys::errors::IMPORT_FAILED, &error),
     }
@@ -276,26 +229,18 @@ fn read(
     reports: &mut Reports<'_>,
 ) -> Stage {
     match report.poll() {
-        None => Stage::Reading {
-            path,
-            protected,
-            report,
-        },
+        None => Stage::Reading { path, protected, report },
         Some(Ok(report)) => {
             reports.status.report(imported(&report, &path));
             // The spaces and the folders follow the revision, as the canvas does.
-            if report.notes_imported > 0 || report.spaces_created > 0 || report.folders_created > 0
-            {
+            if report.notes_imported > 0 || report.spaces_created > 0 || report.folders_created > 0 {
                 reports.revision.bump();
             }
             Stage::Idle
         }
         // The ordinary answer to a typo: a file nobody can reopen for one is a file lost.
         Some(Err(error)) if protected && error.code == ErrorCode::WrongPassphrase => {
-            Stage::Unlocking {
-                path,
-                refused: true,
-            }
+            Stage::Unlocking { path, refused: true }
         }
         Some(Err(error)) => failed(reports, keys::errors::IMPORT_FAILED, &error),
     }
@@ -311,9 +256,7 @@ fn shared(
         None => Stage::Sharing { notes, markdown },
         Some(Ok(markdown)) => {
             ctx.copy_text(markdown);
-            reports
-                .status
-                .report(Message::new(keys::file::COPIED).with("notes", notes));
+            reports.status.report(Message::new(keys::file::COPIED).with("notes", notes));
             Stage::Idle
         }
         Some(Err(error)) => failed(reports, keys::errors::SHARE_FAILED, &error),
@@ -322,11 +265,7 @@ fn shared(
 
 fn reading(backend: &Backend, path: String, passphrase: Option<String>, protected: bool) -> Stage {
     let report = api::transfer::import(backend, path.clone(), passphrase);
-    Stage::Reading {
-        path,
-        protected,
-        report,
-    }
+    Stage::Reading { path, protected, report }
 }
 
 fn failed(reports: &mut Reports<'_>, key: Key, error: &AppError) -> Stage {
@@ -340,16 +279,16 @@ fn plain(mut phrase: Zeroizing<String>) -> String {
 }
 
 fn file_name(path: &str) -> String {
-    Path::new(path).file_name().map_or_else(
-        || path.to_owned(),
-        |name| name.to_string_lossy().into_owned(),
-    )
+    Path::new(path)
+        .file_name()
+        .map_or_else(|| path.to_owned(), |name| name.to_string_lossy().into_owned())
 }
 
 /// Stamped to the second, and in local time: to the minute, two exports in a row were offered the
 /// same name, and replacing the first was one Enter away.
 fn default_file_name(now: DateTime<Local>) -> String {
-    now.format("devnotes-%Y-%m-%d-%H%M%S.devnotes").to_string()
+    let stamp = now.format("%Y-%m-%d-%H%M%S");
+    format!("{}-{stamp}.{}", brand::SLUG, brand::EXTENSION)
 }
 
 fn empty_key(scope: &ExportScope) -> Key {
@@ -440,7 +379,7 @@ mod tests {
         fn new() -> Self {
             let (backend, profile) = testing::unlocked();
             let directory = tempfile::tempdir().unwrap();
-            let file = directory.path().join("library.devnotes");
+            let file = directory.path().join(format!("library.{}", brand::EXTENSION));
             Self {
                 backend,
                 _profile: profile,
@@ -457,22 +396,15 @@ mod tests {
 
         /// Until the operation stops, or stands at the prompt.
         fn run(&mut self) {
-            while self.transfer.is_busy()
-                && self.transfer.prompt().is_none_or(|request| request.working)
-            {
+            while self.transfer.is_busy() && self.transfer.prompt().is_none_or(|request| request.working) {
                 self.backend.settle();
                 let mut reports = Reports {
                     status: &mut self.status,
                     errors: &mut self.errors,
                     revision: &mut self.revision,
                 };
-                self.transfer.update(
-                    &self.ctx,
-                    &self.backend,
-                    &self.dialog,
-                    Utc::now(),
-                    &mut reports,
-                );
+                self.transfer
+                    .update(&self.ctx, &self.backend, &self.dialog, Utc::now(), &mut reports);
             }
         }
 
@@ -519,7 +451,7 @@ mod tests {
         bench.export();
         let request = bench.transfer.prompt().unwrap();
         assert_eq!(request.purpose, Purpose::Protect);
-        assert_eq!(request.file_name, "library.devnotes");
+        assert_eq!(request.file_name, format!("library.{}", brand::EXTENSION));
         bench.answer(Answer::Plain);
 
         assert_eq!(bench.said(), Some(keys::file::EXPORTED));
@@ -605,8 +537,8 @@ mod tests {
 
         let name = default_file_name(now);
 
-        assert!(name.starts_with("devnotes-2026-11-0"), "{name}");
-        assert!(name.ends_with(".devnotes"), "{name}");
+        assert!(name.starts_with(&format!("{}-2026-11-0", brand::SLUG)), "{name}");
+        assert!(name.ends_with(&format!(".{}", brand::EXTENSION)), "{name}");
     }
 
     #[test]
@@ -622,17 +554,141 @@ mod tests {
 
     #[test]
     fn an_export_that_left_attachments_out_says_how_many() {
-        let report = ExportReport {
-            notes: 2,
-            attachments_unreadable: 1,
-            ..ExportReport::nothing(false)
-        };
+        let report = ExportReport { notes: 2, attachments_unreadable: 1, ..ExportReport::nothing(false) };
 
-        let said = exported(&report, &ExportScope::Library, "/tmp/notes.devnotes");
+        let said = exported(&report, &ExportScope::Library, "/tmp/notes.archive");
 
         assert_eq!(
             said.text(i18n::Language::En),
-            "2 notes exported to notes.devnotes. ⚠️ 1 attachment could not be read and was left out."
+            "2 notes exported to notes.archive. ⚠️ 1 attachment could not be read and was left out."
         );
+    }
+
+    fn import_report() -> ImportReport {
+        ImportReport { notes_imported: 3, ..ImportReport::default() }
+    }
+
+    /// The first that applies: a preview that will never load before everything else.
+    #[test]
+    fn an_import_says_what_most_deserves_saying() {
+        type Set = fn(&mut ImportReport);
+        let rungs: [(Set, Key); 6] = [
+            (|r| r.notes_imported = 0, keys::file::IMPORTED_NOTHING),
+            (|r| r.attachments_missing = 1, keys::file::IMPORTED_WITHOUT_SOME_ATTACHMENTS),
+            (|r| r.notes_degraded = 1, keys::file::IMPORTED_FROM_NEWER_VERSION),
+            (|r| r.folders_created = 1, keys::file::IMPORTED_INTO_FOLDERS),
+            (|r| r.attachments_imported = 1, keys::file::IMPORTED_WITH_ATTACHMENTS),
+            (|_| {}, keys::file::IMPORTED),
+        ];
+        for at in 0..rungs.len() {
+            let mut report = import_report();
+            for (set, _) in &rungs[at..] {
+                set(&mut report);
+            }
+            let said = imported(&report, "/tmp/notes.archive");
+            assert_eq!(said.key, rungs[at].1);
+            for language in i18n::Language::ALL {
+                assert!(!said.text(language).contains("{{"), "{at}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_export_says_whether_it_is_protected_and_carries_files() {
+        for (protected, attachments, key) in [
+            (true, 2, keys::file::EXPORTED_PROTECTED_WITH_ATTACHMENTS),
+            (true, 0, keys::file::EXPORTED_PROTECTED),
+            (false, 2, keys::file::EXPORTED_WITH_ATTACHMENTS),
+            (false, 0, keys::file::EXPORTED),
+        ] {
+            let report = ExportReport { notes: 2, attachments, ..ExportReport::nothing(protected) };
+            let said = exported(&report, &ExportScope::Library, "a/b/notes.archive");
+            assert_eq!(said.key, key);
+            assert!(said.text(i18n::Language::En).contains("notes.archive"));
+            assert!(!said.text(i18n::Language::En).contains("a/b"));
+        }
+    }
+
+    #[test]
+    fn an_export_emptied_meanwhile_says_there_was_nothing() {
+        let nothing = ExportReport::nothing(true);
+        let space = ExportScope::Space { space_id: "a".to_owned() };
+
+        assert_eq!(exported(&nothing, &space, "a").key, keys::file::EMPTY_SPACE);
+        assert_eq!(exported(&nothing, &ExportScope::Library, "a").key, keys::file::EMPTY_LIBRARY);
+    }
+
+    #[test]
+    fn an_empty_space_is_said_before_a_place_is_asked() {
+        let mut bench = Bench::new();
+        let space = crate::notes::bench::space(&bench.backend, "Empty");
+
+        bench.transfer.export(&bench.backend, ExportScope::Space { space_id: space.id });
+        bench.run();
+        assert_eq!(bench.said(), Some(keys::file::EMPTY_SPACE));
+    }
+
+    #[test]
+    fn a_dialog_cancelled_ends_the_operation_without_a_word() {
+        let mut bench = Bench::new();
+        testing::note(&bench.backend, "Worth exporting");
+        bench.dialog = Arc::new(platform::dialog::NoDialog);
+
+        bench.export();
+        assert!(!bench.transfer.is_busy());
+        bench.import();
+        assert!(!bench.transfer.is_busy());
+        assert!(bench.status.latest().is_none() && bench.errors.notice().is_none());
+    }
+
+    #[test]
+    fn an_export_that_cannot_be_written_is_said() {
+        let mut bench = Bench::new();
+        testing::note(&bench.backend, "Worth exporting");
+        bench.dialog = Arc::new(Fixed(bench.file.join("no-such-folder").join("a.archive")));
+        std::fs::write(&bench.file, "a file, not a folder").unwrap();
+
+        bench.export();
+        bench.answer(Answer::Plain);
+        assert!(bench.errors.notice().is_some());
+        assert!(!bench.transfer.is_busy());
+    }
+
+    /// The same file into another library: its notes are new there.
+    #[test]
+    fn an_import_that_brought_notes_is_said_and_shows_them() {
+        let mut from = Bench::new();
+        testing::note(&from.backend, "Worth exporting");
+        from.export();
+        from.answer(Answer::Plain);
+        let mut into = Bench::new();
+        into.dialog = Arc::new(Fixed(from.file.clone()));
+        let before = into.revision;
+
+        into.import();
+        assert_eq!(into.said(), Some(keys::file::IMPORTED));
+        assert_ne!(into.revision, before);
+    }
+
+    #[test]
+    fn an_answer_with_nothing_asked_changes_nothing() {
+        let mut bench = Bench::new();
+
+        for answer in [Answer::Plain, Answer::Cancel, phrase(PHRASE)] {
+            bench.answer(answer);
+            assert!(!bench.transfer.is_busy());
+        }
+        assert!(!bench.file.exists());
+    }
+
+    #[test]
+    fn a_share_of_what_is_gone_is_said() {
+        let mut bench = Bench::new();
+        testing::close_library(&bench.backend);
+
+        bench.transfer.share(&bench.backend, vec!["gone".to_owned()]);
+        bench.run();
+        assert!(bench.errors.notice().is_some());
+        assert!(!bench.transfer.is_busy());
     }
 }

@@ -3,8 +3,8 @@
 
 use crate::theme::tokens::{font, radius};
 use egui::{
-    Color32, CornerRadius, FontFamily, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui,
-    Vec2, WidgetInfo,
+    Color32, CornerRadius, FontFamily, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2,
+    WidgetInfo,
 };
 use engine::folders::model::FolderColour;
 use engine::notes::kind::NoteKind;
@@ -56,8 +56,7 @@ fn kind_glyph(kind: NoteKind) -> Icon {
 pub fn kind_tile(ui: &Ui, rect: Rect, kind: NoteKind) {
     let hue = kind_hue(ui, kind);
     let corner = CornerRadius::same(rect_corner(rect));
-    ui.painter()
-        .rect_filled(rect, corner, hue.gamma_multiply(0.18));
+    ui.painter().rect_filled(rect, corner, hue.gamma_multiply(0.18));
     let glyph = Rect::from_center_size(rect.center(), Vec2::splat(rect.width() * 2.0 / 3.0));
     icons::paint(ui, glyph, kind_glyph(kind), hue);
 }
@@ -96,15 +95,9 @@ pub fn format_label(
     }
     let p = palette(ui.ctx());
     let (words, hue) = if language == Language::Txt {
-        (
-            i18n::translate(locale, keys::notes::kind_tag::PLAIN, &[]),
-            p.text_1,
-        )
+        (i18n::translate(locale, keys::notes::kind_tag::PLAIN, &[]), p.text_1)
     } else {
-        (
-            languages::label(language).to_string(),
-            language_hue(ui, language),
-        )
+        (languages::label(language).to_string(), language_hue(ui, language))
     };
     let galley = widgets::text(ui, &words, font::CAPTION, 600.0, FontFamily::Monospace, hue);
     let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
@@ -116,12 +109,7 @@ pub fn format_label(
 }
 
 /// How a row names a note's kind: the icon, and a snippet's format after it.
-pub fn kind_mark(
-    ui: &mut Ui,
-    kind: NoteKind,
-    language: Language,
-    locale: i18n::Language,
-) -> Response {
+pub fn kind_mark(ui: &mut Ui, kind: NoteKind, language: Language, locale: i18n::Language) -> Response {
     let icon = kind_icon(ui, kind, locale);
     match format_label(ui, kind, language, locale) {
         Some(format) => icon.union(format),
@@ -147,26 +135,15 @@ pub fn language_hue(ui: &Ui, language: Language) -> Color32 {
 pub fn priority_bars(ui: &mut Ui, priority: Priority, locale: i18n::Language) -> Option<Response> {
     let (ink, _, key) = bars_of(ui, priority)?;
     let name = i18n::translate(locale, key, &[]);
-    let word = (priority == Priority::Urgent).then(|| {
-        widgets::text(
-            ui,
-            &name,
-            font::CAPTION,
-            700.0,
-            FontFamily::Proportional,
-            ink,
-        )
-    });
+    let word = (priority == Priority::Urgent)
+        .then(|| widgets::text(ui, &name, font::CAPTION, 700.0, FontFamily::Proportional, ink));
     let width = BARS_WIDTH + word.as_ref().map_or(0.0, |word| 4.0 + word.size().x);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 12.0), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &name));
     address(ui, &response, "priority-bars");
     paint_bars(ui, (rect.left(), rect.center().y + 5.0), priority);
     if let Some(word) = word {
-        let at = Pos2::new(
-            rect.left() + BARS_WIDTH + 4.0,
-            rect.center().y - word.size().y / 2.0,
-        );
+        let at = Pos2::new(rect.left() + BARS_WIDTH + 4.0, rect.center().y - word.size().y / 2.0);
         ui.painter().galley(at, word, ink);
     }
     Some(widgets::tooltip(response, &name))
@@ -194,19 +171,11 @@ pub fn paint_bars(ui: &Ui, (left, bottom): (f32, f32), priority: Priority) {
         return;
     };
     for (bar, height) in [4.0, 7.0, 10.0].into_iter().enumerate() {
-        let colour = if bar < lit {
-            ink
-        } else {
-            ink.gamma_multiply(0.28)
-        };
+        let colour = if bar < lit { ink } else { ink.gamma_multiply(0.28) };
         #[expect(clippy::cast_precision_loss, reason = "three bars")]
         let left = left + bar as f32 * 3.0;
-        let shape = Rect::from_min_max(
-            Pos2::new(left, bottom - height),
-            Pos2::new(left + 2.0, bottom),
-        );
-        ui.painter()
-            .rect_filled(shape, CornerRadius::same(radius::MARK), colour);
+        let shape = Rect::from_min_max(Pos2::new(left, bottom - height), Pos2::new(left + 2.0, bottom));
+        ui.painter().rect_filled(shape, CornerRadius::same(radius::MARK), colour);
     }
 }
 

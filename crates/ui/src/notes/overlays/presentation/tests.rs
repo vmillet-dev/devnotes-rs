@@ -31,16 +31,12 @@ fn presenting(body: &str) -> Harness<'static> {
     })
     .unwrap();
     let mut harness = expanded_area(backend, profile);
-    harness
-        .get_by(|node| node.author_id() == Some("search-input"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("search-input")).focus();
     harness.step();
     harness
         .get_by(|node| node.author_id() == Some("search-input"))
         .type_text("Bascule");
-    until(&mut harness, "the Note alone", |harness| {
-        crate::notes::bench::cards(harness) == 1
-    });
+    until(&mut harness, "the Note alone", |harness| crate::notes::bench::cards(harness) == 1);
     click_id(&mut harness, "note-card-open");
     click_id(&mut harness, "editor-more");
     click_id(&mut harness, "editor-present");
@@ -65,11 +61,7 @@ fn press(harness: &mut Harness<'_>, key: Key) {
 
 fn says(harness: &Harness<'_>, words: &str) -> bool {
     harness
-        .query_all_by(|node| {
-            node.label()
-                .or_else(|| node.value())
-                .is_some_and(|said| said.contains(words))
-        })
+        .query_all_by(|node| node.label().or_else(|| node.value()).is_some_and(|said| said.contains(words)))
         .next()
         .is_some()
 }
@@ -100,11 +92,7 @@ fn the_title_comes_first_then_each_section_a_slide_moved_by_the_keys_and_the_but
 /// Where the words `said` are drawn.
 fn place(harness: &Harness<'_>, said: &str) -> egui::Rect {
     harness
-        .query_all_by(|node| {
-            node.label()
-                .or_else(|| node.value())
-                .is_some_and(|words| words == said)
-        })
+        .query_all_by(|node| node.label().or_else(|| node.value()).is_some_and(|words| words == said))
         .next()
         .unwrap_or_else(|| panic!("{said} is not on screen"))
         .rect()
@@ -112,9 +100,8 @@ fn place(harness: &Harness<'_>, said: &str) -> egui::Rect {
 
 #[test]
 fn a_slide_is_where_it_stays_from_its_first_frame() {
-    let mut harness = presenting(
-        "## Courte\n\nUne ligne.\n\n## Longue\n\nUne.\n\nDeux.\n\nTrois.\n\nQuatre.\n\nCinq.\n",
-    );
+    let mut harness =
+        presenting("## Courte\n\nUne ligne.\n\n## Longue\n\nUne.\n\nDeux.\n\nTrois.\n\nQuatre.\n\nCinq.\n");
     for title in ["Courte", "Longue"] {
         // Not `key_press`, whose release takes a frame of its own.
         harness.input_mut().events.push(egui::Event::Key {
@@ -133,9 +120,8 @@ fn a_slide_is_where_it_stays_from_its_first_frame() {
 
 #[test]
 fn titles_and_text_start_at_the_margin_on_every_slide_and_code_is_centred() {
-    let mut harness = presenting(
-        "# Un\n\nUne ligne.\n\n## Deux\n\n- Un point\n\n## Trois\n\n```rust\nlet x = 1;\n```\n",
-    );
+    let mut harness =
+        presenting("# Un\n\nUne ligne.\n\n## Deux\n\n- Un point\n\n## Trois\n\n```rust\nlet x = 1;\n```\n");
     harness.set_size(egui::vec2(1_900.0, 900.0));
     settle(&mut harness);
     let margin = 0.06 * 1_900.0;
@@ -165,9 +151,7 @@ fn coded(lines: &[String]) -> Harness<'static> {
 }
 
 fn numbered(count: usize) -> Vec<String> {
-    (1..=count)
-        .map(|at| format!("let line_{at} = {at};"))
-        .collect()
+    (1..=count).map(|at| format!("let line_{at} = {at};")).collect()
 }
 
 /// The code painted: what it covers, what it is clipped to, and its first line's height.
@@ -211,10 +195,7 @@ fn a_block_taller_than_the_slide_is_fitted_and_past_the_floor_it_scrolls() {
 
     let mut harness = coded(&numbered(60));
     let (covered, _, floor) = code(&harness);
-    assert!(
-        (floor / full - super::SMALLEST).abs() < 0.05,
-        "{floor} against {full}"
-    );
+    assert!((floor / full - super::SMALLEST).abs() < 0.05, "{floor} against {full}");
     let bottom = 900.0 * 0.9;
     assert!(covered.bottom() > bottom, "sixty lines do not hold");
     harness.event(egui::Event::PointerMoved(egui::pos2(800.0, 400.0)));
@@ -229,18 +210,12 @@ fn a_block_taller_than_the_slide_is_fitted_and_past_the_floor_it_scrolls() {
         harness.step();
     }
     settle(&mut harness);
-    assert!(
-        code(&harness).0.bottom() <= bottom,
-        "the last line is reached"
-    );
+    assert!(code(&harness).0.bottom() <= bottom, "the last line is reached");
 }
 
 #[test]
 fn a_fitted_slide_is_where_it_stays_from_its_first_frame() {
-    let mut harness = presenting(&format!(
-        "## Titre\n\n```rust\n{}\n```\n",
-        numbered(30).join("\n")
-    ));
+    let mut harness = presenting(&format!("## Titre\n\n```rust\n{}\n```\n", numbered(30).join("\n")));
     harness.input_mut().events.push(egui::Event::Key {
         key: Key::ArrowRight,
         physical_key: None,
@@ -267,8 +242,7 @@ fn the_map_opens_the_slide_of_the_heading_pressed() {
 
     harness
         .get_by(|node| {
-            node.author_id() == Some("presentation-map-node")
-                && node.label().as_deref() == Some("DNS")
+            node.author_id() == Some("presentation-map-node") && node.label().as_deref() == Some("DNS")
         })
         .click();
     settle(&mut harness);
@@ -287,14 +261,8 @@ fn escape_leaves_and_the_editor_stays() {
 
     press(&mut harness, Key::Escape);
     until(&mut harness, "left", |harness| {
-        harness
-            .query_by(|node| node.author_id() == Some("presentation"))
-            .is_none()
+        harness.query_by(|node| node.author_id() == Some("presentation")).is_none()
     });
 
-    assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("editor-rich"))
-            .is_some()
-    );
+    assert!(harness.query_by(|node| node.author_id() == Some("editor-rich")).is_some());
 }

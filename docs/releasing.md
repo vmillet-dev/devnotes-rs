@@ -5,13 +5,15 @@ Before a release, pass the manual checklist (`docs/recette/recette.html`) on bot
 A release is a `workflow_dispatch`. One run writes the changelog, builds and packages every
 system with it, then commits, tags and publishes — there is no step to do by hand between them.
 **The irreversible comes last**: nothing is pushed until every package is built, signed and
-checked, so a release that stops before that leaves nothing to clean up.
+checked, so a release that stops before that leaves nothing to clean up. What these steps rest
+on — the updater, the workflow, the release binary — is
+[docs/architecture/project/releasing.md](architecture/project/releasing.md).
 
 ## The steps
 
 1. **Bump the version.** One place holds it (D27): `version` under `[workspace.package]` in
    the root `Cargo.toml`, which every crate inherits. Edit it, then `cargo update --workspace`
-   writes it into `Cargo.lock`; nothing else carries a version (`package.json` has none). The
+   writes it into `Cargo.lock`; nothing else carries a version. The
    bump touches those two files alone. Merge to `main` and wait for CI to go green — the release
    refuses to start on a commit CI has not passed.
 
@@ -33,7 +35,7 @@ checked, so a release that stops before that leaves nothing to clean up.
    publishes the site again: its download page offers the files of the latest release, whose
    version, sizes and SHA-256 `website/scripts/fetch-release.mjs` reads at build time. A dry run
    does not start it. → "The website" in
-   `docs/architecture.md`.
+   `docs/architecture/project/website.md`.
 
 ## A version on a branch of its own
 
@@ -160,7 +162,10 @@ deb's `Depends` to name no GTK.
 `.rpm` is signed by `cargo packager signer sign`. The key and its password are the release
 environment's secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`,
 passed as `CARGO_PACKAGER_SIGN_PRIVATE_KEY[_PASSWORD]`: the key the published versions were
-signed with, kept (D26). The updater (`cargo-packager-updater`, `crates/platform/src/updater`)
+signed with, kept (D26). ⚠️ `package.yml` is called, and a called workflow sees no secret unless
+its caller says `secrets: inherit`, environment or not: without it the key arrives empty, which
+`package.yml` refuses before building. `packages.yml` signs with a key of its own and cannot
+show it. The updater (`cargo-packager-updater`, `crates/platform/src/updater`)
 installs only the NSIS installer (passive, `/P /R`) and the AppImage (replaced in place), so the
 manifest carries those two, each with its `format`; the `.deb` and `.rpm` are updated by their
 package manager by design, and their signatures are ignored rather than fatal.

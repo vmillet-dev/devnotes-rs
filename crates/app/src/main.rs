@@ -1,5 +1,4 @@
-//! The `devnotes` binary: a request-script host when relaunched as one, the application
-//! otherwise.
+//! The binary: a request-script host when relaunched as one, the application otherwise.
 
 // Prevents an additional console window on Windows in release.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -7,6 +6,8 @@
 mod arguments;
 mod desktop;
 mod logging;
+#[cfg(feature = "e2e")]
+mod pointer;
 mod renderer;
 #[cfg(feature = "e2e")]
 mod sight;
@@ -28,16 +29,13 @@ use engine::app_info::METADATA;
 use platform::instance::{self, Claim, Instance, Message};
 use platform::paths::{self, Locations};
 use platform::window::Geometry;
-use ui::services::preferences::Preferences;
+use ui::Preferences;
 
 fn main() -> ExitCode {
     // First, for the script host too: it logs nothing there, and exits the same.
     logging::install_panic_hook();
     // A script host opens no window and writes no log.
-    if std::env::args_os()
-        .nth(1)
-        .is_some_and(|arg| arg == engine::SCRIPT_HOST_ARG)
-    {
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == engine::SCRIPT_HOST_ARG) {
         std::process::exit(engine::serve_scripts());
     }
 
@@ -47,7 +45,7 @@ fn main() -> ExitCode {
         .map(Locations::inside)
         .or_else(|| Locations::installed(paths::DEFAULT_PROFILE))
     else {
-        eprintln!("devnotes: the system names no directory for the profile");
+        eprintln!("{}: the system names no directory for the profile", brand::SLUG);
         return ExitCode::FAILURE;
     };
     // Before the log: a second launch writes nothing of its own.
@@ -56,11 +54,12 @@ fn main() -> ExitCode {
         Ok(Claim::Taken) => return hand_over(&locations.profile, arguments.action),
         Err(error) => {
             // Fails closed: a second writer would make the index silently wrong.
-            eprintln!("devnotes: the profile could not be claimed: {error}");
+            eprintln!("{}: the profile could not be claimed: {error}", brand::SLUG);
             return ExitCode::FAILURE;
         }
     };
     let _logger = logging::start(&locations.logs);
+    logging::reveal_in_development();
     #[cfg(feature = "profiling")]
     let _profiler = profiler();
 
@@ -81,9 +80,8 @@ fn main() -> ExitCode {
 #[cfg(target_os = "linux")]
 fn missing_library() -> Option<&'static str> {
     let x11 = std::env::var_os("DISPLAY").is_some();
-    (x11 && xkbcommon_dl::x11::xkbcommon_x11_option().is_none()).then_some(
-        "libxkbcommon-x11 (libxkbcommon-x11-0 on Debian and Ubuntu, libxkbcommon-x11 on Fedora)",
-    )
+    (x11 && xkbcommon_dl::x11::xkbcommon_x11_option().is_none())
+        .then_some("libxkbcommon-x11 (libxkbcommon-x11-0 on Debian and Ubuntu, libxkbcommon-x11 on Fedora)")
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -98,9 +96,9 @@ fn not_opened(error: &eframe::Error) -> String {
     use eframe::egui_wgpu::WgpuError;
 
     match error {
-        eframe::Error::Wgpu(
-            WgpuError::CreateSurfaceError(_) | WgpuError::RequestAdapterError(_),
-        ) if cfg!(target_os = "linux") => {
+        eframe::Error::Wgpu(WgpuError::CreateSurfaceError(_) | WgpuError::RequestAdapterError(_))
+            if cfg!(target_os = "linux") =>
+        {
             format!(
                 "The window did not open: no graphics driver answered, neither Vulkan nor OpenGL \
                  ({error}). Install your graphics card's drivers, or Mesa's: mesa-vulkan-drivers \
@@ -118,7 +116,7 @@ fn hand_over(profile: &Path, action: Option<String>) -> ExitCode {
     match instance::send(profile, &message) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("devnotes: the running instance did not answer: {error}");
+            eprintln!("{}: the running instance did not answer: {error}", brand::SLUG);
             ExitCode::FAILURE
         }
     }
@@ -127,23 +125,17 @@ fn hand_over(profile: &Path, action: Option<String>) -> ExitCode {
 fn run(locations: Locations, instance: Instance) -> eframe::Result {
     let restored = platform::window::read(&locations.window);
     let preferences = Preferences::read(&locations.profile.join(engine::layout::PREFERENCES));
-    let language = ui::services::settings::Settings::read(&preferences)
-        .locale
-        .language();
+    let language = ui::Settings::read(&preferences).locale.language();
     logging::tell_when_stopped(language, &locations.logs);
-    let (inbox, waker, inputs) = ui::inputs::channel();
+    let (inbox, waker, inputs) = ui::channel();
     let heard = inbox.clone();
-    if let Err(error) =
-        instance.serve(move |message| heard.post(ui::inputs::Input::Instance(message)))
-    {
+    if let Err(error) = instance.serve(move |message| heard.post(ui::Input::Instance(message))) {
         log::warn!("Second launches will not be heard: {error}");
     }
     // ⚠️ Called with the event loop running: macOS makes no tray icon before.
     let startup = move || ui::Startup {
         desktop: desktop::start(&preferences, &inbox),
-        paths: engine::Paths {
-            profile: locations.profile,
-        },
+        paths: engine::Paths { profile: locations.profile },
         window_file: locations.window,
         geometry: restored,
         reduced_motion: platform::motion::system_prefers_reduced(),
@@ -157,11 +149,12 @@ fn run(locations: Locations, instance: Instance) -> eframe::Result {
         METADATA.name,
         options(restored),
         #[cfg(not(feature = "e2e"))]
-        Box::new(move |cc| Ok(Box::new(ui::DevNotesApp::new(cc, startup())?))),
+        Box::new(move |cc| Ok(Box::new(ui::App::new(cc, startup())?))),
         #[cfg(feature = "e2e")]
         Box::new(move |cc| {
             unpainted::attach(&cc.egui_ctx);
-            let app = ui::DevNotesApp::new(cc, startup())?;
+            let app = ui::App::new(cc, startup())?;
+            pointer::attach(&cc.egui_ctx);
             Ok(Box::new(sight::Watched::new(app)))
         }),
     )
@@ -180,7 +173,7 @@ fn profiler() -> Option<puffin_http::Server> {
 fn options(restored: Option<Geometry>) -> eframe::NativeOptions {
     let viewport = egui::ViewportBuilder::default()
         .with_title(METADATA.name)
-        .with_app_id("devnotes")
+        .with_app_id(brand::SLUG)
         .with_inner_size([1_100.0, 720.0])
         .with_min_inner_size([640.0, 480.0])
         .with_visible(false);
@@ -203,6 +196,9 @@ fn options(restored: Option<Geometry>) -> eframe::NativeOptions {
         persist_window: false,
         event_loop_builder: event_loop(),
         wgpu_options: renderer::options(),
+        // ⚠️ A glyph the bundled fonts lack is looked for among the system's fonts, under egui's
+        // lock: on a Windows runner the e2e flavour froze there over 20 s, in the documentation.
+        system_font_fallback: !cfg!(feature = "e2e"),
         ..Default::default()
     }
 }
@@ -264,22 +260,14 @@ mod tests {
             panic!("the profile was taken");
         };
         let (heard, hearing) = mpsc::channel();
-        first
-            .serve(move |message| heard.send(message).unwrap())
-            .unwrap();
+        first.serve(move |message| heard.send(message).unwrap()).unwrap();
 
         assert_eq!(hand_over(profile.path(), None), ExitCode::SUCCESS);
-        assert_eq!(
-            hand_over(profile.path(), Some("palette".to_string())),
-            ExitCode::SUCCESS
-        );
+        assert_eq!(hand_over(profile.path(), Some("palette".to_string())), ExitCode::SUCCESS);
 
         let wait = Duration::from_secs(10);
         assert_eq!(hearing.recv_timeout(wait).unwrap(), Message::Reveal);
-        assert_eq!(
-            hearing.recv_timeout(wait).unwrap(),
-            Message::Action("palette".to_string())
-        );
+        assert_eq!(hearing.recv_timeout(wait).unwrap(), Message::Action("palette".to_string()));
     }
 
     #[test]
@@ -297,21 +285,14 @@ mod tests {
 
         let said = not_opened(&no_adapter);
 
-        assert_eq!(
-            said.contains("neither Vulkan nor OpenGL"),
-            cfg!(target_os = "linux")
-        );
-        assert_eq!(
-            said.contains("mesa-vulkan-drivers"),
-            cfg!(target_os = "linux")
-        );
+        assert_eq!(said.contains("neither Vulkan nor OpenGL"), cfg!(target_os = "linux"));
+        assert_eq!(said.contains("mesa-vulkan-drivers"), cfg!(target_os = "linux"));
         assert!(!said.contains('\n'), "{said}");
     }
 
     #[test]
     fn another_renderer_error_is_said_as_it_is() {
-        let no_format =
-            eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::NoSurfaceFormatsAvailable);
+        let no_format = eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::NoSurfaceFormatsAvailable);
 
         let said = not_opened(&no_format);
 
@@ -324,14 +305,8 @@ mod tests {
         let options = options(None);
 
         assert_eq!(options.viewport.visible, Some(false));
-        assert_eq!(
-            options.viewport.inner_size,
-            Some(egui::vec2(1_100.0, 720.0))
-        );
-        assert_eq!(
-            options.viewport.min_inner_size,
-            Some(egui::vec2(640.0, 480.0))
-        );
+        assert_eq!(options.viewport.inner_size, Some(egui::vec2(1_100.0, 720.0)));
+        assert_eq!(options.viewport.min_inner_size, Some(egui::vec2(640.0, 480.0)));
         assert!(options.viewport.icon.is_some());
         assert!(options.centered);
         assert!(!options.persist_window);
@@ -339,13 +314,8 @@ mod tests {
 
     #[test]
     fn a_later_launch_opens_where_the_window_was() {
-        let options = options(Some(Geometry {
-            x: 40.0,
-            y: 30.0,
-            width: 900.0,
-            height: 600.0,
-            maximized: true,
-        }));
+        let options =
+            options(Some(Geometry { x: 40.0, y: 30.0, width: 900.0, height: 600.0, maximized: true }));
 
         assert_eq!(options.viewport.visible, Some(false));
         assert_eq!(options.viewport.inner_size, Some(egui::vec2(900.0, 600.0)));

@@ -6,7 +6,7 @@ use egui_kittest::Harness;
 use engine::notes::kind::NoteKind;
 use platform::shortcuts::Global;
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{click, commands, open_library, present, settle};
 use crate::state::Area;
 
@@ -22,18 +22,18 @@ impl platform::clipboard::Clipboard for Copied {
     }
 }
 
-fn press(harness: &mut Harness<'_, DevNotesApp>, key: Global) {
+fn press(harness: &mut Harness<'_, App>, key: Global) {
     let ctx = harness.ctx.clone();
     harness.state_mut().asked_by_a_key(key, &ctx);
     settle(harness);
 }
 
-fn capture(harness: &mut Harness<'_, DevNotesApp>, copied: &'static str) {
+fn capture(harness: &mut Harness<'_, App>, copied: &'static str) {
     harness.state_mut().state.clipboard = Arc::new(Copied(copied));
     press(harness, Global::Capture);
 }
 
-fn opened_kind(harness: &Harness<'_, DevNotesApp>) -> Option<NoteKind> {
+fn opened_kind(harness: &Harness<'_, App>) -> Option<NoteKind> {
     let opened = harness.state().state().editor.opened()?;
     Some(opened.note()?.note.kind)
 }
@@ -98,9 +98,8 @@ fn an_empty_clipboard_captures_nothing() {
 #[test]
 fn before_a_library_is_open_nothing_is_captured() {
     let directory = tempfile::tempdir().unwrap();
-    let mut harness = Harness::new_eframe(|cc| {
-        DevNotesApp::new(cc, super::tests::startup(directory.path())).unwrap()
-    });
+    let mut harness =
+        Harness::new_eframe(|cc| App::new(cc, super::tests::startup(directory.path())).unwrap());
 
     capture(&mut harness, "A sentence.");
 

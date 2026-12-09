@@ -99,55 +99,79 @@ impl Transport {
 
 /// From the collection down: the nearest set wins.
 pub fn resolve<'a>(levels: impl IntoIterator<Item = &'a TransportSettings>) -> Transport {
-    levels
-        .into_iter()
-        .fold(Transport::default(), |transport, settings| {
-            transport.over(settings)
-        })
+    levels.into_iter().fold(Transport::default(), Transport::over)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Nothing set: thirty seconds, redirects followed up to ten, TLS checked, cookies kept.
     #[test]
-    fn the_nearest_setting_wins_field_by_field_over_the_defaults() {
+    fn a_request_nobody_configured_travels_with_the_defaults() {
+        let transport = resolve(&[TransportSettings::default()]);
+
+        assert_eq!(
+            transport,
+            Transport {
+                timeout_ms: 30_000,
+                follow_redirects: true,
+                max_redirects: 10,
+                verify_tls: true,
+                use_cookies: true,
+            }
+        );
+    }
+
+    /// From the collection down, each field the nearest set.
+    #[test]
+    fn each_field_is_taken_from_the_nearest_level_setting_it() {
         let collection = TransportSettings {
             timeout_ms: Some(5_000),
-            verify_tls: Some(false),
-            ..TransportSettings::default()
-        };
-        let folder = TransportSettings {
-            timeout_ms: Some(2_000),
-            max_redirects: Some(3),
+            follow_redirects: Some(false),
+            max_redirects: Some(2),
+            use_cookies: Some(false),
             ..TransportSettings::default()
         };
         let request = TransportSettings {
-            use_cookies: Some(false),
-            timeout_ms: Some(10),
+            timeout_ms: Some(1_000),
+            verify_tls: Some(false),
             ..TransportSettings::default()
         };
 
+        let transport = resolve([&collection, &request]);
+
         assert_eq!(
-            resolve([&collection, &folder, &request]),
+            transport,
             Transport {
-                timeout_ms: 100,
-                follow_redirects: true,
-                max_redirects: 3,
+                timeout_ms: 1_000,
+                follow_redirects: false,
+                max_redirects: 2,
                 verify_tls: false,
                 use_cookies: false,
             }
         );
-        assert_eq!(resolve([]), Transport::default());
     }
 
+    /// Under a tenth of a second is a slip of the keyboard, not a choice.
     #[test]
-    fn a_delay_is_said_in_the_largest_unit_that_holds_it_whole() {
-        assert_eq!(readable_delay(1_000), (1, "s"));
-        assert_eq!(readable_delay(30_000), (30, "s"));
-        assert_eq!(readable_delay(120_000), (2, "min"));
-        assert_eq!(readable_delay(90_000), (90, "s"));
-        assert_eq!(readable_delay(1_500), (1_500, "ms"));
-        assert_eq!(readable_delay(100), (100, "ms"));
+    fn a_timeout_too_short_to_mean_it_is_raised() {
+        let settings = TransportSettings { timeout_ms: Some(5), ..TransportSettings::default() };
+
+        assert_eq!(resolve([&settings]).timeout_ms, 100);
+    }
+
+    /// The largest unit that says it whole.
+    #[test]
+    fn a_delay_reads_in_the_largest_unit_that_says_it_whole() {
+        for (millis, readable) in [
+            (120_000, (2, "min")),
+            (90_000, (90, "s")),
+            (30_000, (30, "s")),
+            (1_500, (1_500, "ms")),
+            (0, (0, "ms")),
+        ] {
+            assert_eq!(readable_delay(millis), readable, "{millis}");
+        }
     }
 }

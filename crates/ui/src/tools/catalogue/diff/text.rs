@@ -17,28 +17,27 @@ use crate::tools::ui::{check, hint, label, note_import_into, paragraph, text_are
 use crate::tools::{Drawn, ToolResult};
 use crate::widgets::{Button, Segmented, address, virtual_list};
 
+/// The site's own server, `{host}` and `{slug}` filled in from the application's names.
 const SAMPLE_A: &str = "server {
     listen 80;
-    server_name devnotes.fr;
-    root /var/www/devnotes;
+    server_name {host};
+    root /var/www/{slug};
     gzip off;
 }
 ";
 const SAMPLE_B: &str = "server {
     listen 443 ssl;
-    server_name devnotes.fr www.devnotes.fr;
-    root /var/www/devnotes;
+    server_name {host} www.{host};
+    root /var/www/{slug};
     gzip on;
-    ssl_certificate /etc/ssl/devnotes.pem;
+    ssl_certificate /etc/ssl/{slug}.pem;
 }
 ";
 
 pub(super) fn fill_sample(sides: &mut Sides) {
-    *sides = Sides {
-        a: SAMPLE_A.to_owned(),
-        b: SAMPLE_B.to_owned(),
-        ..Sides::default()
-    };
+    let host = brand::SITE.trim_start_matches("https://");
+    let filled = |sample: &str| sample.replace("{host}", host).replace("{slug}", brand::SLUG);
+    *sides = Sides { a: filled(SAMPLE_A), b: filled(SAMPLE_B), ..Sides::default() };
 }
 
 #[expect(clippy::struct_excessive_bools, reason = "each is its own option")]
@@ -112,20 +111,12 @@ impl TextDiff {
     }
 
     /// The mode to go to, when the offer is taken.
-    pub(super) fn ui(
-        &mut self,
-        ui: &mut Ui,
-        sides: &mut Sides,
-        drawn: &mut Drawn<'_>,
-    ) -> Option<Mode> {
+    pub(super) fn ui(&mut self, ui: &mut Ui, sides: &mut Sides, drawn: &mut Drawn<'_>) -> Option<Mode> {
         inputs(ui, sides, drawn);
         self.settings(ui, drawn.language);
         let language = drawn.language;
         let Some(answer) = self.answer.value() else {
-            hint(
-                ui,
-                &i18n::translate(language, keys::tools::diff::text::EMPTY, &[]),
-            );
+            hint(ui, &i18n::translate(language, keys::tools::diff::text::EMPTY, &[]));
             return None;
         };
         let asked = offer(ui, answer, language);
@@ -159,22 +150,10 @@ impl TextDiff {
             ui.spacing_mut().item_spacing.x = gap::BLOCKS;
             Segmented::new(&options, "text-diff-granularity").show(ui, &mut self.granularity);
             for (value, key, id) in [
-                (
-                    &mut self.trailing,
-                    ignore::TRAILING,
-                    "text-diff-ignore-trailing",
-                ),
-                (
-                    &mut self.whitespace,
-                    ignore::WHITESPACE,
-                    "text-diff-ignore-whitespace",
-                ),
+                (&mut self.trailing, ignore::TRAILING, "text-diff-ignore-trailing"),
+                (&mut self.whitespace, ignore::WHITESPACE, "text-diff-ignore-whitespace"),
                 (&mut self.case, ignore::CASE, "text-diff-ignore-case"),
-                (
-                    &mut self.endings,
-                    ignore::ENDINGS,
-                    "text-diff-ignore-endings",
-                ),
+                (&mut self.endings, ignore::ENDINGS, "text-diff-ignore-endings"),
             ] {
                 check(ui, value, &tr(key), id);
             }
@@ -208,23 +187,14 @@ fn input(ui: &mut Ui, sides: &mut Sides, drawn: &mut Drawn<'_>, slot: &'static s
             note_import_into(ui, drawn, ("text", slot), &id);
         });
     });
-    let (text, title) = if slot == "a" {
-        (&mut sides.a, &mut sides.a_name)
-    } else {
-        (&mut sides.b, &mut sides.b_name)
-    };
+    let (text, title) =
+        if slot == "a" { (&mut sides.a, &mut sides.a_name) } else { (&mut sides.b, &mut sides.b_name) };
     let side = slot.to_uppercase();
     let aloud = Message::new(keys::tools::diff::text::INPUT_LABEL)
         .with("side", side.as_str())
         .text(language);
     let id = format!("text-diff-{slot}");
-    let typed = text_area(
-        ui,
-        text,
-        (&aloud, &id),
-        &tr(keys::tools::diff::text::PLACEHOLDER),
-        6,
-    );
+    let typed = text_area(ui, text, (&aloud, &id), &tr(keys::tools::diff::text::PLACEHOLDER), 6);
     if typed.changed() {
         *title = None;
     }
@@ -239,19 +209,11 @@ fn offer(ui: &mut Ui, answer: &TextDiffAnswer, language: Language) -> Option<Mod
     let p = palette(ui.ctx());
     let mut asked = None;
     ui.horizontal(|ui| {
-        let said = paragraph(
-            ui,
-            &tr(keys::tools::diff::text::BOTH_JSON),
-            (font::BODY, 400.0),
-            p.text_1,
-        );
+        let said = paragraph(ui, &tr(keys::tools::diff::text::BOTH_JSON), (font::BODY, 400.0), p.text_1);
         address(ui, &said, "text-diff-json");
-        if Button::new(
-            &tr(keys::tools::diff::text::AS_VALUES),
-            "text-diff-as-values",
-        )
-        .show(ui)
-        .clicked()
+        if Button::new(&tr(keys::tools::diff::text::AS_VALUES), "text-diff-as-values")
+            .show(ui)
+            .clicked()
         {
             asked = Some(Mode::Structured);
         }
@@ -287,16 +249,11 @@ fn counts(
     use keys::tools::diff::text::layouts;
     let p = palette(ui.ctx());
     let tr = |key| i18n::translate(language, key, &[]);
-    let options = [
-        (Layout::Split, tr(layouts::SPLIT)),
-        (Layout::Unified, tr(layouts::UNIFIED)),
-    ];
+    let options = [(Layout::Split, tr(layouts::SPLIT)), (Layout::Unified, tr(layouts::UNIFIED))];
     let options = options.each_ref().map(|(id, name)| (*id, name.as_str()));
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap::GROUPS;
-        let added = Message::new(added_key(granularity))
-            .with("count", answer.added)
-            .text(language);
+        let added = Message::new(added_key(granularity)).with("count", answer.added).text(language);
         pill(ui, &added, p.green, "text-diff-added");
         let removed = Message::new(removed_key(granularity))
             .with("count", answer.removed)
@@ -318,10 +275,7 @@ fn split(ui: &mut Ui, answer: &TextDiffAnswer, sides: &Sides, language: Language
         });
     });
     if answer.rows_truncated {
-        hint(
-            ui,
-            &i18n::translate(language, keys::tools::diff::text::TRUNCATED, &[]),
-        );
+        hint(ui, &i18n::translate(language, keys::tools::diff::text::TRUNCATED, &[]));
     }
 }
 
@@ -332,12 +286,7 @@ fn row(ui: &mut Ui, row: &TextDiffRow) {
         .right
         .as_ref()
         .or(row.left.as_ref())
-        .map_or_else(String::new, |line| {
-            line.pieces
-                .iter()
-                .map(|piece| piece.text.as_str())
-                .collect()
-        });
+        .map_or_else(String::new, |line| line.pieces.iter().map(|piece| piece.text.as_str()).collect());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Row, true, &label));
     address(ui, &response, "text-diff-row");
     let kind = kind_of(row.kind);
@@ -349,18 +298,13 @@ fn row(ui: &mut Ui, row: &TextDiffRow) {
         }
     }
     let p = palette(ui.ctx());
-    ui.painter()
-        .vline(rect.center().x, rect.y_range(), (1.0, p.line_soft));
+    ui.painter().vline(rect.center().x, rect.y_range(), (1.0, p.line_soft));
 }
 
 fn cell(ui: &Ui, rect: Rect, kind: Kind, right: bool, line: &TextDiffLine) {
     let p = palette(ui.ctx());
     let code = cell_head(ui, rect, kind, right, line.number);
-    let ink = if kind == Kind::Same {
-        p.text_1
-    } else {
-        p.text_0
-    };
+    let ink = if kind == Kind::Same { p.text_1 } else { p.text_0 };
     let hue = if right { p.green } else { p.red };
     let mut job = LayoutJob::default();
     for piece in &line.pieces {
@@ -369,10 +313,7 @@ fn cell(ui: &Ui, rect: Rect, kind: Kind, right: bool, line: &TextDiffLine) {
         } else {
             egui::Color32::TRANSPARENT
         };
-        let format = TextFormat {
-            background,
-            ..TextFormat::simple(FontId::monospace(font::LABEL), ink)
-        };
+        let format = TextFormat { background, ..TextFormat::simple(FontId::monospace(font::LABEL), ink) };
         job.append(&piece.text, 0.0, format);
     }
     let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
@@ -399,25 +340,18 @@ fn unified_ink(line: &str, ui: &Ui) -> (egui::Color32, egui::Color32) {
 
 fn unified(ui: &mut Ui, text: &str) {
     let lines: Vec<&str> = text.trim_end_matches('\n').split('\n').collect();
-    rows_box(
-        ui,
-        "text-diff-unified",
-        super::unified_height(lines.len()),
-        |ui| {
-            virtual_list(ui, "text-diff-unified-list", ROW, lines.len(), |ui, at| {
-                let width = ui.available_width();
-                let (rect, response) =
-                    ui.allocate_exact_size(Vec2::new(width, ROW), Sense::hover());
-                response
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Row, true, lines[at]));
-                address(ui, &response, "text-diff-unified-line");
-                let (tint, ink) = unified_ink(lines[at], ui);
-                ui.painter().rect_filled(rect, 0.0, tint);
-                let family = egui::FontFamily::Monospace;
-                let galley = crate::widgets::text(ui, lines[at], font::LABEL, 400.0, family, ink);
-                let at = Pos2::new(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0);
-                ui.painter().with_clip_rect(rect).galley(at, galley, ink);
-            });
-        },
-    );
+    rows_box(ui, "text-diff-unified", super::unified_height(lines.len()), |ui| {
+        virtual_list(ui, "text-diff-unified-list", ROW, lines.len(), |ui, at| {
+            let width = ui.available_width();
+            let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW), Sense::hover());
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Row, true, lines[at]));
+            address(ui, &response, "text-diff-unified-line");
+            let (tint, ink) = unified_ink(lines[at], ui);
+            ui.painter().rect_filled(rect, 0.0, tint);
+            let family = egui::FontFamily::Monospace;
+            let galley = crate::widgets::text(ui, lines[at], font::LABEL, 400.0, family, ink);
+            let at = Pos2::new(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0);
+            ui.painter().with_clip_rect(rect).galley(at, galley, ink);
+        });
+    });
 }

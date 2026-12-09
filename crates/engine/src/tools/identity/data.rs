@@ -67,11 +67,7 @@ fn names(text: &'static str) -> Option<Names> {
             .collect();
         Some(names).filter(|names| !names.is_empty())
     };
-    Some(Names {
-        female: line("f:")?,
-        male: line("m:")?,
-        surnames: line("s:")?,
-    })
+    Some(Names { female: line("f:")?, male: line("m:")?, surnames: line("s:")? })
 }
 
 /// A town with what its country says of it. `code` and `more` are the country's own — the
@@ -109,15 +105,9 @@ impl Land {
     fn is_whole(&self) -> bool {
         !self.places.is_empty()
             && self.places.iter().all(|place| {
-                ![
-                    place.code,
-                    place.postcode,
-                    place.city,
-                    place.region,
-                    place.more,
-                ]
-                .iter()
-                .any(|part| part.is_empty())
+                ![place.code, place.postcode, place.city, place.region, place.more]
+                    .iter()
+                    .any(|part| part.is_empty())
                     && self
                         .streets
                         .iter()
@@ -129,10 +119,7 @@ impl Land {
 /// The places, a line each, then a list of streets under each `---` and its tag. ⚠️ Read line
 /// by line: a checkout may have turned every line ending into two characters.
 fn land(text: &'static str) -> Land {
-    let mut land = Land {
-        places: Vec::new(),
-        streets: Vec::new(),
-    };
+    let mut land = Land { places: Vec::new(), streets: Vec::new() };
     for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
         if let Some(tag) = line.strip_prefix("---") {
             land.streets.push((tag, Vec::new()));
@@ -171,10 +158,7 @@ impl Library {
 
 /// Every list read with these names, or nothing when one is not whole.
 pub(super) fn read_with(names_text: &'static str) -> Option<Library> {
-    let mut library = Library {
-        names: names(names_text)?,
-        lands: Vec::new(),
-    };
+    let mut library = Library { names: names(names_text)?, lands: Vec::new() };
     for country in Country::ALL {
         let land = land(land_text(country));
         if !land.is_whole() {
@@ -207,15 +191,9 @@ mod tests {
     /// The obvious way was refused: this is what keeps it out.
     #[test]
     fn every_list_together_holds_to_the_budget() {
-        let weight: usize = NAMES.len()
-            + Country::ALL
-                .iter()
-                .map(|country| land_text(*country).len())
-                .sum::<usize>();
-        assert!(
-            weight <= BUDGET,
-            "{weight} bytes of lists, {BUDGET} at most"
-        );
+        let weight: usize =
+            NAMES.len() + Country::ALL.iter().map(|country| land_text(*country).len()).sum::<usize>();
+        assert!(weight <= BUDGET, "{weight} bytes of lists, {BUDGET} at most");
     }
 
     /// ⚠️ What is compiled in is the whole folder — and the names are **one file**: a second one
@@ -306,19 +284,12 @@ High Street
     #[test]
     fn the_names_are_in_alphabetical_order_each_once_and_enough_of_each_kind() {
         let names = &library().names;
-        for (kind, list, at_least) in [
-            ("female", &names.female, 400),
-            ("male", &names.male, 400),
-            ("surnames", &names.surnames, 800),
-        ] {
+        for (kind, list, at_least) in
+            [("female", &names.female, 400), ("male", &names.male, 400), ("surnames", &names.surnames, 800)]
+        {
             assert!(list.len() >= at_least, "{} {kind}", list.len());
             for pair in list.windows(2) {
-                assert!(
-                    rank(pair[0]) < rank(pair[1]),
-                    "{kind}: « {} » is before « {} »",
-                    pair[0],
-                    pair[1]
-                );
+                assert!(rank(pair[0]) < rank(pair[1]), "{kind}: « {} » is before « {} »", pair[0], pair[1]);
             }
         }
     }
@@ -343,5 +314,16 @@ High Street
             }
             assert!(land.is_whole(), "{country}");
         }
+    }
+
+    /// A place of two languages has streets in each.
+    #[test]
+    fn a_place_s_streets_are_those_of_its_own_tag_or_the_country_s_first() {
+        let land = Land { places: Vec::new(), streets: vec![("fr", vec!["rue"]), ("nl", vec!["straat"])] };
+
+        assert_eq!(land.streets("nl"), ["straat"]);
+        assert_eq!(land.streets("fr"), ["rue"]);
+        assert_eq!(land.streets("de"), ["rue"]);
+        assert!(Land { streets: Vec::new(), ..land }.streets("fr").is_empty());
     }
 }

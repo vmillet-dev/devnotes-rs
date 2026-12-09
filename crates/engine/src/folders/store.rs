@@ -32,10 +32,8 @@ struct FolderRow {
 impl FolderRow {
     fn open(self, vault: &Vault) -> Result<Folder, StorageError> {
         Ok(Folder {
-            created_at: iso8601::parse(&self.created_at).map_err(|_| StorageError::CorruptRow {
-                id: self.id.clone(),
-                field: "createdAt",
-            })?,
+            created_at: iso8601::parse(&self.created_at)
+                .map_err(|_| StorageError::CorruptRow { id: self.id.clone(), field: "createdAt" })?,
             name: vault.open(&self.name)?,
             // Degrades like `notes.language`: a folder is worth more than its swatch.
             colour: self.colour.parse().unwrap_or_default(),
@@ -122,22 +120,13 @@ pub fn by_id(
                 .collect();
             (
                 folder.id.clone(),
-                NoteFolder {
-                    id: folder.id.clone(),
-                    name: folder.name.clone(),
-                    colour: folder.colour,
-                    path,
-                },
+                NoteFolder { id: folder.id.clone(), name: folder.name.clone(), colour: folder.colour, path },
             )
         })
         .collect())
 }
 
-fn find(
-    connection: &mut SqliteConnection,
-    vault: &Vault,
-    id: &str,
-) -> Result<Folder, StorageError> {
+fn find(connection: &mut SqliteConnection, vault: &Vault, id: &str) -> Result<Folder, StorageError> {
     folders::table
         .find(id)
         .select(FolderRow::as_select())
@@ -158,11 +147,7 @@ pub fn exists(connection: &mut SqliteConnection, id: &str) -> Result<bool, Stora
 }
 
 /// Whether the folder still exists, in that space: what an undo checks before filing back into it.
-pub fn belongs_to(
-    connection: &mut SqliteConnection,
-    id: &str,
-    space_id: &str,
-) -> Result<bool, StorageError> {
+pub fn belongs_to(connection: &mut SqliteConnection, id: &str, space_id: &str) -> Result<bool, StorageError> {
     Ok(folders::table
         .find(id)
         .filter(folders::space_id.eq(space_id))
@@ -201,9 +186,7 @@ pub fn create(
     name: &str,
     now: DateTime<Utc>,
 ) -> Result<Folder, StorageError> {
-    connection.transaction(|connection, vault| {
-        create_in(connection, vault, space_id, parent_id, name, now)
-    })
+    connection.transaction(|connection, vault| create_in(connection, vault, space_id, parent_id, name, now))
 }
 
 /// For a caller already inside a transaction — an import creates the folders it needs.
@@ -252,31 +235,17 @@ pub(crate) fn create_in(
 pub fn rename(connection: &mut Library, id: &str, name: &str) -> Result<Folder, StorageError> {
     connection.transaction(|connection, vault| {
         let folder = find(connection, vault, id)?;
-        ensure_unique_name(
-            connection,
-            vault,
-            &folder.space_id,
-            folder.parent_id.as_deref(),
-            name,
-            Some(id),
-        )?;
+        ensure_unique_name(connection, vault, &folder.space_id, folder.parent_id.as_deref(), name, Some(id))?;
 
         diesel::update(folders::table.find(id))
             .set(folders::name.eq(vault.seal(name)?))
             .execute(connection)?;
 
-        Ok(Folder {
-            name: name.to_string(),
-            ..folder
-        })
+        Ok(Folder { name: name.to_string(), ..folder })
     })
 }
 
-pub fn recolour(
-    connection: &mut Library,
-    id: &str,
-    colour: FolderColour,
-) -> Result<Folder, StorageError> {
+pub fn recolour(connection: &mut Library, id: &str, colour: FolderColour) -> Result<Folder, StorageError> {
     connection.transaction(|connection, vault| {
         diesel::update(folders::table.find(id))
             .set(folders::colour.eq(colour.as_str()))
@@ -313,14 +282,7 @@ pub fn move_to(
         } else {
             lineage(connection, space_id)?.check_arrival(parent_id, from.height(id).max(1))?;
         }
-        ensure_unique_name(
-            connection,
-            vault,
-            space_id,
-            parent_id,
-            &folder.name,
-            Some(id),
-        )?;
+        ensure_unique_name(connection, vault, space_id, parent_id, &folder.name, Some(id))?;
         if folder.space_id != space_id {
             was.notes = cross(connection, &from.subtree(id), space_id)?;
         }
@@ -333,10 +295,7 @@ pub fn move_to(
 /// The undo of [`move_to`]: back under the parent it left, in its space and in the frame it
 /// had; `None` when a parent deleted since, or one it now holds, leaves it where it is. The
 /// notes that went back: every note filed in it, none left in a folder of another space.
-pub fn move_back(
-    connection: &mut Library,
-    was: &FolderMove,
-) -> Result<Option<Vec<String>>, StorageError> {
+pub fn move_back(connection: &mut Library, was: &FolderMove) -> Result<Option<Vec<String>>, StorageError> {
     connection.transaction(|connection, vault| {
         let folder = find(connection, vault, &was.folder_id)?;
         let here = lineage(connection, &folder.space_id)?;
@@ -344,17 +303,10 @@ pub fn move_back(
         let room = if folder.space_id == was.space_id {
             here.check_move(&folder.id, parent)
         } else {
-            lineage(connection, &was.space_id)?
-                .check_arrival(parent, here.height(&folder.id).max(1))
+            lineage(connection, &was.space_id)?.check_arrival(parent, here.height(&folder.id).max(1))
         };
-        let named = ensure_unique_name(
-            connection,
-            vault,
-            &was.space_id,
-            parent,
-            &folder.name,
-            Some(&folder.id),
-        );
+        let named =
+            ensure_unique_name(connection, vault, &was.space_id, parent, &folder.name, Some(&folder.id));
         if room.is_err() || named.is_err() {
             return Ok(None);
         }
@@ -414,10 +366,7 @@ fn place(
 /// What it held goes to its parent — its notes, filed there, and its sub-folders, each to a
 /// free slot on that board — or loose at the top of the space. `updated_at` is not touched:
 /// the user aimed at the folder.
-pub fn contents(
-    connection: &mut Library,
-    id: &str,
-) -> Result<super::model::FolderContents, StorageError> {
+pub fn contents(connection: &mut Library, id: &str) -> Result<super::model::FolderContents, StorageError> {
     let (connection, _vault) = connection.split();
     let under = lineage_of(connection, id)?.subtree(id);
     Ok(super::model::FolderContents {
@@ -591,20 +540,13 @@ pub fn move_into(
             .load::<(String, String, Option<String>)>(connection)?
             .into_iter()
             .filter(|(_, _, current)| current.as_deref() != Some(folder_id))
-            .map(|(note_id, space_id, folder_id)| NotePlacement {
-                note_id,
-                space_id,
-                folder_id,
-            })
+            .map(|(note_id, space_id, folder_id)| NotePlacement { note_id, space_id, folder_id })
             .collect();
 
         let touched: Vec<String> = moved.iter().map(|one| one.note_id.clone()).collect();
         board::forget_positions(connection, &touched)?;
         diesel::update(notes::table.filter(notes::id.eq_any(&touched)))
-            .set((
-                notes::space_id.eq(space_id),
-                notes::folder_id.eq(Some(folder_id)),
-            ))
+            .set((notes::space_id.eq(space_id), notes::folder_id.eq(Some(folder_id))))
             .execute(connection)?;
 
         let lineage = lineage_of(connection, folder_id)?;
@@ -615,10 +557,7 @@ pub fn move_into(
 }
 
 /// How many live notes these folders hold, which is what a zone has to be tall enough for.
-fn count_filed(
-    connection: &mut SqliteConnection,
-    folder_ids: &[String],
-) -> Result<usize, StorageError> {
+fn count_filed(connection: &mut SqliteConnection, folder_ids: &[String]) -> Result<usize, StorageError> {
     let count: i64 = notes::table
         .filter(notes::folder_id.eq_any(folder_ids))
         .filter(notes::deleted_at.is_null())
@@ -640,10 +579,7 @@ pub fn restore_filings(
 
     connection.transaction(|connection, _vault| {
         let mut restored = 0;
-        let ids: Vec<String> = filings
-            .iter()
-            .map(|filing| filing.note_id.clone())
-            .collect();
+        let ids: Vec<String> = filings.iter().map(|filing| filing.note_id.clone()).collect();
         board::forget_positions(connection, &ids)?;
 
         for filing in filings {
@@ -654,21 +590,22 @@ pub fn restore_filings(
                 continue;
             }
 
-            restored += diesel::update(
-                notes::table
-                    .find(&filing.note_id)
-                    .filter(notes::deleted_at.is_null()),
-            )
-            .set(notes::folder_id.eq(filing.folder_id.as_deref()))
-            .execute(connection)?;
+            restored +=
+                diesel::update(notes::table.find(&filing.note_id).filter(notes::deleted_at.is_null()))
+                    .set(notes::folder_id.eq(filing.folder_id.as_deref()))
+                    .execute(connection)?;
         }
 
-        // Undoing puts notes back into zones that may no longer be tall enough for them.
+        // Undoing puts notes back into zones that may no longer be tall enough for them; a
+        // folder gone since has no zone left to grow.
         for folder_id in filings
             .iter()
             .filter_map(|filing| filing.folder_id.as_deref())
             .collect::<std::collections::BTreeSet<_>>()
         {
+            if !exists(connection, folder_id)? {
+                continue;
+            }
             let lineage = lineage_of(connection, folder_id)?;
             grow_with_ancestors(connection, &lineage, folder_id, card)?;
         }

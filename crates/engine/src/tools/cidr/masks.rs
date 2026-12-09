@@ -3,9 +3,8 @@
 use super::{IpFamily, Net, address, count, usable};
 
 /// IPv6's prefixes as they are handed out: by the nibble down to a LAN's `/64`, then the few below.
-const V6_PREFIXES: [u8; 21] = [
-    16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 80, 96, 112, 120, 124, 126, 127, 128,
-];
+const V6_PREFIXES: [u8; 21] =
+    [16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 80, 96, 112, 120, 124, 126, 127, 128];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MaskRow {
@@ -31,13 +30,7 @@ pub(super) fn masks(net: Net) -> Vec<MaskRow> {
     }
     prefixes
         .into_iter()
-        .map(|prefix| {
-            row(Net {
-                family: net.family,
-                network: 0,
-                prefix,
-            })
-        })
+        .map(|prefix| row(Net { family: net.family, network: 0, prefix }))
         .collect()
 }
 
@@ -60,11 +53,7 @@ mod tests {
     use super::*;
 
     fn masks_of(network: &str) -> Vec<MaskRow> {
-        describe(&CidrRequest {
-            network: network.to_owned(),
-            ..CidrRequest::default()
-        })
-        .masks
+        describe(&CidrRequest { network: network.to_owned(), ..CidrRequest::default() }).masks
     }
 
     #[test]
@@ -106,5 +95,17 @@ mod tests {
     fn no_block_no_table() {
         assert!(masks_of("").is_empty());
         assert!(masks_of("10.0.0.0/33").is_empty());
+    }
+
+    #[test]
+    fn an_ipv6_prefix_holds_networks_of_64_bits_down_to_one() {
+        let networks = |prefix: u8| {
+            let masks = masks_of(&format!("2001:db8::/{prefix}"));
+            masks.into_iter().find(|row| row.prefix == prefix).unwrap().networks64
+        };
+
+        assert_eq!(networks(63).as_deref(), Some("2"));
+        assert_eq!(networks(64).as_deref(), Some("1"));
+        assert_eq!(networks(65), None);
     }
 }

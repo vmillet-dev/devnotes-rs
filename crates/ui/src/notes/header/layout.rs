@@ -16,14 +16,8 @@ struct Floor {
     two_rows: f32,
 }
 
-const SEARCH: Floor = Floor {
-    one_row: 220.0,
-    two_rows: 140.0,
-};
-const SWITCHER: Floor = Floor {
-    one_row: 110.0,
-    two_rows: 72.0,
-};
+const SEARCH: Floor = Floor { one_row: 220.0, two_rows: 140.0 };
+const SWITCHER: Floor = Floor { one_row: 110.0, two_rows: 72.0 };
 
 /// What does not narrow, as last drawn, gaps inside each group included: the same in one row
 /// and in two.
@@ -53,11 +47,7 @@ pub(super) fn plan(width: f32, fixed: Fixed, switchers: &[f32], new_note: f32) -
         // The search gives way first, then the switchers' names.
         let search = (room - natural).clamp(SEARCH.one_row, SEARCH_WIDEST);
         let switcher = share(room - search, count, SWITCHER.one_row);
-        return Plan {
-            two_rows: false,
-            search,
-            switcher,
-        };
+        return Plan { two_rows: false, search, switcher };
     }
     let first = width - fixed.place - new_note - GAP;
     Plan {
@@ -82,10 +72,7 @@ mod tests {
         (a - b).abs() < 0.01
     }
 
-    const FIXED: Fixed = Fixed {
-        place: 200.0,
-        look: 300.0,
-    };
+    const FIXED: Fixed = Fixed { place: 200.0, look: 300.0 };
 
     #[test]
     fn the_search_gives_way_before_the_switchers_then_two_rows() {
@@ -112,9 +99,6 @@ mod tests {
     fn without_switchers_only_the_search_narrows() {
         let plan = plan(1_100.0, FIXED, &[], 140.0);
         assert!(!plan.two_rows);
-        assert!(same(
-            plan.search,
-            SEARCH_WIDEST.min(1_100.0 - 500.0 - 140.0 - 20.0)
-        ));
+        assert!(same(plan.search, SEARCH_WIDEST.min(1_100.0 - 500.0 - 140.0 - 20.0)));
     }
 }

@@ -1,12 +1,12 @@
-//! The documentation, read offline: the pages devnotes.fr shows. Their list and a search on the
+//! The documentation, read offline: the pages the site shows. Their list and a search on the
 //! left, the page on the right; a link elsewhere opens the browser.
 
 mod page;
 mod text;
 
 use egui::{
-    Align, Color32, CornerRadius, FontFamily, Layout, Rect, Role, Sense, Stroke, Ui, Vec2,
-    WidgetInfo, pos2, vec2,
+    Align, Color32, CornerRadius, FontFamily, Layout, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2,
+    vec2,
 };
 use engine::docs::model::{Block, Page};
 use engine::docs::search::Hit;
@@ -91,13 +91,10 @@ pub(super) fn show(
 ) -> bool {
     let cross = i18n::translate(state.language, keys::docs::CLOSE, &[]);
     let mut asked = None;
-    let shown = widgets::framed_dialog(
-        ctx,
-        &state.dialogs,
-        (super::id(), (&cross, "docs-close")),
-        SIZE,
-        |ui| asked = body(ui, state, id, view),
-    );
+    let shown =
+        widgets::framed_dialog(ctx, &state.dialogs, (super::id(), (&cross, "docs-close")), SIZE, |ui| {
+            asked = body(ui, state, id, view);
+        });
     match asked {
         Some(Go::Page(id, section)) => {
             view.section = section;
@@ -119,14 +116,8 @@ fn body(ui: &mut Ui, state: &AppState, id: &'static str, view: &mut View) -> Opt
     header(ui, state, whole);
     ui.painter().hline(whole.x_range(), top, line);
 
-    let rail = Rect::from_min_max(
-        pos2(whole.left(), top),
-        pos2(whole.left() + RAIL, whole.bottom()),
-    );
-    let corner = CornerRadius {
-        sw: radius::DIALOG,
-        ..CornerRadius::ZERO
-    };
+    let rail = Rect::from_min_max(pos2(whole.left(), top), pos2(whole.left() + RAIL, whole.bottom()));
+    let corner = CornerRadius { sw: radius::DIALOG, ..CornerRadius::ZERO };
     ui.painter().rect_filled(rail, corner, p.bg_0);
     ui.painter().vline(rail.right(), rail.y_range(), line);
     let mut list = ui.new_child(
@@ -137,29 +128,16 @@ fn body(ui: &mut Ui, state: &AppState, id: &'static str, view: &mut View) -> Opt
     let chosen = rail_content(&mut list, state, id, view);
 
     let room = Rect::from_min_max(pos2(rail.right(), top), whole.right_bottom());
-    let mut reading = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(room)
-            .layout(Layout::top_down(Align::Min)),
-    );
+    let mut reading =
+        ui.new_child(egui::UiBuilder::new().max_rect(room).layout(Layout::top_down(Align::Min)));
     chosen.or(reader(&mut reading, state, id, view))
 }
 
 fn header(ui: &mut Ui, state: &AppState, whole: Rect) {
     let p = palette(ui.ctx());
     let title = i18n::translate(state.language, keys::docs::TITLE, &[]);
-    let words = widgets::text(
-        ui,
-        &title,
-        font::TITLE,
-        600.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
-    let at = pos2(
-        whole.left() + gap::PANEL,
-        whole.top() + (HEADER - words.size().y) / 2.0,
-    );
+    let words = widgets::text(ui, &title, font::TITLE, 600.0, FontFamily::Proportional, p.text_0);
+    let at = pos2(whole.left() + gap::PANEL, whole.top() + (HEADER - words.size().y) / 2.0);
     let heading = ui.allocate_rect(Rect::from_min_size(at, words.size()), Sense::hover());
     ui.painter().galley(at, words, p.text_0);
     heading.widget_info(|| WidgetInfo::labeled(Role::Heading, true, &title));
@@ -171,26 +149,16 @@ fn rail_content(ui: &mut Ui, state: &AppState, id: &str, view: &mut View) -> Opt
     let whole = ui.max_rect();
     let mut asked = search(ui, state, view);
     ui.add_space(gap::CONTROLS);
-    let list = Rect::from_min_max(
-        ui.cursor().min,
-        pos2(whole.right(), whole.bottom() - FOOTER),
-    );
-    let mut area = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(list)
-            .layout(Layout::top_down(Align::Min)),
-    );
-    let scrolled = egui::ScrollArea::vertical()
-        .id_salt("docs-rail")
-        .auto_shrink(false)
-        .show(&mut area, |ui| {
-            ui.spacing_mut().item_spacing.y = gap::LINE;
-            if view.query.trim().is_empty() {
-                contents(ui, state, id)
-            } else {
-                results(ui, state, view)
-            }
-        });
+    let list = Rect::from_min_max(ui.cursor().min, pos2(whole.right(), whole.bottom() - FOOTER));
+    let mut area = ui.new_child(egui::UiBuilder::new().max_rect(list).layout(Layout::top_down(Align::Min)));
+    let scrolled =
+        egui::ScrollArea::vertical()
+            .id_salt("docs-rail")
+            .auto_shrink(false)
+            .show(&mut area, |ui| {
+                ui.spacing_mut().item_spacing.y = gap::LINE;
+                if view.query.trim().is_empty() { contents(ui, state, id) } else { results(ui, state, view) }
+            });
     asked = asked.or(scrolled.inner);
 
     let site = Rect::from_min_max(pos2(whole.left(), whole.bottom() - FOOTER), whole.max);
@@ -212,19 +180,15 @@ fn rail_content(ui: &mut Ui, state: &AppState, id: &str, view: &mut View) -> Opt
 
 fn site_of(language: Language) -> &'static str {
     match language {
-        Language::Fr => "https://devnotes.fr/docs",
-        Language::En => "https://devnotes.fr/en/docs",
+        Language::Fr => concat!(brand::site!(), "/docs"),
+        Language::En => concat!(brand::site!(), "/en/docs"),
     }
 }
 
 /// Enter opens the first answer.
 fn search(ui: &mut Ui, state: &AppState, view: &mut View) -> Option<Go> {
     let tr = |key| i18n::translate(state.language, key, &[]);
-    let (name, hint, clear) = (
-        tr(keys::docs::SEARCH),
-        tr(keys::docs::SEARCH_HINT),
-        tr(keys::docs::CLEAR),
-    );
+    let (name, hint, clear) = (tr(keys::docs::SEARCH), tr(keys::docs::SEARCH_HINT), tr(keys::docs::CLEAR));
     let searched = SearchField::new(&mut view.query, &name, "docs-search")
         .hint(&hint)
         .clear(&clear, "docs-search-clear")
@@ -236,8 +200,7 @@ fn search(ui: &mut Ui, state: &AppState, view: &mut View) -> Option<Go> {
         view.hits = help::search_docs(state.language, &view.query);
         view.searched.clone_from(&view.query);
     }
-    let entered =
-        searched.field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    let entered = searched.field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
     let first = view.hits.first().filter(|_| entered)?;
     let went = went_to(first);
     view.query.clear();
@@ -255,32 +218,16 @@ fn contents(ui: &mut Ui, state: &AppState, reading: &str) -> Option<Go> {
     let mut asked = None;
     for group in &help::docs_index().groups {
         let name = group.name.of(language);
-        let words = widgets::text(
-            ui,
-            name,
-            font::META,
-            600.0,
-            FontFamily::Proportional,
-            p.text_2,
-        );
+        let words = widgets::text(ui, name, font::META, 600.0, FontFamily::Proportional, p.text_2);
         let size = vec2(ui.available_width(), words.size().y + gap::GROUPS);
         let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
         response.widget_info(|| WidgetInfo::labeled(Role::Label, true, name));
-        let at = pos2(
-            rect.left() + gap::SNUG,
-            rect.bottom() - words.size().y - gap::LINE,
-        );
+        let at = pos2(rect.left() + gap::SNUG, rect.bottom() - words.size().y - gap::LINE);
         ui.painter().galley(at, words, p.text_2);
         for entry in &group.pages {
             let on = entry.id == reading;
             let name = entry.name.of(language);
-            if row(
-                ui,
-                name,
-                &format!("docs-page-{}", entry.id),
-                Some(&entry.id),
-                on,
-            ) {
+            if row(ui, name, &format!("docs-page-{}", entry.id), Some(&entry.id), on) {
                 asked = Some(Go::Page(&entry.id, None));
             }
             if on && let Some(page) = help::docs_page(state.language, &entry.id) {
@@ -319,17 +266,13 @@ fn row(ui: &mut Ui, name: &str, author_id: &str, page: Option<&str>, on: bool) -
     );
     let rect = response.rect;
     if on {
-        ui.painter()
-            .rect_filled(rect, corner, p.amber_fill.gamma_multiply(0.12));
+        ui.painter().rect_filled(rect, corner, p.amber_fill.gamma_multiply(0.12));
     } else if response.hovered() {
         ui.painter().rect_filled(rect, corner, p.bg_2);
     }
     let left = rect.left() + gap::CONTROLS;
     if let Some(id) = page {
-        let square = Rect::from_center_size(
-            pos2(left + SQUARE / 2.0, rect.center().y),
-            Vec2::splat(SQUARE),
-        );
+        let square = Rect::from_center_size(pos2(left + SQUARE / 2.0, rect.center().y), Vec2::splat(SQUARE));
         ui.painter()
             .rect_filled(square, CornerRadius::same(radius::MARK), swatch(p, id));
     }
@@ -339,19 +282,9 @@ fn row(ui: &mut Ui, name: &str, author_id: &str, page: Option<&str>, on: bool) -
         (_, _, true) => p.text_1,
         _ => p.text_2,
     };
-    let size = if page.is_some() {
-        font::BODY
-    } else {
-        font::LABEL
-    };
+    let size = if page.is_some() { font::BODY } else { font::LABEL };
     let left = left + SQUARE + gap::INSET;
-    let words = widgets::one_line(
-        ui,
-        name,
-        (size, 400.0),
-        ink,
-        rect.right() - left - gap::TIGHT,
-    );
+    let words = widgets::one_line(ui, name, (size, 400.0), ink, rect.right() - left - gap::TIGHT);
     let at = pos2(left, rect.center().y - words.size().y / 2.0);
     ui.painter().galley(at, words, ink);
     response.clicked()
@@ -412,9 +345,7 @@ fn result(ui: &mut Ui, hit: &Hit) -> bool {
 
 fn reader(ui: &mut Ui, state: &AppState, id: &'static str, view: &mut View) -> Option<Go> {
     let page = help::docs_page(state.language, id)?;
-    let mut area = egui::ScrollArea::vertical()
-        .id_salt("docs-page")
-        .auto_shrink(false);
+    let mut area = egui::ScrollArea::vertical().id_salt("docs-page").auto_shrink(false);
     if view.shown != Some(id) {
         area = area.vertical_scroll_offset(0.0);
         view.shown = Some(id);

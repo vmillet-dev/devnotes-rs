@@ -42,13 +42,7 @@ fn ask(actions: &mut Actions, asked: Ask) {
     actions.push(Asked::Http(Action::Environments(asked)));
 }
 
-pub(super) fn show(
-    ui: &mut Ui,
-    region: Rect,
-    state: &AppState,
-    view: &mut PageView,
-    actions: &mut Actions,
-) {
+pub(super) fn show(ui: &mut Ui, region: Rect, state: &AppState, view: &mut PageView, actions: &mut Actions) {
     let (mut top, body) = super::page(ui, region);
     let p = palette(ui.ctx());
     head(&mut top, state, view, actions);
@@ -56,11 +50,8 @@ pub(super) fn show(
     let list_rect = Rect::from_min_size(body.min, Vec2::new(list_width, body.height()));
     let mut list_ui = ui.new_child(UiBuilder::new().max_rect(list_rect.shrink(10.0)));
     list(&mut list_ui, state, view, actions);
-    ui.painter().vline(
-        list_rect.right(),
-        body.y_range(),
-        Stroke::new(1.0, p.line_soft),
-    );
+    ui.painter()
+        .vline(list_rect.right(), body.y_range(), Stroke::new(1.0, p.line_soft));
     let main_rect = Rect::from_min_max(pos2(list_rect.right(), body.top()), body.max);
     let mut main = ui.new_child(UiBuilder::new().max_rect(main_rect.shrink(20.0)));
     egui::ScrollArea::vertical()
@@ -102,31 +93,22 @@ fn head(ui: &mut Ui, state: &AppState, view: &mut PageView, actions: &mut Action
 fn create(ui: &mut Ui, language: i18n::Language, view: &mut PageView, actions: &mut Actions) {
     let tr = |key| i18n::translate(language, key, &[]);
     let Some(name) = &mut view.creating else {
-        if Button::new(
-            &tr(keys::http::environments::NEW),
-            "http-environment-create-open",
-        )
-        .kind(Kind::Filled)
-        .show(ui)
-        .clicked()
+        if Button::new(&tr(keys::http::environments::NEW), "http-environment-create-open")
+            .kind(Kind::Filled)
+            .show(ui)
+            .clicked()
         {
             view.creating = Some(String::new());
         }
         return;
     };
-    let mut close = Button::new(
-        &tr(keys::http::rail::CANCEL),
-        "http-environment-create-cancel",
-    )
-    .show(ui)
-    .clicked();
-    let mut submit = Button::new(
-        &tr(keys::http::environments::CREATE),
-        "http-environment-create-submit",
-    )
-    .kind(Kind::Filled)
-    .show(ui)
-    .clicked();
+    let mut close = Button::new(&tr(keys::http::rail::CANCEL), "http-environment-create-cancel")
+        .show(ui)
+        .clicked();
+    let mut submit = Button::new(&tr(keys::http::environments::CREATE), "http-environment-create-submit")
+        .kind(Kind::Filled)
+        .show(ui)
+        .clicked();
     ui.allocate_ui(Vec2::new(220.0, 0.0), |ui| {
         ui.set_width(220.0);
         let label = tr(keys::http::environments::NEW_NAME);
@@ -153,21 +135,14 @@ fn create(ui: &mut Ui, language: i18n::Language, view: &mut PageView, actions: &
     }
 }
 
-fn count_words(rows: &[Variable], language: i18n::Language) -> String {
+pub(super) fn count_words(rows: &[Variable], language: i18n::Language) -> String {
     let counts = variable_counts(rows);
-    let count = i18n::translate(
-        language,
-        keys::http::environments::COUNT,
-        &[("count", counts.count.into())],
-    );
+    let count = i18n::translate(language, keys::http::environments::COUNT, &[("count", counts.count.into())]);
     if counts.secrets == 0 {
         return count;
     }
-    let secrets = i18n::translate(
-        language,
-        keys::http::environments::SECRETS,
-        &[("count", counts.secrets.into())],
-    );
+    let secrets =
+        i18n::translate(language, keys::http::environments::SECRETS, &[("count", counts.secrets.into())]);
     format!("{count} · {secrets}")
 }
 
@@ -184,10 +159,7 @@ fn list(ui: &mut Ui, state: &AppState, view: &mut PageView, actions: &mut Action
             let meta = i18n::translate(
                 language,
                 keys::http::environments::GLOBALS_META,
-                &[(
-                    "count",
-                    variable_counts(environments.globals()).count.into(),
-                )],
+                &[("count", variable_counts(environments.globals()).count.into())],
             );
             let globals = Entry {
                 name: &tr(keys::http::environments::GLOBALS),
@@ -200,10 +172,7 @@ fn list(ui: &mut Ui, state: &AppState, view: &mut PageView, actions: &mut Action
                 select(view, actions, Target::Globals);
             }
             let title = tr(keys::http::environments::LIST_TITLE).to_uppercase();
-            let title = egui::RichText::new(title)
-                .size(font::CAPTION)
-                .strong()
-                .color(p.text_2);
+            let title = egui::RichText::new(title).size(font::CAPTION).strong().color(p.text_2);
             ui.add(egui::Label::new(title));
             for environment in environments.all() {
                 let on = environments.shown().map(|shown| &shown.id) == Some(&environment.id);
@@ -211,9 +180,7 @@ fn list(ui: &mut Ui, state: &AppState, view: &mut PageView, actions: &mut Action
                 let badge = if active {
                     Some(tr(keys::http::environments::ACTIVE))
                 } else {
-                    environment
-                        .protected
-                        .then(|| tr(keys::http::environments::PROTECTED_BADGE))
+                    environment.protected.then(|| tr(keys::http::environments::PROTECTED_BADGE))
                 };
                 let meta = count_words(&environment.variables, language);
                 let shown = Entry {
@@ -270,39 +237,22 @@ fn entry(ui: &mut Ui, shown: &Entry<'_>) -> Response {
     let rect = response.rect;
     if shown.on {
         let edge = Stroke::new(1.0, p.amber_dim);
-        ui.painter()
-            .rect(rect, corner, p.bg_2, edge, egui::StrokeKind::Inside);
+        ui.painter().rect(rect, corner, p.bg_2, edge, egui::StrokeKind::Inside);
     } else if response.hovered() {
         ui.painter().rect_filled(rect, corner, p.bg_2);
     }
     let first = rect.top() + 18.0;
-    ui.painter()
-        .circle_filled(pos2(rect.left() + 14.0, first), 4.0, shown.hue);
-    let name = widgets::text(
-        ui,
-        shown.name,
-        font::READING,
-        500.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    ui.painter().circle_filled(pos2(rect.left() + 14.0, first), 4.0, shown.hue);
+    let name = widgets::text(ui, shown.name, font::READING, 500.0, FontFamily::Proportional, p.text_0);
     let width = name.size().x;
     let at = pos2(rect.left() + 26.0, first - name.size().y / 2.0);
     ui.painter().galley(at, name, p.text_0);
     if let Some(badge) = shown.badge {
-        let badge = widgets::text(
-            ui,
-            badge,
-            font::CAPTION,
-            600.0,
-            FontFamily::Proportional,
-            p.amber_text,
-        );
+        let badge = widgets::text(ui, badge, font::CAPTION, 600.0, FontFamily::Proportional, p.amber_text);
         let at = pos2(at.x + width + 8.0, first - badge.size().y / 2.0);
         ui.painter().galley(at, badge, p.amber_text);
     }
-    ui.painter()
-        .galley(pos2(rect.left() + 26.0, rect.top() + 28.0), meta, p.text_2);
+    ui.painter().galley(pos2(rect.left() + 26.0, rect.top() + 28.0), meta, p.text_2);
     response
 }
 
@@ -329,10 +279,7 @@ fn set(ui: &mut Ui, state: &AppState, view: &mut PageView, actions: &mut Actions
         None => globals_head(ui, language),
     }
     let label = tr(keys::http::environments::VARIABLES);
-    let table = variables_table::Table {
-        kind: "environment",
-        label: &label,
-    };
+    let table = variables_table::Table { kind: "environment", label: &label };
     let rows = environments.rows();
     match variables_table::show(ui, &table, rows, &mut view.revealed, language) {
         Some(variables_table::Changed::Rows(rows)) => ask(actions, Ask::Rows(rows)),
@@ -363,14 +310,7 @@ fn globals_head(ui: &mut Ui, language: i18n::Language) {
         ui.painter().circle_filled(dot.center(), 5.0, p.pink);
         let words = tr(keys::http::environments::GLOBALS);
         let family = FontFamily::Proportional;
-        ui.label(widgets::text(
-            ui,
-            &words,
-            font::TITLE,
-            600.0,
-            family,
-            p.text_0,
-        ));
+        ui.label(widgets::text(ui, &words, font::TITLE, 600.0, family, p.text_0));
         let hint = egui::RichText::new(tr(keys::http::environments::GLOBALS_HINT))
             .size(font::LABEL)
             .color(p.text_2);
@@ -378,13 +318,7 @@ fn globals_head(ui: &mut Ui, language: i18n::Language) {
     });
 }
 
-fn set_head(
-    ui: &mut Ui,
-    state: &AppState,
-    shown: &Environment,
-    view: &mut PageView,
-    actions: &mut Actions,
-) {
+fn set_head(ui: &mut Ui, state: &AppState, shown: &Environment, view: &mut PageView, actions: &mut Actions) {
     let language = state.language;
     let tr = |key| i18n::translate(language, key, &[]);
     ui.horizontal(|ui| {
@@ -415,16 +349,11 @@ fn set_head(
             let id = shown.id.clone();
             ask(actions, Ask::Protect { id, protect });
         }
-        let words = egui::RichText::new(&label)
-            .size(font::BODY)
-            .color(palette(ui.ctx()).text_1);
+        let words = egui::RichText::new(&label).size(font::BODY).color(palette(ui.ctx()).text_1);
         ui.add(egui::Label::new(words));
-        if Button::new(
-            &tr(keys::http::environments::DUPLICATE),
-            "http-environment-duplicate",
-        )
-        .show(ui)
-        .clicked()
+        if Button::new(&tr(keys::http::environments::DUPLICATE), "http-environment-duplicate")
+            .show(ui)
+            .clicked()
         {
             let name = i18n::translate(
                 language,
@@ -505,13 +434,8 @@ fn colours(ui: &mut Ui, shown: &Environment, language: i18n::Language, actions: 
 
 fn swatch(ui: &Ui, response: &Response, hue: Color32, on: bool) {
     let rect = Rect::from_center_size(response.rect.center(), Vec2::splat(14.0));
-    let shown = if on || response.hovered() {
-        hue
-    } else {
-        hue.gamma_multiply(0.45)
-    };
-    ui.painter()
-        .rect_filled(rect, CornerRadius::same(radius::TAG), shown);
+    let shown = if on || response.hovered() { hue } else { hue.gamma_multiply(0.45) };
+    ui.painter().rect_filled(rect, CornerRadius::same(radius::TAG), shown);
     if on {
         ui.painter().rect_stroke(
             rect.expand(3.0),
@@ -548,9 +472,7 @@ fn delete(
         keys::http::environments::CONFIRM_DELETE,
         &[("name", shown.name.as_str().into())],
     );
-    let question = egui::RichText::new(question)
-        .size(font::BODY)
-        .color(p.text_1);
+    let question = egui::RichText::new(question).size(font::BODY).color(p.text_1);
     let said = ui.add(egui::Label::new(question));
     widgets::address(ui, &said, "http-environment-delete-question");
     if Button::new(&word, "http-environment-delete-confirm")
@@ -561,12 +483,9 @@ fn delete(
         view.confirming_delete = false;
         ask(actions, Ask::Delete(shown.id.clone()));
     }
-    if Button::new(
-        &tr(keys::http::rail::CANCEL),
-        "http-environment-delete-cancel",
-    )
-    .show(ui)
-    .clicked()
+    if Button::new(&tr(keys::http::rail::CANCEL), "http-environment-delete-cancel")
+        .show(ui)
+        .clicked()
     {
         view.confirming_delete = false;
     }

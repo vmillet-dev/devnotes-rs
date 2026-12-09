@@ -35,22 +35,14 @@ pub struct Cost {
 impl Cost {
     /// For keys that live as long as a test or a benchmark.
     #[doc(hidden)]
-    pub const FOR_TESTS: Self = Self {
-        memory_kib: 64,
-        passes: 1,
-        lanes: 1,
-    };
+    pub const FOR_TESTS: Self = Self { memory_kib: 64, passes: 1, lanes: 1 };
 }
 
 impl Default for Cost {
     /// Paid once per unlock. The 64 MiB is what bounds an attacker, three times OWASP's floor;
     /// the time — about 50 ms in a release build — never carried the defence.
     fn default() -> Self {
-        Self {
-            memory_kib: 64 * 1024,
-            passes: 3,
-            lanes: 1,
-        }
+        Self { memory_kib: 64 * 1024, passes: 3, lanes: 1 }
     }
 }
 
@@ -87,10 +79,7 @@ impl Vault {
         let cipher = Aes256Gcm::new_from_slice(key.as_ref())
             .map_err(|_| StorageError::Vault("the key is the wrong size".to_string()))?;
 
-        Ok(Self {
-            key,
-            cipher: Box::new(cipher),
-        })
+        Ok(Self { key, cipher: Box::new(cipher) })
     }
 
     /// Seals this key under another one, for the key file to hold.
@@ -143,9 +132,7 @@ impl Vault {
     /// Whole, never streamed: GCM authenticates a message only once all of it has been seen.
     pub fn open_bytes(&self, sealed: &[u8]) -> Result<Vec<u8>, StorageError> {
         if sealed.len() <= NONCE_BYTES {
-            return Err(StorageError::Vault(
-                "too short to have been sealed".to_string(),
-            ));
+            return Err(StorageError::Vault("too short to have been sealed".to_string()));
         }
 
         let (nonce, body) = sealed.split_at(NONCE_BYTES);
@@ -168,17 +155,15 @@ impl Vault {
             .decode(sealed)
             .map_err(|_| StorageError::Vault("a value is not base64".to_string()))?;
 
-        String::from_utf8(self.open_bytes(&raw)?).map_err(|_| {
-            StorageError::Vault("a value opened to something that is not text".to_string())
-        })
+        String::from_utf8(self.open_bytes(&raw)?)
+            .map_err(|_| StorageError::Vault("a value opened to something that is not text".to_string()))
     }
 }
 
 /// A salt for a library that has none yet.
 pub fn fresh_salt() -> Result<[u8; SALT_BYTES], StorageError> {
     let mut salt = [0u8; SALT_BYTES];
-    getrandom::fill(&mut salt)
-        .map_err(|error| StorageError::Vault(format!("no randomness: {error}")))?;
+    getrandom::fill(&mut salt).map_err(|error| StorageError::Vault(format!("no randomness: {error}")))?;
 
     Ok(salt)
 }
@@ -197,10 +182,7 @@ mod tests {
 
         let sealed = vault.seal("psql -h prod.internal -U admin").unwrap();
 
-        assert_eq!(
-            vault.open(&sealed).unwrap(),
-            "psql -h prod.internal -U admin"
-        );
+        assert_eq!(vault.open(&sealed).unwrap(), "psql -h prod.internal -U admin");
     }
 
     #[test]
@@ -241,8 +223,7 @@ mod tests {
     #[test]
     fn a_value_will_not_open_under_another_passphrase() {
         let sealed = vault().seal("secret").unwrap();
-        let other =
-            Vault::derive("another passphrase", b"0123456789abcdef", Cost::FOR_TESTS).unwrap();
+        let other = Vault::derive("another passphrase", b"0123456789abcdef", Cost::FOR_TESTS).unwrap();
 
         assert!(other.open(&sealed).is_err());
     }
@@ -250,8 +231,7 @@ mod tests {
     #[test]
     fn the_same_passphrase_under_another_salt_is_another_key() {
         let sealed = vault().seal("secret").unwrap();
-        let elsewhere =
-            Vault::derive("a passphrase", b"fedcba9876543210", Cost::FOR_TESTS).unwrap();
+        let elsewhere = Vault::derive("a passphrase", b"fedcba9876543210", Cost::FOR_TESTS).unwrap();
 
         assert!(elsewhere.open(&sealed).is_err());
     }

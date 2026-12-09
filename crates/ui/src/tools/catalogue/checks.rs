@@ -14,8 +14,8 @@ use crate::api;
 use crate::theme::palette;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::{
-    CopyValue, ResultRow, card, columns, group_title, hint, label, line, named, number_field,
-    paragraph, problem, result_rows, section_head, section_title,
+    CopyValue, ResultRow, card, columns, group_title, hint, label, line, named, number_field, paragraph,
+    problem, result_rows, section_head, section_title,
 };
 use crate::tools::{Drawn, Tool};
 use crate::widgets::{Button, ChoiceMenu, Kind, Segmented, TextField, address};
@@ -63,11 +63,7 @@ pub(super) fn make() -> Box<dyn Tool> {
 
 fn head(ui: &mut Ui, title: &str, valid: bool, reason: Option<String>, language: Language) {
     let p = palette(ui.ctx());
-    let verdict = if valid {
-        keys::tools::checks::VALID
-    } else {
-        keys::tools::checks::INVALID
-    };
+    let verdict = if valid { keys::tools::checks::VALID } else { keys::tools::checks::INVALID };
     let verdict = i18n::translate(language, verdict, &[]);
     let ink = if valid { p.green } else { p.red };
     ui.add_space(gap::GROUPS);
@@ -100,60 +96,34 @@ struct Luhn<'a> {
 fn luhn_card(ui: &mut Ui, luhn: &Luhn<'_>, language: Language) {
     use keys::tools::checks as words;
     let tr = |key| i18n::translate(language, key, &[]);
-    let title = if luhn.network.is_some() {
-        words::titles::CARD
-    } else {
-        words::titles::LUHN
-    };
+    let title = if luhn.network.is_some() { words::titles::CARD } else { words::titles::LUHN };
     let reason = (!luhn.valid).then(|| {
         Message::new(words::LUHN_INVALID)
             .with("digit", luhn.expected_last)
             .text(language)
     });
-    let length = Message::new(words::DIGITS)
-        .with("count", luhn.length)
-        .text(language);
-    let key = if luhn.valid {
-        words::LUHN_KEY_RIGHT
-    } else {
-        words::LUHN_KEY_WRONG
-    };
-    let given = luhn
-        .grouped
-        .chars()
-        .last()
-        .map(String::from)
-        .unwrap_or_default();
+    let length = Message::new(words::DIGITS).with("count", luhn.length).text(language);
+    let key = if luhn.valid { words::LUHN_KEY_RIGHT } else { words::LUHN_KEY_WRONG };
+    let given = luhn.grouped.chars().last().map(String::from).unwrap_or_default();
     let key = Message::new(key)
         .with("given", given)
         .with("expected", luhn.expected_last)
         .text(language);
-    let network = luhn
-        .network
-        .map(|it| named(language, "tools.checks.networks", &json!(it)));
-    let names = (
-        tr(words::LENGTH),
-        tr(words::KEY),
-        tr(words::NETWORK),
-        tr(words::NUMBER),
-        tr(words::COMPLETED),
-    );
+    let network = luhn.network.map(|it| named(language, "tools.checks.networks", &json!(it)));
+    let names =
+        (tr(words::LENGTH), tr(words::KEY), tr(words::NETWORK), tr(words::NUMBER), tr(words::COMPLETED));
     card(ui, "checks-result", |ui| {
         head(ui, &tr(title), luhn.valid, reason, language);
         group_title(ui, &tr(words::CHECKS_TITLE));
-        let mut rows = vec![
-            ResultRow::new(&names.0, &length).reading(),
-            ResultRow::new(&names.1, &key).reading(),
-        ];
+        let mut rows =
+            vec![ResultRow::new(&names.0, &length).reading(), ResultRow::new(&names.1, &key).reading()];
         if let Some(network) = &network {
             rows.push(ResultRow::new(&names.2, network).reading());
         }
         result_rows(ui, &rows, language);
         group_title(ui, &tr(words::CONTENT));
-        let (number, completed) = (
-            api::tools::raw_number(luhn.grouped),
-            api::tools::raw_number(luhn.completed),
-        );
+        let (number, completed) =
+            (api::tools::raw_number(luhn.grouped), api::tools::raw_number(luhn.completed));
         let rows = [
             ResultRow::new(&names.3, luhn.grouped).raw(&number),
             ResultRow::new(&names.4, luhn.completed).raw(&completed),
@@ -222,14 +192,7 @@ fn iban_key(iban: &Iban<'_>, language: Language) -> String {
 /// What a valid IBAN holds, each by its name.
 fn iban_parts(verdict: &IbanVerdict, language: Language) -> Vec<(String, String)> {
     use keys::tools::checks as words;
-    let IbanVerdict::Valid {
-        bban,
-        bank,
-        branch,
-        account,
-        rib_key,
-    } = verdict
-    else {
+    let IbanVerdict::Valid { bban, bank, branch, account, rib_key } = verdict else {
         return Vec::new();
     };
     let tr = |key| i18n::translate(language, key, &[]);
@@ -269,20 +232,12 @@ fn iban_card(ui: &mut Ui, iban: &Iban<'_>, language: Language) {
     let country = format!("{country} ({})", iban.country);
     let compact = api::tools::raw_number(iban.printed);
     let parts = iban_parts(iban.verdict, language);
-    let names = (
-        tr(words::LENGTH),
-        tr(words::KEY),
-        tr(words::COUNTRY),
-        tr(words::kinds::IBAN),
-        tr(words::CORRECTED),
-    );
+    let names =
+        (tr(words::LENGTH), tr(words::KEY), tr(words::COUNTRY), tr(words::kinds::IBAN), tr(words::CORRECTED));
     card(ui, "checks-result", |ui| {
         head(ui, &tr(words::titles::IBAN), valid, reason, language);
         group_title(ui, &tr(words::CHECKS_TITLE));
-        let rows = [
-            ResultRow::new(&names.0, &length).reading(),
-            ResultRow::new(&names.1, &key).reading(),
-        ];
+        let rows = [ResultRow::new(&names.0, &length).reading(), ResultRow::new(&names.1, &key).reading()];
         result_rows(ui, &rows, language);
         group_title(ui, &tr(words::CONTENT));
         let mut rows = vec![ResultRow::new(&names.2, &country).reading()];
@@ -303,16 +258,12 @@ fn iban_card(ui: &mut Ui, iban: &Iban<'_>, language: Language) {
 fn number_list(ui: &mut Ui, numbers: &[DrawnNumber], language: Language) {
     use keys::tools::checks as words;
     let count = u32::try_from(numbers.len()).unwrap_or(u32::MAX);
-    let counted = Message::new(words::GENERATED)
-        .with("count", count)
-        .text(language);
+    let counted = Message::new(words::GENERATED).with("count", count).text(language);
     let all: Vec<&str> = numbers.iter().map(|it| it.raw.as_str()).collect();
     let all = all.join("\n");
     section_head(ui, &counted, |ui| {
         let name = i18n::translate(language, words::GENERATED_ALL, &[]);
-        CopyValue::new(&all, &name, language)
-            .label(keys::tools::COPY_ALL)
-            .show(ui);
+        CopyValue::new(&all, &name, language).label(keys::tools::COPY_ALL).show(ui);
     });
     let names: Vec<String> = (1..=numbers.len()).map(|at| at.to_string()).collect();
     card(ui, "checks-numbers", |ui| {
@@ -335,9 +286,9 @@ fn refusal(answer: &NumbersAnswer, language: Language) -> String {
             };
             Message::new(key).with("at", *at).text(language)
         }
-        NumbersAnswer::TooLong { digits } => Message::new(words::TOO_LONG)
-            .with("count", *digits)
-            .text(language),
+        NumbersAnswer::TooLong { digits } => {
+            Message::new(words::TOO_LONG).with("count", *digits).text(language)
+        }
         NumbersAnswer::Impossible => i18n::translate(language, words::IMPOSSIBLE, &[]),
         NumbersAnswer::Drawn(_) => String::new(),
     }
@@ -370,10 +321,7 @@ impl ChecksTool {
         let language = drawn.language;
         self.intro(ui, language);
         self.answer_of(ui, language);
-        hint(
-            ui,
-            &i18n::translate(language, keys::tools::checks::FOOTNOTE, &[]),
-        );
+        hint(ui, &i18n::translate(language, keys::tools::checks::FOOTNOTE, &[]));
     }
 
     fn numbers_request(&self) -> Option<Asked> {
@@ -385,10 +333,7 @@ impl ChecksTool {
                 length: self.length.trim().parse().ok()?,
                 count,
             },
-            CheckKind::Iban => NumbersRequest::Iban {
-                country: self.country,
-                count,
-            },
+            CheckKind::Iban => NumbersRequest::Iban { country: self.country, count },
         };
         Some((request, self.draw))
     }
@@ -399,10 +344,7 @@ impl ChecksTool {
         let tr = |key| i18n::translate(language, key, &[]);
         section_title(ui, &tr(words::GENERATE_TITLE));
         hint(ui, &tr(words::GENERATE_INTRO));
-        let options = [
-            (CheckKind::Luhn, tr(words::kinds::LUHN)),
-            (CheckKind::Iban, tr(words::kinds::IBAN)),
-        ];
+        let options = [(CheckKind::Luhn, tr(words::kinds::LUHN)), (CheckKind::Iban, tr(words::kinds::IBAN))];
         let options = options.each_ref().map(|(id, name)| (*id, name.as_str()));
         Segmented::new(&options, "checks-generate-kind").show(ui, &mut self.drawn_kind);
         match self.drawn_kind {
@@ -458,8 +400,7 @@ impl ChecksTool {
                 (it, format!("{name} ({code})"))
             })
             .collect();
-        let options: Vec<(Country, &str)> =
-            names.iter().map(|(id, it)| (*id, it.as_str())).collect();
+        let options: Vec<(Country, &str)> = names.iter().map(|(id, it)| (*id, it.as_str())).collect();
         let name = i18n::translate(language, keys::tools::checks::COUNTRY, &[]);
         line(ui, |ui| {
             label(ui, &name);
@@ -484,24 +425,14 @@ impl ChecksTool {
         use keys::tools::checks as words;
         match self.answer.value() {
             Some(CheckAnswer::Unreadable { at }) => {
-                let said = Message::new(words::UNREADABLE)
-                    .with("at", *at)
-                    .text(language);
+                let said = Message::new(words::UNREADABLE).with("at", *at).text(language);
                 problem(ui, &said, "checks-problem");
             }
             Some(CheckAnswer::TooShort) => {
                 let said = i18n::translate(language, words::TOO_SHORT, &[]);
                 problem(ui, &said, "checks-problem");
             }
-            Some(CheckAnswer::Luhn {
-                grouped,
-                length,
-                valid,
-                expected_last,
-                completed,
-                network,
-                ..
-            }) => {
+            Some(CheckAnswer::Luhn { grouped, length, valid, expected_last, completed, network, .. }) => {
                 let luhn = Luhn {
                     grouped,
                     length: *length,
@@ -512,21 +443,8 @@ impl ChecksTool {
                 };
                 luhn_card(ui, &luhn, language);
             }
-            Some(CheckAnswer::Iban {
-                country,
-                printed,
-                check_digits,
-                length,
-                verdict,
-                ..
-            }) => {
-                let iban = Iban {
-                    country,
-                    printed,
-                    check_digits,
-                    length: *length,
-                    verdict,
-                };
+            Some(CheckAnswer::Iban { country, printed, check_digits, length, verdict, .. }) => {
+                let iban = Iban { country, printed, check_digits, length: *length, verdict };
                 iban_card(ui, &iban, language);
             }
             None => {
@@ -538,15 +456,12 @@ impl ChecksTool {
 
 impl Tool for ChecksTool {
     fn update(&mut self, turn: &mut Turn<'_>) {
-        let request = (!self.text.trim().is_empty()).then(|| CheckRequest {
-            text: self.text.clone(),
-            kind: self.kind,
-        });
+        let request =
+            (!self.text.trim().is_empty()).then(|| CheckRequest { text: self.text.clone(), kind: self.kind });
         self.answer.update(turn, request, api::tools::check_digits);
         let request = self.numbers_request();
-        self.numbers.update(turn, request, |backend, (asked, _)| {
-            api::tools::draw_numbers(backend, asked)
-        });
+        self.numbers
+            .update(turn, request, |backend, (asked, _)| api::tools::draw_numbers(backend, asked));
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {

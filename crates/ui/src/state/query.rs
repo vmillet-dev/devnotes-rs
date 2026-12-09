@@ -20,13 +20,7 @@ pub struct QueryCell<P, T> {
 
 impl<P: PartialEq + Clone, T> Default for QueryCell<P, T> {
     fn default() -> Self {
-        Self {
-            value: None,
-            error: None,
-            answered: None,
-            wanted: None,
-            in_flight: None,
-        }
+        Self { value: None, error: None, answered: None, wanted: None, in_flight: None }
     }
 }
 
@@ -161,16 +155,13 @@ mod tests {
         cell.update(asker(&backend, &calls));
 
         cell.want(2);
-        cell.update(|_| backend.db(|_| Err(engine::error::AppError::storage_unavailable())));
+        cell.update(|_| backend.db(|_| Err(engine::error::StorageError::Unavailable.into())));
         assert_eq!(cell.value(), Some(&1));
         backend.settle();
         assert!(cell.update(asker(&backend, &calls)));
 
         assert_eq!(cell.value(), Some(&1));
         assert!(cell.error().is_some());
-        assert!(
-            !cell.update(asker(&backend, &calls)),
-            "an error is not asked again in a loop"
-        );
+        assert!(!cell.update(asker(&backend, &calls)), "an error is not asked again in a loop");
     }
 }

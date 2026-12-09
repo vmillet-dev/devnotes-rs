@@ -5,13 +5,13 @@ use std::sync::Arc;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{click, open_library, present, settle};
 use crate::services::settings::Settings;
 use crate::services::updates::UpdateState;
 use crate::services::updates::fake::FakeUpdater;
 
-fn offered(directory: &std::path::Path, fake: Arc<FakeUpdater>) -> Harness<'static, DevNotesApp> {
+fn offered(directory: &std::path::Path, fake: Arc<FakeUpdater>) -> Harness<'static, App> {
     let mut harness = open_library(directory);
     harness.state_mut().state.updates = UpdateState::with(fake);
     click(&mut harness, "about-open");
@@ -84,10 +84,7 @@ fn installing_leaves_first_and_cannot_be_dismissed() {
     settle(&mut harness);
 
     assert!(harness.state().state().quitting);
-    assert!(
-        !*fake.relaunched.lock().unwrap(),
-        "after the exit, not before"
-    );
+    assert!(!*fake.relaunched.lock().unwrap(), "after the exit, not before");
     assert!(present(&harness, "update-status"));
     assert!(!present(&harness, "update-later"));
     harness.key_press(egui::Key::Escape);
@@ -121,7 +118,7 @@ fn an_unsaved_request_is_asked_about_before_the_install() {
 }
 
 /// The launch's check, silent, over the library open: then the menu.
-fn launched(directory: &std::path::Path, fake: Arc<FakeUpdater>) -> Harness<'static, DevNotesApp> {
+fn launched(directory: &std::path::Path, fake: Arc<FakeUpdater>) -> Harness<'static, App> {
     let mut harness = open_library(directory);
     harness.state_mut().state.updates = UpdateState::with(fake);
     let app = harness.state_mut();
@@ -130,10 +127,8 @@ fn launched(directory: &std::path::Path, fake: Arc<FakeUpdater>) -> Harness<'sta
     harness
 }
 
-fn rect(harness: &Harness<'_, DevNotesApp>, author_id: &str) -> egui::Rect {
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .rect()
+fn rect(harness: &Harness<'_, App>, author_id: &str) -> egui::Rect {
+    harness.get_by(|node| node.author_id() == Some(author_id)).rect()
 }
 
 #[test]
@@ -142,10 +137,7 @@ fn the_menu_says_nothing_of_a_check_it_did_not_ask_and_forgets_one_it_did() {
     let mut harness = launched(directory.path(), Arc::new(FakeUpdater::default()));
 
     click(&mut harness, "about-open");
-    assert!(
-        !present(&harness, "about-check-status"),
-        "nothing was asked"
-    );
+    assert!(!present(&harness, "about-check-status"), "nothing was asked");
 
     click(&mut harness, "about-check-updates");
     settle(&mut harness);
@@ -154,10 +146,7 @@ fn the_menu_says_nothing_of_a_check_it_did_not_ask_and_forgets_one_it_did() {
     harness.key_press(egui::Key::Escape);
     settle(&mut harness);
     click(&mut harness, "about-open");
-    assert!(
-        !present(&harness, "about-check-status"),
-        "what was found then is not said again"
-    );
+    assert!(!present(&harness, "about-check-status"), "what was found then is not said again");
 }
 
 #[test]
@@ -170,10 +159,7 @@ fn an_update_known_is_named_by_its_entry_drawn_clear_of_the_next() {
     let entry = harness.get_by(|node| node.author_id() == Some("about-check-updates"));
     let label = entry.accesskit_node().label().unwrap_or_default();
     assert!(label.contains("0.26.0"), "{label}");
-    let (entry, next) = (
-        rect(&harness, "about-check-updates"),
-        rect(&harness, "about-whats-new"),
-    );
+    let (entry, next) = (rect(&harness, "about-check-updates"), rect(&harness, "about-whats-new"));
     // The separator between them is 7 points tall.
     assert!(next.top() >= entry.bottom() + 6.0, "{entry:?} {next:?}");
 

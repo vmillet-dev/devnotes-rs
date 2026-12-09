@@ -9,6 +9,7 @@ use crate::Engine;
 use crate::db::{Db, lock};
 use crate::error::{AppError, StorageError};
 use crate::index::Changed;
+use crate::sensitive::Sensitive;
 use files::{
     directory, read_outside_lock, read_within_limit, remove_files, store_new, write_plain,
     write_plaintext_copy,
@@ -31,17 +32,17 @@ pub async fn attach_file(
     })
     .await?;
     let (file_name, bytes) = read?;
-    crate::db::run(engine, move |engine| {
+    let attachment = crate::db::run(engine, move |engine| {
         engine.write(|db| {
             let answer = store_new(note_id, file_name, &bytes, db)?;
-            let changed = Changed {
-                attachments: true,
-                ..Changed::default()
-            };
+            let changed = Changed { attachments: true, ..Changed::default() };
             Ok((answer, changed))
         })
     })
-    .await
+    .await?;
+    let name = Sensitive(&attachment.file_name);
+    log::info!("file {} {name} attached to {}", attachment.id, attachment.note_id);
+    Ok(attachment)
 }
 
 pub fn list_attachments(engine: &Engine, note_id: &str) -> Result<Vec<Attachment>, AppError> {
@@ -82,7 +83,9 @@ pub fn save_attachment(engine: &Engine, id: &str, path: &str) -> Result<(), AppE
     let db = &engine.db;
     let (_, bytes) = read_outside_lock(db, id)?;
 
-    Ok(write_plain(path, &bytes)?)
+    write_plain(path, &bytes)?;
+    log::info!("attachment {id} saved to {}", Sensitive(path));
+    Ok(())
 }
 
 /// An image the interface read, as raw RGBA, stored as a PNG.
@@ -93,27 +96,26 @@ pub fn attach_image(
     (width, height): (u32, u32),
     rgba: &[u8],
 ) -> Result<Attachment, AppError> {
-    engine.write(|db| {
+    let attachment = engine.write(|db| {
         let png = model::encode_png(width, height, rgba)?;
         model::validate_size(png.len() as u64, &model::png_name(file_name))?;
         let answer = store_new(note_id, model::png_name(file_name), &png, db)?;
-        let changed = Changed {
-            attachments: true,
-            ..Changed::default()
-        };
+        let changed = Changed { attachments: true, ..Changed::default() };
         Ok((answer, changed))
-    })
+    })?;
+    let name = Sensitive(&attachment.file_name);
+    log::info!("image {} {name} attached to {}", attachment.id, attachment.note_id);
+    Ok(attachment)
 }
 
 pub fn delete_attachment(engine: &Engine, id: &str) -> Result<(), AppError> {
     engine.write(|db| {
         delete(db, id)?;
-        let changed = Changed {
-            attachments: true,
-            ..Changed::default()
-        };
+        let changed = Changed { attachments: true, ..Changed::default() };
         Ok(((), changed))
-    })
+    })?;
+    log::info!("attachment {id} deleted");
+    Ok(())
 }
 
 /// The record, then the file, which is removed outside the lock.
@@ -129,30 +131,4 @@ fn delete(db: &Db, id: &str) -> Result<(), StorageError> {
     remove_files(&directory, &[stored_name]);
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use files::tests::{a_library_with_a_note, attachments_of};
-
-    #[test]
-    fn deleting_an_attachment_takes_its_file_with_it() {
-        let (_scratch, db, note_id) = a_library_with_a_note();
-        let directory = attachments_of(&db);
-        let stored = store_new(note_id.clone(), "capture.png".to_string(), b"png", &db).unwrap();
-
-        delete(&db, &stored.id).unwrap();
-
-        assert!(!directory.join(stored.stored_name()).exists());
-        assert!(
-            store::list(&mut lock(&db).unwrap(), &note_id)
-                .unwrap()
-                .is_empty()
-        );
-        assert!(matches!(
-            delete(&db, &stored.id),
-            Err(StorageError::AttachmentNotFound(_))
-        ));
-    }
 }

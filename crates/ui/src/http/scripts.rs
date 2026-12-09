@@ -4,9 +4,7 @@
 use crate::theme::tokens::{font, gap, radius};
 use std::ops::Range;
 
-use egui::{
-    Color32, CornerRadius, FontFamily, FontId, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
-};
+use egui::{Color32, CornerRadius, FontFamily, FontId, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
 use engine::http::model::RequestScripts;
 use engine::http::scripts::model::ScriptKind;
 use engine::http::settings::{HttpOrigin, InheritedScripts};
@@ -24,40 +22,18 @@ const NAMES: &str = "req · res · env · pm · require('lodash')…";
 
 /// Five, so the menu stays short; each says the API it shows.
 const EXAMPLES: [(&str, i18n::Key, &str); 5] = [
-    (
-        "http-script-example-read",
-        keys::http::scripts::examples::READ_RESPONSE,
-        "res.json()",
-    ),
-    (
-        "http-script-example-variable",
-        keys::http::scripts::examples::SET_VARIABLE,
-        "env.set",
-    ),
-    (
-        "http-script-example-header",
-        keys::http::scripts::examples::ADD_HEADER,
-        "req.headers",
-    ),
-    (
-        "http-script-example-send",
-        keys::http::scripts::examples::SEND_REQUEST,
-        "pm.sendRequest",
-    ),
-    (
-        "http-script-example-test",
-        keys::http::scripts::examples::TEST_STATUS,
-        "test",
-    ),
+    ("http-script-example-read", keys::http::scripts::examples::READ_RESPONSE, "res.json()"),
+    ("http-script-example-variable", keys::http::scripts::examples::SET_VARIABLE, "env.set"),
+    ("http-script-example-header", keys::http::scripts::examples::ADD_HEADER, "req.headers"),
+    ("http-script-example-send", keys::http::scripts::examples::SEND_REQUEST, "pm.sendRequest"),
+    ("http-script-example-test", keys::http::scripts::examples::TEST_STATUS, "test"),
 ];
 
 fn example_code(author_id: &str, test_name: &str) -> String {
     match author_id {
         "http-script-example-read" => "const body = res.json();\nconsole.log(body);".to_owned(),
         "http-script-example-variable" => "env.set('name', 'value');".to_owned(),
-        "http-script-example-header" => {
-            "req.headers.set('X-Request-Id', crypto.randomUUID());".to_owned()
-        }
+        "http-script-example-header" => "req.headers.set('X-Request-Id', crypto.randomUUID());".to_owned(),
         "http-script-example-send" => {
             "const answer = await pm.sendRequest({ url: env.get('baseUrl'), method: 'GET' });\n\
              console.log(answer.code);"
@@ -197,10 +173,7 @@ pub(crate) fn show(
         changed = Some(typed);
     }
     let p = palette(ui.ctx());
-    let hint = format!(
-        "{NAMES} · {}",
-        i18n::translate(language, keys::http::scripts::HINT, &[])
-    );
+    let hint = format!("{NAMES} · {}", i18n::translate(language, keys::http::scripts::HINT, &[]));
     let hint = egui::RichText::new(hint).size(font::LABEL).color(p.text_2);
     ui.add(egui::Label::new(hint).wrap());
     changed
@@ -224,6 +197,7 @@ fn toolbar(
         if options.len() > 1 {
             let mut phase = view.phase;
             if Segmented::new(&options, "http-script-phase")
+                .keyed(|phase| phase.as_str().to_owned())
                 .show(ui, &mut phase)
                 .changed()
             {
@@ -247,15 +221,8 @@ fn examples(
     language: i18n::Language,
 ) -> Option<Changed> {
     let tr = |key| i18n::translate(language, key, &[]);
-    let anchor = Button::new(
-        &tr(keys::http::scripts::examples::OPEN),
-        "http-script-examples",
-    )
-    .show(ui);
-    let words: Vec<String> = EXAMPLES
-        .iter()
-        .map(|(_, key, api)| format!("{} · {api}", tr(*key)))
-        .collect();
+    let anchor = Button::new(&tr(keys::http::scripts::examples::OPEN), "http-script-examples").show(ui);
+    let words: Vec<String> = EXAMPLES.iter().map(|(_, key, api)| format!("{} · {api}", tr(*key))).collect();
     let items: Vec<MenuItem<'_>> = EXAMPLES
         .iter()
         .zip(&words)
@@ -265,17 +232,9 @@ fn examples(
     let name = tr(keys::http::scripts::examples::TEST_NAME);
     let block = example_code(chosen, &name);
     let current = source(field.scripts, view.phase).trim_end();
-    let text = if current.is_empty() {
-        format!("{block}\n")
-    } else {
-        format!("{current}\n\n{block}\n")
-    };
+    let text = if current.is_empty() { format!("{block}\n") } else { format!("{current}\n\n{block}\n") };
     view.line = None;
-    Some(Changed::Scripts(with_source(
-        field.scripts,
-        view.phase,
-        text,
-    )))
+    Some(Changed::Scripts(with_source(field.scripts, view.phase, text)))
 }
 
 /// Before the send from the collection down; after the answer, back up. A level above is a click
@@ -297,45 +256,29 @@ fn order(
     let mut opened = None;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = gap::CONTROLS;
-        let words = egui::RichText::new(tr(order_words(phase)))
-            .size(font::LABEL)
-            .color(p.text_2);
+        let words = egui::RichText::new(tr(order_words(phase))).size(font::LABEL).color(p.text_2);
         let said = ui.add(egui::Label::new(words));
         widgets::address(ui, &said, "http-script-order-label");
         for (at, level) in levels.iter().enumerate() {
             if at > 0 {
-                ui.add(egui::Label::new(
-                    egui::RichText::new("›").size(font::LABEL).color(p.text_2),
-                ));
+                ui.add(egui::Label::new(egui::RichText::new("›").size(font::LABEL).color(p.text_2)));
             }
             let Some(level) = level else {
-                let here = format!(
-                    "{} {}",
-                    tr(keys::http::scripts::levels::REQUEST),
-                    field.request_name
-                );
+                let here = format!("{} {}", tr(keys::http::scripts::levels::REQUEST), field.request_name);
                 let words = egui::RichText::new(here).size(font::LABEL).color(p.text_0);
                 let said = ui.add(egui::Label::new(words));
                 widgets::address(ui, &said, "http-script-level");
                 continue;
             };
-            let kind = tr(
-                if level.from.kind == engine::http::model::HttpItemKind::Folder {
-                    keys::http::scripts::levels::FOLDER
-                } else {
-                    keys::http::scripts::levels::COLLECTION
-                },
-            );
-            let written = !source(&level.scripts, phase).trim().is_empty();
-            let none = if written {
-                String::new()
+            let kind = tr(if level.from.kind == engine::http::model::HttpItemKind::Folder {
+                keys::http::scripts::levels::FOLDER
             } else {
-                format!(" · {}", tr(keys::http::scripts::NONE))
-            };
+                keys::http::scripts::levels::COLLECTION
+            });
+            let written = !source(&level.scripts, phase).trim().is_empty();
+            let none = if written { String::new() } else { format!(" · {}", tr(keys::http::scripts::NONE)) };
             let words = format!("{kind} {}{none}", level.from.name);
-            let pressed = Button::new(&words, "http-script-level")
-                .kind(widgets::Kind::Quiet)
-                .show(ui);
+            let pressed = Button::new(&words, "http-script-level").kind(widgets::Kind::Quiet).show(ui);
             let pressed = widgets::tooltip(pressed, &tr(keys::http::scripts::OPEN_LEVEL));
             if pressed.clicked() {
                 opened = Some(level.from.clone());
@@ -369,8 +312,8 @@ fn code(
         }
     }
     if document.colouring.is_none() && text::highlight::is_ready() {
-        document.colouring = crate::notes::language::syntax(Language::Js)
-            .and_then(|syntax| Colouring::new(ui.ctx(), syntax));
+        document.colouring =
+            crate::notes::language::syntax(Language::Js).and_then(|syntax| Colouring::new(ui.ctx(), syntax));
     }
     let size = Vec2::new(ui.available_width(), CODE_HEIGHT);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());

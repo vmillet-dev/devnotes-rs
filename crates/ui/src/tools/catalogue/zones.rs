@@ -64,10 +64,7 @@ impl ZonesTool {
                     self.later = false;
                 }
             });
-            if Button::new(&tr(keys::tools::zones::NOW), "zones-now")
-                .show(ui)
-                .clicked()
-            {
+            if Button::new(&tr(keys::tools::zones::NOW), "zones-now").show(ui).clicked() {
                 self.wants_now = true;
             }
         });
@@ -84,12 +81,7 @@ impl ZonesTool {
     fn reading(&mut self, ui: &mut Ui, language: Language) {
         let tr = |key| i18n::translate(language, key, &[]);
         match self.answer.value() {
-            Some(ZonesAnswer::Placed {
-                from,
-                ambiguous,
-                unknown,
-                ..
-            }) => {
+            Some(ZonesAnswer::Placed { from, ambiguous, unknown, .. }) => {
                 let mut words = format!(
                     "{}{from}{}",
                     tr(keys::tools::zones::TYPED_IN_BEFORE),
@@ -110,9 +102,7 @@ impl ZonesTool {
                     address(ui, &said, "zones-unknown");
                 }
                 if let Some(readings) = readings {
-                    let words = Message::new(keys::tools::zones::AMBIGUOUS)
-                        .with("zone", from)
-                        .text(language);
+                    let words = Message::new(keys::tools::zones::AMBIGUOUS).with("zone", from).text(language);
                     hint(ui, &words);
                     for (at, reading) in readings.iter().enumerate() {
                         let mut on = self.later == (at == 1);
@@ -123,11 +113,7 @@ impl ZonesTool {
                     }
                 }
             }
-            Some(ZonesAnswer::Skipped {
-                from,
-                before,
-                after,
-            }) => {
+            Some(ZonesAnswer::Skipped { from, before, after }) => {
                 let words = Message::new(keys::tools::zones::SKIPPED)
                     .with("zone", from.as_str())
                     .with("before", before.as_str())
@@ -136,9 +122,7 @@ impl ZonesTool {
                 problem(ui, &words, "zones-problem");
             }
             Some(ZonesAnswer::Unreadable { at }) => {
-                let words = Message::new(keys::tools::zones::UNREADABLE)
-                    .with("at", *at)
-                    .text(language);
+                let words = Message::new(keys::tools::zones::UNREADABLE).with("at", *at).text(language);
                 problem(ui, &words, "zones-problem");
             }
             Some(ZonesAnswer::UnknownZone { zone }) => {
@@ -187,10 +171,7 @@ impl ZonesTool {
     fn times(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
         let language = drawn.language;
         let Some(ZonesAnswer::Placed { times, .. }) = self.answer.value() else {
-            hint(
-                ui,
-                &i18n::translate(language, keys::tools::zones::EMPTY, &[]),
-            );
+            hint(ui, &i18n::translate(language, keys::tools::zones::EMPTY, &[]));
             return;
         };
         let mut here = None;
@@ -229,33 +210,12 @@ fn found_entry(ui: &mut Ui, entry: &ZoneEntry) -> egui::Response {
     let rect = response.rect;
     let fill = towards(egui::Color32::TRANSPARENT, p.bg_2, hovered(ui, &response));
     ui.painter().rect_filled(rect, corner, fill);
-    let name = widgets::text(
-        ui,
-        &entry.zone,
-        font::BODY,
-        400.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    let name = widgets::text(ui, &entry.zone, font::BODY, 400.0, FontFamily::Proportional, p.text_0);
     let at = Pos2::new(rect.left() + 10.0, rect.center().y - name.size().y / 2.0);
     ui.painter().galley(at, name, p.text_0);
-    let offset = format!(
-        "UTC{} {}",
-        entry.offset,
-        entry.abbreviation.as_deref().unwrap_or_default()
-    );
-    let offset = widgets::text(
-        ui,
-        &offset,
-        font::CONTROL,
-        400.0,
-        FontFamily::Monospace,
-        p.text_2,
-    );
-    let at = Pos2::new(
-        rect.right() - 10.0 - offset.size().x,
-        rect.center().y - offset.size().y / 2.0,
-    );
+    let offset = format!("UTC{} {}", entry.offset, entry.abbreviation.as_deref().unwrap_or_default());
+    let offset = widgets::text(ui, &offset, font::CONTROL, 400.0, FontFamily::Monospace, p.text_2);
+    let at = Pos2::new(rect.right() - 10.0 - offset.size().x, rect.center().y - offset.size().y / 2.0);
     ui.painter().galley(at, offset, p.text_2);
     response
 }
@@ -293,14 +253,8 @@ fn date_words(time: &ZoneTime, language: Language) -> String {
     if time.day_shift == 0 {
         return time.date.clone();
     }
-    let key = if time.day_shift > 0 {
-        keys::tools::zones::DAY_AHEAD
-    } else {
-        keys::tools::zones::DAY_BEHIND
-    };
-    let shift = Message::new(key)
-        .with("count", time.day_shift.unsigned_abs())
-        .text(language);
+    let key = if time.day_shift > 0 { keys::tools::zones::DAY_AHEAD } else { keys::tools::zones::DAY_BEHIND };
+    let shift = Message::new(key).with("count", time.day_shift.unsigned_abs()).text(language);
     format!("{} {shift}", time.date)
 }
 
@@ -308,11 +262,7 @@ fn time_row(ui: &mut Ui, time: &ZoneTime, removable: bool, language: Language) -
     let p = palette(ui.ctx());
     let tr = |key| i18n::translate(language, key, &[]);
     let mut asked = None;
-    let edge = if time.source {
-        p.amber_dim
-    } else {
-        p.line_soft
-    };
+    let edge = if time.source { p.amber_dim } else { p.line_soft };
     let shown = egui::Frame::new()
         .fill(p.bg_1)
         .stroke(Stroke::new(1.0, edge))
@@ -331,12 +281,7 @@ fn time_row(ui: &mut Ui, time: &ZoneTime, removable: bool, language: Language) -
                 });
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = gap::LINE;
-                    let hour = crate::tools::ui::paragraph(
-                        ui,
-                        &time.time,
-                        (font::HEADING, 600.0),
-                        p.text_0,
-                    );
+                    let hour = crate::tools::ui::paragraph(ui, &time.time, (font::HEADING, 600.0), p.text_0);
                     address(ui, &hour, "zones-time");
                     hint(ui, &date_words(time, language));
                 });
@@ -354,18 +299,13 @@ fn time_row(ui: &mut Ui, time: &ZoneTime, removable: bool, language: Language) -
                         asked = Some(RowAsked::Remove);
                     }
                     if !time.source
-                        && Button::new(
-                            &tr(keys::tools::zones::HERE),
-                            &format!("zones-type-in-{}", time.zone),
-                        )
-                        .show(ui)
-                        .clicked()
+                        && Button::new(&tr(keys::tools::zones::HERE), &format!("zones-type-in-{}", time.zone))
+                            .show(ui)
+                            .clicked()
                     {
                         asked = Some(RowAsked::Here);
                     }
-                    CopyValue::new(&time.iso, &time.zone, language)
-                        .compact()
-                        .show(ui);
+                    CopyValue::new(&time.iso, &time.zone, language).compact().show(ui);
                 });
             });
         });
@@ -396,11 +336,9 @@ impl Tool for ZonesTool {
             zones: self.zones.clone(),
             later: self.later,
         });
-        self.answer
-            .update(turn, request, api::tools::place_in_zones);
+        self.answer.update(turn, request, api::tools::place_in_zones);
         let query = (!self.query.trim().is_empty()).then(|| self.query.clone());
-        self.found
-            .update(turn, query, api::tools::search_time_zones);
+        self.found.update(turn, query, api::tools::search_time_zones);
     }
 
     fn ui(&mut self, ui: &mut Ui, drawn: &mut Drawn<'_>) {
@@ -423,10 +361,8 @@ impl Tool for ZonesTool {
             .iter()
             .map(|time| {
                 let name = time.abbreviation.as_deref().unwrap_or_default();
-                let line = format!(
-                    "{:24}  {} {}  UTC{}  {name}",
-                    time.zone, time.date, time.time, time.offset
-                );
+                let line =
+                    format!("{:24}  {} {}  UTC{}  {name}", time.zone, time.date, time.time, time.offset);
                 line.trim_end().to_owned()
             })
             .collect();

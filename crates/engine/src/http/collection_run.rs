@@ -28,15 +28,7 @@ pub(super) async fn run_step(
     step: RunStep<'_>,
     overlay: &mut Vec<VariableWrite>,
 ) -> Option<(runner::RunResult, Option<runner::Next>)> {
-    let RunStep {
-        run,
-        iteration,
-        iterations,
-        index,
-        steps,
-        placed,
-        row,
-    } = step;
+    let RunStep { run, iteration, iterations, index, steps, placed, row } = step;
     say_run(
         engine,
         &run.id,
@@ -88,13 +80,7 @@ pub(super) async fn run_step(
     if matches!(&answer, Err(error) if error.code == crate::error::ErrorCode::HttpCancelled) {
         return None;
     }
-    let result = runner::result_of(
-        iteration,
-        &request,
-        placed.path.clone(),
-        answer,
-        run.keep_responses,
-    );
+    let result = runner::result_of(iteration, &request, placed.path.clone(), answer, run.keep_responses);
     Some((result, next))
 }
 
@@ -112,8 +98,5 @@ pub(super) async fn wait(runs: &runner::Runs, id: &str, millis: u32) -> bool {
 }
 
 pub(super) fn say_run(engine: &Engine, id: &str, step: runner::RunStep) {
-    engine.emit(EngineEvent::Run(runner::RunEvent {
-        id: id.to_string(),
-        step,
-    }));
+    engine.emit(EngineEvent::Run(runner::RunEvent { id: id.to_string(), step }));
 }

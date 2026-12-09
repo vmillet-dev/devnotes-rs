@@ -2,9 +2,7 @@
 //! a file is a path, read when the request is sent.
 
 use crate::theme::tokens::{font, gap, radius};
-use egui::{
-    Align, CornerRadius, FontFamily, FontId, Layout, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
-};
+use egui::{Align, CornerRadius, FontFamily, FontId, Layout, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
 use engine::http::BodyAnswer;
 use engine::http::model::RequestBody;
 use engine::json::parse::JsonError;
@@ -81,13 +79,7 @@ pub(super) fn text_box_of(
     (output.changed.map(|_| editor.text()), output.response)
 }
 
-pub(super) fn show(
-    ui: &mut Ui,
-    state: &AppState,
-    tab: &Tab,
-    editor: &mut Editor,
-    actions: &mut Actions,
-) {
+pub(super) fn show(ui: &mut Ui, state: &AppState, tab: &Tab, editor: &mut Editor, actions: &mut Actions) {
     let language = state.language;
     let said = state.http.body_answer();
     head(ui, tab, said, language, actions);
@@ -103,11 +95,7 @@ pub(super) fn show(
         RequestBody::Text { text } => typed(ui, tab, (editor, text), language, actions),
         RequestBody::Form { fields } => {
             let label = i18n::translate(language, keys::http::body::kinds::FORM, &[]);
-            let table = table::Table {
-                kind: "form",
-                label: &label,
-                headers: false,
-            };
+            let table = table::Table { kind: "form", label: &label, headers: false };
             if let Some(fields) = table::show(ui, &table, fields, language) {
                 edit(actions, tab, DraftEdit::Body(RequestBody::Form { fields }));
             }
@@ -125,17 +113,11 @@ pub(super) fn show(
 }
 
 fn pick(actions: &mut Actions, tab: &Tab, target: FileFor) {
-    actions.push(Asked::Http(Action::PickFile {
-        key: tab.key.clone(),
-        target,
-    }));
+    actions.push(Asked::Http(Action::PickFile { key: tab.key.clone(), target }));
 }
 
 fn choose(actions: &mut Actions, tab: &Tab, kind: BodyKind) {
-    actions.push(Asked::Http(Action::ChooseBody {
-        key: tab.key.clone(),
-        kind,
-    }));
+    actions.push(Asked::Http(Action::ChooseBody { key: tab.key.clone(), kind }));
 }
 
 fn kind_name(kind: BodyKind) -> i18n::Key {
@@ -150,13 +132,7 @@ fn kind_name(kind: BodyKind) -> i18n::Key {
     }
 }
 
-fn head(
-    ui: &mut Ui,
-    tab: &Tab,
-    said: Option<&BodyAnswer>,
-    language: i18n::Language,
-    actions: &mut Actions,
-) {
+fn head(ui: &mut Ui, tab: &Tab, said: Option<&BodyAnswer>, language: i18n::Language, actions: &mut Actions) {
     let p = palette(ui.ctx());
     let names = BodyKind::ALL.map(|kind| i18n::translate(language, kind_name(kind), &[]));
     let options: Vec<(BodyKind, &str)> = BodyKind::ALL
@@ -168,21 +144,15 @@ fn head(
         ui.spacing_mut().item_spacing.x = gap::BLOCKS;
         let mut kind = BodyKind::of(&tab.draft.document.body);
         if Segmented::new(&options, "http-body-kind")
+            .keyed(crate::widgets::variant)
             .show(ui, &mut kind)
             .changed()
         {
             choose(actions, tab, kind);
         }
         if let Some(sent_as) = said.and_then(|said| said.content_type.as_deref()) {
-            let words = i18n::translate(
-                language,
-                keys::http::body::SENT_AS,
-                &[("type", sent_as.into())],
-            );
-            let words = egui::RichText::new(words)
-                .monospace()
-                .size(font::LABEL)
-                .color(p.text_2);
+            let words = i18n::translate(language, keys::http::body::SENT_AS, &[("type", sent_as.into())]);
+            let words = egui::RichText::new(words).monospace().size(font::LABEL).color(p.text_2);
             let shown = ui.add(egui::Label::new(words));
             widgets::address(ui, &shown, "http-body-type");
         }
@@ -199,16 +169,11 @@ fn unusual(ui: &mut Ui, tab: &Tab, language: i18n::Language, actions: &mut Actio
             keys::http::body::UNUSUAL,
             &[("method", tab.draft.method.as_str().into())],
         );
-        let words = egui::RichText::new(words)
-            .size(font::BODY)
-            .color(p.amber_text);
+        let words = egui::RichText::new(words).size(font::BODY).color(p.amber_text);
         let shown = ui.add(egui::Label::new(words));
         widgets::address(ui, &shown, "http-body-unusual");
         let to_none = i18n::translate(language, keys::http::body::TO_NONE, &[]);
-        if Button::new(&to_none, "http-body-to-none")
-            .show(ui)
-            .clicked()
-        {
+        if Button::new(&to_none, "http-body-to-none").show(ui).clicked() {
             choose(actions, tab, BodyKind::None);
         }
     });
@@ -223,20 +188,11 @@ fn typed(
 ) {
     let kind = BodyKind::of(&tab.draft.document.body);
     let label = i18n::translate(language, kind_name(kind), &[]);
-    let field = TextBox {
-        label: &label,
-        author_id: "http-body-text",
-        hint: "",
-        height: BOX_HEIGHT,
-    };
+    let field = TextBox { label: &label, author_id: "http-body-text", hint: "", height: BOX_HEIGHT };
     let Some(text) = text_box(ui, editor, text, &field, language) else {
         return;
     };
-    let body = if kind == BodyKind::Json {
-        RequestBody::Json { text }
-    } else {
-        RequestBody::Text { text }
-    };
+    let body = if kind == BodyKind::Json { RequestBody::Json { text } } else { RequestBody::Text { text } };
     edit(actions, tab, DraftEdit::Body(body));
 }
 
@@ -247,14 +203,21 @@ pub(super) fn invalid(problem: &JsonError, language: i18n::Language) -> String {
         i18n::translate(
             language,
             keys::json::INVALID_AT,
-            &[
-                ("line", problem.line.into()),
-                ("column", problem.column.into()),
-                ("format", "JSON".into()),
-            ],
+            &[("line", problem.line.into()), ("column", problem.column.into()), ("format", "JSON".into()),],
         ),
         i18n::translate(language, json_explorer::reason(problem.reason), &[]),
     )
+}
+
+/// A line drawn from its end, the height of its controls: on its own, a layout centres it in all
+/// the height left.
+fn from_its_end(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = gap::GROUPS;
+            content(ui);
+        });
+    });
 }
 
 /// Whether the JSON reads, and « Format » once there is something that does.
@@ -268,29 +231,22 @@ fn status(
     let p = palette(ui.ctx());
     let problem = said.and_then(|said| said.problem.as_ref());
     let blank = text.trim().is_empty();
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = gap::GROUPS;
+    from_its_end(ui, |ui| {
         let format = i18n::translate(language, keys::http::body::FORMAT, &[]);
         if Button::new(&format, "http-body-format")
             .enabled(problem.is_none() && !blank)
             .show(ui)
             .clicked()
         {
-            actions.push(Asked::Http(Action::Rewrite {
-                key: tab.key.clone(),
-                part: Rewritten::Body,
-            }));
+            actions.push(Asked::Http(Action::Rewrite { key: tab.key.clone(), part: Rewritten::Body }));
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             if let Some(problem) = problem {
-                let words = egui::RichText::new(invalid(problem, language))
-                    .size(font::LABEL)
-                    .color(p.red);
+                let words = egui::RichText::new(invalid(problem, language)).size(font::LABEL).color(p.red);
                 let shown = ui.add(egui::Label::new(words).wrap());
                 widgets::address(ui, &shown, "http-body-problem");
             } else if !blank {
-                let words =
-                    i18n::translate(language, keys::json::VALID, &[("format", "JSON".into())]);
+                let words = i18n::translate(language, keys::json::VALID, &[("format", "JSON".into())]);
                 let words = egui::RichText::new(words).size(font::LABEL).color(p.green);
                 let shown = ui.add(egui::Label::new(words));
                 widgets::address(ui, &shown, "http-body-valid");
@@ -302,8 +258,7 @@ fn status(
 fn file(ui: &mut Ui, tab: &Tab, path: &str, language: i18n::Language, actions: &mut Actions) {
     let p = palette(ui.ctx());
     let tr = |key| i18n::translate(language, key, &[]);
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = gap::GROUPS;
+    from_its_end(ui, |ui| {
         if Button::new(&tr(keys::http::body::CHOOSE_FILE), "http-body-choose")
             .show(ui)
             .clicked()
@@ -311,15 +266,8 @@ fn file(ui: &mut Ui, tab: &Tab, path: &str, language: i18n::Language, actions: &
             pick(actions, tab, FileFor::Body);
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            let words = if path.is_empty() {
-                tr(keys::http::body::NO_FILE)
-            } else {
-                path.to_owned()
-            };
-            let words = egui::RichText::new(words)
-                .monospace()
-                .size(font::BODY)
-                .color(p.text_1);
+            let words = if path.is_empty() { tr(keys::http::body::NO_FILE) } else { path.to_owned() };
+            let words = egui::RichText::new(words).monospace().size(font::BODY).color(p.text_1);
             let shown = ui.add(egui::Label::new(words).truncate());
             widgets::address(ui, &shown, "http-body-path");
         });

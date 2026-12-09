@@ -13,8 +13,8 @@ use crate::services::errors::ErrorNotifier;
 use crate::services::preferences::Preferences;
 use crate::services::status::StatusNotifier;
 
-/// The library's, like everything under `devnotes.notes.`: an id means nothing elsewhere.
-pub const ACTIVE_SPACE_KEY: &str = "devnotes.notes.activeSpace";
+/// The library's, like everything under `<slug>.notes.`: an id means nothing elsewhere.
+pub const ACTIVE_SPACE_KEY: &str = "notes.activeSpace";
 
 enum Write {
     /// Shown once made: its id arrives with the answer.
@@ -48,10 +48,7 @@ pub struct SpacesState {
 impl SpacesState {
     /// The space the library was left on, from its preferences.
     pub fn restore(&mut self, preferences: &Preferences) {
-        self.chosen = preferences
-            .get(ACTIVE_SPACE_KEY)
-            .filter(|id| !id.is_empty())
-            .map(str::to_owned);
+        self.chosen = preferences.get(ACTIVE_SPACE_KEY).filter(|id| !id.is_empty()).map(str::to_owned);
     }
 
     /// The choice into `preferences`, every other key kept.
@@ -71,15 +68,9 @@ impl SpacesState {
         let mut said = Vec::new();
         self.writes.retain_mut(|writing| {
             let answer = match &mut writing.write {
-                Write::Made(pending) => pending
-                    .poll()
-                    .map(|answer| answer.map(|space| Some(space.id))),
+                Write::Made(pending) => pending.poll().map(|answer| answer.map(|space| Some(space.id))),
                 Write::Changed(pending) => pending.poll().map(|answer| answer.map(|_| None)),
-                Write::Deleted {
-                    pending,
-                    refuge: (id, name),
-                    held,
-                } => pending.poll().map(|answer| {
+                Write::Deleted { pending, refuge: (id, name), held } => pending.poll().map(|answer| {
                     answer.map(|moved| {
                         said.push(deleted(*held, name, moved));
                         Some(id.clone())
@@ -114,8 +105,7 @@ impl SpacesState {
         }
         if let Some(id) = &self.counted {
             self.contents.want((id.clone(), *revision));
-            self.contents
-                .update(|(id, _)| api::spaces::contents(backend, id));
+            self.contents.update(|(id, _)| api::spaces::contents(backend, id));
         }
         moved
     }
@@ -132,17 +122,12 @@ impl SpacesState {
         let Some(spaces) = self.spaces.value() else {
             return Some(chosen);
         };
-        spaces
-            .iter()
-            .any(|space| space.id == chosen)
-            .then_some(chosen)
+        spaces.iter().any(|space| space.id == chosen).then_some(chosen)
     }
 
     /// The space whose deletion is considered, and what it holds once counted.
     pub fn contents(&self, id: &str) -> Option<&SpaceContents> {
-        (self.counted.as_deref() == Some(id))
-            .then(|| self.contents.value())
-            .flatten()
+        (self.counted.as_deref() == Some(id)).then(|| self.contents.value()).flatten()
     }
 
     /// The caller leaves the folder: the row means the space itself.
@@ -166,26 +151,17 @@ impl SpacesState {
 
     pub fn rename_space(&mut self, backend: &Backend, id: String, name: &str) {
         let Some(name) = trimmed(name) else { return };
-        let unchanged = self
-            .spaces()
-            .iter()
-            .any(|space| space.id == id && space.name == name);
+        let unchanged = self.spaces().iter().any(|space| space.id == id && space.name == name);
         if unchanged {
             return;
         }
         let failed = Message::new(keys::errors::SPACE_RENAME_FAILED).with("name", name.as_str());
-        self.push(
-            Write::Changed(api::spaces::rename(backend, id, name)),
-            failed,
-        );
+        self.push(Write::Changed(api::spaces::rename(backend, id, name)), failed);
     }
 
     pub fn pin_space(&mut self, backend: &Backend, id: String, pinned: bool) {
         let failed = Message::new(keys::errors::SPACE_PIN_FAILED);
-        self.push(
-            Write::Changed(api::spaces::pin(backend, id, pinned)),
-            failed,
-        );
+        self.push(Write::Changed(api::spaces::pin(backend, id, pinned)), failed);
     }
 
     /// The refuge is then shown: the notes have just landed there.

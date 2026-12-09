@@ -4,7 +4,7 @@
 //!
 //! ```
 //! CARGO_PROFILE_DEV_OPT_LEVEL=3 CARGO_PROFILE_DEV_DEBUG=0 cargo build -p app --features e2e --target-dir target/perf
-//! DEVNOTES_E2E_BIN=target/perf/debug/devnotes DEVNOTES_E2E_GPU=1 DEVNOTES_E2E_PAINT_ALL=1 \
+//! DEVNOTES_E2E_BIN=target/perf/debug/<slug> DEVNOTES_E2E_GPU=1 DEVNOTES_E2E_PAINT_ALL=1 \
 //!   cargo run -p e2e --example footprint -- <profile> [new]
 //! ```
 //!
@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use e2e::{App, PASSPHRASE};
+use e2e::{App, Area, PASSPHRASE};
 
 /// Long enough for the window's last repaints and the backup of the day to end.
 const REST: Duration = Duration::from_secs(10);
@@ -41,10 +41,7 @@ fn read(id: u32) -> Reading {
         .output()
         .expect("powershell answers");
     let text = String::from_utf8_lossy(&output.stdout).replace(',', ".");
-    let numbers: Vec<f64> = text
-        .split_whitespace()
-        .map(|word| word.parse().expect("a number"))
-        .collect();
+    let numbers: Vec<f64> = text.split_whitespace().map(|word| word.parse().expect("a number")).collect();
     Reading {
         working_set: numbers[0] / 1_048_576.0,
         private: numbers[1] / 1_048_576.0,
@@ -100,36 +97,27 @@ fn video(_id: u32) -> Option<f64> {
 }
 
 /// A line of the table, after the rest and the idle average.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "an average over a duration, not a wait for a condition"
-)]
+#[expect(clippy::disallowed_methods, reason = "an average over a duration, not a wait for a condition")]
 fn report(app: &App, stage: &str) {
-    let id = app.id();
+    let id = app.process();
     std::thread::sleep(REST);
     let before = read(id);
     std::thread::sleep(IDLE);
     let after = read(id);
     let cores = 100.0 * (after.cpu_seconds - before.cpu_seconds) / IDLE.as_secs_f64();
     let dedicated = video(id).map_or("n/a".to_owned(), |video| format!("{video:.0}"));
-    println!(
-        "| {stage} | {:.0} | {:.0} | {dedicated} | {cores:.2} % |",
-        after.working_set, after.private
-    );
+    println!("| {stage} | {:.0} | {:.0} | {dedicated} | {cores:.2} % |", after.working_set, after.private);
 }
 
 fn browse(app: &mut App) {
     for _ in 0..5 {
-        app.click_nth("note-card-open", 0);
-        app.wait_for("editor-close");
-        app.click("editor-close");
-        app.eventually("the editor closes", |tree| !tree.has("editor-close"));
+        app.notes().open_first();
+        app.editor().close();
     }
-    app.click("area-option-http");
-    app.wait_for("http-rail-title");
-    app.click("area-option-tools");
-    app.click("area-option-notes");
-    app.wait_for("note-card-open");
+    for area in [Area::Http, Area::Tools, Area::Notes] {
+        app.window().go_to(area);
+        app.window().expect_area(area, "the area is on the screen");
+    }
 }
 
 fn main() {
@@ -138,8 +126,12 @@ fn main() {
     let new = arguments.next().is_some();
 
     let started = Instant::now();
-    let mut app = App::launch("footprint", &profile);
-    app.wait_for("vault-passphrase");
+    let mut app = App::launch_on(&profile);
+    if new {
+        app.expect(|s| s.gate().confirmation && !s.unlocked(), "the gate asks for a phrase");
+    } else {
+        app.expect(|s| s.gate().asks_the_phrase(), "the gate asks for the phrase");
+    }
     println!("launch → gate: {} ms", started.elapsed().as_millis());
     println!("| Stage | Working set MiB | Private MiB | Dedicated GPU MiB | Idle CPU |");
     println!("| --- | --- | --- | --- | --- |");
@@ -147,12 +139,11 @@ fn main() {
 
     let started = Instant::now();
     if new {
-        app.create_library();
+        app.gate().create_library(PASSPHRASE);
     } else {
-        app.fill("vault-passphrase", PASSPHRASE);
-        app.click("vault-submit");
+        app.gate().unlock(PASSPHRASE);
     }
-    app.wait_for("note-card-open");
+    app.expect(|s| !s.cards().is_empty(), "the cards are on the screen");
     println!("unlock → first cards: {} ms", started.elapsed().as_millis());
     report(&app, "unlocked, nothing touched");
 
@@ -160,7 +151,7 @@ fn main() {
     report(&app, "after opening notes and every area");
 
     for _ in 0..NOTCHES {
-        app.wheel("canvas");
+        app.notes().scroll_down();
     }
     report(&app, "after scrolling the canvas");
     app.quit();

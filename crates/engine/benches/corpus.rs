@@ -29,9 +29,7 @@ pub(crate) const NOTES: usize = 8000;
 /// Roughly 13 kB of body.
 const LINES_PER_NOTE: usize = 200;
 const SPACES: usize = 4;
-const TAGS: &[&str] = &[
-    "angular", "api", "ci", "db", "docker", "git", "ops", "rust", "sql", "ssh",
-];
+const TAGS: &[&str] = &["angular", "api", "ci", "db", "docker", "git", "ops", "rust", "sql", "ssh"];
 
 /// A database file of its own per group, erased with the guard.
 pub(crate) struct Corpus {
@@ -82,23 +80,14 @@ fn draft(seed: usize, space_id: &str) -> NoteDraft {
         language: Language::Rs,
         content: if checklist { String::new() } else { body(seed) },
         source: "Runbook".to_string(),
-        tags: vec![
-            TAGS[seed % TAGS.len()].to_string(),
-            TAGS[(seed + 3) % TAGS.len()].to_string(),
-        ],
+        tags: vec![TAGS[seed % TAGS.len()].to_string(), TAGS[(seed + 3) % TAGS.len()].to_string()],
         pinned: seed.is_multiple_of(50),
         lifecycle: if seed.is_multiple_of(25) {
-            NoteLifecycle::Expires {
-                at: now() + TimeDelta::days(3),
-            }
+            NoteLifecycle::Expires { at: now() + TimeDelta::days(3) }
         } else {
             NoteLifecycle::Permanent
         },
-        kind: if checklist {
-            NoteKind::Checklist
-        } else {
-            NoteKind::Snippet
-        },
+        kind: if checklist { NoteKind::Checklist } else { NoteKind::Snippet },
         priority: Priority::None,
         items: if checklist {
             (0..5u32)
@@ -125,11 +114,7 @@ pub(crate) fn run_query(corpus: &mut Corpus, request: &NotesQuery) -> Vec<Displa
     let mut built = view::build(notes, facets, request);
     built.decorations = Arc::new(decorations);
 
-    built
-        .cards()
-        .take(SHOWN)
-        .map(|card| built.display(card).clone())
-        .collect()
+    built.cards().take(SHOWN).map(|card| built.display(card).clone()).collect()
 }
 
 /// Seeded once per benchmark group, never inside a `b.iter`.
@@ -140,39 +125,25 @@ pub(crate) fn build() -> Corpus {
 /// The size is a parameter for `corpus_size` alone: every other group takes [`NOTES`], so
 /// its numbers stay comparable across runs.
 pub(crate) fn build_of(notes: usize) -> Corpus {
-    let directory = std::env::temp_dir().join(format!("devnotes-bench-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!("bench-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&directory).expect("a writable temporary directory");
 
     // The corpus is sealed like a real library, so the benchmarks measure what the
     // commands really pay, encryption included.
-    let mut connection = db::open(
-        &directory.join("bench.sqlite3"),
-        db::test_vault().expect("a key"),
-    )
-    .expect("a fresh database");
+    let mut connection = db::open(&directory.join("bench.sqlite3"), db::test_vault().expect("a key"))
+        .expect("a fresh database");
 
     let space_ids: Vec<String> = (0..SPACES)
-        .map(|at| {
-            spaces::create(&mut connection, &format!("Space {at}"))
-                .expect("a space")
-                .id
-        })
+        .map(|at| spaces::create(&mut connection, &format!("Space {at}")).expect("a space").id)
         .collect();
 
     let at = now();
     let note_ids: Vec<String> = (0..notes)
         .map(|seed| {
             let space_id = &space_ids[seed % SPACES];
-            store::create(&mut connection, draft(seed, space_id), at)
-                .expect("a note")
-                .id
+            store::create(&mut connection, draft(seed, space_id), at).expect("a note").id
         })
         .collect();
 
-    Corpus {
-        connection,
-        space_ids,
-        note_ids,
-        _directory: TempDir(directory),
-    }
+    Corpus { connection, space_ids, note_ids, _directory: TempDir(directory) }
 }

@@ -78,10 +78,7 @@ pub fn collect(connection: &mut Library, exported: Vec<Note>) -> Result<Bundle, 
         .filter_map(|note| note.folder_id.as_deref())
         .flat_map(|id| lineage.path(id))
         .collect();
-    let folders: Vec<Folder> = all
-        .into_iter()
-        .filter(|folder| cited.contains(&folder.id))
-        .collect();
+    let folders: Vec<Folder> = all.into_iter().filter(|folder| cited.contains(&folder.id)).collect();
 
     let note_ids: Vec<String> = exported.iter().map(|note| note.id.clone()).collect();
 
@@ -127,8 +124,7 @@ pub fn merge(
             mapping.insert(space.id.clone(), local_id);
         }
 
-        let folder_mapping =
-            merge_folders(connection, vault, &bundle.folders, &mapping, &mut report)?;
+        let folder_mapping = merge_folders(connection, vault, &bundle.folders, &mapping, &mut report)?;
 
         for mut note in bundle.notes {
             let Some(space_id) = mapping.get(&note.space_id) else {
@@ -139,11 +135,7 @@ pub fn merge(
             note.space_id.clone_from(space_id);
             // Remapped, and dropped when the file did not carry the folder: the id is the
             // sending library's, and a dangling one would fail the foreign key and the import.
-            note.folder_id = note
-                .folder_id
-                .as_ref()
-                .and_then(|id| folder_mapping.get(id))
-                .cloned();
+            note.folder_id = note.folder_id.as_ref().and_then(|id| folder_mapping.get(id)).cloned();
 
             let note = note.normalized();
             if notes::insert_imported_in(connection, vault, &note)? {
@@ -185,10 +177,8 @@ fn merge_folders(
 ) -> Result<BTreeMap<String, String>, StorageError> {
     let mut mapping: BTreeMap<String, String> = BTreeMap::new();
     let carried: BTreeSet<&str> = incoming.iter().map(|folder| folder.id.as_str()).collect();
-    let mut pending: Vec<&Folder> = incoming
-        .iter()
-        .filter(|folder| spaces.contains_key(&folder.space_id))
-        .collect();
+    let mut pending: Vec<&Folder> =
+        incoming.iter().filter(|folder| spaces.contains_key(&folder.space_id)).collect();
 
     while !pending.is_empty() {
         let ready = pending.iter().position(|folder| {
@@ -213,8 +203,7 @@ fn merge_folders(
 
         let existing = folders::list_in(connection, vault, Some(space_id))?;
         let matched = existing.iter().find(|candidate| {
-            candidate.parent_id == parent
-                && candidate.name.to_lowercase() == folder.name.to_lowercase()
+            candidate.parent_id == parent && candidate.name.to_lowercase() == folder.name.to_lowercase()
         });
 
         let local_id = if let Some(candidate) = matched {
@@ -262,11 +251,8 @@ fn restore_attachments(
         // ⚠️ Remapped like a space or a folder: this id came from a file someone was sent, and it
         // is half of the name joined onto the attachments directory below. The size is what
         // arrived, never what the file claimed.
-        let record = Attachment {
-            id: Uuid::new_v4().to_string(),
-            byte_size: saturating_u32(bytes.len()),
-            ..record
-        };
+        let record =
+            Attachment { id: Uuid::new_v4().to_string(), byte_size: saturating_u32(bytes.len()), ..record };
 
         sealed::write_sealed(vault, &directory.join(record.stored_name()), &bytes)?;
         attachments::create(connection, vault, &record)?;
@@ -318,29 +304,19 @@ mod tests {
         };
 
         let vault = sending_vault();
-        std::fs::write(
-            sending_files.join(hostile.stored_name()),
-            vault.seal_bytes(b"CLOBBERED").unwrap(),
-        )
-        .unwrap();
+        std::fs::write(sending_files.join(hostile.stored_name()), vault.seal_bytes(b"CLOBBERED").unwrap())
+            .unwrap();
 
         let bundle = Bundle {
             version: model::FORMAT_VERSION,
             exported_at: note.created_at,
-            spaces: vec![Space {
-                id: note.space_id.clone(),
-                name: "Personal".to_string(),
-                pinned: false,
-            }],
+            spaces: vec![Space { id: note.space_id.clone(), name: "Personal".to_string(), pinned: false }],
             folders: Vec::new(),
             notes: vec![note],
             attachments: vec![hostile],
         };
 
-        let path = profile
-            .join("crafted.devnotes")
-            .to_string_lossy()
-            .to_string();
+        let path = profile.join("crafted.archive").to_string_lossy().to_string();
         file::write(&path, &bundle, &sending_files, &vault, None).unwrap();
 
         let mut receiving = open_in_memory().unwrap();
@@ -355,10 +331,8 @@ mod tests {
         );
 
         // The bytes did arrive — contained, under an id this library generated.
-        let landed: Vec<std::fs::DirEntry> = std::fs::read_dir(&receiving_files)
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
+        let landed: Vec<std::fs::DirEntry> =
+            std::fs::read_dir(&receiving_files).unwrap().map(Result::unwrap).collect();
         assert_eq!(landed.len(), 1);
         let landed = landed[0].path();
         let stem = landed.file_stem().unwrap().to_string_lossy();

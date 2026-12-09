@@ -4,9 +4,7 @@
 //! found, when that is not code.
 
 use crate::theme::tokens::{gap, radius};
-use egui::{
-    Color32, CornerRadius, Rect, Role, Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2,
-};
+use egui::{Color32, CornerRadius, Rect, Role, Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 use engine::notes::checklist::ChecklistItem;
 use engine::notes::kind::NoteKind;
 use engine::notes::model::{DisplayNote, OutlineLine};
@@ -151,11 +149,7 @@ fn prose(ui: &mut Ui, rect: Rect, (words, lines): (&str, usize), tag: bool, auth
 }
 
 fn rows_in(height: f32, line: f32) -> usize {
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "floored"
-    )]
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "floored")]
     let rows = (height / line).floor().max(1.0) as usize;
     rows
 }
@@ -170,31 +164,15 @@ fn outline(ui: &mut Ui, rect: Rect, lines: &[OutlineLine], count: usize) {
     let mut top = rect.top();
     for line in lines {
         let (font, colour, marker, depth, text) = match line {
-            OutlineLine::Heading { text } => (
-                Font::proportional(12.0, 600.0, 17.0 / 12.0),
-                p.text_0,
-                None,
-                0,
-                text,
-            ),
-            OutlineLine::Text { text } => (
-                Font::proportional(12.0, 400.0, 17.0 / 12.0),
-                p.text_1,
-                None,
-                0,
-                text,
-            ),
-            OutlineLine::Item {
-                text,
-                depth,
-                marker,
-            } => (
-                Font::proportional(12.0, 400.0, 17.0 / 12.0),
-                p.text_1,
-                Some(marker.clone()),
-                *depth,
-                text,
-            ),
+            OutlineLine::Heading { text } => {
+                (Font::proportional(12.0, 600.0, 17.0 / 12.0), p.text_0, None, 0, text)
+            }
+            OutlineLine::Text { text } => {
+                (Font::proportional(12.0, 400.0, 17.0 / 12.0), p.text_1, None, 0, text)
+            }
+            OutlineLine::Item { text, depth, marker } => {
+                (Font::proportional(12.0, 400.0, 17.0 / 12.0), p.text_1, Some(marker.clone()), *depth, text)
+            }
             OutlineLine::Task { text, depth, done } => {
                 let marker = if *done { TICKED } else { UNTICKED };
                 (
@@ -212,21 +190,14 @@ fn outline(ui: &mut Ui, rect: Rect, lines: &[OutlineLine], count: usize) {
         }
         #[expect(clippy::cast_precision_loss, reason = "a nesting depth")]
         let mut left = rect.left() + depth as f32 * 12.0;
-        if let Some(marker) = marker
-            .as_deref()
-            .filter(|marker| [TICKED, UNTICKED].contains(marker))
-        {
-            let at = Rect::from_min_size(
-                pos2(left, top + (font.height() - 11.0) / 2.0),
-                vec2(11.0, 11.0),
-            );
+        if let Some(marker) = marker.as_deref().filter(|marker| [TICKED, UNTICKED].contains(marker)) {
+            let at = Rect::from_min_size(pos2(left, top + (font.height() - 11.0) / 2.0), vec2(11.0, 11.0));
             tick_box(ui, at, marker == TICKED, p.purple);
             left += 11.0 + 6.0;
         } else if let Some(marker) = marker {
             let shown = galley(ui, &marker, &font, p.purple, f32::INFINITY, 1);
             let width = shown.size().x;
-            ui.painter()
-                .galley(pos2(left, top), shown, Color32::TRANSPARENT);
+            ui.painter().galley(pos2(left, top), shown, Color32::TRANSPARENT);
             left += width + 6.0;
         }
         let shown = galley(ui, text, &font, colour, rect.right() - left, 1);
@@ -261,24 +232,16 @@ fn calc_lines(ui: &mut Ui, rect: Rect, (note, lines): (&DisplayNote, usize), for
             break;
         }
         if line.aggregate {
-            ui.painter()
-                .hline(rect.x_range(), top + 0.5, Stroke::new(1.0, p.line));
+            ui.painter().hline(rect.x_range(), top + 0.5, Stroke::new(1.0, p.line));
             top += 2.0;
         }
         let written = calc::value(&line.value, line.places, format);
-        let result = if written.approx {
-            format!("≈ {}", written.text)
-        } else {
-            written.text
-        };
+        let result = if written.approx { format!("≈ {}", written.text) } else { written.text };
         let weight = if line.aggregate { 700.0 } else { 400.0 };
         let result = galley(
             ui,
             &result,
-            &Font {
-                weight,
-                ..Font::mono(11.0, 16.0 / 11.0)
-            },
+            &Font { weight, ..Font::mono(11.0, 16.0 / 11.0) },
             p.text_0,
             f32::INFINITY,
             1,
@@ -287,21 +250,13 @@ fn calc_lines(ui: &mut Ui, rect: Rect, (note, lines): (&DisplayNote, usize), for
         let expression = galley(ui, &line.expression, &font, p.text_2, room, 1);
         let row = Rect::from_min_size(pos2(rect.left(), top), vec2(rect.width(), font.height()));
         covered = covered.union(row);
+        ui.painter().galley(row.min, expression, Color32::TRANSPARENT);
         ui.painter()
-            .galley(row.min, expression, Color32::TRANSPARENT);
-        ui.painter().galley(
-            pos2(row.right() - result.size().x, top),
-            result,
-            Color32::TRANSPARENT,
-        );
+            .galley(pos2(row.right() - result.size().x, top), result, Color32::TRANSPARENT);
         top += font.height();
     }
     if covered.is_positive() {
-        let words: Vec<&str> = note
-            .calc
-            .iter()
-            .map(|line| line.expression.as_str())
-            .collect();
+        let words: Vec<&str> = note.calc.iter().map(|line| line.expression.as_str()).collect();
         label(ui, covered, &words.join("\n"), "note-card-calc");
     }
 }
@@ -323,11 +278,7 @@ fn checklist(
     // and keeps as many tasks as before it had a progress strip.
     let rect = rect.expand2(vec2(0.0, super::GAP));
     let strip = Rect::from_min_size(rect.min, vec2(rect.width(), PROGRESS_HEIGHT));
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a few rows of a card"
-    )]
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a few rows of a card")]
     let fits = ((rect.height() - PROGRESS_HEIGHT + 0.5) / ITEM_HEIGHT).max(0.0) as usize;
     let seats = seats(note, rows.min(fits));
     progress(ui, strip, items, items.len() - seats.len(), language);
@@ -337,10 +288,8 @@ fn checklist(
         if item(ui, row, &items[at], language) {
             let mut ticked = items.clone();
             ticked[at].done = !ticked[at].done;
-            actions.push(Action::Notes(crate::notes::Action::SetItems {
-                id: note.id.clone(),
-                items: ticked,
-            }));
+            actions
+                .push(Action::Notes(crate::notes::Action::SetItems { id: note.id.clone(), items: ticked }));
         }
         top += ITEM_HEIGHT;
     }
@@ -348,24 +297,15 @@ fn checklist(
 
 /// A bar filled to the share of tasks done, « done/total » at its right, and « +n » for the tasks
 /// the card has no row for.
-fn progress(
-    ui: &mut Ui,
-    strip: Rect,
-    items: &[ChecklistItem],
-    hidden: usize,
-    language: i18n::Language,
-) {
+fn progress(ui: &mut Ui, strip: Rect, items: &[ChecklistItem], hidden: usize, language: i18n::Language) {
     let p = palette(ui.ctx());
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let done = items.iter().filter(|item| item.done).count();
     let middle = strip.center().y;
     let mut right = strip.right();
     if hidden > 0 {
-        let words = i18n::translate(
-            language,
-            keys::notes::CHECKLIST_MORE,
-            &[("count", count(hidden).into())],
-        );
+        let words =
+            i18n::translate(language, keys::notes::CHECKLIST_MORE, &[("count", count(hidden).into())]);
         let font = Font::proportional(9.5, 400.0, 1.2);
         let shown = galley(ui, &words, &font, p.text_2, f32::INFINITY, 1);
         right -= shown.size().x;
@@ -376,15 +316,9 @@ fn progress(
     let words = i18n::translate(
         language,
         keys::notes::CHECKLIST_PROGRESS,
-        &[
-            ("done", count(done).into()),
-            ("total", count(items.len()).into()),
-        ],
+        &[("done", count(done).into()), ("total", count(items.len()).into())],
     );
-    let font = Font {
-        weight: 600.0,
-        ..Font::mono(9.5, 1.2)
-    };
+    let font = Font { weight: 600.0, ..Font::mono(9.5, 1.2) };
     let shown = galley(ui, &words, &font, p.text_2, f32::INFINITY, 1);
     right -= shown.size().x;
     let at = pos2(right, middle - shown.size().y / 2.0);
@@ -406,14 +340,10 @@ fn progress(
 
 /// Which items a card shows, in the note's order: the one a search found, then the first
 /// ones left to do, then the last ones — the top of a finished list says the least.
-fn seats(note: &DisplayNote, count: usize) -> Vec<usize> {
+pub(super) fn seats(note: &DisplayNote, count: usize) -> Vec<usize> {
     let items = &note.items;
     let mut seats = Vec::new();
-    if let Some(hit) = note
-        .search_hit
-        .as_ref()
-        .filter(|hit| hit.field == SearchField::Item)
-    {
+    if let Some(hit) = note.search_hit.as_ref().filter(|hit| hit.field == SearchField::Item) {
         let needle = hit.excerpt.strip_suffix('…').unwrap_or(&hit.excerpt);
         if let Some(at) = items.iter().position(|item| item.text.starts_with(needle)) {
             seats.push(at);
@@ -442,11 +372,8 @@ fn seats(note: &DisplayNote, count: usize) -> Vec<usize> {
 /// One item, a checkbox of its own. `true` when it was clicked.
 fn item(ui: &mut Ui, row: Rect, item: &ChecklistItem, language: i18n::Language) -> bool {
     let p = palette(ui.ctx());
-    let name = i18n::translate(
-        language,
-        keys::notes::CHECKLIST_TOGGLE,
-        &[("text", item.text.as_str().into())],
-    );
+    let name =
+        i18n::translate(language, keys::notes::CHECKLIST_TOGGLE, &[("text", item.text.as_str().into())]);
     let mut row_ui = ui.new_child(UiBuilder::new().max_rect(row));
     let done = item.done;
     let response = interact(
@@ -457,18 +384,11 @@ fn item(ui: &mut Ui, row: Rect, item: &ChecklistItem, language: i18n::Language) 
         || WidgetInfo::selected(Role::CheckBox, true, done, &name),
         CornerRadius::same(radius::TAG),
     );
-    let ink = if response.hovered() {
-        p.text_1
-    } else {
-        p.text_2
-    };
+    let ink = if response.hovered() { p.text_1 } else { p.text_2 };
     let box_ink = if done { p.amber_text } else { ink };
     let left = row.left() + 10.0 + 6.0;
-    let mut format = Font::proportional(11.0, 400.0, 1.5).format(if done {
-        ink.gamma_multiply(0.6)
-    } else {
-        ink
-    });
+    let mut format =
+        Font::proportional(11.0, 400.0, 1.5).format(if done { ink.gamma_multiply(0.6) } else { ink });
     if done {
         format.strikethrough = Stroke::new(1.0, ink.gamma_multiply(0.6));
     }
@@ -483,27 +403,15 @@ fn item(ui: &mut Ui, row: Rect, item: &ChecklistItem, language: i18n::Language) 
     let middle = row.center().y;
     let tick = Rect::from_center_size(pos2(row.left() + 5.0, middle), vec2(10.0, 10.0));
     tick_box(ui, tick, done, box_ink);
-    ui.painter().galley(
-        pos2(left, middle - text.size().y / 2.0),
-        text,
-        Color32::TRANSPARENT,
-    );
+    ui.painter()
+        .galley(pos2(left, middle - text.size().y / 2.0), text, Color32::TRANSPARENT);
     response.clicked()
 }
 
 /// The picture, whole in the card's room: a sketch, not a crop of one. Asked for the first time
 /// the card is drawn.
-fn drawing(
-    ui: &mut Ui,
-    rect: Rect,
-    note: &DisplayNote,
-    context: &Context<'_>,
-    actions: &mut Actions,
-) {
-    let stamp = Stamp {
-        id: note.id.clone(),
-        updated_at: note.updated_at,
-    };
+fn drawing(ui: &mut Ui, rect: Rect, note: &DisplayNote, context: &Context<'_>, actions: &mut Actions) {
+    let stamp = Stamp { id: note.id.clone(), updated_at: note.updated_at };
     let says = |ui: &mut Ui, key| {
         let words = i18n::translate(context.language, key, &[]);
         prose(ui, rect, (&words, 1), false, "note-card-drawing-empty");

@@ -5,8 +5,8 @@
 
 use crate::theme::tokens::{font, radius};
 use egui::{
-    CornerRadius, FontFamily, Popup, PopupCloseBehavior, Pos2, RectAlign, Role, Sense, Stroke,
-    StrokeKind, Ui, UiBuilder, WidgetInfo, pos2, vec2,
+    CornerRadius, FontFamily, Popup, PopupCloseBehavior, Pos2, RectAlign, Role, Sense, Stroke, StrokeKind,
+    Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 use engine::folders::board::BoardScope;
 use i18n::keys;
@@ -37,14 +37,7 @@ pub(super) fn show(
     let align = i18n::translate(language, keys::board::ALIGN, &[]);
     let hint = i18n::translate(language, keys::board::ALIGN_HINT, &counts);
     let more = i18n::translate(language, keys::board::TIDY_MORE_LABEL, &[]);
-    let words = widgets::text(
-        ui,
-        &align,
-        font::LABEL,
-        400.0,
-        FontFamily::Proportional,
-        p.text_1,
-    );
+    let words = widgets::text(ui, &align, font::LABEL, 400.0, FontFamily::Proportional, p.text_1);
     let height = 30.0;
     let left_width = 13.0 + 14.0 + 6.0 + words.size().x + 13.0;
     let right_width = 10.0 + 14.0 + 10.0;
@@ -58,37 +51,16 @@ pub(super) fn show(
     pill_ui.spacing_mut().item_spacing.x = 0.0;
     let round = CornerRadius::same(radius::DIALOG);
     ui.painter().add(p.shadow_dropdown.as_shape(pill, round));
-    ui.painter().rect(
-        pill,
-        round,
-        p.bg_1,
-        Stroke::new(1.0, p.line),
-        StrokeKind::Inside,
-    );
-    let tidy = half(
-        &mut pill_ui,
-        left_width,
-        "board-tidy",
-        &align,
-        CornerRadius {
-            nw: 15,
-            sw: 15,
-            ne: 0,
-            se: 0,
-        },
-    );
+    ui.painter()
+        .rect(pill, round, p.bg_1, Stroke::new(1.0, p.line), StrokeKind::Inside);
+    let tidy =
+        half(&mut pill_ui, left_width, "board-tidy", &align, CornerRadius { nw: 15, sw: 15, ne: 0, se: 0 });
     let tidy = widgets::tooltip(tidy, &hint);
     let ink = if tidy.hovered() { p.text_0 } else { p.text_1 };
-    let icon = egui::Rect::from_min_size(
-        pos2(pill.left() + 13.0, pill.center().y - 7.0),
-        vec2(14.0, 14.0),
-    );
+    let icon = egui::Rect::from_min_size(pos2(pill.left() + 13.0, pill.center().y - 7.0), vec2(14.0, 14.0));
     icons::paint(ui, icon, Icon::Table, ink);
-    ui.painter().galley(
-        pos2(icon.right() + 6.0, pill.center().y - words.size().y / 2.0),
-        words,
-        ink,
-    );
+    ui.painter()
+        .galley(pos2(icon.right() + 6.0, pill.center().y - words.size().y / 2.0), words, ink);
     if tidy.clicked() {
         ask(actions, BoardScope::LooseCards);
     }
@@ -97,18 +69,10 @@ pub(super) fn show(
         right_width,
         "board-tidy-more",
         &more,
-        CornerRadius {
-            nw: 0,
-            sw: 0,
-            ne: 15,
-            se: 15,
-        },
+        CornerRadius { nw: 0, sw: 0, ne: 15, se: 15 },
     );
-    ui.painter().vline(
-        caret.rect.left(),
-        caret.rect.y_range().shrink(6.0),
-        Stroke::new(1.0, p.line_soft),
-    );
+    ui.painter()
+        .vline(caret.rect.left(), caret.rect.y_range().shrink(6.0), Stroke::new(1.0, p.line_soft));
     let ink = if caret.hovered() { p.text_0 } else { p.text_1 };
     let chevron = egui::Rect::from_center_size(caret.rect.center(), vec2(12.0, 12.0));
     icons::paint(ui, chevron, Icon::ChevronDown, ink);
@@ -132,41 +96,22 @@ fn menu(
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             ui.set_width(240.0);
-            if widgets::menu_entry(
-                ui,
-                &everything,
-                "board-tidy-everything",
-                false,
-                false,
-                false,
-            )
-            .clicked()
-            {
+            if widgets::menu_entry(ui, &everything, "board-tidy-everything", false, false, false).clicked() {
                 ask(actions, BoardScope::Everything);
                 ui.close();
             }
             let mut job = egui::text::LayoutJob::single_section(
                 note,
-                egui::TextFormat::simple(
-                    egui::FontId::new(font::META, FontFamily::Proportional),
-                    p.text_2,
-                ),
+                egui::TextFormat::simple(egui::FontId::new(font::META, FontFamily::Proportional), p.text_2),
             );
             job.wrap.max_width = 240.0 - 18.0;
             let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
             let (rect, _) = ui.allocate_exact_size(galley.size() + vec2(18.0, 6.0), Sense::hover());
-            ui.painter()
-                .galley(rect.min + vec2(9.0, 2.0), galley, p.text_2);
+            ui.painter().galley(rect.min + vec2(9.0, 2.0), galley, p.text_2);
         });
 }
 /// One half of the pill: a button of its own, rounded on its outer side.
-fn half(
-    ui: &mut Ui,
-    width: f32,
-    author_id: &str,
-    label: &str,
-    corner: CornerRadius,
-) -> egui::Response {
+fn half(ui: &mut Ui, width: f32, author_id: &str, label: &str, corner: CornerRadius) -> egui::Response {
     let p = palette(ui.ctx());
     let response = interact(
         ui,
@@ -177,8 +122,7 @@ fn half(
         corner,
     );
     if response.hovered() {
-        ui.painter()
-            .rect_filled(response.rect.shrink(1.0), corner, p.bg_2);
+        ui.painter().rect_filled(response.rect.shrink(1.0), corner, p.bg_2);
     }
     response
 }

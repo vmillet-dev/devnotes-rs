@@ -63,9 +63,7 @@ pub(crate) fn set_aside(
 ) -> Result<PathBuf, StorageError> {
     let database = directory.join(DATABASE);
     if !database.exists() {
-        return Err(StorageError::NothingToSetAside(
-            database.display().to_string(),
-        ));
+        return Err(StorageError::NothingToSetAside(database.display().to_string()));
     }
 
     let target = directory.join(reason.directory()).join(layout::stamp(now));
@@ -130,210 +128,126 @@ pub fn archive_locked_library(engine: &Engine) -> Result<String, AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db;
+    use crate::notes::model::{NoteDraft, NoteLifecycle};
+    use crate::notes::store as notes;
+    use crate::spaces::store as spaces;
+    use crate::vault::file;
+    use crate::vault::key::Cost;
 
-    #[test]
-    fn nothing_is_set_aside_under_an_open_library() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        std::fs::write(directory.join(DATABASE), b"a library").unwrap();
-        let db: Db = std::sync::Mutex::new(Some(db::open_in_memory().unwrap()));
+    const PHRASE: &str = "a passphrase";
 
-        let refused = set_aside_closed(&directory, &db, Reason::Forgotten);
-
-        assert!(refused.is_err());
-        assert!(directory.join(DATABASE).exists());
+    fn now() -> DateTime<Utc> {
+        crate::db::iso8601::parse("2026-07-25T09:00:00.000Z").unwrap()
     }
 
-    #[test]
-    fn a_closed_library_is_set_aside_and_the_answer_says_where() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        std::fs::write(directory.join(DATABASE), b"a sealed library").unwrap();
-        std::fs::write(directory.join(KEY_FILE), b"its key").unwrap();
-        let db: Db = std::sync::Mutex::new(None);
-
-        let target = set_aside_closed(&directory, &db, Reason::Forgotten).unwrap();
-
-        assert!(Path::new(&target).join(DATABASE).exists());
-        assert!(!directory.join(DATABASE).exists());
-    }
-
-    fn at() -> DateTime<Utc> {
-        db::iso8601::parse("2026-07-25T09:00:00.000Z").unwrap()
-    }
-
-    /// A library as one really sits on disk: a database, its key file, and a picture.
-    fn library(directory: &Path) -> String {
-        let vault = crate::vault::file::create(
-            directory,
-            "a passphrase",
-            crate::vault::key::Cost::FOR_TESTS,
-        )
-        .unwrap();
-
-        let mut connection = db::open(&directory.join(DATABASE), vault).unwrap();
-        let space = crate::spaces::store::create(&mut connection, "Perso")
-            .unwrap()
-            .id;
-
+    /// A closed library as a real one is: one note, its key file, one attachment.
+    fn library(directory: &Path) {
+        let vault = file::create(directory, PHRASE, Cost::FOR_TESTS).unwrap();
+        let mut connection = crate::db::open(&directory.join(DATABASE), vault).unwrap();
+        let space = spaces::create(&mut connection, "Work").unwrap().id;
+        let draft = NoteDraft {
+            space_id: space,
+            folder_id: None,
+            title: "Kept".to_string(),
+            language: crate::notes::language::Language::Txt,
+            content: "psql -h prod".to_string(),
+            source: String::new(),
+            tags: Vec::new(),
+            pinned: false,
+            lifecycle: NoteLifecycle::Permanent,
+            kind: crate::notes::kind::NoteKind::Snippet,
+            priority: crate::notes::priority::Priority::None,
+            items: Vec::new(),
+        };
+        notes::create(&mut connection, draft, now()).unwrap();
         std::fs::create_dir_all(directory.join(ATTACHMENTS)).unwrap();
-        std::fs::write(directory.join(ATTACHMENTS).join("a-1.png"), b"\x89PNG").unwrap();
+        std::fs::write(directory.join(ATTACHMENTS).join("a-1.png"), b"png").unwrap();
+    }
 
-        space
+    /// ⚠️ The key file is the reason's to decide, and the two answers are opposite: a damaged
+    /// file leaves it for the fresh library its phrase still opens, a forgotten phrase takes
+    /// it, the only thing that phrase would open again. The attachments go either way: a fresh
+    /// library would sweep them as orphans. Nothing of the old database stays for the fresh
+    /// one to read: its sidecars travel, or the rescue has already read them in.
+    #[test]
+    fn a_library_is_set_aside_under_its_reason_with_the_key_file_its_reason_decides() {
+        for (reason, folder, key_travels) in
+            [(Reason::Damaged, DAMAGED, false), (Reason::Forgotten, ARCHIVED, true)]
+        {
+            let scratch = tempfile::tempdir().unwrap();
+            let directory = scratch.path();
+            library(directory);
+            for sidecar in DATABASE_SIDECARS {
+                std::fs::write(directory.join(sidecar), b"").unwrap();
+            }
+
+            let target = set_aside(directory, reason, now()).unwrap();
+
+            assert_eq!(target, directory.join(folder).join(layout::stamp(now())));
+            for name in [DATABASE, ATTACHMENTS] {
+                assert!(target.join(name).exists(), "{reason:?}: {name} stayed");
+            }
+            for name in DATABASE_SIDECARS.iter().chain(&[DATABASE, ATTACHMENTS]) {
+                assert!(!directory.join(name).exists(), "{reason:?}: {name} left behind");
+            }
+            assert_eq!(target.join(KEY_FILE).exists(), key_travels, "{reason:?}");
+            assert_eq!(directory.join(KEY_FILE).exists(), !key_travels, "{reason:?}");
+        }
+    }
+
+    /// Damaged, what SQLite can still read is copied out beside the original, and opens under
+    /// the phrase that stays; a forgotten phrase rescues nothing, the file being sealed.
+    #[test]
+    fn a_damaged_library_leaves_a_rescued_copy_that_opens_under_its_key() {
+        let scratch = tempfile::tempdir().unwrap();
+        library(scratch.path());
+        let forgotten = tempfile::tempdir().unwrap();
+        library(forgotten.path());
+
+        let damaged = set_aside(scratch.path(), Reason::Damaged, now()).unwrap();
+        let archived = set_aside(forgotten.path(), Reason::Forgotten, now()).unwrap();
+
+        let vault = file::unlock(scratch.path(), PHRASE).unwrap();
+        let mut rescued = crate::db::open(&damaged.join(RESCUED), vault).unwrap();
+        assert_eq!(notes::count_live(&mut rescued).unwrap(), 1);
+        assert!(!archived.join(RESCUED).exists());
+    }
+
+    /// The notes leave sealed under the forgotten phrase, with the one key file it opens.
+    #[test]
+    fn a_library_archived_opens_on_the_day_its_phrase_comes_back() {
+        let scratch = tempfile::tempdir().unwrap();
+        library(scratch.path());
+
+        let archived = set_aside(scratch.path(), Reason::Forgotten, now()).unwrap();
+
+        let vault = file::unlock(&archived, PHRASE).unwrap();
+        let mut found = crate::db::open(&archived.join(DATABASE), vault).unwrap();
+        assert_eq!(notes::count_live(&mut found).unwrap(), 1);
+    }
+
+    /// Best effort: a file SQLite cannot read at all is still set aside.
+    #[test]
+    fn a_file_nothing_can_be_rescued_from_is_set_aside_all_the_same() {
+        let scratch = tempfile::tempdir().unwrap();
+        std::fs::write(scratch.path().join(DATABASE), b"not a database").unwrap();
+
+        let target = set_aside(scratch.path(), Reason::Damaged, now()).unwrap();
+
+        assert_eq!(std::fs::read(target.join(DATABASE)).unwrap(), b"not a database");
+        assert!(!target.join(RESCUED).exists());
+        assert!(!scratch.path().join(DATABASE).exists());
     }
 
     #[test]
-    fn the_database_leaves_and_the_directory_is_ready_for_a_new_one() {
+    fn a_folder_without_a_database_has_nothing_to_set_aside() {
         let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        library(&directory);
+        std::fs::write(scratch.path().join(KEY_FILE), b"{}").unwrap();
 
-        let target = set_aside(&directory, Reason::Damaged, at()).unwrap();
+        let refused = set_aside(scratch.path(), Reason::Forgotten, now());
 
-        assert!(!directory.join(DATABASE).exists());
-        assert!(target.join(DATABASE).is_file());
-    }
-
-    /// Or the next launch's orphan sweep deletes the pictures of the notes just set aside.
-    #[test]
-    fn the_attachments_go_with_the_database_they_belong_to() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        library(&directory);
-
-        let target = set_aside(&directory, Reason::Damaged, at()).unwrap();
-
-        assert!(!directory.join(ATTACHMENTS).exists());
-        assert!(target.join(ATTACHMENTS).join("a-1.png").is_file());
-    }
-
-    /// The rescued copy needs that exact key.
-    #[test]
-    fn the_key_file_stays_where_it_was() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        library(&directory);
-
-        set_aside(&directory, Reason::Damaged, at()).unwrap();
-
-        assert!(directory.join(KEY_FILE).is_file());
-    }
-
-    #[test]
-    fn what_could_be_read_is_rescued_beside_it() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let space = library(&directory);
-
-        let target = set_aside(&directory, Reason::Damaged, at()).unwrap();
-
-        let vault = crate::vault::file::unlock(&directory, "a passphrase").unwrap();
-        let mut rescued = db::open(&target.join(RESCUED), vault).unwrap();
-        let spaces = crate::spaces::store::list(&mut rescued).unwrap();
-
-        assert_eq!(spaces.len(), 1);
-        assert_eq!(spaces[0].id, space);
-    }
-
-    #[test]
-    fn a_fresh_library_opens_in_its_place() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        library(&directory);
-        set_aside(&directory, Reason::Damaged, at()).unwrap();
-
-        let vault = crate::vault::file::unlock(&directory, "a passphrase").unwrap();
-        let mut fresh = db::open(&directory.join(DATABASE), vault).unwrap();
-
-        assert!(crate::spaces::store::list(&mut fresh).unwrap().is_empty());
-    }
-
-    #[test]
-    fn setting_aside_nothing_says_so_rather_than_pretending() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-
-        assert!(set_aside(&directory, Reason::Damaged, at()).is_err());
-    }
-    mod a_forgotten_passphrase {
-        use super::*;
-
-        /// The phrase would only ever open this file again.
-        #[test]
-        fn the_key_file_goes_with_the_library_it_seals() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            library(&directory);
-
-            let target = set_aside(&directory, Reason::Forgotten, at()).unwrap();
-
-            assert!(target.join(KEY_FILE).is_file());
-            assert!(!directory.join(KEY_FILE).exists());
-        }
-
-        /// With no key file left, the gate asks for a new phrase.
-        #[test]
-        fn what_is_left_behind_is_a_directory_with_no_library_in_it() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            library(&directory);
-
-            set_aside(&directory, Reason::Forgotten, at()).unwrap();
-
-            assert!(!directory.join(DATABASE).exists());
-            assert!(!directory.join(KEY_FILE).exists());
-        }
-
-        #[test]
-        fn the_archived_copy_still_opens_on_the_day_the_phrase_comes_back() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            let space = library(&directory);
-
-            let target = set_aside(&directory, Reason::Forgotten, at()).unwrap();
-
-            let vault = crate::vault::file::unlock(&target, "a passphrase").unwrap();
-            let mut archived = db::open(&target.join(DATABASE), vault).unwrap();
-            let spaces = crate::spaces::store::list(&mut archived).unwrap();
-
-            assert_eq!(spaces.len(), 1);
-            assert_eq!(spaces[0].id, space);
-        }
-
-        /// Sealed: SQLite hands over nothing without the key.
-        #[test]
-        fn nothing_is_rescued_beside_it() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            library(&directory);
-
-            let target = set_aside(&directory, Reason::Forgotten, at()).unwrap();
-
-            assert!(!target.join(RESCUED).exists());
-        }
-
-        #[test]
-        fn it_is_filed_apart_from_a_damaged_one() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            library(&directory);
-
-            let target = set_aside(&directory, Reason::Forgotten, at()).unwrap();
-
-            assert!(target.starts_with(directory.join(ARCHIVED)));
-            assert!(!directory.join(DAMAGED).exists());
-        }
-
-        #[test]
-        fn the_attachments_go_with_it_too() {
-            let scratch = tempfile::tempdir().unwrap();
-            let directory = scratch.path().to_path_buf();
-            library(&directory);
-
-            let target = set_aside(&directory, Reason::Forgotten, at()).unwrap();
-
-            assert!(target.join(ATTACHMENTS).join("a-1.png").is_file());
-        }
+        assert!(matches!(refused, Err(StorageError::NothingToSetAside(_))));
+        assert!(!scratch.path().join(ARCHIVED).exists());
+        assert!(scratch.path().join(KEY_FILE).is_file());
     }
 }

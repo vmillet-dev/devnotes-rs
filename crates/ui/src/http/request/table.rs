@@ -6,8 +6,8 @@
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::{
-    Color32, CornerRadius, Event, FontFamily, FontId, Id, Rect, Role, Sense, Stroke, StrokeKind,
-    TextEdit, Ui, Vec2, WidgetInfo, pos2,
+    Color32, CornerRadius, Event, FontFamily, FontId, Id, Rect, Role, Sense, Stroke, StrokeKind, TextEdit,
+    Ui, Vec2, WidgetInfo, pos2,
 };
 use engine::http::model::{HeaderFault, KeyValue};
 use i18n::keys;
@@ -46,11 +46,7 @@ pub(crate) fn show(
 ) -> Option<Vec<KeyValue>> {
     let p = palette(ui.ctx());
     let id = ui.scope_id().with(("http-table", table.kind));
-    let faults = if table.headers {
-        api::http::header_faults(rows)
-    } else {
-        Vec::new()
-    };
+    let faults = if table.headers { api::http::header_faults(rows) } else { Vec::new() };
     let mut edited: Option<Vec<KeyValue>> = None;
     let address = format!("http-{}-table", table.kind);
     let frame = self::frame(ui, rows.len(), table.label, &address);
@@ -61,16 +57,9 @@ pub(crate) fn show(
         let row = rows.get(at).cloned().unwrap_or_default();
         #[expect(clippy::cast_precision_loss, reason = "rows of a table")]
         let top = frame.top() + (at + 1) as f32 * ROW;
-        ui.painter()
-            .hline(frame.x_range(), top + 0.5, Stroke::new(1.0, p.line_soft));
+        ui.painter().hline(frame.x_range(), top + 0.5, Stroke::new(1.0, p.line_soft));
         let fault = faults.get(at).copied().flatten();
-        let cell = Cell {
-            id: id.with(at),
-            top,
-            blank,
-            fault,
-            headers: table.headers,
-        };
+        let cell = Cell { id: id.with(at), top, blank, fault, headers: table.headers };
         if let Some(changed) = row_of(ui, &columns, &cell, row, language) {
             let mut all = edited.take().unwrap_or_else(|| rows.to_vec());
             match changed {
@@ -133,15 +122,8 @@ struct Columns {
 impl Columns {
     fn of(frame: Rect) -> Self {
         let third = (frame.width() - CHECK - REMOVE).max(90.0) / 3.0;
-        let [check, key, value, description, remove] =
-            columns(frame, [CHECK, third, third, third, REMOVE]);
-        Self {
-            check,
-            key,
-            value,
-            description,
-            remove,
-        }
+        let [check, key, value, description, remove] = columns(frame, [CHECK, third, third, third, REMOVE]);
+        Self { check, key, value, description, remove }
     }
 }
 
@@ -149,8 +131,7 @@ impl Columns {
 pub(super) fn columns<const N: usize>(frame: Rect, widths: [f32; N]) -> [Rect; N] {
     let mut left = frame.left();
     widths.map(|width| {
-        let column =
-            Rect::from_min_max(pos2(left, frame.top()), pos2(left + width, frame.bottom()));
+        let column = Rect::from_min_max(pos2(left, frame.top()), pos2(left + width, frame.bottom()));
         left += width;
         column
     })
@@ -175,35 +156,19 @@ fn head(ui: &Ui, columns: &Columns, top: f32, language: i18n::Language) {
 pub(crate) fn heading(ui: &Ui, rect: Rect, key: i18n::Key, language: i18n::Language) {
     let p = palette(ui.ctx());
     let words = i18n::translate(language, key, &[]);
-    let galley = widgets::text(
-        ui,
-        &words,
-        font::CONTROL,
-        600.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
-    ui.painter().galley(
-        pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        p.text_2,
-    );
+    let galley = widgets::text(ui, &words, font::CONTROL, 600.0, FontFamily::Proportional, p.text_2);
+    ui.painter()
+        .galley(pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0), galley, p.text_2);
 }
 
 /// The box that says a row is sent; `true` when it changed.
-pub(crate) fn tick(
-    ui: &mut Ui,
-    rect: Rect,
-    enabled: &mut bool,
-    label: &str,
-    author_id: &str,
-) -> bool {
-    let mut check_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(
-        egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
-    ));
-    Checkbox::new(enabled, label, author_id)
-        .show(&mut check_ui)
-        .changed()
+pub(crate) fn tick(ui: &mut Ui, rect: Rect, enabled: &mut bool, label: &str, author_id: &str) -> bool {
+    let mut check_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight)),
+    );
+    Checkbox::new(enabled, label, author_id).show(&mut check_ui).changed()
 }
 
 struct Cell {
@@ -233,31 +198,15 @@ fn row_of(
     let mut changed = false;
     if !cell.blank {
         let rect = slot(columns.check, cell.top);
-        let label = i18n::translate(
-            language,
-            keys::http::table::ENABLE,
-            &[("key", row.key.as_str().into())],
-        );
+        let label = i18n::translate(language, keys::http::table::ENABLE, &[("key", row.key.as_str().into())]);
         changed |= tick(ui, rect, &mut row.enabled, &label, "http-kv-enabled");
     }
-    let ink = if row.enabled || cell.blank {
-        p.text_0
-    } else {
-        p.text_2
-    };
+    let ink = if row.enabled || cell.blank { p.text_0 } else { p.text_2 };
     if let Some(pasted) = pasted_lines(ui, cell.id.with(Field::Key as u8)) {
         return Some(Changed::Pasted(pasted));
     }
-    let hint = if cell.blank {
-        tr(keys::http::table::NEW_KEY)
-    } else {
-        String::new()
-    };
-    let key_ink = if cell.fault == Some(HeaderFault::Name) {
-        p.red
-    } else {
-        ink
-    };
+    let hint = if cell.blank { tr(keys::http::table::NEW_KEY) } else { String::new() };
+    let key_ink = if cell.fault == Some(HeaderFault::Name) { p.red } else { ink };
     let key = text_cell(
         ui,
         (slot(columns.key, cell.top), cell.id.with(Field::Key as u8)),
@@ -266,22 +215,11 @@ fn row_of(
     );
     changed |= key.changed();
     let was_empty = row.value.is_empty();
-    let value_ink = if cell.fault == Some(HeaderFault::Value) {
-        p.red
-    } else {
-        ink
-    };
+    let value_ink = if cell.fault == Some(HeaderFault::Value) { p.red } else { ink };
     let value = text_cell(
         ui,
-        (
-            slot(columns.value, cell.top),
-            cell.id.with(Field::Value as u8),
-        ),
-        (
-            &mut row.value,
-            &tr(keys::http::table::VALUE),
-            "http-kv-value",
-        ),
+        (slot(columns.value, cell.top), cell.id.with(Field::Value as u8)),
+        (&mut row.value, &tr(keys::http::table::VALUE), "http-kv-value"),
         ("", value_ink, true, false),
     );
     // The space typed after `Name:` lands here once the split has moved the caret: a header's
@@ -292,15 +230,8 @@ fn row_of(
     changed |= value.changed();
     let description = text_cell(
         ui,
-        (
-            slot(columns.description, cell.top),
-            cell.id.with(Field::Description as u8),
-        ),
-        (
-            &mut row.description,
-            &tr(keys::http::table::DESCRIPTION),
-            "http-kv-description",
-        ),
+        (slot(columns.description, cell.top), cell.id.with(Field::Description as u8)),
+        (&mut row.description, &tr(keys::http::table::DESCRIPTION), "http-kv-description"),
         ("", ink, false, false),
     );
     changed |= description.changed();
@@ -317,13 +248,8 @@ pub(crate) fn text_cell(
     (text, name, author_id): (&mut String, &str, &str),
     (hint, ink, mono, masked): (&str, Color32, bool, bool),
 ) -> egui::Response {
-    let family = if mono {
-        FontFamily::Monospace
-    } else {
-        FontFamily::Proportional
-    };
-    let mut cell_ui =
-        ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(Vec2::new(4.0, 2.0))));
+    let family = if mono { FontFamily::Monospace } else { FontFamily::Proportional };
+    let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(Vec2::new(4.0, 2.0))));
     let response = cell_ui.add_sized(
         cell_ui.available_size(),
         TextEdit::singleline(text)
@@ -359,9 +285,7 @@ fn pasted_lines(ui: &Ui, id: Id) -> Option<Vec<KeyValue>> {
         return None;
     }
     ui.input_mut(|input| {
-        input
-            .events
-            .retain(|event| !matches!(event, Event::Paste(_)));
+        input.events.retain(|event| !matches!(event, Event::Paste(_)));
     });
     Some(read)
 }
@@ -373,11 +297,7 @@ pub(crate) fn remove(
     language: i18n::Language,
 ) -> bool {
     let p = palette(ui.ctx());
-    let label = i18n::translate(
-        language,
-        keys::http::table::REMOVE_ROW,
-        &[("key", key.into())],
-    );
+    let label = i18n::translate(language, keys::http::table::REMOVE_ROW, &[("key", key.into())]);
     let square = Rect::from_center_size(rect.center(), Vec2::splat(MIN_TARGET));
     let mut over = ui.new_child(egui::UiBuilder::new().max_rect(square));
     let response = interact(
@@ -389,18 +309,12 @@ pub(crate) fn remove(
         CornerRadius::same(radius::CONTROL),
     );
     let ink = if response.hovered() {
-        ui.painter()
-            .rect_filled(square, CornerRadius::same(radius::CONTROL), p.bg_3);
+        ui.painter().rect_filled(square, CornerRadius::same(radius::CONTROL), p.bg_3);
         p.text_0
     } else {
         p.text_2
     };
-    icons::paint(
-        ui,
-        Rect::from_center_size(square.center(), Vec2::splat(14.0)),
-        Icon::X,
-        ink,
-    );
+    icons::paint(ui, Rect::from_center_size(square.center(), Vec2::splat(14.0)), Icon::X, ink);
     response.clicked()
 }
 
@@ -424,10 +338,7 @@ fn said(ui: &mut Ui, faults: &[Option<HeaderFault>], language: i18n::Language) {
 
 /// `Name: value` in a header's name is what was meant as a name and its value: what follows the
 /// first colon goes to the value, when there is none yet. `None` when nothing is to be split.
-pub(crate) fn split_headers(
-    before: &[KeyValue],
-    after: &[KeyValue],
-) -> Option<(Vec<KeyValue>, usize)> {
+pub(crate) fn split_headers(before: &[KeyValue], after: &[KeyValue]) -> Option<(Vec<KeyValue>, usize)> {
     let at = after
         .iter()
         .enumerate()

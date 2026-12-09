@@ -88,11 +88,9 @@ mod tests {
     #[test]
     fn a_migration_this_binary_does_not_know_is_refused() {
         let mut connection = open_in_memory().unwrap();
-        diesel::sql_query(
-            "INSERT INTO __diesel_schema_migrations (version) VALUES ('2099-01-01-000000')",
-        )
-        .execute(connection.db())
-        .unwrap();
+        diesel::sql_query("INSERT INTO __diesel_schema_migrations (version) VALUES ('2099-01-01-000000')")
+            .execute(connection.db())
+            .unwrap();
 
         let error = run(connection.db()).unwrap_err();
 

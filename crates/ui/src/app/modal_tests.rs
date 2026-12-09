@@ -6,20 +6,15 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use engine::http::model::{HttpMethod, RequestKind};
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{click, open_library, present, settle};
 
 /// A request open in the HTTP area, its URL changed and not saved.
-fn an_unsaved_request(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
+fn an_unsaved_request(directory: &std::path::Path) -> Harness<'static, App> {
     let mut harness = open_library(directory);
     let backend = harness.state().backend();
     let api = crate::http::tests::collection(backend, "API");
-    crate::http::tests::request(
-        backend,
-        (&api, None),
-        "Login",
-        (RequestKind::Http, HttpMethod::Get),
-    );
+    crate::http::tests::request(backend, (&api, None), "Login", (RequestKind::Http, HttpMethod::Get));
     click(&mut harness, "area-option-http");
     harness
         .get_by(|node| {
@@ -39,7 +34,7 @@ fn an_unsaved_request(directory: &std::path::Path) -> Harness<'static, DevNotesA
     harness
 }
 
-fn unsaved(harness: &Harness<'_, DevNotesApp>) -> bool {
+fn unsaved(harness: &Harness<'_, App>) -> bool {
     harness
         .state()
         .state
@@ -62,7 +57,7 @@ fn ctrl_s_under_the_cookie_jar_saves_nothing_underneath() {
     assert!(unsaved(&harness), "the request under the jar was saved");
 }
 
-fn focused(harness: &Harness<'_, DevNotesApp>) -> Option<String> {
+fn focused(harness: &Harness<'_, App>) -> Option<String> {
     harness
         .query_all_by(|node| node.is_focused() && node.author_id().is_some())
         .find_map(|node| node.accesskit_node().author_id().map(str::to_owned))
@@ -73,9 +68,7 @@ fn escape_closes_the_trash_and_gives_the_focus_back_to_its_button() {
     let directory = tempfile::tempdir().unwrap();
     let mut harness = open_library(directory.path());
     // From the keyboard: the one for whom the focus coming back matters.
-    harness
-        .get_by(|node| node.author_id() == Some("trash-open"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("trash-open")).focus();
     settle(&mut harness);
     harness.key_press(Key::Enter);
     settle(&mut harness);
@@ -94,9 +87,7 @@ fn escape_closes_the_trash_and_gives_the_focus_back_to_its_button() {
 fn a_greyed_file_entry_says_what_it_waits_for() {
     let directory = tempfile::tempdir().unwrap();
     let mut harness = open_library(directory.path());
-    harness
-        .ctx
-        .all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
+    harness.ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
     click(&mut harness, "file-menu");
     harness
         .get_by(|node| node.author_id() == Some("file-option-exportSelection"))
@@ -105,11 +96,7 @@ fn a_greyed_file_entry_says_what_it_waits_for() {
         harness.step();
     }
 
-    let waiting = i18n::translate(
-        harness.state().state.language,
-        i18n::keys::file::NEEDS_SELECTION,
-        &[],
-    );
+    let waiting = i18n::translate(harness.state().state.language, i18n::keys::file::NEEDS_SELECTION, &[]);
     assert!(
         harness
             .query_by(|node| {
@@ -154,9 +141,5 @@ fn ctrl_b_in_a_note_writes_bold_and_leaves_the_rail() {
     harness.key_press_modifiers(Modifiers::COMMAND, Key::B);
     settle(&mut harness);
 
-    assert_eq!(
-        harness.state().state.settings.rail_shown,
-        rail,
-        "the rail moved"
-    );
+    assert_eq!(harness.state().state.settings.rail_shown, rail, "the rail moved");
 }

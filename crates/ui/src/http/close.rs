@@ -22,10 +22,7 @@ pub(super) fn show(ui: &Ui, state: &AppState, actions: &mut Actions) {
         ui,
         (
             "http-close-dialog",
-            (
-                &i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]),
-                "http-close-cross",
-            ),
+            (&i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]), "http-close-cross"),
         ),
         |ui| {
             let live = state.http.sockets().is_live(&tab.key);
@@ -48,21 +45,12 @@ enum Choice {
     Save,
 }
 
-fn body(
-    ui: &mut Ui,
-    name: &str,
-    (modified, live): (bool, bool),
-    language: i18n::Language,
-) -> Option<Choice> {
+fn body(ui: &mut Ui, name: &str, (modified, live): (bool, bool), language: i18n::Language) -> Option<Choice> {
     let p = palette(ui.ctx());
     let tr = |key| i18n::translate(language, key, &[]);
     ui.set_width(WIDTH.min(ui.ctx().content_rect().width() * 0.9));
     ui.spacing_mut().item_spacing.y = gap::INSET;
-    let title_key = if modified {
-        keys::http::close::TITLE
-    } else {
-        keys::http::close::CONNECTED_TITLE
-    };
+    let title_key = if modified { keys::http::close::TITLE } else { keys::http::close::CONNECTED_TITLE };
     let title = i18n::translate(language, title_key, &[("name", name.into())]);
     crate::widgets::dialog_title(ui, &title, "http-close-dialog");
     if modified {
@@ -90,11 +78,7 @@ fn body(
         {
             chosen = Some(Choice::Save);
         }
-        let discard = if modified {
-            keys::http::close::DISCARD
-        } else {
-            keys::http::close::CLOSE
-        };
+        let discard = if modified { keys::http::close::DISCARD } else { keys::http::close::CLOSE };
         if Button::new(&tr(discard), "http-close-discard")
             .kind(Kind::Destructive)
             .show(ui)

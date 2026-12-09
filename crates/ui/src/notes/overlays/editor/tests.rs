@@ -7,27 +7,16 @@ use crate::testing;
 
 fn stored(harness: &egui_kittest::Harness<'_, Bench>, id: &str) -> DisplayNote {
     let id = id.to_owned();
-    engine::db::run_here(harness.state().backend.engine(), move |engine| {
-        engine::notes::get_note(engine, &id)
-    })
-    .unwrap()
+    engine::db::run_here(harness.state().backend.engine(), move |engine| engine::notes::get_note(engine, &id))
+        .unwrap()
 }
 
 fn written(harness: &egui_kittest::Harness<'_, Bench>) -> usize {
-    harness
-        .state()
-        .state
-        .notes_query
-        .view()
-        .unwrap()
-        .cards()
-        .count()
+    harness.state().state.notes_query.view().unwrap().cards().count()
 }
 
 fn is_open(harness: &egui_kittest::Harness<'_, Bench>) -> bool {
-    harness
-        .query_by(|node| node.author_id() == Some("editor-title"))
-        .is_some()
+    harness.query_by(|node| node.author_id() == Some("editor-title")).is_some()
 }
 
 /// The menu's entry, not the rail's row of the same name under the editor.
@@ -42,9 +31,7 @@ fn menu_entry(harness: &mut egui_kittest::Harness<'_, Bench>, name: &str) {
 
 fn type_into(harness: &mut egui_kittest::Harness<'_, Bench>, id: &str, text: &str) {
     click_id(harness, id);
-    harness
-        .get_by(|node| node.author_id() == Some(id))
-        .type_text(text);
+    harness.get_by(|node| node.author_id() == Some(id)).type_text(text);
     settle(harness);
 }
 
@@ -201,11 +188,7 @@ fn folding_the_header_leaves_its_summary_and_is_remembered() {
     click_id(&mut harness, "note-card-open");
     click_id(&mut harness, "editor-fold-header");
 
-    assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("editor-source"))
-            .is_none()
-    );
+    assert!(harness.query_by(|node| node.author_id() == Some("editor-source")).is_none());
     harness.get_by(|node| node.author_id() == Some("editor-header-summary"));
     assert!(harness.state().state.settings.editor_header_folded);
     click_id(&mut harness, "editor-header-summary");
@@ -250,10 +233,7 @@ fn a_deadline_picked_makes_the_note_due_and_clearing_it_makes_it_permanent() {
         panic!("the note has no deadline");
     };
     let today = chrono::Local::now().date_naive();
-    assert_eq!(
-        at.with_timezone(&chrono::Local).date_naive(),
-        today + chrono::Days::new(8)
-    );
+    assert_eq!(at.with_timezone(&chrono::Local).date_naive(), today + chrono::Days::new(8));
     harness.get_by(|node| node.author_id() == Some("editor-lifecycle"));
 
     click_id(&mut harness, "editor-deadline");
@@ -277,9 +257,7 @@ fn a_day_of_the_month_is_picked_by_the_pointer_and_delete_clears_it() {
     let day = chrono::Local::now().date_naive().with_day(1).unwrap() + chrono::Months::new(1);
     let label = i18n::format::date_long(day, i18n::Language::En);
     harness
-        .get_by(|node| {
-            node.author_id() == Some("date-day") && node.label().as_deref() == Some(&label)
-        })
+        .get_by(|node| node.author_id() == Some("date-day") && node.label().as_deref() == Some(&label))
         .click();
     settle(&mut harness);
     let NoteLifecycle::Expires { at } = stored(&harness, &id).lifecycle else {
@@ -287,9 +265,7 @@ fn a_day_of_the_month_is_picked_by_the_pointer_and_delete_clears_it() {
     };
     assert_eq!(at.with_timezone(&chrono::Local).date_naive(), day);
 
-    harness
-        .get_by(|node| node.author_id() == Some("editor-deadline"))
-        .focus();
+    harness.get_by(|node| node.author_id() == Some("editor-deadline")).focus();
     harness.key_press(egui::Key::Delete);
     settle(&mut harness);
     assert_eq!(stored(&harness, &id).lifecycle, NoteLifecycle::Permanent);
@@ -301,10 +277,7 @@ fn a_note_is_filed_moved_and_prioritised_from_its_header() {
     use engine::notes::priority::Priority;
     let (backend, profile) = testing::unlocked();
     let note = testing::note(&backend, "psql");
-    let home = crate::notes::bench::spaces_of_backend(&backend)
-        .into_iter()
-        .next()
-        .unwrap();
+    let home = crate::notes::bench::spaces_of_backend(&backend).into_iter().next().unwrap();
     folder(&backend, &home, None, "Databases");
     space(&backend, "Archive");
     let id = note.id.clone();
@@ -335,10 +308,7 @@ fn a_draft_filed_prioritised_and_moved_is_written_with_all_of_it() {
     use engine::notes::priority::Priority;
     let (backend, profile) = testing::unlocked();
     testing::note(&backend, "psql");
-    let home = crate::notes::bench::spaces_of_backend(&backend)
-        .into_iter()
-        .next()
-        .unwrap();
+    let home = crate::notes::bench::spaces_of_backend(&backend).into_iter().next().unwrap();
     folder(&backend, &home, None, "Databases");
     space(&backend, "Archive");
     let mut harness = area(backend, profile);
@@ -395,9 +365,7 @@ fn copying_from_the_editor_writes_first_and_full_screen_is_remembered() {
 
     click_id(&mut harness, "note-card-open");
     type_into(&mut harness, "editor-body", "\nSELECT 2;");
-    harness
-        .get_by(|node| node.author_id() == Some("editor-copy"))
-        .click();
+    harness.get_by(|node| node.author_id() == Some("editor-copy")).click();
     let mut copied = None;
     for _ in 0..60 {
         harness.step();
@@ -430,16 +398,9 @@ fn expanded_the_note_leaves_the_header_and_its_sidebar_toggle_in_reach() {
     click_id(&mut harness, "note-card-open");
     click_id(&mut harness, "editor-fullscreen");
 
-    let toggle = harness
-        .get_by(|node| node.author_id() == Some("library-rail-toggle"))
-        .rect();
-    let expand = harness
-        .get_by(|node| node.author_id() == Some("editor-fullscreen"))
-        .rect();
-    assert!(
-        toggle.bottom() < expand.top(),
-        "{toggle:?} above {expand:?}"
-    );
+    let toggle = harness.get_by(|node| node.author_id() == Some("library-rail-toggle")).rect();
+    let expand = harness.get_by(|node| node.author_id() == Some("editor-fullscreen")).rect();
+    assert!(toggle.bottom() < expand.top(), "{toggle:?} above {expand:?}");
     click_id(&mut harness, "library-rail-toggle");
 
     assert!(!harness.state().state.settings.rail_shown);
@@ -447,9 +408,7 @@ fn expanded_the_note_leaves_the_header_and_its_sidebar_toggle_in_reach() {
 }
 
 /// Wide enough for the panel beside two columns of cards.
-fn wide(
-    mut harness: egui_kittest::Harness<'static, Bench>,
-) -> egui_kittest::Harness<'static, Bench> {
+fn wide(mut harness: egui_kittest::Harness<'static, Bench>) -> egui_kittest::Harness<'static, Bench> {
     harness.set_size(egui::vec2(1_440.0, 800.0));
     settle(&mut harness);
     harness
@@ -471,13 +430,7 @@ fn the_header_spans_the_area_whether_the_note_is_beside_the_cards_or_expanded() 
     testing::note(&backend, "psql");
     let mut harness = wide(area(backend, profile));
     let controls = |harness: &egui_kittest::Harness<'_, Bench>| {
-        [
-            "new-note",
-            "search-input",
-            "facets-toggle",
-            "library-rail-toggle",
-        ]
-        .map(|id| rect_of(harness, id))
+        ["new-note", "search-input", "facets-toggle", "library-rail-toggle"].map(|id| rect_of(harness, id))
     };
     let closed = controls(&harness);
 
@@ -509,11 +462,7 @@ fn a_note_opens_beside_the_cards_and_expands_over_them() {
 
     click_id(&mut harness, "editor-fullscreen");
     assert_eq!(cards(&harness), 0);
-    assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("editor-breadcrumb"))
-            .is_some()
-    );
+    assert!(harness.query_by(|node| node.author_id() == Some("editor-breadcrumb")).is_some());
 
     click_id(&mut harness, "editor-back-to-cards");
     assert_eq!(cards(&harness), 1);
@@ -529,9 +478,7 @@ fn moving_to_another_note_keeps_the_panel_in_place() {
     testing::note(&backend, "second");
     let mut harness = wide(area(backend, profile));
     harness
-        .get_by(|node| {
-            node.author_id() == Some("note-card-open") && node.label().as_deref() == Some("first")
-        })
+        .get_by(|node| node.author_id() == Some("note-card-open") && node.label().as_deref() == Some("first"))
         .click();
     settle(&mut harness);
     let header = rect_of(&harness, "new-note");
@@ -545,12 +492,7 @@ fn moving_to_another_note_keeps_the_panel_in_place() {
         harness.step();
         let now = rect_of(&harness, "new-note");
         assert_eq!(now, header, "the cards' width moved at frame {frame}");
-        let read = harness
-            .state()
-            .state
-            .editor
-            .opened()
-            .and_then(|open| open.note());
+        let read = harness.state().state.editor.opened().and_then(|open| open.note());
         if read.is_some_and(|note| note.title == "second") {
             return;
         }
@@ -643,16 +585,10 @@ fn j_and_k_step_through_the_cards_and_escape_steps_back() {
 
     harness.key_press(egui::Key::J);
     settle(&mut harness);
-    assert_eq!(
-        harness.state().state.editor.open_id(),
-        Some(order[1].as_str())
-    );
+    assert_eq!(harness.state().state.editor.open_id(), Some(order[1].as_str()));
     harness.key_press(egui::Key::K);
     settle(&mut harness);
-    assert_eq!(
-        harness.state().state.editor.open_id(),
-        Some(order[0].as_str())
-    );
+    assert_eq!(harness.state().state.editor.open_id(), Some(order[0].as_str()));
 
     click_id(&mut harness, "editor-fullscreen");
     let position = harness
@@ -662,10 +598,7 @@ fn j_and_k_step_through_the_cards_and_escape_steps_back() {
         .unwrap_or_default();
     assert_eq!(position, "1 / 3");
     click_id(&mut harness, "editor-next");
-    assert_eq!(
-        harness.state().state.editor.open_id(),
-        Some(order[1].as_str())
-    );
+    assert_eq!(harness.state().state.editor.open_id(), Some(order[1].as_str()));
 
     // Stepped to, the note leaves the focus where it was: one Escape leaves full screen.
     harness.key_press(egui::Key::Escape);
@@ -696,9 +629,7 @@ fn full_header(width: f32) -> egui_kittest::Harness<'static, Bench> {
         let lines = engine::folders::board::PreviewLines::default();
         let ids = std::slice::from_ref(&note);
         engine::folders::file_notes(engine, ids, Some(&folder.id), lines)?;
-        let at = chrono::DateTime::parse_from_rfc3339("2026-12-24T22:00:00Z")
-            .unwrap()
-            .to_utc();
+        let at = chrono::DateTime::parse_from_rfc3339("2026-12-24T22:00:00Z").unwrap().to_utc();
         let long = "a-tag-longer-than-a-whole-line-of-the-panel-at-its-narrowest-which-is-cut";
         let tags = ["infrastructure", "certificates", "staging", "openssl", long];
         engine::notes::update_note(
@@ -732,11 +663,7 @@ fn everything_of_the_header_is_inside_the_panel_at_its_narrowest() {
     // Beside the cards, then over them in the narrowest window.
     for width in [1_220.0, 640.0] {
         let harness = full_header(width);
-        let count = |id: &str| {
-            harness
-                .query_all_by(|node| node.author_id() == Some(id))
-                .count()
-        };
+        let count = |id: &str| harness.query_all_by(|node| node.author_id() == Some(id)).count();
         assert_eq!(count("editor-tag"), 5);
         assert_eq!(count("attachment-remove"), 2);
         for id in ["editor-lifecycle", "editor-deadline", "editor-folder"] {
@@ -747,11 +674,7 @@ fn everything_of_the_header_is_inside_the_panel_at_its_narrowest() {
             node.author_id()
                 .is_some_and(|id| id.starts_with("editor-") || id.starts_with("attachment-"))
         }) {
-            let id = node
-                .accesskit_node()
-                .author_id()
-                .unwrap_or_default()
-                .to_owned();
+            let id = node.accesskit_node().author_id().unwrap_or_default().to_owned();
             let rect = node.rect();
             assert!(
                 rect.right() <= width && (rect.left() >= left || id == "editor-panel-edge"),
@@ -802,15 +725,8 @@ fn beside_the_cards_the_seldom_used_wait_in_the_menu() {
         .query_all_by(|node| node.author_id() == Some("note-card"))
         .map(|node| node.rect())
         .collect();
-    assert!(
-        cards.len() == 2 && (cards[0].top() - cards[1].top()).abs() < 1.0,
-        "{cards:?}"
-    );
-    assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("editor-delete"))
-            .is_none()
-    );
+    assert!(cards.len() == 2 && (cards[0].top() - cards[1].top()).abs() < 1.0, "{cards:?}");
+    assert!(harness.query_by(|node| node.author_id() == Some("editor-delete")).is_none());
 
     click_id(&mut harness, "editor-more");
     click_id(&mut harness, "editor-delete");
@@ -857,9 +773,7 @@ fn the_panels_edge_moves_and_the_cards_follow() {
     });
     harness.run_steps(1);
     for step in 1..=8_u8 {
-        harness.event(egui::Event::PointerMoved(
-            edge + egui::vec2(20.0 * f32::from(step), 0.0),
-        ));
+        harness.event(egui::Event::PointerMoved(edge + egui::vec2(20.0 * f32::from(step), 0.0)));
         harness.run_steps(1);
     }
     harness.event(egui::Event::PointerButton {
@@ -892,11 +806,7 @@ fn expanded_the_details_stand_beside_the_body_and_can_be_put_away() {
     );
 
     click_id(&mut harness, "editor-details");
-    assert!(
-        harness
-            .query_by(|node| node.author_id() == Some("editor-space"))
-            .is_none()
-    );
+    assert!(harness.query_by(|node| node.author_id() == Some("editor-space")).is_none());
     assert!(!harness.state().state.settings.editor_details_open);
 }
 
@@ -910,4 +820,42 @@ fn expanded_without_room_for_the_details_the_header_holds_them() {
     click_id(&mut harness, "editor-fullscreen");
 
     assert!(rect_of(&harness, "editor-space").bottom() < rect_of(&harness, "editor-body").top());
+}
+
+#[test]
+fn a_tag_is_taken_off_by_its_cross() {
+    let (backend, profile) = testing::unlocked();
+    let id = testing::note(&backend, "psql").id.clone();
+    let patch = engine::notes::model::NotePatch {
+        tags: Some(vec!["db".to_owned(), "ops".to_owned()]),
+        ..Default::default()
+    };
+    let at = id.clone();
+    engine::db::run_here(backend.engine(), move |engine| engine::notes::update_note(engine, &at, &patch))
+        .unwrap();
+    let mut harness = crate::notes::bench::expanded_area(backend, profile);
+    click_id(&mut harness, "note-card-open");
+    harness
+        .query_all_by(|node| node.author_id() == Some("editor-tag-remove"))
+        .next()
+        .unwrap()
+        .click();
+    settle(&mut harness);
+
+    assert_eq!(stored(&harness, &id).tags, ["ops"]);
+}
+
+/// Enter keeps the field for the next one.
+#[test]
+fn tags_are_added_one_after_the_other() {
+    let (backend, profile) = testing::unlocked();
+    let id = testing::note(&backend, "psql").id.clone();
+    let mut harness = crate::notes::bench::expanded_area(backend, profile);
+    click_id(&mut harness, "note-card-open");
+    click_id(&mut harness, "editor-tag-add");
+    for tag in ["db", "ops"] {
+        crate::notes::bench::type_and_enter(&mut harness, "editor-tag-add", tag);
+    }
+
+    assert_eq!(stored(&harness, &id).tags, ["db", "ops"]);
 }

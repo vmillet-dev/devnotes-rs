@@ -93,7 +93,7 @@ impl PaletteState {
         self.open
     }
 
-    pub fn from_elsewhere(&self) -> bool {
+    pub fn is_from_elsewhere(&self) -> bool {
         self.from_elsewhere
     }
 
@@ -128,10 +128,7 @@ impl PaletteState {
                 _ => None,
             })
             .collect();
-        let narrowed = self
-            .chips
-            .iter()
-            .any(|chip| !matches!(chip, Chip::Scope(_)));
+        let narrowed = self.chips.iter().any(|chip| !matches!(chip, Chip::Scope(_)));
         if scoped.is_empty() && !narrowed {
             return true;
         }
@@ -147,10 +144,7 @@ impl PaletteState {
     /// The requests found, ranked; none while a list of chips is offered.
     pub fn requests(&self) -> &[RequestHit] {
         let wanted = matches!(self.mode(), Mode::Search(_)) && self.searched(Scope::Requests);
-        self.requests
-            .value()
-            .filter(|_| wanted)
-            .map_or(&[], Vec::as_slice)
+        self.requests.value().filter(|_| wanted).map_or(&[], Vec::as_slice)
     }
 
     /// Opens on the recent notes: reopening without typing has a meaning.
@@ -181,8 +175,7 @@ impl PaletteState {
     /// The word that asked for it leaves the field. A second space takes the place of the first.
     pub fn add_chip(&mut self, chip: Chip) {
         self.chips.retain(|other| {
-            other != &chip
-                && !(matches!(chip, Chip::Space { .. }) && matches!(other, Chip::Space { .. }))
+            other != &chip && !(matches!(chip, Chip::Space { .. }) && matches!(other, Chip::Space { .. }))
         });
         self.chips.push(chip);
         let kept = match self.text.rfind(char::is_whitespace) {
@@ -245,20 +238,13 @@ impl PaletteState {
                 _ => None,
             })
             .collect();
-        self.cell.want(Params {
-            term: self.term.clone(),
-            space,
-            tags,
-            pinned_first,
-            revision,
-        });
         self.cell
-            .update(|params| api::notes::query(backend, query(&params, now)));
+            .want(Params { term: self.term.clone(), space, tags, pinned_first, revision });
+        self.cell.update(|params| api::notes::query(backend, query(&params, now)));
         if matches!(self.mode(), Mode::Search(_)) && self.searched(Scope::Requests) {
             self.requests.want((self.term.clone(), revision));
         }
-        self.requests
-            .update(|(term, _)| api::http::search_requests(backend, term));
+        self.requests.update(|(term, _)| api::http::search_requests(backend, term));
     }
 }
 
@@ -303,10 +289,7 @@ mod tests {
 
     #[test]
     fn a_chip_takes_the_word_that_asked_for_it_and_narrows_to_notes() {
-        let mut palette = PaletteState {
-            text: "reset #op".into(),
-            ..PaletteState::default()
-        };
+        let mut palette = PaletteState { text: "reset #op".into(), ..PaletteState::default() };
         palette.add_chip(Chip::Tag("ops".into()));
 
         assert_eq!(palette.text(), "reset");
@@ -317,10 +300,7 @@ mod tests {
     #[test]
     fn a_second_space_takes_the_first_one_s_place() {
         let mut palette = PaletteState::default();
-        let space = |id: &str| Chip::Space {
-            id: id.into(),
-            name: id.into(),
-        };
+        let space = |id: &str| Chip::Space { id: id.into(), name: id.into() };
         palette.add_chip(space("a"));
         palette.add_chip(space("b"));
 

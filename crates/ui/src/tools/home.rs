@@ -5,8 +5,8 @@ mod hits;
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::{
-    Color32, CornerRadius, FontFamily, Id, Key, Modifiers, Pos2, Rect, Response, Role, Sense,
-    Stroke, Ui, UiBuilder, Vec2, WidgetInfo,
+    Color32, CornerRadius, FontFamily, Id, Key, Modifiers, Pos2, Rect, Response, Role, Sense, Stroke, Ui,
+    UiBuilder, Vec2, WidgetInfo,
 };
 use i18n::{Language, Message, keys};
 
@@ -58,22 +58,13 @@ struct Panel {
     tools: Vec<&'static ToolEntry>,
 }
 
-pub(super) fn show(
-    ui: &mut Ui,
-    rest: Rect,
-    state: &AppState,
-    view: &mut HomeView,
-    actions: &mut Actions,
-) {
+pub(super) fn show(ui: &mut Ui, rest: Rect, state: &AppState, view: &mut HomeView, actions: &mut Actions) {
     let (mut row, body) = bar(ui, rest, state, actions);
     empty_on_escape(ui, view);
     let field = head(&mut row, state, view, actions);
     view.typing = widgets::takes_keys(ui, &field);
     let found = panels(state, view);
-    let first = view
-        .searching()
-        .then(|| found.first()?.tools.first().copied())
-        .flatten();
+    let first = view.searching().then(|| found.first()?.tools.first().copied()).flatten();
     let mut content = ui.new_child(UiBuilder::new().max_rect(body));
     view.results.clear();
     view.references.search(view.search.trim(), state.language);
@@ -102,11 +93,7 @@ pub(super) fn show(
 /// The panels a search or a filter leaves, in the home's order.
 fn panels(state: &AppState, view: &HomeView) -> Vec<Panel> {
     let query = api::tools::fold(view.search.trim());
-    let only = if view.searching() {
-        None
-    } else {
-        state.tools.filter()
-    };
+    let only = if view.searching() { None } else { state.tools.filter() };
     let language = state.language;
     let shown = |tool: &ToolEntry| {
         (only != Some(Filter::Favourites) || state.tools.is_favourite(tool.id))
@@ -117,10 +104,7 @@ fn panels(state: &AppState, view: &HomeView) -> Vec<Panel> {
         .filter(|category| !matches!(only, Some(Filter::Category(wanted)) if wanted != *category))
         .map(|category| Panel {
             category,
-            tools: TOOLS
-                .iter()
-                .filter(|tool| tool.category == category && shown(tool))
-                .collect(),
+            tools: TOOLS.iter().filter(|tool| tool.category == category && shown(tool)).collect(),
         })
         .filter(|panel| !panel.tools.is_empty())
         .collect()
@@ -143,23 +127,12 @@ fn head(ui: &mut Ui, state: &AppState, view: &mut HomeView, actions: &mut Action
     let language = state.language;
     let tr = |key| i18n::translate(language, key, &[]);
     let title = tr(keys::tools::TITLE);
-    let galley = widgets::text(
-        ui,
-        &title,
-        font::HEADING,
-        700.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    let galley = widgets::text(ui, &title, font::HEADING, 700.0, FontFamily::Proportional, p.text_0);
     let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Heading, true, &title));
     ui.painter().galley(rect.min, galley, p.text_0);
     let width = 380.0_f32.min(ui.max_rect().width() * 0.4);
-    let hidden = if state.settings.rail_shown || view.searching() {
-        None
-    } else {
-        state.tools.filter()
-    };
+    let hidden = if state.settings.rail_shown || view.searching() { None } else { state.tools.filter() };
     let room = ui.available_width() - width - 16.0;
     match hidden {
         Some(filter) => filtered(ui, filter, language, actions),
@@ -168,20 +141,13 @@ fn head(ui: &mut Ui, state: &AppState, view: &mut HomeView, actions: &mut Action
     ui.add_space((ui.available_width() - width).max(0.0));
     let searched = ui
         .scope(|ui| {
-            let (hint, keys_said) = (
-                tr(keys::tools::SEARCH_PLACEHOLDER),
-                tr(keys::tools::SEARCH_KEYS),
-            );
-            SearchField::new(
-                &mut view.search,
-                &tr(keys::tools::SEARCH_LABEL),
-                "tools-search",
-            )
-            .hint(&hint)
-            .key(&keys_said)
-            .clear(&tr(keys::notes::CLEAR_SEARCH), "tools-search-clear")
-            .width(width)
-            .show(ui)
+            let (hint, keys_said) = (tr(keys::tools::SEARCH_PLACEHOLDER), tr(keys::tools::SEARCH_KEYS));
+            SearchField::new(&mut view.search, &tr(keys::tools::SEARCH_LABEL), "tools-search")
+                .hint(&hint)
+                .key(&keys_said)
+                .clear(&tr(keys::notes::CLEAR_SEARCH), "tools-search-clear")
+                .width(width)
+                .show(ui)
         })
         .inner;
     if searched.cleared {
@@ -198,18 +164,13 @@ fn head(ui: &mut Ui, state: &AppState, view: &mut HomeView, actions: &mut Action
 fn subtitle(ui: &mut Ui, language: Language, room: f32) {
     let p = palette(ui.ctx());
     let count = u32::try_from(TOOLS.len()).unwrap_or(u32::MAX);
-    let words = Message::new(keys::tools::COUNT)
-        .with("count", count)
-        .text(language);
+    let words = Message::new(keys::tools::COUNT).with("count", count).text(language);
     let galley = widgets::one_line(ui, &words, (font::LABEL, 400.0), p.text_2, room);
     let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
     address(ui, &response, "tools-count");
     ui.painter().galley(rect.min, galley, p.text_2);
-    widgets::tooltip(
-        response,
-        &i18n::translate(language, keys::tools::OFFLINE, &[]),
-    );
+    widgets::tooltip(response, &i18n::translate(language, keys::tools::OFFLINE, &[]));
 }
 
 /// The rail is what says which category is showing: without it, the filter would be invisible.
@@ -220,27 +181,13 @@ fn filtered(ui: &mut Ui, filter: Filter, language: Language, actions: &mut Actio
         Filter::Favourites => keys::tools::favourites::TITLE,
     };
     let words = format!("› {}", i18n::translate(language, name, &[]));
-    let galley = widgets::text(
-        ui,
-        &words,
-        font::SUBTITLE,
-        600.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    let galley = widgets::text(ui, &words, font::SUBTITLE, 600.0, FontFamily::Proportional, p.text_0);
     let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
     address(ui, &response, "tools-category-shown");
     ui.painter().galley(rect.min, galley, p.text_0);
     let all = i18n::translate(language, keys::tools::ALL, &[]);
-    let back = widgets::text(
-        ui,
-        &all,
-        font::BODY,
-        400.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let back = widgets::text(ui, &all, font::BODY, 400.0, FontFamily::Proportional, p.text_2);
     let response = interact(
         ui,
         back.size() + Vec2::new(12.0, 0.0),
@@ -252,8 +199,7 @@ fn filtered(ui: &mut Ui, filter: Filter, language: Language, actions: &mut Actio
     let ink = towards(p.text_2, p.text_0, hovered(ui, &response));
     let at = response.rect.center() - back.size() / 2.0;
     let line = at.y + back.size().y;
-    ui.painter()
-        .hline(at.x..=at.x + back.size().x, line, (1.0, ink));
+    ui.painter().hline(at.x..=at.x + back.size().x, line, (1.0, ink));
     ui.painter().galley(at, back, ink);
     if response.clicked() {
         actions.push(Asked::Tools(Action::Home(None)));
@@ -289,10 +235,7 @@ fn favourites(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
         return;
     }
     let language = state.language;
-    section_title(
-        ui,
-        &i18n::translate(language, keys::tools::favourites::TITLE, &[]),
-    );
+    section_title(ui, &i18n::translate(language, keys::tools::favourites::TITLE, &[]));
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::splat(gap::CONTROLS);
         for tool in tools {
@@ -333,34 +276,17 @@ fn recents(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
     ui.add_space(SECTION_GAP);
 }
 
-fn chip(
-    ui: &mut Ui,
-    tool: &ToolEntry,
-    language: Language,
-    when: Option<&str>,
-    author_id: &str,
-) -> Response {
+fn chip(ui: &mut Ui, tool: &ToolEntry, language: Language, when: Option<&str>, author_id: &str) -> Response {
     let p = palette(ui.ctx());
     let name = tool.name(language);
     let galley = widgets::wrapped(ui, &name, (font::BODY, 400.0), p.text_0, f32::INFINITY);
-    let when = when.map(|when| {
-        widgets::text(
-            ui,
-            when,
-            font::META,
-            400.0,
-            FontFamily::Proportional,
-            p.text_2,
-        )
-    });
+    let when =
+        when.map(|when| widgets::text(ui, when, font::META, 400.0, FontFamily::Proportional, p.text_2));
     let room = when.as_ref().map_or(0.0, |when| when.size().x + 8.0);
     let corner = CornerRadius::same(radius::MENU);
     let response = interact(
         ui,
-        Vec2::new(
-            10.0 + 8.0 + 8.0 + galley.size().x + room + 14.0,
-            galley.size().y + 16.0,
-        ),
+        Vec2::new(10.0 + 8.0 + 8.0 + galley.size().x + room + 14.0, galley.size().y + 16.0),
         Sense::click(),
         author_id,
         || WidgetInfo::labeled(Role::Button, true, &name),
@@ -368,13 +294,8 @@ fn chip(
     );
     let rect = response.rect;
     let edge = towards(p.line_soft, p.amber_dim, hovered(ui, &response));
-    ui.painter().rect(
-        rect,
-        corner,
-        p.bg_1,
-        Stroke::new(1.0, edge),
-        egui::StrokeKind::Inside,
-    );
+    ui.painter()
+        .rect(rect, corner, p.bg_1, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
     let middle = rect.center().y;
     let dot = Rect::from_center_size(Pos2::new(rect.left() + 14.0, middle), Vec2::splat(8.0));
     ui.painter()
@@ -392,11 +313,7 @@ fn chip(
 
 /// As many columns of at least `min` as `width` holds, `gap` between each; never none.
 fn column_count(width: f32, min: f32, gap: f32) -> usize {
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a few columns"
-    )]
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a few columns")]
     let count = ((width + gap) / (min + gap)).floor() as usize;
     count.max(1)
 }
@@ -481,10 +398,7 @@ fn panel_of(
             let last = panel.tools.len() - 1;
             for (rank, tool) in panel.tools.iter().copied().enumerate() {
                 let is_first = first.is_some_and(|it| std::ptr::eq(it, tool));
-                let place = Place {
-                    first: is_first,
-                    last: rank == last,
-                };
+                let place = Place { first: is_first, last: rank == last };
                 tool_row(ui, state, view, (tool, place), actions);
             }
         });
@@ -494,41 +408,20 @@ fn panel_head(ui: &mut Ui, panel: &Panel, language: Language) {
     let p = palette(ui.ctx());
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 53.0), Sense::hover());
-    ui.painter()
-        .hline(rect.x_range(), rect.bottom() - 0.5, (1.0, p.line_soft));
+    ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, (1.0, p.line_soft));
     let hue = panel.category.hue(p);
     let tile = Rect::from_min_size(rect.min + Vec2::new(14.0, 12.0), Vec2::splat(28.0));
-    ui.painter().rect_filled(
-        tile,
-        CornerRadius::same(radius::CONTROL),
-        hue.gamma_multiply(0.15),
-    );
+    ui.painter()
+        .rect_filled(tile, CornerRadius::same(radius::CONTROL), hue.gamma_multiply(0.15));
     let glyph = Rect::from_center_size(tile.center(), Vec2::splat(15.0));
     icons::paint(ui, glyph, panel.category.icon(), hue);
     let name = i18n::translate(language, panel.category.name(), &[]);
-    let galley = widgets::text(
-        ui,
-        &name,
-        font::READING,
-        700.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    let galley = widgets::text(ui, &name, font::READING, 700.0, FontFamily::Proportional, p.text_0);
     let at = Pos2::new(tile.right() + 10.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, p.text_0);
     let count = panel.tools.len().to_string();
-    let galley = widgets::text(
-        ui,
-        &count,
-        font::META,
-        400.0,
-        FontFamily::Monospace,
-        p.text_2,
-    );
-    let at = Pos2::new(
-        rect.right() - 14.0 - galley.size().x,
-        rect.center().y - galley.size().y / 2.0,
-    );
+    let galley = widgets::text(ui, &count, font::META, 400.0, FontFamily::Monospace, p.text_2);
+    let at = Pos2::new(rect.right() - 14.0 - galley.size().x, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, p.text_2);
 }
 
@@ -553,23 +446,10 @@ fn tool_row(
     let name = tool.name(language);
     let room = width - 14.0 - 44.0;
     let title = widgets::wrapped(ui, &name, (font::READING, 600.0), p.text_0, room);
-    let line = widgets::wrapped(
-        ui,
-        &tool.line(language),
-        (font::CONTROL, 400.0),
-        p.text_2,
-        room,
-    );
+    let line = widgets::wrapped(ui, &tool.line(language), (font::CONTROL, 400.0), p.text_2, room);
     let height = 10.0 + title.size().y + 3.0 + line.size().y + 10.0;
-    let corner = if place.last {
-        CornerRadius {
-            sw: 12,
-            se: 12,
-            ..CornerRadius::ZERO
-        }
-    } else {
-        CornerRadius::ZERO
-    };
+    let corner =
+        if place.last { CornerRadius { sw: 12, se: 12, ..CornerRadius::ZERO } } else { CornerRadius::ZERO };
     let response = interact(
         ui,
         Vec2::new(width, height),
@@ -583,8 +463,7 @@ fn tool_row(
     let fill = towards(Color32::TRANSPARENT, p.bg_2, hovered(ui, &response));
     ui.painter().rect_filled(rect, corner, fill);
     if !place.last {
-        ui.painter()
-            .hline(rect.x_range(), rect.bottom() - 0.5, (1.0, p.bg_2));
+        ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, (1.0, p.bg_2));
     }
     let left = rect.left() + 14.0;
     let title_size = title.size();
@@ -592,11 +471,7 @@ fn tool_row(
     let below = rect.top() + 10.0 + title_size.y + 3.0;
     line.paint(ui, Pos2::new(left, below), p.text_2);
     if place.first {
-        enter_mark(
-            ui,
-            Pos2::new(left + title_size.x + 6.0, rect.top() + 9.0),
-            language,
-        );
+        enter_mark(ui, Pos2::new(left + title_size.x + 6.0, rect.top() + 9.0), language);
     }
     if response.clicked() {
         actions.push(Asked::Tools(Action::Open(tool.id)));
@@ -634,10 +509,7 @@ fn tool_star(
     actions: &mut Actions,
 ) {
     let on = state.tools.is_favourite(tool.id);
-    let place = Rect::from_min_size(
-        row.rect.right_top() + Vec2::new(-36.0, 8.0),
-        Vec2::splat(28.0),
-    );
+    let place = Rect::from_min_size(row.rect.right_top() + Vec2::new(-36.0, 8.0), Vec2::splat(28.0));
     let mut layer = ui.new_child(UiBuilder::new().max_rect(place));
     let id = layer.next_auto_id();
     let lit = on || ui.rect_contains_pointer(row.rect) || ui.memory(|memory| memory.has_focus(id));
@@ -646,23 +518,13 @@ fn tool_star(
         .with("name", name)
         .text(state.language);
     let author = format!("tools-entry-star-{}", tool.id);
-    if star(
-        &mut layer,
-        on,
-        &label,
-        &author,
-        &star_hint(state.language, on),
-    )
-    .clicked()
-    {
+    if star(&mut layer, on, &label, &author, &star_hint(state.language, on)).clicked() {
         actions.push(Asked::Tools(Action::ToggleFavourite(tool.id)));
     }
 }
 
 fn no_match(ui: &mut Ui, language: Language, query: &str) {
-    let words = Message::new(keys::tools::NO_MATCH)
-        .with("query", query)
-        .text(language);
+    let words = Message::new(keys::tools::NO_MATCH).with("query", query).text(language);
     let room = ui.available_rect_before_wrap();
     widgets::empty_state(ui, room, (&words, "tools-no-match"), &[]);
 }

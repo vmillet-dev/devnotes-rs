@@ -9,6 +9,7 @@ use crate::db::lock;
 use crate::error::AppError;
 use crate::index::Changed;
 use crate::notes::model::HeldNotes;
+use crate::sensitive::Sensitive;
 use model::{Space, SpaceContents, SpaceDraft};
 
 pub fn list_spaces(engine: &Engine) -> Result<Vec<Space>, AppError> {
@@ -24,7 +25,9 @@ pub fn create_space(engine: &Engine, draft: &SpaceDraft) -> Result<Space, AppErr
 
     let mut connection = lock(db)?;
 
-    Ok(store::create(&mut connection, &name)?)
+    let space = store::create(&mut connection, &name)?;
+    log::info!("created space {} {}", space.id, Sensitive(&space.name));
+    Ok(space)
 }
 
 pub fn rename_space(engine: &Engine, id: &str, draft: &SpaceDraft) -> Result<Space, AppError> {
@@ -33,14 +36,18 @@ pub fn rename_space(engine: &Engine, id: &str, draft: &SpaceDraft) -> Result<Spa
 
     let mut connection = lock(db)?;
 
-    Ok(store::rename(&mut connection, id, &name)?)
+    let space = store::rename(&mut connection, id, &name)?;
+    log::info!("space {id} renamed {}", Sensitive(&space.name));
+    Ok(space)
 }
 
 pub fn pin_space(engine: &Engine, id: &str, pinned: bool) -> Result<Space, AppError> {
     let db = &engine.db;
     let mut connection = lock(db)?;
 
-    Ok(store::set_pinned(&mut connection, id, pinned)?)
+    let space = store::set_pinned(&mut connection, id, pinned)?;
+    log::info!("space {id} {}", if pinned { "pinned" } else { "unpinned" });
+    Ok(space)
 }
 
 /// What deleting the space would move and take, for the confirmation that comes first.
@@ -59,7 +66,11 @@ pub fn delete_space(
     target_space_id: &str,
     held: HeldNotes,
 ) -> Result<u32, AppError> {
-    engine.write(|db| {
+    let held_where = match held {
+        HeldNotes::Keep => "moved into",
+        HeldNotes::Trash => "to the trash, restored into",
+    };
+    let moved = engine.write(|db| {
         // A space as its own refuge would see its notes swept away by the cascade right
         // after the transfer.
         model::validate_move_target(id, target_space_id)?;
@@ -70,5 +81,7 @@ pub fn delete_space(
         let moved = store::delete(&mut connection, id, target_space_id, trashed_at)?;
         let changed = Changed::everything();
         Ok((count(moved), changed))
-    })
+    })?;
+    log::info!("space {id} deleted, its {moved} notes {held_where} {target_space_id}");
+    Ok(moved)
 }

@@ -12,8 +12,7 @@ use std::ops::Range;
 
 use egui::text::CCursor;
 use egui::{
-    Color32, FontFamily, FontId, Galley, Id, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2,
-    WidgetInfo,
+    Color32, FontFamily, FontId, Galley, Id, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2, WidgetInfo,
 };
 use text::{Buffer, Selection};
 
@@ -68,10 +67,7 @@ pub struct Editor {
 
 impl Editor {
     pub fn new(text: &str) -> Self {
-        Self {
-            buffer: Buffer::new(text),
-            ..Self::default()
-        }
+        Self { buffer: Buffer::new(text), ..Self::default() }
     }
 
     pub fn text(&self) -> String {
@@ -95,11 +91,7 @@ impl Editor {
 
     /// The lines the last frame drew; a first screenful before any.
     pub fn visible_lines(&self) -> Range<usize> {
-        if self.visible.is_empty() {
-            0..self.buffer.line_count().min(80)
-        } else {
-            self.visible.clone()
-        }
+        if self.visible.is_empty() { 0..self.buffer.line_count().min(80) } else { self.visible.clone() }
     }
 
     /// The selection brought into view at the next frame.
@@ -114,10 +106,7 @@ impl Editor {
 
     /// `range` selected and shown.
     pub fn select(&mut self, range: Range<usize>) {
-        self.buffer.select(Selection {
-            anchor: range.start,
-            head: range.end,
-        });
+        self.buffer.select(Selection { anchor: range.start, head: range.end });
         self.reveal = true;
     }
 }
@@ -125,10 +114,7 @@ impl Editor {
 /// ⚠️ An id of its own, not the next automatic one: a bar opening above would change it, and the
 /// text would lose the focus as the bar closes.
 fn text_surface(ui: &Ui, visible: Rect, id: Id) -> Response {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "named and addressed by the view, as the text"
-    )]
+    #[expect(clippy::disallowed_methods, reason = "named and addressed by the view, as the text")]
     let surface = ui.interact(visible, id.with("text"), Sense::click_and_drag());
     if surface.hovered() || surface.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
@@ -162,7 +148,6 @@ pub struct EditorView<'a> {
     comment: Option<&'a str>,
     wrap: bool,
     gutter: bool,
-    read_only: bool,
     font: FontId,
     decorations: &'a [Decoration],
     marked_lines: &'a [usize],
@@ -185,7 +170,6 @@ impl<'a> EditorView<'a> {
             comment: None,
             wrap: false,
             gutter: true,
-            read_only: false,
             font: FontId::new(font::READING, FontFamily::Monospace),
             decorations: &[],
             marked_lines: &[],
@@ -251,12 +235,6 @@ impl<'a> EditorView<'a> {
     }
 
     #[must_use]
-    pub fn read_only(mut self, read_only: bool) -> Self {
-        self.read_only = read_only;
-        self
-    }
-
-    #[must_use]
     pub fn font(mut self, font: FontId) -> Self {
         self.font = font;
         self
@@ -301,34 +279,17 @@ impl<'a> EditorView<'a> {
         let char_width = ui.fonts_mut(|fonts| fonts.glyph_width(&self.font, '0'));
         let digits = self.editor.buffer.line_count().to_string().len().max(2);
         #[expect(clippy::cast_precision_loss, reason = "a handful of digits")]
-        let gutter = if self.gutter {
-            digits as f32 * char_width + 2.0 * PADDING
-        } else {
-            0.0
-        };
-        let scroll = if self.wrap {
-            egui::ScrollArea::vertical()
-        } else {
-            egui::ScrollArea::both()
-        };
+        let gutter = if self.gutter { digits as f32 * char_width + 2.0 * PADDING } else { 0.0 };
+        let scroll = if self.wrap { egui::ScrollArea::vertical() } else { egui::ScrollArea::both() };
         let mut changed = None;
         let mut rows = Vec::new();
         let shown = scroll
             .id_salt(id.with("scroll"))
             .auto_shrink(false)
             .show_viewport(ui, |ui, viewport| {
-                self.body(
-                    ui,
-                    id,
-                    (viewport, gutter, row_height, char_width),
-                    (&mut changed, &mut rows),
-                )
+                self.body(ui, id, (viewport, gutter, row_height, char_width), (&mut changed, &mut rows))
             });
-        Output {
-            response: shown.inner,
-            changed,
-            rows,
-        }
+        Output { response: shown.inner, changed, rows }
     }
 
     fn body(
@@ -370,15 +331,10 @@ impl<'a> EditorView<'a> {
             lock_focus(ui, id, bubbles::open(editor, self.completion.as_ref()));
         }
         input::pointer(ui, &response, editor, &frame);
-        let keys = input::Keys {
-            unit: self.unit,
-            comment: self.comment,
-            read_only: self.read_only,
-            page: viewport.height(),
-        };
+        let keys = input::Keys { unit: self.unit, comment: self.comment, page: viewport.height() };
         // While the pointer is on the list, a click on it moves the focus there: it stays shown.
-        let listing = bubbles::open(editor, self.completion.as_ref())
-            && (focused || bubbles::pointer_on_list(ui, id));
+        let listing =
+            bubbles::open(editor, self.completion.as_ref()) && (focused || bubbles::pointer_on_list(ui, id));
         if listing
             && focused
             && let Some(completion) = &self.completion
@@ -389,7 +345,7 @@ impl<'a> EditorView<'a> {
         if focused && let Some(first) = input::keyboard(ui, editor, &keys, &frame) {
             *changed = Some(changed.map_or(first, |earlier| earlier.min(first)));
         }
-        if let Some(first) = menu(&response, editor, &keys, self.language) {
+        if let Some(first) = menu(&response, editor, self.language) {
             *changed = Some(changed.map_or(first, |earlier| earlier.min(first)));
         }
         if let Some(first) = *changed {
@@ -398,10 +354,7 @@ impl<'a> EditorView<'a> {
             response.mark_changed();
         }
         let style = Style {
-            paint: geometry::Paint {
-                colours: self.colours,
-                decorations: self.decorations,
-            },
+            paint: geometry::Paint { colours: self.colours, decorations: self.decorations },
             marked: self.marked_lines,
             lit: self.lit_lines.clone(),
             hint: self.hint,
@@ -460,21 +413,13 @@ fn rows_on_screen<'a>(
 /// The keys the text keeps: Tab and the arrows; Escape too while a list is open, which it
 /// closes rather than leaving the text.
 fn lock_focus(ui: &Ui, id: egui::Id, escape: bool) {
-    let filter = egui::EventFilter {
-        tab: true,
-        horizontal_arrows: true,
-        vertical_arrows: true,
-        escape,
-    };
+    let filter = egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape };
     ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
 }
 
 /// Where the window puts the input method's window: at the caret.
 fn ask_input_method(ui: &Ui, visible: Rect, caret: Rect) {
-    let to_global = ui
-        .ctx()
-        .layer_transform_to_global(ui.layer_id())
-        .unwrap_or_default();
+    let to_global = ui.ctx().layer_transform_to_global(ui.layer_id()).unwrap_or_default();
     ui.ctx().output_mut(|output| {
         output.ime = Some(egui::output::IMEOutput {
             purpose: egui::IMEPurpose::Normal,
@@ -497,13 +442,7 @@ struct Style<'a> {
 
 /// The visible lines: gutter, current line, selection, text, composition and caret. Answers
 /// the caret's rectangle.
-fn paint(
-    ui: &Ui,
-    editor: &mut Editor,
-    frame: &geometry::Frame,
-    visible: Rect,
-    style: &Style<'_>,
-) -> Rect {
+fn paint(ui: &Ui, editor: &mut Editor, frame: &geometry::Frame, visible: Rect, style: &Style<'_>) -> Rect {
     let p = palette(ui.ctx());
     let painter = ui.painter_at(visible);
     let selection = editor.buffer.selection();
@@ -520,30 +459,19 @@ fn paint(
         editor.lines.set_height(line, height);
         let at = geometry::origin(&editor.lines, line, frame);
         if style.focused && selected.is_empty() && line == head_line {
-            let row = Rect::from_min_size(
-                Pos2::new(visible.left(), at.y),
-                Vec2::new(visible.width(), height),
-            );
+            let row =
+                Rect::from_min_size(Pos2::new(visible.left(), at.y), Vec2::new(visible.width(), height));
             painter.rect_filled(row, 0.0, p.bg_2);
         }
         if style.lit.contains(&line) {
-            let row = Rect::from_min_size(
-                Pos2::new(visible.left(), at.y),
-                Vec2::new(visible.width(), height),
-            );
+            let row =
+                Rect::from_min_size(Pos2::new(visible.left(), at.y), Vec2::new(visible.width(), height));
             painter.rect_filled(row, 0.0, p.blue.gamma_multiply(0.1));
             let bar = Rect::from_min_size(row.min, Vec2::new(3.0, height));
             painter.rect_filled(bar, 0.0, p.blue);
         }
         if style.gutter > 0.0 {
-            gutter_cell(
-                &painter,
-                (line, line == head_line),
-                at.y,
-                gutter_left,
-                style,
-                frame,
-            );
+            gutter_cell(&painter, (line, line == head_line), at.y, gutter_left, style, frame);
         }
         let start = editor.buffer.line_start(line);
         let length = editor.buffer.line(line).chars().count();
@@ -566,23 +494,12 @@ fn paint(
     let mut caret_x = caret.left();
     if !editor.preedit.is_empty() {
         let family = frame.font.family.clone();
-        let composed = crate::widgets::text(
-            ui,
-            &editor.preedit,
-            frame.font.size,
-            400.0,
-            family,
-            p.text_0,
-        );
+        let composed = crate::widgets::text(ui, &editor.preedit, frame.font.size, 400.0, family, p.text_0);
         let width = composed.size().x;
         let under = Rect::from_min_size(caret.min, Vec2::new(width, caret.height()));
         painter.rect_filled(under, 0.0, p.bg_1);
         painter.galley(caret.min, composed, p.text_0);
-        painter.hline(
-            caret.left()..=caret.left() + width,
-            caret.bottom() - 1.0,
-            Stroke::new(1.0, p.text_1),
-        );
+        painter.hline(caret.left()..=caret.left() + width, caret.bottom() - 1.0, Stroke::new(1.0, p.text_1));
         caret_x += width;
     }
     if style.focused {
@@ -606,10 +523,8 @@ fn gutter_cell(
     let right = left + style.gutter - PADDING;
     painter.galley(Pos2::new(right - number.size().x, top), number, ink);
     if style.marked.binary_search(&line).is_ok() {
-        let bar = Rect::from_min_size(
-            Pos2::new(left + style.gutter - 3.0, top),
-            Vec2::new(2.0, frame.row_height),
-        );
+        let bar =
+            Rect::from_min_size(Pos2::new(left + style.gutter - 3.0, top), Vec2::new(2.0, frame.row_height));
         painter.rect_filled(bar, 1.0, p.amber_text);
     }
 }
@@ -632,10 +547,7 @@ pub(crate) fn selection_rects(
         let last = index + 1 == rows;
         if from < to || (last && past_end) {
             // A row's start is also the end of the row above when the line wraps there: on this one.
-            let start = CCursor {
-                index: from.into(),
-                prefer_next_row: true,
-            };
+            let start = CCursor { index: from.into(), prefer_next_row: true };
             let x0 = galley.pos_from_cursor(start).left();
             let mut x1 = galley.pos_from_cursor(CCursor::new(to)).left();
             if last && past_end {
@@ -650,27 +562,18 @@ pub(crate) fn selection_rects(
 
 /// Cut, copy, paste, select all. Paste asks the window for the clipboard: it arrives at the next
 /// frame as an event the keys take.
-fn menu(
-    response: &Response,
-    editor: &mut Editor,
-    keys: &input::Keys<'_>,
-    language: i18n::Language,
-) -> Option<usize> {
+fn menu(response: &Response, editor: &mut Editor, language: i18n::Language) -> Option<usize> {
     use i18n::keys::editor::menu as words;
     let mut edited = None;
     response.context_menu(|ui| {
         let tr = |key| i18n::translate(language, key, &[]);
-        let writable = !keys.read_only;
         let entries = [
-            (words::CUT, "editor-menu-cut", writable),
-            (words::COPY, "editor-menu-copy", true),
-            (words::PASTE, "editor-menu-paste", writable),
-            (words::SELECT_ALL, "editor-menu-select-all", true),
+            (words::CUT, "editor-menu-cut"),
+            (words::COPY, "editor-menu-copy"),
+            (words::PASTE, "editor-menu-paste"),
+            (words::SELECT_ALL, "editor-menu-select-all"),
         ];
-        for (key, author_id, shown) in entries {
-            if !shown {
-                continue;
-            }
+        for (key, author_id) in entries {
             let label = tr(key);
             if !crate::widgets::menu_entry(ui, &label, author_id, false, false, false).clicked() {
                 continue;

@@ -15,9 +15,8 @@ pub(crate) fn options() -> WgpuConfiguration {
     }
     let mut setup = WgpuSetupCreateNew::without_display_handle();
     setup.native_adapter_selector = Some(std::sync::Arc::new(|adapters, surface| {
-        let draws_here = |adapter: &&wgpu::Adapter| {
-            surface.is_none_or(|surface| adapter.is_surface_supported(surface))
-        };
+        let draws_here =
+            |adapter: &&wgpu::Adapter| surface.is_none_or(|surface| adapter.is_surface_supported(surface));
         adapters
             .iter()
             .filter(draws_here)
@@ -26,10 +25,7 @@ pub(crate) fn options() -> WgpuConfiguration {
             .cloned()
             .ok_or_else(|| "no adapter draws on this window".to_string())
     }));
-    WgpuConfiguration {
-        wgpu_setup: WgpuSetup::CreateNew(setup),
-        ..Default::default()
-    }
+    WgpuConfiguration { wgpu_setup: WgpuSetup::CreateNew(setup), ..Default::default() }
 }
 
 #[cfg(not(feature = "e2e"))]
@@ -40,10 +36,7 @@ pub(crate) fn options() -> WgpuConfiguration {
     }
     let device = std::sync::Arc::clone(&setup.device_descriptor);
     setup.device_descriptor = std::sync::Arc::new(move |adapter| sparing(device(adapter)));
-    WgpuConfiguration {
-        wgpu_setup: WgpuSetup::CreateNew(setup),
-        ..Default::default()
-    }
+    WgpuConfiguration { wgpu_setup: WgpuSetup::CreateNew(setup), ..Default::default() }
 }
 
 /// The one API to open, or `None` for eframe's choice: `WGPU_BACKEND` when it is set, and every
@@ -109,10 +102,7 @@ mod tests {
     fn the_device_is_asked_to_reserve_memory_by_small_blocks() {
         let device = sparing(wgpu::DeviceDescriptor::default());
 
-        assert!(matches!(
-            device.memory_hints,
-            wgpu::MemoryHints::MemoryUsage
-        ));
+        assert!(matches!(device.memory_hints, wgpu::MemoryHints::MemoryUsage));
     }
 
     #[test]

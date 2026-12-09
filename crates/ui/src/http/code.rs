@@ -85,10 +85,7 @@ pub(super) fn show(ui: &Ui, state: &AppState, view: &mut CodeView, actions: &mut
         ui,
         (
             "http-code-dialog",
-            (
-                &i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]),
-                "http-code-cross",
-            ),
+            (&i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]), "http-code-cross"),
         ),
         |ui| {
             body(ui, state, (dialog, tab), view, actions);
@@ -144,18 +141,9 @@ fn head(ui: &mut Ui, state: &AppState, tab: &Tab) {
                 RequestKind::Websocket => Badge::Websocket,
             };
             let hue = super::badge_hue(ui, badge);
-            let method = widgets::text(
-                ui,
-                badge.short(),
-                font::META,
-                700.0,
-                FontFamily::Monospace,
-                hue,
-            );
+            let method = widgets::text(ui, badge.short(), font::META, 700.0, FontFamily::Monospace, hue);
             ui.label(method);
-            let name = egui::RichText::new(&tab.draft.name)
-                .size(font::LABEL)
-                .color(p.text_1);
+            let name = egui::RichText::new(&tab.draft.name).size(font::LABEL).color(p.text_1);
             ui.add(egui::Label::new(name));
         });
         let active = state.http.environments().active();
@@ -163,16 +151,11 @@ fn head(ui: &mut Ui, state: &AppState, tab: &Tab) {
             || i18n::translate(language, keys::http::environments::NONE, &[]),
             |active| active.name.clone(),
         );
-        let dot = active.map_or(p.text_2, |active| {
-            crate::notes::ui::folder_hue(ui, active.colour)
-        });
+        let dot = active.map_or(p.text_2, |active| crate::notes::ui::folder_hue(ui, active.colour));
         let shown = pill(ui, |ui| {
             let (rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
-            ui.painter()
-                .circle_stroke(rect.center(), 3.5, egui::Stroke::new(1.5, dot));
-            let words = egui::RichText::new(environment)
-                .size(font::LABEL)
-                .color(p.text_1);
+            ui.painter().circle_stroke(rect.center(), 3.5, egui::Stroke::new(1.5, dot));
+            let words = egui::RichText::new(environment).size(font::LABEL).color(p.text_1);
             ui.add(egui::Label::new(words));
         });
         widgets::address(ui, &shown, "http-code-environment");
@@ -202,17 +185,13 @@ fn targets(
 ) {
     let p = palette(ui.ctx());
     let tr = |key| i18n::translate(language, key, &[]);
-    let (label, hint) = (
-        tr(keys::http::code::FILTER),
-        tr(keys::http::code::FILTER_HINT),
-    );
+    let (label, hint) = (tr(keys::http::code::FILTER), tr(keys::http::code::FILTER_HINT));
     SearchField::new(&mut view.filter, &label, "http-code-filter")
         .hint(&hint)
         .show(ui);
     let wanted = api::notes::fold(view.filter.trim());
-    let matches = |target: CodeTarget| {
-        wanted.is_empty() || api::notes::fold(&written(target)).contains(&wanted)
-    };
+    let matches =
+        |target: CodeTarget| wanted.is_empty() || api::notes::fold(&written(target)).contains(&wanted);
     let mut any = false;
     egui::ScrollArea::vertical()
         .id_salt("http-code-targets")
@@ -233,10 +212,7 @@ fn targets(
                 }
                 any = true;
                 let title = tr(key).to_uppercase();
-                let title = egui::RichText::new(title)
-                    .size(font::CAPTION)
-                    .strong()
-                    .color(p.text_2);
+                let title = egui::RichText::new(title).size(font::CAPTION).strong().color(p.text_2);
                 ui.add(egui::Label::new(title));
                 for target in shown {
                     if target_row(ui, target, target == dialog.target()) {
@@ -268,11 +244,9 @@ fn target_row(ui: &mut Ui, target: CodeTarget, on: bool) -> bool {
     let rect = response.rect;
     if on {
         let tint = p.amber_fill.gamma_multiply(0.15);
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(radius::CONTROL), tint);
+        ui.painter().rect_filled(rect, CornerRadius::same(radius::CONTROL), tint);
     } else if response.hovered() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(radius::CONTROL), p.bg_2);
+        ui.painter().rect_filled(rect, CornerRadius::same(radius::CONTROL), p.bg_2);
     }
     let (name, library, _) = entry(target);
     let ink = if on { p.amber_text } else { p.text_0 };
@@ -296,9 +270,7 @@ fn switch(ui: &mut Ui, (on, enabled): (bool, bool), label: &str, author_id: &str
     let mut checked = on;
     let changed = widgets::switch(ui, label, author_id, &mut checked, enabled).changed();
     let ink = if enabled { p.text_1 } else { p.text_2 };
-    ui.add(egui::Label::new(
-        egui::RichText::new(label).size(font::BODY).color(ink),
-    ));
+    ui.add(egui::Label::new(egui::RichText::new(label).size(font::BODY).color(ink)));
     changed
 }
 
@@ -317,12 +289,7 @@ fn switches(ui: &mut Ui, dialog: &CodeDialog, language: i18n::Language, actions:
             ask(actions, Ask::ToggleSecrets);
         }
         let on = (options.multiline, shell);
-        if switch(
-            ui,
-            on,
-            &tr(keys::http::code::MULTILINE),
-            "http-code-multiline",
-        ) {
+        if switch(ui, on, &tr(keys::http::code::MULTILINE), "http-code-multiline") {
             ask(actions, Ask::Toggle(Switch::Multiline));
         }
         let on = (options.follow_redirects, true);
@@ -366,10 +333,7 @@ fn output(ui: &mut Ui, dialog: &CodeDialog, view: &mut CodeView, language: i18n:
         return;
     };
     let width = ui.available_width();
-    let same = view
-        .shown
-        .as_ref()
-        .is_some_and(|(code, _)| *code == generated.code);
+    let same = view.shown.as_ref().is_some_and(|(code, _)| *code == generated.code);
     if !same {
         let syntax = crate::notes::language::syntax(generated.language);
         let lines = TextLines::new(ui, &generated.code, syntax);
@@ -377,8 +341,7 @@ fn output(ui: &mut Ui, dialog: &CodeDialog, view: &mut CodeView, language: i18n:
     }
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, HEIGHT - 110.0), Sense::hover());
     let p = palette(ui.ctx());
-    ui.painter()
-        .rect_filled(rect, CornerRadius::same(radius::MENU), p.bg_0);
+    ui.painter().rect_filled(rect, CornerRadius::same(radius::MENU), p.bg_0);
     if let Some((_, lines)) = &mut view.shown {
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(6.0)));
         lines.show(&mut inside, "http-code-output", true);
@@ -440,12 +403,7 @@ fn notes(ui: &mut Ui, dialog: &CodeDialog, generated: &GeneratedCode, language: 
     }
 }
 
-fn foot(
-    ui: &mut Ui,
-    (dialog, tab): (&CodeDialog, &Tab),
-    language: i18n::Language,
-    actions: &mut Actions,
-) {
+fn foot(ui: &mut Ui, (dialog, tab): (&CodeDialog, &Tab), language: i18n::Language, actions: &mut Actions) {
     let tr = |key| i18n::translate(language, key, &[]);
     let p = palette(ui.ctx());
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -470,10 +428,7 @@ fn foot(
             let title = i18n::translate(
                 language,
                 keys::http::code::NOTE_TITLE,
-                &[
-                    ("name", name.as_str().into()),
-                    ("target", entry(dialog.target()).0.into()),
-                ],
+                &[("name", name.as_str().into()), ("target", entry(dialog.target()).0.into())],
             );
             let asked = NoteAsked {
                 warning: None,

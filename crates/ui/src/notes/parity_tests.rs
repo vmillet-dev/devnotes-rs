@@ -13,37 +13,25 @@ use crate::state::Area;
 use crate::testing;
 
 fn present(harness: &Harness<'_, Bench>, author_id: &str) -> bool {
-    harness
-        .query_by(|node| node.author_id() == Some(author_id))
-        .is_some()
+    harness.query_by(|node| node.author_id() == Some(author_id)).is_some()
 }
 
 fn rect(harness: &Harness<'_, Bench>, author_id: &str) -> egui::Rect {
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .rect()
+    harness.get_by(|node| node.author_id() == Some(author_id)).rect()
 }
 
 fn hover_first_card(harness: &mut Harness<'_, Bench>) {
-    harness
-        .get_by(|node| node.author_id() == Some("note-card-open"))
-        .hover();
+    harness.get_by(|node| node.author_id() == Some("note-card-open")).hover();
     settle(harness);
 }
 
 /// `title`, of `kind`, holding `content`, through the core.
 fn note(backend: &Backend, title: &str, kind: NoteKind, content: &str) -> String {
     let id = testing::note(backend, title).id.clone();
-    let patch = NotePatch {
-        kind: Some(kind),
-        content: Some(content.to_owned()),
-        ..NotePatch::default()
-    };
+    let patch = NotePatch { kind: Some(kind), content: Some(content.to_owned()), ..NotePatch::default() };
     let at = id.clone();
-    engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::update_note(engine, &at, &patch)
-    })
-    .unwrap();
+    engine::db::run_here(backend.engine(), move |engine| engine::notes::update_note(engine, &at, &patch))
+        .unwrap();
     id
 }
 
@@ -54,12 +42,9 @@ fn the_controls_of_the_header_stand_on_one_line() {
     let harness = area(backend, profile);
 
     let middle = rect(&harness, "new-note").center().y;
-    for author_id in ["sort-trigger", "facets-toggle", "quick-filter-0"] {
+    for author_id in ["sort-trigger", "facets-toggle", "quick-filter-all"] {
         let off = (rect(&harness, author_id).center().y - middle).abs();
-        assert!(
-            off <= 1.0,
-            "{author_id} is {off} away from the row's middle"
-        );
+        assert!(off <= 1.0, "{author_id} is {off} away from the row's middle");
     }
 }
 
@@ -103,15 +88,11 @@ fn a_search_that_finds_nothing_offers_to_clear_it() {
     harness
         .get_by(|node| node.author_id() == Some("search-input"))
         .type_text("zzzz");
-    until(&mut harness, "the search found nothing", |harness| {
-        present(harness, "canvas-clear-filters")
-    });
+    until(&mut harness, "the search found nothing", |harness| present(harness, "canvas-clear-filters"));
 
     click_id(&mut harness, "canvas-clear-filters");
 
-    until(&mut harness, "the card is back", |harness| {
-        cards(harness) == 1
-    });
+    until(&mut harness, "the card is back", |harness| cards(harness) == 1);
 }
 
 #[test]
@@ -151,7 +132,7 @@ fn the_sort_menu_marks_what_is_in_force_and_stays_narrow() {
     click_id(&mut harness, "sort-trigger");
 
     let widest = harness
-        .query_all_by(|node| node.author_id() == Some("sort-key"))
+        .query_all_by(|node| node.author_id().is_some_and(|id| id.starts_with("sort-key-")))
         .map(|node| node.rect().width())
         .fold(0.0, f32::max);
     assert!(widest < 240.0, "the menu is {widest} wide");
@@ -203,10 +184,7 @@ fn the_priorities_of_a_card_menu_close_when_the_pointer_leaves_them() {
         .unwrap()
         .click();
     settle(&mut harness);
-    assert!(
-        !present(&harness, "note-card-priority"),
-        "a pick closes the menu"
-    );
+    assert!(!present(&harness, "note-card-priority"), "a pick closes the menu");
 }
 
 fn open_palette(harness: &mut Harness<'_, Bench>) {
@@ -234,12 +212,7 @@ fn type_in_palette(harness: &mut Harness<'_, Bench>, words: &str) {
 fn with_a_request() -> Harness<'static, Bench> {
     let (backend, profile) = testing::unlocked();
     let api = crate::http::tests::collection(&backend, "API");
-    crate::http::tests::request(
-        &backend,
-        (&api, None),
-        "Lister",
-        (RequestKind::Http, HttpMethod::Get),
-    );
+    crate::http::tests::request(&backend, (&api, None), "Lister", (RequestKind::Http, HttpMethod::Get));
     area(backend, profile)
 }
 
@@ -253,9 +226,7 @@ fn the_palette_recalls_the_requests_and_opens_one_in_its_area() {
 
     type_in_palette(&mut harness, "Lister");
     until(&mut harness, "the request alone is found", |harness| {
-        options(harness)
-            .first()
-            .is_some_and(|name| name == "Lister")
+        options(harness).first().is_some_and(|name| name == "Lister")
     });
     harness.key_press(Key::Enter);
     settle(&mut harness);
@@ -272,9 +243,7 @@ fn the_palette_finds_a_tool_by_its_name_first_and_opens_it() {
     open_palette(&mut harness);
 
     type_in_palette(&mut harness, "json");
-    until(&mut harness, "the tools are found", |harness| {
-        !options(harness).is_empty()
-    });
+    until(&mut harness, "the tools are found", |harness| !options(harness).is_empty());
     let first = options(&harness).remove(0);
     assert!(first.to_lowercase().contains("json"), "{first} comes first");
     harness.key_press(Key::Enter);
@@ -293,18 +262,14 @@ fn the_palette_narrows_to_requests_and_to_tools_with_a_chip() {
     type_in_palette(&mut harness, "@requests");
     harness.key_press(Key::Tab);
     settle(&mut harness);
-    until(&mut harness, "only the request is left", |harness| {
-        options(harness) == ["Lister"]
-    });
+    until(&mut harness, "only the request is left", |harness| options(harness) == ["Lister"]);
 
     harness.key_press(Key::Backspace);
     settle(&mut harness);
     type_in_palette(&mut harness, "@tools");
     harness.key_press(Key::Tab);
     settle(&mut harness);
-    until(&mut harness, "the tools are listed", |harness| {
-        options(harness).len() >= 3
-    });
+    until(&mut harness, "the tools are listed", |harness| options(harness).len() >= 3);
 }
 
 #[test]
@@ -314,9 +279,7 @@ fn the_palette_runs_the_commands_of_the_other_areas() {
     open_palette(&mut harness);
 
     type_in_palette(&mut harness, "> new request");
-    until(&mut harness, "the command is offered", |harness| {
-        options(harness).len() == 1
-    });
+    until(&mut harness, "the command is offered", |harness| options(harness).len() == 1);
     harness.key_press(Key::Enter);
     settle(&mut harness);
 
@@ -330,9 +293,7 @@ fn the_palette_says_how_many_fields_a_note_waits_for() {
     let mut harness = area(backend, profile);
     open_palette(&mut harness);
 
-    until(&mut harness, "the note is recalled", |harness| {
-        options(harness).iter().any(|name| name == "psql")
-    });
+    until(&mut harness, "the note is recalled", |harness| options(harness).iter().any(|name| name == "psql"));
 }
 
 #[test]
@@ -352,20 +313,13 @@ fn a_drawing_is_inserted_from_the_toolbar_of_a_note() {
     let (backend, profile) = testing::unlocked();
     let written = note(&backend, "Procédure", NoteKind::Note, "# Titre");
     let scene = testing::note(&backend, "Schéma").id.clone();
-    let patch = NotePatch {
-        kind: Some(NoteKind::Drawing),
-        ..NotePatch::default()
-    };
+    let patch = NotePatch { kind: Some(NoteKind::Drawing), ..NotePatch::default() };
     let at = scene.clone();
-    engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::update_note(engine, &at, &patch)
-    })
-    .unwrap();
+    engine::db::run_here(backend.engine(), move |engine| engine::notes::update_note(engine, &at, &patch))
+        .unwrap();
     let mut harness = crate::notes::bench::expanded_area(backend, profile);
     click(&mut harness, "note-card-open", "Procédure");
-    until(&mut harness, "the toolbar offers the drawing", |harness| {
-        present(harness, "rich-embed-drawing")
-    });
+    until(&mut harness, "the toolbar offers the drawing", |harness| present(harness, "rich-embed-drawing"));
 
     click_id(&mut harness, "rich-embed-drawing");
     click_id(&mut harness, "rich-embed-drawing-0");
@@ -373,14 +327,13 @@ fn a_drawing_is_inserted_from_the_toolbar_of_a_note() {
     settle(&mut harness);
 
     let backend = &harness.state().backend;
-    let stored = engine::db::run_here(backend.engine(), move |engine| {
-        engine::notes::get_note(engine, &written)
-    })
-    .unwrap();
+    let stored =
+        engine::db::run_here(backend.engine(), move |engine| engine::notes::get_note(engine, &written))
+            .unwrap();
     assert!(
         stored
             .content
-            .contains(&format!("devnotes:drawing/{scene}"))
+            .contains(&format!("{}{scene}", richtext::picture::DRAWING_SOURCE))
     );
 }
 
@@ -390,9 +343,7 @@ fn a_sheet_sets_its_decimals_from_its_footer() {
     note(&backend, "Budget", NoteKind::Calc, "total = 10 + 3");
     let mut harness = area(backend, profile);
     click(&mut harness, "note-card-open", "Budget");
-    until(&mut harness, "the sheet is open", |harness| {
-        present(harness, "calc-decimals")
-    });
+    until(&mut harness, "the sheet is open", |harness| present(harness, "calc-decimals"));
 
     click_id(&mut harness, "calc-decimals");
     click_id(&mut harness, "calc-decimals-3");

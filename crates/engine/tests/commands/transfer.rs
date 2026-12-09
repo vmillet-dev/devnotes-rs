@@ -1,154 +1,168 @@
+use engine::Engine;
 use engine::error::ErrorCode;
-use engine::notes::create_note;
+use engine::notes::{create_note, query_notes};
 use engine::transfer::model::ExportScope;
-use engine::transfer::{
-    count_export, export_is_protected, export_notes, import_notes, share_notes,
-};
+use engine::transfer::{count_export, export_is_protected, export_notes, import_notes, share_notes};
 
 use super::common::snippet;
 use super::{Session, code};
 
-/// Out of one library and into another, which gains the space and the note.
+/// Twelve characters at least, as any phrase chosen here.
+const PHRASE: &str = "a long export phrase";
+
+fn note(session: &Session, space_id: &str, title: &str) -> String {
+    let draft = engine::notes::model::NoteDraft { title: title.to_string(), ..snippet(space_id) };
+    session.call(|e| create_note(e, draft)).unwrap().note.id
+}
+
+fn path_in(scratch: &tempfile::TempDir, name: &str) -> String {
+    scratch.path().join(name).to_string_lossy().to_string()
+}
+
+fn titles(session: &Session) -> Vec<String> {
+    let query = engine::notes::view::NotesQuery {
+        space_id: None,
+        folder_id: None,
+        search: String::new(),
+        filter: engine::notes::view::NoteFilter::All,
+        tags: Vec::new(),
+        languages: Vec::new(),
+        kinds: Vec::new(),
+        priorities: Vec::new(),
+        order: engine::notes::view::NoteOrder::default(),
+        grouping: engine::notes::view::Grouping::default(),
+        ranked: false,
+        now: chrono::Utc::now(),
+        tz_offset_minutes: 0,
+        pinned_first: true,
+    };
+    let view = session.call(|e| query_notes(e, &query)).unwrap();
+    let mut titles: Vec<String> = view.cards().map(|card| view.display(card).note.title.clone()).collect();
+    titles.sort();
+    titles
+}
+
 #[test]
-fn an_export_is_imported_into_another_library() {
+fn nothing_answers_before_a_library_is_open() {
     let scratch = tempfile::tempdir().unwrap();
-    let source = Session::on_disk(&scratch.path().join("source"));
-    let target = Session::on_disk(&scratch.path().join("target"));
-    let space = source.space("Personal");
-    source.call(|e| create_note(e, snippet(&space))).unwrap();
-    let path = scratch
-        .path()
-        .join("notes.devnotes")
-        .to_string_lossy()
-        .to_string();
+    let session = Session::locked();
+    let export = path_in(&scratch, "notes.archive");
+    std::fs::write(&export, b"{}").unwrap();
 
-    let exported = source
-        .wait(|e| export_notes(e, path.clone(), ExportScope::Library, None))
-        .unwrap();
-    let protected = export_is_protected(&path).unwrap();
-    let imported = target.wait(|e| import_notes(e, path, None)).unwrap();
+    let codes = [
+        code(session.wait(|e| export_notes(e, export.clone(), ExportScope::Library, None))),
+        code(session.call(|e| count_export(e, &ExportScope::Library))),
+        code(session.call(|e| share_notes(e, &["n".to_string()]))),
+    ];
 
-    assert_eq!((exported.notes, exported.protected), (1, false));
-    assert!(!protected);
-    assert_eq!(imported.notes_imported, 1);
-    assert_eq!(target.spaces(), ["Personal"]);
+    assert!(codes.iter().all(|found| *found == ErrorCode::Locked), "{codes:?}");
 }
 
-/// The floor that holds for a library's phrase holds for a file meant to travel.
+/// Checked before anything is read or written: no file chosen, or a phrase too short to protect.
 #[test]
-fn an_export_under_a_short_phrase_is_refused() {
+fn an_export_without_a_file_or_with_a_short_phrase_is_refused_as_input() {
+    let session = Session::locked();
     let scratch = tempfile::tempdir().unwrap();
-    let session = Session::on_disk(scratch.path());
-    let path = scratch
-        .path()
-        .join("notes.devnotes")
-        .to_string_lossy()
-        .to_string();
+    let export = path_in(&scratch, "notes.archive");
 
-    assert!(matches!(
-        code(session.wait(|e| export_notes(
-            e,
-            path,
-            ExportScope::Library,
-            Some("short".to_string())
-        ))),
-        ErrorCode::InvalidInput
-    ));
+    let answers = [
+        code(session.wait(|e| export_notes(e, " ".to_string(), ExportScope::Library, None))),
+        code(session.wait(|e| export_notes(e, export, ExportScope::Library, Some("short".to_string())))),
+        code(session.wait(|e| import_notes(e, String::new(), None))),
+        code(export_is_protected("")),
+    ];
+
+    assert!(answers.iter().all(|found| *found == ErrorCode::InvalidInput), "{answers:?}");
 }
 
+/// An empty file would read as an export of something.
 #[test]
-fn a_shared_selection_reads_as_markdown() {
-    let session = Session::open();
-    let space = session.space("Personal");
-    let id = session
-        .call(|e| create_note(e, snippet(&space)))
-        .unwrap()
-        .note
-        .id;
-
-    let markdown = session.call(|e| share_notes(e, &[id])).unwrap();
-
-    assert!(markdown.contains("Titre"));
-    assert!(markdown.contains("Contenu"));
-}
-
-/// Counted before any dialog, and an export of nothing leaves no file behind.
-#[test]
-fn an_empty_scope_is_counted_as_such_and_exports_no_file() {
+fn an_export_of_nothing_writes_no_file() {
     let scratch = tempfile::tempdir().unwrap();
     let session = Session::on_disk(&scratch.path().join("library"));
-    let full = session.space("Personal");
-    let empty = session.space("Vide");
-    session.call(|e| create_note(e, snippet(&full))).unwrap();
-    let path = scratch.path().join("empty.devnotes");
+    let export = path_in(&scratch, "notes.archive");
 
-    let counted = session
-        .call(|e| {
-            count_export(
-                e,
-                &ExportScope::Space {
-                    space_id: empty.clone(),
-                },
-            )
-        })
-        .unwrap();
     let report = session
-        .wait(|e| {
-            export_notes(
-                e,
-                path.to_string_lossy().to_string(),
-                ExportScope::Space { space_id: empty },
-                None,
-            )
-        })
+        .wait(|e| export_notes(e, export.clone(), ExportScope::Library, Some(PHRASE.to_string())))
         .unwrap();
 
-    assert_eq!(counted, 0);
     assert_eq!(report.notes, 0);
-    assert!(!path.exists());
-    assert_eq!(
-        session
-            .call(|e| count_export(e, &ExportScope::Library))
-            .unwrap(),
-        1
-    );
+    assert!(report.protected);
+    assert!(!std::path::Path::new(&export).exists());
+    assert_eq!(session.call(|e| count_export(e, &ExportScope::Library)).unwrap(), 0);
 }
 
-/// The export is the one copy that needs no passphrase: an attachment whose file cannot be
-/// opened is left out and counted, as a missing one is, rather than costing the whole file
-/// (#1478, N52).
+/// From one library to another, through a protected file: the second asks for the phrase,
+/// refuses another, and takes every note with the right one.
 #[test]
-fn an_attachment_that_cannot_be_opened_is_left_out_of_the_export_and_counted() {
+fn a_protected_export_imports_into_another_library_with_its_phrase() {
+    let scratch = tempfile::tempdir().unwrap();
+    let sender = Session::on_disk(&scratch.path().join("sender"));
+    let work = sender.space("Work");
+    note(&sender, &work, "Deploy");
+    note(&sender, &work, "Rollback");
+    let export = path_in(&scratch, "notes.archive");
+    assert_eq!(sender.call(|e| count_export(e, &ExportScope::Library)).unwrap(), 2);
+
+    let sent = sender
+        .wait(|e| export_notes(e, export.clone(), ExportScope::Library, Some(PHRASE.to_string())))
+        .unwrap();
+
+    assert_eq!((sent.notes, sent.spaces, sent.protected), (2, 1, true));
+    assert!(export_is_protected(&export).unwrap());
+    let receiver = Session::on_disk(&scratch.path().join("receiver"));
+    receiver.wait(engine::index::fill);
+    assert_eq!(code(receiver.wait(|e| import_notes(e, export.clone(), None))), ErrorCode::PassphraseRequired);
+    let wrong = Some("another long phrase".to_string());
+    assert_eq!(code(receiver.wait(|e| import_notes(e, export.clone(), wrong))), ErrorCode::WrongPassphrase);
+    let report = receiver
+        .wait(|e| import_notes(e, export.clone(), Some(PHRASE.to_string())))
+        .unwrap();
+    assert_eq!((report.spaces_created, report.notes_imported), (1, 2));
+    assert_eq!(titles(&receiver), ["Deploy", "Rollback"]);
+    assert_eq!(receiver.call(Engine::index_matches_library), Ok(()));
+}
+
+/// Without a phrase the file is readable by anyone who has it, and says so.
+#[test]
+fn an_unprotected_export_imports_without_a_phrase() {
+    let scratch = tempfile::tempdir().unwrap();
+    let sender = Session::on_disk(&scratch.path().join("sender"));
+    let work = sender.space("Work");
+    let kept = note(&sender, &work, "Kept");
+    note(&sender, &work, "Left");
+    let export = path_in(&scratch, "notes.archive");
+    let chosen = ExportScope::Notes { ids: vec![kept] };
+
+    let sent = sender.wait(|e| export_notes(e, export.clone(), chosen, None)).unwrap();
+
+    assert_eq!((sent.notes, sent.protected), (1, false));
+    assert!(!export_is_protected(&export).unwrap());
+    let receiver = Session::on_disk(&scratch.path().join("receiver"));
+    receiver.wait(|e| import_notes(e, export, None)).unwrap();
+    assert_eq!(titles(&receiver), ["Kept"]);
+}
+
+#[test]
+fn a_file_that_is_no_export_is_answered_by_its_code() {
     let scratch = tempfile::tempdir().unwrap();
     let session = Session::on_disk(&scratch.path().join("library"));
-    let space = session.space("Personal");
-    let note = session
-        .call(|e| create_note(e, snippet(&space)))
-        .unwrap()
-        .note
-        .id;
-    let source = scratch.path().join("capture.png");
-    std::fs::write(&source, b"\x89PNG").unwrap();
-    let attachment = session
-        .wait(|e| {
-            engine::attachments::attach_file(e, note.clone(), source.to_string_lossy().to_string())
-        })
-        .unwrap();
-    let stored = engine::attachments::files::directory(
-        session.engine.db().lock().unwrap().as_ref().unwrap(),
-    )
-    .join(attachment.stored_name());
-    std::fs::write(&stored, b"not sealed").unwrap();
-    let path = scratch
-        .path()
-        .join("notes.devnotes")
-        .to_string_lossy()
-        .to_string();
+    let garbage = path_in(&scratch, "garbage.json");
+    std::fs::write(&garbage, b"not an export").unwrap();
+    let missing = path_in(&scratch, "missing.archive");
 
-    let report = session
-        .wait(|e| export_notes(e, path.clone(), ExportScope::Library, None))
-        .unwrap();
+    assert_eq!(code(session.wait(|e| import_notes(e, garbage, None))), ErrorCode::ImportFormat);
+    assert_eq!(code(session.wait(|e| import_notes(e, missing, None))), ErrorCode::FileAccess);
+}
 
-    assert_eq!((report.notes, report.attachments), (1, 0));
-    assert_eq!(report.attachments_unreadable, 1);
+/// Nothing is sent anywhere: "share" stops at Markdown for the clipboard.
+#[test]
+fn shared_notes_are_markdown_named_by_their_space() {
+    let session = Session::open();
+    let work = session.space("Work");
+    let id = note(&session, &work, "Deploy");
+
+    let shared = session.call(|e| share_notes(e, &[id])).unwrap();
+
+    assert!(shared.starts_with("## Deploy\n\n_Work"), "{shared}");
 }

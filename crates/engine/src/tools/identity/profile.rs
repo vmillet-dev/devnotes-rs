@@ -76,13 +76,7 @@ const GERMANY: Profile = Profile {
     number_first: false,
     locality: POSTCODE_THEN_CITY,
     landline: &[(0, "~ #######")],
-    mobile: &[
-        "0151 ########",
-        "0160 #######",
-        "0170 #######",
-        "0172 #######",
-        "0176 ########",
-    ],
+    mobile: &["0151 ########", "0160 #######", "0170 #######", "0172 #######", "0176 ########"],
     fiction_phones: false,
     trades: &[
         "Bau",
@@ -126,13 +120,7 @@ const ITALY: Profile = Profile {
     number_first: false,
     locality: POSTCODE_THEN_CITY,
     landline: &[(2, "~ ########"), (3, "~ #######"), (4, "~ ######")],
-    mobile: &[
-        "32# #######",
-        "33# #######",
-        "34# #######",
-        "38# #######",
-        "39# #######",
-    ],
+    mobile: &["32# #######", "33# #######", "34# #######", "38# #######", "39# #######"],
     fiction_phones: false,
     trades: &[
         "Costruzioni",
@@ -198,12 +186,7 @@ const SWITZERLAND: Profile = Profile {
     number_first: false,
     locality: POSTCODE_THEN_CITY,
     landline: &[(0, "~ ### ## ##")],
-    mobile: &[
-        "076 ### ## ##",
-        "077 ### ## ##",
-        "078 ### ## ##",
-        "079 ### ## ##",
-    ],
+    mobile: &["076 ### ## ##", "077 ### ## ##", "078 ### ## ##", "079 ### ## ##"],
     fiction_phones: false,
     trades: &[
         "Bau",
@@ -279,12 +262,7 @@ const SWEDEN: Profile = Profile {
     number_first: false,
     locality: POSTCODE_THEN_CITY,
     landline: &[(2, "~-### ### ##"), (3, "~-### ## ##"), (4, "~-## ## ##")],
-    mobile: &[
-        "070-### ## ##",
-        "072-### ## ##",
-        "073-### ## ##",
-        "076-### ## ##",
-    ],
+    mobile: &["070-### ## ##", "072-### ## ##", "073-### ## ##", "076-### ## ##"],
     fiction_phones: false,
     trades: &[
         "Bygg",
@@ -401,11 +379,7 @@ impl Profile {
 
     /// The number and the street, in the order the country writes them.
     pub(super) fn street(&self, number: i64, street: &str) -> String {
-        if self.number_first {
-            format!("{number} {street}")
-        } else {
-            format!("{street} {number}")
-        }
+        if self.number_first { format!("{number} {street}") } else { format!("{street} {number}") }
     }
 
     /// The whole address on one line, as an envelope of the country carries it.
@@ -425,11 +399,7 @@ impl Profile {
             .iter()
             .find(|(tag, _)| *tag == place.tag)
             .map_or(self.forms[0].1, |(_, form)| form);
-        let name = if self.trade_first {
-            format!("{trade} {surname}")
-        } else {
-            format!("{surname} {trade}")
-        };
+        let name = if self.trade_first { format!("{trade} {surname}") } else { format!("{surname} {trade}") };
         format!("{name} {form}").trim_end().to_owned()
     }
 }
@@ -440,14 +410,7 @@ mod tests {
 
     #[test]
     fn an_address_is_written_in_the_order_of_its_country() {
-        let place = |code, city| Place {
-            code,
-            postcode: "",
-            city,
-            region: "",
-            more: "",
-            tag: "",
-        };
+        let place = |code, city| Place { code, postcode: "", city, region: "", more: "", tag: "" };
         let written = |country, street: &str, postcode, place: &Place| {
             let profile = of(country);
             profile.address(&profile.street(12, street), postcode, place)
@@ -462,12 +425,7 @@ mod tests {
             "Hauptstraße 12, 10115 Berlin"
         );
         assert_eq!(
-            written(
-                Country::Gb,
-                "High Street",
-                "M1 4BT",
-                &place("ENG", "Manchester")
-            ),
+            written(Country::Gb, "High Street", "M1 4BT", &place("ENG", "Manchester")),
             "12 High Street, Manchester M1 4BT"
         );
         assert_eq!(
@@ -475,26 +433,14 @@ mod tests {
             "12 Main Street, Chicago, IL 60601"
         );
         assert_eq!(
-            written(
-                Country::Ca,
-                "King Street",
-                "M5H 2N2",
-                &place("ON", "Toronto")
-            ),
+            written(Country::Ca, "King Street", "M5H 2N2", &place("ON", "Toronto")),
             "12 King Street, Toronto ON M5H 2N2"
         );
     }
 
     #[test]
     fn a_firm_takes_the_form_of_its_place_and_the_order_of_its_country() {
-        let place = |tag| Place {
-            code: "",
-            postcode: "",
-            city: "",
-            region: "",
-            more: "",
-            tag,
-        };
+        let place = |tag| Place { code: "", postcode: "", city: "", region: "", more: "", tag };
         let firm = |country, tag| of(country).firm("Favre", &place(tag), &mut Draw::new(1));
 
         assert!(firm(Country::Ch, "de").ends_with(" AG"));

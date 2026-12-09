@@ -50,10 +50,7 @@ impl<'a> Positions<'a> {
     }
 
     pub(crate) fn span(&self, start: usize, end: usize) -> Span {
-        Span {
-            start: self.utf16(start),
-            end: self.utf16(end.max(start)),
-        }
+        Span { start: self.utf16(start), end: self.utf16(end.max(start)) }
     }
 
     pub(crate) fn error(&self, reason: JsonErrorReason, byte: usize) -> JsonError {
@@ -86,29 +83,75 @@ fn count(value: usize) -> u32 {
 mod tests {
     use super::*;
 
-    #[test]
-    fn counts_in_utf16_across_lines_and_wide_characters() {
-        let positions = Positions::new("é: 1\n🦀: [2]\nz");
+    const TEXT: &str = "é: 1\n🦀: [2]\nz";
 
-        assert_eq!(positions.byte_at(2, 3), "é: 1\n🦀: ".len());
-        assert_eq!(positions.utf16(positions.byte_at(2, 3)), 9);
-        assert_eq!(positions.utf16(positions.byte_at(3, 0)), 13);
-        assert_eq!(positions.byte_at(9, 0), positions.text().len());
+    #[test]
+    fn a_line_and_a_column_of_characters_are_a_byte() {
+        let positions = Positions::new(TEXT);
+
+        for (line, column, before) in [
+            (0, 0, ""),
+            (1, 0, ""),
+            (1, 1, "é"),
+            (2, 0, "é: 1\n"),
+            (2, 3, "é: 1\n🦀: "),
+            (3, 1, TEXT),
+            (2, 99, TEXT),
+            (9, 0, TEXT),
+        ] {
+            assert_eq!(positions.byte_at(line, column), before.len(), "{line}:{column}");
+        }
+    }
+
+    /// The crab is two units, the accent one: whatever their bytes.
+    #[test]
+    fn a_byte_is_an_offset_in_utf16_units() {
+        let positions = Positions::new(TEXT);
+
+        for (before, units) in [
+            ("", 0),
+            ("é", 1),
+            ("é: 1", 4),
+            ("é: 1\n", 5),
+            ("é: 1\n🦀", 7),
+            ("é: 1\n🦀: [2]\n", 13),
+            (TEXT, 14),
+        ] {
+            assert_eq!(positions.utf16(before.len()), units, "{before:?}");
+        }
     }
 
     #[test]
-    fn places_an_error_by_line_and_column_in_utf16() {
-        let positions = Positions::new("a: 1\n🦀: :");
-        let error = positions.error(JsonErrorReason::Malformed, "a: 1\n🦀: ".len());
+    fn an_error_says_its_line_and_column_from_one() {
+        let positions = Positions::new(TEXT);
 
-        assert_eq!((error.line, error.column, error.offset), (2, 5, 9));
+        for (before, at) in [
+            ("", (1, 1, 0)),
+            ("é: ", (1, 4, 3)),
+            ("é: 1\n", (2, 1, 5)),
+            ("é: 1\n🦀: ", (2, 5, 9)),
+            (TEXT, (3, 2, 14)),
+        ] {
+            let error = positions.error(JsonErrorReason::Malformed, before.len());
+            assert_eq!((error.line, error.column, error.offset), at, "{before:?}");
+        }
     }
 
     #[test]
-    fn keeps_a_span_inside_the_text_and_on_characters() {
+    fn a_span_stays_inside_the_text_and_on_its_characters() {
         let positions = Positions::new("é");
 
-        assert_eq!(positions.span(1, 99), Span { start: 0, end: 1 });
+        assert_eq!(positions.span(0, 99), Span { start: 0, end: 1 });
+        assert_eq!(positions.span(1, 2), Span { start: 0, end: 1 });
+        // An end before its start is that start.
         assert_eq!(positions.span(2, 0), Span { start: 1, end: 1 });
+    }
+
+    #[test]
+    fn an_empty_text_has_one_line_and_no_unit() {
+        let positions = Positions::new("");
+
+        assert_eq!((positions.byte_at(1, 0), positions.utf16(5)), (0, 0));
+        assert_eq!(positions.error(JsonErrorReason::Malformed, 5).line, 1);
     }
 }

@@ -11,7 +11,7 @@ use engine::notes::priority::Priority;
 use i18n::{Key, keys};
 
 /// In the open library's preferences: written once the samples are seeded, or found unneeded.
-pub const SEEDED_KEY: &str = "devnotes.notes.samplesSeeded";
+pub const SEEDED_KEY: &str = "notes.samplesSeeded";
 
 /// ⚠️ Untranslatable: a translation reads `{{name}}` as one of its parameters.
 const PSQL_SNIPPET: &str = "psql -h {{host}} -p {{port=5432}} -U {{user}} -d {{database}}";
@@ -60,10 +60,7 @@ pub fn samples(language: i18n::Language, now: DateTime<Utc>) -> Samples {
         text::checklist::BOARD,
         text::checklist::KIND,
     ]
-    .map(|key| ChecklistItem {
-        text: tr(key),
-        done: false,
-    });
+    .map(|key| ChecklistItem { text: tr(key), done: false });
     // The two Notes open the board, the snippets fill a zone; the list is left loose on
     // purpose: « no folder » is a state of its own, and the first launch shows it.
     let notes = vec![
@@ -72,7 +69,7 @@ pub fn samples(language: i18n::Language, now: DateTime<Utc>) -> Samples {
             NoteDraft {
                 content: tr(text::welcome::CONTENT),
                 source: tr(text::welcome::SOURCE),
-                tags: vec![tr(text::tags::DEVNOTES)],
+                tags: vec![brand::SLUG.to_owned()],
                 pinned: true,
                 ..draft(tr(text::welcome::TITLE), NoteKind::Note)
             },
@@ -101,14 +98,14 @@ pub fn samples(language: i18n::Language, now: DateTime<Utc>) -> Samples {
             START_HERE,
             NoteDraft {
                 content: tr(text::release::CONTENT),
-                tags: vec![tr(text::tags::DEVNOTES)],
+                tags: vec![brand::SLUG.to_owned()],
                 ..draft(tr(text::release::TITLE), NoteKind::Note)
             },
         ),
         SampleNote {
             folder: None,
             draft: NoteDraft {
-                tags: vec![tr(text::tags::DEVNOTES)],
+                tags: vec![brand::SLUG.to_owned()],
                 lifecycle: NoteLifecycle::Expires { at: deadline(now) },
                 priority: Priority::High,
                 items: checklist.to_vec(),
@@ -152,10 +149,7 @@ fn draft(title: String, kind: NoteKind) -> NoteDraft {
 }
 
 fn filed(folder: u32, draft: NoteDraft) -> SampleNote {
-    SampleNote {
-        folder: Some(folder),
-        draft,
-    }
+    SampleNote { folder: Some(folder), draft }
 }
 
 /// The end of the local day a week on: midnight would leave a note dated today expired at once.
@@ -189,7 +183,7 @@ mod tests {
 
         assert_ne!(en.space, fr.space);
         assert_ne!(en.notes[0].draft.title, fr.notes[0].draft.title);
-        assert!(en.notes[0].draft.title.contains("DevNotes"));
+        assert!(en.notes[0].draft.title.contains(brand::NAME));
     }
 
     #[test]
@@ -202,14 +196,8 @@ mod tests {
         };
 
         let local = at.with_timezone(&Local);
-        assert_eq!(
-            local.date_naive(),
-            now.with_timezone(&Local).date_naive() + Days::new(7)
-        );
-        assert_eq!(
-            local.time(),
-            NaiveTime::from_hms_milli_opt(23, 59, 59, 999).unwrap()
-        );
+        assert_eq!(local.date_naive(), now.with_timezone(&Local).date_naive() + Days::new(7));
+        assert_eq!(local.time(), NaiveTime::from_hms_milli_opt(23, 59, 59, 999).unwrap());
         assert!(list.folder.is_none());
         assert_eq!(list.draft.items.len(), 9);
     }

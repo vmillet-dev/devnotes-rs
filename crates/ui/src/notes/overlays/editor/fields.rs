@@ -44,12 +44,7 @@ impl FieldsView {
             .iter()
             .map(|field| (field.name.clone(), field.value.clone()))
             .collect();
-        Self {
-            typed: stored.clone(),
-            kept: stored,
-            previewing: false,
-            asked: false,
-        }
+        Self { typed: stored.clone(), kept: stored, previewing: false, asked: false }
     }
 
     /// Every field by name, raw: `notes::placeholder::fill` decides what an empty one is worth.
@@ -91,9 +86,7 @@ pub(super) fn show(
     // A field the text just gained: the values stored under its name, if it had some.
     for field in &note.placeholders {
         let typed = &mut editing.fields.typed;
-        typed
-            .entry(field.name.clone())
-            .or_insert_with(|| field.value.clone());
+        typed.entry(field.name.clone()).or_insert_with(|| field.value.clone());
     }
     let open = state.settings.editor_fields_open;
     let values = editing.fields.values(note);
@@ -124,12 +117,7 @@ pub(super) fn show(
     }
 }
 
-pub(super) fn preview(
-    session: u64,
-    note: &DisplayNote,
-    editing: &EditorView,
-    actions: &mut Actions,
-) {
+pub(super) fn preview(session: u64, note: &DisplayNote, editing: &EditorView, actions: &mut Actions) {
     actions.push(editor(Editing::Fields(Fields::Preview {
         session,
         content: editing.body.clone(),
@@ -138,13 +126,7 @@ pub(super) fn preview(
 }
 
 /// The strip is the button: a row that lights up reads as a control, a bare label as a heading.
-fn toggle(
-    ui: &mut Ui,
-    language: Language,
-    open: bool,
-    values: &Values,
-    note: &DisplayNote,
-) -> bool {
+fn toggle(ui: &mut Ui, language: Language, open: bool, values: &Values, note: &DisplayNote) -> bool {
     let p = palette(ui.ctx());
     let size = Vec2::new(ui.available_width(), HEAD_HEIGHT);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -152,29 +134,14 @@ fn toggle(
     if response.hovered() {
         ui.painter().rect_filled(rect, 7.0, p.bg_2);
     }
-    let ink = if response.hovered() {
-        p.text_0
-    } else {
-        p.text_1
-    };
-    let caret = if open {
-        Icon::ChevronDown
-    } else {
-        Icon::ChevronRight
-    };
+    let ink = if response.hovered() { p.text_0 } else { p.text_1 };
+    let caret = if open { Icon::ChevronDown } else { Icon::ChevronRight };
     let at = rect.left() + 8.0;
     let middle = rect.center().y;
     let square = Rect::from_center_size(egui::pos2(at + 6.0, middle), Vec2::splat(12.0));
     icons::paint(ui, square, caret, ink);
     let title = i18n::translate(language, keys::placeholders::PANEL_TITLE, &[]);
-    let words = widgets::text(
-        ui,
-        &title,
-        font::LABEL,
-        600.0,
-        FontFamily::Proportional,
-        ink,
-    );
+    let words = widgets::text(ui, &title, font::LABEL, 600.0, FontFamily::Proportional, ink);
     let title_at = egui::pos2(at + 20.0, middle - words.size().y / 2.0);
     let after_title = title_at.x + words.size().x + 8.0;
     ui.painter().galley(title_at, words, ink);
@@ -183,23 +150,9 @@ fn toggle(
     let after_count = count(ui, (done, total), egui::pos2(after_title, middle));
     let verb = (!open).then(|| {
         let verb = i18n::translate(language, keys::placeholders::SHOW, &[]);
-        let colour = if response.hovered() {
-            p.amber_text
-        } else {
-            p.text_2
-        };
-        let words = widgets::text(
-            ui,
-            &verb,
-            font::META,
-            400.0,
-            FontFamily::Proportional,
-            colour,
-        );
-        let at = egui::pos2(
-            rect.right() - 8.0 - words.size().x,
-            middle - words.size().y / 2.0,
-        );
+        let colour = if response.hovered() { p.amber_text } else { p.text_2 };
+        let words = widgets::text(ui, &verb, font::META, 400.0, FontFamily::Proportional, colour);
+        let at = egui::pos2(rect.right() - 8.0 - words.size().x, middle - words.size().y / 2.0);
         let left = at.x;
         ui.painter().galley(at, words, colour);
         left
@@ -207,26 +160,14 @@ fn toggle(
     let line = summary(values, note, language);
     if let Some(right) = verb {
         let room = Rect::from_x_y_ranges(after_count + 8.0..=right - 8.0, rect.y_range());
-        let words = widgets::text(
-            ui,
-            &line,
-            font::META,
-            400.0,
-            FontFamily::Monospace,
-            p.text_2,
-        );
+        let words = widgets::text(ui, &line, font::META, 400.0, FontFamily::Monospace, p.text_2);
         let at = egui::pos2(room.left(), middle - words.size().y / 2.0);
-        ui.painter()
-            .with_clip_rect(room)
-            .galley(at, words, p.text_2);
+        ui.painter().with_clip_rect(room).galley(at, words, p.text_2);
     }
     let said = i18n::translate(
         language,
         keys::placeholders::FILLED_COUNT,
-        &[
-            ("filled", counted(done).into()),
-            ("total", counted(total).into()),
-        ],
+        &[("filled", counted(done).into()), ("total", counted(total).into())],
     );
     ui.ctx().accesskit_node_builder(response.id, |node| {
         let held = if open { "" } else { line.as_str() };
@@ -252,18 +193,10 @@ fn count(ui: &Ui, (done, total): (usize, usize), left_middle: egui::Pos2) -> f32
     let words = widgets::text(ui, &words, font::CAPTION, 400.0, FontFamily::Monospace, ink);
     let size = words.size() + Vec2::new(16.0, 2.0);
     let pill = Rect::from_min_size(left_middle - Vec2::new(0.0, size.y / 2.0), size);
-    let fill = if complete {
-        p.amber_fill.gamma_multiply(0.1)
-    } else {
-        p.bg_2
-    };
+    let fill = if complete { p.amber_fill.gamma_multiply(0.1) } else { p.bg_2 };
     ui.painter().rect_filled(pill, size.y / 2.0, fill);
-    ui.painter().rect_stroke(
-        pill,
-        size.y / 2.0,
-        Stroke::new(1.0, line),
-        egui::StrokeKind::Inside,
-    );
+    ui.painter()
+        .rect_stroke(pill, size.y / 2.0, Stroke::new(1.0, line), egui::StrokeKind::Inside);
     let at = pill.center() - words.size() / 2.0;
     ui.painter().galley(at, words, ink);
     pill.right()
@@ -311,28 +244,20 @@ fn head_actions(
         editing.fields.keep(note, actions);
         changed = true;
     }
-    if Button::new(
-        &tr(keys::placeholders::COPY_RAW),
-        "placeholder-panel-copy-raw",
-    )
-    .icon(Icon::Copy)
-    .show(ui)
-    .clicked()
+    if Button::new(&tr(keys::placeholders::COPY_RAW), "placeholder-panel-copy-raw")
+        .icon(Icon::Copy)
+        .show(ui)
+        .clicked()
     {
-        actions.push(editor(Editing::Fields(Fields::CopyRaw(
-            editing.body.clone(),
-        ))));
+        actions.push(editor(Editing::Fields(Fields::CopyRaw(editing.body.clone()))));
     }
     let previewing = editing.fields.previewing;
     if !state.settings.editor_fullscreen
-        && Button::new(
-            &tr(keys::placeholders::PREVIEW),
-            "placeholder-panel-preview",
-        )
-        .icon(Icon::Eye)
-        .armed(previewing)
-        .show(ui)
-        .clicked()
+        && Button::new(&tr(keys::placeholders::PREVIEW), "placeholder-panel-preview")
+            .icon(Icon::Eye)
+            .armed(previewing)
+            .show(ui)
+            .clicked()
     {
         editing.fields.previewing = !previewing;
         if !previewing {
@@ -357,12 +282,7 @@ fn body(
     let mut left = false;
     let frame = egui::Frame::new()
         .fill(p.bg_0)
-        .inner_margin(Margin {
-            left: 20,
-            right: 20,
-            top: 10,
-            bottom: 12,
-        })
+        .inner_margin(Margin { left: 20, right: 20, top: 10, bottom: 12 })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = gap::SNUG;
@@ -378,12 +298,8 @@ fn body(
                     }
                     let hint = i18n::translate(language, keys::placeholders::PANEL_HINT, &[]);
                     ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(hint)
-                                .size(font::CAPTION)
-                                .color(p.text_2),
-                        )
-                        .wrap(),
+                        egui::Label::new(egui::RichText::new(hint).size(font::CAPTION).color(p.text_2))
+                            .wrap(),
                     );
                 });
         });

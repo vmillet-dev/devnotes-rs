@@ -8,10 +8,10 @@ use crate::services::preferences::Preferences;
 use crate::tools::catalogue::{self, Category, ToolEntry};
 use engine::tools::identity::CsvSeparator;
 
-const RECENTS: &str = "devnotes.recentTools";
-const FAVOURITES: &str = "devnotes.favouriteTools";
-const ZONES: &str = "devnotes.timeZones";
-const CSV_SEPARATOR: &str = "devnotes.csvSeparator";
+const RECENTS: &str = "recentTools";
+const FAVOURITES: &str = "favouriteTools";
+const ZONES: &str = "timeZones";
+const CSV_SEPARATOR: &str = "csvSeparator";
 
 const DEFAULT_ZONES: [&str; 3] = ["UTC", "America/New_York", "Asia/Tokyo"];
 /// Read back from a file nobody checks.
@@ -66,15 +66,11 @@ impl ToolsState {
     pub fn read(preferences: &Preferences) -> Self {
         Self {
             recents: preferences.get(RECENTS).map_or_else(Vec::new, read_recents),
-            favourites: preferences
-                .get(FAVOURITES)
-                .map_or_else(Vec::new, read_favourites),
+            favourites: preferences.get(FAVOURITES).map_or_else(Vec::new, read_favourites),
             zones: preferences
                 .get(ZONES)
                 .map_or_else(|| DEFAULT_ZONES.map(str::to_owned).to_vec(), read_zones),
-            csv_separator: preferences
-                .get(CSV_SEPARATOR)
-                .map_or(CsvSeparator::Comma, read_separator),
+            csv_separator: preferences.get(CSV_SEPARATOR).map_or(CsvSeparator::Comma, read_separator),
             ..Self::default()
         }
     }
@@ -143,10 +139,7 @@ impl ToolsState {
 
     /// The starred tools the catalogue still has, in the order they were starred.
     pub fn favourites(&self) -> Vec<&'static ToolEntry> {
-        self.favourites
-            .iter()
-            .filter_map(|id| catalogue::find(id))
-            .collect()
+        self.favourites.iter().filter_map(|id| catalogue::find(id)).collect()
     }
 
     pub fn is_favourite(&self, id: &str) -> bool {
@@ -247,10 +240,7 @@ mod tests {
         let read = ToolsState::read(&preferences);
 
         assert_eq!(read.recents().next().unwrap().0.id, "cron");
-        assert_eq!(
-            read.favourites().iter().map(|t| t.id).collect::<Vec<_>>(),
-            ["jwt"]
-        );
+        assert_eq!(read.favourites().iter().map(|t| t.id).collect::<Vec<_>>(), ["jwt"]);
         assert!(read.is_favourite("gone"));
     }
 

@@ -58,20 +58,13 @@ fn summary(ui: &mut Ui, passed: u32, failed: u32, language: i18n::Language) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap::INSET;
         let (words, hue, author_id) = if failed > 0 {
-            let words = i18n::translate(
-                language,
-                keys::http::tests::FAILED,
-                &[("count", failed.into())],
-            );
+            let words = i18n::translate(language, keys::http::tests::FAILED, &[("count", failed.into())]);
             (words, p.red, "http-tests-failed")
         } else {
             let words = i18n::translate(language, keys::http::tests::ALL_PASSED, &[]);
             (words, p.green, "http-tests-passed")
         };
-        let words = egui::RichText::new(words)
-            .size(font::BODY)
-            .strong()
-            .color(hue);
+        let words = egui::RichText::new(words).size(font::BODY).strong().color(hue);
         let said = ui.add(egui::Label::new(words));
         widgets::address(ui, &said, author_id);
         let ratio = i18n::translate(
@@ -84,18 +77,14 @@ fn summary(ui: &mut Ui, passed: u32, failed: u32, language: i18n::Language) {
         widgets::address(ui, &said, "http-tests-ratio");
     });
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), BAR), Sense::hover());
-    ui.painter().rect_filled(
-        rect,
-        CornerRadius::same(radius::TAG),
-        p.red.gamma_multiply(0.5),
-    );
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(radius::TAG), p.red.gamma_multiply(0.5));
     if total > 0 {
         let share = f32::from(u16::try_from(passed).unwrap_or(u16::MAX))
             / f32::from(u16::try_from(total).unwrap_or(u16::MAX));
         let right = rect.left() + rect.width() * share;
         let done = Rect::from_min_max(rect.min, pos2(right, rect.bottom()));
-        ui.painter()
-            .rect_filled(done, CornerRadius::same(radius::TAG), p.green);
+        ui.painter().rect_filled(done, CornerRadius::same(radius::TAG), p.green);
     }
 }
 
@@ -108,10 +97,7 @@ fn heading(ui: &mut Ui, test: &TestResult, request: &str, language: i18n::Langua
         ScriptLevel::Collection => (keys::http::tests::groups::COLLECTION, holder),
     };
     let words = i18n::translate(language, key, &[("name", name.into())]);
-    let words = egui::RichText::new(words)
-        .size(font::LABEL)
-        .strong()
-        .color(p.text_2);
+    let words = egui::RichText::new(words).size(font::LABEL).strong().color(p.text_2);
     let said = ui.add(egui::Label::new(words));
     widgets::address(ui, &said, "http-tests-group");
 }
@@ -149,10 +135,7 @@ fn row(ui: &mut Ui, test: &TestResult, openable: bool, language: i18n::Language)
                 tr(keys::http::tests::ACTUAL),
                 test.actual.as_ref().unwrap_or(&dash),
             );
-            let words = egui::RichText::new(words)
-                .monospace()
-                .size(font::LABEL)
-                .color(p.text_1);
+            let words = egui::RichText::new(words).monospace().size(font::LABEL).color(p.text_1);
             let said = ui.add(egui::Label::new(words).wrap());
             widgets::address(ui, &said, "http-test-versus");
         } else if let Some(message) = &test.message {
@@ -164,16 +147,12 @@ fn row(ui: &mut Ui, test: &TestResult, openable: bool, language: i18n::Language)
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap::CONTROLS;
             if let Some(code) = &test.code {
-                let words = egui::RichText::new(code)
-                    .monospace()
-                    .size(font::LABEL)
-                    .color(p.text_2);
+                let words = egui::RichText::new(code).monospace().size(font::LABEL).color(p.text_2);
                 let said = ui.add(egui::Label::new(words).truncate());
                 widgets::address(ui, &said, "http-test-code");
             }
             if let Some(line) = test.line.filter(|_| openable) {
-                let words =
-                    i18n::translate(language, keys::http::tests::LINE, &[("line", line.into())]);
+                let words = i18n::translate(language, keys::http::tests::LINE, &[("line", line.into())]);
                 opened = Button::new(&words, "http-test-line")
                     .kind(widgets::Kind::Quiet)
                     .show(ui)
@@ -219,15 +198,8 @@ mod tests {
                 actual: Some("200".to_owned()),
                 ..failed("it was created")
             },
-            TestResult {
-                message: Some("boom".to_owned()),
-                ..failed("it threw")
-            },
-            TestResult {
-                passed: false,
-                skipped: true,
-                ..test("later")
-            },
+            TestResult { message: Some("boom".to_owned()), ..failed("it threw") },
+            TestResult { passed: false, skipped: true, ..test("later") },
             TestResult {
                 level: Some(ScriptLevel::Folder),
                 holder: Some("Auth".to_owned()),
@@ -244,25 +216,21 @@ mod tests {
     }
 
     fn drawn(tests: Vec<TestResult>, openable: bool) -> Harness<'static, Option<String>> {
-        let mut harness = crate::testing::harness()
-            .with_size(egui::vec2(640.0, 480.0))
-            .build_ui_state(
-                move |ui, opened: &mut Option<String>| {
-                    let asked = show(ui, &tests, ("Ping", openable), Language::En);
-                    if let Some(test) = asked {
-                        *opened = Some(test.name.clone());
-                    }
-                },
-                None,
-            );
+        let mut harness = crate::testing::harness().with_size(egui::vec2(640.0, 480.0)).build_ui_state(
+            move |ui, opened: &mut Option<String>| {
+                let asked = show(ui, &tests, ("Ping", openable), Language::En);
+                if let Some(test) = asked {
+                    *opened = Some(test.name.clone());
+                }
+            },
+            None,
+        );
         harness.run();
         harness
     }
 
     fn count(harness: &Harness<'_, Option<String>>, author_id: &str) -> usize {
-        harness
-            .query_all_by(|node| node.author_id() == Some(author_id))
-            .count()
+        harness.query_all_by(|node| node.author_id() == Some(author_id)).count()
     }
 
     #[test]
@@ -287,9 +255,7 @@ mod tests {
     fn a_failed_test_leads_to_its_line_unless_the_history_shows_it() {
         let tests = vec![failed("it was created")];
         let mut harness = drawn(tests.clone(), true);
-        harness
-            .get_by(|node| node.author_id() == Some("http-test-line"))
-            .click();
+        harness.get_by(|node| node.author_id() == Some("http-test-line")).click();
         harness.run();
         assert_eq!(harness.state().as_deref(), Some("it was created"));
 

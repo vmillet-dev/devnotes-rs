@@ -18,7 +18,7 @@ Le thème, la langue et la densité, l’éditeur, le comportement de la fenêtr
 | **Palette** | les notes épinglées en premier dans la palette |
 | **Notifications** | accuser chaque copie, signaler les mises à jour |
 
-La densité *Compacte* resserre les espacements, jamais le texte. Fermée, la fenêtre se cache et DevNotes reste là pour ses raccourcis globaux, même sur un bureau qui n’affiche pas d’icônes dans une barre système : relancer DevNotes la rappelle. Sous Linux, GNOME n’affiche ces icônes qu’avec son extension AppIndicator, qu’Ubuntu installe d’office et que Debian propose (`gnome-shell-extension-appindicator`). Sans barre système, une fenêtre réduite reste dans la barre des tâches.
+La densité *Compacte* resserre les espacements, jamais le texte. Fermée, la fenêtre se cache et {{app}} reste là pour ses raccourcis globaux, même sur un bureau qui n’affiche pas d’icônes dans une barre système : relancer {{app}} la rappelle. Sous Linux, GNOME n’affiche ces icônes qu’avec son extension AppIndicator, qu’Ubuntu installe d’office et que Debian propose (`gnome-shell-extension-appindicator`). Sans barre système, une fenêtre réduite reste dans la barre des tâches.
 
 ## Variables
 

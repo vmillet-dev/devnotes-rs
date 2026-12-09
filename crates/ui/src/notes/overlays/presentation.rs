@@ -9,8 +9,8 @@ mod tests;
 use crate::theme::tokens::{font, gap};
 use egui::text::LayoutJob;
 use egui::{
-    Align2, CornerRadius, FontId, Id, Key, Modifiers, Rect, Sense, TextFormat, Ui, UiBuilder, Vec2,
-    pos2, vec2,
+    Align2, CornerRadius, FontId, Id, Key, Modifiers, Rect, Sense, TextFormat, Ui, UiBuilder, Vec2, pos2,
+    vec2,
 };
 use i18n::keys;
 
@@ -42,20 +42,12 @@ impl PresentationView {
     }
 }
 
-pub(in crate::notes) fn show(
-    ui: &Ui,
-    state: &AppState,
-    view: &mut PresentationView,
-    actions: &mut Actions,
-) {
+pub(in crate::notes) fn show(ui: &Ui, state: &AppState, view: &mut PresentationView, actions: &mut Actions) {
     let Some(presenting) = state.presentation.shown() else {
         return;
     };
     if view.session != presenting.session {
-        *view = PresentationView {
-            session: presenting.session,
-            ..PresentationView::default()
-        };
+        *view = PresentationView { session: presenting.session, ..PresentationView::default() };
     }
     let p = palette(ui.ctx());
     let id = Id::unique("presentation");
@@ -71,10 +63,7 @@ pub(in crate::notes) fn show(
             let said = i18n::translate(
                 state.language,
                 keys::presentation::SLIDE,
-                &[
-                    ("at", (view.at + 1).to_string().into()),
-                    ("count", count.to_string().into()),
-                ],
+                &[("at", (view.at + 1).to_string().into()), ("count", count.to_string().into())],
             );
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Dialog, true, &said));
             widgets::address(ui, &response, "presentation");
@@ -110,12 +99,7 @@ fn keys_of(ui: &Ui, view: &mut PresentationView, count: usize) {
     let focused = ui.memory(|memory| memory.focused().is_some());
     let next = [Key::ArrowRight, Key::ArrowDown, Key::PageDown]
         .into_iter()
-        .chain(
-            (!focused)
-                .then_some([Key::Space, Key::Enter])
-                .into_iter()
-                .flatten(),
-        )
+        .chain((!focused).then_some([Key::Space, Key::Enter]).into_iter().flatten())
         .any(pressed);
     let previous = [Key::ArrowLeft, Key::ArrowUp, Key::PageUp, Key::Backspace]
         .into_iter()
@@ -142,14 +126,11 @@ fn stage(
 ) {
     let p = palette(ui.ctx());
     let (vw, vh) = (whole.width() / 100.0, whole.height() / 100.0);
-    let room = Rect::from_min_max(
-        whole.min + vec2(6.0 * vw, 6.0 * vh),
-        whole.max - vec2(6.0 * vw, 10.0 * vh),
-    );
+    let room =
+        Rect::from_min_max(whole.min + vec2(6.0 * vw, 6.0 * vh), whole.max - vec2(6.0 * vw, 10.0 * vh));
     let width = room.width().min(WIDEST);
     let Some(slide) = at.checked_sub(1).and_then(|at| presenting.slides.get(at)) else {
-        let mut format =
-            TextFormat::simple(FontId::proportional((6.0 * vw).clamp(36.0, 72.0)), p.text_0);
+        let mut format = TextFormat::simple(FontId::proportional((6.0 * vw).clamp(36.0, 72.0)), p.text_0);
         format.coords.push(*b"wght", 700.0);
         let mut job = LayoutJob::single_section(presenting.title.clone(), format);
         job.wrap.max_width = width;
@@ -157,9 +138,7 @@ fn stage(
         let galley = ui.painter().layout_job(job);
         let rect = Rect::from_center_size(room.center(), galley.size());
         let response = widgets::region(ui, rect, "presentation-cover", Sense::hover());
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Heading, true, &presenting.title)
-        });
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, &presenting.title));
         widgets::address(ui, &response, "presentation-cover");
         // Centred lines are laid out around the position they are drawn at.
         ui.painter().galley(rect.center_top(), galley, p.text_0);
@@ -177,12 +156,9 @@ fn stage(
             .pictures(&pictures, &missing)
             .show(ui)
     };
-    let place = ui.unique_id().with((
-        "presentation-fit",
-        presenting.session,
-        at,
-        room.size().to_string(),
-    ));
+    let place = ui
+        .unique_id()
+        .with(("presentation-fit", presenting.session, at, room.size().to_string()));
     let fit = fitted(ui, room, place, |ui, factor| {
         draw(ui, factor);
     });
@@ -222,10 +198,7 @@ fn fitted(ui: &mut Ui, room: Rect, place: Id, draw: impl Fn(&mut Ui, f32)) -> Fi
     let mut measure = |factor: f32| {
         let mut unseen = ui.new_child(UiBuilder::new().max_rect(room).invisible());
         draw(&mut unseen, factor);
-        Fit {
-            factor,
-            height: unseen.min_rect().height(),
-        }
+        Fit { factor, height: unseen.min_rect().height() }
     };
     let mut fit = measure(1.0);
     while fit.height > room.height() && fit.factor > SMALLEST {
@@ -244,21 +217,13 @@ fn progress(ui: &Ui, whole: Rect, shown: usize, count: usize) {
     let done = shown as f32 / count as f32;
     let p = palette(ui.ctx());
     let track = Rect::from_min_max(pos2(whole.left(), whole.bottom() - 3.0), whole.max);
-    ui.painter()
-        .rect_filled(track, CornerRadius::ZERO, p.line_soft);
+    ui.painter().rect_filled(track, CornerRadius::ZERO, p.line_soft);
     let filled = Rect::from_min_size(track.min, vec2(track.width() * done, track.height()));
-    ui.painter()
-        .rect_filled(filled, CornerRadius::ZERO, p.amber_fill);
+    ui.painter().rect_filled(filled, CornerRadius::ZERO, p.amber_fill);
 }
 
 /// Out of the way of the slide, dimmed until the pointer reaches it; whether it was left.
-fn bar(
-    ui: &mut Ui,
-    whole: Rect,
-    state: &AppState,
-    view: &mut PresentationView,
-    count: usize,
-) -> bool {
+fn bar(ui: &mut Ui, whole: Rect, state: &AppState, view: &mut PresentationView, count: usize) -> bool {
     let tr = |key| i18n::translate(state.language, key, &[]);
     let room = Rect::from_min_max(whole.max - vec2(320.0, 58.0), whole.max - vec2(16.0, 18.0));
     let mut bar_ui = ui.new_child(
@@ -270,18 +235,10 @@ fn bar(
         bar_ui.set_opacity(0.45);
     }
     bar_ui.spacing_mut().item_spacing.x = gap::SNUG;
-    let closed = IconButton::new(
-        Icon::X,
-        &tr(keys::presentation::CLOSE),
-        "presentation-close",
-    )
-    .show(&mut bar_ui)
-    .clicked();
-    let toggle = if view.map {
-        keys::presentation::SLIDES
-    } else {
-        keys::presentation::MAP
-    };
+    let closed = IconButton::new(Icon::X, &tr(keys::presentation::CLOSE), "presentation-close")
+        .show(&mut bar_ui)
+        .clicked();
+    let toggle = if view.map { keys::presentation::SLIDES } else { keys::presentation::MAP };
     if Button::new(&tr(toggle), "presentation-map")
         .kind(Kind::Outline)
         .show(&mut bar_ui)
@@ -291,9 +248,8 @@ fn bar(
     }
     let next = tr(keys::presentation::NEXT);
     let can = !view.map && view.at + 1 < count;
-    let next = bar_ui.add_enabled_ui(can, |ui| {
-        IconButton::new(Icon::ArrowRight, &next, "presentation-next").show(ui)
-    });
+    let next = bar_ui
+        .add_enabled_ui(can, |ui| IconButton::new(Icon::ArrowRight, &next, "presentation-next").show(ui));
     if next.inner.clicked() {
         view.go(view.at + 1, count);
     }
@@ -301,12 +257,7 @@ fn bar(
     let p = palette(ui.ctx());
     let counted = bar_ui.add_sized(
         [56.0, 24.0],
-        egui::Label::new(
-            egui::RichText::new(words)
-                .monospace()
-                .size(font::BODY)
-                .color(p.text_1),
-        ),
+        egui::Label::new(egui::RichText::new(words).monospace().size(font::BODY).color(p.text_1)),
     );
     widgets::address(&bar_ui, &counted, "presentation-count");
     let previous = tr(keys::presentation::PREVIOUS);

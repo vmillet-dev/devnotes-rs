@@ -10,7 +10,7 @@ use egui::{Context, Sense, Ui, Vec2, ViewportCommand, ViewportId, WidgetInfo};
 /// minimised, eframe runs `logic` alone, outside any pass, and no plugin hook sees what it asks,
 /// the window brought back included. The commands are read after `logic` and again after `ui`.
 pub(crate) struct Watched {
-    app: ui::DevNotesApp,
+    app: ui::App,
     hidden: bool,
     put_away: u32,
     /// The root's commands of this pass already read: `ui` adds to the list `logic` began.
@@ -18,13 +18,8 @@ pub(crate) struct Watched {
 }
 
 impl Watched {
-    pub(crate) fn new(app: ui::DevNotesApp) -> Self {
-        Watched {
-            app,
-            hidden: false,
-            put_away: 0,
-            read: 0,
-        }
+    pub(crate) fn new(app: ui::App) -> Self {
+        Watched { app, hidden: false, put_away: 0, read: 0 }
     }
 
     fn follow(&mut self, ctx: &Context) {
@@ -55,11 +50,7 @@ impl eframe::App for Watched {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.app.ui(ui, frame);
         self.follow(ui.ctx());
-        let said = if self.hidden {
-            "window-hidden"
-        } else {
-            "window-shown"
-        };
+        let said = if self.hidden { "window-hidden" } else { "window-shown" };
         mark(ui, said, said);
         mark(ui, "window-put-away", &self.put_away.to_string());
     }
@@ -85,6 +76,7 @@ impl eframe::App for Watched {
     }
 
     fn raw_input_hook(&mut self, ctx: &Context, raw_input: &mut egui::RawInput) {
+        crate::pointer::drop_system_pointer(raw_input);
         self.app.raw_input_hook(ctx, raw_input);
     }
 }

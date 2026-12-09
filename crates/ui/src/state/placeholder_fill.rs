@@ -51,16 +51,10 @@ impl FillState {
             Fill::Cancel => None,
             Fill::Raw => Some((note.content.clone(), copied_note(&note))),
             Fill::Submit(values) => {
-                self.filling.push(api::notes::fill(
-                    backend,
-                    note.content.clone(),
-                    values.clone(),
-                ));
-                self.keeping.push(api::notes::set_field_values(
-                    backend,
-                    note.id.clone(),
-                    values,
-                ));
+                self.filling
+                    .push(api::notes::fill(backend, note.content.clone(), values.clone()));
+                self.keeping
+                    .push(api::notes::set_field_values(backend, note.id.clone(), values));
                 None
             }
         }
@@ -68,13 +62,11 @@ impl FillState {
 
     /// The editor's panel: what it holds is written, its filled text copied or shown.
     pub fn keep(&mut self, backend: &Backend, id: String, values: BTreeMap<String, String>) {
-        self.keeping
-            .push(api::notes::set_field_values(backend, id, values));
+        self.keeping.push(api::notes::set_field_values(backend, id, values));
     }
 
     pub fn copy(&mut self, backend: &Backend, content: String, values: BTreeMap<String, String>) {
-        self.filling
-            .push(api::notes::fill(backend, content, values));
+        self.filling.push(api::notes::fill(backend, content, values));
     }
 
     /// A newer value takes the place of the one on its way.
@@ -108,9 +100,7 @@ impl FillState {
         self.filling.retain_mut(|pending| match pending.poll() {
             None => true,
             Some(Ok(text)) => {
-                filled
-                    .copied
-                    .push((text, Message::new(keys::placeholders::COPIED_FILLED)));
+                filled.copied.push((text, Message::new(keys::placeholders::COPIED_FILLED)));
                 false
             }
             Some(Err(error)) => {

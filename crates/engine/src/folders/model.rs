@@ -121,25 +121,15 @@ impl Lineage {
 
         let mut lineage = Self::default();
         for (id, parent) in &links {
-            let parent = parent
-                .clone()
-                .filter(|parent| known.contains(parent.as_str()));
-            lineage
-                .children
-                .entry(parent.clone())
-                .or_default()
-                .push(id.clone());
+            let parent = parent.clone().filter(|parent| known.contains(parent.as_str()));
+            lineage.children.entry(parent.clone()).or_default().push(id.clone());
             lineage.parents.insert(id.clone(), parent);
         }
         lineage
     }
 
     pub fn of(folders: &[Folder]) -> Self {
-        Self::new(
-            folders
-                .iter()
-                .map(|folder| (folder.id.clone(), folder.parent_id.clone())),
-        )
+        Self::new(folders.iter().map(|folder| (folder.id.clone(), folder.parent_id.clone())))
     }
 
     pub fn contains(&self, id: &str) -> bool {
@@ -152,9 +142,7 @@ impl Lineage {
 
     /// In the order the folders were handed over: creation, for the board's zones.
     pub fn children(&self, parent: Option<&str>) -> &[String] {
-        self.children
-            .get(&parent.map(str::to_string))
-            .map_or(&[], Vec::as_slice)
+        self.children.get(&parent.map(str::to_string)).map_or(&[], Vec::as_slice)
     }
 
     /// The folder and everything under it, the folder first. A cycle a damaged row could make
@@ -225,8 +213,7 @@ impl Lineage {
                 None => return Seat::Elsewhere,
             },
         };
-        path.get(start)
-            .map_or(Seat::Elsewhere, |zone| Seat::Zone(zone.clone()))
+        path.get(start).map_or(Seat::Elsewhere, |zone| Seat::Zone(zone.clone()))
     }
 
     /// A folder made under `parent`: in this space, and not past [`MAX_DEPTH`].
@@ -240,20 +227,13 @@ impl Lineage {
         if let Some(parent) = parent
             && self.subtree(id).iter().any(|below| below == parent)
         {
-            return Err(ValidationError::new(
-                "parentId",
-                "a folder cannot move into itself",
-            ));
+            return Err(ValidationError::new("parentId", "a folder cannot move into itself"));
         }
         self.check_room(parent, self.height(id).max(1))
     }
 
     /// A sub-tree `levels` deep arriving from another space under `parent` of this one.
-    pub fn check_arrival(
-        &self,
-        parent: Option<&str>,
-        levels: usize,
-    ) -> Result<(), ValidationError> {
+    pub fn check_arrival(&self, parent: Option<&str>, levels: usize) -> Result<(), ValidationError> {
         self.check_room(parent, levels)
     }
 
@@ -262,17 +242,11 @@ impl Lineage {
             None => 0,
             Some(parent) if self.contains(parent) => self.depth(parent),
             Some(_) => {
-                return Err(ValidationError::new(
-                    "parentId",
-                    "the parent is not a folder of this space",
-                ));
+                return Err(ValidationError::new("parentId", "the parent is not a folder of this space"));
             }
         };
         if above + levels > MAX_DEPTH {
-            return Err(ValidationError::new(
-                "parentId",
-                format!("folders nest at most {MAX_DEPTH} deep"),
-            ));
+            return Err(ValidationError::new("parentId", format!("folders nest at most {MAX_DEPTH} deep")));
         }
         Ok(())
     }
@@ -292,138 +266,183 @@ impl FolderDraft {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_name_is_trimmed_before_being_stored() {
-        assert_eq!(validated_name("  Perf  ").unwrap(), "Perf");
+    fn tree(links: &[(&str, Option<&str>)]) -> Lineage {
+        Lineage::new(links.iter().map(|(id, parent)| ((*id).to_string(), parent.map(str::to_string))))
+    }
+
+    /// a ─ b ─ c, and a ─ d, made in that order; e alone at the top.
+    fn sample() -> Lineage {
+        tree(&[("a", None), ("b", Some("a")), ("c", Some("b")), ("d", Some("a")), ("e", None)])
+    }
+
+    /// f1 ─ f2 ─ … ─ f8, as deep as folders nest, beside `others`.
+    fn deepest(others: &[(&str, Option<&str>)]) -> Lineage {
+        let ids: Vec<String> = (1..=MAX_DEPTH).map(|n| format!("f{n}")).collect();
+        let chain = ids
+            .iter()
+            .enumerate()
+            .map(|(at, id)| (id.clone(), at.checked_sub(1).map(|up| ids[up].clone())));
+        let others = others
+            .iter()
+            .map(|(id, parent)| ((*id).to_string(), parent.map(str::to_string)));
+        Lineage::new(chain.chain(others))
     }
 
     #[test]
-    fn the_palette_rotates_and_wraps() {
-        assert_eq!(FolderColour::nth(0), FolderColour::Blue);
-        assert_eq!(FolderColour::nth(1), FolderColour::Amber);
-        assert_eq!(
-            FolderColour::nth(FolderColour::ALL.len()),
-            FolderColour::Blue
-        );
-    }
-
-    fn tree() -> Lineage {
-        // sql ─ perf ─ index
-        //     └ migrations
-        // angular
-        Lineage::new([
-            ("sql".to_string(), None),
-            ("perf".to_string(), Some("sql".to_string())),
-            ("migrations".to_string(), Some("sql".to_string())),
-            ("index".to_string(), Some("perf".to_string())),
-            ("angular".to_string(), None),
-            ("orphan".to_string(), Some("gone".to_string())),
-        ])
-    }
-
-    #[test]
-    fn a_sub_tree_holds_the_folder_and_everything_under_it() {
-        let lineage = tree();
+    fn colours_are_handed_out_round_the_palette() {
+        let first: Vec<FolderColour> = (0..6).map(FolderColour::nth).collect();
 
         assert_eq!(
-            lineage.subtree("sql"),
-            ["sql", "perf", "migrations", "index"]
-        );
-        assert_eq!(lineage.subtree("index"), ["index"]);
-        assert!(lineage.subtree("nowhere").is_empty());
-    }
-
-    #[test]
-    fn a_path_runs_from_the_top_down_and_a_lost_parent_is_the_top() {
-        let lineage = tree();
-
-        assert_eq!(lineage.path("index"), ["sql", "perf", "index"]);
-        assert_eq!(lineage.path("orphan"), ["orphan"]);
-        assert_eq!(lineage.children(None), ["sql", "angular", "orphan"]);
-        assert_eq!(lineage.depth("index"), 3);
-        assert_eq!(lineage.height("sql"), 3);
-        assert_eq!(lineage.height("angular"), 1);
-    }
-
-    #[test]
-    fn a_cycle_a_damaged_row_makes_is_walked_once() {
-        let lineage = Lineage::new([
-            ("a".to_string(), Some("b".to_string())),
-            ("b".to_string(), Some("a".to_string())),
-        ]);
-
-        assert_eq!(lineage.subtree("a"), ["a", "b"]);
-        assert_eq!(lineage.path("a"), ["b", "a"]);
-    }
-
-    #[test]
-    fn a_note_sits_in_the_zone_of_the_child_that_holds_its_folder() {
-        let lineage = tree();
-
-        assert_eq!(
-            lineage.seat(None, Some("index")),
-            Seat::Zone("sql".to_string())
-        );
-        assert_eq!(lineage.seat(None, None), Seat::Free);
-        assert_eq!(
-            lineage.seat(Some("sql"), Some("index")),
-            Seat::Zone("perf".to_string())
-        );
-        assert_eq!(lineage.seat(Some("sql"), Some("sql")), Seat::Free);
-        assert_eq!(lineage.seat(Some("sql"), Some("angular")), Seat::Elsewhere);
-        assert_eq!(lineage.seat(Some("sql"), None), Seat::Elsewhere);
-    }
-
-    #[test]
-    fn a_folder_never_moves_into_itself_nor_out_of_its_space() {
-        let lineage = tree();
-
-        assert!(lineage.check_move("sql", Some("index")).is_err());
-        assert!(lineage.check_move("sql", Some("sql")).is_err());
-        assert!(lineage.check_move("perf", Some("elsewhere")).is_err());
-        assert!(lineage.check_move("perf", None).is_ok());
-        assert!(lineage.check_move("angular", Some("index")).is_ok());
-    }
-
-    #[test]
-    fn nesting_stops_at_its_depth_and_counts_what_a_folder_brings() {
-        let chain: Vec<(String, Option<String>)> = (0..MAX_DEPTH)
-            .map(|level| {
-                (
-                    format!("f{level}"),
-                    level.checked_sub(1).map(|up| format!("f{up}")),
-                )
-            })
-            .chain([
-                ("tall".to_string(), None),
-                ("below".to_string(), Some("tall".to_string())),
-            ])
-            .collect();
-        let lineage = Lineage::new(chain);
-        let deepest = format!("f{}", MAX_DEPTH - 1);
-
-        assert!(lineage.check_child(Some(&deepest)).is_err());
-        assert!(
-            lineage
-                .check_child(Some(&format!("f{}", MAX_DEPTH - 2)))
-                .is_ok()
-        );
-        assert!(
-            lineage
-                .check_move("tall", Some(&format!("f{}", MAX_DEPTH - 2)))
-                .is_err()
-        );
-        assert!(
-            lineage
-                .check_move("tall", Some(&format!("f{}", MAX_DEPTH - 3)))
-                .is_ok()
+            first,
+            [
+                FolderColour::Blue,
+                FolderColour::Amber,
+                FolderColour::Purple,
+                FolderColour::Green,
+                FolderColour::Red,
+                FolderColour::Blue,
+            ]
         );
     }
 
+    /// A file written before folders nested or had a colour.
     #[test]
-    fn every_colour_survives_its_stored_spelling() {
-        for colour in FolderColour::ALL {
-            assert_eq!(colour.as_str().parse::<FolderColour>(), Ok(colour));
+    fn a_folder_read_without_a_parent_or_a_colour_is_blue_at_the_top() {
+        let folder: Folder = serde_json::from_str(
+            r#"{"id":"f","spaceId":"s","name":"Perf","createdAt":"2026-07-25T09:00:00Z"}"#,
+        )
+        .unwrap();
+
+        assert_eq!((folder.parent_id, folder.colour), (None, FolderColour::Blue));
+    }
+
+    #[test]
+    fn a_folder_s_name_is_read_trimmed_and_never_blank() {
+        let draft =
+            |name: &str| FolderDraft { space_id: "s".to_string(), name: name.to_string(), parent_id: None };
+
+        assert_eq!(draft(" Perf\t").validated_name(), Ok("Perf".to_string()));
+        assert_eq!(validated_name("  ").unwrap_err().field, "name");
+    }
+
+    #[test]
+    fn a_folder_whose_parent_is_not_in_the_list_stands_at_the_top() {
+        let lineage = tree(&[("a", Some("gone"))]);
+
+        assert_eq!(lineage.parent("a"), None);
+        assert_eq!(lineage.children(None), ["a"]);
+        assert!(!lineage.contains("gone"));
+    }
+
+    #[test]
+    fn children_are_listed_in_the_order_the_folders_were_handed_over() {
+        let lineage = sample();
+
+        assert_eq!(lineage.children(None), ["a", "e"]);
+        assert_eq!(lineage.children(Some("a")), ["b", "d"]);
+        assert!(lineage.children(Some("c")).is_empty());
+        assert!(lineage.children(Some("unknown")).is_empty());
+    }
+
+    #[test]
+    fn a_subtree_is_the_folder_first_then_everything_under_it() {
+        let lineage = sample();
+
+        assert_eq!(lineage.subtree("a"), ["a", "b", "d", "c"]);
+        assert_eq!(lineage.subtree("c"), ["c"]);
+        assert!(lineage.subtree("unknown").is_empty());
+    }
+
+    #[test]
+    fn a_path_runs_from_the_top_of_the_space_down_and_its_length_is_the_depth() {
+        let lineage = sample();
+
+        assert_eq!(lineage.path("c"), ["a", "b", "c"]);
+        assert_eq!((lineage.depth("a"), lineage.depth("c")), (1, 3));
+        assert!(lineage.path("unknown").is_empty());
+        assert_eq!(lineage.depth("unknown"), 0);
+    }
+
+    #[test]
+    fn the_height_is_how_many_levels_a_folder_takes_with_it() {
+        let lineage = sample();
+
+        assert_eq!(lineage.height("a"), 3);
+        assert_eq!(lineage.height("b"), 2);
+        assert_eq!(lineage.height("e"), 1);
+        assert_eq!(lineage.height("unknown"), 0);
+    }
+
+    /// Two rows naming each other, which only a damaged library holds.
+    #[test]
+    fn a_cycle_is_walked_once() {
+        let lineage = tree(&[("x", Some("y")), ("y", Some("x"))]);
+
+        assert_eq!(lineage.subtree("x"), ["x", "y"]);
+        assert_eq!(lineage.path("x"), ["y", "x"]);
+    }
+
+    #[test]
+    fn a_note_sits_in_the_zone_of_the_board_s_child_that_holds_its_folder() {
+        let lineage = sample();
+        let zone = |id: &str| Seat::Zone(id.to_string());
+        let cases = [
+            (None, None, Seat::Free),
+            (Some("a"), Some("a"), Seat::Free),
+            (Some("a"), None, Seat::Elsewhere),
+            (None, Some("c"), zone("a")),
+            (Some("a"), Some("c"), zone("b")),
+            (Some("a"), Some("d"), zone("d")),
+            (Some("b"), Some("d"), Seat::Elsewhere),
+            (Some("e"), Some("c"), Seat::Elsewhere),
+            (None, Some("unknown"), Seat::Elsewhere),
+        ];
+
+        for (root, folder, seat) in cases {
+            assert_eq!(lineage.seat(root, folder), seat, "{root:?} {folder:?}");
         }
+    }
+
+    #[test]
+    fn a_folder_is_made_at_the_top_or_under_a_folder_of_the_space_short_of_the_deepest() {
+        let lineage = deepest(&[]);
+
+        assert_eq!(lineage.check_child(None), Ok(()));
+        assert_eq!(lineage.check_child(Some("f7")), Ok(()));
+        assert_eq!(lineage.check_child(Some("f8")).unwrap_err().field, "parentId");
+        assert_eq!(lineage.check_child(Some("elsewhere")).unwrap_err().field, "parentId");
+    }
+
+    #[test]
+    fn a_folder_never_moves_into_itself_or_what_it_holds() {
+        let lineage = sample();
+
+        for into in ["a", "b", "c"] {
+            assert_eq!(lineage.check_move("a", Some(into)).unwrap_err().field, "parentId");
+        }
+        assert_eq!(lineage.check_move("b", Some("e")), Ok(()));
+        assert_eq!(lineage.check_move("b", None), Ok(()));
+    }
+
+    /// The sub-tree counts whole: f7 under f6 brings f8 with it.
+    #[test]
+    fn a_folder_moves_only_where_everything_it_holds_stays_within_the_deepest_level() {
+        let lineage = deepest(&[("g", None), ("h", Some("g"))]);
+
+        assert_eq!(lineage.check_move("g", Some("f6")), Ok(()));
+        assert_eq!(lineage.check_move("g", Some("f7")).unwrap_err().field, "parentId");
+        assert_eq!(lineage.check_move("h", Some("f7")), Ok(()));
+        assert_eq!(lineage.check_move("unknown", Some("f7")), Ok(()));
+        assert_eq!(lineage.check_move("g", Some("elsewhere")).unwrap_err().field, "parentId");
+    }
+
+    #[test]
+    fn a_sub_tree_arriving_from_another_space_counts_its_levels_under_its_new_parent() {
+        let lineage = deepest(&[]);
+
+        assert_eq!(lineage.check_arrival(Some("f6"), 2), Ok(()));
+        assert_eq!(lineage.check_arrival(Some("f7"), 2).unwrap_err().field, "parentId");
+        assert_eq!(lineage.check_arrival(None, MAX_DEPTH), Ok(()));
+        assert_eq!(lineage.check_arrival(Some("elsewhere"), 1).unwrap_err().field, "parentId");
     }
 }

@@ -22,10 +22,7 @@ impl RichEditor {
             _ => None,
         };
         let place = past(true).or_else(|| past(false)).unwrap_or_else(|| {
-            let start = Position {
-                path: image.clone(),
-                offset: 0,
-            };
+            let start = Position { path: image.clone(), offset: 0 };
             tree::clamp(&self.document, &start)
         });
         self.selection = Selection::caret(place);
@@ -76,16 +73,8 @@ pub(super) fn key_pressed(view: &mut RichEditor, key: Key, modifiers: Modifiers)
 }
 
 /// Over the image picked: its outline, and on a drawing the corners to drag and the sizes.
-pub(super) fn controls(
-    ui: &mut Ui,
-    view: &mut RichEditor,
-    images: &[LaidImage],
-    language: Language,
-) {
-    let Some(laid) = images
-        .iter()
-        .find(|laid| Some(&laid.path) == view.picked.as_ref())
-    else {
+pub(super) fn controls(ui: &mut Ui, view: &mut RichEditor, images: &[LaidImage], language: Language) {
+    let Some(laid) = images.iter().find(|laid| Some(&laid.path) == view.picked.as_ref()) else {
         return;
     };
     let p = palette(ui.ctx());
@@ -99,16 +88,8 @@ pub(super) fn controls(
     sizes(ui, view, laid, language);
     let label = i18n::translate(language, keys::drawing::EMBED_RESIZE, &[]);
     let corners = [
-        (
-            "rich-embed-resize",
-            laid.rect.right_bottom(),
-            CursorIcon::ResizeNwSe,
-        ),
-        (
-            "rich-embed-resize-top",
-            laid.rect.right_top(),
-            CursorIcon::ResizeNeSw,
-        ),
+        ("rich-embed-resize", laid.rect.right_bottom(), CursorIcon::ResizeNwSe),
+        ("rich-embed-resize-top", laid.rect.right_top(), CursorIcon::ResizeNeSw),
     ];
     for (author_id, at, cursor) in corners {
         let room = Rect::from_center_size(at, Vec2::splat(widgets::MIN_TARGET));
@@ -151,7 +132,8 @@ fn sizes(ui: &mut Ui, view: &mut RichEditor, laid: &LaidImage, language: Languag
     let stops = picture::STOPS.map(|stop| (Some(stop), format!("{stop} %")));
     let mut options: Vec<(Option<u8>, &str)> = vec![(None, own.as_str())];
     options.extend(stops.iter().map(|(stop, name)| (*stop, name.as_str())));
-    let sizes = Segmented::new(&options, "rich-embed-size");
+    let sizes = Segmented::new(&options, "rich-embed-size")
+        .keyed(|size| size.map_or_else(|| "own".to_owned(), |stop| stop.to_string()));
     let size = Vec2::new(sizes.width(ui), widgets::MIN_TARGET + 2.0);
     // Under the drawing, and never out of sight.
     let seen = ui.clip_rect().shrink(gap::CONTROLS);

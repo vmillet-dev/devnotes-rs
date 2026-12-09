@@ -51,9 +51,7 @@ pub fn exists(directory: &Path) -> bool {
 pub fn create(directory: &Path, passphrase: &str, cost: Cost) -> Result<Vault, StorageError> {
     let path = path_in(directory);
     if path.exists() {
-        return Err(StorageError::Vault(
-            "this library already has a key file".to_string(),
-        ));
+        return Err(StorageError::Vault("this library already has a key file".to_string()));
     }
 
     let vault = Vault::random()?;
@@ -116,13 +114,13 @@ pub fn unlock(directory: &Path, passphrase: &str) -> Result<Vault, StorageError>
 
     if file.version > FORMAT_VERSION {
         return Err(StorageError::Vault(format!(
-            "key file version {}, this version of DevNotes reads up to {FORMAT_VERSION}",
+            "key file version {}, this version reads up to {FORMAT_VERSION}",
             file.version
         )));
     }
     if file.kdf.algorithm != "argon2id" {
         return Err(StorageError::Vault(format!(
-            "key derived with \"{}\", which this version of DevNotes cannot reproduce",
+            "key derived with \"{}\", which this version cannot reproduce",
             file.kdf.algorithm
         )));
     }
@@ -131,16 +129,11 @@ pub fn unlock(directory: &Path, passphrase: &str) -> Result<Vault, StorageError>
         .decode(&file.kdf.salt)
         .map_err(|_| StorageError::Vault("the salt is not base64".to_string()))?;
     if salt.len() != SALT_BYTES {
-        return Err(StorageError::Vault(
-            "the salt is the wrong size".to_string(),
-        ));
+        return Err(StorageError::Vault("the salt is the wrong size".to_string()));
     }
 
-    let cost = bounded(Cost {
-        memory_kib: file.kdf.memory_kib,
-        passes: file.kdf.passes,
-        lanes: file.kdf.lanes,
-    })?;
+    let cost =
+        bounded(Cost { memory_kib: file.kdf.memory_kib, passes: file.kdf.passes, lanes: file.kdf.lanes })?;
     let wrapping = Vault::derive(passphrase, &salt, cost)?;
     let wrapped = BASE64
         .decode(&file.key)
@@ -173,8 +166,7 @@ pub(crate) fn bounded(cost: Cost) -> Result<Cost, StorageError> {
 
 /// Durable: a half-written or empty key file is a library nobody opens again.
 fn write_atomically(path: &Path, file: &KeyFile) -> Result<(), StorageError> {
-    let json = serde_json::to_string_pretty(file)
-        .map_err(|error| StorageError::Vault(error.to_string()))?;
+    let json = serde_json::to_string_pretty(file).map_err(|error| StorageError::Vault(error.to_string()))?;
 
     crate::durable::write(path, json.as_bytes())
         .map_err(|error| StorageError::Vault(format!("{}: {error}", path.display())))
@@ -224,13 +216,7 @@ mod tests {
         let file: serde_json::Value = serde_json::from_str(&written).unwrap();
         let wrapped = file["key"].as_str().unwrap().to_string();
         assert!(unlock(&directory, &wrapped).is_err());
-        assert_eq!(
-            unlock(&directory, "correct horse")
-                .unwrap()
-                .open(&sealed)
-                .unwrap(),
-            "a note"
-        );
+        assert_eq!(unlock(&directory, "correct horse").unwrap().open(&sealed).unwrap(), "a note");
     }
 
     /// The notes stay sealed exactly as they were.
@@ -243,13 +229,7 @@ mod tests {
             .seal("a note")
             .unwrap();
 
-        change_passphrase(
-            &directory,
-            "correct horse",
-            "battery staple",
-            Cost::FOR_TESTS,
-        )
-        .unwrap();
+        change_passphrase(&directory, "correct horse", "battery staple", Cost::FOR_TESTS).unwrap();
 
         let reopened = unlock(&directory, "battery staple").unwrap();
         assert_eq!(reopened.open(&sealed).unwrap(), "a note");
@@ -261,18 +241,9 @@ mod tests {
         let directory = scratch.path().to_path_buf();
         create(&directory, "correct horse", Cost::FOR_TESTS).unwrap();
 
-        change_passphrase(
-            &directory,
-            "correct horse",
-            "battery staple",
-            Cost::FOR_TESTS,
-        )
-        .unwrap();
+        change_passphrase(&directory, "correct horse", "battery staple", Cost::FOR_TESTS).unwrap();
 
-        assert!(matches!(
-            unlock(&directory, "correct horse").unwrap_err(),
-            StorageError::WrongPassphrase
-        ));
+        assert!(matches!(unlock(&directory, "correct horse").unwrap_err(), StorageError::WrongPassphrase));
     }
 
     /// Refused before anything is written, or the library would end up behind a phrase nobody chose.
@@ -283,14 +254,10 @@ mod tests {
         create(&directory, "correct horse", Cost::FOR_TESTS).unwrap();
         let before = std::fs::read_to_string(path_in(&directory)).unwrap();
 
-        let error =
-            change_passphrase(&directory, "not it", "battery staple", Cost::FOR_TESTS).unwrap_err();
+        let error = change_passphrase(&directory, "not it", "battery staple", Cost::FOR_TESTS).unwrap_err();
 
         assert!(matches!(error, StorageError::WrongPassphrase));
-        assert_eq!(
-            std::fs::read_to_string(path_in(&directory)).unwrap(),
-            before
-        );
+        assert_eq!(std::fs::read_to_string(path_in(&directory)).unwrap(), before);
         assert!(unlock(&directory, "correct horse").is_ok());
     }
 
@@ -303,13 +270,7 @@ mod tests {
         let before: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(path_in(&directory)).unwrap()).unwrap();
 
-        change_passphrase(
-            &directory,
-            "correct horse",
-            "battery staple",
-            Cost::FOR_TESTS,
-        )
-        .unwrap();
+        change_passphrase(&directory, "correct horse", "battery staple", Cost::FOR_TESTS).unwrap();
 
         let after: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(path_in(&directory)).unwrap()).unwrap();
@@ -322,11 +283,7 @@ mod tests {
     fn a_library_reopens_at_the_cost_it_was_written_with() {
         let scratch = tempfile::tempdir().unwrap();
         let directory = scratch.path().to_path_buf();
-        let odd = Cost {
-            memory_kib: 96,
-            passes: 3,
-            lanes: 1,
-        };
+        let odd = Cost { memory_kib: 96, passes: 3, lanes: 1 };
         create(&directory, "correct horse", odd).unwrap();
 
         assert!(unlock(&directory, "correct horse").is_ok());
@@ -375,10 +332,7 @@ mod tests {
             std::fs::write(&path, json.to_string()).unwrap();
 
             let error = unlock(&directory, "correct horse").unwrap_err();
-            assert!(
-                format!("{error}").contains("out of range"),
-                "{field}: {error}"
-            );
+            assert!(format!("{error}").contains("out of range"), "{field}: {error}");
 
             json["kdf"][field] = original;
             std::fs::write(&path, json.to_string()).unwrap();

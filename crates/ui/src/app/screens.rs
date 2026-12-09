@@ -16,7 +16,7 @@ use engine::notes::model::{NoteDraft, NoteLifecycle, NotePatch};
 use engine::notes::priority::Priority;
 use engine::spaces::model::SpaceDraft;
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::startup;
 use crate::action::{Action, AppAction};
 use crate::services::preferences::Preferences;
@@ -24,7 +24,7 @@ use crate::state::Area;
 use crate::testing::PASSPHRASE;
 use crate::theme::Appearance;
 
-type Window = Harness<'static, DevNotesApp>;
+type Window = Harness<'static, App>;
 
 /// What the reference's 1 100 × 720 window left to its page.
 const DEFAULT_SIZE: (f32, f32) = (1084.0, 681.0);
@@ -50,9 +50,9 @@ fn output() -> Option<PathBuf> {
 
 fn preferences(compact: bool) -> Preferences {
     let mut preferences = Preferences::default();
-    preferences.set("devnotes.locale", "en");
+    preferences.set("locale", "en");
     if compact {
-        preferences.set("devnotes.density", "compact");
+        preferences.set("density", "compact");
     }
     preferences
 }
@@ -63,7 +63,7 @@ fn launch(profile: &Path, size: (f32, f32), compact: bool) -> Window {
     startup.preferences = preferences(compact);
     let mut window = Harness::builder()
         .with_size(egui::vec2(size.0, size.1))
-        .build_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+        .build_eframe(|cc| App::new(cc, startup).unwrap());
     // The window finds what the embedded fonts lack in the system's, which a bench has not.
     window
         .ctx
@@ -85,9 +85,7 @@ fn wait(window: &mut Window) {
 }
 
 fn click(window: &mut Window, author_id: &str) {
-    window
-        .get_by(|node| node.author_id() == Some(author_id))
-        .click();
+    window.get_by(|node| node.author_id() == Some(author_id)).click();
     settle(window);
 }
 
@@ -100,9 +98,7 @@ fn click_named(window: &mut Window, author_id: &str, name: &str) {
 
 fn type_into(window: &mut Window, author_id: &str, words: &str) {
     click(window, author_id);
-    window
-        .get_by(|node| node.author_id() == Some(author_id))
-        .type_text(words);
+    window.get_by(|node| node.author_id() == Some(author_id)).type_text(words);
     settle(window);
 }
 
@@ -120,9 +116,7 @@ fn area(window: &mut Window, area: Area) {
 /// By the card's head: its middle may be a task, which a click would tick.
 fn card(window: &mut Window, title: &str) {
     let rect = window
-        .get_by(|node| {
-            node.author_id() == Some("note-card-open") && node.label().as_deref() == Some(title)
-        })
+        .get_by(|node| node.author_id() == Some("note-card-open") && node.label().as_deref() == Some(title))
         .rect();
     let pos = rect.min + egui::vec2(60.0, 14.0);
     window.event(egui::Event::PointerMoved(pos));
@@ -141,9 +135,7 @@ fn card(window: &mut Window, title: &str) {
 
 fn hover_card(window: &mut Window, title: &str) {
     window
-        .get_by(|node| {
-            node.author_id() == Some("note-card-open") && node.label().as_deref() == Some(title)
-        })
+        .get_by(|node| node.author_id() == Some("note-card-open") && node.label().as_deref() == Some(title))
         .hover();
     settle(window);
 }
@@ -152,9 +144,7 @@ fn hover_card(window: &mut Window, title: &str) {
 fn tick(window: &mut Window, title: &str) {
     hover_card(window, title);
     let open = window
-        .get_by(|node| {
-            node.author_id() == Some("note-card-open") && node.label().as_deref() == Some(title)
-        })
+        .get_by(|node| node.author_id() == Some("note-card-open") && node.label().as_deref() == Some(title))
         .rect();
     window
         .get_all_by(|node| node.author_id() == Some("note-card-check"))
@@ -171,19 +161,10 @@ fn seed(window: &Window) {
     let scene = String::new();
     engine::db::run_here(backend.engine(), move |engine| {
         let home = engine::spaces::list_spaces(engine)?.remove(0).id;
-        let work = engine::spaces::create_space(
-            engine,
-            &SpaceDraft {
-                name: "Projets".to_string(),
-            },
-        )?;
+        let work = engine::spaces::create_space(engine, &SpaceDraft { name: "Projets".to_string() })?;
         let ops = engine::folders::create_folder(
             engine,
-            &FolderDraft {
-                space_id: work.id.clone(),
-                name: "Exploitation".to_string(),
-                parent_id: None,
-            },
+            &FolderDraft { space_id: work.id.clone(), name: "Exploitation".to_string(), parent_id: None },
         )?;
         let releases = engine::folders::create_folder(
             engine,
@@ -231,10 +212,7 @@ fn seed(window: &Window) {
                 ..draft(&home, NOTE, NoteKind::Note, NOTE_BODY)
             },
         )?;
-        let item = |text: &str, done| ChecklistItem {
-            text: text.to_string(),
-            done,
-        };
+        let item = |text: &str, done| ChecklistItem { text: text.to_string(), done };
         engine::notes::create_note(
             engine,
             NoteDraft {
@@ -269,38 +247,23 @@ fn seed(window: &Window) {
             engine,
             NoteDraft {
                 folder_id: Some(releases.id.clone()),
-                ..draft(
-                    &work.id,
-                    "Notes de version 2.4",
-                    NoteKind::Note,
-                    "## 2.4\n\n- Export CSV",
-                )
+                ..draft(&work.id, "Notes de version 2.4", NoteKind::Note, "## 2.4\n\n- Export CSV")
             },
         )?;
-        let trashed = engine::notes::create_note(
-            engine,
-            draft(&home, TRASHED, NoteKind::Snippet, "obsolète"),
-        )?;
+        let trashed =
+            engine::notes::create_note(engine, draft(&home, TRASHED, NoteKind::Snippet, "obsolète"))?;
         engine::notes::update_note(
             engine,
             &snippet.id,
             &NotePatch {
-                content: Some(format!(
-                    "{}\nkubectl get pods -n {{{{namespace}}}}",
-                    snippet.content
-                )),
+                content: Some(format!("{}\nkubectl get pods -n {{{{namespace}}}}", snippet.content)),
                 ..NotePatch::default()
             },
         )?;
-        engine::notes::delete_note(engine, &trashed.id)?;
+        engine::notes::delete_notes(engine, std::slice::from_ref(&trashed.id))?;
 
         let api = engine::http::create_http_collection(engine, "API Facturation")?;
-        let auth = engine::http::create_http_folder(
-            engine,
-            &api.id,
-            None,
-            "Authentification",
-        )?;
+        let auth = engine::http::create_http_folder(engine, &api.id, None, "Authentification")?;
         let request = |folder_id: Option<String>, name: &str, method| HttpRequestDraft {
             collection_id: api.id.clone(),
             folder_id,
@@ -308,10 +271,7 @@ fn seed(window: &Window) {
             kind: RequestKind::Http,
             method,
             document: RequestDocument {
-                url: format!(
-                    "https://api.exemple.fr/{}",
-                    name.to_lowercase().replace(' ', "-")
-                ),
+                url: format!("https://api.exemple.fr/{}", name.to_lowercase().replace(' ', "-")),
                 ..RequestDocument::default()
             },
         };
@@ -319,10 +279,7 @@ fn seed(window: &Window) {
             engine,
             &request(Some(auth.id.clone()), "Connexion", HttpMethod::Post),
         )?;
-        engine::http::create_http_request(
-            engine,
-            &request(None, "Lister les factures", HttpMethod::Get),
-        )?;
+        engine::http::create_http_request(engine, &request(None, "Lister les factures", HttpMethod::Get))?;
         engine::http::create_http_environment(engine, "Recette")?;
         Ok::<_, engine::error::AppError>(())
     })
@@ -354,9 +311,7 @@ fn draw(window: &mut Window, directory: &Path, name: &str, appearance: Appearanc
     // kittest draws its pointer, and where a click left it.
     window.event(egui::Event::PointerGone);
     settle(window);
-    let image = window
-        .render()
-        .expect("a software adapter draws the window");
+    let image = window.render().expect("a software adapter draws the window");
     image.save(directory.join(format!("{name}.png"))).unwrap();
 }
 
@@ -389,18 +344,8 @@ fn both_themes(profile: &Path, directory: &Path, screens: &[(&str, Reach)]) {
         let profile = copy_of(profile);
         let mut window = unlocked(profile.path(), DEFAULT_SIZE, false);
         reach(&mut window);
-        draw(
-            &mut window,
-            directory,
-            &format!("{id}--dark"),
-            Appearance::Dark,
-        );
-        draw(
-            &mut window,
-            directory,
-            &format!("{id}--light"),
-            Appearance::Light,
-        );
+        draw(&mut window, directory, &format!("{id}--dark"), Appearance::Dark);
+        draw(&mut window, directory, &format!("{id}--light"), Appearance::Light);
         crate::testing::close_library(window.state().backend());
     }
 }
@@ -471,10 +416,7 @@ const NOTES: [(&str, Reach); 14] = [
 
 const EDITORS: [(&str, Reach); 9] = [
     ("notes-palette", |window| {
-        window.key_press_modifiers(
-            egui::Modifiers::COMMAND | egui::Modifiers::ALT,
-            egui::Key::P,
-        );
+        window.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::ALT, egui::Key::P);
         settle(window);
     }),
     ("editor-snippet", |window| card(window, SNIPPET)),
@@ -613,14 +555,8 @@ fn the_tools() {
         let mut window = unlocked(profile, DEFAULT_SIZE, false);
         area(&mut window, Area::Tools);
         for tool in &crate::tools::catalogue::TOOLS {
-            act(
-                &mut window,
-                Action::Tools(crate::tools::Action::Open(tool.id)),
-            );
-            if window
-                .query_by(|node| node.author_id() == Some("tool-sample"))
-                .is_some()
-            {
+            act(&mut window, Action::Tools(crate::tools::Action::Open(tool.id)));
+            if window.query_by(|node| node.author_id() == Some("tool-sample")).is_some() {
                 click(&mut window, "tool-sample");
             }
             wait(&mut window);
@@ -659,10 +595,7 @@ fn the_sizes_and_the_density() {
             .iter()
             .copied()
             .filter(|(id, _)| *id != "editor-note")
-            .chain([(
-                "editor-checklist",
-                (|window| card(window, CHECKLIST)) as Reach,
-            )]);
+            .chain([("editor-checklist", (|window| card(window, CHECKLIST)) as Reach)]);
         for (id, reach) in compact {
             let profile = copy_of(profile);
             let mut window = unlocked(profile.path(), DEFAULT_SIZE, true);

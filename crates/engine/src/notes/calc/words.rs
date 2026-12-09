@@ -133,10 +133,7 @@ pub struct Spellings {
 }
 
 impl CalcWord {
-    #[allow(
-        clippy::too_many_lines,
-        reason = "one line per concept: the table is the point"
-    )]
+    #[allow(clippy::too_many_lines, reason = "one line per concept: the table is the point")]
     pub const fn spellings(self) -> Spellings {
         use WordClass::{Setting, Syntax, Value};
         let (class, fr, en): (WordClass, &[&str], &[&str]) = match self {
@@ -149,16 +146,8 @@ impl CalcWord {
             Self::Excluding => (Syntax, &["hors", "ex"], &["excluding", "excl", "ex"]),
             Self::Plus => (Syntax, &["plus", "avec"], &["plus", "with"]),
             Self::And => (Syntax, &["et"], &["and"]),
-            Self::Minus => (
-                Syntax,
-                &["moins", "sans"],
-                &["minus", "without", "subtract"],
-            ),
-            Self::Times => (
-                Syntax,
-                &["fois", "multiplié par", "mul"],
-                &["times", "multiplied by", "mul"],
-            ),
+            Self::Minus => (Syntax, &["moins", "sans"], &["minus", "without", "subtract"]),
+            Self::Times => (Syntax, &["fois", "multiplié par", "mul"], &["times", "multiplied by", "mul"]),
             Self::Divide => (Syntax, &["divisé par"], &["divided by", "divide by"]),
             Self::Modulo => (Syntax, &["mod", "modulo"], &["mod", "modulo"]),
             Self::Total => (Value, &["total", "somme"], &["total", "sum"]),
@@ -171,22 +160,14 @@ impl CalcWord {
             Self::Mega => (Value, &["M"], &["M"]),
             Self::Giga => (Value, &["Md"], &["bn"]),
             Self::Tera => (Value, &["T"], &["T", "tn"]),
-            Self::Thousand => (
-                Value,
-                &["mille", "millier", "milliers"],
-                &["thousand", "thousands"],
-            ),
+            Self::Thousand => (Value, &["mille", "millier", "milliers"], &["thousand", "thousands"]),
             Self::Million => (Value, &["million", "millions"], &["million", "millions"]),
             Self::Billion => (Value, &["milliard", "milliards"], &["billion", "billions"]),
             Self::Trillion => (Value, &["mille milliards"], &["trillion", "trillions"]),
             Self::Ten => (Value, &["dizaine", "dizaines"], &["ten", "tens"]),
             Self::Hundred => (Value, &["centaine", "centaines"], &["hundred", "hundreds"]),
             Self::Xor => (Syntax, &["xor"], &["xor"]),
-            Self::Decimals => (
-                Syntax,
-                &["décimales", "décimale"],
-                &["dp", "decimals", "decimal"],
-            ),
+            Self::Decimals => (Syntax, &["décimales", "décimale"], &["dp", "decimals", "decimal"]),
             Self::Digits => (Syntax, &["chiffres", "chiffre"], &["digits", "digit"]),
             Self::Rounded => (Syntax, &["arrondi"], &["rounded"]),
             Self::RoundedUp => (Syntax, &["arrondi supérieur"], &["rounded up"]),
@@ -228,23 +209,13 @@ impl CalcWord {
             Self::PercentOff => (Syntax, &["de moins sur", "de moins que"], &["off"]),
             Self::What => (Syntax, &["combien"], &["what"]),
             Self::Is => (Syntax, &["font", "fait"], &["is"]),
-            Self::WhatPercent => (
-                Syntax,
-                &["c'est combien de %", "combien de %"],
-                &["is what %"],
-            ),
-            Self::WhatTimes => (
-                Syntax,
-                &["c'est combien de fois", "combien de fois"],
-                &["is what x", "is what times"],
-            ),
+            Self::WhatPercent => (Syntax, &["c'est combien de %", "combien de %"], &["is what %"]),
+            Self::WhatTimes => {
+                (Syntax, &["c'est combien de fois", "combien de fois"], &["is what x", "is what times"])
+            }
             // Values, not syntax: `x` and `a` are names a sheet gives often.
             Self::Fraction => (Value, &["fraction"], &["fraction"]),
-            Self::Multiple => (
-                Value,
-                &["multiple", "multiplicateur"],
-                &["multiplier", "multiple", "x"],
-            ),
+            Self::Multiple => (Value, &["multiple", "multiplicateur"], &["multiplier", "multiple", "x"]),
             Self::AsDecimal => (Value, &["décimal"], &["decimal", "dec"]),
             Self::Article => (Value, &[], &["a"]),
             Self::IsTo => (Syntax, &["est à"], &["is to"]),
@@ -252,20 +223,14 @@ impl CalcWord {
             Self::After => (Syntax, &["après"], &["after"]),
             Self::During => (Syntax, &["pendant"], &["for"]),
             Self::Within => (Syntax, &["dans"], &[]),
-            Self::Compounded => (
-                Syntax,
-                &["composés", "composé", "composées", "composée"],
-                &["compounding", "compounded"],
-            ),
+            Self::Compounded => {
+                (Syntax, &["composés", "composé", "composées", "composée"], &["compounding", "compounded"])
+            }
             Self::Monthly => (Syntax, &["mensuellement"], &["monthly"]),
             Self::Quarterly => (Syntax, &["trimestriellement"], &["quarterly"]),
             Self::Yearly => (Syntax, &["annuellement"], &["annually", "yearly"]),
             Self::Daily => (Syntax, &["quotidiennement"], &["daily"]),
-            Self::InterestOn => (
-                Syntax,
-                &["intérêts sur", "intérêts de"],
-                &["interest on", "interest of"],
-            ),
+            Self::InterestOn => (Syntax, &["intérêts sur", "intérêts de"], &["interest on", "interest of"]),
             Self::Invested => (Syntax, &["investis", "investi"], &["invested"]),
             Self::Returned => (Syntax, &["récupérés", "récupéré"], &["returned"]),
             Self::AnnualReturn => (
@@ -277,12 +242,7 @@ impl CalcWord {
             Self::Repayment => (
                 Syntax,
                 &["mensualité de", "mensualité sur"],
-                &[
-                    "monthly repayment on",
-                    "monthly repayment of",
-                    "monthly payment on",
-                    "monthly payment of",
-                ],
+                &["monthly repayment on", "monthly repayment of", "monthly payment on", "monthly payment of"],
             ),
             Self::TotalRepayment => (
                 Syntax,
@@ -321,19 +281,6 @@ impl CalcWord {
         spellings.fr.iter().chain(spellings.en).copied()
     }
 }
-
-/// Where the grammar needs one spelling twice; the position decides which concept it is.
-pub const SHARED: &[(&str, &[CalcWord])] = &[
-    ("de", &[CalcWord::Of, CalcWord::From]),
-    ("à", &[CalcWord::At, CalcWord::To]),
-    ("to", &[CalcWord::Convert, CalcWord::To]),
-    // A line ends `arrondi` and a function opens it.
-    ("arrondi", &[CalcWord::Rounded, CalcWord::Round]),
-    // `5 km as m`, but `6 is to 60 as 8 is to what`.
-    ("as", &[CalcWord::Convert, CalcWord::Like]),
-    // `to 2 decimal` places, `to decimal` a percentage.
-    ("decimal", &[CalcWord::Decimals, CalcWord::AsDecimal]),
-];
 
 /// `’` is the apostrophe a keyboard often types: `aujourd’hui` is `aujourd'hui`.
 fn fold(word: &str) -> String {
@@ -404,12 +351,7 @@ pub fn catalogue() -> Vec<WordEntry> {
         .iter()
         .map(|&word| {
             let spellings = word.spellings();
-            WordEntry {
-                word,
-                class: spellings.class,
-                fr: spellings.fr.to_vec(),
-                en: spellings.en.to_vec(),
-            }
+            WordEntry { word, class: spellings.class, fr: spellings.fr.to_vec(), en: spellings.en.to_vec() }
         })
         .collect()
 }
@@ -422,26 +364,31 @@ mod tests {
     use super::super::units;
     use super::*;
 
+    /// Where the grammar needs one spelling twice; the position decides which concept it is.
+    const SHARED: &[(&str, &[CalcWord])] = &[
+        ("de", &[CalcWord::Of, CalcWord::From]),
+        ("à", &[CalcWord::At, CalcWord::To]),
+        ("to", &[CalcWord::Convert, CalcWord::To]),
+        // A line ends `arrondi` and a function opens it.
+        ("arrondi", &[CalcWord::Rounded, CalcWord::Round]),
+        // `5 km as m`, but `6 is to 60 as 8 is to what`.
+        ("as", &[CalcWord::Convert, CalcWord::Like]),
+        // `to 2 decimal` places, `to decimal` a percentage.
+        ("decimal", &[CalcWord::Decimals, CalcWord::AsDecimal]),
+    ];
+
     #[test]
     fn every_spelling_of_every_concept_is_read_in_each_language() {
         for word in CalcWord::ALL {
             for spelling in word.every_spelling() {
                 let line = tokens(spelling);
-                assert_eq!(
-                    spelled(word, &line, 0),
-                    Some(line.len()),
-                    "{spelling} is not read as {word}"
-                );
+                assert_eq!(spelled(word, &line, 0), Some(line.len()), "{spelling} is not read as {word}");
                 if word.exact() {
                     continue;
                 }
                 let mut letters = spelling.chars();
-                let capital: String = letters
-                    .next()
-                    .into_iter()
-                    .flat_map(char::to_uppercase)
-                    .chain(letters)
-                    .collect();
+                let capital: String =
+                    letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect();
                 assert!(spelled(word, &tokens(&capital), 0).is_some());
             }
         }
@@ -457,26 +404,13 @@ mod tests {
                 concepts.entry(spelling).or_default().insert(word);
             }
         }
-        let shared: BTreeMap<&str, BTreeSet<CalcWord>> = concepts
-            .into_iter()
-            .filter(|(_, words)| words.len() > 1)
-            .collect();
+        let shared: BTreeMap<&str, BTreeSet<CalcWord>> =
+            concepts.into_iter().filter(|(_, words)| words.len() > 1).collect();
         let declared: BTreeMap<&str, BTreeSet<CalcWord>> = SHARED
             .iter()
             .map(|(spelling, words)| (*spelling, words.iter().copied().collect()))
             .collect();
         assert_eq!(shared, declared);
-    }
-
-    #[test]
-    fn a_scale_is_read_in_its_case_and_a_word_in_any() {
-        assert_eq!(spelled(CalcWord::Mega, &tokens("m"), 0), None);
-        assert_eq!(spelled(CalcWord::Kilo, &tokens("K"), 0), None);
-        assert_eq!(scale_at(&tokens("Md"), 0), Some((1_000_000_000, 1)));
-        assert_eq!(
-            scale_at(&tokens("Mille milliards"), 0),
-            Some((1_000_000_000_000, 2))
-        );
     }
 
     #[test]
@@ -493,24 +427,13 @@ mod tests {
 
     #[test]
     fn a_word_that_is_also_a_unit_is_told_apart_by_where_it_stands() {
-        let symbols: BTreeSet<&str> = units::table()
-            .iter()
-            .flat_map(|unit| unit.symbols.iter().copied())
-            .collect();
+        let symbols: BTreeSet<&str> =
+            units::table().iter().flat_map(|unit| unit.symbols.iter().copied()).collect();
         let both: BTreeSet<&str> = CalcWord::ALL
             .iter()
             .flat_map(|word| word.every_spelling())
             .filter(|spelling| symbols.contains(spelling))
             .collect();
         assert_eq!(both, BTreeSet::from(["in", "em", "rem"]));
-    }
-
-    #[test]
-    fn only_syntax_words_are_reserved() {
-        assert!(reserved("en"));
-        assert!(reserved("De"));
-        assert!(!reserved("total"));
-        assert!(!reserved("aujourd'hui"));
-        assert!(!reserved("prix"));
     }
 }

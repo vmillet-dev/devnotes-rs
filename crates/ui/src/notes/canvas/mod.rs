@@ -12,8 +12,8 @@ use crate::theme::tokens::{font, gap, radius};
 use egui::emath::GuiRounding as _;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Color32, CornerRadius, FontFamily, FontId, Rect, Role, Sense, Shape, Stroke, Ui, UiBuilder,
-    Vec2, WidgetInfo, pos2, vec2,
+    Color32, CornerRadius, FontFamily, FontId, Rect, Role, Sense, Shape, Stroke, Ui, UiBuilder, Vec2,
+    WidgetInfo, pos2, vec2,
 };
 use engine::notes::view::{NoteSection, NoteSectionKey, NotesView, SectionGroup};
 use i18n::{Key, keys};
@@ -61,10 +61,7 @@ pub fn show(ui: &mut Ui, state: &AppState, canvas_view: &mut CanvasView, actions
         // Loading is the one failure that empties the whole screen: it has its own retry.
         padded(ui, canvas, |ui| {
             state_text(ui, &tr(keys::errors::NOTES_LOAD_FAILED), "canvas-error");
-            if Button::new(&tr(keys::errors::RETRY), "canvas-retry")
-                .show(ui)
-                .clicked()
-            {
+            if Button::new(&tr(keys::errors::RETRY), "canvas-retry").show(ui).clicked() {
                 actions.push(Action::Notes(super::Action::Reload));
             }
         });
@@ -86,11 +83,7 @@ pub fn show(ui: &mut Ui, state: &AppState, canvas_view: &mut CanvasView, actions
         } else {
             (tr(keys::notes::CLEAR_SEARCH), "canvas-clear-filters")
         };
-        let action = widgets::EmptyAction {
-            label: &label,
-            author_id,
-            primary: false,
-        };
+        let action = widgets::EmptyAction { label: &label, author_id, primary: false };
         let words = tr(keys::notes::NO_RESULTS);
         let room = ui.max_rect();
         if widgets::empty_state(ui, room, (&words, "canvas-no-results"), &[action]).is_some() {
@@ -122,30 +115,17 @@ fn hint(ui: &mut Ui, language: i18n::Language) {
     let words = i18n::translate(language, keys::notes::KEYBOARD_HINT, &[]);
     let width = widgets::arrowed(ui, None, &words, font::META, p.text_2);
     let region = ui.max_rect();
-    let band = Rect::from_min_max(
-        pos2(region.left(), region.bottom() - HINT_HEIGHT),
-        region.max,
-    );
+    let band = Rect::from_min_max(pos2(region.left(), region.bottom() - HINT_HEIGHT), region.max);
     let mut band_ui = ui.new_child(UiBuilder::new().max_rect(band));
+    band_ui.painter().rect_filled(band, CornerRadius::ZERO, p.bg_0);
     band_ui
         .painter()
-        .rect_filled(band, CornerRadius::ZERO, p.bg_0);
-    band_ui.painter().hline(
-        band.x_range(),
-        band.top(),
-        egui::Stroke::new(1.0, p.line_soft),
-    );
+        .hline(band.x_range(), band.top(), egui::Stroke::new(1.0, p.line_soft));
     let rect = Rect::from_center_size(band.center(), vec2(width, 14.0));
     let response = band_ui.allocate_rect(rect, Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
     address(&band_ui, &response, "canvas-keyboard-hint");
-    widgets::arrowed(
-        &band_ui,
-        Some(rect.left_center()),
-        &words,
-        font::META,
-        p.text_2,
-    );
+    widgets::arrowed(&band_ui, Some(rect.left_center()), &words, font::META, p.text_2);
 }
 
 fn on_screen(view: &NotesView) -> Vec<&str> {
@@ -161,14 +141,7 @@ pub(super) fn padded(ui: &mut Ui, padding: f32, draw: impl FnOnce(&mut Ui)) {
 
 pub(super) fn state_text(ui: &mut Ui, words: &str, author_id: &str) {
     let p = palette(ui.ctx());
-    let galley = widgets::text(
-        ui,
-        words,
-        font::READING,
-        400.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let galley = widgets::text(ui, words, font::READING, 400.0, FontFamily::Proportional, p.text_2);
     let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, words));
     address(ui, &response, author_id);
@@ -194,11 +167,7 @@ fn sections(
             ui.set_height(rows.height() + 2.0 * s.canvas + HINT_HEIGHT);
             canvas_view.columns = rows.columns();
             // A card asked to take the focus may be scrolled out of view, so not drawn.
-            if let Some(top) = canvas_view
-                .request
-                .as_deref()
-                .and_then(|id| rows.top_of(view, id))
-            {
+            if let Some(top) = canvas_view.request.as_deref().and_then(|id| rows.top_of(view, id)) {
                 let size = vec2(width, context.card_height());
                 let rect = Rect::from_min_size(origin + vec2(0.0, top), size);
                 ui.scroll_to_rect(rect, None);
@@ -242,13 +211,7 @@ fn cards(
         let mut cell_ui = ui.new_child(UiBuilder::new().max_rect(rect).id_salt((section, cell)));
         match shown.cards.get(cell) {
             Some(shown_card) => {
-                card::show(
-                    &mut cell_ui,
-                    rect,
-                    view.display(shown_card),
-                    context,
-                    (canvas_view, actions),
-                );
+                card::show(&mut cell_ui, rect, view.display(shown_card), context, (canvas_view, actions));
             }
             None => ghost(&mut cell_ui, rect, context.language, actions),
         }
@@ -265,10 +228,10 @@ fn heading(
     let p = palette(ui.ctx());
     let mut left = rect.left();
     if let Some(SectionGroup::Priority { priority }) = section.group {
-        let mut dot_ui = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(
-            pos2(left, rect.center().y - 4.0),
-            Vec2::splat(8.0),
-        )));
+        let mut dot_ui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(Rect::from_min_size(pos2(left, rect.center().y - 4.0), Vec2::splat(8.0))),
+        );
         priority_dot(&mut dot_ui, priority);
         left += 8.0 + 8.0;
     }
@@ -280,11 +243,7 @@ fn heading(
     let mut count = format!("· {}", section.cards.len());
     if section.has_expiring_notes {
         count.push_str(" · ");
-        count.push_str(&i18n::translate(
-            language,
-            keys::sections::EXPIRING_HINT,
-            &[],
-        ));
+        count.push_str(&i18n::translate(language, keys::sections::EXPIRING_HINT, &[]));
     }
     let mut job = LayoutJob::default();
     job.append(
@@ -350,33 +309,16 @@ fn ghost(ui: &mut Ui, rect: Rect, language: i18n::Language, actions: &mut Action
         corner,
     );
     let lit = response.hovered();
-    let (edge, ink) = if lit {
-        (p.amber_dim, p.amber_text)
-    } else {
-        (p.line, p.text_2)
-    };
+    let (edge, ink) = if lit { (p.amber_dim, p.amber_text) } else { (p.line, p.text_2) };
     ui.painter().extend(dashed(rect, Stroke::new(1.0, edge)));
     let plus = widgets::text(ui, "+", font::DISPLAY, 400.0, FontFamily::Proportional, ink);
-    let label = widgets::text(
-        ui,
-        &words,
-        font::LABEL,
-        400.0,
-        FontFamily::Proportional,
-        ink,
-    );
+    let label = widgets::text(ui, &words, font::LABEL, 400.0, FontFamily::Proportional, ink);
     let height = plus.size().y + 6.0 + label.size().y;
     let top = rect.center().y - height / 2.0;
+    ui.painter()
+        .galley(pos2(rect.center().x - plus.size().x / 2.0, top), plus.clone(), Color32::TRANSPARENT);
     ui.painter().galley(
-        pos2(rect.center().x - plus.size().x / 2.0, top),
-        plus.clone(),
-        Color32::TRANSPARENT,
-    );
-    ui.painter().galley(
-        pos2(
-            rect.center().x - label.size().x / 2.0,
-            top + plus.size().y + 6.0,
-        ),
+        pos2(rect.center().x - label.size().x / 2.0, top + plus.size().y + 6.0),
         label,
         Color32::TRANSPARENT,
     );
@@ -388,13 +330,8 @@ fn ghost(ui: &mut Ui, rect: Rect, language: i18n::Language, actions: &mut Action
 /// The four sides of `rect`, dashed: egui strokes no dashed rectangle of its own.
 fn dashed(rect: Rect, stroke: Stroke) -> Vec<Shape> {
     let rect = rect.shrink(0.5);
-    let corners = [
-        rect.left_top(),
-        rect.right_top(),
-        rect.right_bottom(),
-        rect.left_bottom(),
-        rect.left_top(),
-    ];
+    let corners =
+        [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom(), rect.left_top()];
     Shape::dashed_line(&corners, stroke, 4.0, 3.0)
 }
 

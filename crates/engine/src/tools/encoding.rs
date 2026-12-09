@@ -5,11 +5,7 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use crate::count::saturating_u32;
 
 /// What `encodeURIComponent` leaves alone: letters, digits and `-_.~`.
-const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'_')
-    .remove(b'.')
-    .remove(b'~');
+const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
 
 /// What `encodeURI` leaves alone besides: the characters that give a URL its structure.
 const WHOLE: &AsciiSet = &COMPONENT
@@ -71,18 +67,14 @@ pub fn url_codec(request: &UrlCodecRequest) -> UrlCodecAnswer {
                 UrlScope::Component => COMPONENT,
                 UrlScope::Whole => WHOLE,
             };
-            UrlCodecAnswer::Done {
-                text: utf8_percent_encode(&request.text, set).to_string(),
-            }
+            UrlCodecAnswer::Done { text: utf8_percent_encode(&request.text, set).to_string() }
         }
         CodecDirection::Decode => decode_url(&request.text),
     }
 }
 
 fn hex(digit: u8) -> Option<u8> {
-    char::from(digit)
-        .to_digit(16)
-        .and_then(|value| u8::try_from(value).ok())
+    char::from(digit).to_digit(16).and_then(|value| u8::try_from(value).ok())
 }
 
 fn decode_url(text: &str) -> UrlCodecAnswer {
@@ -95,9 +87,7 @@ fn decode_url(text: &str) -> UrlCodecAnswer {
             let high = bytes.get(index + 1).copied().and_then(hex);
             let low = bytes.get(index + 2).copied().and_then(hex);
             let (Some(high), Some(low)) = (high, low) else {
-                return UrlCodecAnswer::MalformedEscape {
-                    at: saturating_u32(text[..index].chars().count()),
-                };
+                return UrlCodecAnswer::MalformedEscape { at: saturating_u32(text[..index].chars().count()) };
             };
             decoded.push(high << 4 | low);
             index += 3;
@@ -107,9 +97,7 @@ fn decode_url(text: &str) -> UrlCodecAnswer {
         }
     }
 
-    String::from_utf8(decoded).map_or(UrlCodecAnswer::NotUtf8, |text| UrlCodecAnswer::Done {
-        text,
-    })
+    String::from_utf8(decoded).map_or(UrlCodecAnswer::NotUtf8, |text| UrlCodecAnswer::Done { text })
 }
 
 #[cfg(test)]
@@ -117,17 +105,11 @@ mod tests {
     use super::*;
 
     fn codec(text: &str, direction: CodecDirection, scope: UrlScope) -> UrlCodecAnswer {
-        url_codec(&UrlCodecRequest {
-            text: text.to_owned(),
-            direction,
-            scope,
-        })
+        url_codec(&UrlCodecRequest { text: text.to_owned(), direction, scope })
     }
 
     fn done(text: &str) -> UrlCodecAnswer {
-        UrlCodecAnswer::Done {
-            text: text.to_owned(),
-        }
+        UrlCodecAnswer::Done { text: text.to_owned() }
     }
 
     #[test]
@@ -147,11 +129,7 @@ mod tests {
     #[test]
     fn decoding_reads_escapes_of_either_case_back_into_text() {
         assert_eq!(
-            codec(
-                "caf%C3%a9%20cr%C3%A8me",
-                CodecDirection::Decode,
-                UrlScope::Component
-            ),
+            codec("caf%C3%a9%20cr%C3%A8me", CodecDirection::Decode, UrlScope::Component),
             done("café crème")
         );
     }
@@ -170,9 +148,6 @@ mod tests {
 
     #[test]
     fn escapes_that_spell_no_text_say_so() {
-        assert_eq!(
-            codec("%C3%28", CodecDirection::Decode, UrlScope::Whole),
-            UrlCodecAnswer::NotUtf8
-        );
+        assert_eq!(codec("%C3%28", CodecDirection::Decode, UrlScope::Whole), UrlCodecAnswer::NotUtf8);
     }
 }

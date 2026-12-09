@@ -65,12 +65,7 @@ impl SecurityState {
         self.refused = false;
     }
 
-    pub fn change(
-        &mut self,
-        backend: &Backend,
-        current: Zeroizing<String>,
-        next: Zeroizing<String>,
-    ) {
+    pub fn change(&mut self, backend: &Backend, current: Zeroizing<String>, next: Zeroizing<String>) {
         if !self.is_changing() {
             self.refused = false;
             self.changing = Some(api::vault::change_passphrase(backend, current, next));
@@ -96,8 +91,7 @@ impl SecurityState {
     pub fn save_variables(&mut self, backend: &Backend, rows: Vec<Variable>) {
         let values = record(&rows);
         self.stored = Some(rows);
-        self.saving
-            .push(api::notes::set_global_variables(backend, values));
+        self.saving.push(api::notes::set_global_variables(backend, values));
     }
 
     pub fn update(&mut self, status: &mut StatusNotifier, errors: &mut ErrorNotifier) {
@@ -117,8 +111,7 @@ impl SecurityState {
             match answer {
                 Ok(stored) => {
                     let rows = stored.into_iter();
-                    self.stored =
-                        Some(rows.map(|(name, value)| Variable { name, value }).collect());
+                    self.stored = Some(rows.map(|(name, value)| Variable { name, value }).collect());
                 }
                 Err(error) => errors.report(keys::errors::VARIABLES_LOAD_FAILED, &error),
             }
@@ -150,10 +143,7 @@ mod tests {
     use crate::testing;
 
     fn row(name: &str, value: &str) -> Variable {
-        Variable {
-            name: name.to_owned(),
-            value: value.to_owned(),
-        }
+        Variable { name: name.to_owned(), value: value.to_owned() }
     }
 
     fn settled(state: &mut SecurityState, backend: &Backend) -> (StatusNotifier, ErrorNotifier) {
@@ -165,12 +155,7 @@ mod tests {
 
     #[test]
     fn a_badly_named_or_empty_row_is_not_sent_and_the_last_of_a_duplicate_wins() {
-        let rows = [
-            row("host", "first"),
-            row("host", "last"),
-            row("has space", "refused"),
-            row("port", ""),
-        ];
+        let rows = [row("host", "first"), row("host", "last"), row("has space", "refused"), row("port", "")];
 
         let sent = record(&rows);
 
@@ -190,10 +175,7 @@ mod tests {
         let (status, _) = settled(&mut state, &backend);
 
         assert!(state.take_changed());
-        assert_eq!(
-            status.latest().map(|(_, said)| said.key),
-            Some(keys::settings::security::CHANGED)
-        );
+        assert_eq!(status.latest().map(|(_, said)| said.key), Some(keys::settings::security::CHANGED));
     }
 
     #[test]

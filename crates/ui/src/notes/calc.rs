@@ -94,12 +94,7 @@ impl Format {
 
     /// The language on screen and nothing of its own.
     pub fn plain(language: Language) -> Self {
-        Self {
-            language,
-            decimals: None,
-            numbers: None,
-            dates: CalcDate::Numeric,
-        }
+        Self { language, decimals: None, numbers: None, dates: CalcDate::Numeric }
     }
 }
 
@@ -130,15 +125,8 @@ pub fn value(value: &CalcValue, places: Option<u8>, format: Format) -> Written {
         }
         CalcValue::Percent { value, signed } => {
             let shown = number(value, digits(value, false, places), *signed, format);
-            let text = i18n::translate(
-                language,
-                i18n::keys::calc::PERCENT,
-                &[("value", shown.text.into())],
-            );
-            Written {
-                text,
-                approx: shown.approx,
-            }
+            let text = i18n::translate(language, i18n::keys::calc::PERCENT, &[("value", shown.text.into())]);
+            Written { text, approx: shown.approx }
         }
         CalcValue::Date { date } => exact_text(match format.dates {
             CalcDate::Numeric => i18n::format::date_numeric(*date, language),
@@ -146,11 +134,7 @@ pub fn value(value: &CalcValue, places: Option<u8>, format: Format) -> Written {
             CalcDate::Long => i18n::format::date_long(*date, language),
         }),
         CalcValue::Span { parts } => exact_text(span(parts, true, language)),
-        CalcValue::Base {
-            digits,
-            radix,
-            negative,
-        } => {
+        CalcValue::Base { digits, radix, negative } => {
             let prefix = match radix {
                 2 => "0b",
                 8 => "0o",
@@ -168,25 +152,14 @@ pub fn value(value: &CalcValue, places: Option<u8>, format: Format) -> Written {
                 approx: shown.approx,
             }
         }
-        CalcValue::Fraction {
-            numerator,
-            denominator,
-            negative,
-        } => {
+        CalcValue::Fraction { numerator, denominator, negative } => {
             let sign = if *negative { "-" } else { "" };
-            let below = if denominator == "1" {
-                String::new()
-            } else {
-                format!("/{denominator}")
-            };
+            let below = if denominator == "1" { String::new() } else { format!("/{denominator}") };
             exact_text(format!("{sign}{numerator}{below}"))
         }
         CalcValue::Multiplier { value } => {
             let shown = number(value, digits(value, false, None), false, format);
-            Written {
-                text: format!("×{}", shown.text),
-                approx: shown.approx,
-            }
+            Written { text: format!("×{}", shown.text), approx: shown.approx }
         }
     }
 }
@@ -195,34 +168,22 @@ pub fn value(value: &CalcValue, places: Option<u8>, format: Format) -> Written {
 /// grouped, since a sheet reads `1.578` and `1,578` as decimals.
 pub fn exact(value: &CalcValue, language: Language) -> String {
     let every = |figures: &str, signed: bool| {
-        let digits = figures
-            .split_once('.')
-            .map_or(0, |(_, fraction)| fraction.len());
+        let digits = figures.split_once('.').map_or(0, |(_, fraction)| fraction.len());
         i18n::format::exact(figures, (0, digits.min(20)), signed, false, language)
     };
     match value {
         CalcValue::Scientific { mantissa, exponent } => {
             let sign = if *exponent < 0 { '-' } else { '+' };
-            format!(
-                "{}e{sign}{}",
-                every(mantissa, false),
-                exponent.unsigned_abs()
-            )
+            format!("{}e{sign}{}", every(mantissa, false), exponent.unsigned_abs())
         }
         CalcValue::Multiplier { value } => format!("×{}", every(value, false)),
         CalcValue::Span { parts } => span(parts, false, language),
-        CalcValue::Percent { value, signed } => i18n::translate(
-            language,
-            i18n::keys::calc::PERCENT,
-            &[("value", every(value, *signed).into())],
-        ),
+        CalcValue::Percent { value, signed } => {
+            i18n::translate(language, i18n::keys::calc::PERCENT, &[("value", every(value, *signed).into())])
+        }
         CalcValue::Number { value, unit } => match unit {
             None => every(value, false),
-            Some(unit) => format!(
-                "{}{NBSP}{}",
-                every(value, false),
-                self::unit(*unit, language)
-            ),
+            Some(unit) => format!("{}{NBSP}{}", every(value, false), self::unit(*unit, language)),
         },
         other => self::value(other, None, Format::plain(language)).text,
     }
@@ -233,9 +194,7 @@ pub fn exact(value: &CalcValue, language: Language) -> String {
 /// read past and the same lines compute again.
 pub fn copy_text(text: &str, sheet: &CalcSheet, format: Format) -> String {
     let lines = text.split('\n').enumerate().map(|(index, line)| {
-        let Some(CalcLine::Value { value, places, .. }) =
-            sheet.rows.get(index).map(|row| &row.line)
-        else {
+        let Some(CalcLine::Value { value, places, .. }) = sheet.rows.get(index).map(|row| &row.line) else {
             return line.to_owned();
         };
         let shown = self::value(value, *places, format);
@@ -260,34 +219,16 @@ pub fn error(error: &CalcError, language: Language) -> String {
         CalcError::Unreadable { .. } => tr("unreadable", &[]),
         CalcError::UnknownName { name } => tr("unknownName", &[("name", name.as_str().into())]),
         CalcError::Reserved { word } => tr("reserved", &[("word", word.as_str().into())]),
-        CalcError::Mismatch {
-            expected,
-            found,
-            unit: None,
-        } => tr(
-            "mismatch",
-            &[
-                ("found", dimension(*found).into()),
-                ("expected", dimension(*expected).into()),
-            ],
-        ),
-        CalcError::Mismatch {
-            expected,
-            unit: Some(found),
-            ..
-        } => tr(
+        CalcError::Mismatch { expected, found, unit: None } => {
+            tr("mismatch", &[("found", dimension(*found).into()), ("expected", dimension(*expected).into())])
+        }
+        CalcError::Mismatch { expected, unit: Some(found), .. } => tr(
             "mismatchUnit",
-            &[
-                ("unit", unit(*found, language).into()),
-                ("expected", dimension(*expected).into()),
-            ],
+            &[("unit", unit(*found, language).into()), ("expected", dimension(*expected).into())],
         ),
         CalcError::NotConvertible { from, to } => {
             let to = to.map_or_else(|| "%".to_owned(), |to| unit(to, language));
-            tr(
-                "notConvertible",
-                &[("from", dimension(*from).into()), ("to", to.into())],
-            )
+            tr("notConvertible", &[("from", dimension(*from).into()), ("to", to.into())])
         }
         other => {
             let kind = serde_json::to_value(other).ok();
@@ -295,7 +236,11 @@ pub fn error(error: &CalcError, language: Language) -> String {
             tr(kind.unwrap_or("unsupported"), &[])
         }
     };
-    capitalised(&text)
+    // A unit's case is its meaning: « m » is no « M ».
+    match error {
+        CalcError::Mismatch { unit: Some(_), .. } => text,
+        _ => capitalised(&text),
+    }
 }
 
 fn name_of(dimension: Dimension) -> String {
@@ -306,9 +251,9 @@ fn name_of(dimension: Dimension) -> String {
 
 fn capitalised(text: &str) -> String {
     let mut characters = text.chars();
-    characters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(characters).collect()
-    })
+    characters
+        .next()
+        .map_or_else(String::new, |first| first.to_uppercase().chain(characters).collect())
 }
 
 fn spellings(entry: &WordEntry, language: Language) -> &[&'static str] {
@@ -341,8 +286,7 @@ pub fn complete(typed: &str, language: Language) -> Vec<String> {
         let fits: Vec<&&str> = spellings(entry, language)
             .iter()
             .filter(|spelling| {
-                (entry.class == WordClass::Value || spelling.contains(' '))
-                    && spelling.starts_with(&start)
+                (entry.class == WordClass::Value || spelling.contains(' ')) && spelling.starts_with(&start)
             })
             .collect();
         let whole = fits.iter().any(|spelling| ***spelling == *start);
@@ -357,10 +301,7 @@ pub fn complete(typed: &str, language: Language) -> Vec<String> {
 
 /// The start of a unit after a conversion word, in either language: a sheet reads both.
 pub fn conversion_start(before: &str) -> Option<&str> {
-    let typed = before
-        .rsplit(char::is_whitespace)
-        .next()
-        .unwrap_or_default();
+    let typed = before.rsplit(char::is_whitespace).next().unwrap_or_default();
     let head = before[..before.len() - typed.len()].to_lowercase();
     if head.trim_end().len() == head.len() {
         return None;
@@ -388,9 +329,7 @@ pub fn units_for(dimension: Dimension, typed: &str, language: Language) -> Vec<S
         units.push("%".to_owned());
         units.extend(NOTATIONS.iter().filter_map(|word| {
             let entry = WORDS.iter().find(|entry| entry.word == *word)?;
-            spellings(entry, language)
-                .first()
-                .map(|it| (*it).to_owned())
+            spellings(entry, language).first().map(|it| (*it).to_owned())
         }));
     }
     let start = typed.to_lowercase();
@@ -399,10 +338,7 @@ pub fn units_for(dimension: Dimension, typed: &str, language: Language) -> Vec<S
 }
 
 fn exact_text(text: String) -> Written {
-    Written {
-        text,
-        approx: false,
-    }
+    Written { text, approx: false }
 }
 
 fn unit(unit: CalcUnit, language: Language) -> String {
@@ -418,8 +354,7 @@ fn symbol(unit: UnitId, language: Language) -> String {
         .ok()
         .and_then(|name| name.as_str().map(str::to_string))
         .unwrap_or_default();
-    i18n::Key::find(&format!("calc.units.{name}"))
-        .map_or(name, |key| i18n::translate(language, key, &[]))
+    i18n::Key::find(&format!("calc.units.{name}")).map_or(name, |key| i18n::translate(language, key, &[]))
 }
 
 /// `6 sem 3 j`: whole parts, each with its unit.
@@ -446,17 +381,12 @@ fn number(value: &str, (min, max): (usize, usize), signed: bool, format: Format)
             })
             .collect(),
     };
-    Written {
-        text,
-        approx: fraction(value).len() > max,
-    }
+    Written { text, approx: fraction(value).len() > max }
 }
 
 /// The decimals of `-12.50`, its trailing zeros dropped: `5`.
 fn fraction(value: &str) -> &str {
-    value
-        .split_once('.')
-        .map_or("", |(_, fraction)| fraction.trim_end_matches('0'))
+    value.split_once('.').map_or("", |(_, fraction)| fraction.trim_end_matches('0'))
 }
 
 /// At least and at most how many decimals: what the line asked for, else two for money and
@@ -470,11 +400,7 @@ fn digits(value: &str, money: bool, places: Option<u8>) -> (usize, usize) {
     if money {
         return (2, 2);
     }
-    let whole = value
-        .trim_start_matches('-')
-        .split('.')
-        .next()
-        .unwrap_or("");
+    let whole = value.trim_start_matches('-').split('.').next().unwrap_or("");
     let fraction = fraction(value);
     if whole.bytes().all(|digit| digit == b'0') && !fraction.is_empty() {
         let first = fraction.find(|digit| digit != '0').unwrap_or(0);
@@ -493,10 +419,7 @@ mod format_tests {
     use super::*;
 
     fn written(format: Format) -> String {
-        let value = CalcValue::Number {
-            value: "1578.13".to_owned(),
-            unit: None,
-        };
+        let value = CalcValue::Number { value: "1578.13".to_owned(), unit: None };
         value_of(&value, format)
     }
 
@@ -506,24 +429,15 @@ mod format_tests {
 
     #[test]
     fn a_locale_writes_its_own_separators() {
-        let german = Format {
-            numbers: Some(NUMBER_FORMATS[4]),
-            ..Format::plain(Language::En)
-        };
+        let german = Format { numbers: Some(NUMBER_FORMATS[4]), ..Format::plain(Language::En) };
 
         assert_eq!(written(german), "1.578,13");
     }
 
     #[test]
     fn the_decimals_chosen_stand_under_what_a_line_asks() {
-        let three = Format {
-            decimals: Some(3),
-            ..Format::plain(Language::En)
-        };
-        let value = CalcValue::Number {
-            value: "2.5".to_owned(),
-            unit: None,
-        };
+        let three = Format { decimals: Some(3), ..Format::plain(Language::En) };
+        let value = CalcValue::Number { value: "2.5".to_owned(), unit: None };
 
         assert_eq!(self::value(&value, None, three).text, "2.500");
         assert_eq!(self::value(&value, Some(1), three).text, "2.5");
@@ -531,18 +445,10 @@ mod format_tests {
 
     #[test]
     fn a_date_follows_the_style_chosen() {
-        let date = CalcValue::Date {
-            date: chrono::NaiveDate::from_ymd_opt(2026, 11, 6).unwrap(),
-        };
-        let long = Format {
-            dates: CalcDate::Long,
-            ..Format::plain(Language::En)
-        };
+        let date = CalcValue::Date { date: chrono::NaiveDate::from_ymd_opt(2026, 11, 6).unwrap() };
+        let long = Format { dates: CalcDate::Long, ..Format::plain(Language::En) };
 
-        assert_ne!(
-            value_of(&date, long),
-            value_of(&date, Format::plain(Language::En))
-        );
+        assert_ne!(value_of(&date, long), value_of(&date, Format::plain(Language::En)));
     }
 }
 
@@ -585,31 +491,31 @@ mod tests {
     fn a_value_is_given_whole_with_no_thousands_grouped() {
         let money = CalcValue::Number {
             value: "1234.56789".to_owned(),
-            unit: Some(CalcUnit {
-                unit: UnitId::Euro,
-                per: None,
-            }),
+            unit: Some(CalcUnit { unit: UnitId::Euro, per: None }),
         };
 
         assert_eq!(exact(&money, Language::En), format!("1234.56789{NBSP}€"));
         assert_eq!(exact(&money, Language::Fr), format!("1234,56789{NBSP}€"));
-        let times = CalcValue::Multiplier {
-            value: "1.5".to_owned(),
-        };
+        let times = CalcValue::Multiplier { value: "1.5".to_owned() };
         assert_eq!(exact(&times, Language::En), "×1.5");
     }
 
     #[test]
     fn an_error_is_said_with_a_capital_and_its_words() {
-        let unknown = CalcError::UnknownName {
-            name: "prix".to_owned(),
-        };
+        let unknown = CalcError::UnknownName { name: "prix".to_owned() };
         assert!(error(&unknown, Language::En).contains("prix"));
         let text = error(&CalcError::DivisionByZero, Language::En);
-        assert!(
-            text.chars().next().is_some_and(char::is_uppercase),
-            "{text}"
-        );
+        assert!(text.chars().next().is_some_and(char::is_uppercase), "{text}");
+    }
+
+    /// « m » is no « M ».
+    #[test]
+    fn an_error_that_starts_with_a_unit_keeps_its_case() {
+        let metre = CalcUnit { unit: UnitId::Metre, per: None };
+        let wrong =
+            CalcError::Mismatch { expected: Dimension::Time, found: Dimension::Length, unit: Some(metre) };
+
+        assert_eq!(error(&wrong, Language::En), "m is not a duration");
     }
 
     #[test]
@@ -642,8 +548,7 @@ mod tests {
     #[test]
     fn values_are_written_as_the_golden_cases_say() {
         let cases: Vec<serde_json::Value> =
-            serde_json::from_str(include_str!("../../../../golden/calc-format/cases.json"))
-                .unwrap();
+            serde_json::from_str(include_str!("../../../../golden/calc-format/cases.json")).unwrap();
         let mut checked = 0;
         for case in cases {
             let language = match case["options"]["lang"].as_str() {
@@ -654,13 +559,180 @@ mod tests {
             };
             let input: CalcValue = serde_json::from_value(case["input"].clone()).unwrap();
             let written = value(&input, None, Format::plain(language));
-            assert_eq!(
-                written.text, case["output"]["text"],
-                "{input:?} in {language:?}"
-            );
+            assert_eq!(written.text, case["output"]["text"], "{input:?} in {language:?}");
             assert_eq!(written.approx, case["output"]["approx"], "{input:?}");
             checked += 1;
         }
         assert_eq!(checked, 20);
+    }
+
+    fn number_of(value: &str, unit: Option<(UnitId, Option<UnitId>)>) -> CalcValue {
+        CalcValue::Number { value: value.to_owned(), unit: unit.map(|(unit, per)| CalcUnit { unit, per }) }
+    }
+
+    /// Each form a result takes: on its line, then whole, as a copy gives it.
+    #[test]
+    fn each_kind_of_value_is_written_on_its_line_and_whole() {
+        let base = |radix| CalcValue::Base { digits: "ff".to_owned(), radix, negative: radix == 16 };
+        let fraction = |denominator: &str, negative| CalcValue::Fraction {
+            numerator: "3".to_owned(),
+            denominator: denominator.to_owned(),
+            negative,
+        };
+        let science = |exponent| CalcValue::Scientific { mantissa: "1.23456".to_owned(), exponent };
+        let span = CalcValue::Span {
+            parts: vec![
+                SpanPart { value: "1250".to_owned(), unit: UnitId::Week },
+                SpanPart { value: "3".to_owned(), unit: UnitId::Day },
+            ],
+        };
+        for (value, shown, whole) in [
+            (base(16), "-0xff", "-0xff"),
+            (base(8), "0off", "0off"),
+            (base(2), "0bff", "0bff"),
+            (base(36), "ff", "ff"),
+            (fraction("4", false), "3/4", "3/4"),
+            (fraction("1", true), "-3", "-3"),
+            (science(6), "1.235e+6", "1.23456e+6"),
+            (science(-6), "1.235e-6", "1.23456e-6"),
+            (CalcValue::Multiplier { value: "1234.5".to_owned() }, "×1,234.5", "×1234.5"),
+            (CalcValue::Percent { value: "1234.567".to_owned(), signed: true }, "+1,234.57%", "+1234.567%"),
+            (span, "1,250 wk 3 d", "1250 wk 3 d"),
+            (
+                number_of("1234.5", Some((UnitId::Kilometre, Some(UnitId::Hour)))),
+                "1,234.5 km/h",
+                "1234.5 km/h",
+            ),
+        ] {
+            let plain = |text: String| text.replace(NBSP, " ");
+            let line = self::value(&value, None, Format::plain(Language::En)).text;
+            assert_eq!(plain(line), shown, "{value:?}");
+            assert_eq!(plain(exact(&value, Language::En)), whole, "{value:?}");
+        }
+    }
+
+    /// Two for money; four figures otherwise, two decimals at least; a small value keeps its first.
+    #[test]
+    fn a_value_keeps_the_decimals_that_say_it() {
+        let euro = Some((UnitId::Euro, None));
+        let rate = Some((UnitId::Euro, Some(UnitId::Hour)));
+        for (value, unit, shown, approx) in [
+            ("2", euro, "2.00 €", false),
+            ("2.005", euro, "2.01 €", true),
+            ("0.045", rate, "0.045 €/h", false),
+            ("1.23456", None, "1.235", true),
+            ("12.3456", None, "12.35", true),
+            ("12345.678", None, "12,345.68", true),
+            ("0.000123456", None, "0.0001235", true),
+            ("0.0000000001234", None, "0", true),
+            ("-0.5", None, "-0.5", false),
+            ("2.500", None, "2.5", false),
+            ("0", None, "0", false),
+        ] {
+            let value = number_of(value, unit);
+            let written = self::value(&value, None, Format::plain(Language::En));
+            let said = (written.text.replace(NBSP, " "), written.approx);
+            assert_eq!(said, (shown.to_owned(), approx), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn a_date_is_written_in_the_style_chosen() {
+        let date = CalcValue::Date { date: chrono::NaiveDate::from_ymd_opt(2026, 11, 6).unwrap() };
+        let written = |dates| {
+            let format = Format { dates, ..Format::plain(Language::En) };
+            self::value(&date, None, format).text
+        };
+        let styles = [CalcDate::Numeric, CalcDate::Short, CalcDate::Long].map(written);
+
+        assert!(styles.iter().all(|text| text.contains("2026")), "{styles:?}");
+        assert!(styles[2].contains("November") && !styles[1].contains("November"), "{styles:?}");
+        assert!(!styles[0].contains("Nov"), "{styles:?}");
+    }
+
+    #[test]
+    fn a_locale_is_the_one_named_or_the_language_s() {
+        assert_eq!(sample("1234.5", "de-DE", Language::En), "1.234,50");
+        assert_eq!(sample("1234.5", "ja-JP", Language::Fr), "1,234.50");
+        assert_eq!(sample("1234.5", "", Language::En), "1,234.50");
+        let settings = Settings {
+            calc_number_format: "sv-SE".to_owned(),
+            calc_decimals: Some(3),
+            ..Settings::default()
+        };
+        let format = Format::of(&settings, Language::En);
+        assert_eq!(format.numbers.map(|format| format.id), Some("sv-SE"));
+        assert_eq!(format.decimals, Some(3));
+    }
+
+    /// What is wrong, and what it is wrong about.
+    #[test]
+    fn each_error_is_said_in_its_own_words() {
+        let kilo = CalcUnit { unit: UnitId::Kilogram, per: None };
+        let mismatch =
+            |unit| CalcError::Mismatch { expected: Dimension::Length, found: Dimension::Mass, unit };
+        let not_convertible = |to| CalcError::NotConvertible { from: Dimension::Length, to };
+        let mut said = Vec::new();
+        for (wrong, about) in [
+            (CalcError::Unreadable { at: 3 }, vec![]),
+            (CalcError::UnknownName { name: "prix".to_owned() }, vec!["prix"]),
+            (CalcError::Reserved { word: "en".to_owned() }, vec!["en"]),
+            (mismatch(None), vec!["length", "mass"]),
+            (mismatch(Some(kilo)), vec!["length", "kg"]),
+            (CalcError::Currency, vec![]),
+            (not_convertible(Some(kilo)), vec!["length", "kg"]),
+            (not_convertible(None), vec!["length", "%"]),
+            (CalcError::DivisionByZero, vec![]),
+            (CalcError::NothingAbove, vec![]),
+            (CalcError::NoPrevious, vec![]),
+            (CalcError::DateShift, vec![]),
+            (CalcError::NegativeRoot, vec![]),
+            (CalcError::LogDomain, vec![]),
+            (CalcError::NotWhole, vec![]),
+            (CalcError::NotPositive, vec![]),
+            (CalcError::RateExpected, vec![]),
+            (CalcError::Overflow, vec![]),
+            (CalcError::Unsupported, vec![]),
+        ] {
+            let words = error(&wrong, Language::En);
+            assert!(!words.is_empty(), "{wrong:?}");
+            assert!(about.iter().all(|each| words.contains(each)), "{wrong:?}: {words:?}");
+            said.push(words);
+        }
+        let count = said.len();
+        said.sort();
+        said.dedup();
+        assert_eq!(said.len(), count, "{said:?}");
+    }
+
+    /// The same in both languages: a sheet reads either.
+    #[test]
+    fn what_is_after_a_conversion_word_is_a_unit_being_typed() {
+        for (before, typed) in [
+            ("3 km en m", Some("m")),
+            ("3 km to ", Some("")),
+            ("3 km EN  mi", Some("mi")),
+            ("en m", Some("m")),
+            ("3 km", None),
+            ("chien m", None),
+            ("", None),
+            ("3 kmen m", None),
+        ] {
+            assert_eq!(conversion_start(before), typed, "{before:?}");
+        }
+    }
+
+    #[test]
+    fn a_word_is_proposed_in_the_language_on_screen() {
+        assert!(complete("auj", Language::Fr).contains(&"aujourd'hui".to_owned()));
+        assert!(complete("AUJOURD’", Language::Fr).contains(&"aujourd'hui".to_owned()));
+        assert!(complete("auj", Language::En).is_empty());
+    }
+
+    #[test]
+    fn a_unit_is_proposed_by_its_start_whatever_its_case() {
+        assert_eq!(units_for(Dimension::Length, "K", Language::En), ["km"]);
+        let all = units_for(Dimension::Length, "", Language::En);
+        assert!(all.len() > 3 && !all.contains(&"%".to_owned()), "{all:?}");
     }
 }

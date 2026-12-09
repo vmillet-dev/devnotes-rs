@@ -11,7 +11,6 @@ use super::geometry::{self, Frame};
 pub(crate) struct Keys<'a> {
     pub unit: &'a str,
     pub comment: Option<&'a str>,
-    pub read_only: bool,
     /// The viewport's height: how far Page Up and Page Down go.
     pub page: f32,
 }
@@ -31,20 +30,18 @@ pub(crate) fn pointer(ui: &Ui, response: &Response, editor: &mut Editor, frame: 
         } else {
             editor.buffer.len()
         };
-        editor.buffer.select(Selection {
-            anchor: editor.buffer.line_start(line),
-            head: end,
-        });
+        editor
+            .buffer
+            .select(Selection { anchor: editor.buffer.line_start(line), head: end });
     } else if response.double_clicked() {
-        let start = editor.buffer.step(at, Direction::Backward, Unit::Word);
-        let end = editor.buffer.step(start, Direction::Forward, Unit::Word);
-        editor.buffer.select(Selection {
-            anchor: start,
-            head: end.max(at),
-        });
-    } else if ui.input(|input| input.pointer.primary_pressed())
-        && response.is_pointer_button_down_on()
-    {
+        let under = geometry::char_at(ui, &editor.buffer, &editor.lines, pos, frame);
+        let line = editor.buffer.line_of(under);
+        let start = editor.buffer.line_start(line);
+        let word = text::word_around(&editor.buffer.line(line), under - start);
+        editor
+            .buffer
+            .select(Selection { anchor: start + word.start, head: start + word.end });
+    } else if ui.input(|input| input.pointer.primary_pressed()) && response.is_pointer_button_down_on() {
         editor.buffer.move_to(at, shift);
         response.request_focus();
     } else if response.dragged() {
@@ -57,41 +54,32 @@ pub(crate) fn pointer(ui: &Ui, response: &Response, editor: &mut Editor, frame: 
 }
 
 /// The frame's events for the focused editor; the first line an edit touched.
-pub(crate) fn keyboard(
-    ui: &Ui,
-    editor: &mut Editor,
-    keys: &Keys<'_>,
-    frame: &Frame,
-) -> Option<usize> {
+pub(crate) fn keyboard(ui: &Ui, editor: &mut Editor, keys: &Keys<'_>, frame: &Frame) -> Option<usize> {
     let events = ui.input(|input| input.events.clone());
     let mut first: Option<usize> = None;
     let mut handled = Vec::with_capacity(events.len());
     for event in &events {
         let edited = match event {
-            Event::Text(text) if !keys.read_only => Some(editor.buffer.insert(text).first_line),
-            Event::Paste(text) if !keys.read_only => Some(editor.buffer.insert(text).first_line),
+            Event::Text(text) | Event::Paste(text) => Some(editor.buffer.insert(text).first_line),
             Event::Copy => {
                 copy(ui, editor);
                 None
             }
             Event::Cut => {
                 copy(ui, editor);
-                cut(editor, keys)
+                cut(editor)
             }
-            Event::Ime(ime) => ime_event(editor, ime, keys),
-            Event::Key {
-                key,
-                pressed: true,
-                modifiers,
-                ..
-            } => match key_event(ui, editor, (*key, *modifiers), keys, frame) {
-                Handled::No => {
-                    handled.push(false);
-                    continue;
+            Event::Ime(ime) => ime_event(editor, ime),
+            Event::Key { key, pressed: true, modifiers, .. } => {
+                match key_event(ui, editor, (*key, *modifiers), keys, frame) {
+                    Handled::No => {
+                        handled.push(false);
+                        continue;
+                    }
+                    Handled::Moved => None,
+                    Handled::Edited(line) => line,
                 }
-                Handled::Moved => None,
-                Handled::Edited(line) => line,
-            },
+            }
             _ => {
                 handled.push(false);
                 continue;
@@ -142,15 +130,10 @@ fn key_event(
         }
     };
     let edit = |line: Option<text::Edited>| Handled::Edited(line.map(|edited| edited.first_line));
-    let writable = !keys.read_only;
     match key {
         Key::ArrowLeft | Key::ArrowRight if modifiers.alt => Handled::No,
         Key::ArrowLeft | Key::ArrowRight => {
-            let direction = if key == Key::ArrowLeft {
-                Direction::Backward
-            } else {
-                Direction::Forward
-            };
+            let direction = if key == Key::ArrowLeft { Direction::Backward } else { Direction::Forward };
             let to = if !extend && !word && !buffer.selection().is_empty() {
                 collapse(buffer, direction)
             } else {
@@ -160,12 +143,8 @@ fn key_event(
             editor.goal_x = None;
             Handled::Moved
         }
-        Key::ArrowUp | Key::ArrowDown if modifiers.alt && writable => {
-            let direction = if key == Key::ArrowUp {
-                Direction::Backward
-            } else {
-                Direction::Forward
-            };
+        Key::ArrowUp | Key::ArrowDown if modifiers.alt => {
+            let direction = if key == Key::ArrowUp { Direction::Backward } else { Direction::Forward };
             edit(buffer.move_lines(direction))
         }
         Key::ArrowUp | Key::ArrowDown if !modifiers.command => {
@@ -175,21 +154,11 @@ fn key_event(
         }
         Key::PageUp | Key::PageDown => {
             let sign = if key == Key::PageUp { -1.0 } else { 1.0 };
-            vertical(
-                ui,
-                editor,
-                sign * keys.page.max(frame.row_height),
-                extend,
-                frame,
-            );
+            vertical(ui, editor, sign * keys.page.max(frame.row_height), extend, frame);
             Handled::Moved
         }
         Key::Home | Key::End => {
-            let direction = if key == Key::Home {
-                Direction::Backward
-            } else {
-                Direction::Forward
-            };
+            let direction = if key == Key::Home { Direction::Backward } else { Direction::Forward };
             let to = match (word, direction) {
                 (true, Direction::Backward) => 0,
                 (true, Direction::Forward) => buffer.len(),
@@ -203,12 +172,10 @@ fn key_event(
             buffer.select_all();
             Handled::Moved
         }
-        Key::Backspace if writable => edit(buffer.delete(Direction::Backward, unit)),
-        Key::Delete if writable => edit(buffer.delete(Direction::Forward, unit)),
-        Key::K if modifiers.command && modifiers.shift && writable => {
-            edit(buffer.delete(Direction::Forward, Unit::Line))
-        }
-        Key::Enter if writable && !modifiers.command => {
+        Key::Backspace => edit(buffer.delete(Direction::Backward, unit)),
+        Key::Delete => edit(buffer.delete(Direction::Forward, unit)),
+        Key::K if modifiers.command && modifiers.shift => edit(buffer.delete(Direction::Forward, Unit::Line)),
+        Key::Enter if !modifiers.command => {
             let line = buffer.line_of(head);
             let before: String = buffer
                 .line(line)
@@ -218,12 +185,12 @@ fn key_event(
                 .collect();
             edit(Some(buffer.insert(&format!("\n{before}"))))
         }
-        Key::Tab if writable && modifiers.shift => edit(buffer.outdent(keys.unit)),
-        Key::Tab if writable && modifiers.is_none() => edit(Some(buffer.indent(keys.unit))),
-        Key::Z if modifiers.command && modifiers.shift && writable => edit(buffer.redo()),
-        Key::Z if modifiers.command && writable => edit(buffer.undo()),
-        Key::Y if modifiers.command && writable => edit(buffer.redo()),
-        Key::Slash if modifiers.command && writable => match keys.comment {
+        Key::Tab if modifiers.shift => edit(buffer.outdent(keys.unit)),
+        Key::Tab if modifiers.is_none() => edit(Some(buffer.indent(keys.unit))),
+        Key::Z if modifiers.command && modifiers.shift => edit(buffer.redo()),
+        Key::Z if modifiers.command => edit(buffer.undo()),
+        Key::Y if modifiers.command => edit(buffer.redo()),
+        Key::Slash if modifiers.command => match keys.comment {
             Some(token) => edit(Some(buffer.toggle_comment(token))),
             None => Handled::No,
         },
@@ -238,16 +205,8 @@ fn home_or_end(buffer: &text::Buffer, head: usize, direction: Direction) -> usiz
     match direction {
         Direction::Forward => buffer.line_end(line),
         Direction::Backward => {
-            let indent = buffer
-                .line(line)
-                .chars()
-                .take_while(|c| c.is_whitespace())
-                .count();
-            if head == start + indent {
-                start
-            } else {
-                start + indent
-            }
+            let indent = buffer.line(line).chars().take_while(|c| c.is_whitespace()).count();
+            if head == start + indent { start } else { start + indent }
         }
     }
 }
@@ -276,8 +235,8 @@ fn copy(ui: &Ui, editor: &Editor) {
     }
 }
 
-fn cut(editor: &mut Editor, keys: &Keys<'_>) -> Option<usize> {
-    if keys.read_only || editor.buffer.selection().is_empty() {
+fn cut(editor: &mut Editor) -> Option<usize> {
+    if editor.buffer.selection().is_empty() {
         return None;
     }
     editor
@@ -287,7 +246,7 @@ fn cut(editor: &mut Editor, keys: &Keys<'_>) -> Option<usize> {
 }
 
 /// A composition is drawn at the caret while it is built; only what it commits is typed.
-fn ime_event(editor: &mut Editor, ime: &ImeEvent, keys: &Keys<'_>) -> Option<usize> {
+fn ime_event(editor: &mut Editor, ime: &ImeEvent) -> Option<usize> {
     match ime {
         ImeEvent::Preedit { text, .. } => {
             editor.preedit.clone_from(text);
@@ -295,19 +254,13 @@ fn ime_event(editor: &mut Editor, ime: &ImeEvent, keys: &Keys<'_>) -> Option<usi
         }
         ImeEvent::Commit(text) => {
             editor.preedit.clear();
-            (!keys.read_only && !text.is_empty()).then(|| editor.buffer.insert(text).first_line)
+            (!text.is_empty()).then(|| editor.buffer.insert(text).first_line)
         }
-        ImeEvent::DeleteSurrounding {
-            before_chars,
-            after_chars,
-        } if !keys.read_only => {
+        ImeEvent::DeleteSurrounding { before_chars, after_chars } => {
             let head = editor.buffer.selection().head;
             let from = head.saturating_sub(*before_chars);
             let to = (head + after_chars).min(editor.buffer.len());
-            editor.buffer.select(Selection {
-                anchor: from,
-                head: to,
-            });
+            editor.buffer.select(Selection { anchor: from, head: to });
             editor
                 .buffer
                 .delete(Direction::Backward, Unit::Grapheme)

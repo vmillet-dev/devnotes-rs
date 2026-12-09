@@ -48,32 +48,21 @@ impl Sides {
     }
 
     fn put(&mut self, slot: &str, note: &PickedNote) {
-        let (text, name) = if slot == "a" {
-            (&mut self.a, &mut self.a_name)
-        } else {
-            (&mut self.b, &mut self.b_name)
-        };
+        let (text, name) =
+            if slot == "a" { (&mut self.a, &mut self.a_name) } else { (&mut self.b, &mut self.b_name) };
         text.clone_from(&note.content);
         *name = Some(note.title.clone());
     }
 
     fn name_of(&self, side: &str, language: Language) -> String {
-        let name = if side == "a" {
-            &self.a_name
-        } else {
-            &self.b_name
-        };
+        let name = if side == "a" { &self.a_name } else { &self.b_name };
         name.clone()
             .unwrap_or_else(|| i18n::translate(language, keys::tools::diff::PASTED, &[]))
     }
 
     /// « A » or the note's title, for a note's own title.
     fn title_of(&self, side: &str) -> String {
-        let name = if side == "a" {
-            &self.a_name
-        } else {
-            &self.b_name
-        };
+        let name = if side == "a" { &self.a_name } else { &self.b_name };
         name.clone().unwrap_or_else(|| side.to_uppercase())
     }
 }
@@ -142,11 +131,7 @@ impl Tool for DiffTool {
     }
 
     fn actions(&self) -> Vec<ToolAction> {
-        let swap = ToolAction {
-            id: "swap",
-            label: keys::tools::diff::SWAP,
-            enabled: true,
-        };
+        let swap = ToolAction { id: "swap", label: keys::tools::diff::SWAP, enabled: true };
         let copy = match self.mode {
             Mode::Text => ToolAction {
                 id: "copy-unified",
@@ -246,25 +231,12 @@ fn cell_head(ui: &Ui, rect: Rect, kind: Kind, right: bool, number: u32) -> Rect 
     let mark = mark_of(kind, right);
     if !mark.is_empty() {
         let mark = widgets::text(ui, mark, font::LABEL, 700.0, FontFamily::Monospace, ink);
-        let at = Pos2::new(
-            rect.left() + 10.0 - mark.size().x / 2.0,
-            middle - mark.size().y / 2.0,
-        );
+        let at = Pos2::new(rect.left() + 10.0 - mark.size().x / 2.0, middle - mark.size().y / 2.0);
         ui.painter().galley(at, mark, ink);
     }
     let number = number.to_string();
-    let number = widgets::text(
-        ui,
-        &number,
-        font::LABEL,
-        400.0,
-        FontFamily::Monospace,
-        p.line_no,
-    );
-    let at = Pos2::new(
-        rect.left() + 44.0 - number.size().x,
-        middle - number.size().y / 2.0,
-    );
+    let number = widgets::text(ui, &number, font::LABEL, 400.0, FontFamily::Monospace, p.line_no);
+    let at = Pos2::new(rect.left() + 44.0 - number.size().x, middle - number.size().y / 2.0);
     ui.painter().galley(at, number, p.line_no);
     Rect::from_min_max(Pos2::new(rect.left() + 54.0, rect.top()), rect.max)
 }
@@ -290,28 +262,13 @@ fn split_head(ui: &mut Ui, sides: &Sides, language: Language) {
     let p = palette(ui.ctx());
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 34.0), Sense::hover());
-    ui.painter().rect_filled(
-        rect,
-        CornerRadius {
-            nw: 10,
-            ne: 10,
-            ..CornerRadius::ZERO
-        },
-        p.bg_1,
-    );
     ui.painter()
-        .hline(rect.x_range(), rect.bottom() - 0.5, (1.0, p.line_soft));
-    ui.painter()
-        .vline(rect.center().x, rect.y_range(), (1.0, p.line_soft));
+        .rect_filled(rect, CornerRadius { nw: 10, ne: 10, ..CornerRadius::ZERO }, p.bg_1);
+    ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, (1.0, p.line_soft));
+    ui.painter().vline(rect.center().x, rect.y_range(), (1.0, p.line_soft));
     for (side, left) in [("a", rect.left()), ("b", rect.center().x)] {
         let words = format!("{}  {}", side.to_uppercase(), sides.name_of(side, language));
-        let galley = widgets::one_line(
-            ui,
-            &words,
-            (font::LABEL, 400.0),
-            p.text_0,
-            width / 2.0 - 24.0,
-        );
+        let galley = widgets::one_line(ui, &words, (font::LABEL, 400.0), p.text_0, width / 2.0 - 24.0);
         let at = Pos2::new(left + 12.0, rect.center().y - galley.size().y / 2.0);
         ui.painter().galley(at, galley, p.text_0);
     }
@@ -320,17 +277,12 @@ fn split_head(ui: &mut Ui, sides: &Sides, language: Language) {
 /// A count in its pill.
 fn pill(ui: &mut Ui, words: &str, hue: Color32, author_id: &str) {
     let galley = widgets::text(ui, words, font::CONTROL, 400.0, FontFamily::Monospace, hue);
-    let (rect, response) =
-        ui.allocate_exact_size(galley.size() + Vec2::new(20.0, 8.0), Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(galley.size() + Vec2::new(20.0, 8.0), Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, words));
     widgets::address(ui, &response, author_id);
-    ui.painter().rect_filled(
-        rect,
-        CornerRadius::same(radius::PANEL),
-        hue.gamma_multiply(0.14),
-    );
     ui.painter()
-        .galley(rect.min + Vec2::new(10.0, 4.0), galley, hue);
+        .rect_filled(rect, CornerRadius::same(radius::PANEL), hue.gamma_multiply(0.14));
+    ui.painter().galley(rect.min + Vec2::new(10.0, 4.0), galley, hue);
 }
 
 /// What a row's text would be were the two sides one above the other.

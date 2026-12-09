@@ -25,20 +25,11 @@ pub(crate) struct Extracting {
 impl Extracting {
     pub(crate) fn of(explorer_path: &str) -> Self {
         let path = api::http::body_path(explorer_path);
-        Self {
-            name: api::http::variable_name_of(&path),
-            secret: api::http::looks_secret(&path),
-            path,
-        }
+        Self { name: api::http::variable_name_of(&path), secret: api::http::looks_secret(&path), path }
     }
 }
 
-pub(super) fn show(
-    ui: &Ui,
-    state: &AppState,
-    form: &mut Option<Extracting>,
-    actions: &mut Actions,
-) {
+pub(super) fn show(ui: &Ui, state: &AppState, form: &mut Option<Extracting>, actions: &mut Actions) {
     let Some(tab) = state.http.tabs().active() else {
         *form = None;
         return;
@@ -50,10 +41,7 @@ pub(super) fn show(
         ui,
         (
             "http-extract-dialog",
-            (
-                &i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]),
-                "http-extract-cross",
-            ),
+            (&i18n::translate(state.language, i18n::keys::dialog::CLOSE, &[]), "http-extract-cross"),
         ),
         |ui| body(ui, open, (&tab.draft.name, state)),
     );
@@ -64,10 +52,7 @@ pub(super) fn show(
                 variable: open.name.trim().to_owned(),
                 secret: open.secret,
             };
-            actions.push(Asked::Http(Action::AddExtraction {
-                key: tab.key.clone(),
-                rule,
-            }));
+            actions.push(Asked::Http(Action::AddExtraction { key: tab.key.clone(), rule }));
             *form = None;
         }
         Some(false) => *form = None,
@@ -86,10 +71,7 @@ fn body(ui: &mut Ui, form: &mut Extracting, (request, state): (&str, &AppState))
     let title = tr(keys::http::extract::TITLE);
     crate::widgets::dialog_title(ui, &title, "http-extract-dialog");
     caption(ui, &tr(keys::http::extract::PATH));
-    let path = egui::RichText::new(&form.path)
-        .monospace()
-        .size(font::BODY)
-        .color(p.text_0);
+    let path = egui::RichText::new(&form.path).monospace().size(font::BODY).color(p.text_0);
     let path = ui.add(egui::Label::new(path).truncate());
     widgets::address(ui, &path, "http-extract-path");
     let label = tr(keys::http::extract::NAME);
@@ -99,9 +81,7 @@ fn body(ui: &mut Ui, form: &mut Extracting, (request, state): (&str, &AppState))
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap::CONTROLS;
         Checkbox::new(&mut form.secret, &secret, "http-extract-secret").show(ui);
-        let words = egui::RichText::new(&secret)
-            .size(font::BODY)
-            .color(p.text_1);
+        let words = egui::RichText::new(&secret).size(font::BODY).color(p.text_1);
         ui.add(egui::Label::new(words));
     });
     let into = into_words(request, state);
@@ -142,15 +122,8 @@ fn into_words(request: &str, state: &AppState) -> String {
         Some(active) => i18n::translate(
             language,
             keys::http::extract::INTO,
-            &[
-                ("request", request.into()),
-                ("environment", active.name.as_str().into()),
-            ],
+            &[("request", request.into()), ("environment", active.name.as_str().into())],
         ),
-        None => i18n::translate(
-            language,
-            keys::http::extract::INTO_GLOBALS,
-            &[("request", request.into())],
-        ),
+        None => i18n::translate(language, keys::http::extract::INTO_GLOBALS, &[("request", request.into())]),
     }
 }

@@ -76,11 +76,7 @@ pub fn name(language: Language) -> &'static str {
 /// The name, where the label does not already say it.
 pub fn hint(language: Language) -> &'static str {
     let name = name(language);
-    if name.eq_ignore_ascii_case(label(language)) {
-        ""
-    } else {
-        name
-    }
+    if name.eq_ignore_ascii_case(label(language)) { "" } else { name }
 }
 
 pub fn hue(language: Language) -> Hue {
@@ -155,18 +151,8 @@ mod tests {
                 assert!(text::highlight::has_syntax(name), "{language:?}: {name}");
             }
         }
-        let common = [
-            Language::Json,
-            Language::Ts,
-            Language::Py,
-            Language::Rs,
-            Language::Sql,
-        ];
-        assert!(
-            common
-                .into_iter()
-                .all(|language| syntax(language).is_some())
-        );
+        let common = [Language::Json, Language::Ts, Language::Py, Language::Rs, Language::Sql];
+        assert!(common.into_iter().all(|language| syntax(language).is_some()));
         assert_eq!(syntax(Language::Txt), None);
     }
 

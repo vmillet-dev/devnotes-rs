@@ -7,7 +7,7 @@ use std::path::Path;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::startup;
 use crate::services::time::fake::FakeClock;
 use crate::testing::PASSPHRASE;
@@ -15,18 +15,18 @@ use engine::http::model::{HttpMethod, RequestKind};
 
 const SIZE: egui::Vec2 = egui::vec2(1100.0, 720.0);
 
-fn launch(profile: &Path) -> Harness<'static, DevNotesApp> {
+fn launch(profile: &Path) -> Harness<'static, App> {
     launch_at(profile, SIZE)
 }
 
-fn launch_at(profile: &Path, size: egui::Vec2) -> Harness<'static, DevNotesApp> {
+fn launch_at(profile: &Path, size: egui::Vec2) -> Harness<'static, App> {
     // Loaded before the first frame, as the window has them a moment after: the captures show
     // the colours.
     text::highlight::warm();
     let startup = startup(profile);
     let mut harness = Harness::builder()
         .with_size(size)
-        .build_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+        .build_eframe(|cc| App::new(cc, startup).unwrap());
     harness.state_mut().state.clock = Box::new(FakeClock::at("2026-11-03T09:30:00Z"));
     // The window finds the arrows in the system's fonts, which a bench has not.
     harness
@@ -36,42 +36,38 @@ fn launch_at(profile: &Path, size: egui::Vec2) -> Harness<'static, DevNotesApp> 
     harness
 }
 
-fn settle(harness: &mut Harness<'_, DevNotesApp>) {
+fn settle(harness: &mut Harness<'_, App>) {
     super::tests::settle(harness);
 }
 
-fn click(harness: &mut Harness<'_, DevNotesApp>, author_id: &str) {
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .click();
+fn click(harness: &mut Harness<'_, App>, author_id: &str) {
+    harness.get_by(|node| node.author_id() == Some(author_id)).click();
     settle(harness);
 }
 
-fn type_into(harness: &mut Harness<'_, DevNotesApp>, author_id: &str, words: &str) {
+fn type_into(harness: &mut Harness<'_, App>, author_id: &str, words: &str) {
     click(harness, author_id);
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .type_text(words);
+    harness.get_by(|node| node.author_id() == Some(author_id)).type_text(words);
     settle(harness);
 }
 
 /// The band of filters open: « Manage » is at the foot of the tags' menu.
-fn manage_tags(harness: &mut Harness<'_, DevNotesApp>) {
+fn manage_tags(harness: &mut Harness<'_, App>) {
     click(harness, "facet-menu-tag");
     click(harness, "tag-manage");
 }
 
 /// Draws the window as it stands, then again in the other theme, and gives the first one back.
-fn capture(harness: &mut Harness<'_, DevNotesApp>, name: &str) {
+fn capture(harness: &mut Harness<'_, App>, name: &str) {
     shoot(harness, name, true);
 }
 
 /// As `capture`, the pointer still pressed where it is: what a drag shows on its way.
-fn capture_holding(harness: &mut Harness<'_, DevNotesApp>, name: &str) {
+fn capture_holding(harness: &mut Harness<'_, App>, name: &str) {
     shoot(harness, name, false);
 }
 
-fn shoot(harness: &mut Harness<'_, DevNotesApp>, name: &str, pointer_gone: bool) {
+fn shoot(harness: &mut Harness<'_, App>, name: &str, pointer_gone: bool) {
     let directory = std::env::var_os("DEVNOTES_CAPTURES");
     for _ in 0..2 {
         let theme = match harness.ctx.theme() {
@@ -83,14 +79,10 @@ fn shoot(harness: &mut Harness<'_, DevNotesApp>, name: &str, pointer_gone: bool)
             harness.event(egui::Event::PointerGone);
         }
         settle(harness);
-        let image = harness
-            .render()
-            .expect("a software adapter draws the window");
+        let image = harness.render().expect("a software adapter draws the window");
         if let Some(directory) = &directory {
             std::fs::create_dir_all(directory).unwrap();
-            image
-                .save(Path::new(directory).join(format!("{name}-{theme}.png")))
-                .unwrap();
+            image.save(Path::new(directory).join(format!("{name}-{theme}.png"))).unwrap();
         }
         // By its action, not its button: a click would close what the capture shows.
         let other = match harness.ctx.theme() {
@@ -190,9 +182,8 @@ fn the_title_bar_and_the_banners_over_an_open_library() {
     capture(&mut harness, "file-menu");
     click(&mut harness, "file-quit");
     capture(&mut harness, "file-menu-quit-asks");
-    harness.state_mut().state.dialog = std::sync::Arc::new(platform::dialog::Fixed(
-        profile.path().join("library.devnotes"),
-    ));
+    harness.state_mut().state.dialog =
+        std::sync::Arc::new(platform::dialog::Fixed(profile.path().join("library.archive")));
     click(&mut harness, "file-option-exportAll");
     settle(&mut harness);
     capture(&mut harness, "passphrase-prompt");
@@ -235,9 +226,7 @@ fn the_title_bar_and_the_banners_over_an_open_library() {
         i18n::keys::errors::ATTACHMENTS_LOAD_FAILED,
         &engine::error::AppError::from(engine::error::StorageError::Locked),
     );
-    state
-        .status
-        .report(i18n::Message::new(i18n::keys::settings::COPIED));
+    state.status.report(i18n::Message::new(i18n::keys::settings::COPIED));
     settle(&mut harness);
     capture(&mut harness, "banners-http");
 }
@@ -268,7 +257,7 @@ fn the_update_prompt() {
 }
 
 /// A library holding `API Paiements`, the HTTP area shown.
-fn http_area(profile: &Path) -> Harness<'static, DevNotesApp> {
+fn http_area(profile: &Path) -> Harness<'static, App> {
     let mut harness = launch(profile);
     type_into(&mut harness, "vault-passphrase", PASSPHRASE);
     type_into(&mut harness, "vault-confirmation", PASSPHRASE);
@@ -277,31 +266,12 @@ fn http_area(profile: &Path) -> Harness<'static, DevNotesApp> {
     let backend = harness.state().backend();
     let api = crate::http::tests::collection(backend, "API Paiements");
     let auth = crate::http::tests::folder(backend, &api, "Auth");
-    let methods = [
-        ("Login", HttpMethod::Post),
-        ("Session", HttpMethod::Get),
-        ("Logout", HttpMethod::Delete),
-    ];
+    let methods = [("Login", HttpMethod::Post), ("Session", HttpMethod::Get), ("Logout", HttpMethod::Delete)];
     for (name, method) in methods {
-        crate::http::tests::request(
-            backend,
-            (&api, Some(&auth)),
-            name,
-            (RequestKind::Http, method),
-        );
+        crate::http::tests::request(backend, (&api, Some(&auth)), name, (RequestKind::Http, method));
     }
-    crate::http::tests::request(
-        backend,
-        (&api, None),
-        "Factures",
-        (RequestKind::Graphql, HttpMethod::Post),
-    );
-    crate::http::tests::request(
-        backend,
-        (&api, None),
-        "Flux",
-        (RequestKind::Websocket, HttpMethod::Get),
-    );
+    crate::http::tests::request(backend, (&api, None), "Factures", (RequestKind::Graphql, HttpMethod::Post));
+    crate::http::tests::request(backend, (&api, None), "Flux", (RequestKind::Websocket, HttpMethod::Get));
     // The tree is read when the area is first shown.
     click(&mut harness, "area-option-http");
     harness
@@ -322,19 +292,14 @@ fn the_http_request_editor() {
     let key = app.state.http.tabs().active_key().unwrap().to_owned();
     app.state.http.tabs_mut().edit(&key, |draft| {
         use crate::state::http::tabs::DraftEdit;
-        draft.apply(DraftEdit::Url(
-            "{{base}}/sessions?user={{user}}&remember=true".to_owned(),
-        ));
+        draft.apply(DraftEdit::Url("{{base}}/sessions?user={{user}}&remember=true".to_owned()));
         let header = |key: &str, value: &str| engine::http::model::KeyValue {
             enabled: true,
             key: key.to_owned(),
             value: value.to_owned(),
             description: String::new(),
         };
-        draft.apply(DraftEdit::Headers(vec![
-            header("Accept", "application/json"),
-            header("X Trace", "on"),
-        ]));
+        draft.apply(DraftEdit::Headers(vec![header("Accept", "application/json"), header("X Trace", "on")]));
     });
     settle(&mut harness);
     capture(&mut harness, "http-request-params");
@@ -348,19 +313,12 @@ fn the_http_request_editor() {
     app.state.http.tabs_mut().edit(&key, |draft| {
         use engine::http::environments::{FilledBy, Variable, VariableKind};
         draft.apply(crate::state::http::tabs::DraftEdit::Variables(vec![
-            Variable {
-                name: "user".to_owned(),
-                value: "ada".to_owned(),
-                ..Variable::default()
-            },
+            Variable { name: "user".to_owned(), value: "ada".to_owned(), ..Variable::default() },
             Variable {
                 name: "token".to_owned(),
                 value: "eyJ.a.b".to_owned(),
                 kind: VariableKind::Secret,
-                filled_by: Some(FilledBy {
-                    request_id: None,
-                    name: "Login".to_owned(),
-                }),
+                filled_by: Some(FilledBy { request_id: None, name: "Login".to_owned() }),
                 ..Variable::default()
             },
         ]));
@@ -377,35 +335,29 @@ fn the_http_request_editor() {
     click(&mut harness, "http-section-body");
     let app = harness.state_mut();
     app.state.http.tabs_mut().edit(&key, |draft| {
-        draft.apply(crate::state::http::tabs::DraftEdit::Body(
-            engine::http::model::RequestBody::Json {
-                text: "{\n  \"login\": \"ada\",\n  \"remember\": true\n}".to_owned(),
-            },
-        ));
+        draft.apply(crate::state::http::tabs::DraftEdit::Body(engine::http::model::RequestBody::Json {
+            text: "{\n  \"login\": \"ada\",\n  \"remember\": true\n}".to_owned(),
+        }));
     });
     settle(&mut harness);
     capture(&mut harness, "http-request-body");
-    click(&mut harness, "http-body-kind-4");
+    click(&mut harness, "http-body-kind-multipart");
     type_into(&mut harness, "http-part-key", "justificatif");
     capture(&mut harness, "http-request-multipart");
     harness
         .get_by(|node| {
             node.author_id() == Some("http-node-name")
-                && node
-                    .label()
-                    .is_some_and(|label| label.ends_with("Factures"))
+                && node.label().is_some_and(|label| label.ends_with("Factures"))
         })
         .click();
     settle(&mut harness);
     let app = harness.state_mut();
     let key = app.state.http.tabs().active_key().unwrap().to_owned();
     app.state.http.tabs_mut().edit(&key, |draft| {
-        draft.apply(crate::state::http::tabs::DraftEdit::Graphql(
-            engine::http::graphql::GraphqlDocument {
-                query: "query Facture($id: ID!) {\n  facture(id: $id) {\n    total\n".to_owned(),
-                ..Default::default()
-            },
-        ));
+        draft.apply(crate::state::http::tabs::DraftEdit::Graphql(engine::http::graphql::GraphqlDocument {
+            query: "query Facture($id: ID!) {\n  facture(id: $id) {\n    total\n".to_owned(),
+            ..Default::default()
+        }));
     });
     settle(&mut harness);
     capture(&mut harness, "http-request-graphql");
@@ -449,22 +401,12 @@ fn the_http_socket() {
             url: "wss://api.example.com/Flux".to_owned(),
             protocol: Some("chat".to_owned()),
         },
-        SocketEvent::Sent {
-            text: "{\"subscribe\":\"prix\"}".to_owned(),
-            size: 21,
-        },
-        SocketEvent::Received {
-            text: "{\"prix\":42}".to_owned(),
-            size: 10,
-            binary: false,
-            cut: false,
-        },
+        SocketEvent::Sent { text: "{\"subscribe\":\"prix\"}".to_owned(), size: 21 },
+        SocketEvent::Received { text: "{\"prix\":42}".to_owned(), size: 10, binary: false, cut: false },
     ] {
-        app.state.http.receive_socket(WebsocketEvent {
-            id: format!("{key}#1"),
-            at,
-            event,
-        });
+        app.state
+            .http
+            .receive_socket(WebsocketEvent { id: format!("{key}#1"), at, event });
     }
     settle(&mut harness);
     capture(&mut harness, "http-socket");
@@ -477,9 +419,7 @@ fn the_http_dialogs() {
     harness
         .get_by(|node| {
             node.author_id() == Some("http-node-menu")
-                && node
-                    .label()
-                    .is_some_and(|label| label.ends_with("API Paiements"))
+                && node.label().is_some_and(|label| label.ends_with("API Paiements"))
         })
         .click();
     settle(&mut harness);
@@ -533,12 +473,7 @@ fn the_http_runner() {
     let backend = harness.state().backend();
     let local = crate::http::tests::collection(backend, "Local");
     for name in ["Login", "Commandes"] {
-        crate::http::tests::request(
-            backend,
-            (&local, None),
-            name,
-            (RequestKind::Http, HttpMethod::Get),
-        );
+        crate::http::tests::request(backend, (&local, None), name, (RequestKind::Http, HttpMethod::Get));
     }
     click(&mut harness, "area-option-http");
     harness
@@ -577,17 +512,9 @@ fn the_http_runner() {
         response: None,
     };
     let steps = [
-        RunStep::Ended {
-            result: Box::new(result("Login", 200, true)),
-        },
-        RunStep::Ended {
-            result: Box::new(result("Commandes", 404, false)),
-        },
-        RunStep::Finished {
-            cancelled: false,
-            millis: 1_200,
-            capped: false,
-        },
+        RunStep::Ended { result: Box::new(result("Login", 200, true)) },
+        RunStep::Ended { result: Box::new(result("Commandes", 404, false)) },
+        RunStep::Finished { cancelled: false, millis: 1_200, capped: false },
     ];
     for step in steps {
         let id = "1".to_owned();
@@ -609,12 +536,8 @@ fn the_http_response() {
     settle(&mut harness);
     let backend = harness.state().backend();
     let local = crate::http::tests::collection(backend, "Local");
-    let ping = crate::http::tests::request(
-        backend,
-        (&local, None),
-        "Ping",
-        (RequestKind::Http, HttpMethod::Get),
-    );
+    let ping =
+        crate::http::tests::request(backend, (&local, None), "Ping", (RequestKind::Http, HttpMethod::Get));
     click(&mut harness, "area-option-http");
     harness
         .get_by(|node| {
@@ -625,14 +548,12 @@ fn the_http_response() {
     settle(&mut harness);
     let app = harness.state_mut();
     app.state.http.tabs_mut().edit(&ping.id, |draft| {
-        draft.apply(crate::state::http::tabs::DraftEdit::Url(format!(
-            "http://127.0.0.1:{port}/json"
-        )));
+        draft.apply(crate::state::http::tabs::DraftEdit::Url(format!("http://127.0.0.1:{port}/json")));
     });
     settle(&mut harness);
     click(&mut harness, "http-send");
     capture(&mut harness, "http-response-body");
-    click(&mut harness, "http-response-view-3");
+    click(&mut harness, "http-response-view-tree");
     capture(&mut harness, "http-response-tree");
     click(&mut harness, "http-response-section-timeline");
     capture(&mut harness, "http-response-timeline");
@@ -701,9 +622,7 @@ fn the_http_area() {
     harness
         .get_by(|node| {
             node.author_id() == Some("http-node-menu")
-                && node
-                    .label()
-                    .is_some_and(|label| label.ends_with("API Paiements"))
+                && node.label().is_some_and(|label| label.ends_with("API Paiements"))
         })
         .click();
     settle(&mut harness);
@@ -731,9 +650,7 @@ fn the_http_area() {
     harness
         .get_by(|node| {
             node.author_id() == Some("http-tab-close")
-                && node
-                    .label()
-                    .is_some_and(|label| label.ends_with("Flux live"))
+                && node.label().is_some_and(|label| label.ends_with("Flux live"))
         })
         .click();
     settle(&mut harness);
@@ -785,10 +702,7 @@ fn the_tools() {
         let open = crate::action::Action::Tools(crate::tools::Action::Open(tool.id));
         app.state.apply(open, &ctx, &app.backend);
         settle(&mut harness);
-        if harness
-            .query_by(|node| node.author_id() == Some("tool-sample"))
-            .is_some()
-        {
+        if harness.query_by(|node| node.author_id() == Some("tool-sample")).is_some() {
             click(&mut harness, "tool-sample");
         }
         // Past the debounce: the bench's clock moves as frames do.
@@ -817,8 +731,7 @@ fn the_canvas_of_an_open_library() {
 
     harness
         .get_by(|node| {
-            node.author_id() == Some("note-card-open")
-                && node.label().as_deref() == Some("psql prod")
+            node.author_id() == Some("note-card-open") && node.label().as_deref() == Some("psql prod")
         })
         .hover();
     settle(&mut harness);
@@ -853,8 +766,7 @@ fn the_canvas_of_an_open_library() {
 
     harness
         .get_by(|node| {
-            node.author_id() == Some("note-card-open")
-                && node.label().as_deref() == Some("psql prod")
+            node.author_id() == Some("note-card-open") && node.label().as_deref() == Some("psql prod")
         })
         .click();
     settle(&mut harness);
@@ -868,10 +780,7 @@ fn the_canvas_of_an_open_library() {
 
     click(&mut harness, "editor-close");
     drawing_editor(&mut harness);
-    harness.key_press_modifiers(
-        egui::Modifiers::COMMAND | egui::Modifiers::ALT,
-        egui::Key::P,
-    );
+    harness.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::ALT, egui::Key::P);
     settle(&mut harness);
     capture(&mut harness, "palette-recent");
     harness
@@ -925,8 +834,7 @@ fn the_editor_beside_the_cards() {
     settle(&mut harness);
     harness
         .get_by(|node| {
-            node.author_id() == Some("note-card-open")
-                && node.label().as_deref() == Some("psql prod")
+            node.author_id() == Some("note-card-open") && node.label().as_deref() == Some("psql prod")
         })
         .click();
     settle(&mut harness);
@@ -1000,37 +908,23 @@ fn the_board_of_the_samples() {
         .expect("a filed card")
         .rect()
         .center();
-    let held = drag_to(
-        &mut harness,
-        card,
-        egui::PointerButton::Primary,
-        egui::vec2(520.0, 40.0),
-    );
+    let held = drag_to(&mut harness, card, egui::PointerButton::Primary, egui::vec2(520.0, 40.0));
     holding(&mut harness, "board-dragging");
     release(&mut harness, held, egui::PointerButton::Primary);
-    let band = drag_to(
-        &mut harness,
-        card,
-        egui::PointerButton::Secondary,
-        egui::vec2(300.0, 260.0),
-    );
+    let band = drag_to(&mut harness, card, egui::PointerButton::Secondary, egui::vec2(300.0, 260.0));
     holding(&mut harness, "board-band");
     release(&mut harness, band, egui::PointerButton::Secondary);
 }
 
 /// A press at `from`, then the pointer moved by `by` in steps and held there: where it is.
 fn drag_to(
-    harness: &mut Harness<'_, DevNotesApp>,
+    harness: &mut Harness<'_, App>,
     from: egui::Pos2,
     button: egui::PointerButton,
     by: egui::Vec2,
 ) -> egui::Pos2 {
-    let press = |pos, pressed| egui::Event::PointerButton {
-        pos,
-        button,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    };
+    let press =
+        |pos, pressed| egui::Event::PointerButton { pos, button, pressed, modifiers: egui::Modifiers::NONE };
     harness.event(egui::Event::PointerMoved(from));
     harness.step();
     harness.event(press(from, true));
@@ -1042,7 +936,7 @@ fn drag_to(
     from + by
 }
 
-fn release(harness: &mut Harness<'_, DevNotesApp>, at: egui::Pos2, button: egui::PointerButton) {
+fn release(harness: &mut Harness<'_, App>, at: egui::Pos2, button: egui::PointerButton) {
     harness.event(egui::Event::PointerButton {
         pos: at,
         button,
@@ -1053,20 +947,16 @@ fn release(harness: &mut Harness<'_, DevNotesApp>, at: egui::Pos2, button: egui:
 }
 
 /// The window as it stands, the pointer still held: a gesture under way, in one theme.
-fn holding(harness: &mut Harness<'_, DevNotesApp>, name: &str) {
-    let image = harness
-        .render()
-        .expect("a software adapter draws the window");
+fn holding(harness: &mut Harness<'_, App>, name: &str) {
+    let image = harness.render().expect("a software adapter draws the window");
     if let Some(directory) = std::env::var_os("DEVNOTES_CAPTURES") {
         std::fs::create_dir_all(&directory).unwrap();
-        image
-            .save(Path::new(&directory).join(format!("{name}.png")))
-            .unwrap();
+        image.save(Path::new(&directory).join(format!("{name}.png"))).unwrap();
     }
 }
 
 /// The Dessin of `kinds`, as it opens and with a shape selected.
-fn drawing_editor(harness: &mut Harness<'_, DevNotesApp>) {
+fn drawing_editor(harness: &mut Harness<'_, App>) {
     harness
         .get_by(|node| {
             node.author_id() == Some("note-card-open") && node.label().as_deref() == Some("Sketch")
@@ -1074,9 +964,7 @@ fn drawing_editor(harness: &mut Harness<'_, DevNotesApp>) {
         .click();
     settle(harness);
     capture(harness, "editor-drawing");
-    let stage = harness
-        .get_by(|node| node.author_id() == Some("drawing-stage"))
-        .rect();
+    let stage = harness.get_by(|node| node.author_id() == Some("drawing-stage")).rect();
     let shape = stage.min + egui::vec2(170.0, 90.0);
     harness.event(egui::Event::PointerMoved(shape));
     harness.run_steps(1);
@@ -1125,27 +1013,9 @@ fn kinds(backend: &crate::backend::Backend) -> Vec<String> {
             Vec::new(),
             vec![("milk", true), ("bread", false), ("eggs", false)],
         ),
-        (
-            "Budget",
-            NoteKind::Calc,
-            "loyer = 800 €\ncharges = 120,5 €\ntotal",
-            Vec::new(),
-            Vec::new(),
-        ),
-        (
-            "Sketch",
-            NoteKind::Drawing,
-            scene.as_str(),
-            Vec::new(),
-            Vec::new(),
-        ),
-        (
-            "",
-            NoteKind::Snippet,
-            "curl -s https://example.test/health",
-            Vec::new(),
-            Vec::new(),
-        ),
+        ("Budget", NoteKind::Calc, "loyer = 800 €\ncharges = 120,5 €\ntotal", Vec::new(), Vec::new()),
+        ("Sketch", NoteKind::Drawing, scene.as_str(), Vec::new(), Vec::new()),
+        ("", NoteKind::Snippet, "curl -s https://example.test/health", Vec::new(), Vec::new()),
     ];
     let mut ids = Vec::new();
     for (title, kind, content, tags, items) in shapes {
@@ -1159,10 +1029,7 @@ fn kinds(backend: &crate::backend::Backend) -> Vec<String> {
             items: Some(
                 items
                     .into_iter()
-                    .map(|(text, done)| ChecklistItem {
-                        text: text.to_string(),
-                        done,
-                    })
+                    .map(|(text, done)| ChecklistItem { text: text.to_string(), done })
                     .collect(),
             ),
             pinned: Some(title == "psql prod"),
@@ -1206,31 +1073,22 @@ fn the_editor_header_under_the_pointer() {
     let _ = kinds(&harness.state().backend);
     harness.state_mut().state.revision.bump();
     settle(&mut harness);
-    harness
-        .ctx
-        .all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
+    harness.ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
     harness
         .get_by(|node| {
-            node.author_id() == Some("note-card-open")
-                && node.label().as_deref() == Some("psql prod")
+            node.author_id() == Some("note-card-open") && node.label().as_deref() == Some("psql prod")
         })
         .click();
     settle(&mut harness);
     for icon in ["editor-fullscreen", "editor-close"] {
-        harness
-            .get_by(|node| node.author_id() == Some(icon))
-            .hover();
+        harness.get_by(|node| node.author_id() == Some(icon)).hover();
         for _ in 0..10 {
             harness.step();
         }
-        let image = harness
-            .render()
-            .expect("a software adapter draws the window");
+        let image = harness.render().expect("a software adapter draws the window");
         if let Some(directory) = std::env::var_os("DEVNOTES_CAPTURES") {
             std::fs::create_dir_all(&directory).unwrap();
-            image
-                .save(Path::new(&directory).join(format!("hover-{icon}.png")))
-                .unwrap();
+            image.save(Path::new(&directory).join(format!("hover-{icon}.png"))).unwrap();
         }
     }
 }
@@ -1247,9 +1105,7 @@ fn the_editor_header_of_a_full_note_when_narrow() {
     click(&mut harness, "vault-submit");
     settle(&mut harness);
     let backend = &harness.state().backend;
-    let id = crate::testing::note(backend, "Rotation of the staging certificate")
-        .id
-        .clone();
+    let id = crate::testing::note(backend, "Rotation of the staging certificate").id.clone();
     let note = id.clone();
     engine::db::run_here(backend.engine(), move |engine| {
         let space = engine::notes::get_note(engine, &note)?.space_id.clone();
@@ -1270,13 +1126,7 @@ fn the_editor_header_of_a_full_note_when_narrow() {
         let at = chrono::DateTime::parse_from_rfc3339("2026-12-24T22:00:00Z")
             .unwrap()
             .with_timezone(&chrono::Utc);
-        let tags = [
-            "infrastructure",
-            "certificates",
-            "staging",
-            "openssl",
-            "yearly-rotation-runbook",
-        ];
+        let tags = ["infrastructure", "certificates", "staging", "openssl", "yearly-rotation-runbook"];
         engine::notes::update_note(
             engine,
             &note,
@@ -1289,9 +1139,7 @@ fn the_editor_header_of_a_full_note_when_narrow() {
         )
     })
     .unwrap();
-    let file = profile
-        .path()
-        .join("the-whole-chain-of-the-staging-certificate-2026.pem");
+    let file = profile.path().join("the-whole-chain-of-the-staging-certificate-2026.pem");
     std::fs::write(&file, b"-----BEGIN CERTIFICATE-----").unwrap();
     harness.state_mut().state.revision.bump();
     harness.state_mut().state.editor.open(id);
@@ -1323,9 +1171,7 @@ fn the_slides_of_a_presentation() {
     let body = format!(
         "## A short slide\n\nOne line of text.\n\n## A list\n\n- prepare the backup\n- switch the DNS\n- watch the logs\n\n## A short code\n\n```rust\nlet x = 1;\nlet y = 2;\n```\n\n## A long code\n\n```rust\n{long}\n```\n"
     );
-    let id = crate::testing::note(&harness.state().backend, "Switch over")
-        .id
-        .clone();
+    let id = crate::testing::note(&harness.state().backend, "Switch over").id.clone();
     let patch = engine::notes::model::NotePatch {
         kind: Some(engine::notes::kind::NoteKind::Note),
         content: Some(body),
@@ -1333,10 +1179,7 @@ fn the_slides_of_a_presentation() {
     };
     let engine = harness.state().backend.engine().clone();
     let note = id.clone();
-    engine::db::run_here(&engine, move |engine| {
-        engine::notes::update_note(engine, &note, &patch)
-    })
-    .unwrap();
+    engine::db::run_here(&engine, move |engine| engine::notes::update_note(engine, &note, &patch)).unwrap();
     harness.state_mut().state.revision.bump();
     harness.state_mut().state.editor.open(id);
     settle(&mut harness);
@@ -1355,19 +1198,16 @@ fn the_slides_of_a_presentation() {
 #[test]
 fn the_format_button_and_its_settings() {
     use engine::notes::language::Language;
-    for (name, language, code) in [
-        ("ts", Language::Ts, "const a = {b:1}"),
-        ("sql", Language::Sql, "SELECT 1;"),
-    ] {
+    for (name, language, code) in
+        [("ts", Language::Ts, "const a = {b:1}"), ("sql", Language::Sql, "SELECT 1;")]
+    {
         let profile = tempfile::tempdir().unwrap();
         let mut harness = launch_at(profile.path(), egui::vec2(1440.0, 900.0));
         type_into(&mut harness, "vault-passphrase", PASSPHRASE);
         type_into(&mut harness, "vault-confirmation", PASSPHRASE);
         click(&mut harness, "vault-submit");
         settle(&mut harness);
-        let id = crate::testing::note(&harness.state().backend, "Invoices")
-            .id
-            .clone();
+        let id = crate::testing::note(&harness.state().backend, "Invoices").id.clone();
         let patch = engine::notes::model::NotePatch {
             content: Some(code.to_owned()),
             language: Some(language),
@@ -1375,10 +1215,8 @@ fn the_format_button_and_its_settings() {
         };
         let engine = harness.state().backend.engine().clone();
         let note = id.clone();
-        engine::db::run_here(&engine, move |engine| {
-            engine::notes::update_note(engine, &note, &patch)
-        })
-        .unwrap();
+        engine::db::run_here(&engine, move |engine| engine::notes::update_note(engine, &note, &patch))
+            .unwrap();
         harness.state_mut().state.revision.bump();
         harness.state_mut().state.editor.open(id);
         settle(&mut harness);
@@ -1399,15 +1237,13 @@ const WIDE_SCENE: &str = r#"{"version":1,"scene":{"objects":[
 ]}}"#;
 
 /// The window, a drawing of that scene open in it.
-fn with_a_drawing(profile: &std::path::Path, scene: &str) -> Harness<'static, DevNotesApp> {
+fn with_a_drawing(profile: &std::path::Path, scene: &str) -> Harness<'static, App> {
     let mut harness = launch_at(profile, egui::vec2(1440.0, 900.0));
     type_into(&mut harness, "vault-passphrase", PASSPHRASE);
     type_into(&mut harness, "vault-confirmation", PASSPHRASE);
     click(&mut harness, "vault-submit");
     settle(&mut harness);
-    let id = crate::testing::note(&harness.state().backend, "Architecture")
-        .id
-        .clone();
+    let id = crate::testing::note(&harness.state().backend, "Architecture").id.clone();
     let patch = engine::notes::model::NotePatch {
         kind: Some(engine::notes::kind::NoteKind::Drawing),
         content: Some(scene.to_owned()),
@@ -1415,10 +1251,7 @@ fn with_a_drawing(profile: &std::path::Path, scene: &str) -> Harness<'static, De
     };
     let engine = harness.state().backend.engine().clone();
     let note = id.clone();
-    engine::db::run_here(&engine, move |engine| {
-        engine::notes::update_note(engine, &note, &patch)
-    })
-    .unwrap();
+    engine::db::run_here(&engine, move |engine| engine::notes::update_note(engine, &note, &patch)).unwrap();
     harness.state_mut().state.revision.bump();
     harness.state_mut().state.editor.open(id);
     settle(&mut harness);
@@ -1443,9 +1276,7 @@ fn an_arrow_near_the_points_of_a_shape() {
 ]}}"#;
     let mut harness = with_a_drawing(profile.path(), scene);
     click(&mut harness, "drawing-tool-arrow");
-    let stage = harness
-        .get_by(|node| node.author_id() == Some("drawing-stage"))
-        .rect();
+    let stage = harness.get_by(|node| node.author_id() == Some("drawing-stage")).rect();
     harness.drag_at(stage.min + egui::vec2(192.0, 165.0));
     harness.run_steps(2);
     harness.hover_at(stage.min + egui::vec2(332.0, 246.0));
@@ -1469,15 +1300,9 @@ fn the_http_request_in_a_narrow_window() {
     let key = app.state.http.tabs().active_key().unwrap().to_owned();
     app.state.http.tabs_mut().edit(&key, |draft| {
         use crate::state::http::tabs::DraftEdit;
-        draft.apply(DraftEdit::Url(
-            "{{base}}/sessions?user={{user}}&remember=true".to_owned(),
-        ));
+        draft.apply(DraftEdit::Url("{{base}}/sessions?user={{user}}&remember=true".to_owned()));
     });
-    for size in [
-        egui::vec2(640.0, 480.0),
-        egui::vec2(720.0, 480.0),
-        egui::vec2(800.0, 600.0),
-    ] {
+    for size in [egui::vec2(640.0, 480.0), egui::vec2(720.0, 480.0), egui::vec2(800.0, 600.0)] {
         harness.set_size(size);
         settle(&mut harness);
         capture(&mut harness, &format!("http-request-{}", size.x));
@@ -1509,10 +1334,7 @@ fn a_selection_and_a_report_at_three_widths() {
     }
     harness.set_size(egui::vec2(640.0, 681.0));
     settle(&mut harness);
-    if harness
-        .query_by(|node| node.author_id() == Some("selection-more"))
-        .is_some()
-    {
+    if harness.query_by(|node| node.author_id() == Some("selection-more")).is_some() {
         click(&mut harness, "selection-more");
         settle(&mut harness);
         capture(&mut harness, "selection-more-640");
@@ -1549,10 +1371,7 @@ fn the_tag_manager_with_two_hundred_tags() {
             tags: Some(tags.to_vec()),
             ..engine::notes::model::NotePatch::default()
         };
-        engine::db::run_here(&engine, move |engine| {
-            engine::notes::update_note(engine, &id, &patch)
-        })
-        .unwrap();
+        engine::db::run_here(&engine, move |engine| engine::notes::update_note(engine, &id, &patch)).unwrap();
     }
     harness.state_mut().state.revision.bump();
     settle(&mut harness);
@@ -1574,10 +1393,7 @@ fn the_folders_four_levels_deep() {
     let backend = &harness.state().backend;
     engine::db::run_here(backend.engine(), |engine| {
         let folders = engine::folders::list_folders(engine, None)?;
-        let snippets = folders
-            .iter()
-            .find(|folder| folder.name == "Snippets")
-            .unwrap();
+        let snippets = folders.iter().find(|folder| folder.name == "Snippets").unwrap();
         let mut parent = snippets.id.clone();
         for name in ["Requêtes SQL", "Exploitation", "Lecture seule", "Rapports"] {
             let draft = FolderDraft {
@@ -1615,8 +1431,7 @@ fn the_dropdowns_at_their_width() {
     click(&mut harness, "sort-trigger");
     harness
         .get_by(|node| {
-            node.author_id() == Some("note-card-open")
-                && node.label().as_deref() == Some("psql prod")
+            node.author_id() == Some("note-card-open") && node.label().as_deref() == Some("psql prod")
         })
         .click();
     settle(&mut harness);
@@ -1678,14 +1493,11 @@ fn a_long_note_with_code_scrolled_in_the_panel() {
     settle(&mut harness);
     harness
         .get_by(|node| {
-            node.author_id() == Some("note-card-open")
-                && node.label().as_deref() == Some("Requêtes du lundi")
+            node.author_id() == Some("note-card-open") && node.label().as_deref() == Some("Requêtes du lundi")
         })
         .click();
     settle(&mut harness);
-    let body = harness
-        .get_by(|node| node.author_id() == Some("editor-rich"))
-        .rect();
+    let body = harness.get_by(|node| node.author_id() == Some("editor-rich")).rect();
     harness.event(egui::Event::PointerMoved(body.center()));
     for _ in 0..6 {
         harness.event(egui::Event::MouseWheel {
@@ -1734,9 +1546,7 @@ fn a_variable_pointed_at() {
     let key = app.state.http.tabs().active_key().unwrap().to_owned();
     app.state.http.tabs_mut().edit(&key, |draft| {
         use crate::state::http::tabs::DraftEdit;
-        draft.apply(DraftEdit::Url(
-            "{{base}}/sessions/{{token}}?user={{user}}".to_owned(),
-        ));
+        draft.apply(DraftEdit::Url("{{base}}/sessions/{{token}}?user={{user}}".to_owned()));
     });
     settle(&mut harness);
     for (at, name) in ["base", "token", "user"].into_iter().enumerate() {
@@ -1749,9 +1559,7 @@ fn a_variable_pointed_at() {
         for _ in 0..60 {
             harness.step();
         }
-        let image = harness
-            .render()
-            .expect("a software adapter draws the window");
+        let image = harness.render().expect("a software adapter draws the window");
         if let Some(directory) = std::env::var_os("DEVNOTES_CAPTURES") {
             std::fs::create_dir_all(&directory).unwrap();
             let file = format!("variable-{name}.png");
@@ -1774,7 +1582,7 @@ fn an_http_tab_dragged_along_the_strip() {
             .click();
         settle(&mut harness);
     }
-    let tab = |harness: &Harness<'_, DevNotesApp>, name: &str| {
+    let tab = |harness: &Harness<'_, App>, name: &str| {
         harness
             .get_by(|node| {
                 node.author_id() == Some("http-tab-open")
@@ -1799,9 +1607,7 @@ fn an_http_tab_dragged_along_the_strip() {
     });
     harness.step();
     for step in 1..=10_u8 {
-        harness.event(egui::Event::PointerMoved(
-            from + (to - from) * (f32::from(step) / 10.0),
-        ));
+        harness.event(egui::Event::PointerMoved(from + (to - from) * (f32::from(step) / 10.0)));
         harness.step();
     }
     capture_holding(&mut harness, "http-tab-dragging");
@@ -1835,20 +1641,16 @@ fn a_folder_dropped_onto_another_space() {
     type_into(&mut harness, "vault-confirmation", PASSPHRASE);
     click(&mut harness, "vault-submit");
     settle(&mut harness);
-    let draft = engine::spaces::model::SpaceDraft {
-        name: "Archives".into(),
-    };
+    let draft = engine::spaces::model::SpaceDraft { name: "Archives".into() };
     engine::db::run_here(harness.state().backend().engine(), move |engine| {
         engine::spaces::create_space(engine, &draft)
     })
     .unwrap();
     harness.state_mut().state.revision.bump();
     settle(&mut harness);
-    let at = |harness: &Harness<'_, DevNotesApp>, author_id: &str, name: &str| {
+    let at = |harness: &Harness<'_, App>, author_id: &str, name: &str| {
         harness
-            .get_by(|node| {
-                node.author_id() == Some(author_id) && node.label().as_deref() == Some(name)
-            })
+            .get_by(|node| node.author_id() == Some(author_id) && node.label().as_deref() == Some(name))
             .rect()
             .center()
     };
@@ -1884,25 +1686,15 @@ fn a_drawing_in_a_note() {
     type_into(&mut harness, "vault-confirmation", PASSPHRASE);
     click(&mut harness, "vault-submit");
     settle(&mut harness);
-    let id = |harness: &Harness<'_, DevNotesApp>, title| {
-        crate::testing::note(&harness.state().backend, title)
-            .id
-            .clone()
-    };
+    let id =
+        |harness: &Harness<'_, App>, title| crate::testing::note(&harness.state().backend, title).id.clone();
     let scene = id(&harness, "Architecture");
-    let note = id(&harness, "Bienvenue dans DevNotes");
-    let rewrite = |harness: &mut Harness<'_, DevNotesApp>, id: &str, kind, content: String| {
-        let patch = NotePatch {
-            kind: Some(kind),
-            content: Some(content),
-            ..NotePatch::default()
-        };
+    let note = id(&harness, &format!("Bienvenue dans {}", brand::NAME));
+    let rewrite = |harness: &mut Harness<'_, App>, id: &str, kind, content: String| {
+        let patch = NotePatch { kind: Some(kind), content: Some(content), ..NotePatch::default() };
         let engine = harness.state().backend.engine().clone();
         let id = id.to_owned();
-        engine::db::run_here(&engine, move |engine| {
-            engine::notes::update_note(engine, &id, &patch)
-        })
-        .unwrap();
+        engine::db::run_here(&engine, move |engine| engine::notes::update_note(engine, &id, &patch)).unwrap();
         harness.state_mut().state.revision.bump();
     };
     let shapes = r#"{"version":1,"scene":{"objects":[
@@ -1915,7 +1707,8 @@ fn a_drawing_in_a_note() {
     settle(&mut harness);
     click(&mut harness, "editor-close");
     let words = "Le service lit la file, puis écrit dans le stockage.";
-    let content = format!("{words}\n\n![Architecture](devnotes:drawing/{scene})\n\n{words}");
+    let content =
+        format!("{words}\n\n![Architecture]({}{scene})\n\n{words}", richtext::picture::DRAWING_SOURCE);
     rewrite(&mut harness, &note, NoteKind::Note, content);
     harness.state_mut().state.editor.open(note);
     settle(&mut harness);
@@ -1923,7 +1716,7 @@ fn a_drawing_in_a_note() {
     let sized = harness.query_by(|node| node.author_id() == Some("rich-embed"));
     sized.unwrap().click();
     settle(&mut harness);
-    click(&mut harness, "rich-embed-size-2");
+    click(&mut harness, "rich-embed-size-50");
     capture(&mut harness, "note-drawing-half");
 }
 
@@ -1938,20 +1731,12 @@ fn a_note_moved_among_many_folders() {
     click(&mut harness, "vault-submit");
     settle(&mut harness);
     let engine = harness.state().backend.engine().clone();
-    let space = crate::testing::note(&harness.state().backend, "Architecture")
-        .space_id
-        .clone();
+    let space = crate::testing::note(&harness.state().backend, "Architecture").space_id.clone();
     let make = |name: String, parent: Option<String>| {
-        let draft = FolderDraft {
-            space_id: space.clone(),
-            parent_id: parent,
-            name,
-        };
-        engine::db::run_here(&engine, move |engine| {
-            engine::folders::create_folder(engine, &draft)
-        })
-        .unwrap()
-        .id
+        let draft = FolderDraft { space_id: space.clone(), parent_id: parent, name };
+        engine::db::run_here(&engine, move |engine| engine::folders::create_folder(engine, &draft))
+            .unwrap()
+            .id
     };
     for project in 1..=14 {
         let name = format!("Projet {project:02} — migration de la base clients");
@@ -1970,10 +1755,7 @@ fn a_note_moved_among_many_folders() {
     settle(&mut harness);
     click(&mut harness, "note-card-menu");
     capture(&mut harness, "note-menu");
-    if harness
-        .query_by(|node| node.author_id() == Some("note-card-move"))
-        .is_some()
-    {
+    if harness.query_by(|node| node.author_id() == Some("note-card-move")).is_some() {
         click(&mut harness, "note-card-move");
         capture(&mut harness, "note-move");
     }
@@ -1988,15 +1770,12 @@ fn reports_in_the_corner() {
     type_into(&mut harness, "vault-confirmation", PASSPHRASE);
     click(&mut harness, "vault-submit");
     settle(&mut harness);
-    let id = crate::testing::note(&harness.state().backend, "Architecture")
-        .id
-        .clone();
+    let id = crate::testing::note(&harness.state().backend, "Architecture").id.clone();
     harness.state_mut().state.revision.bump();
     harness.state_mut().state.editor.open(id);
     settle(&mut harness);
     let status = &mut harness.state_mut().state.status;
-    status
-        .report(i18n::Message::new(i18n::keys::notes::COPIED_NOTE).with("title", "Connexion psql"));
+    status.report(i18n::Message::new(i18n::keys::notes::COPIED_NOTE).with("title", "Connexion psql"));
     let path = r"C:\Utilisateurs\moi\Documents\captures\schéma-de-la-base.pdf";
     status.report(i18n::Message::new(i18n::keys::attachments::SAVED).with("path", path));
     status.report(
@@ -2024,11 +1803,7 @@ fn an_empty_folder_opened() {
     let backend = &harness.state().backend;
     engine::db::run_here(backend.engine(), |engine| {
         let space = engine::spaces::list_spaces(engine)?.remove(0);
-        let draft = FolderDraft {
-            space_id: space.id,
-            name: "Brouillons".to_owned(),
-            parent_id: None,
-        };
+        let draft = FolderDraft { space_id: space.id, name: "Brouillons".to_owned(), parent_id: None };
         engine::folders::create_folder(engine, &draft)
     })
     .unwrap();
@@ -2036,8 +1811,7 @@ fn an_empty_folder_opened() {
     settle(&mut harness);
     harness
         .get_by(|node| {
-            node.author_id() == Some("folder-option")
-                && node.label().as_deref() == Some("Brouillons")
+            node.author_id() == Some("folder-option") && node.label().as_deref() == Some("Brouillons")
         })
         .click();
     settle(&mut harness);
@@ -2056,13 +1830,8 @@ fn a_wrapped_list_selected_whole() {
     settle(&mut harness);
     let backend = &harness.state().backend;
     let space = crate::testing::note(backend, "seed").space_id.clone();
-    let long =
-        "Une tâche assez longue pour tenir sur plusieurs lignes de la Note ouverte. ".repeat(3);
-    let content = format!(
-        "- {}\n- Relire la procédure\n- {}",
-        long.trim_end(),
-        long.trim_end()
-    );
+    let long = "Une tâche assez longue pour tenir sur plusieurs lignes de la Note ouverte. ".repeat(3);
+    let content = format!("- {}\n- Relire la procédure\n- {}", long.trim_end(), long.trim_end());
     engine::db::run_here(backend.engine(), move |engine| {
         let draft = engine::notes::model::NoteDraft {
             kind: NoteKind::Note,
@@ -2086,9 +1855,7 @@ fn a_wrapped_list_selected_whole() {
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     settle(&mut harness);
     capture(&mut harness, "note-list-selected");
-    harness
-        .get_by(|node| node.author_id() == Some("editor-rich"))
-        .click_secondary();
+    harness.get_by(|node| node.author_id() == Some("editor-rich")).click_secondary();
     settle(&mut harness);
     capture(&mut harness, "note-menu");
 }
@@ -2127,11 +1894,10 @@ fn deleting_a_space_and_a_folder() {
     crate::notes::bench::space(backend, "Archives");
     harness.state_mut().state.revision.bump();
     settle(&mut harness);
-    let options = |harness: &mut Harness<'static, DevNotesApp>, author_id: &str, name: &str| {
+    let options = |harness: &mut Harness<'static, App>, author_id: &str, name: &str| {
         harness
             .get_by(|node| {
-                node.author_id() == Some(author_id)
-                    && node.label().is_some_and(|label| label.ends_with(name))
+                node.author_id() == Some(author_id) && node.label().is_some_and(|label| label.ends_with(name))
             })
             .click();
         settle(harness);
@@ -2146,7 +1912,7 @@ fn deleting_a_space_and_a_folder() {
     click(&mut harness, "space-delete");
     capture(&mut harness, "space-delete");
     click(&mut harness, "space-delete-held");
-    click(&mut harness, "space-delete-held-1");
+    click(&mut harness, "space-delete-held-trash");
     capture(&mut harness, "space-delete-trash");
     harness.key_press(egui::Key::Escape);
     settle(&mut harness);
@@ -2154,6 +1920,6 @@ fn deleting_a_space_and_a_folder() {
     click(&mut harness, "folder-delete");
     capture(&mut harness, "folder-delete");
     click(&mut harness, "folder-delete-held");
-    click(&mut harness, "folder-delete-held-1");
+    click(&mut harness, "folder-delete-held-trash");
     capture(&mut harness, "folder-delete-trash");
 }

@@ -9,15 +9,14 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 /// Spelled once, so the sidecars below cannot drift from it.
 macro_rules! database {
     () => {
-        "devnotes.sqlite3"
+        concat!(brand::slug!(), ".sqlite3")
     };
 }
 
 pub(crate) const DATABASE: &str = database!();
 
 /// What SQLite keeps beside the database under WAL; they travel with it.
-pub(crate) const DATABASE_SIDECARS: [&str; 2] =
-    [concat!(database!(), "-wal"), concat!(database!(), "-shm")];
+pub(crate) const DATABASE_SIDECARS: [&str; 2] = [concat!(database!(), "-wal"), concat!(database!(), "-shm")];
 
 /// The library's key, wrapped under the passphrase.
 pub(crate) const KEY_FILE: &str = "vault.json";
@@ -40,16 +39,10 @@ pub(crate) const REPLACED: &str = "replaced";
 pub const PREFERENCES: &str = "preferences.json";
 
 /// Every file a library is made of.
-pub(crate) const LIBRARY_FILES: [&str; 4] = [
-    DATABASE,
-    DATABASE_SIDECARS[0],
-    DATABASE_SIDECARS[1],
-    KEY_FILE,
-];
+pub(crate) const LIBRARY_FILES: [&str; 4] = [DATABASE, DATABASE_SIDECARS[0], DATABASE_SIDECARS[1], KEY_FILE];
 
 /// Every directory a library accumulates.
-pub(crate) const LIBRARY_DIRECTORIES: [&str; 5] =
-    [ATTACHMENTS, BACKUPS, DAMAGED, ARCHIVED, REPLACED];
+pub(crate) const LIBRARY_DIRECTORIES: [&str; 5] = [ATTACHMENTS, BACKUPS, DAMAGED, ARCHIVED, REPLACED];
 
 /// The list of libraries, at the profile root and owned by none of them.
 pub(crate) const REGISTRY: &str = "libraries.json";
@@ -70,29 +63,55 @@ pub(crate) fn stamp(at: DateTime<Utc>) -> String {
 }
 
 pub(crate) fn parse_stamp(name: &str) -> Option<DateTime<Utc>> {
-    NaiveDateTime::parse_from_str(name, STAMP)
-        .ok()
-        .map(|at| at.and_utc())
+    NaiveDateTime::parse_from_str(name, STAMP).ok().map(|at| at.and_utc())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// ⚠️ Each name is where an installed copy looks: spelled out here, a change other than of
+    /// the slug (D36) fails a test before it sends anyone's application looking for new files.
     #[test]
-    fn the_sidecars_are_named_after_the_database() {
+    fn every_name_on_disk_is_spelled_as_installed_copies_wrote_it() {
+        let database = format!("{}.sqlite3", brand::SLUG);
         assert_eq!(
-            DATABASE_SIDECARS,
-            ["devnotes.sqlite3-wal", "devnotes.sqlite3-shm"]
+            [DATABASE, DATABASE_SIDECARS[0], DATABASE_SIDECARS[1]],
+            [database.clone(), format!("{database}-wal"), format!("{database}-shm")]
         );
+        let names = [
+            (KEY_FILE, "vault.json"),
+            (ATTACHMENTS, "attachments"),
+            (BACKUPS, "backups"),
+            (DAMAGED, "damaged"),
+            (ARCHIVED, "archived"),
+            (REPLACED, "replaced"),
+            (PREFERENCES, "preferences.json"),
+            (REGISTRY, "libraries.json"),
+            (LIBRARIES, "libraries"),
+            (PLAINTEXT_COPIES, "open"),
+        ];
+
+        for (name, installed) in names {
+            assert_eq!(name, installed);
+        }
     }
 
+    /// A copy or a library set aside is named by it: no colon, which a Windows path refuses,
+    /// and read back to the second.
     #[test]
-    fn a_stamp_reads_back_as_the_instant_it_was_written_from() {
-        let at = crate::db::iso8601::parse("2026-07-25T09:12:34.000Z").unwrap();
+    fn a_stamp_names_a_folder_on_every_system_and_reads_back() {
+        let at = crate::db::iso8601::parse("2026-07-25T09:05:07.000Z").unwrap();
 
-        assert_eq!(stamp(at), "2026-07-25_09-12-34");
+        assert_eq!(stamp(at), "2026-07-25_09-05-07");
         assert_eq!(parse_stamp(&stamp(at)), Some(at));
-        assert_eq!(parse_stamp("not a stamp"), None);
+    }
+
+    /// A folder that is not a stamp is never taken for a copy.
+    #[test]
+    fn a_name_that_is_not_a_stamp_reads_as_none() {
+        for name in ["notes", "2026-07-25", "2026-07-25 09:05:07", "../2026-07-25_09-05-07", ""] {
+            assert_eq!(parse_stamp(name), None, "{name}");
+        }
     }
 }

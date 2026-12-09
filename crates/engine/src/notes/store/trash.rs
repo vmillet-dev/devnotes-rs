@@ -13,17 +13,9 @@ use crate::error::StorageError;
 use crate::notes::model::Note;
 use crate::notes::trash;
 
-/// Stamps `deleted_at`; the row survives for [`trash::RETENTION`] and [`purge`] erases. `delete`
-/// is the word `spaces::store` and `attachments::store` use for an irreversible one.
-pub fn trash(connection: &mut Library, id: &str, now: DateTime<Utc>) -> Result<(), StorageError> {
-    if trash_many(connection, std::slice::from_ref(&id.to_string()), now)? == 0 {
-        return Err(StorageError::NoteNotFound(id.to_string()));
-    }
-
-    Ok(())
-}
-
-/// Returns what actually moved: an id gone stale fails nothing but itself.
+/// Stamps `deleted_at`; the rows survive for [`trash::RETENTION`] and [`purge`] erases. `delete`
+/// is the word `spaces::store` and `attachments::store` use for an irreversible one. Returns what
+/// actually moved: an id gone stale fails nothing but itself.
 pub fn trash_many(
     connection: &mut Library,
     ids: &[String],
@@ -33,13 +25,9 @@ pub fn trash_many(
         return Ok(0);
     }
 
-    Ok(diesel::update(
-        notes::table
-            .filter(notes::id.eq_any(ids))
-            .filter(notes::deleted_at.is_null()),
-    )
-    .set(notes::deleted_at.eq(iso8601::format(now)))
-    .execute(connection.db())?)
+    Ok(diesel::update(notes::table.filter(notes::id.eq_any(ids)).filter(notes::deleted_at.is_null()))
+        .set(notes::deleted_at.eq(iso8601::format(now)))
+        .execute(connection.db())?)
 }
 
 /// Leaves `updated_at` alone: the note comes back where it was.
@@ -70,16 +58,11 @@ pub fn list_trashed(connection: &mut Library) -> Result<Vec<(Note, DateTime<Utc>
         .map(|(row, deleted_at)| {
             let id = row.id.clone();
             let raw = deleted_at.unwrap_or_default();
-            let deleted_at = iso8601::parse(&raw).map_err(|_| StorageError::CorruptRow {
-                id: id.clone(),
-                field: "deletedAt",
-            })?;
+            let deleted_at = iso8601::parse(&raw)
+                .map_err(|_| StorageError::CorruptRow { id: id.clone(), field: "deletedAt" })?;
 
             Ok((
-                Note {
-                    tags: grouped.remove(&id).unwrap_or_default(),
-                    ..NoteRow::open(row, vault)?
-                },
+                Note { tags: grouped.remove(&id).unwrap_or_default(), ..NoteRow::open(row, vault)? },
                 deleted_at,
             ))
         })
@@ -87,10 +70,7 @@ pub fn list_trashed(connection: &mut Library) -> Result<Vec<(Note, DateTime<Utc>
 }
 
 /// Separate from [`purge`] so the caller can erase the attached files first.
-pub fn expired_ids(
-    connection: &mut Library,
-    now: DateTime<Utc>,
-) -> Result<Vec<String>, StorageError> {
+pub fn expired_ids(connection: &mut Library, now: DateTime<Utc>) -> Result<Vec<String>, StorageError> {
     // Compared as text: `db::iso8601` always writes milliseconds, so the column orders in time.
     let cutoff = iso8601::format(trash::expiry_cutoff(now));
 

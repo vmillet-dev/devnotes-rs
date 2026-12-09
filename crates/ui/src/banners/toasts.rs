@@ -8,8 +8,8 @@ use std::time::Duration;
 use crate::theme::tokens::{font, gap, radius};
 use egui::accesskit::Live;
 use egui::{
-    Align2, Color32, Context, CornerRadius, Id, Order, Rect, Role, Sense, Stroke, StrokeKind, Ui,
-    Vec2, WidgetInfo, pos2, vec2,
+    Align2, Color32, Context, CornerRadius, Id, Order, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2,
+    WidgetInfo, pos2, vec2,
 };
 use i18n::{Language, keys};
 
@@ -93,9 +93,7 @@ fn lifted(ctx: &Context) -> f32 {
     });
     let corner = ctx.content_rect().right() - FROM_EDGE - WIDTH;
     match bar {
-        Some(bar) if bar.right() + gap::CONTROLS > corner => {
-            FROM_EDGE + bar.height() + gap::CONTROLS
-        }
+        Some(bar) if bar.right() + gap::CONTROLS > corner => FROM_EDGE + bar.height() + gap::CONTROLS,
         _ => FROM_EDGE,
     }
 }
@@ -105,17 +103,13 @@ fn lifted(ctx: &Context) -> f32 {
 fn timed_out(ui: &Ui, said: u64, pointed: bool) -> bool {
     let now = ui.input(|input| input.time);
     let since = Id::unique("status-toast-since").with(said);
-    let started: f64 = ui
-        .data(|data| data.get_temp(since))
-        .filter(|_| !pointed)
-        .unwrap_or(now);
+    let started: f64 = ui.data(|data| data.get_temp(since)).filter(|_| !pointed).unwrap_or(now);
     ui.data_mut(|data| data.insert_temp(since, started));
     let left = f64::from(motion::REPORT) - (now - started);
     if left <= 0.0 {
         return true;
     }
-    ui.ctx()
-        .request_repaint_after(Duration::from_secs_f64(left));
+    ui.ctx().request_repaint_after(Duration::from_secs_f64(left));
     false
 }
 
@@ -124,46 +118,30 @@ fn toast(ui: &mut Ui, words: &str, kind: Kind, language: Language) -> bool {
     let p = palette(ui.ctx());
     let left = gap::SNUG + EDGE + gap::INSET + GLYPH + gap::INSET;
     let room = WIDTH - left - gap::SNUG - CLOSE - gap::CONTROLS;
-    let galley = ui.painter().layout(
-        words.to_owned(),
-        egui::FontId::proportional(font::BODY),
-        p.text_0,
-        room,
-    );
+    let galley =
+        ui.painter()
+            .layout(words.to_owned(), egui::FontId::proportional(font::BODY), p.text_0, room);
     let height = (galley.size().y + 2.0 * gap::INSET).max(CLOSE + 2.0 * gap::SNUG);
     let (card, response) = ui.allocate_exact_size(vec2(WIDTH, height), Sense::hover());
     let corner = CornerRadius::same(radius::CARD);
     ui.painter().add(p.shadow_overlay.as_shape(card, corner));
-    ui.painter().rect(
-        card,
-        corner,
-        p.bg_1,
-        Stroke::new(1.0, p.line),
-        StrokeKind::Inside,
-    );
-    let edge = Rect::from_min_size(
-        card.min + vec2(gap::SNUG, gap::SNUG),
-        vec2(EDGE, height - 2.0 * gap::SNUG),
-    );
     ui.painter()
-        .rect_filled(edge, CornerRadius::same(radius::MARK), kind.hue);
+        .rect(card, corner, p.bg_1, Stroke::new(1.0, p.line), StrokeKind::Inside);
+    let edge =
+        Rect::from_min_size(card.min + vec2(gap::SNUG, gap::SNUG), vec2(EDGE, height - 2.0 * gap::SNUG));
+    ui.painter().rect_filled(edge, CornerRadius::same(radius::MARK), kind.hue);
     response.widget_info(|| WidgetInfo::labeled(Role::Status, true, words));
     widgets::address(ui, &response, kind.author_id);
-    ui.ctx()
-        .accesskit_node_builder(response.id, |node| node.set_live(kind.live));
+    ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(kind.live));
     let top = card.center().y - galley.size().y / 2.0;
     // On the first line, where the words begin.
-    let line = galley
-        .rows
-        .first()
-        .map_or(galley.size().y, |row| row.height());
+    let line = galley.rows.first().map_or(galley.size().y, |row| row.height());
     let glyph = Rect::from_center_size(
         pos2(edge.right() + gap::INSET + GLYPH / 2.0, top + line / 2.0),
         Vec2::splat(GLYPH),
     );
     icons::paint(ui, glyph, kind.icon, kind.hue);
-    ui.painter()
-        .galley(pos2(card.left() + left, top), galley, p.text_0);
+    ui.painter().galley(pos2(card.left() + left, top), galley, p.text_0);
     let cross = Rect::from_min_size(
         pos2(card.right() - gap::SNUG - CLOSE, card.top() + gap::SNUG),
         Vec2::splat(CLOSE),

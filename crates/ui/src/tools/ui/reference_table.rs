@@ -3,8 +3,8 @@
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::{
-    Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Response, RichText, Role, Sense, Stroke,
-    Ui, UiBuilder, Vec2, WidgetInfo,
+    Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Response, RichText, Role, Sense, Stroke, Ui,
+    UiBuilder, Vec2, WidgetInfo,
 };
 use i18n::{Language, Message, keys};
 
@@ -38,7 +38,6 @@ pub struct Column {
 pub struct Cell {
     pub text: String,
     pub mono: bool,
-    pub ink: Option<Color32>,
     pub below: Option<String>,
     /// « Supported », as a mark in the place of the text.
     pub checked: bool,
@@ -54,37 +53,19 @@ pub struct Cell {
 
 impl Cell {
     pub fn text(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            ..Self::default()
-        }
+        Self { text: text.into(), ..Self::default() }
     }
 
     pub fn mono(text: impl Into<String>) -> Self {
-        Self {
-            mono: true,
-            ..Self::text(text)
-        }
+        Self { mono: true, ..Self::text(text) }
     }
 
     pub fn chips(chips: Vec<String>) -> Self {
-        Self {
-            chips,
-            ..Self::default()
-        }
+        Self { chips, ..Self::default() }
     }
 
     pub fn checked() -> Self {
-        Self {
-            checked: true,
-            ..Self::default()
-        }
-    }
-
-    #[must_use]
-    pub fn ink(mut self, ink: Color32) -> Self {
-        self.ink = Some(ink);
-        self
+        Self { checked: true, ..Self::default() }
     }
 
     #[must_use]
@@ -237,11 +218,7 @@ impl ReferenceTable<'_> {
 
     fn cards(&self, ui: &mut Ui, cards: &[(&Group, Vec<&ReferenceRow>)], language: Language) {
         let width = ui.available_width();
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a few columns"
-        )]
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a few columns")]
         let across = (((width + CARD_GAP) / (self.card_width + CARD_GAP)).floor() as usize).max(1);
         #[expect(clippy::cast_precision_loss, reason = "a few columns")]
         let each = (width - CARD_GAP * (across - 1) as f32) / across as f32;
@@ -288,9 +265,7 @@ impl ReferenceTable<'_> {
                 }
             });
         let label = group.label.as_str();
-        shown
-            .response
-            .widget_info(|| WidgetInfo::labeled(Role::Table, true, label));
+        shown.response.widget_info(|| WidgetInfo::labeled(Role::Table, true, label));
         address(ui, &shown.response, "reference-group");
     }
 
@@ -301,23 +276,18 @@ impl ReferenceTable<'_> {
         let free = self.columns.iter().filter(|it| it.share.is_none()).count();
         #[expect(clippy::cast_precision_loss, reason = "a few columns")]
         let rest = (1.0 - taken).max(0.0) / free.max(1) as f32;
-        self.columns
-            .iter()
-            .map(|column| column.share.unwrap_or(rest) * room)
-            .collect()
+        self.columns.iter().map(|column| column.share.unwrap_or(rest) * room).collect()
     }
 
     fn column_heads(&self, ui: &mut Ui, widths: &[f32]) {
         let p = palette(ui.ctx());
         let total = ui.available_width();
         let (rect, _) = ui.allocate_exact_size(Vec2::new(total, 26.0), Sense::hover());
-        ui.painter()
-            .hline(rect.x_range(), rect.bottom() - 0.5, (1.0, p.line_soft));
+        ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, (1.0, p.line_soft));
         let mut left = rect.left();
         for (column, width) in self.columns.iter().zip(widths) {
             let words = column.label.to_uppercase();
-            let galley =
-                widgets::one_line(ui, &words, (font::CAPTION, 600.0), p.text_2, width - 24.0);
+            let galley = widgets::one_line(ui, &words, (font::CAPTION, 600.0), p.text_2, width - 24.0);
             let at = Pos2::new(left + 12.0, rect.center().y - galley.size().y / 2.0);
             ui.painter().galley(at, galley, p.text_2);
             left += width;
@@ -340,8 +310,7 @@ impl ReferenceTable<'_> {
         address(ui, &response, "reference-row");
         let lit = self.lit == Some(row.key.as_str());
         if lit {
-            ui.painter()
-                .rect_filled(rect, 0.0, p.amber_fill.gamma_multiply(0.12));
+            ui.painter().rect_filled(rect, 0.0, p.amber_fill.gamma_multiply(0.12));
             let edge = Rect::from_min_size(rect.min, Vec2::new(3.0, rect.height()));
             ui.painter().rect_filled(edge, 0.0, p.amber_edge);
             if ui.data_mut(|data| !data.get_temp::<bool>(response.id).unwrap_or(false)) {
@@ -351,8 +320,7 @@ impl ReferenceTable<'_> {
         } else if response.hovered() {
             ui.painter().rect_filled(rect, 0.0, p.bg_2);
         }
-        ui.painter()
-            .hline(rect.x_range(), rect.top() + 0.5, (1.0, p.line_soft));
+        ui.painter().hline(rect.x_range(), rect.top() + 0.5, (1.0, p.line_soft));
         let mut left = rect.left();
         for (cell, width) in laid.into_iter().zip(widths) {
             cell.paint(ui, Pos2::new(left + 12.0, rect.top() + 7.0));
@@ -366,24 +334,14 @@ impl ReferenceTable<'_> {
         let (value, what) = row
             .copy
             .as_ref()
-            .map_or((row.key.as_str(), row.key.as_str()), |(value, what)| {
-                (value.as_str(), what.as_str())
-            });
-        CopyValue::new(value, what, language)
-            .compact()
-            .show(&mut end);
+            .map_or((row.key.as_str(), row.key.as_str()), |(value, what)| (value.as_str(), what.as_str()));
+        CopyValue::new(value, what, language).compact().show(&mut end);
     }
 }
 
 fn card_head(ui: &mut Ui, group: &Group, count: usize) {
     let p = palette(ui.ctx());
-    let title = widgets::wrapped(
-        ui,
-        &group.label,
-        (font::BODY, 600.0),
-        p.text_0,
-        f32::INFINITY,
-    );
+    let title = widgets::wrapped(ui, &group.label, (font::BODY, 600.0), p.text_0, f32::INFINITY);
     let number = count.to_string();
     let family = FontFamily::Proportional;
     let number = widgets::text(ui, &number, font::BODY, 400.0, family, p.text_2);
@@ -412,21 +370,15 @@ fn chip(ui: &Ui, at: Pos2, words: &str, family: FontFamily) -> f32 {
     let shown = widgets::text(ui, words, font::META, 400.0, family, p.text_1);
     let size = shown.size() + Vec2::new(CHIP_PADDING, 2.0);
     let rect = Rect::from_min_size(at, size);
-    ui.painter()
-        .rect_filled(rect, CornerRadius::same(radius::TAG), p.bg_3);
-    ui.painter()
-        .galley(rect.center() - shown.size() / 2.0, shown, p.text_1);
+    ui.painter().rect_filled(rect, CornerRadius::same(radius::TAG), p.bg_3);
+    ui.painter().galley(rect.center() - shown.size() / 2.0, shown, p.text_1);
     rect.right()
 }
 
 impl LaidCell {
     fn text_height(&self) -> f32 {
         let mark = self.check.map_or(0.0, |_| CHECK);
-        let chips = if self.chips.is_empty() {
-            0.0
-        } else {
-            CHIP_HEIGHT
-        };
+        let chips = if self.chips.is_empty() { 0.0 } else { CHIP_HEIGHT };
         self.text.size().y.max(mark).max(chips)
     }
 
@@ -447,12 +399,7 @@ impl LaidCell {
         let after_text = at.x + self.text.size().x + 8.0;
         ui.painter().galley(at, self.text, self.ink);
         if let Some(tag) = &self.tag {
-            chip(
-                ui,
-                Pos2::new(after_text, at.y),
-                tag,
-                FontFamily::Proportional,
-            );
+            chip(ui, Pos2::new(after_text, at.y), tag, FontFamily::Proportional);
         }
         if let Some(below) = self.below {
             let top = at + Vec2::new(0.0, height + 2.0);
@@ -468,15 +415,9 @@ impl LaidCell {
 
 fn laid_cell(ui: &Ui, cell: &Cell, width: f32) -> LaidCell {
     let p = palette(ui.ctx());
-    let ink = cell.hue.map_or(cell.ink.unwrap_or(p.text_0), |hue| hue(p));
-    let family = if cell.mono {
-        FontFamily::Monospace
-    } else {
-        FontFamily::Proportional
-    };
-    let text = RichText::new(&cell.text)
-        .font(FontId::new(font::BODY, family))
-        .color(ink);
+    let ink = cell.hue.map_or(p.text_0, |hue| hue(p));
+    let family = if cell.mono { FontFamily::Monospace } else { FontFamily::Proportional };
+    let text = RichText::new(&cell.text).font(FontId::new(font::BODY, family)).color(ink);
     let text = egui::WidgetText::from(text).into_galley(
         ui,
         Some(egui::TextWrapMode::Wrap),

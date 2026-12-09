@@ -4,8 +4,8 @@
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::{
-    CornerRadius, FontFamily, Popup, PopupCloseBehavior, Rect, Response, Role, Sense, Stroke,
-    StrokeKind, Ui, Vec2, WidgetInfo, pos2,
+    CornerRadius, FontFamily, Popup, PopupCloseBehavior, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui,
+    Vec2, WidgetInfo, pos2,
 };
 use engine::folders::model::{Folder, Lineage};
 use i18n::keys;
@@ -58,14 +58,7 @@ pub(super) fn natural_widths(ui: &Ui, state: &AppState) -> [f32; 2] {
 
 fn switch_width(ui: &Ui, name: &str) -> f32 {
     let p = palette(ui.ctx());
-    let galley = widgets::text(
-        ui,
-        name,
-        font::BODY,
-        400.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    let galley = widgets::text(ui, name, font::BODY, 400.0, FontFamily::Proportional, p.text_0);
     galley.size().x.min(NAME_WIDTH) + 44.0
 }
 
@@ -82,13 +75,7 @@ pub(super) fn space_switcher(
     let spaces = &state.spaces;
     let active = spaces.active_space();
     let name = space_name(state);
-    let button = switch(
-        ui,
-        &tr(keys::notes::SPACE_SWITCHER_LABEL),
-        &name,
-        "space-switcher",
-        widest,
-    );
+    let button = switch(ui, &tr(keys::notes::SPACE_SWITCHER_LABEL), &name, "space-switcher", widest);
     let width = button.rect.width();
     let shown = Popup::menu(&button)
         .frame(widgets::menu_frame(ui.ctx()))
@@ -111,15 +98,11 @@ pub(super) fn space_switcher(
                     }
                 }
                 Menu::Space(edit) => {
-                    let Some(space) = spaces.spaces().iter().find(|space| space.id == edit.id)
-                    else {
+                    let Some(space) = spaces.spaces().iter().find(|space| space.id == edit.id) else {
                         return;
                     };
-                    let others: Vec<_> = spaces
-                        .spaces()
-                        .iter()
-                        .filter(|other| other.id != space.id)
-                        .collect();
+                    let others: Vec<_> =
+                        spaces.spaces().iter().filter(|other| other.id != space.id).collect();
                     let contents = spaces.contents(&space.id);
                     if panel::space(ui, edit, space, &others, contents, language, actions) {
                         ui.close();
@@ -139,18 +122,10 @@ pub(super) fn space_switcher(
                         );
                         let mark = space.pinned.then_some(Mark::Pin);
                         let on = active == Some(space.id.as_str());
-                        let (chosen, edit) = row(
-                            ui,
-                            (&space.name, "space-option"),
-                            (&options, "space-edit"),
-                            mark,
-                            on,
-                        );
+                        let (chosen, edit) =
+                            row(ui, (&space.name, "space-option"), (&options, "space-edit"), mark, on);
                         if chosen.clicked() {
-                            push(
-                                actions,
-                                crate::notes::Action::ChooseSpace(Some(space.id.clone())),
-                            );
+                            push(actions, crate::notes::Action::ChooseSpace(Some(space.id.clone())));
                             ui.close();
                         }
                         if edit.clicked() {
@@ -189,13 +164,7 @@ pub(super) fn folder_switcher(
         .filter(|folder| space.is_none_or(|space| folder.space_id == space))
         .collect();
     let name = folder_name(state);
-    let button = switch(
-        ui,
-        &tr(keys::folders::SWITCHER_LABEL),
-        &name,
-        "folder-switcher",
-        widest,
-    );
+    let button = switch(ui, &tr(keys::folders::SWITCHER_LABEL), &name, "folder-switcher", widest);
     let width = button.rect.width();
     let shown = Popup::menu(&button)
         .frame(widgets::menu_frame(ui.ctx()))
@@ -261,24 +230,12 @@ fn folder_list(
         ui.close();
     }
     for folder in folders {
-        let options = i18n::translate(
-            language,
-            keys::folders::OPTIONS_LABEL,
-            &[("name", folder.name.as_str().into())],
-        );
+        let options =
+            i18n::translate(language, keys::folders::OPTIONS_LABEL, &[("name", folder.name.as_str().into())]);
         let mark = Some(Mark::Swatch(folder_hue(ui, folder.colour)));
-        let (chosen, edit) = row(
-            ui,
-            (&folder.name, "folder-option"),
-            (&options, "folder-edit"),
-            mark,
-            false,
-        );
+        let (chosen, edit) = row(ui, (&folder.name, "folder-option"), (&options, "folder-edit"), mark, false);
         if chosen.clicked() {
-            push(
-                actions,
-                crate::notes::Action::ChooseFolder(folder.id.clone()),
-            );
+            push(actions, crate::notes::Action::ChooseFolder(folder.id.clone()));
             ui.close();
         }
         if edit.clicked() {
@@ -292,11 +249,7 @@ fn folder_list(
             *menu = Menu::Creating(Draft::default());
         }
     } else {
-        note(
-            ui,
-            &tr(keys::folders::NEEDS_ASPACE),
-            "folder-create-blocked",
-        );
+        note(ui, &tr(keys::folders::NEEDS_ASPACE), "folder-create-blocked");
     }
 }
 
@@ -316,21 +269,10 @@ pub(super) fn breadcrumb(
         .spaces()
         .iter()
         .find(|space| space.id == folder.space_id)
-        .map_or_else(
-            || i18n::translate(language, keys::notes::ALL_SPACES, &[]),
-            |space| space.name.clone(),
-        );
-    let back = crumb(
-        ui,
-        &format!("‹ {space_name}"),
-        "folder-breadcrumb-back",
-        None,
-    );
+        .map_or_else(|| i18n::translate(language, keys::notes::ALL_SPACES, &[]), |space| space.name.clone());
+    let back = crumb(ui, &format!("‹ {space_name}"), "folder-breadcrumb-back", None);
     if back.clicked() {
-        push(
-            actions,
-            crate::notes::Action::ChooseSpace(Some(folder.space_id.clone())),
-        );
+        push(actions, crate::notes::Action::ChooseSpace(Some(folder.space_id.clone())));
     }
     separator(ui, "/");
     let inside: Vec<&Folder> = state
@@ -339,11 +281,7 @@ pub(super) fn breadcrumb(
         .iter()
         .filter(|other| other.space_id == folder.space_id)
         .collect();
-    let lineage = Lineage::new(
-        inside
-            .iter()
-            .map(|other| (other.id.clone(), other.parent_id.clone())),
-    );
+    let lineage = Lineage::new(inside.iter().map(|other| (other.id.clone(), other.parent_id.clone())));
     let path = lineage.path(&folder.id);
     for id in path.iter().take(path.len().saturating_sub(1)) {
         let Some(above) = inside.iter().find(|other| other.id == *id) else {
@@ -351,40 +289,22 @@ pub(super) fn breadcrumb(
         };
         let hue = folder_hue(ui, above.colour);
         if crumb(ui, &above.name, "folder-breadcrumb-step", Some(hue)).clicked() {
-            push(
-                actions,
-                crate::notes::Action::ChooseFolder(above.id.clone()),
-            );
+            push(actions, crate::notes::Action::ChooseFolder(above.id.clone()));
         }
         separator(ui, "›");
     }
     let hue = folder_hue(ui, folder.colour);
-    let galley = widgets::text(
-        ui,
-        &folder.name,
-        font::BODY,
-        600.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    let galley = widgets::text(ui, &folder.name, font::BODY, 600.0, FontFamily::Proportional, p.text_0);
     let (rect, here) = ui.allocate_exact_size(galley.size() + Vec2::new(14.0, 8.0), Sense::hover());
     here.widget_info(|| WidgetInfo::labeled(Role::Label, true, &folder.name));
     widgets::address(ui, &here, "folder-breadcrumb-name");
     let swatch = Rect::from_center_size(pos2(rect.left() + 4.0, rect.center().y), Vec2::splat(8.0));
+    ui.painter().rect_filled(swatch, CornerRadius::same(radius::MARK), hue);
     ui.painter()
-        .rect_filled(swatch, CornerRadius::same(radius::MARK), hue);
-    ui.painter().galley(
-        pos2(rect.left() + 14.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        p.text_0,
-    );
-    let options = i18n::translate(
-        language,
-        keys::folders::OPTIONS_LABEL,
-        &[("name", folder.name.as_str().into())],
-    );
-    let menu =
-        widgets::IconButton::new(Icon::Ellipsis, &options, "folder-breadcrumb-menu").show(ui);
+        .galley(pos2(rect.left() + 14.0, rect.center().y - galley.size().y / 2.0), galley, p.text_0);
+    let options =
+        i18n::translate(language, keys::folders::OPTIONS_LABEL, &[("name", folder.name.as_str().into())]);
+    let menu = widgets::IconButton::new(Icon::Ellipsis, &options, "folder-breadcrumb-menu").show(ui);
     let shown = Popup::menu(&menu)
         .frame(widgets::menu_frame(ui.ctx()))
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
@@ -404,14 +324,7 @@ pub(super) fn breadcrumb(
 /// A switcher's button: its name cut to its room, and the chevron.
 fn switch(ui: &mut Ui, label: &str, name: &str, author_id: &str, widest: f32) -> Response {
     let p = palette(ui.ctx());
-    let galley = widgets::text(
-        ui,
-        name,
-        font::BODY,
-        400.0,
-        FontFamily::Proportional,
-        p.text_0,
-    );
+    let galley = widgets::text(ui, name, font::BODY, 400.0, FontFamily::Proportional, p.text_0);
     let width = switch_width(ui, name).min(widest);
     let room = width - 44.0;
     let corner = CornerRadius::same(radius::MENU);
@@ -423,37 +336,21 @@ fn switch(ui: &mut Ui, label: &str, name: &str, author_id: &str, widest: f32) ->
         || WidgetInfo::labeled(Role::Button, true, label),
         corner,
     );
-    let lit =
-        response.hovered() || Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response));
+    let lit = response.hovered() || Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response));
     let edge = if lit { p.amber_dim } else { p.line_soft };
     let rect = response.rect;
-    ui.painter().rect(
-        rect,
-        corner,
-        p.bg_2,
-        Stroke::new(1.0, edge),
-        StrokeKind::Inside,
-    );
+    ui.painter()
+        .rect(rect, corner, p.bg_2, Stroke::new(1.0, edge), StrokeKind::Inside);
     let left = rect.left() + 12.0;
-    let shown = if galley.size().x > room {
-        cut(ui, name, room)
-    } else {
-        galley
-    };
-    let text_rect = Rect::from_min_size(
-        pos2(left, rect.center().y - shown.size().y / 2.0),
-        shown.size(),
-    );
+    let shown = if galley.size().x > room { cut(ui, name, room) } else { galley };
+    let text_rect = Rect::from_min_size(pos2(left, rect.center().y - shown.size().y / 2.0), shown.size());
     // In a child: allocated in the row, the name would bring the row's cursor back.
     let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(text_rect));
     let named = inside.allocate_rect(text_rect, Sense::hover());
     named.widget_info(|| WidgetInfo::labeled(Role::Label, true, name));
     widgets::address(&inside, &named, &format!("{author_id}-name"));
     ui.painter().galley(text_rect.min, shown, p.text_0);
-    let chevron = Rect::from_center_size(
-        pos2(rect.right() - 16.0, rect.center().y),
-        Vec2::splat(12.0),
-    );
+    let chevron = Rect::from_center_size(pos2(rect.right() - 16.0, rect.center().y), Vec2::splat(12.0));
     icons::paint(ui, chevron, Icon::ArrowDown, p.text_2);
     response
 }
@@ -462,10 +359,7 @@ fn cut(ui: &Ui, words: &str, width: f32) -> std::sync::Arc<egui::Galley> {
     let p = palette(ui.ctx());
     let mut job = egui::text::LayoutJob::single_section(
         words.to_owned(),
-        egui::TextFormat::simple(
-            egui::FontId::new(font::BODY, FontFamily::Proportional),
-            p.text_0,
-        ),
+        egui::TextFormat::simple(egui::FontId::new(font::BODY, FontFamily::Proportional), p.text_0),
     );
     job.wrap = egui::text::TextWrapping {
         max_width: width,
@@ -507,14 +401,7 @@ fn row(
     .inner
 }
 
-fn entry(
-    ui: &mut Ui,
-    width: f32,
-    label: &str,
-    author_id: &str,
-    mark: Option<Mark>,
-    on: bool,
-) -> Response {
+fn entry(ui: &mut Ui, width: f32, label: &str, author_id: &str, mark: Option<Mark>, on: bool) -> Response {
     let p = palette(ui.ctx());
     let corner = CornerRadius::same(radius::CONTROL);
     let response = interact(
@@ -527,8 +414,7 @@ fn entry(
     );
     let rect = response.rect;
     if on {
-        ui.painter()
-            .rect_filled(rect, corner, p.amber_text.gamma_multiply(0.08));
+        ui.painter().rect_filled(rect, corner, p.amber_text.gamma_multiply(0.08));
     } else if response.hovered() {
         ui.painter().rect_filled(rect, corner, p.bg_3);
     }
@@ -548,29 +434,20 @@ fn entry(
         }
         Some(Mark::Swatch(hue)) => {
             let swatch = Rect::from_center_size(pos2(left + 4.0, middle), Vec2::splat(8.0));
-            ui.painter()
-                .rect_filled(swatch, CornerRadius::same(radius::MARK), hue);
+            ui.painter().rect_filled(swatch, CornerRadius::same(radius::MARK), hue);
             left += 14.0;
         }
         None => {}
     }
     let galley = cut(ui, label, rect.right() - 8.0 - left);
-    ui.painter()
-        .galley(pos2(left, middle - galley.size().y / 2.0), galley, ink);
+    ui.painter().galley(pos2(left, middle - galley.size().y / 2.0), galley, ink);
     response
 }
 
 /// A step of the breadcrumb: a quiet button, its folder's hue before it.
 fn crumb(ui: &mut Ui, label: &str, author_id: &str, hue: Option<egui::Color32>) -> Response {
     let p = palette(ui.ctx());
-    let galley = widgets::text(
-        ui,
-        label,
-        font::BODY,
-        400.0,
-        FontFamily::Proportional,
-        p.text_1,
-    );
+    let galley = widgets::text(ui, label, font::BODY, 400.0, FontFamily::Proportional, p.text_1);
     let swatch = if hue.is_some() { 14.0 } else { 0.0 };
     let corner = CornerRadius::same(radius::CONTROL);
     let response = interact(
@@ -589,17 +466,12 @@ fn crumb(ui: &mut Ui, label: &str, author_id: &str, hue: Option<egui::Color32>) 
         p.text_1
     };
     if let Some(hue) = hue {
-        let at =
-            Rect::from_center_size(pos2(rect.left() + 11.0, rect.center().y), Vec2::splat(8.0));
-        ui.painter()
-            .rect_filled(at, CornerRadius::same(radius::MARK), hue);
+        let at = Rect::from_center_size(pos2(rect.left() + 11.0, rect.center().y), Vec2::splat(8.0));
+        ui.painter().rect_filled(at, CornerRadius::same(radius::MARK), hue);
     }
     let galley = widgets::text(ui, label, font::BODY, 400.0, FontFamily::Proportional, ink);
     ui.painter().galley(
-        pos2(
-            rect.left() + 7.0 + swatch,
-            rect.center().y - galley.size().y / 2.0,
-        ),
+        pos2(rect.left() + 7.0 + swatch, rect.center().y - galley.size().y / 2.0),
         galley,
         ink,
     );
@@ -608,33 +480,16 @@ fn crumb(ui: &mut Ui, label: &str, author_id: &str, hue: Option<egui::Color32>) 
 
 fn separator(ui: &mut Ui, mark: &str) {
     let p = palette(ui.ctx());
-    let galley = widgets::text(
-        ui,
-        mark,
-        font::BODY,
-        400.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
+    let galley = widgets::text(ui, mark, font::BODY, 400.0, FontFamily::Proportional, p.text_2);
     let (rect, _) = ui.allocate_exact_size(galley.size() + Vec2::new(4.0, 0.0), Sense::hover());
-    ui.painter()
-        .galley(rect.min + Vec2::new(2.0, 0.0), galley, p.text_2);
+    ui.painter().galley(rect.min + Vec2::new(2.0, 0.0), galley, p.text_2);
 }
 
 fn note(ui: &mut Ui, words: &str, author_id: &str) {
     let p = palette(ui.ctx());
-    let galley = widgets::text(
-        ui,
-        words,
-        font::META,
-        400.0,
-        FontFamily::Proportional,
-        p.text_2,
-    );
-    let (rect, response) =
-        ui.allocate_exact_size(galley.size() + Vec2::new(20.0, 10.0), Sense::hover());
+    let galley = widgets::text(ui, words, font::META, 400.0, FontFamily::Proportional, p.text_2);
+    let (rect, response) = ui.allocate_exact_size(galley.size() + Vec2::new(20.0, 10.0), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, words));
     widgets::address(ui, &response, author_id);
-    ui.painter()
-        .galley(rect.min + Vec2::new(10.0, 5.0), galley, p.text_2);
+    ui.painter().galley(rect.min + Vec2::new(10.0, 5.0), galley, p.text_2);
 }

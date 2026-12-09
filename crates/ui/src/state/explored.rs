@@ -18,8 +18,7 @@ impl ExploredState {
     }
 
     pub fn update(&mut self, backend: &Backend) {
-        self.cell
-            .update(|(_, query)| api::json::explore(backend, query));
+        self.cell.update(|(_, query)| api::json::explore(backend, query));
     }
 
     /// The opening `session`'s view as last answered, and the text it was made of: its spans

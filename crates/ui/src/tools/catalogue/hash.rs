@@ -21,8 +21,8 @@ use crate::theme::palette;
 use crate::tools::live::{Live, Turn};
 use crate::tools::ui::note_picker::PickedNote;
 use crate::tools::ui::{
-    ResultRow, card, check, columns, hint, label, named, note_import, problem, result_rows,
-    section_head, text_area,
+    ResultRow, card, check, columns, hint, label, named, note_import, problem, result_rows, section_head,
+    text_area,
 };
 use crate::tools::{Drawn, Tool, ToolResult};
 use crate::widgets::{self, Button, Segmented, TextField, address, hovered, interact, towards};
@@ -63,12 +63,10 @@ fn is_obsolete(algorithm: HashAlgorithm) -> bool {
 }
 
 /// SHA-256 of `hello world`, so the check finds its algorithm.
-const SAMPLE: (&str, &str) = (
-    "hello world",
-    "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9",
-);
+const SAMPLE: (&str, &str) =
+    ("hello world", "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9");
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Source {
     Text,
     File,
@@ -115,10 +113,9 @@ fn shape_words(shape: &DigestShape, language: Language) -> String {
     use keys::tools::hash::shapes;
     let or = i18n::translate(language, keys::tools::hash::OR, &[]);
     let (key, none, count, algorithms): (Key, Key, u32, &[HashAlgorithm]) = match shape {
-        DigestShape::Hex {
-            characters,
-            algorithms,
-        } => (shapes::HEX, shapes::HEX_NONE, *characters, algorithms),
+        DigestShape::Hex { characters, algorithms } => {
+            (shapes::HEX, shapes::HEX_NONE, *characters, algorithms)
+        }
         DigestShape::Base64 { bytes, algorithms } => {
             (shapes::BASE64, shapes::BASE64_NONE, *bytes, algorithms)
         }
@@ -136,9 +133,7 @@ impl HashTool {
     fn input_of(&self) -> Option<HashInput> {
         match self.source {
             Source::File => self.path.clone().map(|path| HashInput::File { path }),
-            Source::Text => (!self.text.is_empty()).then(|| HashInput::Text {
-                text: self.text.clone(),
-            }),
+            Source::Text => (!self.text.is_empty()).then(|| HashInput::Text { text: self.text.clone() }),
         }
     }
 
@@ -162,11 +157,7 @@ impl HashTool {
 
     fn name_of(&self, algorithm: HashAlgorithm) -> &'static str {
         let keyed = self.answer.answered().is_some_and(|it| it.key.is_some());
-        if keyed {
-            hmac_name(algorithm)
-        } else {
-            algorithm_name(algorithm)
-        }
+        if keyed { hmac_name(algorithm) } else { algorithm_name(algorithm) }
     }
 
     fn digests(&self) -> &[DigestValue] {
@@ -186,7 +177,7 @@ impl HashTool {
         let sources = sources.each_ref().map(|(id, name)| (*id, name.as_str()));
         let source = &mut self.source;
         section_head(ui, &tr(keys::tools::INPUT), |ui| {
-            Segmented::new(&sources, "hash-source").show(ui, source);
+            Segmented::new(&sources, "hash-source").keyed(widgets::variant).show(ui, source);
             if *source == Source::Text {
                 note_import(ui, drawn, "text");
             }
@@ -223,19 +214,9 @@ impl HashTool {
     fn measure(&self, ui: &mut Ui, language: Language) {
         let tr = |key| i18n::translate(language, key, &[]);
         match self.answer.value() {
-            Some(HashAnswer::Hashed {
-                bytes,
-                ends_with_newline,
-                ..
-            }) => {
-                let count = Message::new(keys::tools::hash::BYTES)
-                    .with("count", *bytes)
-                    .text(language);
-                let utf8 = if self.source == Source::Text {
-                    " · UTF-8"
-                } else {
-                    ""
-                };
+            Some(HashAnswer::Hashed { bytes, ends_with_newline, .. }) => {
+                let count = Message::new(keys::tools::hash::BYTES).with("count", *bytes).text(language);
+                let utf8 = if self.source == Source::Text { " · UTF-8" } else { "" };
                 let newline = if *ends_with_newline {
                     tr(keys::tools::hash::WITH_NEWLINE)
                 } else {
@@ -287,24 +268,14 @@ impl HashTool {
         let name = tr(keys::tools::hash::VERIFY);
         label(ui, &name);
         let placeholder = tr(keys::tools::hash::EXPECTED_PLACEHOLDER);
-        let field = text_area(
-            ui,
-            &mut self.expected,
-            (&name, "hash-expected"),
-            &placeholder,
-            2,
-        );
+        let field = text_area(ui, &mut self.expected, (&name, "hash-expected"), &placeholder, 2);
         if self.expected.trim().is_empty() {
             return;
         }
         let p = palette(ui.ctx());
         match self.answer.value() {
             Some(HashAnswer::Hashed {
-                verdict:
-                    Some(DigestVerdict::Matches {
-                        algorithm,
-                        encoding,
-                    }),
+                verdict: Some(DigestVerdict::Matches { algorithm, encoding }),
                 ..
             }) => {
                 let encoding = named(language, "tools.hash.encodings", &json!(encoding));
@@ -322,10 +293,7 @@ impl HashTool {
                 let said = crate::tools::ui::pill(ui, &words, p.green);
                 address(ui, &said, "hash-verdict");
             }
-            Some(HashAnswer::Hashed {
-                verdict: Some(DigestVerdict::NoMatch { shape }),
-                ..
-            }) => {
+            Some(HashAnswer::Hashed { verdict: Some(DigestVerdict::NoMatch { shape }), .. }) => {
                 let words = tr(keys::tools::hash::NO_MATCH);
                 let said = crate::tools::ui::paragraph(ui, &words, (font::BODY, 500.0), p.red);
                 address(ui, &said, "hash-verdict");
@@ -356,10 +324,7 @@ impl HashTool {
         });
         let encodings = [
             (DigestEncoding::Hex, tr(keys::tools::hash::encodings::HEX)),
-            (
-                DigestEncoding::Base64,
-                tr(keys::tools::hash::encodings::BASE64),
-            ),
+            (DigestEncoding::Base64, tr(keys::tools::hash::encodings::BASE64)),
         ];
         let encodings = encodings.each_ref().map(|(id, name)| (*id, name.as_str()));
         Segmented::new(&encodings, "hash-encoding").show(ui, &mut self.encoding);
@@ -372,27 +337,19 @@ impl HashTool {
     fn results(&self, ui: &mut Ui, language: Language) {
         let digests = self.digests();
         if digests.is_empty() {
-            hint(
-                ui,
-                &i18n::translate(language, keys::tools::hash::EMPTY, &[]),
-            );
+            hint(ui, &i18n::translate(language, keys::tools::hash::EMPTY, &[]));
             return;
         }
         let matched = match self.answer.value() {
-            Some(HashAnswer::Hashed {
-                verdict: Some(DigestVerdict::Matches { algorithm, .. }),
-                ..
-            }) => Some(*algorithm),
+            Some(HashAnswer::Hashed { verdict: Some(DigestVerdict::Matches { algorithm, .. }), .. }) => {
+                Some(*algorithm)
+            }
             _ => None,
         };
         let obsolete = i18n::translate(language, keys::tools::hash::OBSOLETE, &[]);
         let metas: Vec<String> = digests
             .iter()
-            .map(|digest| {
-                Message::new(keys::tools::hash::BITS)
-                    .with("count", digest.bits)
-                    .text(language)
-            })
+            .map(|digest| Message::new(keys::tools::hash::BITS).with("count", digest.bits).text(language))
             .collect();
         card(ui, "hash-results", |ui| {
             let rows: Vec<_> = digests
@@ -415,13 +372,7 @@ impl HashTool {
         let chosen = &self.chosen;
         self.chosen = ALGORITHMS
             .into_iter()
-            .filter(|it| {
-                if *it == algorithm {
-                    !on
-                } else {
-                    chosen.contains(it)
-                }
-            })
+            .filter(|it| if *it == algorithm { !on } else { chosen.contains(it) })
             .collect();
     }
 }
@@ -443,20 +394,10 @@ fn pill(ui: &mut Ui, algorithm: HashAlgorithm, on: bool) -> egui::Response {
         corner,
     );
     let rect = response.rect;
-    let edge = if on {
-        p.amber_dim
-    } else {
-        towards(p.line_soft, p.amber_dim, hovered(ui, &response))
-    };
-    ui.painter().rect(
-        rect,
-        corner,
-        p.bg_2,
-        Stroke::new(1.0, edge),
-        egui::StrokeKind::Inside,
-    );
+    let edge = if on { p.amber_dim } else { towards(p.line_soft, p.amber_dim, hovered(ui, &response)) };
     ui.painter()
-        .galley(rect.center() - galley.size() / 2.0, galley, ink);
+        .rect(rect, corner, p.bg_2, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, ink);
     response
 }
 
@@ -488,10 +429,7 @@ impl Tool for HashTool {
 
     fn result(&self, language: Language) -> Option<ToolResult> {
         let digests = self.digests();
-        let width = digests
-            .iter()
-            .map(|digest| self.name_of(digest.algorithm).len())
-            .max()?;
+        let width = digests.iter().map(|digest| self.name_of(digest.algorithm).len()).max()?;
         let content: Vec<String> = digests
             .iter()
             .map(|it| format!("{:width$}  {}", self.name_of(it.algorithm), it.value))
@@ -540,12 +478,7 @@ mod tests {
     #[test]
     fn leaving_drops_the_answer_that_was_keyed() {
         let (backend, _profile) = crate::testing::backend();
-        let mut tool = HashTool {
-            text: "hello".to_owned(),
-            hmac: true,
-            key: "key".to_owned(),
-            ..fresh()
-        };
+        let mut tool = HashTool { text: "hello".to_owned(), hmac: true, key: "key".to_owned(), ..fresh() };
         for time in [0.0, 0.01] {
             on_a_turn(&backend, time, |turn| tool.update(turn));
             backend.settle();

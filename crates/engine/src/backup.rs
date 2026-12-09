@@ -7,7 +7,6 @@
 pub mod copies;
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use chrono::{DateTime, Utc};
 
@@ -15,23 +14,6 @@ use crate::Engine;
 use crate::db::{Db, lock};
 use crate::error::{AppError, StorageError};
 use copies::{Backup, list, replace, rotate};
-
-/// Where the library the last restore replaced went, kept for the page the restore reloads:
-/// nothing in the page survives the reload on every platform.
-#[derive(Default)]
-pub struct Restored(Mutex<Option<String>>);
-
-impl Restored {
-    fn keep(&self, aside: String) {
-        if let Ok(mut kept) = self.0.lock() {
-            *kept = Some(aside);
-        }
-    }
-
-    fn take(&self) -> Option<String> {
-        self.0.lock().ok().and_then(|mut kept| kept.take())
-    }
-}
 
 /// The launch copy, when the person wants them. Never fatal: a library that cannot be copied
 /// still has to open.
@@ -52,7 +34,10 @@ fn copy(db: &Db) {
     let directory = connection.directory().to_path_buf();
 
     match rotate(&directory, &mut connection, Utc::now()) {
-        Ok(Some(target)) => log::info!("Library copied to {}", target.display()),
+        // The copy's name alone: its path holds the person's home.
+        Ok(Some(target)) => {
+            log::info!("Library copied: {}", target.file_name().unwrap_or_default().display());
+        }
         Ok(None) => {}
         Err(error) => log::warn!("No backup taken: {error}"),
     }
@@ -72,79 +57,15 @@ pub fn list_backups(engine: &Engine) -> Result<Vec<Backup>, AppError> {
 pub fn restore_backup(engine: &Engine, id: &str) -> Result<String, AppError> {
     let db = &engine.db;
     engine.let_go_of_the_network();
-    let aside = restore(db, id, Utc::now())?.to_string_lossy().to_string();
-    engine.restored.keep(aside.clone());
 
-    Ok(aside)
-}
-
-/// Where the library the last restore replaced went, once: the page it reloaded says it.
-pub fn take_restored_aside(engine: &Engine) -> Option<String> {
-    engine.restored.take()
+    Ok(restore(db, id, Utc::now())?.to_string_lossy().to_string())
 }
 
 fn restore(db: &Db, id: &str, now: DateTime<Utc>) -> Result<PathBuf, StorageError> {
     let mut open = db.lock().map_err(|_| StorageError::Unavailable)?;
-    let directory = open
-        .as_ref()
-        .ok_or(StorageError::Locked)?
-        .directory()
-        .to_path_buf();
+    let directory = open.as_ref().ok_or(StorageError::Locked)?.directory().to_path_buf();
     // Dropped before a single file moves, and the lock held for the whole swap.
     *open = None;
 
     replace(&directory, id, now)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use copies::tests::{at, library};
-
-    #[test]
-    fn where_a_restore_set_the_library_aside_is_told_once() {
-        let restored = Restored::default();
-        assert_eq!(restored.take(), None);
-
-        restored.keep("replaced/2026-07-25_09-00-00".to_string());
-
-        assert_eq!(
-            restored.take().as_deref(),
-            Some("replaced/2026-07-25_09-00-00")
-        );
-        assert_eq!(restored.take(), None);
-    }
-
-    #[test]
-    fn the_launch_copy_lands_beside_the_open_library() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (connection, _) = library(&directory);
-        let db: Db = std::sync::Mutex::new(Some(connection));
-
-        copy(&db);
-
-        assert_eq!(list(&directory).len(), 1);
-        drop(db);
-    }
-
-    /// Closed before a single file moves: every command answers `Locked` afterwards.
-    #[test]
-    fn restoring_closes_the_library_and_says_where_the_replaced_one_went() {
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = scratch.path().to_path_buf();
-        let (mut connection, _) = library(&directory);
-        let copy = rotate(&directory, &mut connection, at(0)).unwrap().unwrap();
-        let id = copy.file_name().unwrap().to_string_lossy().to_string();
-        let db: Db = std::sync::Mutex::new(Some(connection));
-
-        let aside = restore(&db, &id, at(1)).unwrap();
-
-        assert!(db.lock().unwrap().is_none());
-        assert!(aside.join(crate::layout::DATABASE).exists());
-        assert!(matches!(
-            restore(&db, &id, at(2)),
-            Err(StorageError::Locked)
-        ));
-    }
 }

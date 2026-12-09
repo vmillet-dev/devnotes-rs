@@ -88,9 +88,7 @@ fn cookie(line: &str) -> Option<Cookie> {
     for attribute in parts {
         let (key, value) = attribute
             .split_once('=')
-            .map_or((attribute.trim(), ""), |(key, value)| {
-                (key.trim(), value.trim())
-            });
+            .map_or((attribute.trim(), ""), |(key, value)| (key.trim(), value.trim()));
         match key.to_ascii_lowercase().as_str() {
             "domain" => cookie.domain = Some(value.to_string()),
             "path" => cookie.path = Some(value.to_string()),
@@ -171,71 +169,111 @@ mod tests {
     use super::*;
 
     fn header(key: &str, value: &str) -> KeyValue {
-        KeyValue {
-            key: key.to_string(),
-            value: value.to_string(),
-            ..KeyValue::default()
+        KeyValue { key: key.to_string(), value: value.to_string(), ..KeyValue::default() }
+    }
+
+    /// Read off its type, whatever its case and parameters; with none, a body that parses as
+    /// JSON is JSON. A type that says otherwise wins over a body that looks like JSON.
+    #[test]
+    fn an_answer_is_coloured_in_the_language_its_type_names() {
+        for (kind, body, expected) in [
+            (Some("application/json; charset=utf-8"), "", Language::Json),
+            (Some("application/problem+json"), "", Language::Json),
+            (Some("TEXT/HTML"), "", Language::Html),
+            (Some("application/xhtml+xml"), "", Language::Html),
+            (Some("image/svg+xml"), "", Language::Xml),
+            (Some("application/javascript"), "", Language::Js),
+            (Some("text/ecmascript"), "", Language::Js),
+            (Some("text/css"), "", Language::Css),
+            (Some("application/x-yaml"), "", Language::Yml),
+            (Some("application/graphql"), "", Language::Graphql),
+            (Some("text/plain"), "{\"a\":1}", Language::Txt),
+            (None, "  [1, 2]", Language::Json),
+            (None, "{\"a\":1}", Language::Json),
+            (None, "{not json", Language::Txt),
+            (None, "\"just a string\"", Language::Txt),
+            (Some(" ; charset=utf-8"), "{}", Language::Json),
+        ] {
+            assert_eq!(language(kind, body), expected, "{kind:?} {body:?}");
         }
     }
 
+    /// Every `Set-Cookie`, in order, its attributes named; a quoted value read without its
+    /// quotes; a line that names no cookie left out.
     #[test]
-    fn json_is_laid_out_with_its_numbers_and_strings_as_they_came() {
-        assert_eq!(
-            pretty_json(r#"{"id":12345678901234567890,"n":1.10,"s":"a, {b}: \"c\"","e":[],"o":{ },"l":[1,{"k":null}]}"#)
-                .unwrap(),
-            "{\n  \"id\": 12345678901234567890,\n  \"n\": 1.10,\n  \"s\": \"a, {b}: \\\"c\\\"\",\n  \"e\": [],\n  \"o\": {},\n  \"l\": [\n    1,\n    {\n      \"k\": null\n    }\n  ]\n}"
-        );
-        assert_eq!(pretty_json("  42 ").as_deref(), Some("42"));
-        assert_eq!(pretty_json("{\"a\":"), None);
-    }
-
-    #[test]
-    fn the_language_follows_the_type_or_failing_one_the_text() {
-        assert_eq!(
-            language(Some("application/problem+json; charset=utf-8"), ""),
-            Language::Json
-        );
-        assert_eq!(language(Some("text/html"), ""), Language::Html);
-        assert_eq!(language(Some("application/xhtml+xml"), ""), Language::Html);
-        assert_eq!(language(Some("application/rss+xml"), ""), Language::Xml);
-        assert_eq!(language(Some("text/javascript"), ""), Language::Js);
-        assert_eq!(language(Some("text/plain"), "{\"a\":1}"), Language::Txt);
-        assert_eq!(language(None, " [1, 2]"), Language::Json);
-        assert_eq!(language(None, "hello"), Language::Txt);
-    }
-
-    #[test]
-    fn a_set_cookie_is_read_with_its_attributes_and_the_other_headers_are_not() {
-        let found = cookies(&[
-            header("content-type", "text/plain"),
-            header(
-                "set-cookie",
-                "session=\"abc=1\"; Path=/; Domain=example.com; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Max-Age=3600; HttpOnly; Secure; SameSite=Lax",
-            ),
+    fn each_set_cookie_is_read_with_its_attributes() {
+        let headers = [
+            header("Content-Type", "text/plain"),
+            header("X-Not-A-Cookie", "a=b"),
+            header("set-cookie", "sid=\"abc=1\"; Domain=shop.test; Path=/; HttpOnly; Secure; SameSite=Lax"),
             header("Set-Cookie", "theme=dark"),
-            header("set-cookie", "=nameless"),
-        ]);
+            header("Set-Cookie", "no equals sign"),
+            header("Set-Cookie", " =nameless"),
+        ];
+
+        let cookies = cookies(&headers);
 
         assert_eq!(
-            found,
-            vec![
+            cookies,
+            [
                 Cookie {
-                    name: "session".to_string(),
+                    name: "sid".to_string(),
                     value: "abc=1".to_string(),
-                    domain: Some("example.com".to_string()),
+                    domain: Some("shop.test".to_string()),
                     path: Some("/".to_string()),
-                    expires: Some("Max-Age=3600".to_string()),
                     http_only: true,
                     secure: true,
                     same_site: Some("Lax".to_string()),
-                    from: None,
-                },
-                Cookie {
-                    name: "theme".to_string(),
-                    value: "dark".to_string(),
                     ..Cookie::default()
                 },
+                Cookie { name: "theme".to_string(), value: "dark".to_string(), ..Cookie::default() },
             ]
         );
+    }
+
+    /// As a browser reads them, whichever comes first.
+    #[test]
+    fn max_age_wins_over_expires() {
+        for line in [
+            "a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Max-Age=60",
+            "a=1; Max-Age=60; Expires=Wed, 21 Oct 2026 07:28:00 GMT",
+        ] {
+            let read = cookies(&[header("Set-Cookie", line)]);
+
+            assert_eq!(read[0].expires.as_deref(), Some("Max-Age=60"), "{line}");
+        }
+        let expires = cookies(&[header("Set-Cookie", "a=1; expires=Wed, 21 Oct 2026 07:28:00 GMT")]);
+        assert_eq!(expires[0].expires.as_deref(), Some("Wed, 21 Oct 2026 07:28:00 GMT"));
+    }
+
+    /// Two spaces a level; an empty object or array stays on its line; what a string holds is
+    /// left alone.
+    #[test]
+    fn json_is_laid_out_two_spaces_a_level() {
+        let pretty = pretty_json(
+            r#"{"a":[1,{"b":"x, y: {z}"}],"empty":{ },"none":[ ],"q":"say \"hi, you: {x}\" now"}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            pretty,
+            "{\n  \"a\": [\n    1,\n    {\n      \"b\": \"x, y: {z}\"\n    }\n  ],\n  \"empty\": {},\n  \"none\": [],\n  \"q\": \"say \\\"hi, you: {x}\\\" now\"\n}"
+        );
+    }
+
+    /// Its tokens copied as they came: re-serialising would round a number past `f64` and write
+    /// `1.10` as `1.1`.
+    #[test]
+    fn json_laid_out_keeps_its_numbers_as_written() {
+        let pretty = pretty_json("[12345678901234567890, 1.10, -0e5]").unwrap();
+
+        assert_eq!(pretty, "[\n  12345678901234567890,\n  1.10,\n  -0e5\n]");
+    }
+
+    #[test]
+    fn what_is_not_json_is_not_laid_out_and_a_lone_value_is_bare() {
+        assert_eq!(pretty_json("{\"a\":"), None);
+        assert_eq!(pretty_json("plain text"), None);
+        assert_eq!(pretty_json("  42 ").as_deref(), Some("42"));
     }
 }

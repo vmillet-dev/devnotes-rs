@@ -64,13 +64,7 @@ impl Sends {
     }
 
     pub fn is_sending(&self, key: &str) -> bool {
-        matches!(
-            self.of(key),
-            Some(Sent {
-                phase: Phase::Sending { .. },
-                ..
-            })
-        )
+        matches!(self.of(key), Some(Sent { phase: Phase::Sending { .. }, .. }))
     }
 
     /// Answers arrived this frame, under whatever tab now holds their send.
@@ -130,11 +124,7 @@ impl Sends {
         let pending = api::http::send(backend, request);
         let previous = self.by_tab.insert(
             tab.key.clone(),
-            Sent {
-                id: id.clone(),
-                phase: Phase::Sending { started: now },
-                consent,
-            },
+            Sent { id: id.clone(), phase: Phase::Sending { started: now }, consent },
         );
         if let Some(previous) = previous {
             api::http::forget_response(backend, previous.id);

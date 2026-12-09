@@ -3,12 +3,12 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { Lang, accessibilityPath, french } from '../core/lang';
 import { Language } from '../core/language';
 import { Seo } from '../core/seo';
-import { REPOSITORY } from '../core/site';
+import { HOST, NAME, REPOSITORY } from '../core/site';
 
 const FR = {
-  title: 'Accessibilité · DevNotes',
+  title: `Accessibilité · ${NAME}`,
   description:
-    'Ce que devnotes.fr vise en matière d’accessibilité, ce qui est vérifié, ce qui ne l’est pas encore, et comment signaler un problème.',
+    `Ce que ${HOST} vise en matière d’accessibilité, ce qui est vérifié, ce qui ne l’est pas encore, et comment signaler un problème.`,
   heading: 'Accessibilité',
   level: 'WCAG 2.2, niveau AA',
   lede: 'Ce site vise le niveau AA des WCAG 2.2. Voici ce qui est vérifié, ce qui ne l’est pas encore, et comment signaler un problème.',
@@ -32,9 +32,9 @@ const FR = {
 };
 
 const EN: typeof FR = {
-  title: 'Accessibility · DevNotes',
+  title: `Accessibility · ${NAME}`,
   description:
-    'What devnotes.fr aims at for accessibility, what is checked, what is not yet, and how to report a problem.',
+    `What ${HOST} aims at for accessibility, what is checked, what is not yet, and how to report a problem.`,
   heading: 'Accessibility',
   level: 'WCAG 2.2, level AA',
   lede: 'This site aims at WCAG 2.2, level AA. Here is what is checked, what is not yet, and how to report a problem.',

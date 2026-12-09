@@ -67,17 +67,12 @@ fn matches(notation: &str, key: Key, physical: Option<Key>, modifiers: Modifiers
         return false;
     };
     let wants = |modifier| held.contains(&modifier);
-    if modifiers.command != wants("Mod")
-        || modifiers.shift != wants("Shift")
-        || modifiers.alt != wants("Alt")
+    if modifiers.command != wants("Mod") || modifiers.shift != wants("Shift") || modifiers.alt != wants("Alt")
     {
         return false;
     }
-    let pressed = if name.chars().all(|glyph| glyph.is_ascii_digit()) {
-        physical.unwrap_or(key)
-    } else {
-        key
-    };
+    let pressed =
+        if name.chars().all(|glyph| glyph.is_ascii_digit()) { physical.unwrap_or(key) } else { key };
     Key::from_name(&name.to_uppercase()).or_else(|| Key::from_name(name)) == Some(pressed)
 }
 
@@ -88,15 +83,9 @@ mod tests {
     #[test]
     fn a_digit_is_read_where_the_key_sits_and_a_letter_as_it_reads() {
         let ctrl_shift = Modifiers::COMMAND | Modifiers::SHIFT;
-        assert_eq!(
-            find(Key::Num8, Some(Key::Num8), ctrl_shift),
-            Some(Command::Bullet)
-        );
+        assert_eq!(find(Key::Num8, Some(Key::Num8), ctrl_shift), Some(Command::Bullet));
         // AZERTY: the key that prints 8 unshifted on QWERTY reads `_` with no digit.
-        assert_eq!(
-            find(Key::Minus, Some(Key::Num8), ctrl_shift),
-            Some(Command::Bullet)
-        );
+        assert_eq!(find(Key::Minus, Some(Key::Num8), ctrl_shift), Some(Command::Bullet));
         assert_eq!(find(Key::B, None, Modifiers::COMMAND), Some(Command::Bold));
         assert_eq!(find(Key::B, None, ctrl_shift), Some(Command::Quote));
         assert_eq!(find(Key::B, None, Modifiers::NONE), None);

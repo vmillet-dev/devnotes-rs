@@ -90,9 +90,14 @@ jobs:
           shared-key: packages-${{ matrix.system }}
           save-if: 'true'
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version-file: .nvmrc
+          node-version-file: website/.nvmrc
+
+      - name: Read the names
+        run: |
+          echo "APP_NAME=$(node scripts/names.mjs display-name)" >> "$GITHUB_ENV"
+          echo "APP_SLUG=$(node scripts/names.mjs slug)" >> "$GITHUB_ENV"
 
       - name: The updater
         run: cargo build -p platform --example update --release --locked
@@ -121,8 +126,8 @@ jobs:
             mkdir -p "$SERVED/$kind"
             cp new/* "$SERVED/$kind/"
             if [ "$RUNNER_OS" != Windows ]; then
-              echo stand-in > "$SERVED/$kind/devnotes_1.0.1_x64-setup.exe"
-              echo stand-in > "$SERVED/$kind/devnotes_1.0.1_x64-setup.exe.sig"
+              echo stand-in > "$SERVED/$kind/${APP_SLUG}_1.0.1_x64-setup.exe"
+              echo stand-in > "$SERVED/$kind/${APP_SLUG}_1.0.1_x64-setup.exe.sig"
             fi
             node scripts/latest-json.mjs --dir "$SERVED/$kind" --version 1.0.1 \
               --base "$ORIGIN/$kind" --notes "$RUNNER_TEMP/notes.md"
@@ -146,17 +151,17 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/installed"
           { yes 2> /dev/null || true; } | PAGER='cat' hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" old/*.dmg > /dev/null
-          ditto "$RUNNER_TEMP/image/DevNotes.app" "$RUNNER_TEMP/installed/DevNotes.app"
+          ditto "$RUNNER_TEMP/image/$APP_NAME.app" "$RUNNER_TEMP/installed/$APP_NAME.app"
           hdiutil detach "$RUNNER_TEMP/image" > /dev/null
           .github/scripts/installed.sh 1.0.0
 
       - name: A clean install of 1.0.0
         if: runner.os == 'Linux'
         run: |
-          echo "APPIMAGE=$RUNNER_TEMP/installed/DevNotes.AppImage" >> "$GITHUB_ENV"
+          echo "APPIMAGE=$RUNNER_TEMP/installed/$APP_NAME.AppImage" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/installed"
-          cp old/*.AppImage "$RUNNER_TEMP/installed/DevNotes.AppImage"
-          chmod +x "$RUNNER_TEMP/installed/DevNotes.AppImage"
+          cp old/*.AppImage "$RUNNER_TEMP/installed/$APP_NAME.AppImage"
+          chmod +x "$RUNNER_TEMP/installed/$APP_NAME.AppImage"
           .github/scripts/installed.sh 1.0.0
 
       - name: The Linux packages open, close to the tray and quit cleanly
@@ -166,7 +171,7 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends dbus xvfb openbox wmctrl
           sudo apt-get install -y "$GITHUB_WORKSPACE/$(echo old/*.deb)"
-          dbus-run-session -- xvfb-run -a .github/scripts/close-and-quit.sh devnotes "$APPIMAGE"
+          dbus-run-session -- xvfb-run -a .github/scripts/close-and-quit.sh "$APP_SLUG" "$APPIMAGE"
 
       - name: Without a renderer the AppImage says so and ends cleanly
         if: runner.os == 'Linux'
@@ -186,8 +191,8 @@ jobs:
         run: |
           updater=target/release/examples/update
           if [ "$RUNNER_OS" = macOS ]; then
-            cp "$updater" "$RUNNER_TEMP/installed/DevNotes.app/Contents/MacOS/update"
-            updater="$RUNNER_TEMP/installed/DevNotes.app/Contents/MacOS/update"
+            cp "$updater" "$RUNNER_TEMP/installed/$APP_NAME.app/Contents/MacOS/update"
+            updater="$RUNNER_TEMP/installed/$APP_NAME.app/Contents/MacOS/update"
           fi
           echo "UPDATER=$updater" >> "$GITHUB_ENV"
           echo "PUBLIC_KEY=$(cat "$RUNNER_TEMP/signing-key/key.pub")" >> "$GITHUB_ENV"
@@ -209,8 +214,8 @@ jobs:
       - name: Uninstall
         if: always() && runner.os == 'Windows'
         run: |
-          taskkill //IM devnotes.exe //F 2> /dev/null || true
-          folder=$(pwsh -NoProfile -Command "(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'DevNotes').InstallLocation" | tr -d '\r"')
+          taskkill //IM "$APP_SLUG.exe" //F 2> /dev/null || true
+          folder=$(pwsh -NoProfile -Command "(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq '$APP_NAME').InstallLocation" | tr -d '\r"')
           if [ -f "$folder/uninstall.exe" ]; then
             pwsh -NoProfile -Command "Start-Process '$(cygpath -w "$folder/uninstall.exe")' -ArgumentList '/S' -Wait"
           fi

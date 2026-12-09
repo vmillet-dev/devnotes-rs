@@ -56,41 +56,33 @@ pub fn rank(candidates: Vec<Candidate>, search: &str) -> Vec<RequestHit> {
     let mut scored: Vec<(u8, DateTime<Utc>, RequestHit)> = candidates
         .into_iter()
         .filter_map(|candidate| {
-            let score = if needle.is_empty() {
-                Some(0)
-            } else {
-                score(&candidate.hit, &needle)
-            };
+            let score = if needle.is_empty() { Some(0) } else { score(&candidate.hit, &needle) };
             score.map(|score| (score, candidate.updated_at, candidate.hit))
         })
         .collect();
-    scored.sort_by(|a, b| {
-        a.0.cmp(&b.0)
-            .then(b.1.cmp(&a.1))
-            .then_with(|| a.2.name.cmp(&b.2.name))
-    });
-    scored
-        .into_iter()
-        .take(MAX_HITS)
-        .map(|(_, _, hit)| hit)
-        .collect()
+    scored.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)).then_with(|| a.2.name.cmp(&b.2.name)));
+    scored.into_iter().take(MAX_HITS).map(|(_, _, hit)| hit).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn candidate(name: &str, url: &str, place: &[&str], minutes: i64) -> Candidate {
+    fn at(hours: i64) -> DateTime<Utc> {
+        crate::db::iso8601::parse("2026-07-25T09:00:00.000Z").unwrap() + chrono::TimeDelta::hours(hours)
+    }
+
+    fn candidate(name: &str, url: &str, place: &[&str], edited: i64) -> Candidate {
         Candidate {
             hit: RequestHit {
-                id: name.to_string(),
+                id: name.to_lowercase(),
                 name: name.to_string(),
                 kind: RequestKind::Http,
                 method: HttpMethod::Get,
                 url: url.to_string(),
                 place: place.iter().map(ToString::to_string).collect(),
             },
-            updated_at: DateTime::UNIX_EPOCH + chrono::Duration::minutes(minutes),
+            updated_at: at(edited),
         }
     }
 
@@ -98,76 +90,48 @@ mod tests {
         hits.iter().map(|hit| hit.name.as_str()).collect()
     }
 
-    fn library() -> Vec<Candidate> {
-        vec![
-            candidate(
-                "Lister les factures",
-                "{{baseUrl}}/invoices",
-                &["API Paiements", "Factures"],
-                1,
-            ),
-            candidate(
-                "Facture par id",
-                "{{baseUrl}}/invoices/{{id}}",
-                &["API Paiements", "Factures"],
-                2,
-            ),
-            candidate(
-                "Login",
-                "{{baseUrl}}/auth/login",
-                &["API Paiements", "Auth"],
-                3,
-            ),
-            candidate(
-                "Créer une facture",
-                "{{baseUrl}}/invoices",
-                &["API Paiements", "Factures"],
-                4,
-            ),
-            candidate(
-                "Santé",
-                "https://status.exemple.fr/health",
-                &["Supervision"],
-                5,
-            ),
-        ]
+    /// Its name before its URL before its place, a start before a word's start before a
+    /// middle, case and accents aside; what holds nothing typed is left out.
+    #[test]
+    fn a_request_is_ranked_by_where_what_was_typed_stands() {
+        let candidates = vec![
+            candidate("Shop orders", "{{base}}/list", &["Shop"], 0),
+            candidate("Ordered items", "/items", &["Shop"], 0),
+            candidate("List all", "/orders", &["Shop"], 0),
+            candidate("Reorder", "/re", &["Shop"], 0),
+            candidate("Health", "/health", &["Shop", "Commandes Order"], 0),
+            candidate("Unrelated", "/x", &["Shop"], 0),
+        ];
+
+        let hits = rank(candidates, "  ÓRDER ");
+
+        assert_eq!(names(&hits), ["Ordered items", "Shop orders", "Reorder", "List all", "Health"]);
     }
 
+    /// A tie goes to the one edited last, then to its name.
     #[test]
-    fn a_name_starting_with_the_search_comes_before_a_word_of_one() {
-        let hits = rank(library(), "fact");
+    fn a_tie_goes_to_the_request_edited_last_then_to_its_name() {
+        let candidates = vec![
+            candidate("Login b", "/", &[], 1),
+            candidate("Login a", "/", &[], 1),
+            candidate("Login new", "/", &[], 5),
+        ];
 
-        assert_eq!(
-            names(&hits),
-            ["Facture par id", "Créer une facture", "Lister les factures"]
-        );
+        let hits = rank(candidates, "login");
+
+        assert_eq!(names(&hits), ["Login new", "Login a", "Login b"]);
     }
 
+    /// Nothing typed lists the requests edited last, as many as fit beside the rest.
     #[test]
-    fn the_url_and_the_place_answer_after_the_name_accents_and_case_aside() {
-        assert_eq!(names(&rank(library(), "AUTH/LOG")), ["Login"]);
-        assert_eq!(names(&rank(library(), "supervision")), ["Santé"]);
-        assert_eq!(names(&rank(library(), "sante")), ["Santé"]);
-    }
-
-    #[test]
-    fn nothing_typed_lists_the_requests_edited_last() {
-        let hits = rank(library(), "  ");
-
-        assert_eq!(names(&hits)[..2], ["Santé", "Créer une facture"]);
-    }
-
-    #[test]
-    fn a_search_answering_nothing_answers_nothing() {
-        assert!(rank(library(), "graphql").is_empty());
-    }
-
-    #[test]
-    fn no_more_than_the_palette_shows() {
-        let many = (0..20)
-            .map(|index| candidate(&format!("GET {index}"), "/", &["C"], index))
+    fn nothing_typed_lists_the_requests_edited_last_up_to_the_most_shown() {
+        let candidates: Vec<Candidate> = (0..10)
+            .map(|hour| candidate(&format!("Request {hour}"), "/", &[], hour))
             .collect();
 
-        assert_eq!(rank(many, "get").len(), MAX_HITS);
+        let hits = rank(candidates, " ");
+
+        assert_eq!(hits.len(), MAX_HITS);
+        assert_eq!(names(&hits)[..2], ["Request 9", "Request 8"]);
     }
 }

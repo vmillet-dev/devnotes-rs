@@ -9,8 +9,8 @@ use std::time::Duration;
 use chrono::{DateTime, Local, NaiveDate, Utc};
 use engine::error::AppError;
 use engine::folders::board::{
-    BoardArrangement, BoardFrame, BoardNote, BoardPoint, BoardQuery, BoardScope, BoardView,
-    BoardZone, CardPlacement, PreviewLines, ZonePlacement,
+    BoardArrangement, BoardFrame, BoardNote, BoardPoint, BoardQuery, BoardScope, BoardView, BoardZone,
+    CardPlacement, PreviewLines, ZonePlacement,
 };
 use engine::folders::model::Folder;
 use i18n::{Message, keys};
@@ -25,7 +25,7 @@ use crate::services::preferences::Preferences;
 
 /// One key per space, not one map: arranging one space must not move the switch on the others.
 fn view_key(space_id: &str) -> String {
-    format!("devnotes.notes.view.{space_id}")
+    format!("notes.view.{space_id}")
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -131,9 +131,7 @@ impl BoardState {
             day: now.with_timezone(&Local).date_naive(),
             revision,
         });
-        let changed = self
-            .cell
-            .update(|params| api::board::view(backend, query(params, now)));
+        let changed = self.cell.update(|params| api::board::view(backend, query(params, now)));
         if changed && let Some(view) = self.cell.value() {
             release(&mut self.staged, view);
             let held = membership(view);
@@ -165,9 +163,7 @@ impl BoardState {
 
     /// Where the card sits once the drops have had their say: a zone, or `None` for the ground.
     pub fn sitting_in<'a>(&'a self, note_id: &str, in_view: Option<&'a str>) -> Option<&'a str> {
-        self.filing
-            .get(note_id)
-            .map_or(in_view, |folder| folder.as_deref())
+        self.filing.get(note_id).map_or(in_view, |folder| folder.as_deref())
     }
 
     /// A band drawn on the ground, held until it is named.
@@ -191,18 +187,9 @@ impl BoardState {
         if name.is_empty() {
             return;
         }
-        let pending = api::folders::create(
-            backend,
-            place.space_id.clone(),
-            place.root_id.clone(),
-            name.to_owned(),
-        );
-        self.making = Some(Making {
-            root_id: place.root_id.clone(),
-            frame,
-            name: name.to_owned(),
-            pending,
-        });
+        let pending =
+            api::folders::create(backend, place.space_id.clone(), place.root_id.clone(), name.to_owned());
+        self.making = Some(Making { root_id: place.root_id.clone(), frame, name: name.to_owned(), pending });
     }
 
     /// Once a frame, shown or not: the staged layout written once its time comes, the answers
@@ -247,11 +234,7 @@ impl BoardState {
                 self.staged = Staged::default();
                 self.arrangements += 1;
                 revision.bump();
-                Some(Reversible::Arrangement {
-                    root_id,
-                    previous: done.previous,
-                    moved: done.moved,
-                })
+                Some(Reversible::Arrangement { root_id, previous: done.previous, moved: done.moved })
             }
             Err(error) => {
                 errors.report(keys::errors::BOARD_ARRANGE_FAILED, &error);
@@ -262,58 +245,39 @@ impl BoardState {
 
     fn adopt_drops(&mut self, revision: &mut Revision, errors: &mut ErrorNotifier) {
         let filing = &mut self.filing;
-        self.filings
-            .retain_mut(|(note_id, pending)| match pending.poll() {
-                None => true,
-                Some(Ok(_)) => {
-                    revision.bump();
-                    false
-                }
-                Some(Err(error)) => {
-                    filing.remove(note_id.as_str());
-                    errors.report(keys::errors::FILE_FAILED, &error);
-                    false
-                }
-            });
+        self.filings.retain_mut(|(note_id, pending)| match pending.poll() {
+            None => true,
+            Some(Ok(_)) => {
+                revision.bump();
+                false
+            }
+            Some(Err(error)) => {
+                filing.remove(note_id.as_str());
+                errors.report(keys::errors::FILE_FAILED, &error);
+                false
+            }
+        });
     }
 
     /// The folder made, its frame written straight through: a frame staged for a folder the
     /// next view has only just heard of would be let go of.
-    fn adopt_made(
-        &mut self,
-        backend: &Backend,
-        revision: &mut Revision,
-        errors: &mut ErrorNotifier,
-    ) {
+    fn adopt_made(&mut self, backend: &Backend, revision: &mut Revision, errors: &mut ErrorNotifier) {
         let Some(making) = &mut self.making else {
             return;
         };
         let Some(answer) = making.pending.poll() else {
             return;
         };
-        let Making {
-            root_id,
-            frame,
-            name,
-            ..
-        } = self.making.take().expect("polled just above");
+        let Making { root_id, frame, name, .. } = self.making.take().expect("polled just above");
         match answer {
             Ok(folder) => {
-                let zone = ZonePlacement {
-                    folder_id: folder.id,
-                    frame,
-                };
-                self.saving.push(api::board::save_layout(
-                    backend,
-                    root_id,
-                    vec![zone],
-                    Vec::new(),
-                ));
+                let zone = ZonePlacement { folder_id: folder.id, frame };
+                self.saving
+                    .push(api::board::save_layout(backend, root_id, vec![zone], Vec::new()));
                 revision.bump();
             }
             Err(error) => {
-                let failed =
-                    Message::new(keys::errors::FOLDER_CREATE_FAILED).with("name", name.as_str());
+                let failed = Message::new(keys::errors::FOLDER_CREATE_FAILED).with("name", name.as_str());
                 errors.report_message(failed, &error);
             }
         }
@@ -331,30 +295,20 @@ impl BoardState {
 
     fn stage(&mut self, place: &Place, now: f64) -> &mut Staged {
         if self.staged.root_id != place.root_id {
-            self.staged = Staged {
-                root_id: place.root_id.clone(),
-                ..Staged::default()
-            };
+            self.staged = Staged { root_id: place.root_id.clone(), ..Staged::default() };
         }
         self.staged.due = Some(now + f64::from(crate::theme::motion::LAYOUT_SAVE));
         &mut self.staged
     }
 
     /// The board on screen put back in order, as far as `scope` allows.
-    pub fn arrange(
-        &mut self,
-        backend: &Backend,
-        place: &Place,
-        scope: BoardScope,
-        lines: PreviewLines,
-    ) {
-        let pending = api::board::arrange(
-            backend,
-            place.space_id.clone(),
-            place.root_id.clone(),
-            scope,
-            lines,
-        );
+    pub fn arrange(&mut self, backend: &Backend, place: &Place, scope: BoardScope, lines: PreviewLines) {
+        // What the hand moved is not lost with the staged places: the queue writes it first.
+        if self.staged.due.take().is_some() {
+            self.saving.push(save(backend, &self.staged));
+        }
+        let pending =
+            api::board::arrange(backend, place.space_id.clone(), place.root_id.clone(), scope, lines);
         self.arranging = Some((place.root_id.clone(), pending));
     }
 
@@ -371,20 +325,12 @@ impl BoardState {
 
     /// The zone's frame as it is now: a move staged lies over the view's.
     pub fn frame(&self, zone: &BoardZone) -> BoardFrame {
-        self.staged
-            .frames
-            .get(&zone.folder.id)
-            .copied()
-            .unwrap_or(zone.frame)
+        self.staged.frames.get(&zone.folder.id).copied().unwrap_or(zone.frame)
     }
 
     /// Where a loose card sits now, a move staged over the view's.
     pub fn place(&self, entry: &BoardNote) -> Option<BoardPoint> {
-        self.staged
-            .places
-            .get(&entry.note.id)
-            .copied()
-            .or(entry.position)
+        self.staged.places.get(&entry.note.id).copied().or(entry.position)
     }
 
     pub fn view(&self) -> Option<&BoardView> {
@@ -398,41 +344,29 @@ impl BoardState {
     /// Every card the board draws, dimmed ones included, zone by zone and then the ground: the
     /// order the arrows walk and a `Shift`-click ranges over.
     pub fn cards(&self) -> impl Iterator<Item = &BoardNote> {
-        self.view().into_iter().flat_map(|view| {
-            view.zones
-                .iter()
-                .flat_map(|zone| &zone.notes)
-                .chain(&view.loose)
-        })
+        self.view()
+            .into_iter()
+            .flat_map(|view| view.zones.iter().flat_map(|zone| &zone.notes).chain(&view.loose))
     }
 
     /// How many notes the criteria leave lit; `None` while nothing dims anything.
     pub fn matched(&self) -> Option<u32> {
-        self.view()
-            .filter(|view| view.is_filtering)
-            .map(|view| view.matched)
+        self.view().filter(|view| view.is_filtering).map(|view| view.matched)
     }
 }
 
 /// A place the view agrees with is dropped; one it says nothing about is kept — a card dropped a
 /// moment ago is exactly what the overlay is for.
 fn release(staged: &mut Staged, view: &BoardView) {
-    let frames: HashMap<&str, BoardFrame> = view
-        .zones
-        .iter()
-        .map(|zone| (zone.folder.id.as_str(), zone.frame))
-        .collect();
-    staged
-        .frames
-        .retain(|id, frame| frames.get(id.as_str()) != Some(frame));
+    let frames: HashMap<&str, BoardFrame> =
+        view.zones.iter().map(|zone| (zone.folder.id.as_str(), zone.frame)).collect();
+    staged.frames.retain(|id, frame| frames.get(id.as_str()) != Some(frame));
     let places: HashMap<&str, BoardPoint> = view
         .loose
         .iter()
         .filter_map(|entry| Some((entry.note.id.as_str(), entry.position?)))
         .collect();
-    staged
-        .places
-        .retain(|id, at| places.get(id.as_str()) != Some(at));
+    staged.places.retain(|id, at| places.get(id.as_str()) != Some(at));
 }
 
 /// Every card of the view, by the zone it is drawn in, `None` for the ground.
@@ -444,11 +378,7 @@ fn membership(view: &BoardView) -> HashMap<&str, Option<&str>> {
                 .iter()
                 .map(|entry| (entry.note.id.as_str(), Some(zone.folder.id.as_str())))
         })
-        .chain(
-            view.loose
-                .iter()
-                .map(|entry| (entry.note.id.as_str(), None)),
-        )
+        .chain(view.loose.iter().map(|entry| (entry.note.id.as_str(), None)))
         .collect()
 }
 
@@ -456,28 +386,18 @@ fn save(backend: &Backend, staged: &Staged) -> Pending<()> {
     let zones = staged
         .frames
         .iter()
-        .map(|(folder_id, frame)| ZonePlacement {
-            folder_id: folder_id.clone(),
-            frame: *frame,
-        })
+        .map(|(folder_id, frame)| ZonePlacement { folder_id: folder_id.clone(), frame: *frame })
         .collect();
     let cards = staged
         .places
         .iter()
-        .map(|(note_id, position)| CardPlacement {
-            note_id: note_id.clone(),
-            position: *position,
-        })
+        .map(|(note_id, position)| CardPlacement { note_id: note_id.clone(), position: *position })
         .collect();
     api::board::save_layout(backend, staged.root_id.clone(), zones, cards)
 }
 
 fn query(params: Params, now: DateTime<Utc>) -> BoardQuery {
-    let Criteria {
-        search,
-        filter,
-        facets,
-    } = params.criteria;
+    let Criteria { search, filter, facets } = params.criteria;
     BoardQuery {
         space_id: params.place.space_id,
         root_id: params.place.root_id,
@@ -523,10 +443,7 @@ mod tests {
             engine::folders::create_folder(engine, &draft)
         })
         .unwrap();
-        let place = Place {
-            space_id: note.space_id.clone(),
-            root_id: None,
-        };
+        let place = Place { space_id: note.space_id.clone(), root_id: None };
         (backend, profile, place, folder.id)
     }
 
@@ -538,7 +455,7 @@ mod tests {
 
         assert_eq!(Mode::read(&preferences, "a"), Mode::Board);
         assert_eq!(Mode::read(&preferences, "b"), Mode::List);
-        preferences.set("devnotes.notes.view.b", "grid");
+        preferences.set("notes.view.b", "grid");
         assert_eq!(Mode::read(&preferences, "b"), Mode::List);
     }
 
@@ -547,14 +464,8 @@ mod tests {
         let (backend, _profile) = testing::unlocked();
         let kept = testing::note(&backend, "psql prod");
         testing::note(&backend, "curl health");
-        let place = Place {
-            space_id: kept.space_id.clone(),
-            root_id: None,
-        };
-        let criteria = Criteria {
-            search: "psql".into(),
-            ..Criteria::default()
-        };
+        let place = Place { space_id: kept.space_id.clone(), root_id: None };
+        let criteria = Criteria { search: "psql".into(), ..Criteria::default() };
         let mut state = BoardState::default();
         for _ in 0..2 {
             state.update(
@@ -581,12 +492,7 @@ mod tests {
         let mut state = BoardState::default();
         read(&mut state, &backend, &place, revision);
         let card = state.view().unwrap().loose[0].note.id.clone();
-        let moved = BoardFrame {
-            x: 400,
-            y: 300,
-            width: 300,
-            height: 260,
-        };
+        let moved = BoardFrame { x: 400, y: 300, width: 300, height: 260 };
         let at = BoardPoint { x: 40, y: 600 };
         let mut frame = |state: &mut BoardState, revision: &mut Revision, time: f64| {
             testing::frame(&ctx, time, |_| {});
@@ -599,11 +505,7 @@ mod tests {
         frame(&mut state, &mut revision, 0.1);
         state.move_card(&place, card.clone(), at, 0.2);
         frame(&mut state, &mut revision, 0.5);
-        assert_eq!(
-            revision,
-            Revision::default(),
-            "nothing written while the hand moves"
-        );
+        assert_eq!(revision, Revision::default(), "nothing written while the hand moves");
         assert_eq!(state.frame(&state.view().unwrap().zones[0]), moved);
 
         frame(&mut state, &mut revision, 0.7);
@@ -614,6 +516,25 @@ mod tests {
         assert_eq!(view.zones[0].frame, moved);
         assert_eq!(view.loose[0].position, Some(at));
         assert!(state.staged.frames.is_empty() && state.staged.places.is_empty());
+    }
+
+    #[test]
+    fn aligning_at_once_keeps_the_zone_the_hand_just_moved() {
+        let (backend, _profile, place, folder) = space_of_one_zone();
+        let ctx = egui::Context::default();
+        let mut errors = ErrorNotifier::default();
+        let mut revision = Revision::default();
+        let mut state = BoardState::default();
+        read(&mut state, &backend, &place, revision);
+        let moved = BoardFrame { x: 400, y: 300, width: 300, height: 260 };
+
+        state.move_zone(&place, folder, moved, 0.0);
+        state.arrange(&backend, &place, BoardScope::LooseCards, PreviewLines::default());
+        backend.settle();
+        state.write(&ctx, &backend, &mut revision, &mut errors);
+        read(&mut state, &backend, &place, revision);
+
+        assert_eq!(state.frame(&state.view().unwrap().zones[0]), moved);
     }
 
     #[test]
@@ -629,28 +550,17 @@ mod tests {
         engine::db::run_here(backend.engine(), {
             let folder = folder.clone();
             move |engine| {
-                let zone = ZonePlacement {
-                    folder_id: folder,
-                    frame: far,
-                };
+                let zone = ZonePlacement { folder_id: folder, frame: far };
                 engine::folders::save_board_layout(engine, None, &[zone], &Vec::new())
             }
         })
         .unwrap();
 
-        state.arrange(
-            &backend,
-            &place,
-            BoardScope::Everything,
-            PreviewLines::default(),
-        );
+        state.arrange(&backend, &place, BoardScope::Everything, PreviewLines::default());
         backend.settle();
         let done = state.write(&ctx, &backend, &mut revision, &mut errors);
 
-        let Some(Reversible::Arrangement {
-            previous, moved, ..
-        }) = done
-        else {
+        let Some(Reversible::Arrangement { previous, moved, .. }) = done else {
             panic!("an arrangement answered");
         };
         assert_eq!(moved, 1);

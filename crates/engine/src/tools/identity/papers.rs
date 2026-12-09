@@ -45,10 +45,7 @@ fn grouped(text: &str, sizes: &[usize], separator: &str) -> String {
     let mut rest = text;
     let mut groups = Vec::new();
     for size in sizes {
-        let at = rest
-            .char_indices()
-            .nth(*size)
-            .map_or(rest.len(), |(at, _)| at);
+        let at = rest.char_indices().nth(*size).map_or(rest.len(), |(at, _)| at);
         let (group, after) = rest.split_at(at);
         groups.push(group);
         rest = after;
@@ -61,19 +58,11 @@ fn grouped(text: &str, sizes: &[usize], separator: &str) -> String {
 
 /// A digit that is not `0`, then the others.
 fn number(draw: &mut Draw, count: usize) -> String {
-    format!(
-        "{}{}",
-        draw.between(1, 9),
-        digits(draw, count.saturating_sub(1))
-    )
+    format!("{}{}", draw.between(1, 9), digits(draw, count.saturating_sub(1)))
 }
 
 /// A body drawn again until its key is a digit: modulo 11 leaves 10 once in eleven.
-fn keyed(
-    draw: &mut Draw,
-    body: impl Fn(&mut Draw) -> String,
-    key: fn(&str) -> Option<u32>,
-) -> String {
+fn keyed(draw: &mut Draw, body: impl Fn(&mut Draw) -> String, key: fn(&str) -> Option<u32>) -> String {
     loop {
         let body = body(draw);
         if let Some(key) = key(&body) {
@@ -108,32 +97,17 @@ fn french(bearer: &Bearer<'_>, draw: &mut Draw) -> Vec<Identifier> {
         draw.between(1, 999)
     );
     let key = numbers::nir_key(&thirteen);
-    vec![one(
-        IdentifierKind::Nir,
-        format!("{} {key}", grouped(&thirteen, &[1, 2, 2, 2, 3, 3], " ")),
-    )]
+    vec![one(IdentifierKind::Nir, format!("{} {key}", grouped(&thirteen, &[1, 2, 2, 2, 3, 3], " ")))]
 }
 
 fn birth_digits(bearer: &Bearer<'_>) -> String {
-    format!(
-        "{:02}{:02}{:02}",
-        bearer.year.rem_euclid(100),
-        bearer.month,
-        bearer.day
-    )
+    format!("{:02}{:02}{:02}", bearer.year.rem_euclid(100), bearer.month, bearer.day)
 }
 
 fn belgian(bearer: &Bearer<'_>, draw: &mut Draw) -> Vec<Identifier> {
     let nine = format!("{}{}", birth_digits(bearer), serial_of(bearer.sex, draw, 3));
     let key = numbers::belgian_national_key(&nine, bearer.year >= 2000);
-    vec![one(
-        IdentifierKind::Nrn,
-        format!(
-            "{}-{}.{key}",
-            grouped(&nine[..6], &[2, 2, 2], "."),
-            &nine[6..]
-        ),
-    )]
+    vec![one(IdentifierKind::Nrn, format!("{}-{}.{key}", grouped(&nine[..6], &[2, 2, 2], "."), &nine[6..]))]
 }
 
 /// Eleven digits, the first not `0`, where one digit is there twice and one is not there.
@@ -149,23 +123,14 @@ fn german(draw: &mut Draw) -> Vec<Identifier> {
         let other = ten.iter().position(|digit| *digit != 0).unwrap_or(1);
         ten.swap(0, other);
     }
-    let body: String = ten
-        .iter()
-        .filter_map(|digit| char::from_digit(*digit, 10))
-        .collect();
+    let body: String = ten.iter().filter_map(|digit| char::from_digit(*digit, 10)).collect();
     let whole = format!("{body}{}", numbers::mod_11_10(&body));
-    vec![one(
-        IdentifierKind::SteuerId,
-        grouped(&whole, &[2, 3, 3, 3], " "),
-    )]
+    vec![one(IdentifierKind::SteuerId, grouped(&whole, &[2, 3, 3, 3], " "))]
 }
 
 fn spanish(draw: &mut Draw) -> Vec<Identifier> {
     let number = u32::try_from(draw.between(1_000_000, 99_999_999)).unwrap_or(1_000_000);
-    vec![one(
-        IdentifierKind::Dni,
-        format!("{number:08}{}", numbers::dni_letter(number)),
-    )]
+    vec![one(IdentifierKind::Dni, format!("{number:08}{}", numbers::dni_letter(number)))]
 }
 
 fn italian(bearer: &Bearer<'_>) -> Vec<Identifier> {
@@ -176,10 +141,7 @@ fn italian(bearer: &Bearer<'_>) -> Vec<Identifier> {
         female: bearer.sex == Sex::Female,
         place: bearer.born_in.code,
     };
-    vec![one(
-        IdentifierKind::CodiceFiscale,
-        numbers::codice_fiscale(bearer.surname, bearer.given, &born),
-    )]
+    vec![one(IdentifierKind::CodiceFiscale, numbers::codice_fiscale(bearer.surname, bearer.given, &born))]
 }
 
 fn portuguese_number(first: &[u32], draw: &mut Draw) -> String {
@@ -189,19 +151,13 @@ fn portuguese_number(first: &[u32], draw: &mut Draw) -> String {
 }
 
 fn dutch(draw: &mut Draw) -> Vec<Identifier> {
-    vec![one(
-        IdentifierKind::Bsn,
-        keyed(draw, |draw| number(draw, 8), numbers::dutch_citizen_key),
-    )]
+    vec![one(IdentifierKind::Bsn, keyed(draw, |draw| number(draw, 8), numbers::dutch_citizen_key))]
 }
 
 fn swiss(draw: &mut Draw) -> Vec<Identifier> {
     let twelve = format!("756{}", digits(draw, 9));
     let whole = format!("{twelve}{}", numbers::ean_13_key(&twelve));
-    vec![one(
-        IdentifierKind::Ahv,
-        grouped(&whole, &[3, 4, 4, 2], "."),
-    )]
+    vec![one(IdentifierKind::Ahv, grouped(&whole, &[3, 4, 4, 2], "."))]
 }
 
 /// ⚠️ No key: two letters the administration uses, six digits and a letter from A to D.
@@ -210,11 +166,7 @@ fn british(draw: &mut Draw) -> Vec<Identifier> {
     const SECOND: &[u8] = b"ABCEGHJKLMNPRSTWXYZ";
     const NEVER: &[&str] = &["BG", "GB", "KN", "NK", "NT", "TN", "ZZ"];
     let prefix = loop {
-        let prefix = format!(
-            "{}{}",
-            char::from(*draw.pick(FIRST)),
-            char::from(*draw.pick(SECOND))
-        );
+        let prefix = format!("{}{}", char::from(*draw.pick(FIRST)), char::from(*draw.pick(SECOND)));
         if !NEVER.contains(&prefix.as_str()) {
             break prefix;
         }
@@ -242,35 +194,22 @@ fn polish(bearer: &Bearer<'_>, draw: &mut Draw) -> Vec<Identifier> {
             Sex::Female => draw.below(5) * 2,
         }
     );
-    vec![one(
-        IdentifierKind::Pesel,
-        format!("{ten}{}", numbers::pesel_key(&ten)),
-    )]
+    vec![one(IdentifierKind::Pesel, format!("{ten}{}", numbers::pesel_key(&ten)))]
 }
 
 fn swedish(bearer: &Bearer<'_>, draw: &mut Draw) -> Vec<Identifier> {
     let nine = format!("{}{}", birth_digits(bearer), serial_of(bearer.sex, draw, 3));
     let whole = numbers::with_luhn(&nine);
     // A plus sign where there was a hyphen, from the year one turns a hundred.
-    let separator = if bearer.this_year - bearer.year >= 100 {
-        '+'
-    } else {
-        '-'
-    };
-    vec![one(
-        IdentifierKind::Personnummer,
-        format!("{}{separator}{}", &whole[..6], &whole[6..]),
-    )]
+    let separator = if bearer.this_year - bearer.year >= 100 { '+' } else { '-' };
+    vec![one(IdentifierKind::Personnummer, format!("{}{separator}{}", &whole[..6], &whole[6..]))]
 }
 
 /// ⚠️ Harmless by construction: `987-65-4320` to `4329` are the ten numbers kept for
 /// advertisements, and a Canadian number starting with `0` is one Canada does not give.
 fn north_american(country: Country, draw: &mut Draw) -> Vec<Identifier> {
     if country == Country::Us {
-        return vec![one(
-            IdentifierKind::Ssn,
-            format!("987-65-432{}", draw.below(10)),
-        )];
+        return vec![one(IdentifierKind::Ssn, format!("987-65-432{}", draw.below(10)))];
     }
     let whole = numbers::with_luhn(&format!("0{}", digits(draw, 7)));
     vec![one(IdentifierKind::Sin, grouped(&whole, &[3, 3, 3], " "))]
@@ -300,10 +239,7 @@ fn french_firm(draw: &mut Draw) -> Vec<Identifier> {
     let establishment = numbers::with_luhn(&format!("{siren}000{}", draw.between(1, 9)));
     vec![
         one(IdentifierKind::Siren, grouped(&siren, &[3, 3, 3], " ")),
-        one(
-            IdentifierKind::Siret,
-            grouped(&establishment, &[3, 3, 3, 5], " "),
-        ),
+        one(IdentifierKind::Siret, grouped(&establishment, &[3, 3, 3, 5], " ")),
         one(IdentifierKind::Vat, numbers::french_vat(&siren)),
     ]
 }
@@ -318,35 +254,23 @@ fn belgian_firm(draw: &mut Draw) -> Vec<Identifier> {
 
 fn german_firm(draw: &mut Draw) -> Vec<Identifier> {
     let eight = number(draw, 8);
-    vec![one(
-        IdentifierKind::UstIdNr,
-        format!("DE{eight}{}", numbers::mod_11_10(&eight)),
-    )]
+    vec![one(IdentifierKind::UstIdNr, format!("DE{eight}{}", numbers::mod_11_10(&eight)))]
 }
 
 fn spanish_firm(draw: &mut Draw) -> Vec<Identifier> {
     // `B` is a limited company, whose control is a digit; other letters take a letter.
     let seven = digits(draw, 7);
-    vec![one(
-        IdentifierKind::NifEs,
-        format!("B{seven}{}", numbers::spanish_company_key(&seven)),
-    )]
+    vec![one(IdentifierKind::NifEs, format!("B{seven}{}", numbers::spanish_company_key(&seven)))]
 }
 
 fn dutch_firm(draw: &mut Draw) -> Vec<Identifier> {
     let rsin = keyed(draw, |draw| number(draw, 8), numbers::dutch_citizen_key);
-    vec![
-        one(IdentifierKind::Kvk, number(draw, 8)),
-        one(IdentifierKind::Btw, format!("NL{rsin}B01")),
-    ]
+    vec![one(IdentifierKind::Kvk, number(draw, 8)), one(IdentifierKind::Btw, format!("NL{rsin}B01"))]
 }
 
 fn swiss_firm(draw: &mut Draw) -> Vec<Identifier> {
     let whole = keyed(draw, |draw| number(draw, 8), numbers::swiss_company_key);
-    vec![one(
-        IdentifierKind::Uid,
-        format!("CHE-{}", grouped(&whole, &[3, 3, 3], ".")),
-    )]
+    vec![one(IdentifierKind::Uid, format!("CHE-{}", grouped(&whole, &[3, 3, 3], ".")))]
 }
 
 fn british_firm(draw: &mut Draw) -> Vec<Identifier> {
@@ -354,10 +278,7 @@ fn british_firm(draw: &mut Draw) -> Vec<Identifier> {
     let whole = format!("{seven}{}", numbers::british_vat_key(&seven));
     vec![
         one(IdentifierKind::Crn, format!("0{}", number(draw, 7))),
-        one(
-            IdentifierKind::GbVat,
-            format!("GB {}", grouped(&whole, &[3, 4, 2], " ")),
-        ),
+        one(IdentifierKind::GbVat, format!("GB {}", grouped(&whole, &[3, 4, 2], " "))),
     ]
 }
 
@@ -366,26 +287,15 @@ fn polish_firm(draw: &mut Draw) -> Vec<Identifier> {
     let eight = number(draw, 8);
     vec![
         one(IdentifierKind::Nip, grouped(&nip, &[3, 3, 2, 2], "-")),
-        one(
-            IdentifierKind::Regon,
-            format!("{eight}{}", numbers::regon_key(&eight)),
-        ),
+        one(IdentifierKind::Regon, format!("{eight}{}", numbers::regon_key(&eight))),
     ]
 }
 
 fn swedish_firm(draw: &mut Draw) -> Vec<Identifier> {
     // A limited company starts with 5, and its third digit is never under 2.
-    let whole = numbers::with_luhn(&format!(
-        "5{}{}{}",
-        draw.below(10),
-        draw.between(2, 9),
-        digits(draw, 6)
-    ));
+    let whole = numbers::with_luhn(&format!("5{}{}{}", draw.below(10), draw.between(2, 9), digits(draw, 6)));
     vec![
-        one(
-            IdentifierKind::Orgnr,
-            format!("{}-{}", &whole[..6], &whole[6..]),
-        ),
+        one(IdentifierKind::Orgnr, format!("{}-{}", &whole[..6], &whole[6..])),
         one(IdentifierKind::Moms, format!("SE{whole}01")),
     ]
 }
@@ -396,10 +306,7 @@ pub(super) fn firm(country: Country, draw: &mut Draw) -> Vec<Identifier> {
         Country::Be => belgian_firm(draw),
         Country::De => german_firm(draw),
         Country::Es => spanish_firm(draw),
-        Country::It => vec![one(
-            IdentifierKind::PartitaIva,
-            numbers::with_luhn(&number(draw, 10)),
-        )],
+        Country::It => vec![one(IdentifierKind::PartitaIva, numbers::with_luhn(&number(draw, 10)))],
         Country::Pt => vec![one(IdentifierKind::Nipc, portuguese_number(&[5], draw))],
         Country::Nl => dutch_firm(draw),
         Country::Ch => swiss_firm(draw),
@@ -538,11 +445,7 @@ fn bban(country: Country, code: &str, draw: &mut Draw) -> String {
             format!("{nineteen}{key}")
         }
         Country::Nl => {
-            let account = keyed(
-                draw,
-                |draw| format!("0{}", digits(draw, 8)),
-                numbers::dutch_account_key,
-            );
+            let account = keyed(draw, |draw| format!("0{}", digits(draw, 8)), numbers::dutch_account_key);
             format!("{code}{account}")
         }
         Country::Ch => format!("{code}{}", digits(draw, 12)),
@@ -561,10 +464,7 @@ fn bban(country: Country, code: &str, draw: &mut Draw) -> String {
 fn local(country: Country, code: &str, bban: &str, draw: &mut Draw) -> Vec<Identifier> {
     match country {
         Country::Gb => vec![
-            one(
-                IdentifierKind::SortCode,
-                grouped(&bban[4..10], &[2, 2, 2], "-"),
-            ),
+            one(IdentifierKind::SortCode, grouped(&bban[4..10], &[2, 2, 2], "-")),
             one(IdentifierKind::AccountNumber, bban[10..].to_owned()),
         ],
         Country::Us => vec![
@@ -572,10 +472,7 @@ fn local(country: Country, code: &str, bban: &str, draw: &mut Draw) -> Vec<Ident
             one(IdentifierKind::AccountNumber, number(draw, 10)),
         ],
         Country::Ca => vec![
-            one(
-                IdentifierKind::TransitNumber,
-                format!("{}-{code}", digits(draw, 5)),
-            ),
+            one(IdentifierKind::TransitNumber, format!("{}-{code}", digits(draw, 5))),
             one(IdentifierKind::AccountNumber, number(draw, 7)),
         ],
         _ => Vec::new(),
@@ -624,4 +521,53 @@ mod tests {
     }
 
     use super::*;
+
+    fn drawn<T>(make: impl Fn(&mut Draw) -> T) -> Vec<T> {
+        (0..500).map(|seed| make(&mut Draw::new(seed))).collect()
+    }
+
+    /// Odd for a man, even for a woman, of as many digits as asked, every one of them drawn.
+    #[test]
+    fn a_serial_says_the_sex_by_its_parity() {
+        let serials = |sex: Sex| -> std::collections::BTreeSet<String> {
+            drawn(|draw| serial_of(sex, draw, 1)).into_iter().collect()
+        };
+
+        assert_eq!(serials(Sex::Male), ["1", "3", "5", "7"].map(str::to_owned).into());
+        assert_eq!(serials(Sex::Female), ["2", "4", "6", "8"].map(str::to_owned).into());
+        assert!(
+            drawn(|draw| serial_of(Sex::Male, draw, 3))
+                .iter()
+                .all(|serial| serial.len() == 3)
+        );
+    }
+
+    /// The doubled digit and the one that is not there move, and the others are shuffled.
+    #[test]
+    fn a_german_number_is_drawn_whole() {
+        let bodies: Vec<Vec<char>> = drawn(|draw| german(draw).remove(0).value)
+            .iter()
+            .map(|number| number.chars().filter(char::is_ascii_digit).take(10).collect())
+            .collect();
+        let twice_at: std::collections::BTreeSet<usize> = bodies
+            .iter()
+            .filter_map(|body| (0..10).rev().find(|at| body[..*at].contains(&body[*at])))
+            .collect();
+
+        assert!(twice_at.len() > 5, "{twice_at:?}");
+        let opening: std::collections::BTreeSet<&[char]> = bodies.iter().map(|body| &body[..4]).collect();
+        assert!(opening.len() > 300, "{}", opening.len());
+    }
+
+    /// Two letters the administration uses, and none of the seven pairs it keeps aside.
+    #[test]
+    fn a_british_number_never_starts_with_a_pair_kept_aside() {
+        for number in drawn(|draw| british(draw).remove(0).value) {
+            assert!(!["BG", "GB", "KN", "NK", "NT", "TN", "ZZ"].contains(&&number[..2]), "{number}");
+            assert!(
+                !number[..2].contains(['D', 'F', 'I', 'Q', 'U', 'V']) && !number[1..2].contains('O'),
+                "{number}"
+            );
+        }
+    }
 }

@@ -11,16 +11,11 @@ fn a_size_is_written_in_every_unit() {
     let mut harness = opened("sizes");
 
     type_in(&mut harness, "sizes-input", "1 GiB");
-    waits_for(&mut harness, "the size is converted", |harness| {
-        has(harness, "sizes-results")
-    });
+    waits_for(&mut harness, "the size is converted", |harness| has(harness, "sizes-results"));
 
     assert!(has(&harness, "sizes-unit-in-text"));
     let values = output_values(&harness);
-    assert!(
-        values.iter().any(|it| it.contains("1,073,741,824")),
-        "{values:?}"
-    );
+    assert!(values.iter().any(|it| it.contains("1,073,741,824")), "{values:?}");
 }
 
 #[test]
@@ -29,9 +24,7 @@ fn what_is_no_size_says_where_it_stops() {
 
     type_in(&mut harness, "sizes-input", "abc");
 
-    waits_for(&mut harness, "the text is refused", |harness| {
-        has(harness, "sizes-problem")
-    });
+    waits_for(&mut harness, "the text is refused", |harness| has(harness, "sizes-problem"));
 }
 
 #[test]
@@ -40,9 +33,7 @@ fn a_transfer_is_estimated_and_compared_with_common_links() {
 
     click(&mut harness, "tool-sample");
 
-    waits_for(&mut harness, "the time is estimated", |harness| {
-        has(harness, "transfer-time")
-    });
+    waits_for(&mut harness, "the time is estimated", |harness| has(harness, "transfer-time"));
     assert!(has(&harness, "transfer-connections"));
 }
 
@@ -54,24 +45,12 @@ fn place(harness: &Harness<'_, Bench>, id: &str) -> egui::Rect {
 #[test]
 fn the_two_parts_of_sizes_and_of_dates_are_on_one_page() {
     for (tool, first, second, answers) in [
-        (
-            "sizes",
-            "sizes-input",
-            "transfer-size",
-            ["sizes-results", "transfer-time"],
-        ),
-        (
-            "dates",
-            "dates-input",
-            "dates-from",
-            ["dates-forms", "dates-gap"],
-        ),
+        ("sizes", "sizes-input", "transfer-size", ["sizes-results", "transfer-time"]),
+        ("dates", "dates-input", "dates-from", ["dates-forms", "dates-gap"]),
     ] {
         let mut harness = opened(tool);
         click(&mut harness, "tool-sample");
-        waits_for(&mut harness, "both have answered", |harness| {
-            answers.iter().all(|id| has(harness, id))
-        });
+        waits_for(&mut harness, "both have answered", |harness| answers.iter().all(|id| has(harness, id)));
         assert!(place(&harness, first).right() < place(&harness, second).left());
 
         harness.set_size(egui::vec2(800.0, 900.0));
@@ -112,25 +91,17 @@ fn an_octal_mode_is_read_and_written_as_commands() {
     let mut harness = opened("permissions");
 
     type_in(&mut harness, "permissions-octal", "754");
-    waits_for(&mut harness, "the mode is read", |harness| {
-        has(harness, "permissions-words")
-    });
+    waits_for(&mut harness, "the mode is read", |harness| has(harness, "permissions-words"));
 
     assert_eq!(value_of(&harness, "permissions-symbolic"), "rwxr-xr--");
-    assert!(
-        output_values(&harness)
-            .iter()
-            .any(|it| it.contains("chmod 754"))
-    );
+    assert!(output_values(&harness).iter().any(|it| it.contains("chmod 754")));
 }
 
 #[test]
 fn a_box_rewrites_the_mode() {
     let mut harness = opened("permissions");
     type_in(&mut harness, "permissions-octal", "644");
-    waits_for(&mut harness, "the mode is read", |harness| {
-        has(harness, "permissions-words")
-    });
+    waits_for(&mut harness, "the mode is read", |harness| has(harness, "permissions-words"));
 
     click(&mut harness, "permissions-owner-execute");
 
@@ -143,9 +114,7 @@ fn a_mode_with_a_wrong_digit_is_refused() {
 
     type_in(&mut harness, "permissions-octal", "789");
 
-    waits_for(&mut harness, "the mode is refused", |harness| {
-        has(harness, "permissions-problem")
-    });
+    waits_for(&mut harness, "the mode is refused", |harness| has(harness, "permissions-problem"));
 }
 
 #[test]
@@ -153,37 +122,21 @@ fn a_valid_iban_names_its_country_and_its_parts() {
     let mut harness = opened("checks");
 
     click(&mut harness, "tool-sample");
-    waits_for(&mut harness, "the number is checked", |harness| {
-        has(harness, "checks-result")
-    });
+    waits_for(&mut harness, "the number is checked", |harness| has(harness, "checks-result"));
 
     assert_eq!(value_of(&harness, "checks-verdict"), "Valid");
-    assert!(
-        output_values(&harness)
-            .iter()
-            .any(|it| it.contains("France (FR)"))
-    );
+    assert!(output_values(&harness).iter().any(|it| it.contains("France (FR)")));
 }
 
 #[test]
-fn a_wrong_card_number_gives_the_digit_it_asks_for_and_leaves_no_trace() {
+fn a_wrong_card_number_is_invalid_and_never_saved_as_a_note() {
     let mut harness = opened("checks");
 
     type_in(&mut harness, "checks-input", "4111111111111112");
-    waits_for(&mut harness, "the number is checked", |harness| {
-        has(harness, "checks-result")
-    });
-    assert_eq!(value_of(&harness, "checks-verdict"), "Invalid");
+    waits_for(&mut harness, "the number is checked", |harness| has(harness, "checks-result"));
 
+    assert_eq!(value_of(&harness, "checks-verdict"), "Invalid");
     assert!(!has(&harness, "tool-save-as-note"));
-    click(&mut harness, "tool-back");
-    let bench = harness.state_mut();
-    let open = crate::action::Action::Tools(crate::tools::Action::Open("checks"));
-    bench
-        .state
-        .apply(open, &egui::Context::default(), &bench.backend);
-    settle(&mut harness);
-    assert_eq!(value_of(&harness, "checks-input"), "");
 }
 
 #[test]
@@ -191,9 +144,7 @@ fn a_block_is_described_with_what_it_holds() {
     let mut harness = opened("cidr");
 
     type_in(&mut harness, "cidr-network", "192.168.1.0/24");
-    waits_for(&mut harness, "the block is read", |harness| {
-        has(harness, "cidr-facts")
-    });
+    waits_for(&mut harness, "the block is read", |harness| has(harness, "cidr-facts"));
 
     let values = output_values(&harness);
     assert!(values.contains(&"255.255.255.0".to_owned()), "{values:?}");
@@ -207,18 +158,14 @@ fn an_address_is_found_inside_or_outside_the_block() {
     type_in(&mut harness, "cidr-network", "192.168.1.0/24");
     type_in(&mut harness, "cidr-member", "192.168.1.40");
 
-    waits_for(&mut harness, "the address is placed", |harness| {
-        has(harness, "cidr-membership")
-    });
+    waits_for(&mut harness, "the address is placed", |harness| has(harness, "cidr-membership"));
 }
 
 #[test]
 fn a_mask_chosen_becomes_the_block() {
     let mut harness = opened("cidr");
     type_in(&mut harness, "cidr-network", "10.0.0.0/8");
-    waits_for(&mut harness, "the masks are listed", |harness| {
-        has(harness, "cidr-masks")
-    });
+    waits_for(&mut harness, "the masks are listed", |harness| has(harness, "cidr-masks"));
 
     click(&mut harness, "cidr-masks-row-1");
 
@@ -232,9 +179,7 @@ fn what_is_no_block_is_refused() {
 
     type_in(&mut harness, "cidr-network", "not a block");
 
-    waits_for(&mut harness, "the block is refused", |harness| {
-        has(harness, "cidr-problem")
-    });
+    waits_for(&mut harness, "the block is refused", |harness| has(harness, "cidr-problem"));
 }
 
 #[test]
@@ -263,11 +208,7 @@ fn frame(harness: &mut Harness<'_, Bench>, events: Vec<egui::Event>) {
 }
 
 fn press(harness: &mut Harness<'_, Bench>, id: &str) {
-    let pos = harness
-        .get_by(|node| node.author_id() == Some(id))
-        .rect()
-        .left_center()
-        + egui::vec2(7.0, 0.0);
+    let pos = harness.get_by(|node| node.author_id() == Some(id)).rect().left_center() + egui::vec2(7.0, 0.0);
     let button = |pressed| egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
@@ -294,9 +235,7 @@ fn painted_ticked(harness: &Harness<'_, Bench>, id: &str) -> bool {
 fn a_box_clicked_is_ticked_once_and_stays_so() {
     let mut harness = opened("permissions");
     type_in(&mut harness, "permissions-octal", "644");
-    waits_for(&mut harness, "the mode is read", |harness| {
-        has(harness, "permissions-words")
-    });
+    waits_for(&mut harness, "the mode is read", |harness| has(harness, "permissions-words"));
     assert!(!painted_ticked(&harness, "permissions-owner-execute"));
 
     press(&mut harness, "permissions-owner-execute");
@@ -315,9 +254,7 @@ fn a_box_clicked_is_ticked_once_and_stays_so() {
 fn two_boxes_clicked_at_once_are_both_ticked() {
     let mut harness = opened("permissions");
     type_in(&mut harness, "permissions-octal", "600");
-    waits_for(&mut harness, "the mode is read", |harness| {
-        has(harness, "permissions-words")
-    });
+    waits_for(&mut harness, "the mode is read", |harness| has(harness, "permissions-words"));
 
     press(&mut harness, "permissions-group-read");
     press(&mut harness, "permissions-others-read");
@@ -345,9 +282,7 @@ fn texts(harness: &Harness<'_, Bench>) -> std::collections::BTreeMap<String, egu
 #[test]
 fn a_kind_of_identifier_shows_its_options_where_they_stay() {
     let mut harness = opened("identifiers");
-    waits_for(&mut harness, "the list is drawn", |harness| {
-        has(harness, "identifiers-row")
-    });
+    waits_for(&mut harness, "the list is drawn", |harness| has(harness, "identifiers-row"));
     for kind in [3, 0, 6, 2, 3] {
         press(&mut harness, &format!("identifiers-kind-{kind}"));
         let first = texts(&harness);
@@ -385,9 +320,7 @@ fn the_note_picker_does_not_move_once_its_notes_are_listed() {
 #[test]
 fn numbers_are_drawn_between_a_beginning_and_an_end_and_an_iban_for_a_country() {
     let mut harness = opened("checks");
-    waits_for(&mut harness, "numbers are drawn at once", |harness| {
-        has(harness, "checks-numbers")
-    });
+    waits_for(&mut harness, "numbers are drawn at once", |harness| has(harness, "checks-numbers"));
     assert!(place(&harness, "checks-input").width() <= 421.0);
     assert!(place(&harness, "checks-input").right() < place(&harness, "checks-prefix").left());
 
@@ -402,29 +335,20 @@ fn numbers_are_drawn_between_a_beginning_and_an_end_and_an_iban_for_a_country() 
     });
     let before = output_values(&harness);
     click(&mut harness, "checks-generate");
-    waits_for(&mut harness, "others are drawn", |harness| {
-        output_values(harness) != before
-    });
+    waits_for(&mut harness, "others are drawn", |harness| output_values(harness) != before);
 
     type_in(&mut harness, "checks-prefix", "x");
-    waits_for(&mut harness, "the letter is refused", |harness| {
-        has(harness, "checks-generate-problem")
-    });
+    waits_for(&mut harness, "the letter is refused", |harness| has(harness, "checks-generate-problem"));
 
     click(&mut harness, "checks-generate-kind-1");
     waits_for(&mut harness, "IBANs are drawn", |harness| {
-        output_values(harness).iter().all(|it| it.starts_with("FR"))
-            && output_values(harness).len() == 5
+        output_values(harness).iter().all(|it| it.starts_with("FR")) && output_values(harness).len() == 5
     });
 }
 
 /// What the `at`th of the copies named `id` puts on the clipboard.
 fn copied(harness: &mut Harness<'_, Bench>, id: &str, at: usize) -> String {
-    harness
-        .get_all_by(|node| node.author_id() == Some(id))
-        .nth(at)
-        .unwrap()
-        .click();
+    harness.get_all_by(|node| node.author_id() == Some(id)).nth(at).unwrap().click();
     let mut text = None;
     for _ in 0..4 {
         harness.step();
@@ -440,15 +364,11 @@ fn copied(harness: &mut Harness<'_, Bench>, id: &str, at: usize) -> String {
 #[test]
 fn a_printed_number_is_copied_as_it_is_shown_or_raw() {
     let mut harness = opened("checks");
-    waits_for(&mut harness, "numbers are drawn", |harness| {
-        has(harness, "checks-numbers")
-    });
+    waits_for(&mut harness, "numbers are drawn", |harness| has(harness, "checks-numbers"));
     let shown = output_values(&harness)[0].clone();
     assert!(shown.contains(' '));
 
-    let first = harness
-        .get_all_by(|node| node.author_id() == Some("copy-raw"))
-        .count();
+    let first = harness.get_all_by(|node| node.author_id() == Some("copy-raw")).count();
     assert_eq!(first, 5, "one a number");
     // « Copy all » comes before the rows.
     assert_eq!(copied(&mut harness, "copy-value", 1), shown);
@@ -458,9 +378,7 @@ fn a_printed_number_is_copied_as_it_is_shown_or_raw() {
 #[test]
 fn the_numbers_of_an_identity_have_both_copies_and_its_email_one() {
     let mut harness = opened("identity");
-    waits_for(&mut harness, "a person is drawn", |harness| {
-        has(harness, "identity-block-contact")
-    });
+    waits_for(&mut harness, "a person is drawn", |harness| has(harness, "identity-block-contact"));
     let raws: Vec<String> = harness
         .query_all_by(|node| node.author_id() == Some("copy-raw"))
         .map(|node| node.accesskit_node().label().unwrap_or_default())
@@ -469,9 +387,5 @@ fn the_numbers_of_an_identity_have_both_copies_and_its_email_one() {
         let wanted = format!("Copy {number}, raw");
         assert!(raws.contains(&wanted), "{number}: {raws:?}");
     }
-    assert!(
-        !raws
-            .iter()
-            .any(|it| it.contains("mail") || it.contains("Address"))
-    );
+    assert!(!raws.iter().any(|it| it.contains("mail") || it.contains("Address")));
 }

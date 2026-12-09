@@ -137,10 +137,7 @@ mod tests {
         assert_eq!(portal("Ctrl+Alt+P").as_deref(), Some("CTRL+ALT+p"));
         assert_eq!(gnome("Ctrl+Alt+P").as_deref(), Some("<Control><Alt>p"));
         assert_eq!(portal("Ctrl+Shift+F12").as_deref(), Some("CTRL+SHIFT+F12"));
-        assert_eq!(
-            gnome("Ctrl+Shift+F12").as_deref(),
-            Some("<Control><Shift>F12")
-        );
+        assert_eq!(gnome("Ctrl+Shift+F12").as_deref(), Some("<Control><Shift>F12"));
     }
 
     #[test]
@@ -149,10 +146,7 @@ mod tests {
         assert_eq!(gnome("Ctrl+Period").as_deref(), Some("<Control>period"));
         assert_eq!(portal("Ctrl+PageDown").as_deref(), Some("CTRL+Page_Down"));
         assert_eq!(portal("Ctrl+Alt+Space").as_deref(), Some("CTRL+ALT+space"));
-        assert_eq!(
-            gnome("Ctrl+Alt+Backquote").as_deref(),
-            Some("<Control><Alt>grave")
-        );
+        assert_eq!(gnome("Ctrl+Alt+Backquote").as_deref(), Some("<Control><Alt>grave"));
     }
 
     /// The names `name_of` writes in the preferences: any of them a desktop cannot be handed
@@ -187,9 +181,6 @@ mod tests {
     #[test]
     fn a_printed_list_reads_back() {
         assert!(gvariant_list("@as []\n").is_empty());
-        assert_eq!(
-            gvariant_list("['/a/custom0/', '/a/devnotes-palette/']\n"),
-            ["/a/custom0/", "/a/devnotes-palette/"]
-        );
+        assert_eq!(gvariant_list("['/a/custom0/', '/a/app-palette/']\n"), ["/a/custom0/", "/a/app-palette/"]);
     }
 }

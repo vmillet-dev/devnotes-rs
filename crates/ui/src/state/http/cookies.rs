@@ -11,7 +11,7 @@ use crate::state::Revision;
 use crate::state::query::QueryCell;
 
 /// What the dialog asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Asked {
     Open,
     Close,
@@ -90,8 +90,7 @@ impl CookieJar {
             }
             Asked::Remove(id) => self.removing.push(api::http::delete_cookie(backend, id)),
             Asked::RemoveDomain(domain) => {
-                self.removing
-                    .push(api::http::delete_cookie_domain(backend, domain));
+                self.removing.push(api::http::delete_cookie_domain(backend, domain));
             }
         }
     }

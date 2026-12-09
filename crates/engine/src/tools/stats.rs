@@ -113,11 +113,7 @@ pub fn count(request: &StatsRequest) -> TextStats {
         if !request.count_whitespace && is_blank(grapheme) {
             continue;
         }
-        let key = if request.fold_case {
-            grapheme.to_lowercase()
-        } else {
-            (*grapheme).to_owned()
-        };
+        let key = if request.fold_case { grapheme.to_lowercase() } else { (*grapheme).to_owned() };
         *counts.entry(key).or_default() += 1;
         counted += 1;
     }
@@ -161,11 +157,7 @@ mod tests {
     use super::*;
 
     fn stats(text: &str) -> TextStats {
-        count(&StatsRequest {
-            text: text.to_owned(),
-            fold_case: false,
-            count_whitespace: false,
-        })
+        count(&StatsRequest { text: text.to_owned(), fold_case: false, count_whitespace: false })
     }
 
     #[test]
@@ -175,31 +167,11 @@ mod tests {
         let flag = stats("🇫🇷");
 
         assert_eq!(
-            (
-                composed.characters,
-                composed.code_points,
-                composed.utf16_units,
-                composed.utf8_bytes
-            ),
+            (composed.characters, composed.code_points, composed.utf16_units, composed.utf8_bytes),
             (3, 3, 3, 5)
         );
-        assert_eq!(
-            (
-                decomposed.characters,
-                decomposed.code_points,
-                decomposed.utf8_bytes
-            ),
-            (3, 5, 7)
-        );
-        assert_eq!(
-            (
-                flag.characters,
-                flag.code_points,
-                flag.utf16_units,
-                flag.utf8_bytes
-            ),
-            (1, 2, 4, 8)
-        );
+        assert_eq!((decomposed.characters, decomposed.code_points, decomposed.utf8_bytes), (3, 5, 7));
+        assert_eq!((flag.characters, flag.code_points, flag.utf16_units, flag.utf8_bytes), (1, 2, 4, 8));
         assert_eq!(stats("👍🏽").characters, 1);
     }
 
@@ -214,17 +186,11 @@ mod tests {
     fn lines_non_empty_lines_and_paragraphs() {
         let text = stats("Premier.\r\nSuite.\r\n\r\n  \nSecond.\nFin");
 
-        assert_eq!(
-            (text.lines, text.non_empty_lines, text.paragraphs),
-            (6, 4, 2)
-        );
+        assert_eq!((text.lines, text.non_empty_lines, text.paragraphs), (6, 4, 2));
         assert_eq!(stats("sans saut final").lines, 1);
         assert_eq!(stats("avec saut final\n").lines, 1);
         let empty = stats("");
-        assert_eq!(
-            (empty.characters, empty.words, empty.lines, empty.paragraphs),
-            (0, 0, 0, 0)
-        );
+        assert_eq!((empty.characters, empty.words, empty.lines, empty.paragraphs), (0, 0, 0, 0));
         assert!(empty.frequencies.is_empty());
     }
 
@@ -238,19 +204,12 @@ mod tests {
     #[test]
     fn frequencies_most_frequent_first_folded_or_not() {
         let plain = stats("Abba");
-        let rows: Vec<(&str, u32)> = plain
-            .frequencies
-            .iter()
-            .map(|f| (f.character.as_str(), f.count))
-            .collect();
+        let rows: Vec<(&str, u32)> =
+            plain.frequencies.iter().map(|f| (f.character.as_str(), f.count)).collect();
         assert_eq!(rows, [("b", 2), ("A", 1), ("a", 1)]);
         assert!((plain.frequencies[0].share - 50.0).abs() < 1e-9);
 
-        let folded = count(&StatsRequest {
-            text: "Abba".into(),
-            fold_case: true,
-            count_whitespace: false,
-        });
+        let folded = count(&StatsRequest { text: "Abba".into(), fold_case: true, count_whitespace: false });
         assert_eq!(folded.frequencies[0].count, 2);
         assert_eq!(folded.distinct, 2);
     }
@@ -274,32 +233,40 @@ mod tests {
         assert_eq!(named(Invisible::ByteOrderMark).as_deref(), Some("U+FEFF"));
         assert_eq!(named(Invisible::Space).as_deref(), Some("U+0020"));
         assert_eq!(named(Invisible::Tab).as_deref(), Some("U+0009"));
-        assert_eq!(
-            named(Invisible::LineBreak).as_deref(),
-            Some("U+000D U+000A")
-        );
+        assert_eq!(named(Invisible::LineBreak).as_deref(), Some("U+000D U+000A"));
         assert!(
             text.frequencies
                 .iter()
                 .any(|f| f.code_points == "U+0065 U+0301" && f.invisible.is_none())
         );
-        assert!(
-            stats("a b")
-                .frequencies
-                .iter()
-                .all(|f| f.invisible.is_none())
-        );
+        assert!(stats("a b").frequencies.iter().all(|f| f.invisible.is_none()));
     }
 
     #[test]
     fn a_long_list_of_characters_is_cut_and_says_so() {
-        let text: String = (0..400u32)
-            .filter_map(|n| char::from_u32(0x4E00 + n))
-            .collect();
+        let text: String = (0..400u32).filter_map(|n| char::from_u32(0x4E00 + n)).collect();
         let many = stats(&text);
 
         assert_eq!(many.distinct, 400);
         assert_eq!(many.frequencies.len(), MAX_FREQUENCIES);
         assert!(many.frequencies_truncated);
+    }
+
+    #[test]
+    fn the_frequencies_are_cut_past_their_cap_and_say_so() {
+        let distinct = |count: usize| {
+            let text: String = (0..count)
+                .filter_map(|at| char::from_u32(0x4e00 + u32::try_from(at).unwrap()))
+                .collect();
+            let stats = count_of(&text);
+            (stats.frequencies.len(), stats.frequencies_truncated, stats.distinct as usize)
+        };
+
+        assert_eq!(distinct(MAX_FREQUENCIES), (MAX_FREQUENCIES, false, MAX_FREQUENCIES));
+        assert_eq!(distinct(MAX_FREQUENCIES + 1), (MAX_FREQUENCIES, true, MAX_FREQUENCIES + 1));
+    }
+
+    fn count_of(text: &str) -> TextStats {
+        count(&StatsRequest { text: text.to_owned(), count_whitespace: true, fold_case: false })
     }
 }

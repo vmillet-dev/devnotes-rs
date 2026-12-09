@@ -66,23 +66,14 @@ pub fn show(
     language: Language,
 ) -> Option<Answer> {
     let cross = i18n::translate(language, i18n::keys::dialog::CLOSE, &[]);
-    let shown = widgets::dialog(
-        ctx,
-        stack,
-        (id(), (&cross, "passphrase-prompt-cross")),
-        WIDTH,
-        |ui| body(ui, request, view, language),
-    )?;
+    let shown = widgets::dialog(ctx, stack, (id(), (&cross, "passphrase-prompt-cross")), WIDTH, |ui| {
+        body(ui, request, view, language)
+    })?;
     let dismissed = shown.should_close() && !request.working;
     shown.inner.or(dismissed.then_some(Answer::Cancel))
 }
 
-fn body(
-    ui: &mut Ui,
-    request: &Request,
-    view: &mut PromptView,
-    language: Language,
-) -> Option<Answer> {
+fn body(ui: &mut Ui, request: &Request, view: &mut PromptView, language: Language) -> Option<Answer> {
     let p = palette(ui.ctx());
     let tr = |key: Key| i18n::translate(language, key, &[]);
     let protecting = request.purpose == Purpose::Protect;
@@ -99,9 +90,7 @@ fn body(
             .color(p.text_0),
     );
     widgets::address(ui, &heading, "passphrase-prompt");
-    let said = Message::new(lead)
-        .with("path", request.file_name.as_str())
-        .text(language);
+    let said = Message::new(lead).with("path", request.file_name.as_str()).text(language);
     ui.label(RichText::new(said).size(font::LABEL).color(p.text_2));
     if protecting {
         ui.label(
@@ -112,36 +101,27 @@ fn body(
     }
     let name = tr(keys::vault::PASSPHRASE);
     ui.label(RichText::new(&name).size(font::META).color(p.text_2));
-    let (field, typed) =
-        PassphraseField::new(&mut view.passphrase, &name, "passphrase-prompt-field")
-            .invalid(request.refused)
-            .enabled(!request.working)
-            .show(ui);
+    let (field, typed) = PassphraseField::new(&mut view.passphrase, &name, "passphrase-prompt-field")
+        .invalid(request.refused)
+        .enabled(!request.working)
+        .show(ui);
     if !request.working && ui.memory(|memory| memory.focused().is_none()) {
         field.request_focus();
     }
     let mut submitted = typed.submitted;
     if protecting {
         let confirmation = tr(keys::vault::CONFIRMATION);
-        ui.label(
-            RichText::new(&confirmation)
-                .size(font::META)
-                .color(p.text_2),
-        );
-        submitted |= PassphraseField::new(
-            &mut view.confirmation,
-            &confirmation,
-            "passphrase-prompt-confirmation",
-        )
-        .enabled(!request.working)
-        .show(ui)
-        .1
-        .submitted;
+        ui.label(RichText::new(&confirmation).size(font::META).color(p.text_2));
+        submitted |=
+            PassphraseField::new(&mut view.confirmation, &confirmation, "passphrase-prompt-confirmation")
+                .enabled(!request.working)
+                .show(ui)
+                .1
+                .submitted;
     }
     let problem = if request.refused {
         tr(keys::errors::WRONG_PASSPHRASE)
-    } else if protecting && !view.confirmation.is_empty() && *view.confirmation != *view.passphrase
-    {
+    } else if protecting && !view.confirmation.is_empty() && *view.confirmation != *view.passphrase {
         tr(keys::vault::MISMATCHED)
     } else {
         String::new()
@@ -191,12 +171,7 @@ mod tests {
     use super::*;
 
     fn request(purpose: Purpose) -> Request {
-        Request {
-            purpose,
-            file_name: "notes.devnotes".to_string(),
-            refused: false,
-            working: false,
-        }
+        Request { purpose, file_name: format!("notes.{}", brand::EXTENSION), refused: false, working: false }
     }
 
     fn view(passphrase: &str, confirmation: &str) -> PromptView {
@@ -211,14 +186,8 @@ mod tests {
         let protect = request(Purpose::Protect);
 
         assert!(!can_submit(&protect, &view("short", "short")));
-        assert!(!can_submit(
-            &protect,
-            &view("long enough phrase", "long enough frase")
-        ));
-        assert!(can_submit(
-            &protect,
-            &view("long enough phrase", "long enough phrase")
-        ));
+        assert!(!can_submit(&protect, &view("long enough phrase", "long enough frase")));
+        assert!(can_submit(&protect, &view("long enough phrase", "long enough phrase")));
     }
 
     #[test]
@@ -231,23 +200,17 @@ mod tests {
     fn the_prompt_draws_over_everything_and_answers_its_phrase() {
         use egui_kittest::kittest::Queryable;
 
-        let mut harness = crate::testing::harness()
-            .with_size(egui::vec2(800.0, 600.0))
-            .build_ui_state(
-                |ui, (stack, view, answered): &mut (DialogStack, PromptView, Option<String>)| {
-                    stack.open(widgets::Layer::Passphrase, id(), None);
-                    if let Some(Answer::Phrase(phrase)) = show(
-                        ui.ctx(),
-                        stack,
-                        &request(Purpose::Unlock),
-                        view,
-                        Language::En,
-                    ) {
-                        *answered = Some(phrase.to_string());
-                    }
-                },
-                (DialogStack::default(), PromptView::default(), None),
-            );
+        let mut harness = crate::testing::harness().with_size(egui::vec2(800.0, 600.0)).build_ui_state(
+            |ui, (stack, view, answered): &mut (DialogStack, PromptView, Option<String>)| {
+                stack.open(widgets::Layer::Passphrase, id(), None);
+                if let Some(Answer::Phrase(phrase)) =
+                    show(ui.ctx(), stack, &request(Purpose::Unlock), view, Language::En)
+                {
+                    *answered = Some(phrase.to_string());
+                }
+            },
+            (DialogStack::default(), PromptView::default(), None),
+        );
         harness.run();
         harness
             .get_by(|node| node.author_id() == Some("passphrase-prompt-field"))

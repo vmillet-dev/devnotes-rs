@@ -52,13 +52,13 @@ pub fn seal_with(passphrase: &str) -> Result<(Vault, Recipe), StorageError> {
 pub fn open_with(passphrase: &str, recipe: &Recipe) -> Result<Vault, StorageError> {
     if recipe.version > FORMAT_VERSION {
         return Err(StorageError::ImportFormat(format!(
-            "protected with format version {}, this version of DevNotes reads up to {FORMAT_VERSION}",
+            "protected with format version {}, this version reads up to {FORMAT_VERSION}",
             recipe.version
         )));
     }
     if recipe.algorithm != "argon2id" {
         return Err(StorageError::ImportFormat(format!(
-            "protected with \"{}\", which this version of DevNotes cannot reproduce",
+            "protected with \"{}\", which this version cannot reproduce",
             recipe.algorithm
         )));
     }
@@ -67,17 +67,11 @@ pub fn open_with(passphrase: &str, recipe: &Recipe) -> Result<Vault, StorageErro
         .decode(&recipe.salt)
         .map_err(|_| StorageError::ImportFormat("the salt is not base64".to_string()))?;
     if salt.len() != SALT_BYTES {
-        return Err(StorageError::ImportFormat(
-            "the salt is the wrong size".to_string(),
-        ));
+        return Err(StorageError::ImportFormat("the salt is the wrong size".to_string()));
     }
 
     // The file may come from anyone: its cost is held to the key file's bounds before deriving.
-    let cost = bounded(Cost {
-        memory_kib: recipe.memory_kib,
-        passes: recipe.passes,
-        lanes: recipe.lanes,
-    })?;
+    let cost = bounded(Cost { memory_kib: recipe.memory_kib, passes: recipe.passes, lanes: recipe.lanes })?;
     Vault::derive(passphrase, &salt, cost)
 }
 
@@ -133,12 +127,7 @@ mod tests {
         };
 
         // The cheap ones first: where nothing bounds them, they derive at once.
-        for (memory_kib, passes, lanes) in [
-            (64, 64, 1),
-            (1024, 1, 64),
-            (64, 0, 1),
-            (2 * 1024 * 1024, 1, 1),
-        ] {
+        for (memory_kib, passes, lanes) in [(64, 64, 1), (1024, 1, 64), (64, 0, 1), (2 * 1024 * 1024, 1, 1)] {
             let error = open_with("a shared phrase", &recipe(memory_kib, passes, lanes))
                 .map(|_| "derived")
                 .unwrap_err();

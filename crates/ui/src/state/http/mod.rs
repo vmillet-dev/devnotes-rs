@@ -2,6 +2,8 @@
 //! the tree read again: the core renumbers what a move or a copy touched, and the interface never
 //! guesses the result.
 
+#[cfg(test)]
+mod area_tests;
 pub mod bodies;
 pub mod code;
 pub mod console;
@@ -24,8 +26,7 @@ use engine::http::BodyAnswer;
 use engine::http::VariablesRequest;
 use engine::http::graphql::{GraphqlAnswer, GraphqlDocument};
 use engine::http::model::{
-    Extraction, HttpContents, HttpItem, HttpMethod, HttpTree, RequestBody, RequestDocument,
-    RequestKind,
+    Extraction, HttpContents, HttpItem, HttpMethod, HttpTree, RequestBody, RequestDocument, RequestKind,
 };
 use engine::http::scripts::model::{ScriptKind, ScriptLevel};
 use engine::http::send::ImpliedHeader;
@@ -43,13 +44,13 @@ use moves::{KeyMove, RailMove, Refusal, Where};
 use tree::RailRow;
 
 /// In the library's preferences: which folds were left closed belongs to its collections.
-pub const COLLAPSED_KEY: &str = "devnotes.notes.http.collapsed";
+pub const COLLAPSED_KEY: &str = "notes.http.collapsed";
 
 /// How long a move made with the keys stays marked, in seconds: as long as its fade.
 pub const MARK_SECONDS: f64 = crate::theme::motion::MARK as f64;
 
 /// A write the rail asked for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Write {
     CreateCollection(String),
     /// At the collection's root when `folder_id` is `None`.
@@ -127,15 +128,10 @@ fn session_of(send_id: &str) -> u64 {
 fn decoded(url: &str) -> Option<egui::ColorImage> {
     use base64::Engine as _;
     let (_, data) = url.split_once(";base64,")?;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data)
-        .ok()?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).ok()?;
     let picture = image::load_from_memory(&bytes).ok()?.into_rgba8();
     let size = [picture.width() as usize, picture.height() as usize];
-    Some(egui::ColorImage::from_rgba_unmultiplied(
-        size,
-        picture.as_raw(),
-    ))
+    Some(egui::ColorImage::from_rgba_unmultiplied(size, picture.as_raw()))
 }
 
 /// A part of a draft the core rewrites: what it held when asked, so that typing meanwhile wins.
@@ -300,10 +296,7 @@ impl HttpState {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         let empty = HttpTree::default();
-        let read = (
-            self.tree.value().unwrap_or(&empty),
-            self.tree.answered().copied(),
-        );
+        let read = (self.tree.value().unwrap_or(&empty), self.tree.answered().copied());
         if self.runner.update(backend, read, errors) {
             self.revision.bump();
         }
@@ -337,8 +330,7 @@ impl HttpState {
                 }
             }
         }
-        self.environments
-            .update((ctx, backend), (self.revision, now), errors);
+        self.environments.update((ctx, backend), (self.revision, now), errors);
         self.tree.want(self.revision);
         if self.tree.update(|_| api::http::tree(backend)) {
             if let Some(error) = self.tree.error() {
@@ -347,17 +339,12 @@ impl HttpState {
             self.lay_out();
             self.land(now);
             if self.tree.value().is_some() {
-                self.tabs
-                    .follow(self.tree.value().unwrap_or(&HttpTree::default()));
+                self.tabs.follow(self.tree.value().unwrap_or(&HttpTree::default()));
                 self.unremembered = true;
             }
         }
         self.ask_editor(backend);
-        if self
-            .mark
-            .as_ref()
-            .is_some_and(|mark| now - mark.since > MARK_SECONDS)
-        {
+        if self.mark.as_ref().is_some_and(|mark| now - mark.since > MARK_SECONDS) {
             self.mark = None;
         }
     }
@@ -399,9 +386,8 @@ impl HttpState {
         };
         if let Some(place) = &tab.place {
             self.inherited.want((place.clone(), self.revision));
-            self.inherited.update(|(place, _)| {
-                api::http::inherited(backend, place.collection_id, place.folder_id)
-            });
+            self.inherited
+                .update(|(place, _)| api::http::inherited(backend, place.collection_id, place.folder_id));
         }
         // Copied only when they changed: a body of megabytes, copied four times a frame, cost
         // milliseconds of every frame while its request was open.
@@ -414,14 +400,10 @@ impl HttpState {
         }
         self.body
             .update(|(body, method)| api::http::describe_body(backend, body, method));
-        if !self
-            .graphql
-            .wants(|graphql| *graphql == draft.document.graphql)
-        {
+        if !self.graphql.wants(|graphql| *graphql == draft.document.graphql) {
             self.graphql.want(draft.document.graphql.clone());
         }
-        self.graphql
-            .update(|document| api::http::describe_graphql(backend, document));
+        self.graphql.update(|document| api::http::describe_graphql(backend, document));
         let environment = self.environments.active_id();
         let asked = self.implied.wants(|question| {
             question.kind == draft.kind
@@ -442,9 +424,9 @@ impl HttpState {
             self.used.want(question);
         }
         self.implied.update(|question| {
-            let place = question.place.map_or((None, None), |place| {
-                (Some(place.collection_id), place.folder_id)
-            });
+            let place = question
+                .place
+                .map_or((None, None), |place| (Some(place.collection_id), place.folder_id));
             api::http::implied_headers(backend, (question.kind, question.document), place)
         });
         self.used.update(|question| {
@@ -475,10 +457,7 @@ impl HttpState {
     }
 
     pub fn ask_environments(&mut self, backend: &Backend, asked: environments::Asked, now: f64) {
-        let remembered = matches!(
-            asked,
-            environments::Asked::Use(_) | environments::Asked::Delete(_)
-        );
+        let remembered = matches!(asked, environments::Asked::Use(_) | environments::Asked::Delete(_));
         self.environments.ask(backend, asked, now);
         self.unremembered |= remembered;
     }
@@ -528,13 +507,11 @@ impl HttpState {
         self.history_cleared = cleared;
         match reopened {
             Some(history::Reopened::Onto { request_id, draft }) => {
-                self.tabs
-                    .open_with(backend, request_id, draft.method, draft.document);
+                self.tabs.open_with(backend, request_id, draft.method, draft.document);
                 self.page = Page::Requests;
             }
             Some(history::Reopened::Draft { name, draft }) => {
-                self.tabs
-                    .open_draft(name, draft.kind, draft.method, draft.document);
+                self.tabs.open_draft(name, draft.kind, draft.method, draft.document);
                 self.page = Page::Requests;
             }
             None => {}
@@ -571,8 +548,7 @@ impl HttpState {
             .and_then(|id| tree::find_request(self.tree(), id))
             .map(|held| (held.id.clone(), held.name.clone()));
         let Some((request_id, name)) = held else {
-            self.history
-                .reopen_draft(backend, entry.item.id.clone(), entry.item.sent_at);
+            self.history.reopen_draft(backend, entry.item.id.clone(), entry.item.sent_at);
             return;
         };
         let dirty = self.tabs.tab(&request_id).is_some_and(tabs::Tab::is_dirty);
@@ -746,20 +722,14 @@ impl HttpState {
         stop: &engine::http::scripts::model::ScriptStop,
     ) {
         let phase = stop.script.unwrap_or_default();
-        let held = stop
-            .level
-            .is_some_and(|level| level != ScriptLevel::Request);
+        let held = stop.level.is_some_and(|level| level != ScriptLevel::Request);
         if held
             && let Some(owner) = &stop.owner
             && self.open_settings_of(backend, owner, (phase, stop.line))
         {
             return;
         }
-        self.script_focus = Some(ScriptFocus {
-            key,
-            phase,
-            line: stop.line,
-        });
+        self.script_focus = Some(ScriptFocus { key, phase, line: stop.line });
     }
 
     /// `false` when the tree no longer holds it.
@@ -827,11 +797,7 @@ impl HttpState {
     }
 
     pub fn toggle_page(&mut self, backend: &Backend, page: Page) {
-        let next = if self.page == page {
-            Page::Requests
-        } else {
-            page
-        };
+        let next = if self.page == page { Page::Requests } else { page };
         self.show_page(backend, next);
     }
 
@@ -849,10 +815,7 @@ impl HttpState {
         if tab.draft.kind == RequestKind::Websocket {
             self.sockets.connect(backend, tab, environment);
         } else {
-            let consent = send::Consent {
-                protected: true,
-                files: Vec::new(),
-            };
+            let consent = send::Consent { protected: true, files: Vec::new() };
             self.sends.send(backend, tab, (now, environment), consent);
         }
     }
@@ -885,20 +848,13 @@ impl HttpState {
         };
         let before = part_of(&tab.draft, part).to_owned();
         let pending = match part {
-            Rewritten::Body | Rewritten::Variables => {
-                api::http::prettier(backend, before.clone(), true)
-            }
+            Rewritten::Body | Rewritten::Variables => api::http::prettier(backend, before.clone(), true),
             Rewritten::Query => api::http::prettier(backend, before.clone(), false),
             Rewritten::Missing => {
                 api::http::add_graphql_variables(backend, tab.draft.document.graphql.clone())
             }
         };
-        self.rewriting.push(Rewriting {
-            key: key.to_owned(),
-            part,
-            before,
-            pending,
-        });
+        self.rewriting.push(Rewriting { key: key.to_owned(), part, before, pending });
     }
 
     /// Off the frame: the dialog blocks until answered.
@@ -910,11 +866,8 @@ impl HttpState {
         target: bodies::FileFor,
     ) {
         let dialog = std::sync::Arc::clone(dialog);
-        self.picking.push(Picking {
-            key,
-            target,
-            pending: backend.compute(move |_| Ok(dialog.open())),
-        });
+        self.picking
+            .push(Picking { key, target, pending: backend.compute(move |_| Ok(dialog.open())) });
     }
 
     fn adopt_files(&mut self, errors: &mut ErrorNotifier) {
@@ -936,8 +889,7 @@ impl HttpState {
             };
             let path = path.to_string_lossy().into_owned();
             if let Some(body) = bodies::with_file(&tab.draft.document.body, target, path) {
-                self.tabs
-                    .edit(&key, |draft| draft.apply(tabs::DraftEdit::Body(body)));
+                self.tabs.edit(&key, |draft| draft.apply(tabs::DraftEdit::Body(body)));
             }
         }
     }
@@ -949,12 +901,9 @@ impl HttpState {
                 return true;
             };
             match answer {
-                Ok(Some(text)) => done.push((
-                    rewriting.key.clone(),
-                    rewriting.part,
-                    rewriting.before.clone(),
-                    text,
-                )),
+                Ok(Some(text)) => {
+                    done.push((rewriting.key.clone(), rewriting.part, rewriting.before.clone(), text));
+                }
                 Ok(None) => {}
                 Err(error) => errors.report(keys::http::FAILED, &error),
             }
@@ -1008,11 +957,7 @@ impl HttpState {
         let Some(landed) = moves::landing(self.tree(), &landing.item, landing.key) else {
             return;
         };
-        self.mark = Some(Mark {
-            id: landing.item.id.clone(),
-            parent_id: landed.parent_id,
-            since: now,
-        });
+        self.mark = Some(Mark { id: landing.item.id.clone(), parent_id: landed.parent_id, since: now });
         let key = match landed.at {
             Where::Into => moved::INTO,
             Where::Root => moved::ROOT,
@@ -1031,9 +976,7 @@ impl HttpState {
     }
 
     pub fn tree(&self) -> &HttpTree {
-        static EMPTY: HttpTree = HttpTree {
-            collections: Vec::new(),
-        };
+        static EMPTY: HttpTree = HttpTree { collections: Vec::new() };
         self.tree.value().unwrap_or(&EMPTY)
     }
 
@@ -1079,8 +1022,7 @@ impl HttpState {
     pub fn ask_image(&mut self, backend: &Backend, send_id: &str) {
         if !self.images.contains_key(send_id) {
             let pending = api::http::response_image(backend, send_id.to_owned());
-            self.images
-                .insert(send_id.to_owned(), Image::Asked(pending));
+            self.images.insert(send_id.to_owned(), Image::Asked(pending));
         }
     }
 
@@ -1108,11 +1050,7 @@ impl HttpState {
                         continue;
                     };
                     let texture = answer.ok().flatten().map(|picture| {
-                        ctx.load_texture(
-                            format!("http-image-{id}"),
-                            picture,
-                            egui::TextureOptions::LINEAR,
-                        )
+                        ctx.load_texture(format!("http-image-{id}"), picture, egui::TextureOptions::LINEAR)
                     });
                     *image = Image::Shown(texture);
                 }
@@ -1138,10 +1076,7 @@ impl HttpState {
             }
             return;
         }
-        let protected = self
-            .environments
-            .active()
-            .is_some_and(|active| active.protected);
+        let protected = self.environments.active().is_some_and(|active| active.protected);
         if protected && api::http::asks_before_sending(tab.draft.kind, tab.draft.method) {
             let key = tab.key.clone();
             self.environments.ask_before(&key);
@@ -1152,8 +1087,7 @@ impl HttpState {
         if tab.draft.kind == RequestKind::Websocket {
             self.sockets.connect(backend, tab, environment);
         } else {
-            self.sends
-                .send(backend, tab, (now, environment), send::Consent::default());
+            self.sends.send(backend, tab, (now, environment), send::Consent::default());
         }
     }
 
@@ -1162,11 +1096,7 @@ impl HttpState {
         let Some(tab) = self.tabs.tab(key) else {
             return;
         };
-        let mut consent = self
-            .sends
-            .of(key)
-            .map(|sent| sent.consent.clone())
-            .unwrap_or_default();
+        let mut consent = self.sends.of(key).map(|sent| sent.consent.clone()).unwrap_or_default();
         consent.files.push(path);
         let environment = self.environments.active_id().map(str::to_owned);
         self.sends.send(backend, tab, (now, environment), consent);
@@ -1233,10 +1163,7 @@ impl HttpState {
             return false;
         }
         let ids: Vec<&String> = self.collapsed.iter().collect();
-        preferences.set(
-            COLLAPSED_KEY,
-            &serde_json::to_string(&ids).unwrap_or_default(),
-        );
+        preferences.set(COLLAPSED_KEY, &serde_json::to_string(&ids).unwrap_or_default());
         self.tabs.remember(preferences);
         self.environments.remember(preferences);
         true
@@ -1245,20 +1172,11 @@ impl HttpState {
     pub fn write(&mut self, backend: &Backend, write: Write) {
         let pending = match write {
             Write::CreateCollection(name) => api::http::create_collection(backend, name),
-            Write::CreateFolder {
-                collection_id,
-                folder_id,
-                name,
-            } => {
+            Write::CreateFolder { collection_id, folder_id, name } => {
                 self.unfold(folder_id.as_deref().unwrap_or(&collection_id));
                 api::http::create_folder(backend, collection_id, folder_id, name)
             }
-            Write::CreateRequest {
-                collection_id,
-                folder_id,
-                name,
-                kind,
-            } => {
+            Write::CreateRequest { collection_id, folder_id, name, kind } => {
                 self.unfold(folder_id.as_deref().unwrap_or(&collection_id));
                 api::http::create_request(backend, (collection_id, folder_id), name, kind)
             }
@@ -1270,10 +1188,7 @@ impl HttpState {
             }
             Write::Move(railmove) => self.apply_move(backend, railmove),
         };
-        self.writes.push(Writing {
-            pending,
-            landing: None,
-        });
+        self.writes.push(Writing { pending, landing: None });
     }
 
     fn apply_move(&mut self, backend: &Backend, railmove: RailMove) -> Pending<Written> {
@@ -1304,20 +1219,14 @@ impl HttpState {
             return;
         };
         let pending = self.apply_move(backend, railmove);
-        self.writes.push(Writing {
-            pending,
-            landing: Some(Landing { item, key, name }),
-        });
+        self.writes
+            .push(Writing { pending, landing: Some(Landing { item, key, name }) });
     }
 
     /// The question comes once Rust has counted what goes with it.
     pub fn ask_delete(&mut self, backend: &Backend, item: HttpItem) {
         let pending = api::http::contents(backend, item.clone());
-        self.deleting = Some(Deleting {
-            item,
-            pending: Some(pending),
-            contents: None,
-        });
+        self.deleting = Some(Deleting { item, pending: Some(pending), contents: None });
     }
 
     pub fn cancel_delete(&mut self) {

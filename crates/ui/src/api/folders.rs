@@ -21,11 +21,7 @@ pub fn create(
     parent_id: Option<String>,
     name: String,
 ) -> Pending<Folder> {
-    let draft = FolderDraft {
-        space_id,
-        name,
-        parent_id,
-    };
+    let draft = FolderDraft { space_id, name, parent_id };
     backend.db(move |engine| folders::create_folder(engine, &draft))
 }
 
@@ -71,9 +67,7 @@ pub fn move_into(
     folder: String,
     lines: PreviewLines,
 ) -> Pending<Reversible> {
-    backend.db(move |engine| {
-        folders::move_notes_into(engine, &ids, &folder, lines).map(Reversible::Move)
-    })
+    backend.db(move |engine| folders::move_notes_into(engine, &ids, &folder, lines).map(Reversible::Move))
 }
 
 pub fn file(
@@ -82,7 +76,5 @@ pub fn file(
     folder: Option<String>,
     lines: PreviewLines,
 ) -> Pending<Reversible> {
-    backend.db(move |engine| {
-        folders::file_notes(engine, &ids, folder.as_ref(), lines).map(Reversible::File)
-    })
+    backend.db(move |engine| folders::file_notes(engine, &ids, folder.as_ref(), lines).map(Reversible::File))
 }

@@ -26,10 +26,8 @@ struct EnvironmentRow {
 
 impl EnvironmentRow {
     fn document(&self, vault: &Vault) -> Result<EnvironmentDocument, StorageError> {
-        serde_json::from_str(&vault.open(&self.document)?).map_err(|_| StorageError::CorruptRow {
-            id: self.id.clone(),
-            field: "document",
-        })
+        serde_json::from_str(&vault.open(&self.document)?)
+            .map_err(|_| StorageError::CorruptRow { id: self.id.clone(), field: "document" })
     }
 
     fn open(self, vault: &Vault) -> Result<Environment, StorageError> {
@@ -58,10 +56,7 @@ fn rows(connection: &mut SqliteConnection) -> Result<Vec<EnvironmentRow>, Storag
         .load(connection)?)
 }
 
-fn environments(
-    connection: &mut SqliteConnection,
-    vault: &Vault,
-) -> Result<Vec<Environment>, StorageError> {
+fn environments(connection: &mut SqliteConnection, vault: &Vault) -> Result<Vec<Environment>, StorageError> {
     rows(connection)?
         .into_iter()
         .filter(|row| row.kind == ENVIRONMENT)
@@ -80,11 +75,7 @@ fn find(connection: &mut SqliteConnection, id: &str) -> Result<EnvironmentRow, S
 }
 
 /// Decided here, not by a unique index: the names are sealed.
-fn refuse_taken(
-    held: &[Environment],
-    name: &str,
-    except_id: Option<&str>,
-) -> Result<(), StorageError> {
+fn refuse_taken(held: &[Environment], name: &str, except_id: Option<&str>) -> Result<(), StorageError> {
     let pairs = held
         .iter()
         .map(|environment| (environment.id.as_str(), environment.name.as_str()));
@@ -105,10 +96,7 @@ pub fn list(connection: &mut Library) -> Result<HttpEnvironments, StorageError> 
             environments.push(row.open(vault)?);
         }
     }
-    Ok(HttpEnvironments {
-        globals,
-        environments,
-    })
+    Ok(HttpEnvironments { globals, environments })
 }
 
 /// One environment, for the send that resolves from it.
@@ -138,11 +126,7 @@ fn insert(
 }
 
 /// Last, in the next of the five colours: two made one after the other differ.
-pub fn create(
-    connection: &mut Library,
-    name: &str,
-    now: DateTime<Utc>,
-) -> Result<Environment, StorageError> {
+pub fn create(connection: &mut Library, name: &str, now: DateTime<Utc>) -> Result<Environment, StorageError> {
     connection.transaction(|connection, vault| {
         let held = environments(connection, vault)?;
         refuse_taken(&held, name, None)?;
@@ -189,15 +173,11 @@ pub fn save_globals(
     connection.transaction(|connection, vault| {
         let document = seal(
             vault,
-            &EnvironmentDocument {
-                variables: variables.to_vec(),
-                ..EnvironmentDocument::default()
-            },
+            &EnvironmentDocument { variables: variables.to_vec(), ..EnvironmentDocument::default() },
         )?;
-        let changed =
-            diesel::update(http_environments::table.filter(http_environments::kind.eq(GLOBALS)))
-                .set(http_environments::document.eq(&document))
-                .execute(connection)?;
+        let changed = diesel::update(http_environments::table.filter(http_environments::kind.eq(GLOBALS)))
+            .set(http_environments::document.eq(&document))
+            .execute(connection)?;
         if changed == 0 {
             diesel::insert_into(http_environments::table)
                 .values((
@@ -224,10 +204,7 @@ pub fn duplicate(
     connection.transaction(|connection, vault| {
         let original = find(connection, id)?;
         refuse_taken(&environments(connection, vault)?, name, None)?;
-        let document = EnvironmentDocument {
-            name: name.to_string(),
-            ..original.document(vault)?
-        };
+        let document = EnvironmentDocument { name: name.to_string(), ..original.document(vault)? };
         diesel::update(
             http_environments::table
                 .filter(http_environments::kind.eq(ENVIRONMENT))

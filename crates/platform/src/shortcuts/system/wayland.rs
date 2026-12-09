@@ -60,12 +60,7 @@ pub(super) fn start(described: Wanted, on_pressed: Listener) -> Box<dyn Shortcut
     Box::new(Wayland { holder, wanted })
 }
 
-fn serve(
-    described: &Wanted,
-    inbox: &Receiver<Wanted>,
-    holder: &Mutex<Holder>,
-    on_pressed: Listener,
-) {
+fn serve(described: &Wanted, inbox: &Receiver<Wanted>, holder: &Mutex<Holder>, on_pressed: Listener) {
     let mut way = found(on_pressed);
     if let Ok(mut told) = holder.lock() {
         *told = match way {
@@ -84,9 +79,7 @@ fn serve(
             continue;
         }
         let done = match &mut way {
-            Way::Portal(session) => session
-                .bind(&wanted, described)
-                .map_err(|error| error.to_string()),
+            Way::Portal(session) => session.bind(&wanted, described).map_err(|error| error.to_string()),
             Way::Gnome => gnome::bind(&wanted, described).map_err(|error| error.to_string()),
             Way::Nobody => Ok(()),
         };
@@ -105,6 +98,6 @@ fn found(on_pressed: Listener) -> Way {
     if gnome::offered() {
         return Way::Gnome;
     }
-    log::warn!("No global shortcuts under this Wayland desktop: bind `devnotes --action` there");
+    log::warn!("No global shortcuts under this Wayland desktop: bind `{} --action` there", brand::SLUG);
     Way::Nobody
 }

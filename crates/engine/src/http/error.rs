@@ -42,31 +42,22 @@ impl From<SendError> for AppError {
                     .and("unit", unit)
                     .set_by(&limit.set_by)
             }
-            SendError::TooManyRedirects(limit) => {
-                Self::new(ErrorCode::HttpTooManyRedirects, detail)
-                    .and("count", &limit.value.to_string())
-                    .set_by(&limit.set_by)
-            }
+            SendError::TooManyRedirects(limit) => Self::new(ErrorCode::HttpTooManyRedirects, detail)
+                .and("count", &limit.value.to_string())
+                .set_by(&limit.set_by),
             SendError::FileUnreadable(path) => {
                 Self::with(ErrorCode::HttpFileUnreadable, detail, "path", &path)
             }
-            SendError::FileTooLarge(path) => {
-                Self::with(ErrorCode::HttpFileTooLarge, detail, "path", &path)
-                    .and("limit", &crate::http::send::SENT_FILE_MEGABYTES.to_string())
-            }
+            SendError::FileTooLarge(path) => Self::with(ErrorCode::HttpFileTooLarge, detail, "path", &path)
+                .and("limit", &crate::http::send::SENT_FILE_MEGABYTES.to_string()),
             SendError::Cancelled => Self::new(ErrorCode::HttpCancelled, detail),
             SendError::Fell => Self::new(ErrorCode::HttpFell, detail),
             SendError::GraphqlVariables(_) => Self::new(ErrorCode::HttpGraphqlVariables, detail),
-            SendError::Handshake(status) => Self::with(
-                ErrorCode::HttpWebsocketRefused,
-                detail,
-                "status",
-                &status.to_string(),
-            ),
-            // The cause's own words: « Erreur réseau » alone tells nothing.
-            SendError::Network(cause) => {
-                Self::with(ErrorCode::HttpNetwork, detail, "cause", &cause)
+            SendError::Handshake(status) => {
+                Self::with(ErrorCode::HttpWebsocketRefused, detail, "status", &status.to_string())
             }
+            // The cause's own words: « Erreur réseau » alone tells nothing.
+            SendError::Network(cause) => Self::with(ErrorCode::HttpNetwork, detail, "cause", &cause),
             SendError::SocketScheme { twin } => {
                 let refused = Self::new(ErrorCode::HttpWebsocketScheme, detail);
                 match twin {
@@ -74,11 +65,7 @@ impl From<SendError> for AppError {
                     None => refused,
                 }
             }
-            SendError::Header {
-                name,
-                fault,
-                set_by,
-            } => {
+            SendError::Header { name, fault, set_by } => {
                 let code = match fault {
                     HeaderFault::Name => ErrorCode::HttpHeaderName,
                     HeaderFault::Value => ErrorCode::HttpHeaderValue,
@@ -107,12 +94,8 @@ impl From<ScriptError> for AppError {
 
         match error {
             ScriptError::Stopped(stop) => {
-                let mut refused = Self::with(
-                    ErrorCode::HttpScript,
-                    detail,
-                    "failure",
-                    &stop.kind.to_string(),
-                );
+                let mut refused =
+                    Self::with(ErrorCode::HttpScript, detail, "failure", &stop.kind.to_string());
                 for (key, value) in [
                     ("level", stop.level.map(|level| level.to_string())),
                     ("name", stop.name),
@@ -131,19 +114,11 @@ impl From<ScriptError> for AppError {
             }
             ScriptError::Skipped => Self::new(ErrorCode::HttpScriptSkipped, detail),
             ScriptError::File(path) => Self::with(ErrorCode::HttpScriptFile, detail, "path", &path),
-            ScriptError::Method(method) => {
-                Self::with(ErrorCode::HttpScriptMethod, detail, "method", &method)
+            ScriptError::Method(method) => Self::with(ErrorCode::HttpScriptMethod, detail, "method", &method),
+            ScriptError::Protected { method, environment } => {
+                Self::with(ErrorCode::HttpScriptProtected, detail, "method", &method.to_string())
+                    .and("environment", &environment)
             }
-            ScriptError::Protected {
-                method,
-                environment,
-            } => Self::with(
-                ErrorCode::HttpScriptProtected,
-                detail,
-                "method",
-                &method.to_string(),
-            )
-            .and("environment", &environment),
         }
     }
 }

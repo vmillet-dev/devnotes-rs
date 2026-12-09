@@ -6,31 +6,31 @@ use egui::{Pos2, ResizeDirection, ViewportCommand as Command, ViewportId, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{click, commands, open_library, present, settle, startup};
 
 const SIZE: egui::Vec2 = egui::vec2(1100.0, 720.0);
 /// On the bar, away from its menus and its toggle: under the name.
 const EMPTY: Pos2 = pos2(700.0, 19.0);
 
-fn window(directory: &std::path::Path) -> Harness<'static, DevNotesApp> {
-    let startup = startup(directory);
+fn window(directory: &std::path::Path) -> Harness<'static, App> {
+    let mut startup = startup(directory);
+    // Its controls are named in the language on screen, the machine's otherwise.
+    startup.preferences.set("locale", "en");
     // A frame a sixtieth of a second, as on screen: two clicks a step apart are one double click.
     let mut harness = Harness::builder()
         .with_size(SIZE)
         .with_step_dt(1.0 / 60.0)
-        .build_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+        .build_eframe(|cc| App::new(cc, startup).unwrap());
     settle(&mut harness);
     harness
 }
 
-fn rect_of(harness: &Harness<'_, DevNotesApp>, author_id: &str) -> egui::Rect {
-    harness
-        .get_by(|node| node.author_id() == Some(author_id))
-        .rect()
+fn rect_of(harness: &Harness<'_, App>, author_id: &str) -> egui::Rect {
+    harness.get_by(|node| node.author_id() == Some(author_id)).rect()
 }
 
-fn label_of(harness: &Harness<'_, DevNotesApp>, author_id: &str) -> String {
+fn label_of(harness: &Harness<'_, App>, author_id: &str) -> String {
     harness
         .get_by(|node| node.author_id() == Some(author_id))
         .accesskit_node()
@@ -38,7 +38,7 @@ fn label_of(harness: &Harness<'_, DevNotesApp>, author_id: &str) -> String {
         .unwrap_or_default()
 }
 
-fn press(harness: &mut Harness<'_, DevNotesApp>, at: Pos2, pressed: bool) {
+fn press(harness: &mut Harness<'_, App>, at: Pos2, pressed: bool) {
     harness.event(egui::Event::PointerButton {
         pos: at,
         button: egui::PointerButton::Primary,
@@ -48,7 +48,7 @@ fn press(harness: &mut Harness<'_, DevNotesApp>, at: Pos2, pressed: bool) {
 }
 
 /// What the pointer does in one frame, and what that frame asked of the window.
-fn pointer(harness: &mut Harness<'_, DevNotesApp>, at: Pos2, presses: &[bool]) -> Vec<Command> {
+fn pointer(harness: &mut Harness<'_, App>, at: Pos2, presses: &[bool]) -> Vec<Command> {
     harness.event(egui::Event::PointerMoved(at));
     for pressed in presses {
         press(harness, at, *pressed);
@@ -57,19 +57,14 @@ fn pointer(harness: &mut Harness<'_, DevNotesApp>, at: Pos2, presses: &[bool]) -
     commands(harness)
 }
 
-fn click_at(harness: &mut Harness<'_, DevNotesApp>, author_id: &str) -> Vec<Command> {
+fn click_at(harness: &mut Harness<'_, App>, author_id: &str) -> Vec<Command> {
     let at = rect_of(harness, author_id).center();
     pointer(harness, at, &[]);
     pointer(harness, at, &[true, false])
 }
 
-fn maximized(harness: &mut Harness<'_, DevNotesApp>) {
-    harness
-        .input_mut()
-        .viewports
-        .entry(ViewportId::ROOT)
-        .or_default()
-        .maximized = Some(true);
+fn maximized(harness: &mut Harness<'_, App>) {
+    harness.input_mut().viewports.entry(ViewportId::ROOT).or_default().maximized = Some(true);
     settle(harness);
 }
 
@@ -172,12 +167,7 @@ fn a_press_on_an_edge_resizes_from_it_unless_the_window_fills_the_screen() {
     maximized(&mut harness);
     pointer(&mut harness, pos2(1.0, 360.0), &[]);
     let asked = pointer(&mut harness, pos2(1.0, 360.0), &[true]);
-    assert!(
-        !asked
-            .iter()
-            .any(|command| matches!(command, Command::BeginResize(_))),
-        "{asked:?}"
-    );
+    assert!(!asked.iter().any(|command| matches!(command, Command::BeginResize(_))), "{asked:?}");
 }
 
 /// As the system's frame: a dialog open does not hold the window.

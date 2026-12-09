@@ -25,6 +25,14 @@ pub fn rename(backend: &Backend, id: String, name: String) -> Pending<()> {
     backend.db(move |engine| libraries::rename_library(engine, &id, &name))
 }
 
+/// The notes the core holds in the clear, wiped: the application is leaving.
+pub fn wipe_index(backend: &Backend) -> Pending<()> {
+    backend.db(|engine| {
+        engine.wipe_index();
+        Ok(())
+    })
+}
+
 pub fn delete(backend: &Backend, id: String) -> Pending<()> {
     backend.db(move |engine| libraries::delete_library(engine, &id))
 }

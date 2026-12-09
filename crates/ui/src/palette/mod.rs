@@ -3,13 +3,15 @@
 //! one current row, and Enter or a click opens it, as everywhere else in the application.
 
 pub mod commands;
+#[cfg(test)]
+mod list_tests;
 pub mod options;
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Align2, Color32, CornerRadius, FontFamily, FontId, Id, Key, Margin, Modifiers, Rect, Role,
-    Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2,
+    Align2, Color32, CornerRadius, FontFamily, FontId, Id, Key, Margin, Modifiers, Rect, Role, Sense, Stroke,
+    Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 use engine::http::model::RequestKind;
 use engine::notes::kind::NoteKind;
@@ -29,7 +31,7 @@ use options::{Chosen, Group, Item};
 const WIDTH: f32 = 640.0;
 
 /// What the palette asks, applied at the end of the frame.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Asked {
     Type(String),
     Chip(Chip),
@@ -93,8 +95,7 @@ pub fn show(ctx: &egui::Context, state: &AppState, view: &mut PaletteView, actio
         .inner_margin(gap::margin(gap::GROUPS, gap::GROUPS));
     // Near the top rather than centred: the list grows downwards, and a centred panel would
     // slide under the pointer as it fills.
-    let area =
-        egui::Modal::default_area(Id::unique("palette")).anchor(Align2::CENTER_TOP, vec2(0.0, top));
+    let area = egui::Modal::default_area(Id::unique("palette")).anchor(Align2::CENTER_TOP, vec2(0.0, top));
     let shown = egui::Modal::new(Id::unique("palette"))
         .area(area)
         .backdrop_color(p.backdrop.gamma_multiply(0.7))
@@ -147,17 +148,24 @@ fn keyboard(
             ask(actions, Asked::Unchip(palette.chips().len() - 1));
         }
     });
-    // `Ctrl+C` and not a bare `c`, which the field types; a selection in the field keeps its own.
+    // ⚠️ The window delivers Ctrl+C as a copy, never as a key. A selection in the field keeps its own.
     let selecting = egui::TextEdit::load_state(ctx, field_id())
         .and_then(|field| field.cursor.char_range())
         .is_some_and(|range| !range.is_empty());
     if let Some(Item::Note(note)) = current
         && note.kind != NoteKind::Drawing
         && !selecting
-        && ctx.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::C))
+        && ctx.input_mut(take_copy)
     {
         ask(actions, Asked::Copy(note.id.clone()));
     }
+}
+
+/// Whether a copy was asked this frame; the field does not hear it.
+fn take_copy(input: &mut egui::InputState) -> bool {
+    let before = input.events.len();
+    input.events.retain(|event| *event != egui::Event::Copy);
+    input.events.len() < before
 }
 
 fn panel(
@@ -181,9 +189,7 @@ fn panel(
             if let Some(empty) = options::empty(state, groups) {
                 let words = empty.text(language);
                 let said = ui.add(egui::Label::new(
-                    egui::RichText::new(&words)
-                        .size(font::BODY)
-                        .color(palette(ui.ctx()).text_2),
+                    egui::RichText::new(&words).size(font::BODY).color(palette(ui.ctx()).text_2),
                 ));
                 widgets::address(ui, &said, "palette-empty");
             }
@@ -250,8 +256,7 @@ fn field(ui: &mut Ui, state: &AppState, actions: &mut Actions) {
                     .min_size(vec2(140.0, 32.0)),
             );
             let label = tr(keys::palette::SEARCH_LABEL);
-            ui.ctx()
-                .accesskit_node_builder(typed.id, |node| node.set_label(label.clone()));
+            ui.ctx().accesskit_node_builder(typed.id, |node| node.set_label(label.clone()));
             widgets::address(ui, &typed, "palette-input");
             if !state.fill.is_open() && !typed.has_focus() {
                 typed.request_focus();
@@ -289,40 +294,20 @@ fn chip_shown(ui: &mut Ui, chip: &Chip, language: i18n::Language) -> bool {
         Chip::Tag(_) => p.pink,
     };
     let label = chip_label(chip, language);
-    let words = widgets::text(
-        ui,
-        &label,
-        font::LABEL,
-        600.0,
-        FontFamily::Proportional,
-        hue,
-    );
+    let words = widgets::text(ui, &label, font::LABEL, 600.0, FontFamily::Proportional, hue);
     let shown = egui::Frame::new()
         .fill(p.bg_3)
         .corner_radius(CornerRadius::same(radius::CONTROL))
-        .inner_margin(Margin {
-            left: 8,
-            right: 2,
-            top: 0,
-            bottom: 0,
-        })
+        .inner_margin(Margin { left: 8, right: 2, top: 0, bottom: 0 })
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap::LINE;
                 let (rect, _) = ui.allocate_exact_size(vec2(words.size().x, 24.0), Sense::hover());
-                ui.painter().galley(
-                    pos2(rect.left(), rect.center().y - words.size().y / 2.0),
-                    words,
-                    hue,
-                );
-                let remove = i18n::translate(
-                    language,
-                    keys::palette::REMOVE_CHIP,
-                    &[("chip", label.as_str().into())],
-                );
-                IconButton::new(Icon::X, &remove, "palette-chip-remove")
-                    .show(ui)
-                    .clicked()
+                ui.painter()
+                    .galley(pos2(rect.left(), rect.center().y - words.size().y / 2.0), words, hue);
+                let remove =
+                    i18n::translate(language, keys::palette::REMOVE_CHIP, &[("chip", label.as_str().into())]);
+                IconButton::new(Icon::X, &remove, "palette-chip-remove").show(ui).clicked()
             })
             .inner
         });
@@ -337,27 +322,14 @@ fn heading_row(ui: &mut Ui, heading: i18n::Key, count: Option<usize>, language: 
     ui.horizontal(|ui| {
         ui.add_space(gap::INSET);
         ui.spacing_mut().item_spacing.x = gap::CONTROLS;
-        let galley = widgets::text(
-            ui,
-            &words,
-            font::CAPTION,
-            600.0,
-            FontFamily::Proportional,
-            p.text_2,
-        );
+        let galley = widgets::text(ui, &words, font::CAPTION, 600.0, FontFamily::Proportional, p.text_2);
         let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
         response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
         widgets::address(ui, &response, "palette-group");
         ui.painter().galley(rect.min, galley, p.text_2);
         if let Some(count) = count {
-            let counted = widgets::text(
-                ui,
-                &count.to_string(),
-                font::CAPTION,
-                400.0,
-                FontFamily::Monospace,
-                p.text_2,
-            );
+            let counted =
+                widgets::text(ui, &count.to_string(), font::CAPTION, 400.0, FontFamily::Monospace, p.text_2);
             let (rect, _) = ui.allocate_exact_size(counted.size(), Sense::hover());
             ui.painter().galley(rect.min, counted, p.text_2);
         }
@@ -368,17 +340,10 @@ fn heading_row(ui: &mut Ui, heading: i18n::Key, count: Option<usize>, language: 
 fn row(ui: &mut Ui, state: &AppState, item: &Item, on: bool) -> (bool, bool, bool) {
     let p = palette(ui.ctx());
     let language = state.language;
-    let compact = !matches!(
-        item,
-        Item::Note(_) | Item::Request(_) | Item::Tool(_) | Item::Space { .. }
-    );
+    let compact = !matches!(item, Item::Note(_) | Item::Request(_) | Item::Tool(_) | Item::Space { .. });
     let height = if compact { 34.0 } else { 44.0 };
     let title = title_of(item, language);
-    let author_id = if matches!(item, Item::Create(_)) {
-        "palette-create"
-    } else {
-        "palette-option"
-    };
+    let author_id = if matches!(item, Item::Create(_)) { "palette-create" } else { "palette-option" };
     let width = ui.available_width();
     let corner = CornerRadius::same(radius::MENU);
     let response = widgets::interact(
@@ -395,10 +360,8 @@ fn row(ui: &mut Ui, state: &AppState, item: &Item, on: bool) -> (bool, bool, boo
     }
     let copyable = matches!(item, Item::Note(note) if note.kind != NoteKind::Drawing);
     let copy_room = if copyable { 34.0 } else { 0.0 };
-    let inner = Rect::from_min_max(
-        rect.min + vec2(10.0, 0.0),
-        pos2(rect.right() - 10.0 - copy_room, rect.bottom()),
-    );
+    let inner =
+        Rect::from_min_max(rect.min + vec2(10.0, 0.0), pos2(rect.right() - 10.0 - copy_room, rect.bottom()));
     let main_left = mark(ui, item, inner, language);
     let side_width = side(ui, state, item, inner, on);
     let main = Rect::from_min_max(
@@ -409,21 +372,12 @@ fn row(ui: &mut Ui, state: &AppState, item: &Item, on: bool) -> (bool, bool, boo
     let mut copied = false;
     if copyable {
         let place = Rect::from_min_size(
-            pos2(
-                rect.right() - 6.0 - widgets::MIN_TARGET - 4.0,
-                rect.center().y - 14.0,
-            ),
+            pos2(rect.right() - 6.0 - widgets::MIN_TARGET - 4.0, rect.center().y - 14.0),
             vec2(widgets::MIN_TARGET + 4.0, 28.0),
         );
         let mut child = ui.new_child(UiBuilder::new().max_rect(place));
-        let label = i18n::translate(
-            language,
-            keys::palette::COPY_LABEL,
-            &[("title", title.as_str().into())],
-        );
-        copied = IconButton::new(Icon::Copy, &label, "palette-copy")
-            .show(&mut child)
-            .clicked();
+        let label = i18n::translate(language, keys::palette::COPY_LABEL, &[("title", title.as_str().into())]);
+        copied = IconButton::new(Icon::Copy, &label, "palette-copy").show(&mut child).clicked();
     }
     (response.clicked() && !copied, response.hovered(), copied)
 }
@@ -443,26 +397,20 @@ fn title_of(item: &Item, language: i18n::Language) -> String {
             Chip::Space { name, .. } => name.clone(),
             Chip::Tag(tag) => tag.clone(),
         },
-        Item::Create(query) => i18n::translate(
-            language,
-            keys::palette::CREATE_NOTE,
-            &[("query", query.as_str().into())],
-        ),
+        Item::Create(query) => {
+            i18n::translate(language, keys::palette::CREATE_NOTE, &[("query", query.as_str().into())])
+        }
     }
 }
 
 /// The kind's badge or a tile; answers where the words begin.
 fn mark(ui: &mut Ui, item: &Item, inner: Rect, language: i18n::Language) -> f32 {
     let p = palette(ui.ctx());
-    let tile = Rect::from_min_size(
-        pos2(inner.left(), inner.center().y - 13.0),
-        vec2(26.0, 26.0),
-    );
+    let tile = Rect::from_min_size(pos2(inner.left(), inner.center().y - 13.0), vec2(26.0, 26.0));
     let corner = CornerRadius::same(radius::CONTROL);
     match item {
         Item::Note(note) => {
-            let place =
-                Rect::from_min_size(pos2(inner.left(), inner.center().y - 9.0), vec2(90.0, 18.0));
+            let place = Rect::from_min_size(pos2(inner.left(), inner.center().y - 9.0), vec2(90.0, 18.0));
             let row = egui::Layout::left_to_right(egui::Align::Center);
             let mut child = ui.new_child(UiBuilder::new().max_rect(place).layout(row));
             child.spacing_mut().item_spacing.x = gap::SNUG;
@@ -476,14 +424,7 @@ fn mark(ui: &mut Ui, item: &Item, inner: Rect, language: i18n::Language) -> f32 
                 RequestKind::Websocket => Badge::Websocket,
             };
             let hue = crate::http::badge_hue(ui, badge);
-            let word = widgets::text(
-                ui,
-                badge.short(),
-                font::META,
-                700.0,
-                FontFamily::Monospace,
-                hue,
-            );
+            let word = widgets::text(ui, badge.short(), font::META, 700.0, FontFamily::Monospace, hue);
             let at = pos2(inner.left(), inner.center().y - word.size().y / 2.0);
             let right = at.x + word.size().x;
             ui.painter().galley(at, word, hue);
@@ -492,8 +433,7 @@ fn mark(ui: &mut Ui, item: &Item, inner: Rect, language: i18n::Language) -> f32 
         Item::Tool(id) => {
             if let Some(tool) = catalogue::find(id) {
                 let hue = tool.category.hue(p);
-                ui.painter()
-                    .rect_filled(tile, corner, hue.gamma_multiply(0.15));
+                ui.painter().rect_filled(tile, corner, hue.gamma_multiply(0.15));
                 let glyph = Rect::from_center_size(tile.center(), vec2(14.0, 14.0));
                 crate::theme::icons::paint(ui, glyph, tool.category.icon(), hue);
             }
@@ -505,27 +445,20 @@ fn mark(ui: &mut Ui, item: &Item, inner: Rect, language: i18n::Language) -> f32 
             crate::notes::ui::kind_tile(ui, tile, *kind);
             tile.right() + 10.0
         }
-        Item::Space { .. }
-        | Item::Chip {
-            chip: Chip::Space { .. },
-            ..
-        } => {
+        Item::Space { .. } | Item::Chip { chip: Chip::Space { .. }, .. } => {
             ui.painter().rect_filled(tile, corner, p.bg_3);
             ui.painter().circle_filled(tile.center(), 4.0, p.amber_fill);
             tile.right() + 10.0
         }
         Item::Command(_) | Item::Chip { .. } => {
             let (glyph, hue) = match item {
-                Item::Chip {
-                    chip: Chip::Tag(_), ..
-                } => ("#", p.pink),
+                Item::Chip { chip: Chip::Tag(_), .. } => ("#", p.pink),
                 Item::Chip { .. } => ("@", p.teal),
                 _ => (">", p.text_1),
             };
             ui.painter().rect_filled(tile, corner, p.bg_3);
             let galley = widgets::text(ui, glyph, font::READING, 600.0, FontFamily::Monospace, hue);
-            ui.painter()
-                .galley(tile.center() - galley.size() / 2.0, galley, hue);
+            ui.painter().galley(tile.center() - galley.size() / 2.0, galley, hue);
             tile.right() + 10.0
         }
     }
@@ -536,25 +469,16 @@ fn main_text(ui: &Ui, state: &AppState, item: &Item, title: &str, rect: Rect) {
     let p = palette(ui.ctx());
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     // The offer to create says what was typed; it is no match.
-    let term = if matches!(item, Item::Create(_)) {
-        String::new()
-    } else {
-        term_of(state)
-    };
+    let term = if matches!(item, Item::Create(_)) { String::new() } else { term_of(state) };
     let mut job = lit(title, &term, rect.width(), p.amber_text);
     if let Item::Note(note) = item
         && !note.placeholders.is_empty()
     {
         let count = u32::try_from(note.placeholders.len()).unwrap_or(u32::MAX);
-        let fields = i18n::translate(
-            state.language,
-            keys::notes::PLACEHOLDERS_COUNT,
-            &[("count", count.into())],
-        );
-        let mut format = TextFormat::simple(
-            FontId::new(font::CAPTION, FontFamily::Proportional),
-            p.amber_text,
-        );
+        let fields =
+            i18n::translate(state.language, keys::notes::PLACEHOLDERS_COUNT, &[("count", count.into())]);
+        let mut format =
+            TextFormat::simple(FontId::new(font::CAPTION, FontFamily::Proportional), p.amber_text);
         format.coords.push(*b"wght", 500.0);
         job.append(&fields, 8.0, format);
     }
@@ -562,38 +486,18 @@ fn main_text(ui: &Ui, state: &AppState, item: &Item, title: &str, rect: Rect) {
     let sub = match item {
         Item::Note(note) => first_line(note),
         Item::Request(request) => request.url.clone(),
-        Item::Tool(id) => {
-            catalogue::find(id).map_or_else(String::new, |tool| tool.line(state.language))
-        }
+        Item::Tool(id) => catalogue::find(id).map_or_else(String::new, |tool| tool.line(state.language)),
         Item::Chip { chip, count } => chip_line(chip, *count, state.language),
         _ => String::new(),
     };
-    let ink = if matches!(
-        item,
-        Item::Chip {
-            chip: Chip::Scope(_),
-            ..
-        }
-    ) {
-        p.teal
-    } else {
-        p.text_0
-    };
+    let ink = if matches!(item, Item::Chip { chip: Chip::Scope(_), .. }) { p.teal } else { p.text_0 };
     if sub.is_empty() {
-        painter.galley(
-            pos2(rect.left(), rect.center().y - galley.size().y / 2.0),
-            galley,
-            ink,
-        );
+        painter.galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, ink);
         return;
     }
     let mono = matches!(item, Item::Request(_))
         || matches!(item, Item::Note(note) if note.kind == NoteKind::Snippet);
-    let (size, family) = if mono {
-        (11.0, FontFamily::Monospace)
-    } else {
-        (11.5, FontFamily::Proportional)
-    };
+    let (size, family) = if mono { (11.0, FontFamily::Monospace) } else { (11.5, FontFamily::Proportional) };
     let mut line = LayoutJob::simple_singleline(sub, FontId::new(size, family), p.text_2);
     line.wrap.max_width = rect.width();
     line.wrap.max_rows = 1;
@@ -614,9 +518,8 @@ fn term_of(state: &AppState) -> String {
 
 /// What was typed, lit in the title, when folding keeps the title's length.
 fn lit(title: &str, term: &str, width: f32, hit: Color32) -> LayoutJob {
-    let format = |colour: Color32| {
-        TextFormat::simple(FontId::new(font::READING, FontFamily::Proportional), colour)
-    };
+    let format =
+        |colour: Color32| TextFormat::simple(FontId::new(font::READING, FontFamily::Proportional), colour);
     let mut job = LayoutJob::default();
     job.wrap.max_width = width;
     job.wrap.max_rows = 1;
@@ -634,11 +537,8 @@ fn lit(title: &str, term: &str, width: f32, hit: Color32) -> LayoutJob {
     let start = folded[..at].chars().count();
     let length = term.chars().count();
     let chars: Vec<char> = title.chars().collect();
-    let part = |from: usize, to: usize| {
-        chars[from.min(chars.len())..to.min(chars.len())]
-            .iter()
-            .collect::<String>()
-    };
+    let part =
+        |from: usize, to: usize| chars[from.min(chars.len())..to.min(chars.len())].iter().collect::<String>();
     job.append(&part(0, start), 0.0, format(normal));
     job.append(&part(start, start + length), 0.0, format(hit));
     job.append(&part(start + length, chars.len()), 0.0, format(normal));
@@ -648,11 +548,7 @@ fn lit(title: &str, term: &str, width: f32, hit: Color32) -> LayoutJob {
 /// The first line that says something: a list's first item, a note's first line.
 fn first_line(note: &engine::notes::model::DisplayNote) -> String {
     if note.kind == NoteKind::Checklist {
-        return note
-            .items
-            .first()
-            .map(|item| item.text.clone())
-            .unwrap_or_default();
+        return note.items.first().map(|item| item.text.clone()).unwrap_or_default();
     }
     note.content
         .lines()
@@ -664,24 +560,14 @@ fn first_line(note: &engine::notes::model::DisplayNote) -> String {
 
 fn chip_line(chip: &Chip, count: Option<u32>, language: i18n::Language) -> String {
     match chip {
-        Chip::Scope(Scope::Notes) => {
-            i18n::translate(language, keys::palette::scope_lines::NOTES, &[])
-        }
-        Chip::Scope(Scope::Requests) => {
-            i18n::translate(language, keys::palette::scope_lines::REQUESTS, &[])
-        }
-        Chip::Scope(Scope::Tools) => {
-            i18n::translate(language, keys::palette::scope_lines::TOOLS, &[])
-        }
-        Chip::Scope(Scope::Spaces) => {
-            i18n::translate(language, keys::palette::scope_lines::SPACES, &[])
-        }
+        Chip::Scope(Scope::Notes) => i18n::translate(language, keys::palette::scope_lines::NOTES, &[]),
+        Chip::Scope(Scope::Requests) => i18n::translate(language, keys::palette::scope_lines::REQUESTS, &[]),
+        Chip::Scope(Scope::Tools) => i18n::translate(language, keys::palette::scope_lines::TOOLS, &[]),
+        Chip::Scope(Scope::Spaces) => i18n::translate(language, keys::palette::scope_lines::SPACES, &[]),
         Chip::Space { .. } => i18n::translate(language, keys::palette::scope_lines::SPACE, &[]),
-        Chip::Tag(_) => i18n::translate(
-            language,
-            keys::palette::TAG_COUNT,
-            &[("count", count.unwrap_or(0).into())],
-        ),
+        Chip::Tag(_) => {
+            i18n::translate(language, keys::palette::TAG_COUNT, &[("count", count.unwrap_or(0).into())])
+        }
     }
 }
 
@@ -695,10 +581,8 @@ fn side(ui: &mut Ui, state: &AppState, item: &Item, inner: Rect, on: bool) -> f3
             return 0.0;
         }
         let width: f32 = caps.iter().map(|word| cap_width(ui, word) + 3.0).sum();
-        let place = Rect::from_min_size(
-            pos2(inner.right() - width, inner.center().y - 9.0),
-            vec2(width, 18.0),
-        );
+        let place =
+            Rect::from_min_size(pos2(inner.right() - width, inner.center().y - 9.0), vec2(width, 18.0));
         let mut child = ui.new_child(
             UiBuilder::new()
                 .max_rect(place)
@@ -731,18 +615,12 @@ fn side(ui: &mut Ui, state: &AppState, item: &Item, inner: Rect, on: bool) -> f3
                     .find(|space| space.id == note.space_id)
                     .map(|space| space.name.clone())
                     .unwrap_or_default();
-                let tags: Vec<String> = note
-                    .tags
-                    .iter()
-                    .take(2)
-                    .map(|tag| format!("#{tag}"))
-                    .collect();
+                let tags: Vec<String> = note.tags.iter().take(2).map(|tag| format!("#{tag}")).collect();
                 [vec![space], tags].concat().join("  ")
             }
             Item::Request(request) => request.place.join(" › "),
-            Item::Tool(id) => catalogue::find(id).map_or_else(String::new, |tool| {
-                i18n::translate(language, tool.category.name(), &[])
-            }),
+            Item::Tool(id) => catalogue::find(id)
+                .map_or_else(String::new, |tool| i18n::translate(language, tool.category.name(), &[])),
             _ => String::new(),
         }
     };
@@ -772,13 +650,7 @@ fn cap(ui: &mut Ui, word: &str) {
         Stroke::new(1.0, p.line),
         egui::StrokeKind::Inside,
     );
-    widgets::arrowed(
-        ui,
-        Some(pos2(rect.left() + 6.0, rect.center().y)),
-        word,
-        font::CAPTION,
-        p.text_1,
-    );
+    widgets::arrowed(ui, Some(pos2(rect.left() + 6.0, rect.center().y)), word, font::CAPTION, p.text_1);
 }
 
 /// What `@`, `#` and `>` do, under the empty field's recent notes.
@@ -803,10 +675,7 @@ fn prefixes(ui: &mut Ui, language: i18n::Language) {
                 job.append(
                     &format!(" {}", i18n::translate(language, key, &[])),
                     0.0,
-                    TextFormat::simple(
-                        FontId::new(font::CONTROL, FontFamily::Proportional),
-                        p.text_2,
-                    ),
+                    TextFormat::simple(FontId::new(font::CONTROL, FontFamily::Proportional), p.text_2),
                 );
                 ui.label(job);
             }
@@ -838,8 +707,7 @@ fn hints(ui: &mut Ui, state: &AppState, current: Option<&Item>) {
     }
     hints.push((&["Esc"], keys::palette::keys::CLOSE));
     let top = ui.cursor().top();
-    ui.painter()
-        .hline(ui.max_rect().x_range(), top, Stroke::new(1.0, p.line_soft));
+    ui.painter().hline(ui.max_rect().x_range(), top, Stroke::new(1.0, p.line_soft));
     ui.add_space(gap::TIGHT);
     let response = ui
         .horizontal_wrapped(|ui| {
@@ -850,16 +718,8 @@ fn hints(ui: &mut Ui, state: &AppState, current: Option<&Item>) {
                     cap(ui, word);
                 }
                 let words = i18n::translate(language, key, &[]);
-                let galley = widgets::text(
-                    ui,
-                    &words,
-                    font::META,
-                    400.0,
-                    FontFamily::Proportional,
-                    p.text_2,
-                );
-                let (rect, _) =
-                    ui.allocate_exact_size(galley.size() + vec2(10.0, 0.0), Sense::hover());
+                let galley = widgets::text(ui, &words, font::META, 400.0, FontFamily::Proportional, p.text_2);
+                let (rect, _) = ui.allocate_exact_size(galley.size() + vec2(10.0, 0.0), Sense::hover());
                 ui.painter().galley(rect.min, galley, p.text_2);
             }
         })
@@ -887,10 +747,7 @@ mod tests {
         let (backend, profile) = testing::unlocked();
         let reset = testing::note(&backend, "Reset the dev database").id.clone();
         testing::note(&backend, "Unrelated note");
-        let patch = NotePatch {
-            tags: Some(vec!["ops".into()]),
-            ..NotePatch::default()
-        };
+        let patch = NotePatch { tags: Some(vec!["ops".into()]), ..NotePatch::default() };
         engine::db::run_here(backend.engine(), move |engine| {
             engine::notes::update_note(engine, &reset, &patch)
         })
@@ -922,9 +779,7 @@ mod tests {
     fn it_narrows_to_what_is_typed_and_enter_opens_the_note() {
         let mut harness = opened();
         type_in(&mut harness, "reset");
-        until(&mut harness, "one note found", |harness| {
-            options(harness) == ["Reset the dev database"]
-        });
+        until(&mut harness, "one note found", |harness| options(harness) == ["Reset the dev database"]);
 
         press(&mut harness, Modifiers::NONE, Key::Enter);
 
@@ -945,16 +800,10 @@ mod tests {
         let mut harness = opened();
         type_in(&mut harness, "nothing matches this");
         until(&mut harness, "the offer to create", |harness| {
-            harness
-                .query_by(|node| node.author_id() == Some("palette-create"))
-                .is_some()
+            harness.query_by(|node| node.author_id() == Some("palette-create")).is_some()
         });
         assert!(options(&harness).is_empty());
-        assert!(
-            harness
-                .query_by(|node| node.author_id() == Some("palette-empty"))
-                .is_some()
-        );
+        assert!(harness.query_by(|node| node.author_id() == Some("palette-empty")).is_some());
 
         press(&mut harness, Modifiers::NONE, Key::Enter);
         until(&mut harness, "the note is written", |harness| {
@@ -973,10 +822,7 @@ mod tests {
         let mut harness = opened();
         type_in(&mut harness, "#op");
         press(&mut harness, Modifiers::NONE, Key::Tab);
-        assert_eq!(
-            harness.state().state.palette.chips(),
-            [crate::state::palette::Chip::Tag("ops".into())]
-        );
+        assert_eq!(harness.state().state.palette.chips(), [crate::state::palette::Chip::Tag("ops".into())]);
         until(&mut harness, "the tagged note alone", |harness| {
             options(harness) == ["Reset the dev database"]
         });
@@ -990,11 +836,7 @@ mod tests {
         let mut harness = opened();
         let spaces = crate::notes::bench::spaces_of_backend(&harness.state().backend);
         let space = spaces[0].id.clone();
-        harness
-            .state_mut()
-            .state
-            .spaces
-            .choose_space(Some(space.clone()));
+        harness.state_mut().state.spaces.choose_space(Some(space.clone()));
         type_in(&mut harness, "> folder");
         press(&mut harness, Modifiers::NONE, Key::Enter);
         harness

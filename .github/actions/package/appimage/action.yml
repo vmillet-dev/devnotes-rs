@@ -5,6 +5,9 @@ description: >-
   `out`.
 
 inputs:
+  slug:
+    description: The application's slug (`scripts/names.mjs`), which names its binary and its files.
+    required: true
   private-key:
     description: The minisign key that signs the package.
     required: true
@@ -43,10 +46,12 @@ runs:
 
     - name: It holds the application alone
       shell: bash
+      env:
+        SLUG: ${{ inputs.slug }}
       run: |
         binaries=$(ls target/packages/appimage/squashfs-root/usr/bin)
         echo "$binaries"
-        test "$binaries" = devnotes
+        test "$binaries" = "$SLUG"
 
     - name: It carries the icon
       shell: bash

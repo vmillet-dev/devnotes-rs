@@ -45,7 +45,7 @@ pub const SCROLLBAR: i32 = 18;
 
 closed_enum! {
     /// How many lines a card shows of its note: the library's choice
-    /// (`devnotes.notes.previewLines`), since the board's loose cards are stored there in pixels.
+    /// (`<slug>.notes.previewLines`), since the board's loose cards are stored there in pixels.
     pub enum PreviewLines {
         Three = "3",
         #[default]
@@ -265,10 +265,7 @@ pub fn clamp(frame: BoardFrame) -> BoardFrame {
 
 #[must_use]
 pub fn clamp_point(point: BoardPoint) -> BoardPoint {
-    BoardPoint {
-        x: point.x.clamp(0, MAX_SIDE),
-        y: point.y.clamp(0, MAX_SIDE),
-    }
+    BoardPoint { x: point.x.clamp(0, MAX_SIDE), y: point.y.clamp(0, MAX_SIDE) }
 }
 
 /// Big enough for the header and one card, or nothing can be dropped in.
@@ -360,12 +357,7 @@ pub fn arrange_zones(contents: &[ZoneContents], card: i32) -> Vec<BoardFrame> {
         let height = default_zone_height(zone.notes, zone.nested, card);
         row_height = row_height.max(height);
 
-        frames.push(BoardFrame {
-            x: BOARD_MARGIN + px(column) * (width + GAP),
-            y: row_top,
-            width,
-            height,
-        });
+        frames.push(BoardFrame { x: BOARD_MARGIN + px(column) * (width + GAP), y: row_top, width, height });
     }
 
     frames
@@ -404,12 +396,7 @@ fn overlaps(at: BoardPoint, card: i32, frame: BoardFrame) -> bool {
 }
 
 fn card_frame(at: BoardPoint, card: i32) -> BoardFrame {
-    BoardFrame {
-        x: at.x,
-        y: at.y,
-        width: CARD_WIDTH,
-        height: card,
-    }
+    BoardFrame { x: at.x, y: at.y, width: CARD_WIDTH, height: card }
 }
 
 /// Below everything already on the board — where a seat goes when the grid has none free.
@@ -421,25 +408,16 @@ fn under_everything(taken: &[BoardPoint], zones: &[BoardFrame], card: i32) -> Bo
         .max()
         .unwrap_or(BOARD_MARGIN);
 
-    BoardPoint {
-        x: BOARD_MARGIN,
-        y: bottom + GAP,
-    }
+    BoardPoint { x: BOARD_MARGIN, y: bottom + GAP }
 }
 
-/// Where a card that has never been placed goes: the first seat of the flow grid nothing
-/// is standing on, neither a card that already has a place nor a zone.
+/// Where a card that has never been placed goes, with its seat: the first of the flow grid, from
+/// `first` on, nothing is standing on, neither a card that already has a place nor a zone. A run
+/// of cards starts each from the seat of the one before: from zero, 5,000 take nine seconds.
 ///
 /// ⚠️ Not the seat of its index: a new note is the most recently updated, arrives at index 0,
 /// and would land on whichever card sits on seat 0. A rectangle test, because a card dragged
 /// by hand half covers the seats it straddles.
-#[must_use]
-pub fn free_slot(top: i32, taken: &[BoardPoint], zones: &[BoardFrame], card: i32) -> BoardPoint {
-    free_slot_from(0, top, (taken, zones), card).1
-}
-
-/// As [`free_slot`], with the seat it stopped on: a run of cards seated one after the other
-/// starts each from there, as a seat given stays taken. From zero, 5,000 cards take nine seconds.
 #[must_use]
 pub fn free_slot_from(
     first: usize,
@@ -453,9 +431,7 @@ pub fn free_slot_from(
     (first..=limit)
         .map(|index| (index, slot(index, top, card)))
         .find(|(_, at)| {
-            !taken
-                .iter()
-                .any(|other| overlaps(*at, card, card_frame(*other, card)))
+            !taken.iter().any(|other| overlaps(*at, card, card_frame(*other, card)))
                 && !zones.iter().any(|frame| overlaps(*at, card, *frame))
         })
         .unwrap_or_else(|| (first, under_everything(taken, zones, card)))
@@ -565,11 +541,7 @@ pub fn build<S: std::hash::BuildHasher>(
         let hit = criteria.passes(&note);
         matched += usize::from(hit);
 
-        let entry = BoardNote {
-            note: model::decorate(note, request.now),
-            matches: hit,
-            position: None,
-        };
+        let entry = BoardNote { note: model::decorate(note, request.now), matches: hit, position: None };
 
         match seat {
             Seat::Zone(id) => by_folder.entry(id).or_default().push(entry),
@@ -581,10 +553,7 @@ pub fn build<S: std::hash::BuildHasher>(
         entry.position = positions.get(&entry.note.id).copied();
     }
 
-    let by_id: HashMap<&str, &Folder> = folders
-        .iter()
-        .map(|folder| (folder.id.as_str(), folder))
-        .collect();
+    let by_id: HashMap<&str, &Folder> = folders.iter().map(|folder| (folder.id.as_str(), folder)).collect();
     let zones: Vec<BoardZone> = lineage
         .children(root)
         .iter()
@@ -601,12 +570,7 @@ pub fn build<S: std::hash::BuildHasher>(
                 height: default_zone_height(notes.len(), !children.is_empty(), card),
             });
 
-            BoardZone {
-                folder: (*folder).clone(),
-                frame,
-                notes,
-                children,
-            }
+            BoardZone { folder: (*folder).clone(), frame, notes, children }
         })
         .collect();
 
@@ -696,10 +660,7 @@ pub fn arrange_everything(
         zones: folder_counts
             .iter()
             .zip(frames.iter())
-            .map(|((folder_id, _), frame)| ZonePlacement {
-                folder_id: folder_id.clone(),
-                frame: *frame,
-            })
+            .map(|((folder_id, _), frame)| ZonePlacement { folder_id: folder_id.clone(), frame: *frame })
             .collect(),
         cards: flowed(loose_ids, loose_top(&frames), card),
     }
@@ -710,342 +671,278 @@ pub fn arrange_everything(
 /// `zones` comes back empty: nothing placed or sized by hand is touched.
 #[must_use]
 pub fn arrange_loose_cards(frames: &[BoardFrame], loose_ids: &[String], card: i32) -> BoardLayout {
-    BoardLayout {
-        zones: Vec::new(),
-        cards: flowed(loose_ids, loose_top(frames), card),
-    }
+    BoardLayout { zones: Vec::new(), cards: flowed(loose_ids, loose_top(frames), card) }
 }
 
 fn flowed(loose_ids: &[String], top: i32, card: i32) -> Vec<CardPlacement> {
     loose_ids
         .iter()
         .zip(arrange_loose(loose_ids.len(), top, card))
-        .map(|(note_id, position)| CardPlacement {
-            note_id: note_id.clone(),
-            position,
-        })
+        .map(|(note_id, position)| CardPlacement { note_id: note_id.clone(), position })
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::folders::model::NoteFolder;
     use crate::notes::fixtures::{NOW, at, note};
+    use crate::notes::view::FacetCount;
 
-    /// The default card, four lines.
     const CARD: i32 = 140;
 
-    fn notes(count: usize) -> ZoneContents {
-        ZoneContents {
-            notes: count,
-            nested: false,
+    fn folder(id: &str, parent: Option<&str>, name: &str) -> Folder {
+        Folder {
+            id: id.to_string(),
+            space_id: "s-1".to_string(),
+            name: name.to_string(),
+            colour: FolderColour::Blue,
+            created_at: at(NOW),
+            parent_id: parent.map(str::to_string),
         }
     }
 
-    fn holding(counts: &[usize]) -> Vec<ZoneContents> {
-        counts.iter().copied().map(notes).collect()
+    fn filed(id: &str, folder_id: Option<&str>) -> Note {
+        Note { id: id.to_string(), folder_id: folder_id.map(str::to_string), ..note() }
     }
 
-    /// Everything but the space and the instant is neutral: the board dims, it never narrows.
-    #[test]
-    fn the_board_reads_the_whole_space_whatever_it_is_asked() {
-        let request = BoardQuery {
+    fn request(root: Option<&str>) -> BoardQuery {
+        BoardQuery {
             space_id: "s-1".to_string(),
-            root_id: Some("f-1".to_string()),
-            search: "deploy".to_string(),
-            filter: NoteFilter::Pinned,
-            tags: vec!["ops".to_string()],
-            languages: vec![Language::Sql],
-            kinds: vec![NoteKind::Note],
+            root_id: root.map(str::to_string),
+            search: String::new(),
+            filter: NoteFilter::All,
+            tags: Vec::new(),
+            languages: Vec::new(),
+            kinds: Vec::new(),
             priorities: Vec::new(),
             now: at(NOW),
             tz_offset_minutes: 0,
-            preview_lines: PreviewLines::default(),
-        };
+            preview_lines: PreviewLines::Four,
+        }
+    }
 
-        let wide = request.whole_space();
+    /// Infra ─ Perf, and Docs beside it.
+    fn folders() -> Vec<Folder> {
+        vec![
+            folder("infra", None, "Infra"),
+            folder("perf", Some("infra"), "Perf"),
+            folder("docs", None, "Docs"),
+        ]
+    }
 
-        assert_eq!(wide.space_id.as_deref(), Some("s-1"));
-        assert!(wide.search.is_empty() && wide.tags.is_empty() && wide.languages.is_empty());
-        assert!(wide.kinds.is_empty() && wide.priorities.is_empty());
-        assert_eq!(wide.filter, NoteFilter::All);
-        assert_eq!(wide.now, at(NOW));
+    fn board(notes: Vec<Note>, positions: &HashMap<String, BoardPoint>, query: &BoardQuery) -> BoardView {
+        build(notes, &folders(), &HashMap::new(), positions, &Facets::default(), query)
+    }
+
+    fn ids(notes: &[BoardNote]) -> Vec<&str> {
+        notes.iter().map(|entry| entry.note.id.as_str()).collect()
+    }
+
+    fn frame(x: i32, y: i32, width: i32, height: i32) -> BoardFrame {
+        BoardFrame { x, y, width, height }
+    }
+
+    fn point(x: i32, y: i32) -> BoardPoint {
+        BoardPoint { x, y }
     }
 
     #[test]
-    fn every_card_of_a_board_is_reached_once_zones_first() {
-        let card = |id: &str| BoardNote {
-            note: model::decorate(
-                Note {
-                    id: id.to_string(),
-                    ..note()
-                },
-                at(NOW),
-            ),
-            matches: true,
-            position: None,
-        };
-        let mut view = BoardView {
-            zones: vec![BoardZone {
-                folder: Folder {
-                    id: "f-1".to_string(),
-                    space_id: "s-1".to_string(),
-                    name: "Ops".to_string(),
-                    colour: super::super::model::FolderColour::nth(0),
-                    created_at: at(NOW),
-                    parent_id: None,
-                },
-                frame: BoardFrame {
-                    x: 0,
-                    y: 0,
-                    width: 400,
-                    height: 300,
-                },
-                notes: vec![card("filed")],
-                children: Vec::new(),
-            }],
-            loose: vec![card("loose")],
-            available_tags: Vec::new(),
-            available_languages: Vec::new(),
-            is_filtering: false,
-            matched: 2,
-            width: 0,
-            height: 0,
+    fn a_card_is_as_tall_as_the_lines_it_shows() {
+        let cases =
+            [(PreviewLines::Three, 3, 120), (PreviewLines::Four, 4, 140), (PreviewLines::Five, 5, 160)];
+
+        for (lines, count, height) in cases {
+            assert_eq!((lines.count(), lines.card_height()), (count, height));
+        }
+        assert_eq!(PreviewLines::default(), PreviewLines::Four);
+    }
+
+    /// The board dims rather than narrows: what it reads is the whole space.
+    #[test]
+    fn a_board_reads_its_whole_space_whatever_it_is_asked_to_dim() {
+        let query = BoardQuery {
+            search: "pg".to_string(),
+            filter: NoteFilter::Pinned,
+            tags: vec!["sql".to_string()],
+            tz_offset_minutes: -120,
+            ..request(Some("infra"))
         };
 
-        let ids: Vec<String> = view.notes_mut().map(|note| note.id.clone()).collect();
+        let read = query.whole_space();
 
-        assert_eq!(ids, ["filed", "loose"]);
+        assert_eq!(read.space_id.as_deref(), Some("s-1"));
+        assert_eq!((read.folder_id, read.search.as_str()), (None, ""));
+        assert_eq!(read.filter, NoteFilter::All);
+        assert!(read.tags.is_empty());
+        assert_eq!((read.now, read.tz_offset_minutes), (at(NOW), -120));
     }
 
     #[test]
-    fn the_occupancy_counts_each_folder_and_lists_the_loose_notes() {
-        let filed = |id: &str, folder: Option<&str>| Note {
-            id: id.to_string(),
-            folder_id: folder.map(str::to_string),
-            ..note()
-        };
-
+    fn a_board_counts_each_zone_s_notes_and_lists_the_free_ones() {
+        let lineage = Lineage::of(&folders());
         let notes = [
-            filed("a", Some("f-1")),
-            filed("b", Some("f-1")),
-            filed("c", None),
-            filed("d", Some("f-2")),
-            filed("e", Some("f-1a")),
+            filed("in-infra", Some("infra")),
+            filed("in-perf", Some("perf")),
+            filed("in-docs", Some("docs")),
+            filed("loose", None),
         ];
-        let lineage = Lineage::new([
-            ("f-1".to_string(), None),
-            ("f-2".to_string(), None),
-            ("f-1a".to_string(), Some("f-1".to_string())),
-        ]);
 
         let space = Occupancy::on(&notes, &lineage, None);
-        assert_eq!(space.per_folder.get("f-1"), Some(&3));
-        assert_eq!(space.per_folder.get("f-2"), Some(&1));
-        assert_eq!(space.loose, ["c"]);
+        let infra = Occupancy::on(&notes, &lineage, Some("infra"));
 
-        let inside = Occupancy::on(&notes, &lineage, Some("f-1"));
-        assert_eq!(inside.per_folder.get("f-1a"), Some(&1));
-        assert_eq!(inside.loose, ["a", "b"]);
-        assert!(!inside.per_folder.contains_key("f-2"));
+        assert_eq!(space.per_folder, HashMap::from([("infra".to_string(), 2), ("docs".to_string(), 1)]));
+        assert_eq!(space.loose, ["loose"]);
+        assert_eq!(infra.per_folder, HashMap::from([("perf".to_string(), 1)]));
+        assert_eq!(infra.loose, ["in-infra"]);
     }
 
-    /// Two cards and room for the scrollbar: at exactly the inner width the second card wraps.
+    /// Clamped rather than refused: an error mid-gesture would leave the screen holding a frame
+    /// the library refused.
     #[test]
-    fn a_zone_is_two_cards_wide_with_room_for_the_scrollbar() {
-        assert_eq!(default_zone_width(), 12 + 240 + 12 + 240 + 12 + SCROLLBAR);
-        assert!(default_zone_width() - ZONE_PADDING * 2 > ZONE_COLUMNS * CARD_WIDTH + GAP);
+    fn a_frame_is_kept_on_the_board_and_big_enough_to_drop_a_card_into() {
+        let cases = [
+            (frame(-5, -1, 10, 10), frame(0, 0, MIN_ZONE_WIDTH, MIN_ZONE_HEIGHT)),
+            (frame(40, 60, 600, 400), frame(40, 60, 600, 400)),
+            (frame(0, 0, i32::MAX, i32::MAX), frame(0, 0, MAX_SIDE, MAX_SIDE)),
+        ];
+
+        for (asked, kept) in cases {
+            assert_eq!(clamp(asked), kept, "{asked:?}");
+        }
+        assert_eq!(clamp_point(point(-3, i32::MAX)), point(0, MAX_SIDE));
     }
 
+    /// A zone drawn on top of another wins the point they share; the right and bottom edges
+    /// belong to the ground.
     #[test]
-    fn a_zone_grows_a_row_at_a_time() {
-        let one_row = default_zone_height(2, false, CARD);
-        let two_rows = default_zone_height(3, false, CARD);
+    fn a_point_falls_in_the_topmost_zone_that_holds_it() {
+        let frames =
+            [("under".to_string(), frame(0, 0, 100, 100)), ("over".to_string(), frame(50, 50, 100, 100))];
+        let cases = [
+            (point(10, 10), Some("under")),
+            (point(60, 60), Some("over")),
+            (point(0, 0), Some("under")),
+            (point(150, 60), None),
+            (point(10, 100), None),
+        ];
 
-        assert_eq!(two_rows - one_row, CARD + GAP);
-        assert_eq!(default_zone_height(4, false, CARD), two_rows);
+        for (at, zone) in cases {
+            assert_eq!(zone_at(&frames, at).as_deref(), zone, "{at:?}");
+        }
     }
 
-    /// One pixel short of two rows brings a vertical scrollbar that wraps the second card.
+    /// Counted the way the zone's body lays them: hairlines and padding off, the scrollbar's
+    /// allowance kept, so the count turns over exactly where the flow does.
     #[test]
-    fn a_zone_is_tall_enough_for_its_rows_once_its_own_hairlines_are_paid_for() {
-        let body = zone_height(3, 2, false, CARD) - ZONE_BORDER * 2 - ZONE_HEADER;
-
-        assert!(
-            body >= ZONE_PADDING * 2 + CARD * 2 + GAP,
-            "{body}px of body for two rows that need {}",
-            ZONE_PADDING * 2 + CARD * 2 + GAP
-        );
-    }
-
-    /// `border-box`, and no scrollbar once the zone is tall enough: two cards still flow across.
-    #[test]
-    fn a_zone_shaved_narrower_than_nominal_still_fits_two_across() {
-        let shaved = default_zone_width() - 14;
-
-        assert_eq!(columns_in(shaved), 2);
-        assert_eq!(
-            zone_height(3, columns_in(shaved), false, CARD),
-            zone_height(3, ZONE_COLUMNS, false, CARD)
-        );
-    }
-
-    /// The narrowest width that still flows two, and the widest that does not.
-    #[test]
-    fn the_count_turns_over_where_the_flow_does() {
+    fn a_first_zone_holds_two_cards_across_and_a_narrow_one_at_least_one() {
         let two = ZONE_BORDER * 2 + ZONE_PADDING * 2 + CARD_WIDTH * 2 + GAP;
 
-        assert_eq!(columns_in(two), 2);
-        assert_eq!(columns_in(two - 1), 1);
-    }
-
-    /// A zone widened by hand fits more across, and needs fewer rows.
-    #[test]
-    fn a_wider_zone_needs_fewer_rows_for_the_same_notes() {
-        let nominal = default_zone_width();
-        let wider = nominal + CARD_WIDTH + GAP;
-
-        assert_eq!(columns_in(nominal), ZONE_COLUMNS);
-        assert_eq!(columns_in(wider), ZONE_COLUMNS + 1);
-        assert!(
-            zone_height(6, columns_in(wider), false, CARD)
-                < zone_height(6, columns_in(nominal), false, CARD)
-        );
-    }
-
-    /// Below one card across, the flow still has to have a column.
-    #[test]
-    fn a_zone_squashed_narrow_still_counts_one_column() {
-        assert_eq!(columns_in(0), 1);
+        assert_eq!(columns_in(default_zone_width()), ZONE_COLUMNS);
+        assert_eq!((columns_in(two), columns_in(two - 1)), (2, 1));
         assert_eq!(columns_in(MIN_ZONE_WIDTH), 1);
+        assert_eq!(columns_in(0), 1);
     }
 
-    /// A zone with nothing in it is still a target to drop a card into.
+    /// One pixel short, the body shows a scrollbar that wraps the second card.
     #[test]
-    fn an_empty_zone_is_still_a_row_tall() {
+    fn a_zone_s_body_is_its_rows_once_its_hairlines_and_header_are_paid_for() {
+        let body = zone_height(3, 2, false, CARD) - ZONE_BORDER * 2 - ZONE_HEADER;
+
+        assert_eq!(body, ZONE_PADDING * 2 + CARD * 2 + GAP);
+    }
+
+    #[test]
+    fn a_zone_is_tall_enough_for_its_rows_of_cards_and_never_less_than_one() {
+        let height = |notes: usize, columns: i32, nested: bool| zone_height(notes, columns, nested, CARD);
+
+        assert_eq!(height(0, 2, false), height(1, 2, false));
+        assert_eq!(height(2, 2, false), height(1, 2, false));
+        assert_eq!(height(3, 2, false) - height(2, 2, false), CARD + GAP);
+        assert_eq!(height(2, 0, false), height(2, 1, false));
+        assert_eq!(height(1, 2, true) - height(1, 2, false), ZONE_SUBFOLDERS);
+        assert_eq!(zone_height(1, 1, false, MIN_CARD_HEIGHT), MIN_ZONE_HEIGHT);
+        assert_eq!(default_zone_height(3, true, CARD), height(3, ZONE_COLUMNS, true));
+    }
+
+    /// Three across in the order handed over; a row starts under the tallest of the one above.
+    #[test]
+    fn zones_are_laid_out_in_reading_order_three_across() {
+        let contents = [5, 0, 0, 0].map(|notes| ZoneContents { notes, nested: false });
+        let width = default_zone_width();
+
+        let frames = arrange_zones(&contents, CARD);
+
+        let corners: Vec<(i32, i32)> = frames.iter().map(|frame| (frame.x, frame.y)).collect();
+        let second_row = BOARD_MARGIN + default_zone_height(5, false, CARD) + GAP;
         assert_eq!(
-            default_zone_height(0, false, CARD),
-            default_zone_height(1, false, CARD)
+            corners,
+            [
+                (BOARD_MARGIN, BOARD_MARGIN),
+                (BOARD_MARGIN + width + GAP, BOARD_MARGIN),
+                (BOARD_MARGIN + 2 * (width + GAP), BOARD_MARGIN),
+                (BOARD_MARGIN, second_row),
+            ]
         );
+        assert!(frames.iter().all(|frame| frame.width == width));
+        assert_eq!(frames[1].height, default_zone_height(0, false, CARD));
     }
 
     #[test]
-    fn zones_are_laid_out_in_reading_order() {
-        let frames = arrange_zones(&holding(&[1, 1, 1]), CARD);
-
-        assert_eq!(frames[0].y, frames[1].y);
-        assert!(frames[0].x < frames[1].x);
-        assert!(frames[1].x < frames[2].x);
-    }
-
-    #[test]
-    fn the_layout_wraps_after_three_zones() {
-        let frames = arrange_zones(&holding(&[1, 1, 1, 1]), CARD);
-
-        assert_eq!(frames[3].x, frames[0].x);
-        assert!(frames[3].y > frames[0].y);
-    }
-
-    /// A row advances by its tallest zone, or the next row lands on top of it.
-    #[test]
-    fn a_wrapped_row_clears_the_tallest_zone_above_it() {
-        let frames = arrange_zones(&holding(&[1, 9, 1, 1]), CARD);
-
-        let tallest = frames[..3].iter().map(|f| f.y + f.height).max().unwrap();
-        assert!(frames[3].y >= tallest);
-    }
-
-    #[test]
-    fn the_layout_is_the_same_every_time() {
-        assert_eq!(
-            arrange_zones(&holding(&[3, 1, 7]), CARD),
-            arrange_zones(&holding(&[3, 1, 7]), CARD)
-        );
-    }
-
-    #[test]
-    fn loose_cards_flow_under_the_zones_with_room_for_their_label() {
-        let frames = arrange_zones(&holding(&[1]), CARD);
-        let top = loose_top(&frames);
-
-        assert!(top > frames[0].y + frames[0].height);
-
-        let points = arrange_loose(5, top, CARD);
-        assert_eq!(
-            points[0],
-            BoardPoint {
-                x: BOARD_MARGIN,
-                y: top
-            }
-        );
-        assert_eq!(points[3].y, top);
-        assert_eq!(points[4].x, BOARD_MARGIN);
-        assert_eq!(points[4].y, top + CARD + GAP);
-    }
-
-    #[test]
-    fn an_empty_board_still_puts_its_loose_cards_somewhere() {
+    fn loose_cards_flow_four_across_clear_of_the_lowest_zone() {
         assert_eq!(loose_top(&[]), BOARD_MARGIN);
+        let top = loose_top(&[frame(0, 0, 10, 300), frame(0, 100, 10, 50)]);
+        assert_eq!(top, 300 + 2 * GAP);
+
+        let seats = arrange_loose(5, top, CARD);
+
+        assert_eq!(seats[0], point(BOARD_MARGIN, top));
+        assert_eq!(seats[3], point(BOARD_MARGIN + 3 * (CARD_WIDTH + GAP), top));
+        assert_eq!(seats[4], point(BOARD_MARGIN, top + CARD + GAP));
     }
 
-    /// A new note must not land under a card that is already there.
+    fn free_slot(top: i32, taken: &[BoardPoint], zones: &[BoardFrame], card: i32) -> BoardPoint {
+        free_slot_from(0, top, (taken, zones), card).1
+    }
+
+    /// Not the seat of its index: a new note would land on whichever card sits on seat 0.
     #[test]
-    fn a_card_with_no_place_never_takes_one_that_is_occupied() {
-        let top = loose_top(&[]);
-        let first = slot(0, top, CARD);
+    fn a_card_never_placed_takes_the_first_seat_nothing_stands_on() {
+        let seats = arrange_loose(4, 100, CARD);
+        let half_way = point(seats[1].x + CARD_WIDTH / 2, seats[1].y);
+        let cases = [
+            (vec![], vec![], seats[0]),
+            (vec![seats[0]], vec![], seats[1]),
+            (vec![half_way], vec![], seats[0]),
+            (vec![seats[0], half_way], vec![], seats[3]),
+            (vec![seats[0], seats[2]], vec![], seats[1]),
+            (vec![], vec![frame(0, 100, 2 * CARD_WIDTH, CARD)], seats[2]),
+        ];
 
-        assert_eq!(free_slot(top, &[], &[], CARD), first);
-        assert_eq!(free_slot(top, &[first], &[], CARD), slot(1, top, CARD));
-    }
-
-    /// A card dragged by hand hides the seats it straddles.
-    #[test]
-    fn a_seat_half_covered_is_a_seat_taken() {
-        let top = loose_top(&[]);
-        let nudged = BoardPoint {
-            x: BOARD_MARGIN + 20,
-            y: top + 20,
-        };
-
-        let at = free_slot(top, &[nudged], &[], CARD);
-
-        assert!(!overlaps(at, CARD, card_frame(nudged, CARD)));
-        assert_eq!(at, slot(2, top, CARD));
+        for (taken, zones, seat) in cases {
+            assert_eq!(free_slot(100, &taken, &zones, CARD), seat, "{taken:?} {zones:?}");
+        }
     }
 
     #[test]
-    fn a_zone_standing_on_a_seat_takes_it_too() {
-        let top = loose_top(&[]);
-        let over = BoardFrame {
-            x: BOARD_MARGIN,
-            y: top,
-            width: CARD_WIDTH,
-            height: CARD,
-        };
+    fn a_card_with_no_seat_left_goes_under_everything() {
+        let zone = frame(0, 0, 10_000, 5_000);
 
-        assert_eq!(
-            free_slot(top, &[], std::slice::from_ref(&over), CARD),
-            slot(1, top, CARD)
-        );
+        assert_eq!(free_slot(100, &[], &[zone], CARD), point(BOARD_MARGIN, 5_000 + GAP));
     }
 
+    /// The run starts each search where the last stopped, and gives the seats one by one would.
     #[test]
     fn seats_given_in_a_run_are_the_ones_given_one_by_one() {
-        let top = 100;
-        let wall = BoardFrame {
-            x: slot(2, top, CARD).x,
-            y: slot(2, top, CARD).y,
-            width: CARD_WIDTH,
-            height: CARD,
-        };
-        let zones = [wall];
-        let mut one_by_one = vec![slot(5, top, CARD)];
+        let seats = arrange_loose(6, 100, CARD);
+        let wall = [frame(seats[2].x, seats[2].y, CARD_WIDTH, CARD)];
+        let mut one_by_one = vec![seats[5]];
         let mut run = one_by_one.clone();
         let mut seat = 0;
 
         for _ in 0..40 {
-            one_by_one.push(free_slot(top, &one_by_one, &zones, CARD));
-            let (reached, at) = free_slot_from(seat, top, (&run, &zones), CARD);
+            one_by_one.push(free_slot(100, &one_by_one, &wall, CARD));
+            let (reached, at) = free_slot_from(seat, 100, (&run, &wall), CARD);
             seat = reached;
             run.push(at);
         }
@@ -1054,153 +951,236 @@ mod tests {
     }
 
     #[test]
-    fn a_seat_freed_in_the_middle_is_the_next_one_given() {
-        let top = loose_top(&[]);
-        let taken = [slot(0, top, CARD), slot(2, top, CARD)];
-
-        assert_eq!(free_slot(top, &taken, &[], CARD), slot(1, top, CARD));
-    }
-
-    #[test]
-    fn a_card_with_nowhere_to_sit_goes_below_everything() {
-        let top = loose_top(&[]);
-        let wall = BoardFrame {
-            x: 0,
-            y: top,
-            width: MAX_SIDE,
-            height: MAX_SIDE,
-        };
-
-        let at = free_slot(top, &[], std::slice::from_ref(&wall), CARD);
-
-        assert_eq!(at.x, BOARD_MARGIN);
-        assert!(at.y >= wall.y + wall.height);
-    }
-
-    #[test]
-    fn the_surface_covers_the_furthest_zone() {
+    fn the_surface_reaches_past_the_furthest_zone_or_card_and_is_never_less_than_a_screen() {
         let zone = BoardZone {
-            folder: crate::folders::model::Folder {
-                id: "f-1".to_string(),
-                space_id: "s-1".to_string(),
-                name: "Perf".to_string(),
-                colour: crate::folders::model::FolderColour::Blue,
-                created_at: Utc::now(),
-                parent_id: None,
-            },
-            frame: BoardFrame {
-                x: 2000,
-                y: 1500,
-                width: 300,
-                height: 200,
-            },
+            folder: folder("infra", None, "Infra"),
+            frame: frame(1_000, 0, 500, 100),
             notes: Vec::new(),
             children: Vec::new(),
         };
+        let card = BoardNote {
+            note: model::decorate(note(), at(NOW)),
+            matches: true,
+            position: Some(point(0, 600)),
+        };
 
-        let (width, height) = surface(std::slice::from_ref(&zone), &[], CARD);
-
-        assert_eq!(width, 2300 + BOARD_MARGIN);
-        assert_eq!(height, 1700 + BOARD_MARGIN);
+        assert_eq!(surface(&[], &[], CARD), (960 + BOARD_MARGIN, 540 + BOARD_MARGIN));
+        assert_eq!(surface(&[zone], &[card], CARD), (1_500 + BOARD_MARGIN, 600 + CARD + BOARD_MARGIN));
     }
 
     #[test]
-    fn the_surface_is_never_smaller_than_a_screen() {
-        let (width, height) = surface(&[], &[], CARD);
+    fn the_space_s_board_draws_its_top_folders_each_gathering_what_is_under_it() {
+        let notes =
+            vec![filed("in-infra", Some("infra")), filed("in-perf", Some("perf")), filed("loose", None)];
 
-        assert!(width >= 960);
-        assert!(height >= 540);
+        let view = board(notes, &HashMap::new(), &request(None));
+
+        let zones: Vec<(&str, Vec<&str>)> = view
+            .zones
+            .iter()
+            .map(|zone| (zone.folder.id.as_str(), ids(&zone.notes)))
+            .collect();
+        assert_eq!(zones, [("infra", vec!["in-infra", "in-perf"]), ("docs", vec![])]);
+        assert_eq!(ids(&view.loose), ["loose"]);
+        assert!(view.zones[0].notes.iter().all(|entry| entry.position.is_none()));
     }
 
+    /// Nothing from outside it: a note of a sibling folder, or loose in the space, is not drawn.
     #[test]
-    fn tidying_up_puts_every_zone_back_in_reading_order() {
-        let counts = vec![
-            ("a".into(), notes(1)),
-            ("b".into(), notes(2)),
-            ("c".into(), notes(3)),
+    fn a_folder_s_board_draws_its_sub_folders_and_its_own_notes_free_on_its_ground() {
+        let notes = vec![
+            filed("in-infra", Some("infra")),
+            filed("in-perf", Some("perf")),
+            filed("in-docs", Some("docs")),
+            filed("loose", None),
         ];
 
-        let layout = arrange_everything(&counts, &[], CARD);
+        let view = board(notes, &HashMap::new(), &request(Some("infra")));
 
-        let xs: Vec<i32> = layout.zones.iter().map(|zone| zone.frame.x).collect();
-        assert_eq!(xs[0], BOARD_MARGIN);
-        assert!(xs[1] > xs[0] && xs[2] > xs[1]);
-        assert!(layout.zones.iter().all(|zone| zone.frame.y == BOARD_MARGIN));
+        assert_eq!(view.zones.len(), 1);
+        assert_eq!(ids(&view.zones[0].notes), ["in-perf"]);
+        assert_eq!(ids(&view.loose), ["in-infra"]);
+        assert_eq!(view.matched, 2);
     }
 
-    /// A zone stretched or squashed by hand comes back at the height its contents need.
     #[test]
-    fn tidying_up_resizes_a_zone_to_what_it_holds() {
-        let layout = arrange_everything(&[("a".into(), notes(5))], &[], CARD);
+    fn a_zone_names_its_sub_folders_by_name_with_what_each_one_holds_below() {
+        let folders = [
+            folder("infra", None, "Infra"),
+            folder("zeta", Some("infra"), "zeta"),
+            folder("alpha", Some("infra"), "Alpha"),
+            folder("deep", Some("zeta"), "Deep"),
+        ];
+        let notes = vec![filed("a", Some("zeta")), filed("b", Some("deep")), filed("c", Some("infra"))];
+
+        let view =
+            build(notes, &folders, &HashMap::new(), &HashMap::new(), &Facets::default(), &request(None));
+
+        let children: Vec<(&str, u32)> = view.zones[0]
+            .children
+            .iter()
+            .map(|child| (child.name.as_str(), child.count))
+            .collect();
+        assert_eq!(children, [("Alpha", 0), ("zeta", 2)]);
+    }
+
+    /// A zone with sub-folders is taller by their row; a stored frame is kept as it is.
+    #[test]
+    fn a_zone_never_laid_out_is_sized_for_its_notes_and_its_sub_folders() {
+        let stored = frame(300, 300, 600, 600);
+        let frames = HashMap::from([("docs".to_string(), stored)]);
+        let notes = vec![filed("a", Some("infra")), filed("b", Some("infra")), filed("c", Some("infra"))];
+
+        let view = build(notes, &folders(), &frames, &HashMap::new(), &Facets::default(), &request(None));
 
         assert_eq!(
-            layout.zones[0].frame.height,
-            default_zone_height(5, false, CARD)
+            view.zones[0].frame,
+            frame(BOARD_MARGIN, BOARD_MARGIN, default_zone_width(), default_zone_height(3, true, CARD))
         );
-        assert_eq!(layout.zones[0].frame.width, default_zone_width());
+        assert_eq!(view.zones[1].frame, stored);
     }
 
     #[test]
-    fn tidied_loose_cards_flow_under_the_zones() {
-        let layout =
-            arrange_everything(&[("a".into(), notes(2))], &["n1".into(), "n2".into()], CARD);
+    fn a_free_card_keeps_its_place_and_one_without_takes_a_free_seat_under_the_zones() {
+        let placed = point(BOARD_MARGIN, 2_000);
+        let positions = HashMap::from([("placed".to_string(), placed)]);
+        let notes = vec![filed("new", None), filed("placed", None)];
 
-        let zone = layout.zones[0].frame;
-        assert!(
-            layout
-                .cards
-                .iter()
-                .all(|card| card.position.y > zone.y + zone.height)
-        );
-        assert_eq!(layout.cards[0].position.x, BOARD_MARGIN);
-        assert!(layout.cards[1].position.x > layout.cards[0].position.x);
+        let view = board(notes, &positions, &request(None));
+
+        let at: HashMap<&str, BoardPoint> = view
+            .loose
+            .iter()
+            .map(|entry| (entry.note.id.as_str(), entry.position.unwrap()))
+            .collect();
+        assert_eq!(at["placed"], placed);
+        let zones: Vec<BoardFrame> = view.zones.iter().map(|zone| zone.frame).collect();
+        assert_eq!(at["new"], free_slot(loose_top(&zones), &[placed], &zones, CARD));
+    }
+
+    /// Spatial memory is what the board has that the list does not: a card is dimmed in place.
+    #[test]
+    fn a_card_that_does_not_match_is_dimmed_not_dropped() {
+        let notes =
+            vec![Note { title: "Postgres".to_string(), ..filed("hit", Some("infra")) }, filed("miss", None)];
+        let query = BoardQuery { search: "postgres".to_string(), ..request(None) };
+
+        let view = board(notes, &HashMap::new(), &query);
+
+        assert_eq!(view.matched, 1);
+        assert!(view.is_filtering);
+        assert!(view.zones[0].notes[0].matches);
+        assert!(!view.loose[0].matches);
     }
 
     #[test]
-    fn the_same_board_tidied_twice_is_the_same_board() {
-        let counts = vec![("a".into(), notes(4)), ("b".into(), notes(1))];
-        let loose = vec!["n1".to_string(), "n2".to_string()];
+    fn the_quick_filter_alone_counts_as_filtering() {
+        let cases = [(NoteFilter::All, false), (NoteFilter::Pinned, true), (NoteFilter::Untriaged, true)];
 
-        assert_eq!(
-            arrange_everything(&counts, &loose, CARD),
-            arrange_everything(&counts, &loose, CARD)
-        );
-    }
-
-    #[test]
-    fn tidying_an_empty_space_writes_nothing() {
-        let layout = arrange_everything(&[], &[], CARD);
-
-        assert!(layout.zones.is_empty() && layout.cards.is_empty());
-    }
-
-    /// 3, 4 or 5 lines: a zone's rows and the loose grid's pitch follow the card, on the grid.
-    #[test]
-    fn the_first_layout_follows_the_libraries_preview_lines() {
-        for (lines, card) in [
-            (PreviewLines::Three, 120),
-            (PreviewLines::Four, 140),
-            (PreviewLines::Five, 160),
-        ] {
-            assert_eq!(lines.card_height(), card);
-            assert_eq!(card % 20, 0, "{lines}: off the board's grid");
-            let layout = arrange_everything(
-                &[("a".into(), notes(3))],
-                &[
-                    "n1".into(),
-                    "n2".into(),
-                    "n3".into(),
-                    "n4".into(),
-                    "n5".into(),
-                ],
-                lines.card_height(),
-            );
-            let zone = layout.zones[0].frame;
-            let body = zone.height - ZONE_BORDER * 2 - ZONE_HEADER - ZONE_PADDING * 2;
-            assert_eq!(body, card * 2 + GAP, "{lines}: two rows of cards");
-            let cards = &layout.cards;
-            assert_eq!(cards[4].position.y - cards[0].position.y, card + GAP);
-            assert!(cards[0].position.y >= zone.y + zone.height);
+        for (filter, filtering) in cases {
+            let query = BoardQuery { filter, ..request(None) };
+            assert_eq!(board(Vec::new(), &HashMap::new(), &query).is_filtering, filtering, "{filter:?}");
         }
+    }
+
+    #[test]
+    fn a_pinned_card_comes_first_in_its_zone() {
+        let notes = vec![
+            filed("first", Some("infra")),
+            Note { pinned: true, ..filed("pinned", Some("infra")) },
+            filed("second", Some("infra")),
+        ];
+
+        let view = board(notes, &HashMap::new(), &request(None));
+
+        assert_eq!(ids(&view.zones[0].notes), ["pinned", "first", "second"]);
+    }
+
+    /// Drawn from the space, so the first choice on a rail does not empty it.
+    #[test]
+    fn the_rails_offer_the_space_s_tags_and_languages() {
+        let facets = Facets {
+            tags: vec![FacetCount { value: "sql".to_string(), count: 2 }],
+            languages: vec![FacetCount { value: Language::Sql, count: 2 }],
+            ..Facets::default()
+        };
+
+        let view = build(Vec::new(), &folders(), &HashMap::new(), &HashMap::new(), &facets, &request(None));
+
+        assert_eq!(view.available_tags, ["sql"]);
+        assert_eq!(view.available_languages, [Language::Sql]);
+    }
+
+    /// A card shows a preview; opening the note reads it whole.
+    #[test]
+    fn a_card_carries_only_its_preview() {
+        let long = Note {
+            content: (1..=20).map(|line| format!("line {line}")).collect::<Vec<_>>().join("\n"),
+            ..filed("long", None)
+        };
+
+        let view = board(vec![long], &HashMap::new(), &request(None));
+
+        assert!(view.loose[0].note.content.lines().count() <= model::PREVIEW_LINES);
+    }
+
+    /// The zone says where a card is, unless it comes from below it; the ground needs no chip.
+    #[test]
+    fn a_card_names_its_folder_only_when_it_comes_from_below_its_zone() {
+        let chip = |id: &str| NoteFolder {
+            id: id.to_string(),
+            name: id.to_string(),
+            colour: FolderColour::Blue,
+            path: vec![id.to_string()],
+        };
+        let mut view = board(
+            vec![filed("own", Some("infra")), filed("below", Some("perf")), filed("loose", None)],
+            &HashMap::new(),
+            &request(None),
+        );
+        for entry in view.notes_mut() {
+            entry.folder = Some(chip(entry.note.folder_id.as_deref().unwrap_or("none")));
+        }
+
+        view.keep_chips_from_below();
+
+        let chips: Vec<(String, bool)> = view
+            .notes_mut()
+            .map(|entry| (entry.note.id.clone(), entry.folder.is_some()))
+            .collect();
+        let expected = [("own", false), ("below", true), ("loose", false)];
+        assert_eq!(chips, expected.map(|(id, chip)| (id.to_string(), chip)));
+    }
+
+    /// The same board tidied twice is the same board.
+    #[test]
+    fn tidying_everything_lays_the_zones_out_again_and_flows_the_loose_cards_under_them() {
+        let counts = [
+            ("infra".to_string(), ZoneContents { notes: 3, nested: true }),
+            ("docs".to_string(), ZoneContents::default()),
+        ];
+        let loose = ["a".to_string(), "b".to_string()];
+
+        let layout = arrange_everything(&counts, &loose, CARD);
+
+        let frames = arrange_zones(&[counts[0].1, counts[1].1], CARD);
+        let placed: Vec<(&str, BoardFrame)> =
+            layout.zones.iter().map(|zone| (zone.folder_id.as_str(), zone.frame)).collect();
+        assert_eq!(placed, [("infra", frames[0]), ("docs", frames[1])]);
+        let seats = arrange_loose(2, loose_top(&frames), CARD);
+        let cards: Vec<BoardPoint> = layout.cards.iter().map(|card| card.position).collect();
+        assert_eq!(cards, seats);
+        assert_eq!(arrange_everything(&counts, &loose, CARD), layout);
+    }
+
+    /// A zone placed and sized by hand is the only manual work the board holds.
+    #[test]
+    fn tidying_the_loose_cards_leaves_every_zone_where_it_stands() {
+        let standing = [frame(0, 0, 600, 900)];
+
+        let layout = arrange_loose_cards(&standing, &["a".to_string()], CARD);
+
+        assert!(layout.zones.is_empty());
+        assert_eq!(layout.cards[0].position, point(BOARD_MARGIN, 900 + 2 * GAP));
     }
 }

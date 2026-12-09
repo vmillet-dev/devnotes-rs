@@ -37,10 +37,7 @@ bundled! {
 
 /// The module's source, `None` for a name nothing provides.
 pub(crate) fn source(name: &str) -> Option<&'static str> {
-    LIBRARIES
-        .iter()
-        .find(|(known, _)| *known == name)
-        .map(|(_, source)| *source)
+    LIBRARIES.iter().find(|(known, _)| *known == name).map(|(_, source)| *source)
 }
 
 #[cfg(test)]
@@ -63,11 +60,7 @@ mod tests {
         .unwrap();
         assert_eq!(manifest.len(), LIBRARIES.len());
         for module in manifest {
-            assert!(
-                source(&module.name).is_some(),
-                "{} is not compiled in",
-                module.name
-            );
+            assert!(source(&module.name).is_some(), "{} is not compiled in", module.name);
         }
     }
 }

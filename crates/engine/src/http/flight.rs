@@ -8,16 +8,15 @@ use chrono::Utc;
 
 use super::scripts::around::{self, Around};
 use super::scripts::model::{
-    Extracted, FailureKind, Job, LayerScope, LogEntry, Outcome, Phase, RequestFault, Script,
-    ScriptError, ScriptFailure, ScriptInfo, ScriptLayer, ScriptRequest, ScriptStop, VariableWrite,
-    WriteScope,
+    Extracted, FailureKind, Job, LayerScope, LogEntry, Outcome, Phase, RequestFault, Script, ScriptError,
+    ScriptFailure, ScriptInfo, ScriptLayer, ScriptRequest, ScriptStop, VariableWrite, WriteScope,
 };
 use super::scripts::network::{self, Network};
 use super::scripts::process::ScriptProcess;
 use super::scripts::session::Session;
 use super::{
-    console, cookies, environments, extract, history, inherited_of, layers_for, model, runner,
-    send, settings, store, transport, variables,
+    console, cookies, environments, extract, history, inherited_of, layers_for, model, runner, send,
+    settings, store, transport, variables,
 };
 use crate::db::{self, lock, lock_library};
 use crate::error::AppError;
@@ -93,10 +92,7 @@ impl Flight {
             confirmed: false,
             files: Vec::new(),
             collection_id: None,
-            info: ScriptInfo {
-                iteration_count: 1,
-                ..ScriptInfo::default()
-            },
+            info: ScriptInfo { iteration_count: 1, ..ScriptInfo::default() },
             by: environments::FilledBy::default(),
             heard: (Vec::new(), Vec::new()),
             record: true,
@@ -110,10 +106,7 @@ impl Flight {
         }
     }
 
-    pub(super) async fn send(
-        &mut self,
-        request: send::SendRequest,
-    ) -> Result<send::SentResponse, AppError> {
+    pub(super) async fn send(&mut self, request: send::SendRequest) -> Result<send::SentResponse, AppError> {
         let send::SendRequest {
             id,
             kind,
@@ -127,20 +120,8 @@ impl Flight {
             confirmed,
             files,
         } = request;
-        let Prepared {
-            inherited,
-            mut layers,
-            environment,
-            jar,
-            library,
-        } = prepare(
-            &self.engine,
-            &document,
-            collection_id.clone(),
-            folder_id,
-            environment_id,
-        )
-        .await?;
+        let Prepared { inherited, mut layers, environment, jar, library } =
+            prepare(&self.engine, &document, collection_id.clone(), folder_id, environment_id).await?;
         let around = Around::of(&document.scripts, &name, &inherited);
         self.jar = jar;
         self.library = library;
@@ -153,12 +134,7 @@ impl Flight {
         self.layered(&mut layers);
         // What the request reads as the user wrote it: a file the scripts add waits for a yes.
         let own = (!around.before.is_empty()).then(|| files_read(&document, &inherited, &layers));
-        let mut going = Going {
-            kind,
-            method,
-            document,
-            layers,
-        };
+        let mut going = Going { kind, method, document, layers };
         if !around.before.is_empty() {
             self.before(&around.before, &mut going).await?;
         }
@@ -215,10 +191,8 @@ impl Flight {
     fn named(&mut self, name: &str, request_id: Option<&str>) {
         self.info.request_name = name.to_string();
         self.info.request_id = request_id.map(str::to_string);
-        self.by = environments::FilledBy {
-            request_id: request_id.map(str::to_string),
-            name: name.to_string(),
-        };
+        self.by =
+            environments::FilledBy { request_id: request_id.map(str::to_string), name: name.to_string() };
     }
 
     /// What a run lays over the levels read: what its scripts wrote, kept for it alone, and
@@ -231,12 +205,10 @@ impl Flight {
     }
 
     fn sent_environment(&self) -> Option<history::SentEnvironment> {
-        self.environment
-            .as_ref()
-            .map(|environment| history::SentEnvironment {
-                name: environment.name.clone(),
-                colour: environment.colour,
-            })
+        self.environment.as_ref().map(|environment| history::SentEnvironment {
+            name: environment.name.clone(),
+            colour: environment.colour,
+        })
     }
 
     /// The request sent, the lock free; `Err` alone when « Annuler » stopped it, a failure to
@@ -246,11 +218,7 @@ impl Flight {
         id: &str,
         outgoing: send::Outgoing,
     ) -> Result<Result<send::SentResponse, AppError>, AppError> {
-        let (answer, cookies_set) = self
-            .engine
-            .sending
-            .run(&self.engine.runtime, id, outgoing)
-            .await;
+        let (answer, cookies_set) = self.engine.sending.run(&self.engine.runtime, id, outgoing).await;
         if matches!(answer, Err(send::SendError::Cancelled)) {
             return Err(send::SendError::Cancelled.into());
         }
@@ -260,11 +228,9 @@ impl Flight {
             Utc::now(),
             match &answer {
                 Ok(response) => console::answered(response, None),
-                Err(error) => console::ConsoleLine::Failed {
-                    code: error.code,
-                    params: error.params.clone(),
-                    by: None,
-                },
+                Err(error) => {
+                    console::ConsoleLine::Failed { code: error.code, params: error.params.clone(), by: None }
+                }
             },
         );
         Ok(answer)
@@ -287,18 +253,11 @@ impl Flight {
         let finished = outcome.is_some();
         if let Some(outcome) = outcome {
             let extractions = std::mem::take(&mut going.document.extractions);
-            response.scripts.extracted = self
-                .extract(&extractions, response, &mut going.layers)
-                .await;
+            response.scripts.extracted = self.extract(&extractions, response, &mut going.layers).await;
             // Said once the extractions ran: a value one makes a secret is hidden in the logs.
             self.report(&answered, &outcome, &going.layers);
             self.follow(&outcome);
-            for missed in response
-                .scripts
-                .extracted
-                .iter()
-                .filter(|extracted| !extracted.found)
-            {
+            for missed in response.scripts.extracted.iter().filter(|extracted| !extracted.found) {
                 self.say(
                     Utc::now(),
                     console::ConsoleLine::Missed {
@@ -323,10 +282,7 @@ impl Flight {
             request: ScriptRequest::of(going.kind, going.method, &going.document),
             response: None,
             layers: self.script_layers(going),
-            environment: self
-                .environment
-                .as_ref()
-                .map(|environment| environment.name.clone()),
+            environment: self.environment.as_ref().map(|environment| environment.name.clone()),
             cookies: network::cookies_for(self.jar().as_deref(), url),
             info: self.info.clone(),
         }
@@ -337,11 +293,7 @@ impl Flight {
         if !self.data.is_empty() {
             layers.insert(
                 0,
-                ScriptLayer {
-                    scope: LayerScope::Data,
-                    from: String::new(),
-                    values: self.data.clone(),
-                },
+                ScriptLayer { scope: LayerScope::Data, from: String::new(), values: self.data.clone() },
             );
         }
         layers
@@ -355,10 +307,7 @@ impl Flight {
         self.write(&outcome.writes, &mut going.layers).await;
         self.report(scripts, &outcome, &going.layers);
         self.follow(&outcome);
-        let refused = self
-            .session
-            .as_mut()
-            .and_then(|session| session.network.refused_file.take());
+        let refused = self.session.as_mut().and_then(|session| session.network.refused_file.take());
         if let Some(path) = refused {
             return Err(ScriptError::File(path).into());
         }
@@ -386,9 +335,7 @@ impl Flight {
             .into());
         }
         if !outcome.locals.is_empty() {
-            going
-                .layers
-                .insert(0, around::locals_layer(&outcome.locals));
+            going.layers.insert(0, around::locals_layer(&outcome.locals));
         }
         Ok(())
     }
@@ -408,10 +355,7 @@ impl Flight {
         let outcome = self.run(job).await.ok()?;
         self.write(&outcome.writes, &mut going.layers).await;
         response.scripts.tests.clone_from(&outcome.tests);
-        response.scripts.failure = outcome
-            .failure
-            .as_ref()
-            .map(|failure| ScriptStop::of(failure, scripts));
+        response.scripts.failure = outcome.failure.as_ref().map(|failure| ScriptStop::of(failure, scripts));
         Some(outcome)
     }
 
@@ -426,10 +370,7 @@ impl Flight {
                         self.transport,
                         self.jar.take(),
                         self.confirmed
-                            || !self
-                                .environment
-                                .as_ref()
-                                .is_some_and(|environment| environment.protected),
+                            || !self.environment.as_ref().is_some_and(|environment| environment.protected),
                     );
                     network.files.clone_from(&self.files);
                     Session::new(host, network)
@@ -451,10 +392,7 @@ impl Flight {
         let outcome = match ran {
             Ok((mut session, outcome)) => {
                 self.changes.append(&mut session.network.changes);
-                self.heard = (
-                    std::mem::take(&mut session.logs),
-                    std::mem::take(&mut session.network.sent),
-                );
+                self.heard = (std::mem::take(&mut session.logs), std::mem::take(&mut session.network.sent));
                 self.session = Some(session);
                 outcome
             }
@@ -475,11 +413,7 @@ impl Flight {
         response: &send::SentResponse,
         layers: &mut [variables::VariableLayer],
     ) -> Vec<Extracted> {
-        let scope = if self.environment.is_some() {
-            WriteScope::Environment
-        } else {
-            WriteScope::Globals
-        };
+        let scope = if self.environment.is_some() { WriteScope::Environment } else { WriteScope::Globals };
         let mut writes = Vec::new();
         let extracted = extractions
             .iter()
@@ -516,11 +450,7 @@ impl Flight {
 
     /// What the send did to the jar, for the scripts after it to read.
     fn received(&mut self, changes: Vec<cookies::Change>) {
-        if let Some(jar) = self
-            .session
-            .as_mut()
-            .and_then(|session| session.network.jar.as_mut())
-        {
+        if let Some(jar) = self.session.as_mut().and_then(|session| session.network.jar.as_mut()) {
             cookies::apply(jar, &changes);
         }
         self.changes.extend(changes);
@@ -550,12 +480,7 @@ impl Flight {
 
     /// What the last phase logged and sent, the tests that failed and what stopped it, each
     /// secret in force — those the phase wrote included — written as its name.
-    fn report(
-        &mut self,
-        scripts: &[Script],
-        outcome: &Outcome,
-        layers: &[variables::VariableLayer],
-    ) {
+    fn report(&mut self, scripts: &[Script], outcome: &Outcome, layers: &[variables::VariableLayer]) {
         let (logs, sends) = std::mem::take(&mut self.heard);
         let secrets = variables::Resolver::new(layers).secrets();
         for (at, line) in console::phase(logs, sends, outcome, scripts, &secrets) {
@@ -574,10 +499,7 @@ impl Flight {
             return;
         }
         let writes = writes.to_vec();
-        let environment_id = self
-            .environment
-            .as_ref()
-            .map(|environment| environment.id.clone());
+        let environment_id = self.environment.as_ref().map(|environment| environment.id.clone());
         let collection_id = self.collection_id.clone();
         let by = self.by.clone();
         let library = self.library;
@@ -607,13 +529,7 @@ impl Flight {
 
     /// The history and the jar, written under the lock again, and never at the answer's expense.
     pub(super) async fn keep(self) {
-        let Self {
-            engine,
-            library,
-            sent,
-            changes,
-            ..
-        } = self;
+        let Self { engine, library, sent, changes, .. } = self;
         if sent.is_none() && changes.is_empty() {
             return;
         }
@@ -626,23 +542,14 @@ impl Flight {
             };
             if let Some(sent) = &sent {
                 let (summary, record) = history::record_of(sent);
-                history::store::record(
-                    &mut connection,
-                    sent.request_id.as_deref(),
-                    &summary,
-                    &record,
-                    now,
-                )?;
+                history::store::record(&mut connection, sent.request_id.as_deref(), &summary, &record, now)?;
             }
             cookies::store::apply(&mut connection, &changes, now)?;
             Ok(())
         })
         .await;
         if let Err(error) = kept {
-            log::warn!(
-                "A send's history or cookies were not kept: {}",
-                error.for_log()
-            );
+            log::warn!("A send's history or cookies were not kept: {}", error.for_log());
             engine.emit(EngineEvent::SendNotKept);
         }
     }
@@ -678,11 +585,7 @@ async fn prepare(
     db::run(Arc::clone(engine), move |engine| {
         let db = &engine.db;
         let mut connection = lock(db)?;
-        let inherited = inherited_of(
-            &mut connection,
-            collection_id.as_deref(),
-            folder_id.as_deref(),
-        )?;
+        let inherited = inherited_of(&mut connection, collection_id.as_deref(), folder_id.as_deref())?;
         let layers = layers_for(&mut connection, &own, &inherited, environment_id.as_deref())?;
         let environment = environment_id
             .as_deref()
@@ -695,13 +598,7 @@ async fn prepare(
         } else {
             None
         };
-        Ok(Prepared {
-            inherited,
-            layers,
-            environment,
-            jar,
-            library: connection.number(),
-        })
+        Ok(Prepared { inherited, layers, environment, jar, library: connection.number() })
     })
     .await
 }
@@ -734,27 +631,17 @@ fn keep_writes(
     }
     if wrote_to(WriteScope::Globals) {
         let globals = environments::store::list(connection)?.globals;
-        let globals = around::written(
-            &globals,
-            around::writes_to(writes, WriteScope::Globals),
-            Some(by),
-        );
+        let globals = around::written(&globals, around::writes_to(writes, WriteScope::Globals), Some(by));
         environments::store::save_globals(connection, &globals, Utc::now())?;
         wrote = true;
     }
     if let Some(id) = collection_id
         && wrote_to(WriteScope::Collection)
     {
-        let item = model::HttpItem {
-            kind: model::HttpItemKind::Collection,
-            id: id.to_string(),
-        };
+        let item = model::HttpItem { kind: model::HttpItemKind::Collection, id: id.to_string() };
         let mut held = store::settings(connection, &item)?;
-        held.variables = around::written(
-            &held.variables,
-            around::writes_to(writes, WriteScope::Collection),
-            Some(by),
-        );
+        held.variables =
+            around::written(&held.variables, around::writes_to(writes, WriteScope::Collection), Some(by));
         store::save_settings(connection, &item, &held)?;
         wrote = true;
     }
