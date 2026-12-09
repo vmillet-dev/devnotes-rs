@@ -60,6 +60,8 @@ pub(super) struct RichEditor {
     /// The text takes the keys back after a tool: the caret stays where it was.
     refocus: bool,
     search: super::search_bar::SearchBar,
+    /// « Plan », while it is open beside the text.
+    outline: Option<outline::Outline>,
     /// The attachments the text shows, which the strip leaves out: taken again at each change.
     shown_attachments: Vec<String>,
 }
@@ -98,6 +100,7 @@ impl RichEditor {
             reveal: false,
             refocus: false,
             search: super::search_bar::SearchBar::default(),
+            outline: None,
         }
     }
 
@@ -427,7 +430,8 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
     shown.pick_image = pick_image;
     let p = palette(ui.ctx());
     ui.painter().hline(whole.x_range(), top, Stroke::new(1.0, p.line_soft));
-    let body = Rect::from_min_max(pos2(whole.left(), top + 1.0), whole.max);
+    let (body, beside) =
+        outline::split(Rect::from_min_max(pos2(whole.left(), top + 1.0), whole.max), view.outline.is_some());
     let mut body_ui = ui.new_child(UiBuilder::new().id_salt("rich-body").max_rect(body));
     let surface = widgets::region(&mut body_ui, body, "editor-rich", Sense::click_and_drag());
     // Before the body is drawn: a link under the pointer says it is one.
@@ -460,11 +464,17 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
                         ui.scroll_to_rect(caret.expand(PADDING.y), None);
                     }
                     images::controls(ui, view, &painted.images, language);
+                    outline::jump(ui, view, &painted.leaves);
                     painted
                 })
                 .inner
         });
     let painted = scrolled.inner;
+    if let Some(room) = beside {
+        let end = scrolled.content_size.y - scrolled.inner_rect.height();
+        let at_end = end > 1.0 && scrolled.state.clamped_offset().y >= end - 1.0;
+        outline::show(ui, view, room, (scrolled.inner_rect, at_end), language);
+    }
     view.laid = painted.leaves;
     view.images = painted.images;
     if let Some(image) = painted.picked {
@@ -879,6 +889,7 @@ fn paint_caret(ui: &Ui, view: &RichEditor, body: Rect) {
 }
 
 mod images;
+mod outline;
 mod search;
 mod shortcuts;
 mod toolbar;

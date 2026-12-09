@@ -1,7 +1,7 @@
 //! Journey 3, « Keeping, correcting and losing a note »: pinned and dated, its files, its versions,
 //! deleted and taken back.
 
-use e2e::{App, Key, QuickFilter, Sample, Screen, Shortcut, step};
+use e2e::{App, Key, QuickFilter, RichTool, Sample, Screen, Shortcut, step};
 
 const NOTE: &str = "Nightly dump";
 const SAMPLES: usize = 6;
@@ -18,6 +18,7 @@ fn keeping_a_note() {
     on_top(&mut app);
     with_its_files(&mut app);
     and_its_versions(&mut app);
+    its_sections(&mut app);
     deleted_and_taken_back(&mut app);
     in_the_trash(&mut app);
 
@@ -165,6 +166,30 @@ fn and_its_versions(app: &mut App) {
         app.editor().close();
         app.notes().open("Before the dump");
         app.expect(|s| s.editor().open && !s.history_offered(), "no version is offered");
+        app.editor().close();
+    });
+}
+
+fn its_sections(app: &mut App) {
+    step("a section moved above another from « Plan », then taken back with Ctrl+Z", || {
+        app.press(Shortcut::NewNote);
+        app.editor().type_title("Rollout");
+        app.editor().expect_note_open("a Note is open");
+        app.rich().go_to_end();
+        app.rich().write_line(RichTool::Heading2, "Build");
+        app.type_text("cargo build");
+        app.press(Shortcut::Enter);
+        app.rich().write_line(RichTool::Heading2, "Tests");
+        app.type_text("cargo test");
+        app.rich().open_outline();
+        app.expect_eq(Screen::outline, ["Build", "Tests"], "« Plan » lists the headings");
+
+        app.rich().drag_heading(1, 0);
+        app.expect_eq(Screen::outline, ["Tests", "Build"], "Tests went above Build");
+        app.expect(|s| s.editor().rich.ends_with("Build\ncargo build"), "with the text under it");
+        app.press(Shortcut::Undo);
+        app.expect_eq(Screen::outline, ["Build", "Tests"], "Ctrl+Z took it back");
+        app.expect(|s| s.editor().rich.ends_with("Tests\ncargo test"), "the text as it was");
         app.editor().close();
     });
 }

@@ -83,6 +83,10 @@ An image pasted, dropped on the window or chosen with *Insert an image* goes int
 
 A table is inserted from the toolbar, then grows row by row or column by column.
 
+### A note’s outline
+
+*Outline*, in the toolbar, lists the note’s headings beside the text and lights the one you are at. A click goes there. A heading dragged onto another of its level, or moved with <kbd>Alt ↑</kbd> or <kbd>Alt ↓</kbd>, takes its whole section along, sub-headings included; <kbd>Ctrl Z</kbd> puts it back.
+
 ### Presenting a note
 
 *Present* shows the Note full screen, one section a slide: the arrows step through them, <kbd>M</kbd> opens the map of the headings and <kbd>Esc</kbd> leaves.

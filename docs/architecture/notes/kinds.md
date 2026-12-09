@@ -175,6 +175,15 @@ lists, tasks, quotes, tables, links, code blocks (their language in the fence). 
   Enter or ↓ on its last line leaves it (`edit::leave_code`).
 - **Ctrl+F and Ctrl+H** open the code's find bar over the text read (`search_bar::Searchable`): no
   match crosses blocks.
+- **« Plan » lists the headings beside the text** (`rich::outline`), read from the editor's own
+  document (`richtext::outline`), not from the core as the presentation's map is: it follows the
+  draft as it is typed, and the move needs the blocks. Only the headings at the top of the
+  document head a section, which runs to the next heading of its level or above; it moves past a
+  neighbour of its level under the same heading, never out of it (`move_section`, `steps_to`),
+  by a drag or `Alt`+`↑`/`↓` on its row, one step of `History` a gesture. ⚠️ The row keeps the
+  keys after a move and runs the text's undo itself: the area's Ctrl+Z would bring back a note
+  deleted. The one lit is the last above the first quarter of what is seen, or the last in sight
+  once the text is scrolled to its end; the rows are a `widgets::virtual_list`.
 - **A link opens on Ctrl+click**, through `platform::links` (`http` and `https` only: a `file:`
   link is a program to run). A plain click places the caret.
 - **« Present » shows the Note full screen, a slide at a time.** Rust cuts the draft

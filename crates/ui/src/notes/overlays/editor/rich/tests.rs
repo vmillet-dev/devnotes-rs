@@ -758,6 +758,142 @@ fn an_image_picked_and_deleted_leaves_the_text_and_its_file_shows_in_the_strip()
     assert!(!stored(&harness, &id).contains(richtext::picture::ATTACHMENT_SOURCE));
 }
 
+/// A Note long enough to scroll: an intro, three sections and a sub-section.
+fn long_note() -> String {
+    let lines = |what: &str| (0..24).map(|n| format!("{what} {n}")).collect::<Vec<_>>().join("\n\n");
+    format!(
+        "Intro\n\n## Build\n\n{}\n\n### Cache\n\nsccache\n\n## Tests\n\n{}\n\n## Release\n\ntag it",
+        lines("build step"),
+        lines("test step")
+    )
+}
+
+fn outline_rows(harness: &Harness<'_>) -> Vec<String> {
+    harness
+        .query_all_by(|node| node.author_id() == Some("rich-outline-heading"))
+        .map(|node| node.accesskit_node().label().unwrap_or_default())
+        .collect()
+}
+
+fn outline_lit(harness: &Harness<'_>) -> Vec<String> {
+    harness
+        .query_all_by(|node| node.author_id() == Some("rich-outline-heading"))
+        .filter(|node| node.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+        .map(|node| node.accesskit_node().label().unwrap_or_default())
+        .collect()
+}
+
+fn outline_row<'h>(harness: &'h Harness<'_>, name: &str) -> egui_kittest::Node<'h> {
+    harness
+        .query_all_by(|node| node.author_id() == Some("rich-outline-heading"))
+        .find(|node| node.accesskit_node().label().as_deref() == Some(name))
+        .unwrap()
+}
+
+fn wheel(harness: &mut Harness<'_>, over: egui::Pos2, by: f32) {
+    harness.event(egui::Event::PointerMoved(over));
+    for _ in 0..6 {
+        harness.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, by),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: Modifiers::NONE,
+        });
+        harness.step();
+    }
+    settle(harness);
+}
+
+#[test]
+fn the_outline_lists_the_headings_and_lights_the_one_the_text_is_at_as_it_scrolls() {
+    let (mut harness, _) = note(&long_note());
+    click_id(&mut harness, "rich-outline");
+    settle(&mut harness);
+
+    assert_eq!(outline_rows(&harness), ["Build", "Cache", "Tests", "Release"]);
+    assert_eq!(outline_lit(&harness), ["Build"]);
+    let text = harness.get_by(|node| node.author_id() == Some("editor-rich")).rect();
+    assert!(outline_row(&harness, "Build").rect().left() >= text.right() - 1.0, "beside the text");
+    assert!(outline_row(&harness, "Cache").rect().left() > outline_row(&harness, "Build").rect().left());
+
+    wheel(&mut harness, text.center(), -2_000.0);
+    assert_eq!(outline_lit(&harness), ["Release"]);
+    click_id(&mut harness, "rich-outline");
+    assert!(outline_rows(&harness).is_empty(), "closed from the toolbar");
+}
+
+#[test]
+fn a_heading_clicked_in_the_outline_brings_its_section_to_the_top_of_the_text() {
+    let (mut harness, _) = note(&long_note());
+    click_id(&mut harness, "rich-outline");
+    settle(&mut harness);
+    let text = harness.get_by(|node| node.author_id() == Some("editor-rich")).rect();
+
+    outline_row(&harness, "Tests").click();
+    crate::notes::bench::until(&mut harness, "the text scrolled to Tests", |harness| {
+        outline_lit(harness) == ["Tests"]
+    });
+
+    let heading = point_in(&harness, "Tests", 0);
+    assert!(
+        heading.y > text.top() && heading.y < text.top() + text.height() / 4.0,
+        "{heading:?} in {text:?}"
+    );
+    type_in(&mut harness, "Unit ");
+    assert_eq!(outline_rows(&harness), ["Build", "Cache", "Unit Tests", "Release"]);
+}
+
+#[test]
+fn alt_arrows_on_a_heading_of_the_outline_move_its_section_and_ctrl_z_takes_it_back() {
+    let (mut harness, id) = note("Intro\n\n## Build\n\nb\n\n### Cache\n\nc\n\n## Tests\n\nt");
+    click_id(&mut harness, "rich-outline");
+    settle(&mut harness);
+    outline_row(&harness, "Tests").focus();
+    settle(&mut harness);
+
+    press(&mut harness, Modifiers::ALT, Key::ArrowUp);
+    assert_eq!(outline_rows(&harness), ["Tests", "Build", "Cache"]);
+    press(&mut harness, Modifiers::ALT, Key::ArrowUp);
+    assert_eq!(outline_rows(&harness), ["Tests", "Build", "Cache"], "the first stays");
+    press(&mut harness, Modifiers::ALT, Key::ArrowDown);
+    press(&mut harness, Modifiers::ALT, Key::ArrowUp);
+    assert_eq!(outline_rows(&harness), ["Tests", "Build", "Cache"], "the keys follow the heading moved");
+
+    press(&mut harness, Modifiers::COMMAND, Key::Z);
+    assert_eq!(outline_rows(&harness), ["Build", "Cache", "Tests"], "the heading's Ctrl+Z, each move a step");
+    press(&mut harness, Modifiers::COMMAND, Key::Z);
+    press(&mut harness, Modifiers::COMMAND, Key::Z);
+    click_id(&mut harness, "editor-close");
+    assert_eq!(stored(&harness, &id), "Intro\n\n## Build\n\nb\n\n### Cache\n\nc\n\n## Tests\n\nt");
+}
+
+#[test]
+fn a_heading_dragged_in_the_outline_takes_the_place_of_one_of_its_level() {
+    let (mut harness, id) =
+        note("Intro\n\n## Build\n\nb\n\n### Cache\n\nc\n\n## Tests\n\nt\n\n## Release\n\nr");
+    click_id(&mut harness, "rich-outline");
+    settle(&mut harness);
+    let from = outline_row(&harness, "Release").rect().center();
+    let to = outline_row(&harness, "Build").rect().center();
+
+    harness.drag_at(from);
+    harness.step();
+    for step in [0.25, 0.5, 0.75, 1.0] {
+        harness.event(egui::Event::PointerMoved(from + (to - from) * step));
+        harness.step();
+    }
+    harness.drop_at(to);
+    settle(&mut harness);
+
+    assert_eq!(outline_rows(&harness), ["Release", "Build", "Cache", "Tests"]);
+    click_id(&mut harness, "editor-close");
+    assert_eq!(
+        stored(&harness, &id),
+        "Intro\n\n## Release\n\nr\n\n## Build\n\nb\n\n### Cache\n\nc\n\n## Tests\n\nt"
+    );
+}
+
 #[test]
 fn a_fence_in_a_language_the_editor_does_not_know_stays_code_and_keeps_its_word() {
     let written = "Avant\n\n```mermaid\ngraph TD\n  A-->B\n```";
@@ -1271,8 +1407,8 @@ fn at_the_panels_narrowest_every_tool_is_inside_it_and_the_text_starts_under_the
             .query_all_by(|node| node.author_id().is_some_and(|id| id.starts_with("rich-")))
             .map(|node| (node.accesskit_node().author_id().unwrap_or_default().to_owned(), node.rect()))
             .collect();
-        // The fifteen tools, « Insert a drawing », and those of the block.
-        assert_eq!(tools.len(), 16 + shown.len(), "{tools:?}");
+        // The sixteen tools, « Insert a drawing », and those of the block.
+        assert_eq!(tools.len(), 17 + shown.len(), "{tools:?}");
         assert!(shown.iter().all(|id| tools.iter().any(|(tool, _)| tool == id)));
         let panel = rect_of(&harness, "editor-panel-edge").center().x;
         let text = rect_of(&harness, "editor-rich");

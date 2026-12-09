@@ -1,7 +1,7 @@
 use egui::accesskit::Node;
 
 use super::{App, Screen, Shortcut};
-use crate::driver::{Tree, is_on};
+use crate::driver::{Tree, is_on, middle};
 
 /// A Note's text, written formatted.
 pub struct Rich<'a>(pub(super) &'a mut App);
@@ -190,6 +190,23 @@ impl Rich<'_> {
         self.0.until("the picture leaves the Note", |tree| !tree.has("rich-embed"));
     }
 
+    /// Opens « Plan » beside the Note, its headings listed.
+    pub fn open_outline(&mut self) {
+        self.0.click("rich-outline", "« Plan » in the Note's toolbar");
+        self.0
+            .until("« Plan » lists the headings", |tree| tree.has("rich-outline-heading"));
+    }
+
+    /// Drags heading `n` of « Plan », counted from 0, onto heading `onto`.
+    pub fn drag_heading(&mut self, n: usize, onto: usize) {
+        let row = |at: usize| {
+            move |tree: &Tree| tree.all("rich-outline-heading").get(at).and_then(|it| it.bounds())
+        };
+        let from = self.0.place("the heading dragged", row(n));
+        let to = self.0.place("the heading it lands on", row(onto));
+        self.0.drag(middle(from), middle(to));
+    }
+
     /// The Note's text, as it is read.
     pub fn expect_text(&mut self, text: &str, says: &str) {
         self.0.expect_eq(|s| s.editor().rich, text, says);
@@ -245,6 +262,12 @@ impl Screen {
     /// Which tasks of the Note open are ticked, top to bottom.
     pub fn note_tasks(&self) -> Vec<bool> {
         self.0.all("rich-task").into_iter().map(is_on).collect()
+    }
+
+    /// The headings « Plan » lists, top to bottom.
+    pub fn outline(&self) -> Vec<String> {
+        let rows = self.0.all("rich-outline-heading").into_iter();
+        rows.filter_map(|row| row.label().map(str::to_owned)).collect()
     }
 
     /// The width of the first drawing or picture shown in the Note, in points.

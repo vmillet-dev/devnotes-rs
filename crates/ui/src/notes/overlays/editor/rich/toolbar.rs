@@ -1,6 +1,6 @@
 //! The toolbar over a Note (the reference's `TOOLS`): headings, marks and the link, lists and
-//! the quote, the code block, the table and an image; while the caret is in a code block, its
-//! language; in a table, its tools. After a tool the text takes the keys back. Too narrow for one line,
+//! the quote, the code block, the table and an image, and « Plan »; while the caret is in a code
+//! block, its language; in a table, its tools. After a tool the text takes the keys back. Too narrow for one line,
 //! a group goes whole to the next one, and the Note's text starts under the last.
 
 use crate::theme::tokens::gap;
@@ -29,6 +29,8 @@ pub(super) enum Tool {
     Table,
     /// An image from a file, put where the caret is once attached.
     Image,
+    /// « Plan » beside the text, opened or closed.
+    Outline,
     RowAfter,
     ColumnAfter,
     DeleteRow,
@@ -46,7 +48,7 @@ enum Face {
 /// A tool, its address, its face and its name.
 type Entry = (Tool, &'static str, Face, i18n::Key);
 
-const GROUPS: [&[Entry]; 4] = {
+const GROUPS: [&[Entry]; 5] = {
     use keys::editor::rich as words;
     [
         &[
@@ -77,6 +79,7 @@ const GROUPS: [&[Entry]; 4] = {
             (Tool::Table, "rich-table", Face::Icon(Icon::Table), words::TABLE),
             (Tool::Image, "rich-image", Face::Icon(Icon::Image), words::IMAGE),
         ],
+        &[(Tool::Outline, "rich-outline", Face::Icon(Icon::ListTree), words::OUTLINE)],
     ]
 };
 
@@ -268,6 +271,7 @@ fn active(view: &RichEditor, tool: Tool) -> bool {
             matches!(head.path.first().and_then(|top| view.document.blocks.get(*top)), Some(Block::Quote(_)))
         }
         Tool::CodeBlock => code_language(view).is_some(),
+        Tool::Outline => view.outline.is_some(),
         _ => false,
     }
 }
@@ -292,6 +296,7 @@ pub(super) fn run(view: &mut RichEditor, tool: Tool) {
         Tool::Table => view.change(Step::Other, table::insert),
         // The bar asks for the file: the text changes once it is attached.
         Tool::Image => {}
+        Tool::Outline => view.toggle_outline(),
         Tool::RowAfter => view.change(Step::Other, table::add_row_after),
         Tool::ColumnAfter => view.change(Step::Other, table::add_column_after),
         Tool::DeleteRow => view.change(Step::Other, table::delete_row),
