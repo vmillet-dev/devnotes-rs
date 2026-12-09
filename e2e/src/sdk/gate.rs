@@ -1,10 +1,7 @@
 use egui::accesskit::Node;
 
 use super::{App, Screen};
-use std::time::Instant;
-
-use crate::current_step;
-use crate::driver::{PATIENCE, Tree};
+use crate::driver::Tree;
 
 /// The gate: a phrase makes the library, then opens it.
 pub struct Gate<'a>(pub(super) &'a mut App);
@@ -30,10 +27,14 @@ impl Gate<'_> {
         self.submit();
     }
 
-    /// Types in the phrase's field, at the end of what it holds. ⚠️ The gate moves down when its
-    /// libraries are listed: a click aimed before lands beside the field.
+    /// Types in the phrase's field, at the end of what it holds. ⚠️ The gate's card moves when its
+    /// libraries are listed and when a version is offered, both answered after it shows: a click
+    /// aimed before lands beside the field.
     pub fn type_phrase(&mut self, phrase: &str) {
         self.0.until("the gate lists its libraries", |tree| tree.has("vault-library"));
+        if self.0.offers_an_update {
+            self.0.until("the gate offers the new version", |tree| tree.has("gate-update"));
+        }
         self.0.fill("vault-passphrase", "the passphrase's field", phrase);
     }
 
@@ -42,17 +43,10 @@ impl Gate<'_> {
         self.0.fill("vault-confirmation", "the confirmation's field", phrase);
     }
 
-    /// Clicks the button that makes or opens the library, again while nothing answers: under macOS
-    /// the first click after a relaunch can reach a window not yet ready for it.
+    /// Clicks the button that makes or opens the library.
     pub fn submit(&mut self) {
-        let until = Instant::now() + PATIENCE;
-        loop {
-            self.0.click("vault-submit", "the gate's button");
-            if (0..20).any(|_| answered(&self.0.tree())) {
-                return;
-            }
-            assert!(Instant::now() < until, "« {} »: the gate never answers its button", current_step());
-        }
+        self.0.click("vault-submit", "the gate's button");
+        self.0.until("the gate answers its button", answered);
     }
 
     /// Has the gate open another library of the profile.

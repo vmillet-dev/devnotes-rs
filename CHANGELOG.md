@@ -12,6 +12,215 @@ Keep the shape — a `## ` heading per release, `### ` headings for the categori
 bullet per entry — or the entry will not be rendered. It is deliberately untranslated, like
 the release notes the updater hands over.
 
+## [1.3.3] - 2026-12-09
+
+### 🔧 Changed
+
+- Logs: debug when developing, info in release, warnings in the file (#1900)
+
+### 📖 Documentation
+
+- Architecture: the wiki checked against the code, regrouped by area (#1911)
+- Architecture: the reference split into a wiki of pages by area (#1898)
+
+### 🧰 Under the hood
+
+- Logs: each action says which note or card it acts on
+- Logs: a line the core writes says which action it was written for
+- serde_json 1.0.157: three security advisories fixed
+- Logs: each write to requests and environments says what it changed (#1927)
+- Logs: each write to notes, folders and spaces says what it changed (#1926)
+- Logs: typed text shown in full in a development build's terminal (#1925)
+- Logs: a test fails when typed text reaches a log line (#1918)
+- App name: the documentation and the website read from the values (#1917)
+- App name: packages and CI named from the values (#1908)
+- Packages: the launch check lets the release's log lines through (#1921)
+- App name: internal names neutral, literal ones held by a test (#1907)
+- App name: the names in the code and on the disk read from the values (#1905)
+- App name: the six names written once, read by one crate (#1904)
+- Logs: the lines before a warning or a crash kept in the log file (#1903)
+- Logs: each call to the core logged with its duration and outcome (#1902)
+- Logs: each action of the person logged by name, in one place (#1901)
+- E2E: a field is clicked again until it holds the keyboard (#1912)
+
+### 📦 Dependencies
+
+- Bump dirs from 6.0.0 to 7.0.0 (#1440)
+- Bump the network group across 1 directory with 3 updates (#1929)
+- Bump skrifa from 0.44.0 to 0.50.0 (#1439)
+- Bump the rust-other group across 1 directory with 12 updates (#1933)
+- Bump uuid from 11.1.1 to 14.0.3 in /crates/engine/sandbox (#1521)
+- Bump string_decoder from 1.3.0 to 1.4.0 in /crates/engine/sandbox in the script-libraries group across 1 directory (#1686)
+- Bump vitest from 4.1.12 to 5.1.2 in /website (#1646)
+- Bump jsdom from 30.1.3 to 31.0.1 in /website (#1643)
+- Bump cross-spawn from 7.0.6 to 7.1.2 in /website (#1711)
+- Bump the website group across 1 directory with 14 updates (#1689)
+- Bump yaml-rust2 from 0.13.0 to 0.13.2 in the serialisation group across 1 directory (#1641)
+- Bump the crypto group across 1 directory with 2 updates (#1870)
+- Bump the actions group across 1 directory with 4 updates (#1928)
+
+## [1.3.2] - 2026-12-05
+
+### 🐛 Fixed
+
+- Notes header: holds still at every window width (#1882)
+- Environments: variables just typed are kept when another is made (#1877)
+- HTTP body: the file's line stands right under the kinds of body (#1875)
+- Board: Align keeps a zone moved just before (#1868)
+- Palette: Ctrl+C copies the note in hand (#1866)
+
+### 🧰 Under the hood
+
+- E2E: the gate is filled once the version is offered (#1920)
+- macOS checks: off main, they run without blocking a merge (#1916)
+- E2E: a toast is held by the pointer before its cross is clicked (#1910)
+- E2E: the flavour looks for no glyph among the system's fonts (#1906)
+- E2E: the gate's button is clicked again while nothing answers (#1899)
+- E2E: a tool's answer is copied again until the clipboard holds it (#1897)
+- E2E: a click is never lost to a slow frame or the system's pointer (#1895)
+- Shortcuts: clippy passes with every feature on Windows and macOS (#1894)
+- Menus: options are addressed by their value, not their position (#1891)
+- E2E: journeys check the screen with one generic expect (#1890)
+- E2E: SDK reads wait and every second click is checked (#1889)
+- E2E: a journey checks nothing written is readable on the disk (#1888)
+- E2E: library journeys, and the last scenarios and their driver removed (#1879)
+- E2E: API, script and collection-run journeys replace their scenarios (#1878)
+- E2E: journey of the tools, their catalogue walked as one table (#1873)
+- E2E: journey of reaching DevNotes from outside its window (#1869)
+- E2E: search, filter, space, folder and board journeys (#1864)
+- E2E: Note, todo list, calculation and drawing journey (#1863)
+- E2E: snippet and note-life journeys replace their scenarios (#1862)
+- E2E: first-day and preferences journeys replace their scenarios (#1861)
+- E2E: an SDK of the user's actions to write journeys (#1860)
+
+## [1.3.1] - 2026-12-04
+
+### 🐛 Fixed
+
+- Application: the notes index is wiped from memory on exit (#1855)
+- HTTP: an inherited auth set to None says so (#1828)
+- Notes: a drag selects from where it was pressed (#1826)
+- Calc: an error that starts with a unit keeps its case (#1840)
+- Editor: the tag field keeps the focus after Enter (#1822)
+- Notes: Ctrl moves and deletes by word, an emoji goes whole (#1824)
+- Notes: a link in a table cell can be followed (#1820)
+- Keyboard: arrows keep moving in the JSON explorer, edges and cards (#1818)
+- HTTP: rows of a long answer fill the pane, as in the JSON tree (#1814)
+- Menus: a filter starts over when its menu opens again (#1816)
+- JSON explorer: Escape empties the search, the count follows the text (#1812)
+- Code editor: Ctrl+/ keeps the caret on its text (#1810)
+- Code editor: a double click selects the word under the pointer (#1807)
+- Vault: a library damaged in its first page can be set aside (#1805)
+- Preferences: a shortcut reset to its default can be applied (#1801)
+- Request scripts: the global _ is lodash after a require (#1770)
+- Notes: Shift+Tab, Delete and Backspace keep the caret in place (#1787)
+- Notes: a page pasted keeps its words, cells and nested lists (#1791)
+- Notes: marks, cells and code read back as they were written (#1785)
+- Request scripts: a URL no script changes leaves as typed (#1768)
+- JSON explorer: a character after half a pair is shown (#1773)
+- Code editor: lines moved in a CRLF text keep their endings (#1779)
+- Notes: a marker typed in its own list no longer undoes the list (#1789)
+- Drawings: a text emptied is saved and undone like a deletion (#1793)
+- Find bar: $1 in a replacement is the group whatever follows it (#1778)
+- Request scripts: a form's file part is sent as a file (#1767)
+- Folders: undoing a filing skips a folder deleted since (#1743)
+- Revisions: a line kept in both texts no longer shows as removed (#1733)
+- Calcul: an inch is exactly 96 pixels, and back (#1729)
+- Calcul: a chain of powers such as 2 ^ 3 ^ 2 is read (#1728)
+- Calcul: a date moved by years moves by years, not months (#1727)
+- Todo lists: a line with only a marker gives no item (#1725)
+- Dessin: a picture of exactly the 4 MiB limit is kept (#1724)
+
+### 🧰 Under the hood
+
+- HTTP history: the sealing test no longer fails by chance (#1859)
+- Interface state: rules left without a test are held (#1857)
+- Translations: unused texts removed (#1856)
+- Application: unused code removed, interface modules private (#1853)
+- Repository: no Node project at the root (#1848)
+- Repository: reformatting commit left out of the blame (#1852)
+- Repository: code formatted at 110 columns, with editor settings (#1851)
+- HTTP: unit tests rewritten for the request, answer and dialogs (#1850)
+- Notes: unit tests rewritten for the canvas, cards and overlays (#1849)
+- Tools: unit tests completed for the answers, copies and errors (#1847)
+- Interface: unit tests rewritten for the widgets (#1838)
+- Interface: unit tests rewritten for the gate, preferences and palette (#1808)
+- Interface: unit tests rewritten for the state and the services (#1802)
+- Tools: unit tests rewritten for what each tool answers (#1803)
+- Request scripts: unit tests rewritten for the engine and its API (#1799)
+- Notes: unit tests rewritten for the rich text and its Markdown (#1798)
+- Desktop: unit tests completed for the instance, dialogs and updates (#1797)
+- Translations: unit tests rewritten for counts, dates and numbers (#1796)
+- Drawings: unit tests rewritten for the editor, geometry and scene (#1794)
+- JSON explorer: unit tests rewritten for the readers and the model (#1774)
+- Code editor: unit tests rewritten for the buffer and the search (#1795)
+- Tools: unit tests completed for conversions, text and comparisons (#1780)
+- Database: unit tests rewritten for opening, the queue, errors and logs (#1783)
+- Tools: unit tests completed for time and networks (#1781)
+- Tools: unit tests completed for generators, keys and identities (#1782)
+- Request scripts: unit tests rewritten for the host, sends and runs (#1775)
+- HTTP sending: unit tests rewritten for what leaves and comes back (#1771)
+- HTTP history: unit tests rewritten for masking and the store (#1759)
+- HTTP collections: unit tests rewritten for the tree and services (#1764)
+- WebSockets: unit tests rewritten for opening, messages and failures (#1763)
+- Collection runs: unit tests rewritten for data, order and results (#1762)
+- Code generation: unit tests rewritten for the request and options (#1761)
+- GraphQL: unit tests rewritten for queries, variables and answers (#1760)
+- HTTP cookies: unit tests rewritten for the jar (#1758)
+- HTTP answers: unit tests rewritten for reading and extracting (#1757)
+- HTTP environments: unit tests rewritten for sets and globals (#1756)
+- HTTP requests: unit tests rewritten for bodies, headers and settings (#1754)
+- Recovery: unit tests rewritten for setting a library aside (#1755)
+- HTTP variables: unit tests rewritten for scopes and filling (#1753)
+- Backups: unit tests rewritten for the copies and putting one back (#1752)
+- Libraries: unit tests rewritten for the registry and services (#1751)
+- Transfer: unit tests rewritten for import, export and merging (#1749)
+- Vault: unit tests rewritten for the gate and the passphrase floor (#1750)
+- Export format: unit tests rewritten (#1747)
+- Attachments: unit tests rewritten (#1746)
+- Folders services: unit tests rewritten (#1745)
+- Spaces: the deletion test checks an index it filled (#1748)
+- Folders: unit tests rewritten for the board and its geometry (#1744)
+- Folders: unit tests rewritten for the store and the tree (#1742)
+- Spaces: unit tests rewritten (#1740)
+- Notes services: unit tests rewritten (#1739)
+- Notes SQL: unit tests rewritten for what each read criterion keeps (#1737)
+- Note history: unit tests rewritten for revisions and the trash (#1732)
+- Tags: unit tests rewritten for renames, merges and bulk actions (#1738)
+- Note copies: unit tests rewritten for duplicates, pictures and imports (#1736)
+- Note store: unit tests rewritten for writing, sealing and fields (#1735)
+- Notes index: unit tests rewritten for filling, writes and reads (#1734)
+- Calcul: unit tests rewritten through what each line gives (#1726)
+- Snippets: unit tests rewritten for language detection (#1730)
+- Notes list: unit tests rewritten for search, orders and sections (#1718)
+- Note model: unit tests rewritten for drafts, patches and previews (#1717)
+- Notes: unit tests rewritten for fields, Markdown and conversions (#1716)
+
+## [1.3.0] - 2026-12-01
+
+### ✨ Added
+
+- Linux: global shortcuts work under Wayland (#1704)
+
+### 🔧 Changed
+
+- Window: the title bar and its controls are the application's own (#1708)
+- Notes filters: one menu per group, all in one row (#1707)
+
+### 🐛 Fixed
+
+- Global shortcuts: a letter is recorded as typed on Windows and Linux (#1706)
+- Linux: closing the window keeps the application in the tray (#1703)
+- Linux: the application starts without errors in the terminal (#1702)
+- AppImage: starts where the deb does; a message instead of a crash (#1701)
+- Linux packages: the deb and rpm carry the licence and release notes (#1700)
+
+### 🧰 Under the hood
+
+- Release workflow: the packages receive the signing key
+- Shortcuts: Linux-only code no longer built on Windows and macOS (#1710)
+- Release workflow: nothing is pushed before every package is ready (#1709)
+
 ## [1.2.2] - 2026-11-30
 
 ### ✨ Added

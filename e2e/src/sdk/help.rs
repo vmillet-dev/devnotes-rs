@@ -53,6 +53,7 @@ impl Help<'_> {
     /// Ticks *Do not offer version … again*, then *Later*.
     pub fn skip_update(&mut self) {
         self.0.click("update-skip", "« Do not offer this version again »");
+        self.0.offers_an_update = false;
         self.update_later();
     }
 

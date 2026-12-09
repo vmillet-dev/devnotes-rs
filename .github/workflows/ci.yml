@@ -72,10 +72,11 @@ jobs:
 
       # A failed job hands its run to `stop.yml`, which cancels it, and every other run of its
       # commit, seconds later. ⚠️ Not `gh run cancel` here: cancelled from inside, the job would
-      # end « cancelled » and hide what failed. A Dependabot run is read-only and says so.
+      # end « cancelled » and hide what failed. A Dependabot run is read-only and says so. A macOS
+      # leg off main decides nothing, and stops nothing.
       - &stop-the-run
         name: Stop the run
-        if: failure()
+        if: failure() && !(matrix.os == 'macos-latest' && github.ref != 'refs/heads/main' && github.base_ref != 'main')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -90,7 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: website/.nvmrc
 
@@ -113,7 +114,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: website/.nvmrc
           cache: npm
@@ -173,6 +174,8 @@ jobs:
     if: needs.changes.outputs.code == 'true' || needs.changes.outputs.pages == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # Off main, macOS answers without deciding: its runners are often missing, and main checks it.
+    continue-on-error: ${{ matrix.os == 'macos-latest' && github.ref != 'refs/heads/main' && github.base_ref != 'main' }}
 
     defaults:
       run:
@@ -252,6 +255,8 @@ jobs:
   sonar-rust:
     name: Sonar Rust
     needs: test-rust
+    # A macOS leg never given a runner off main must not take the coverage with it.
+    if: ${{ !cancelled() && contains(fromJSON('["success", "cancelled"]'), needs.test-rust.result) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 20
 
@@ -271,7 +276,7 @@ jobs:
           path: coverage
 
       - name: SonarCloud Scan
-        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
@@ -298,6 +303,8 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # As `test-rust`: on main alone does macOS decide.
+    continue-on-error: ${{ matrix.os == 'macos-latest' && github.ref != 'refs/heads/main' && github.base_ref != 'main' }}
 
     defaults:
       run:
