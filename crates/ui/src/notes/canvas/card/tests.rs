@@ -1,6 +1,7 @@
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use engine::notes::checklist::ChecklistItem;
+use engine::notes::drawing::{ByPaper, DrawingPictures, Paper};
 use engine::notes::kind::NoteKind;
 use engine::notes::model::{NoteDraft, NotePatch};
 use engine::notes::priority::Priority;
@@ -370,7 +371,10 @@ fn a_drawing_shows_its_picture_once_decoded() {
     }
     let uri = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
     let patch = NotePatch {
-        pictures: Some(engine::notes::drawing::DrawingPictures { thumbnail: uri.clone(), picture: uri }),
+        pictures: Some(ByPaper {
+            dark: DrawingPictures { thumbnail: uri.clone(), picture: uri.clone() },
+            light: DrawingPictures { thumbnail: uri.clone(), picture: uri },
+        }),
         ..NotePatch::default()
     };
     let mut written = backend.db(move |engine| engine::notes::update_note(engine, &id, &patch));
@@ -409,13 +413,44 @@ fn a_drawing_with_no_picture_yet_has_one_taken_once_its_card_is_drawn() {
     assert!(count(&harness, "note-card-drawing") > 5);
     assert_eq!(count(&harness, "note-card-drawing-empty"), 0);
     let backend = &harness.state().backend;
-    let kept = ids.iter().filter(|id| thumbnail(backend, id).is_some()).count();
+    let kept = ids.iter().filter(|id| thumbnail(backend, id, Paper::Light).is_some()).count();
     assert_eq!(
         kept,
         count(&harness, "note-card-drawing"),
         "only the cards drawn, each kept for the next time"
     );
     assert_eq!(stored(backend, &ids[39]).updated_at, before);
+}
+
+/// The picture's paper, a few pixels into its corner, as the screen shows it.
+fn paper_shown(harness: &mut Harness<'_, Bench>) -> egui::Color32 {
+    let corner = node(harness, "note-card-drawing").rect().min + egui::vec2(8.0, 8.0);
+    let image = harness.render().expect("a software adapter draws the window");
+    let scale = harness.ctx.pixels_per_point();
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a pixel on screen")]
+    let [r, g, b, _] = image.get_pixel((corner.x * scale) as u32, (corner.y * scale) as u32).0;
+    egui::Color32::from_rgb(r, g, b)
+}
+
+/// Taken in one theme, shown in the other: each has its own picture (TRV-01).
+#[test]
+fn a_drawing_s_card_shows_its_picture_on_the_paper_of_the_theme_shown() {
+    let (backend, profile) = testing::unlocked();
+    write(&backend, |draft| {
+        draft.kind = NoteKind::Drawing;
+        draft.content = SCENE.to_owned();
+    });
+    let mut harness = canvas(backend, profile);
+
+    for (theme, paper) in [
+        (egui::Theme::Light, crate::theme::tokens::LIGHT.bg_1),
+        (egui::Theme::Dark, crate::theme::tokens::DARK.bg_1),
+    ] {
+        harness.ctx.set_theme(theme);
+        testing::settle(&mut harness, |bench| &bench.backend);
+
+        assert_eq!(paper_shown(&mut harness), paper, "{theme:?}");
+    }
 }
 
 #[test]
@@ -438,9 +473,9 @@ fn stored(backend: &crate::backend::Backend, id: &str) -> engine::notes::model::
     engine::db::run_here(backend.engine(), move |engine| engine::notes::get_note(engine, &id)).unwrap()
 }
 
-fn thumbnail(backend: &crate::backend::Backend, id: &str) -> Option<String> {
+fn thumbnail(backend: &crate::backend::Backend, id: &str, paper: Paper) -> Option<String> {
     let id = id.to_owned();
-    engine::db::run_here(backend.engine(), move |engine| engine::notes::drawing_thumbnail(engine, &id))
+    engine::db::run_here(backend.engine(), move |engine| engine::notes::drawing_thumbnail(engine, &id, paper))
         .unwrap()
 }
 

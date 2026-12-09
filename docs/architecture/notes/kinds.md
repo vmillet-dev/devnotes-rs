@@ -185,18 +185,21 @@ It has no field, no revision, no copy and no conversion.
 - **`crates/drawing` reads and writes the scene** (`Drawing::read`, `write`): an object is the
   fields it was read with, so a body comes back byte for byte (`golden/fabric`;
   `serde_json`'s `preserve_order` and `float_roundtrip` hold that).
-- **⚠️ Its pictures are not in the body.** A list opens every body it searches; two PNGs are most
+- **⚠️ Its pictures are not in the body.** A list opens every body it searches; the PNGs are most
   of a drawing's bytes. They sit in `drawing_pictures` (sealed, cascaded with the note): a small
-  one for its card, a large one for a Note that embeds it. The editor saves the scene once the hand
-  pauses and takes the pictures only when it is left, in the same patch (`NotePatch.pictures`,
-  validated as PNGs before the lock, written by `store::update_drawn`). A list sends none: a card
-  asks `drawing_thumbnail` once drawn (`state::drawing_pictures`, in `LibraryCaches`). A drawing
-  that came without pictures, by import, has them taken the first time it is shown.
+  one for its card, a large one for a Note that embeds it, **on each theme's paper**
+  (`notes::drawing::Paper`, `ByPaper`), all four taken together so that a theme changed later has
+  its own. The editor saves the scene once the hand pauses and takes the pictures only when it is
+  left, in the same patch (`NotePatch.pictures`, validated as PNGs before the lock, written by
+  `store::update_drawn`). A list sends none: a card asks `drawing_thumbnail` on the paper shown
+  once drawn (`state::drawing_pictures`, in `LibraryCaches`). A drawing that came without
+  pictures, by import, has them taken the first time it is shown; so do the light ones of a
+  library from before them (their columns are `NULL`, the others being the dark paper's).
 - **One line break, one way to a picture** (D23): `text::wrap` breaks lines on the embedded fonts'
   advances, for the editor and the pictures; `picture::svg` writes the export and `resvg`
   rasterises it (480 and 1 600 px). ⚠️ `resvg` knows no `non-scaling-stroke`.
 - **Colours by name**: each object carries a `hue` (ink, blue…) painted from the theme, so a theme
-  changed later redraws it; the pictures are taken on the theme's paper.
+  changed later redraws it; each picture is taken on its theme's paper.
 - **An arrow holds on to a shape** (`from`/`to` ids, `fromAnchor`/`toAnchor` for a side), follows
   it as it moves, and lets go when it is removed.
 - **The view is the editor's** (`drawing::camera`, `look`): zoom 10–800 %, pan, never in the

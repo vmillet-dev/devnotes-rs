@@ -1,5 +1,6 @@
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect};
 use egui_kittest::kittest::{NodeT, Queryable};
+use engine::notes::drawing::Paper;
 use engine::notes::kind::NoteKind;
 use engine::notes::model::{DisplayNote, NotePatch};
 
@@ -33,10 +34,11 @@ fn stored(harness: &Harness, id: &str) -> DisplayNote {
         .unwrap()
 }
 
-fn thumbnail(harness: &Harness, id: &str) -> Option<String> {
+/// The card's picture on `paper`.
+fn thumbnail(harness: &Harness, id: &str, paper: Paper) -> Option<String> {
     let id = id.to_owned();
     engine::db::run_here(harness.state().backend.engine(), move |engine| {
-        engine::notes::drawing_thumbnail(engine, &id)
+        engine::notes::drawing_thumbnail(engine, &id, paper)
     })
     .unwrap()
 }
@@ -106,7 +108,8 @@ fn a_tool_draws_on_the_stage_and_the_close_writes_it_with_its_pictures() {
     let note = stored(&harness, &id);
     assert!(note.content.contains(r#""type":"Rect""#), "{}", note.content);
     assert!(note.content.contains(r#""hue":"ink""#));
-    assert!(thumbnail(&harness, &id).is_some());
+    let (dark, light) = (thumbnail(&harness, &id, Paper::Dark), thumbnail(&harness, &id, Paper::Light));
+    assert!(dark.is_some() && light.is_some() && dark != light, "one on each paper");
 }
 
 #[test]
@@ -154,7 +157,7 @@ fn opened_and_closed_nothing_moves() {
     let note = stored(&harness, &id);
     assert_eq!(note.content, scene);
     assert_eq!(note.updated_at, before);
-    assert_eq!(thumbnail(&harness, &id), None);
+    assert_eq!(thumbnail(&harness, &id, Paper::Dark), None);
 }
 
 #[test]
@@ -166,7 +169,7 @@ fn a_drawing_with_no_picture_takes_them_on_being_left_and_no_date_moves() {
 
     close(&mut harness);
 
-    assert!(thumbnail(&harness, &id).is_some());
+    assert!(thumbnail(&harness, &id, Paper::Light).is_some());
     assert_eq!(stored(&harness, &id).updated_at, before);
     assert_eq!(stored(&harness, &id).content, scene);
 }

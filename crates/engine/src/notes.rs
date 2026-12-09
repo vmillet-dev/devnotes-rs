@@ -85,15 +85,19 @@ pub fn get_note(engine: &Engine, id: &str) -> Result<DisplayNote, AppError> {
     Ok(display(&mut connection, note)?)
 }
 
-/// A Dessin's small picture, for its card, which asks for it once it is drawn: a list sends
-/// none, so that a search opens no picture. `None` when there is none to show.
-pub fn drawing_thumbnail(engine: &Engine, id: &str) -> Result<Option<String>, AppError> {
-    picture_of(engine, id, pictures::Which::Thumbnail)
+/// A Dessin's small picture on `paper`, for its card, which asks for it once it is drawn: a list
+/// sends none, so that a search opens no picture. `None` when there is none to show.
+pub fn drawing_thumbnail(
+    engine: &Engine,
+    id: &str,
+    paper: drawing::Paper,
+) -> Result<Option<String>, AppError> {
+    picture_of(engine, id, (pictures::Which::Thumbnail, paper))
 }
 
-/// A Dessin's large picture, for a Note that embeds it by its id.
-pub fn drawing_picture(engine: &Engine, id: &str) -> Result<Option<String>, AppError> {
-    picture_of(engine, id, pictures::Which::Picture)
+/// A Dessin's large picture on `paper`, for a Note that embeds it by its id.
+pub fn drawing_picture(engine: &Engine, id: &str, paper: drawing::Paper) -> Result<Option<String>, AppError> {
+    picture_of(engine, id, (pictures::Which::Picture, paper))
 }
 
 /// The drawings a Note can embed, by title: their titles alone are opened.
@@ -104,7 +108,11 @@ pub fn list_drawings(engine: &Engine) -> Result<Vec<drawing::DrawingRef>, AppErr
     Ok(pictures::drawings(connection, vault)?)
 }
 
-fn picture_of(engine: &Engine, id: &str, which: pictures::Which) -> Result<Option<String>, AppError> {
+fn picture_of(
+    engine: &Engine,
+    id: &str,
+    which: (pictures::Which, drawing::Paper),
+) -> Result<Option<String>, AppError> {
     let mut connection = lock(&engine.db)?;
     let (connection, vault) = connection.split();
     Ok(pictures::read(connection, vault, id, which)?)
@@ -175,7 +183,7 @@ pub fn seed_samples(
 pub fn update_note(engine: &Engine, id: &str, patch: &NotePatch) -> Result<DisplayNote, AppError> {
     let answer = engine.write(|db| {
         // Read before anything is locked: two PNGs, or the patch is refused.
-        let drawn = patch.pictures.as_ref().map(drawing::DrawingPictures::decoded).transpose()?;
+        let drawn = patch.pictures.as_ref().map(drawing::ByPaper::decoded).transpose()?;
         // `Some(None)`: the pictures are taken away, the drawing having been emptied.
         let mut connection = lock(db)?;
         let note =

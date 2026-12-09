@@ -387,8 +387,8 @@ fn embedding(content: &str) -> (Harness<'static>, String) {
             ..testing::snippet(space, "Archi".to_owned())
         };
         let id = engine::notes::create_note(engine, draft)?.id.clone();
-        let pictures =
-            engine::notes::drawing::DrawingPictures { thumbnail: png_uri(4), picture: png_uri(40) };
+        let both = engine::notes::drawing::DrawingPictures { thumbnail: png_uri(4), picture: png_uri(40) };
+        let pictures = engine::notes::drawing::ByPaper { dark: both.clone(), light: both };
         let patch = engine::notes::model::NotePatch {
             pictures: Some(pictures),
             ..engine::notes::model::NotePatch::default()
@@ -1043,4 +1043,61 @@ fn the_menu_cuts_what_is_selected_and_asks_for_what_to_paste() {
     settle(&mut harness);
     type_in(&mut harness, "x");
     assert_eq!(surface_text(&harness), "x");
+}
+
+/// Beside the cards, at the panel's narrowest: what the caret is in shows its tools too.
+#[test]
+fn at_the_panels_narrowest_every_tool_is_inside_it_and_the_text_starts_under_them() {
+    let table =
+        ["rich-rowAfter", "rich-columnAfter", "rich-deleteRow", "rich-deleteColumn", "rich-deleteTable"];
+    let code = ["rich-code-language"];
+    for (content, shown) in
+        [("| a | b |\n|---|---|\n| c | d |", &table[..]), ("```rs\nlet x = 1;\n```", &code)]
+    {
+        let (mut harness, _) = note(content);
+        harness.state_mut().state.settings.editor_fullscreen = false;
+        harness.set_size(egui::vec2(1_220.0, 900.0));
+        settle(&mut harness);
+
+        let tools: Vec<(String, egui::Rect)> = harness
+            .query_all_by(|node| node.author_id().is_some_and(|id| id.starts_with("rich-")))
+            .map(|node| (node.accesskit_node().author_id().unwrap_or_default().to_owned(), node.rect()))
+            .collect();
+        // The fourteen tools, « Insert a drawing », and those of the block.
+        assert_eq!(tools.len(), 15 + shown.len(), "{tools:?}");
+        assert!(shown.iter().all(|id| tools.iter().any(|(tool, _)| tool == id)));
+        let panel = rect_of(&harness, "editor-panel-edge").center().x;
+        let text = rect_of(&harness, "editor-rich");
+        for (at, (tool, place)) in tools.iter().enumerate() {
+            assert!(place.left() >= panel && place.right() <= 1_220.0, "{tool} at {place:?}");
+            assert!(place.bottom() <= text.top(), "{tool} over the text");
+            for (other, beside) in &tools[at + 1..] {
+                assert!(!place.intersects(*beside), "{tool} over {other}");
+            }
+        }
+    }
+}
+
+#[test]
+fn at_the_panels_narrowest_the_link_form_and_its_apply_are_inside_it() {
+    let (mut harness, _) = note("Ship it");
+    harness.state_mut().state.settings.editor_fullscreen = false;
+    harness.set_size(egui::vec2(1_220.0, 900.0));
+    settle(&mut harness);
+
+    click_id(&mut harness, "rich-link");
+
+    let panel = rect_of(&harness, "editor-panel-edge").center().x;
+    let parts =
+        ["rich-link-text", "rich-link-address", "rich-link-apply"].map(|id| (id, rect_of(&harness, id)));
+    for (at, (part, place)) in parts.iter().enumerate() {
+        assert!(place.left() >= panel && place.right() <= 1_220.0, "{part} at {place:?}");
+        for (other, beside) in &parts[at + 1..] {
+            assert!(!place.intersects(*beside), "{part} over {other}");
+        }
+    }
+}
+
+fn rect_of(harness: &Harness<'_>, id: &str) -> egui::Rect {
+    harness.get_by(|node| node.author_id() == Some(id)).rect()
 }

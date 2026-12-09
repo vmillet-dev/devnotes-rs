@@ -90,6 +90,8 @@ diesel::table! {
         note_id -> Text,
         thumbnail -> Binary,
         picture -> Binary,
+        light_thumbnail -> Nullable<Binary>,
+        light_picture -> Nullable<Binary>,
     }
 }
 
