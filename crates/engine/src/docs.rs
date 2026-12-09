@@ -1,4 +1,4 @@
-//! The documentation, compiled in: the Markdown of `docs/content`, which devnotes.fr shows too.
+//! The documentation, compiled in: the Markdown of `docs/content`, which the site shows too.
 
 pub mod model;
 pub mod search;
@@ -27,7 +27,24 @@ pub fn docs_index() -> &'static Index {
 /// A page in a language, by its name in the index.
 pub fn docs_page(language: &str, id: &str) -> Option<&'static Page> {
     let at = SOURCES.iter().position(|source| source.0 == language && source.1 == id)?;
-    PAGES[at].get_or_init(|| model::read(id, SOURCES[at].2).ok()).as_ref()
+    PAGES[at].get_or_init(|| model::read(id, &named(SOURCES[at].2)).ok()).as_ref()
+}
+
+/// The application's names and its repository, which a page writes as placeholders (D36): filled
+/// before it is read, as `website/scripts/docs.mjs` fills them before the site is built.
+const NAMES: [(&str, &str); 6] = [
+    ("{{app}}", brand::NAME),
+    ("{{slug}}", brand::SLUG),
+    ("{{identifier}}", brand::IDENTIFIER),
+    ("{{extension}}", brand::EXTENSION),
+    ("{{site}}", brand::SITE),
+    ("{{repository}}", env!("CARGO_PKG_REPOSITORY")),
+];
+
+fn named(markdown: &str) -> String {
+    NAMES
+        .iter()
+        .fold(markdown.to_owned(), |text, (placeholder, value)| text.replace(placeholder, value))
 }
 
 #[cfg(test)]
@@ -55,8 +72,21 @@ mod tests {
     #[test]
     fn every_file_is_read() {
         for (language, id, markdown) in SOURCES {
-            if let Err(refusal) = model::read(id, markdown) {
+            if let Err(refusal) = model::read(id, &named(markdown)) {
                 panic!("docs/content/{language}/{id}.md:{refusal}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_page_says_the_application_s_names_and_no_placeholder_of_them() {
+        let start = docs_page("en", "start").expect("the page");
+        let said = format!("{}{}", start.title, start.summary);
+        assert!(said.contains(brand::NAME), "{said}");
+        for (language, id, _) in SOURCES {
+            let page = format!("{:?}", docs_page(language, id).expect("the page"));
+            for (placeholder, _) in NAMES {
+                assert!(!page.contains(placeholder), "{language}/{id} still says {placeholder}");
             }
         }
     }

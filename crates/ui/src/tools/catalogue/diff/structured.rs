@@ -20,8 +20,9 @@ use crate::widgets::{
     self, Button, ChoiceMenu, Segmented, address, hovered, interact, towards, virtual_list,
 };
 
-const SAMPLE_A: &str = "# DevNotes, as released
-name: devnotes
+/// The application's own settings, `{name}` and `{slug}` filled in from its names.
+const SAMPLE_A: &str = "# {name}, as released
+name: {slug}
 version: 0.9.1
 features:
   - notes
@@ -31,7 +32,7 @@ window:
   height: 800
 ";
 const SAMPLE_B: &str = "{
-  \"name\": \"devnotes\",
+  \"name\": \"{slug}\",
   \"version\": \"0.9.2\",
   \"features\": [\"notes\", \"tools\"],
   \"window\": { \"width\": 1280, \"height\": 800 }
@@ -115,7 +116,8 @@ impl StructuredDiff {
 
     /// Both sides, and each read by its shape again: a format left chosen would misread them.
     pub(super) fn fill_sample(&mut self, sides: &mut Sides) {
-        *sides = Sides { a: SAMPLE_A.to_owned(), b: SAMPLE_B.to_owned(), ..Sides::default() };
+        let filled = |sample: &str| sample.replace("{name}", brand::NAME).replace("{slug}", brand::SLUG);
+        *sides = Sides { a: filled(SAMPLE_A), b: filled(SAMPLE_B), ..Sides::default() };
         self.format_a = None;
         self.format_b = None;
     }

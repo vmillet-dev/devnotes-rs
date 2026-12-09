@@ -1,5 +1,5 @@
-//! The end-to-end suite's SDK: what a person does with DevNotes' window, and what they see on it.
-//! A journey (`e2e/tests/`) launches an [`App`], acts through its areas (`app.notes()`,
+//! The end-to-end suite's SDK: what a person does with the application's window, and what they see
+//! on it. A journey (`e2e/tests/`) launches an [`App`], acts through its areas (`app.notes()`,
 //! `app.editor()`…) and expects what the screen shows; how an act is carried out on the window
 //! stays in here. `CONTRIBUTING.md` says how to run and mend them.
 //!

@@ -1,8 +1,10 @@
 // One test per convention of docs/content/README.md, and one per thing it refuses.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
-import { readPage, readPages, slug } from './docs.mjs';
+import { repository, workspaceNames } from '../../scripts/names.mjs';
+import { SITE, named, readPage, readPages, slug } from './docs.mjs';
 
 const HEAD = '# Titre\n\nRésumé.\n\n';
 const follow = (href) => href;
@@ -155,7 +157,7 @@ describe('the links of the pages', () => {
   });
 
   it('stay on the site for its own address, and leave it for another', () => {
-    assert.equal(to('[fichiers](https://devnotes.fr/telecharger)\n'), '/telecharger');
+    assert.equal(to(`[fichiers](${SITE}telecharger)\n`), '/telecharger');
     assert.equal(to('[fichiers](https://github.com/x)\n'), 'https://github.com/x');
   });
 
@@ -170,4 +172,14 @@ it('a section is called as GitHub calls it, without accents or spare dashes', ()
   assert.equal(slug('Où vont mes notes ?'), 'ou-vont-mes-notes');
   assert.equal(slug('où-vont-mes-notes-'), 'ou-vont-mes-notes');
   assert.equal(slug('L’API : `GET`, « v1 »'), 'lapi-get-v1');
+});
+
+it('a page says the names of Cargo.toml where it writes their placeholders, and keeps a field', () => {
+  const manifest = readFileSync(new URL('../../Cargo.toml', import.meta.url), 'utf8');
+  const names = workspaceNames(manifest);
+  const keys = ['display-name', 'slug', 'identifier', 'file-extension', 'site'];
+  assert.equal(
+    named('{{app}} {{slug}} {{identifier}} {{extension}} {{site}} {{repository}} `{{host}}`'),
+    `${keys.map((key) => names[key]).join(' ')} ${repository(manifest)} \`{{host}}\``,
+  );
 });

@@ -1,0 +1,16 @@
+[package]
+name = "brand"
+description = "The application's names, read once from the root manifest"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[build-dependencies]
+toml.workspace = true
+
+[lints]
+workspace = true

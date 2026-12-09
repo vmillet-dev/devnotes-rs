@@ -16,8 +16,8 @@ use crate::services::errors::ErrorNotifier;
 use crate::services::preferences::Preferences;
 use crate::services::status::StatusNotifier;
 
-/// The library's, like everything under `devnotes.notes.`: an id means nothing elsewhere.
-pub const ACTIVE_FOLDER_KEY: &str = "devnotes.notes.activeFolder";
+/// The library's, like everything under `<slug>.notes.`: an id means nothing elsewhere.
+pub const ACTIVE_FOLDER_KEY: &str = "notes.activeFolder";
 
 enum Write {
     Folder(Pending<Folder>),

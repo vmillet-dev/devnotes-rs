@@ -3,7 +3,7 @@ import { Meta, Title } from '@angular/platform-browser';
 
 import { LOCALES, Lang, OTHER, french } from './lang';
 import { translatedPath } from './pages';
-import { absolute } from './site';
+import { NAME, absolute } from './site';
 
 export interface PageMeta {
   readonly title: string;
@@ -17,19 +17,19 @@ export interface PageMeta {
   readonly data?: readonly object[];
 }
 
-const SITE_NAME = 'DevNotes';
+const SITE_NAME = NAME;
 
 /** The image of a shared link: the home page's headline over the application's capture, one per language. */
 const SOCIAL: Readonly<Record<Lang, { readonly file: string; readonly alt: string }>> = {
   fr: {
     file: '/social-fr.png',
     alt: french(
-      'DevNotes : « Vos snippets, vos notes, vos requêtes. », au-dessus de la liste des notes de l’application.',
+      `${NAME} : « Vos snippets, vos notes, vos requêtes. », au-dessus de la liste des notes de l’application.`,
     ),
   },
   en: {
     file: '/social-en.png',
-    alt: 'DevNotes: “Your snippets, your notes, your requests.”, above the application’s list of notes.',
+    alt: `${NAME}: “Your snippets, your notes, your requests.”, above the application’s list of notes.`,
   },
 };
 

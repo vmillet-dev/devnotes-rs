@@ -1008,7 +1008,7 @@ mod tests {
             vec![
                 header("Authorization", &format!("Bearer {MASK}")),
                 header("Content-Type", "application/json; charset=utf-8"),
-                header("User-Agent", "DevNotes/1.3.0"),
+                header("User-Agent", concat!(brand::display_name!(), "/1.3.0")),
                 header("Accept", "*/*"),
                 header("X-Trace", "1"),
             ],

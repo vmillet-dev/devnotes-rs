@@ -1,12 +1,12 @@
 //! The drawing a Note embeds: an image whose source is the drawing's id, and the part of the
-//! text's width it takes, `devnotes:drawing/<id>?w=50`. Without one it is at its own size.
+//! text's width it takes, `<slug>:drawing/<id>?w=50`. Without one it is at its own size.
 
 use crate::edit;
 use crate::model::{Block, Document, Position, Selection};
 use crate::tree;
 
 /// How a Note names a drawing.
-pub const DRAWING_SOURCE: &str = "devnotes:drawing/";
+pub const DRAWING_SOURCE: &str = concat!(brand::slug!(), ":drawing/");
 
 /// The narrowest and the widest a drawing is, in percent of the text's width.
 pub const NARROWEST: u8 = 10;
@@ -128,37 +128,39 @@ mod tests {
     use super::*;
     use crate::{read as read_note, write};
 
-    const SIZED: &str = "avant\n\n![schéma](devnotes:drawing/a1?w=50)\n\naprès";
+    fn sized() -> String {
+        format!("avant\n\n![schéma]({DRAWING_SOURCE}a1?w=50)\n\naprès")
+    }
 
     #[test]
     fn the_width_is_read_and_written_back() {
-        let document = read_note(SIZED);
+        let document = read_note(&sized());
 
         assert_eq!(width(&document, &[1]), Some(50));
         assert!(matches!(
             &document.blocks[1],
-            Block::Image { src, .. } if src == "devnotes:drawing/a1"
+            Block::Image { src, .. } if *src == format!("{DRAWING_SOURCE}a1")
         ));
-        assert_eq!(write(&document), SIZED);
+        assert_eq!(write(&document), sized());
     }
 
     #[test]
     fn every_width_from_the_narrowest_to_the_widest_is_read() {
         for (written, width_read) in [(9, None), (10, Some(10)), (100, Some(100)), (101, None)] {
-            let document = read_note(&format!("![a](devnotes:drawing/a1?w={written})"));
+            let document = read_note(&format!("![a]({DRAWING_SOURCE}a1?w={written})"));
             assert_eq!(width(&document, &[0]), width_read, "{written}");
         }
     }
 
     #[test]
     fn a_drawing_takes_a_width_and_gives_it_back() {
-        let mut document = read_note(SIZED);
+        let mut document = read_note(&sized());
 
         assert!(set_width(&mut document, &[1], Some(75)));
         assert!(!set_width(&mut document, &[1], Some(75)), "as it was");
-        assert!(write(&document).contains("devnotes:drawing/a1?w=75)"));
+        assert!(write(&document).contains(&format!("{DRAWING_SOURCE}a1?w=75)")));
         assert!(set_width(&mut document, &[1], None));
-        assert!(write(&document).contains("devnotes:drawing/a1)"));
+        assert!(write(&document).contains(&format!("{DRAWING_SOURCE}a1)")));
     }
 
     #[test]
@@ -175,7 +177,7 @@ mod tests {
     #[test]
     fn what_is_not_a_width_is_left_as_written() {
         for query in ["w=5", "w=101", "w=large", "x=50", "w=50&x=1", "w="] {
-            let written = format!("![a](devnotes:drawing/a1?{query})");
+            let written = format!("![a]({DRAWING_SOURCE}a1?{query})");
             let document = read_note(&written);
             assert_eq!(width(&document, &[0]), None, "{query}");
             assert_eq!(write(&document), written);
@@ -185,13 +187,13 @@ mod tests {
     #[test]
     fn a_drawing_is_found_whatever_its_query() {
         for (src, id) in [
-            ("devnotes:drawing/a1", Some("a1")),
-            ("devnotes:drawing/a1?w=large", Some("a1")),
-            ("devnotes:drawing/a1?x=1?w=2", Some("a1")),
-            ("https://a.fr/a.png", None),
-            ("", None),
+            (format!("{DRAWING_SOURCE}a1"), Some("a1")),
+            (format!("{DRAWING_SOURCE}a1?w=large"), Some("a1")),
+            (format!("{DRAWING_SOURCE}a1?x=1?w=2"), Some("a1")),
+            ("https://a.fr/a.png".to_owned(), None),
+            (String::new(), None),
         ] {
-            assert_eq!(drawing_id(src), id, "{src}");
+            assert_eq!(drawing_id(&src), id, "{src}");
         }
     }
 
@@ -230,7 +232,7 @@ mod tests {
 
     #[test]
     fn the_caret_meets_the_image_then_the_text_past_it() {
-        let document = read_note(SIZED);
+        let document = read_note(&sized());
 
         assert_eq!(beside(&document, &[0], true), Some(Beside::Image(vec![1])));
         assert_eq!(beside(&document, &[2], false), Some(Beside::Image(vec![1])));
@@ -240,7 +242,7 @@ mod tests {
 
     #[test]
     fn past_the_ends_there_is_nothing_to_meet() {
-        let document = read_note(SIZED);
+        let document = read_note(&sized());
 
         assert_eq!(beside(&document, &[0], false), None);
         assert_eq!(beside(&document, &[2], true), None);
@@ -256,7 +258,7 @@ mod tests {
 
     #[test]
     fn an_image_removed_leaves_the_caret_in_the_text_before_it() {
-        let mut document = read_note(SIZED);
+        let mut document = read_note(&sized());
         let selection = remove(&mut document, &[1]);
 
         assert_eq!(write(&document), "avant\n\naprès");
@@ -279,7 +281,7 @@ mod tests {
 
     #[test]
     fn an_image_removed_alone_leaves_a_paragraph_to_type_in() {
-        let mut document = read_note("![a](devnotes:drawing/a1)");
+        let mut document = read_note(&format!("![a]({DRAWING_SOURCE}a1)"));
         remove(&mut document, &[0]);
 
         assert_eq!(document.blocks, [Block::Paragraph(Vec::new())]);

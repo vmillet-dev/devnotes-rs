@@ -250,7 +250,7 @@ fn the_console_says_what_left_what_came_back_and_for_which_send() {
 fn a_failed_send_is_said_in_the_console_by_its_code() {
     let session = hosted();
 
-    send(&session, request("http://devnotes.invalid/")).unwrap_err();
+    send(&session, request("http://example.invalid/")).unwrap_err();
 
     let said = console(&session);
     assert!(matches!(

@@ -1,10 +1,10 @@
-//! The library's Prettier settings (`devnotes.notes.prettier`), as the reference stored them, and
+//! The library's Prettier settings (`<slug>.notes.prettier`), as the reference stored them, and
 //! the options they make: every snippet of a library formats alike.
 
 use serde_json::{Value, json};
 use text::format::Options;
 
-pub const KEY: &str = "devnotes.notes.prettier";
+pub const KEY: &str = "notes.prettier";
 pub const WIDTH_RANGE: (u32, u32) = (40, 200);
 /// The width of a tab when the level is one: what the editor's Shift+Tab takes back.
 const TAB_WIDTH: u32 = 4;

@@ -85,10 +85,7 @@ fn the_board_draws_each_folder_as_a_zone_holding_its_notes_the_loose_ones_beside
     let perf = rect_of(&harness, "board-zone", "Perf");
     let migrations = rect_of(&harness, "board-zone", "Migrations");
     assert!(!perf.intersects(migrations), "laid out beside, not on top");
-    assert_eq!(
-        remembered(&harness, &format!("devnotes.notes.view.{}", tableau.id)).as_deref(),
-        Some("board")
-    );
+    assert_eq!(remembered(&harness, &format!("notes.view.{}", tableau.id)).as_deref(), Some("board"));
 }
 
 #[test]

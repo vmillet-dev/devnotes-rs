@@ -1,8 +1,8 @@
 # Documentation
 
-Comment se servir de DevNotes au quotidien : écrire et ranger ses notes, coller un snippet depuis n’importe où, les outils, le client API et la sécurité de vos données.
+Comment se servir de {{app}} au quotidien : écrire et ranger ses notes, coller un snippet depuis n’importe où, les outils, le client API et la sécurité de vos données.
 
-DevNotes garde vos snippets, vos notes et vos listes dans une bibliothèque chiffrée sur votre machine, avec une trentaine d’outils hors ligne et un client API. Ces pages expliquent comment s’en servir, dans l’ordre où on le découvre. Si vous débutez, commencez par [la prise en main](start.md).
+{{app}} garde vos snippets, vos notes et vos listes dans une bibliothèque chiffrée sur votre machine, avec une trentaine d’outils hors ligne et un client API. Ces pages expliquent comment s’en servir, dans l’ordre où on le découvre. Si vous débutez, commencez par [la prise en main](start.md).
 
 - [Prise en main](start.md)
 - [Écrire](writing.md)

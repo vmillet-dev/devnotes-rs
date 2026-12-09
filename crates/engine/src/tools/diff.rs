@@ -714,8 +714,8 @@ mod tests {
     /// modification »: one string changed into another.
     #[test]
     fn a_side_that_is_one_value_and_no_structure_is_said_so_rather_than_compared() {
-        let nginx = "server {\n    listen 80;\n    server_name devnotes.fr;\n}\n";
-        let other = "server {\n    listen 443 ssl;\n    server_name devnotes.fr;\n}\n";
+        let nginx = "server {\n    listen 80;\n    server_name example.org;\n}\n";
+        let other = "server {\n    listen 443 ssl;\n    server_name example.org;\n}\n";
         let document = r#"{ "a": 1 }"#;
 
         assert_eq!(
@@ -753,8 +753,8 @@ mod tests {
     /// with it.
     #[test]
     fn a_json_document_is_read_as_json_beside_a_yaml_one() {
-        let yaml = "name: devnotes\nversion: 0.9.1\n";
-        let json = "{\n  \"name\": \"devnotes\",\n  \"version\": \"0.9.2\"\n}";
+        let yaml = "name: example\nversion: 0.9.1\n";
+        let json = "{\n  \"name\": \"example\",\n  \"version\": \"0.9.2\"\n}";
 
         assert!(matches!(
             read_as(yaml, json, None, None),

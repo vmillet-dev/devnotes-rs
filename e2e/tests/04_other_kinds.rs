@@ -44,7 +44,7 @@ fn a_note(app: &mut App) {
         ] {
             app.rich().write_line(tool, text);
         }
-        app.rich().write_link("the site", "https://devnotes.fr");
+        app.rich().write_link("the site", "https://example.org");
         app.capture("note");
     });
 
@@ -62,7 +62,7 @@ fn a_note(app: &mut App) {
             "- first point",
             "1. first step",
             "- [ ] first task",
-            "[the site](https://devnotes.fr)",
+            "[the site](https://example.org)",
         ] {
             app.clipboard().expect_saying(markdown, "the Markdown holds what was written");
         }

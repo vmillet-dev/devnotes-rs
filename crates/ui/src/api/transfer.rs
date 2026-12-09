@@ -12,7 +12,7 @@ use platform::dialog::FileDialog;
 use crate::backend::{Backend, Pending};
 
 /// `json` stays on the way in: an export written before the archive is still importable.
-const READABLE: [&str; 2] = ["devnotes", "json"];
+const READABLE: [&str; 2] = [brand::EXTENSION, "json"];
 
 pub fn pick_bundle(backend: &Backend, dialog: Arc<dyn FileDialog + Send + Sync>) -> Pending<Option<PathBuf>> {
     backend.compute(move |_| Ok(dialog.open_of(&READABLE)))

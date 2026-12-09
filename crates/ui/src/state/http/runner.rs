@@ -86,7 +86,7 @@ pub struct DataFile {
     pub data: RunData,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Asked {
     Open(Target),
     Move {

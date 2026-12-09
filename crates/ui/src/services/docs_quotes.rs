@@ -82,7 +82,7 @@ fn fits(text: &str, label: &str) -> bool {
 #[test]
 fn a_label_fits_its_text_and_what_its_placeholder_holds() {
     assert!(fits("Tableau", "Tableau"));
-    assert!(fits("Quitter {{app}}", "Quitter DevNotes"));
+    assert!(fits("Quitter {{app}}", &format!("Quitter {}", brand::NAME)));
     assert!(fits("+ Créer une note « {{query}} »", "+ Créer une note « … »"));
     assert!(!fits("Tableau", "Le tableau"));
     assert!(!fits("Quitter {{app}}", "Quitter"));

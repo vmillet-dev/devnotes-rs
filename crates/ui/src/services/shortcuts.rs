@@ -248,8 +248,8 @@ impl Bindings {
 /// Where a key is stored: the three global ones as the native side takes them, the rest one each.
 pub fn preference_key(action: Rebindable) -> String {
     match action.scope {
-        Scope::Global => format!("devnotes.{}Shortcut", action.id),
-        _ => format!("devnotes.shortcut.{}", action.id),
+        Scope::Global => format!("{}Shortcut", action.id),
+        _ => format!("shortcut.{}", action.id),
     }
 }
 
@@ -386,8 +386,8 @@ mod tests {
 
     #[test]
     fn global_keys_keep_the_reference_storage_names() {
-        assert_eq!(preference_key(GLOBAL), "devnotes.paletteShortcut");
-        assert_eq!(preference_key(PIN), "devnotes.shortcut.canvas.pin");
+        assert_eq!(preference_key(GLOBAL), "paletteShortcut");
+        assert_eq!(preference_key(PIN), "shortcut.canvas.pin");
     }
 
     #[test]

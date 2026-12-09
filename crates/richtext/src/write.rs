@@ -341,8 +341,8 @@ mod tests {
 
     #[test]
     fn an_image_in_a_paragraph_stands_on_its_own() {
-        let written = round("avant ![x](devnotes:drawing/1)");
-        assert!(written.ends_with("\n\n![x](devnotes:drawing/1)"), "{written}");
+        let written = round("avant ![x](app:drawing/1)");
+        assert!(written.ends_with("\n\n![x](app:drawing/1)"), "{written}");
     }
 
     #[test]

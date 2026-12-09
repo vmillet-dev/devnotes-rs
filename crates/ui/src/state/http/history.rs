@@ -13,7 +13,7 @@ use crate::state::query::QueryCell;
 use crate::state::undo::UNDO_WINDOW;
 
 /// What the page asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Asked {
     Select(String),
     Delete(String),

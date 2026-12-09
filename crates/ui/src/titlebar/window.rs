@@ -27,7 +27,7 @@ const EDGE: f32 = 4.0;
 const CORNER: f32 = 8.0;
 
 /// What the window is asked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Ask {
     Minimize,
     /// Maximised, or restored: what it becomes.

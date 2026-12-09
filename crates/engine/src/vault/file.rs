@@ -114,13 +114,13 @@ pub fn unlock(directory: &Path, passphrase: &str) -> Result<Vault, StorageError>
 
     if file.version > FORMAT_VERSION {
         return Err(StorageError::Vault(format!(
-            "key file version {}, this version of DevNotes reads up to {FORMAT_VERSION}",
+            "key file version {}, this version reads up to {FORMAT_VERSION}",
             file.version
         )));
     }
     if file.kdf.algorithm != "argon2id" {
         return Err(StorageError::Vault(format!(
-            "key derived with \"{}\", which this version of DevNotes cannot reproduce",
+            "key derived with \"{}\", which this version cannot reproduce",
             file.kdf.algorithm
         )));
     }

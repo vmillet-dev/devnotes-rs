@@ -4,7 +4,7 @@ use egui::{Key, Modifiers, Pos2};
 use super::{App, Screen, Shortcut};
 use crate::driver::{Tree, said, within};
 
-/// The HTTP area: its rail, its tabs, its cookies, and what it asks before DevNotes quits.
+/// The HTTP area: its rail, its tabs, its cookies, and what it asks before the application quits.
 pub struct Http<'a>(pub(super) &'a mut App);
 
 impl Http<'_> {
@@ -171,10 +171,11 @@ impl Http<'_> {
         self.0.until("the cookies close", |tree| !tree.has("http-cookies-dialog"));
     }
 
-    /// Quits: DevNotes asks what becomes of the requests left with changes.
+    /// Quits: the application asks what becomes of the requests left with changes.
     pub fn ask_to_quit(&mut self) {
         self.0.driver.hand_over(Some("quit"));
-        self.0.expect_eq(Screen::changes_asked, 1, "DevNotes asks about the changes");
+        self.0
+            .expect_eq(Screen::changes_asked, 1, "the application asks about the changes");
     }
 
     /// Stays, the changes as they are.
@@ -183,7 +184,7 @@ impl Http<'_> {
         self.0.until("the question goes", |tree| !tree.has("http-leave-dialog"));
     }
 
-    /// Saves every change, and DevNotes ends.
+    /// Saves every change, and the application ends.
     pub fn save_and_quit(&mut self) {
         self.0.click("http-leave-save", "the button that saves");
         self.0.ended();
@@ -279,7 +280,7 @@ impl Screen {
         self.0.texts("http-cookie")
     }
 
-    /// How many requests with changes DevNotes asks about before it goes on; 0 when it asks
+    /// How many requests with changes the application asks about before it goes on; 0 when it asks
     /// nothing.
     pub fn changes_asked(&self) -> usize {
         if !self.0.has("http-leave-dialog") {

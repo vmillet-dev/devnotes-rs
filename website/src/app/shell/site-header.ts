@@ -5,13 +5,13 @@ import { filter } from 'rxjs';
 
 import { Lang, downloadPath, french, homePath } from '../core/lang';
 import { Language } from '../core/language';
-import { REPOSITORY } from '../core/site';
+import { NAME, REPOSITORY } from '../core/site';
 import { ThemeStore } from '../core/theme.store';
 import { docPath } from '../docs/doc-index';
 import { Logo } from './logo';
 
 const FR = {
-  home: 'DevNotes, accueil',
+  home: `${NAME}, accueil`,
   main: 'Principale',
   day: 'Une journée',
   docs: 'Documentation',
@@ -24,7 +24,7 @@ const FR = {
 };
 
 const EN: typeof FR = {
-  home: 'DevNotes, home',
+  home: `${NAME}, home`,
   main: 'Main',
   day: 'A day',
   docs: 'Documentation',
@@ -48,6 +48,7 @@ const TEXT: Readonly<Record<Lang, typeof FR>> = { fr: french(FR), en: EN };
 export class SiteHeader {
   protected readonly theme = inject(ThemeStore);
   protected readonly language = inject(Language);
+  protected readonly name = NAME;
   protected readonly repository = REPOSITORY;
   protected readonly menuOpen = signal(false);
 

@@ -26,7 +26,7 @@ pub(crate) struct UpdateView {
 }
 
 /// What the prompt asks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Ask {
     Check,
     /// The known update's offer, put away by « Later », shown again.

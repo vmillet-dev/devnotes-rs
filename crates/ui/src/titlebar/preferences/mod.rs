@@ -31,7 +31,7 @@ const FOOTER: f32 = 56.0;
 const BUTTONS: f32 = 270.0;
 
 /// What the panel asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Ask {
     /// The theme or the density changed in the draft.
     Preview,

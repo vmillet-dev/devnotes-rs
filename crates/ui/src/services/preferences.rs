@@ -1,6 +1,6 @@
-//! A `preferences.json`, as the reference wrote it: one flat object of `devnotes.*` keys, each a
-//! string. Two of them: the application's, in the profile, and the open library's, in its directory,
-//! for `devnotes.notes.*`.
+//! A `preferences.json`, as the reference wrote it: one flat object of keys under the slug
+//! (`<slug>.theme`), each a string. Two of them: the application's, in the profile, and the open
+//! library's, in its directory, for `notes.*`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -37,7 +37,7 @@ impl Preferences {
     }
 
     pub fn get(&self, key: &str) -> Option<&str> {
-        self.0.get(key).and_then(Value::as_str)
+        self.0.get(&stored(key)).and_then(Value::as_str)
     }
 
     /// How many keys the two do not say alike, one of them alone having it included.
@@ -48,12 +48,18 @@ impl Preferences {
     }
 
     pub fn remove(&mut self, key: &str) {
-        self.0.remove(key);
+        self.0.remove(&stored(key));
     }
 
     pub fn set(&mut self, key: &str, value: &str) {
-        self.0.insert(key.to_string(), Value::String(value.to_string()));
+        self.0.insert(stored(key), Value::String(value.to_string()));
     }
+}
+
+/// A key as the file holds it, under the application's slug (`<slug>.theme`, D36): the code
+/// names it without.
+fn stored(key: &str) -> String {
+    format!("{}.{key}", brand::SLUG)
 }
 
 #[cfg(test)]
@@ -64,17 +70,18 @@ mod tests {
     fn a_key_this_version_does_not_know_survives_a_write() {
         let directory = tempfile::tempdir().unwrap();
         let file = directory.path().join("preferences.json");
-        std::fs::write(&file, r#"{ "devnotes.theme": "dark", "devnotes.later": { "kept": [1, 2] } }"#)
-            .unwrap();
+        let (theme, later) = (stored("theme"), stored("later"));
+        let written = serde_json::json!({ &theme: "dark", &later: { "kept": [1, 2] } });
+        std::fs::write(&file, written.to_string()).unwrap();
 
         let mut preferences = Preferences::read(&file);
-        preferences.set("devnotes.theme", "light");
+        preferences.set("theme", "light");
         preferences.write(&file).unwrap();
 
         let again: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        assert_eq!(again["devnotes.theme"], "light");
-        assert_eq!(again["devnotes.later"]["kept"][1], 2);
+        assert_eq!(again[&theme], "light");
+        assert_eq!(again[&later]["kept"][1], 2);
         assert!(!file.with_extension("json.part").exists());
     }
 
@@ -92,7 +99,9 @@ mod tests {
     fn only_a_text_is_the_value_of_a_key() {
         let directory = tempfile::tempdir().unwrap();
         let file = directory.path().join("preferences.json");
-        std::fs::write(&file, r#"{ "a": "x", "b": 3, "c": null, "d": true }"#).unwrap();
+        let written =
+            serde_json::json!({ stored("a"): "x", stored("b"): 3, stored("c"): null, stored("d"): true });
+        std::fs::write(&file, written.to_string()).unwrap();
         let preferences = Preferences::read(&file);
 
         assert_eq!(

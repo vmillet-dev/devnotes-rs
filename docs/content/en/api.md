@@ -16,7 +16,7 @@ Each request opens in a tab. <kbd>Ctrl Enter</kbd> sends it (or connects the Web
 
 ### The parts of a request
 
-- **Parameters** and **Headers**: key / value tables, each row can be switched off. Those DevNotes adds by itself are shown apart.
+- **Parameters** and **Headers**: key / value tables, each row can be switched off. Those {{app}} adds by itself are shown apart.
 - **Auth**: *Inherited*, *None*, *Basic*, *Bearer* or *API key*, sent in a header or in the query.
 - **Body**: JSON, text, form, multipart or file. A file is read when the request is sent, its bytes are never kept.
 - **Settings**: the timeout, redirects, TLS certificate verification and cookies.

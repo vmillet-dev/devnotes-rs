@@ -9,13 +9,9 @@ use std::path::Path;
 use serde_json::Value;
 
 const SOURCE: &str = "translations/fr.json";
-/// Where the application's name is written, once.
-const MANIFEST: &str = "../engine/Cargo.toml";
 
 fn main() {
     println!("cargo::rerun-if-changed={SOURCE}");
-    println!("cargo::rerun-if-changed={MANIFEST}");
-    println!("cargo::rustc-env=DEVNOTES_DISPLAY_NAME={}", display_name());
     let text = std::fs::read_to_string(SOURCE).expect("fr.json is readable");
     let root: Value = serde_json::from_str(&text).expect("fr.json is JSON");
     let Value::Object(entries) = root else {
@@ -51,15 +47,6 @@ fn module(out: &mut String, entries: &serde_json::Map<String, Value>, prefix: &s
         module(out, children, &path, depth + 1);
         let _ = writeln!(out, "{indent}}}");
     }
-}
-
-fn display_name() -> String {
-    let text = std::fs::read_to_string(MANIFEST).expect("the engine's manifest is readable");
-    let manifest: toml::Table = toml::from_str(&text).expect("the engine's manifest is TOML");
-    manifest["package"]["metadata"]["devnotes"]["display-name"]
-        .as_str()
-        .expect("[package.metadata.devnotes] display-name is a string")
-        .to_string()
 }
 
 /// `unlockTitle` is `UNLOCK_TITLE`, `fr-FR` is `FR_FR`, `1` is `_1`.

@@ -8,7 +8,7 @@ Nothing, except what you send. No account, no cloud, no telemetry. A request fro
 
 ## Encryption
 
-DevNotes asks for your passphrase once at each launch. It opens the library and is stored nowhere: no keychain, no “remember me”.
+{{app}} asks for your passphrase once at each launch. It opens the library and is stored nowhere: no keychain, no “remember me”.
 
 **How a library is sealed**
 
@@ -45,7 +45,7 @@ It is changed in *Preferences… → Security → Change…*: the new one applie
 
 ## Backup copies
 
-With *Copy the library at launch* (on by default), DevNotes takes a copy at startup, one a day at most, and keeps the last three: the database, the key that opens it and the attachments. Attachments are linked rather than duplicated: a copy costs barely more than the notes.
+With *Copy the library at launch* (on by default), {{app}} takes a copy at startup, one a day at most, and keeps the last three: the database, the key that opens it and the attachments. Attachments are linked rather than duplicated: a copy costs barely more than the notes.
 
 *Preferences… → Security → Restore…* replaces the whole library with a copy. Nothing is deleted: the current one is set aside, and you are told where.
 
@@ -62,7 +62,7 @@ A snippet, like a Note, keeps its last twenty versions. The editor’s *History*
 
 ## If the database is damaged
 
-The database is checked at every opening. If it is damaged, DevNotes says so instead of starting on it, and offers to set it aside with what can still be recovered. Your passphrase does not change.
+The database is checked at every opening. If it is damaged, {{app}} says so instead of starting on it, and offers to set it aside with what can still be recovered. Your passphrase does not change.
 
 ## Where your files are
 
@@ -70,17 +70,17 @@ The database is checked at every opening. If it is damaged, DevNotes says so ins
 
 | System | Folder |
 | --- | --- |
-| Windows | `%APPDATA%\com.devnotes.app\` |
-| macOS | `~/Library/Application Support/com.devnotes.app/` |
-| Linux | `~/.local/share/com.devnotes.app/` |
+| Windows | `%APPDATA%\{{identifier}}\` |
+| macOS | `~/Library/Application Support/{{identifier}}/` |
+| Linux | `~/.local/share/{{identifier}}/` |
 
 Each library lives in `libraries/<id>/`: the database, `vault.json` (the key your phrase opens), the attachments and the backup copies.
 
 > [!WARNING]
 > The database and `vault.json` are only worth something together. Copy one without the other, and you will have copied something no one can open again.
 
-## While DevNotes runs
+## While {{app}} runs
 
 1. The key stays in memory for the session: there is no relocking after inactivity.
-2. Opening an attachment writes a decrypted copy to your profile, erased when DevNotes closes.
-3. DevNotes protects your files at rest (a stolen laptop, a copied profile), not a machine already compromised while it runs.
+2. Opening an attachment writes a decrypted copy to your profile, erased when {{app}} closes.
+3. {{app}} protects your files at rest (a stolen laptop, a copied profile), not a machine already compromised while it runs.

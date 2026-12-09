@@ -287,7 +287,8 @@ fn file_name(path: &str) -> String {
 /// Stamped to the second, and in local time: to the minute, two exports in a row were offered the
 /// same name, and replacing the first was one Enter away.
 fn default_file_name(now: DateTime<Local>) -> String {
-    now.format("devnotes-%Y-%m-%d-%H%M%S.devnotes").to_string()
+    let stamp = now.format("%Y-%m-%d-%H%M%S");
+    format!("{}-{stamp}.{}", brand::SLUG, brand::EXTENSION)
 }
 
 fn empty_key(scope: &ExportScope) -> Key {
@@ -378,7 +379,7 @@ mod tests {
         fn new() -> Self {
             let (backend, profile) = testing::unlocked();
             let directory = tempfile::tempdir().unwrap();
-            let file = directory.path().join("library.devnotes");
+            let file = directory.path().join(format!("library.{}", brand::EXTENSION));
             Self {
                 backend,
                 _profile: profile,
@@ -450,7 +451,7 @@ mod tests {
         bench.export();
         let request = bench.transfer.prompt().unwrap();
         assert_eq!(request.purpose, Purpose::Protect);
-        assert_eq!(request.file_name, "library.devnotes");
+        assert_eq!(request.file_name, format!("library.{}", brand::EXTENSION));
         bench.answer(Answer::Plain);
 
         assert_eq!(bench.said(), Some(keys::file::EXPORTED));
@@ -536,8 +537,8 @@ mod tests {
 
         let name = default_file_name(now);
 
-        assert!(name.starts_with("devnotes-2026-11-0"), "{name}");
-        assert!(name.ends_with(".devnotes"), "{name}");
+        assert!(name.starts_with(&format!("{}-2026-11-0", brand::SLUG)), "{name}");
+        assert!(name.ends_with(&format!(".{}", brand::EXTENSION)), "{name}");
     }
 
     #[test]
@@ -555,11 +556,11 @@ mod tests {
     fn an_export_that_left_attachments_out_says_how_many() {
         let report = ExportReport { notes: 2, attachments_unreadable: 1, ..ExportReport::nothing(false) };
 
-        let said = exported(&report, &ExportScope::Library, "/tmp/notes.devnotes");
+        let said = exported(&report, &ExportScope::Library, "/tmp/notes.archive");
 
         assert_eq!(
             said.text(i18n::Language::En),
-            "2 notes exported to notes.devnotes. ⚠️ 1 attachment could not be read and was left out."
+            "2 notes exported to notes.archive. ⚠️ 1 attachment could not be read and was left out."
         );
     }
 
@@ -584,7 +585,7 @@ mod tests {
             for (set, _) in &rungs[at..] {
                 set(&mut report);
             }
-            let said = imported(&report, "/tmp/notes.devnotes");
+            let said = imported(&report, "/tmp/notes.archive");
             assert_eq!(said.key, rungs[at].1);
             for language in i18n::Language::ALL {
                 assert!(!said.text(language).contains("{{"), "{at}");
@@ -601,9 +602,9 @@ mod tests {
             (false, 0, keys::file::EXPORTED),
         ] {
             let report = ExportReport { notes: 2, attachments, ..ExportReport::nothing(protected) };
-            let said = exported(&report, &ExportScope::Library, "a/b/notes.devnotes");
+            let said = exported(&report, &ExportScope::Library, "a/b/notes.archive");
             assert_eq!(said.key, key);
-            assert!(said.text(i18n::Language::En).contains("notes.devnotes"));
+            assert!(said.text(i18n::Language::En).contains("notes.archive"));
             assert!(!said.text(i18n::Language::En).contains("a/b"));
         }
     }
@@ -644,7 +645,7 @@ mod tests {
     fn an_export_that_cannot_be_written_is_said() {
         let mut bench = Bench::new();
         testing::note(&bench.backend, "Worth exporting");
-        bench.dialog = Arc::new(Fixed(bench.file.join("no-such-folder").join("a.devnotes")));
+        bench.dialog = Arc::new(Fixed(bench.file.join("no-such-folder").join("a.archive")));
         std::fs::write(&bench.file, "a file, not a folder").unwrap();
 
         bench.export();

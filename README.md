@@ -159,7 +159,7 @@ DevNotes asks for a passphrase the first time it runs, and at every launch after
 | [Your library, in detail](docs/security.md) | encryption, backups, and where your data lives          |
 | [Changelog](CHANGELOG.md)                   | what changed, and when                                  |
 | [Contributing](CONTRIBUTING.md)             | building from source, testing, and the code conventions |
-| [Architecture](docs/architecture.md)        | how it is built, for whoever changes it                 |
+| [Architecture](docs/architecture/README.md) | how it is built, for whoever changes it                 |
 
 ## License
 

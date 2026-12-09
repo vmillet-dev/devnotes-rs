@@ -1,5 +1,5 @@
 {
-  "name": "devnotes-script-libraries",
+  "name": "script-libraries",
   "private": true,
   "description": "What a request script can require, bundled once into dist/ and compiled into the application.",
   "license": "GPL-3.0-only",

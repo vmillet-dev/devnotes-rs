@@ -2,7 +2,8 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
-    <title>DevNotes</title>
+    <!-- Each page writes its title (`Seo`), and `finish-build.mjs` refuses a page without one. -->
+    <title></title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark light" />
@@ -13,7 +14,7 @@
       (function () {
         var theme = null;
         try {
-          theme = localStorage.getItem('devnotes-site-theme');
+          theme = localStorage.getItem('site-theme');
         } catch (e) {}
         if (theme !== 'light' && theme !== 'dark') {
           theme = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';

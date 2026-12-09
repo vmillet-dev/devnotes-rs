@@ -36,6 +36,8 @@ mod apply_window;
 #[cfg(test)]
 pub(crate) mod held;
 #[cfg(test)]
+mod logged_tests;
+#[cfg(test)]
 mod notes_tests;
 #[cfg(test)]
 mod refused_tests;
@@ -69,7 +71,7 @@ pub enum EditorNext {
 }
 
 /// The library's: its board's loose cards are stored in pixels, at that card's height.
-pub const PREVIEW_LINES_KEY: &str = "devnotes.notes.previewLines";
+pub const PREVIEW_LINES_KEY: &str = "notes.previewLines";
 
 /// Bumped after every write the interface adopts: the queries that read notes carry it among
 /// their parameters, so the list and the board ask again together. Writes are not optimistic:
@@ -137,7 +139,7 @@ pub struct AppState {
     pub language: i18n::Language,
     /// The application's whole file, the keys this version does not know included.
     pub preferences: Preferences,
-    /// The open library's file (`devnotes.notes.*`), read again each time one opens.
+    /// The open library's file (`<slug>.notes.*`), read again each time one opens.
     pub library_preferences: Preferences,
     library_preferences_read: Option<Pending<Preferences>>,
     /// The first launch's samples, being written; nothing reads notes meanwhile.
@@ -204,7 +206,7 @@ pub struct AppState {
     pub presentation: presentation::PresentationState,
     /// The open library's, read with its preferences.
     pub prettier: crate::notes::prettier::PrettierSettings,
-    /// How many lines a card shows, the library's (`devnotes.notes.previewLines`).
+    /// How many lines a card shows, the library's (`<slug>.notes.previewLines`).
     pub preview_lines: PreviewLines,
     pub errors: ErrorNotifier,
     pub clock: Box<dyn Clock>,
@@ -506,6 +508,15 @@ impl AppState {
         }
     }
 
+    /// The person's action, numbered and logged, then applied: what the frame's loop and the
+    /// outside (the tray, a second launch) call. `apply` logs nothing: an action may apply another.
+    pub fn act(&mut self, action: Action, ctx: &egui::Context, backend: &Backend) {
+        backend.as_action(|number| {
+            action.log(number, self);
+            self.apply(action, ctx, backend);
+        });
+    }
+
     /// At the end of the frame, in the order the actions were pushed.
     pub fn apply(&mut self, action: Action, ctx: &egui::Context, backend: &Backend) {
         match action {
@@ -726,8 +737,8 @@ mod tests {
 
     fn compact() -> Preferences {
         let mut preferences = Preferences::default();
-        preferences.set("devnotes.density", "compact");
-        preferences.set("devnotes.someday", "kept");
+        preferences.set("density", "compact");
+        preferences.set("someday", "kept");
         preferences
     }
 
@@ -737,7 +748,7 @@ mod tests {
         let directory =
             engine::db::run_here(backend.engine(), engine::libraries::open_library_directory).unwrap();
         let mut library = Preferences::default();
-        library.set("devnotes.notes.arrangement", "board");
+        library.set("notes.arrangement", "board");
         library.write(&directory.join(engine::layout::PREFERENCES)).unwrap();
         let ctx = egui::Context::default();
         let mut state = AppState::new(compact(), true);
@@ -753,7 +764,7 @@ mod tests {
         backend.settle();
         state.update(&ctx, &backend);
 
-        assert_eq!(state.library_preferences.get("devnotes.notes.arrangement"), Some("board"));
+        assert_eq!(state.library_preferences.get("notes.arrangement"), Some("board"));
         assert_eq!(state.settings.density, Density::Compact);
         assert_eq!(ctx.data(|data| data.get_temp::<String>(typed)), None);
         assert_eq!(theme::spacing(&ctx), &theme::tokens::COMPACT);
@@ -798,9 +809,9 @@ mod tests {
         backend.settle();
 
         let written = Preferences::read(&profile.path().join(engine::layout::PREFERENCES));
-        assert_eq!(written.get("devnotes.area"), Some("http"));
-        assert_eq!(written.get("devnotes.theme"), Some("light"));
-        assert_eq!(written.get("devnotes.someday"), Some("kept"));
+        assert_eq!(written.get("area"), Some("http"));
+        assert_eq!(written.get("theme"), Some("light"));
+        assert_eq!(written.get("someday"), Some("kept"));
         assert_eq!(Settings::read(&written), state.settings);
     }
 

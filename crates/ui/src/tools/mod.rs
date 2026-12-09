@@ -28,7 +28,7 @@ use live::Turn;
 use ui::note_picker::{self, PickedNote, Picker};
 
 /// What the area's controls ask, applied at the end of the frame.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Action {
     /// The whole catalogue, one category of it, or the favourites.
     Home(Option<Filter>),

@@ -13,7 +13,7 @@ use crate::keys::{Binding, Read};
 use crate::services::shortcuts::Bindings;
 
 /// What a key asks of the canvas; the card it acts on is the one with the focus.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum CanvasKey {
     New(NoteKind),
     Move(Direction),

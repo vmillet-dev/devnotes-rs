@@ -1,6 +1,6 @@
-//! The driver under the SDK: launches the `e2e` flavour of `devnotes` and speaks egui's inspection
-//! protocol to it. It knows of the application only what its `AccessKit` tree shows, and finds a
-//! control by its `author_id`.
+//! The driver under the SDK: launches the `e2e` flavour of the application and speaks egui's
+//! inspection protocol to it. It knows of the application only what its `AccessKit` tree shows, and
+//! finds a control by its `author_id`.
 
 use std::ffi::OsString;
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -21,7 +21,7 @@ fn binary() -> PathBuf {
         return PathBuf::from(path);
     }
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let binary = workspace.join(format!("target/e2e/debug/devnotes{}", std::env::consts::EXE_SUFFIX));
+    let binary = workspace.join(format!("target/e2e/debug/{}{}", brand::SLUG, std::env::consts::EXE_SUFFIX));
     assert!(
         binary.exists(),
         "no e2e flavour at {}: cargo build -p app --features e2e --target-dir target/e2e",
