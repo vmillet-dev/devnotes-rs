@@ -1044,3 +1044,40 @@ fn the_menu_cuts_what_is_selected_and_asks_for_what_to_paste() {
     type_in(&mut harness, "x");
     assert_eq!(surface_text(&harness), "x");
 }
+
+/// Beside the cards, at the panel's narrowest: what the caret is in shows its tools too.
+#[test]
+fn at_the_panels_narrowest_every_tool_is_inside_it_and_the_text_starts_under_them() {
+    let table =
+        ["rich-rowAfter", "rich-columnAfter", "rich-deleteRow", "rich-deleteColumn", "rich-deleteTable"];
+    let code = ["rich-code-language"];
+    for (content, shown) in
+        [("| a | b |\n|---|---|\n| c | d |", &table[..]), ("```rs\nlet x = 1;\n```", &code)]
+    {
+        let (mut harness, _) = note(content);
+        harness.state_mut().state.settings.editor_fullscreen = false;
+        harness.set_size(egui::vec2(1_220.0, 900.0));
+        settle(&mut harness);
+
+        let tools: Vec<(String, egui::Rect)> = harness
+            .query_all_by(|node| node.author_id().is_some_and(|id| id.starts_with("rich-")))
+            .map(|node| (node.accesskit_node().author_id().unwrap_or_default().to_owned(), node.rect()))
+            .collect();
+        // The fourteen tools, « Insert a drawing », and those of the block.
+        assert_eq!(tools.len(), 15 + shown.len(), "{tools:?}");
+        assert!(shown.iter().all(|id| tools.iter().any(|(tool, _)| tool == id)));
+        let panel = rect_of(&harness, "editor-panel-edge").center().x;
+        let text = rect_of(&harness, "editor-rich");
+        for (at, (tool, place)) in tools.iter().enumerate() {
+            assert!(place.left() >= panel && place.right() <= 1_220.0, "{tool} at {place:?}");
+            assert!(place.bottom() <= text.top(), "{tool} over the text");
+            for (other, beside) in &tools[at + 1..] {
+                assert!(!place.intersects(*beside), "{tool} over {other}");
+            }
+        }
+    }
+}
+
+fn rect_of(harness: &Harness<'_>, id: &str) -> egui::Rect {
+    harness.get_by(|node| node.author_id() == Some(id)).rect()
+}
