@@ -197,6 +197,11 @@ plaintext copy").
   pasted into the editor (`Event::PasteImage`, encoded by the core, `attach_image`,
   `model::encode_png`). **Two ways out**: `decrypted_copy` opened by the system's program, or
   `save_attachment` where the person asks.
+- **In a Note, an image goes into the text**: what is dropped or pasted, and « Insert an image »
+  (the picker limited to D28's types), is attached for `Place::Text`; once attached, an image of
+  D28's list waits in `for_text` until the editor puts it at the caret, as one step of its
+  history, and answers `Placed`. Anything else, and « + File », goes to the strip. ⚠️ winit
+  hands a drop no position, so a drop on the strip cannot be told from one on the text.
 - A file waits until the note has a row: the draft is written for it, a dialog cancelled writes
   nothing.
 - The strip's preview is capped so it never pushes the editor off screen; a click opens it at its

@@ -111,7 +111,10 @@ fn a_note_of_each_kind(held: &mut Held) -> (String, String) {
     held.notes(Notes::Editor(Editing::Fields(Fields::Keep(values.clone()))));
     let attached = held.profile.path().join(format!("{}.txt", typed("file")));
     std::fs::write(&attached, typed("attached")).unwrap();
-    held.notes(Notes::Editor(Editing::Attachment(Attachment::Dropped(vec![attached]))));
+    held.notes(Notes::Editor(Editing::Attachment(Attachment::Dropped(
+        vec![attached],
+        crate::state::attachments::Place::Strip,
+    ))));
     held.notes(Notes::Editor(Editing::Copy));
     held.notes(Notes::Fill(Fill::Submit(values)));
     held.notes(Notes::Editor(Editing::Close));

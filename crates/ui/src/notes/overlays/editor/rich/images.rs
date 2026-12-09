@@ -1,17 +1,17 @@
 //! An image of a Note picked, in the caret's place: a drawing or an attached image is resized by
-//! its corners, by the sizes over it or by `Alt` and an arrow; the keys of the text go past it or
-//! take it away.
+//! its corners, by the sizes under it or by `Alt` and an arrow, and given words under them; the
+//! keys of the text go past it or take it away. An image attached for the text arrives here.
 
 use crate::theme::tokens::gap;
 use egui::{CornerRadius, CursorIcon, Key, Modifiers, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 use i18n::{Language, keys};
 use richtext::picture::{self, Beside};
-use richtext::{Position, Selection, tree};
+use richtext::{Block, Document, Position, Selection, edit, tree};
 
 use super::{RichEditor, Step};
 use crate::theme::palette;
 use crate::widgets::rich::LaidImage;
-use crate::widgets::{self, Segmented};
+use crate::widgets::{self, Segmented, TextField};
 
 const HANDLE: f32 = 8.0;
 
@@ -31,12 +31,35 @@ impl RichEditor {
         self.picked = Some(image);
     }
 
+    /// An image attached for the text, at the caret, picked: one step of the history.
+    pub(super) fn put_attached(&mut self, id: &str) {
+        let block = picture::attached(id);
+        let Block::Image { src, .. } = &block else { return };
+        let src = src.clone();
+        let pasted = Document { blocks: vec![block] };
+        self.change(Step::Other, |document, selection| edit::insert_document(document, selection, pasted));
+        if let Some(image) = picture::find(&self.document, &src) {
+            self.pick(image);
+        }
+        self.refocus = true;
+    }
+
     fn set_width(&mut self, image: Vec<usize>, width: Option<u8>) {
         if picture::width(&self.document, &image) == width {
             return;
         }
         self.record(Step::Sizing);
         picture::set_width(&mut self.document, &image, width);
+        self.reveal = false;
+        self.picked = Some(image);
+    }
+
+    fn describe(&mut self, image: Vec<usize>, alt: &str) {
+        if picture::alt(&self.document, &image) == Some(alt) {
+            return;
+        }
+        self.record(Step::Describing);
+        picture::set_alt(&mut self.document, &image, alt);
         self.reveal = false;
         self.picked = Some(image);
     }
@@ -127,7 +150,7 @@ pub(super) fn controls(ui: &mut Ui, view: &mut RichEditor, images: &[LaidImage],
     }
 }
 
-/// Its own size, and the quarters of the text's width.
+/// Its own size and the quarters of the text's width, then what it says in words.
 fn sizes(ui: &mut Ui, view: &mut RichEditor, laid: &LaidImage, language: Language) {
     let own = i18n::translate(language, keys::drawing::EMBED_OWN_SIZE, &[]);
     let stops = picture::STOPS.map(|stop| (Some(stop), format!("{stop} %")));
@@ -136,10 +159,11 @@ fn sizes(ui: &mut Ui, view: &mut RichEditor, laid: &LaidImage, language: Languag
     let sizes = Segmented::new(&options, "rich-embed-size")
         .keyed(|size| size.map_or_else(|| "own".to_owned(), |stop| stop.to_string()));
     let size = Vec2::new(sizes.width(ui), widgets::MIN_TARGET + 2.0);
-    // Under the drawing, and never out of sight.
+    // Under the image, and never out of sight.
     let seen = ui.clip_rect().shrink(gap::CONTROLS);
     let under = laid.rect.bottom() + gap::CONTROLS;
-    let top = under.min(seen.bottom() - size.y).max(seen.top());
+    let rows = 2.0 * size.y + gap::SNUG;
+    let top = under.min(seen.bottom() - rows).max(seen.top());
     let at = egui::pos2(laid.rect.left(), top);
     let mut room = ui.new_child(
         egui::UiBuilder::new()
@@ -151,5 +175,22 @@ fn sizes(ui: &mut Ui, view: &mut RichEditor, laid: &LaidImage, language: Languag
         view.last = None;
         view.set_width(laid.path.clone(), width);
         view.refocus = true;
+    }
+    let below = Rect::from_min_size(egui::pos2(at.x, top + size.y + gap::SNUG), size);
+    description(ui, view, &laid.path, below, language);
+}
+
+/// What a card, a search and a screen reader read of the image.
+fn description(ui: &mut Ui, view: &mut RichEditor, image: &[usize], room: Rect, language: Language) {
+    let name = i18n::translate(language, keys::editor::rich::IMAGE_ALT, &[]);
+    let hint = i18n::translate(language, keys::editor::rich::IMAGE_ALT_HINT, &[]);
+    let mut alt = picture::alt(&view.document, image).unwrap_or_default().to_owned();
+    let mut field = ui.new_child(egui::UiBuilder::new().id_salt("rich-embed-alt").max_rect(room));
+    let typed = TextField::new(&mut alt, &name, "rich-embed-alt")
+        .compact()
+        .hint(&hint)
+        .show(&mut field);
+    if typed.changed() {
+        view.describe(image.to_vec(), &alt);
     }
 }

@@ -103,6 +103,20 @@ fn with_its_files(app: &mut App) {
         app.attachments().expect(2, "the second one removes");
         app.editor().close();
     });
+
+    step("a picture pasted in a Note is drawn in its text, stays, and Delete gives it to the strip", || {
+        app.notes().write_note("Schema", "the plan");
+        app.notes().open("Schema");
+        app.rich().go_to_end();
+        app.rich().paste_picture();
+        app.attachments().expect(0, "the strip leaves it out");
+        app.editor().close();
+        app.notes().open("Schema");
+        app.expect(|s| s.embedded_width().is_some(), "the picture is still in the text");
+        app.rich().delete_last_picture();
+        app.attachments().expect(1, "the strip has it back");
+        app.editor().close();
+    });
 }
 
 fn and_its_versions(app: &mut App) {

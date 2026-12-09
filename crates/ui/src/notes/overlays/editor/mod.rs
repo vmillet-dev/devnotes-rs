@@ -31,6 +31,7 @@ use i18n::keys;
 use crate::action::{Action, Actions};
 use crate::notes::{Action as Asked, Editing};
 use crate::state::AppState;
+use crate::state::attachments::Place;
 use crate::state::editor::{Body, Edit, Opened};
 use crate::theme::icons::Icon;
 use crate::theme::palette;
@@ -174,7 +175,9 @@ pub(crate) fn show(
     let escaped = !overlaid
         && !typing
         && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-    arrivals(ui, actions);
+    // A Note's images go in its text; any other note's, and any other file, beside it.
+    let place = if editing.rich.is_some() { Place::Text } else { Place::Strip };
+    arrivals(ui, place, actions);
     // A field being typed in asks for the input method; a focused button asks for nothing.
     let focused = ctx.output(|output| output.ime.is_some());
     ctx.data_mut(|data| data.insert_temp(typing_id, focused));
@@ -363,12 +366,19 @@ fn rich_body(
     body: &mut String,
     actions: &mut Actions,
 ) -> bool {
+    use crate::state::attachments::Asked as Attaching;
     let shown = rich::show(ui, view, state);
     for (source, id) in shown.wanted {
         actions.push(Action::Notes(Asked::Picture(source, id)));
     }
     if let Some(id) = shown.zoomed {
-        actions.push(editor(Editing::Attachment(crate::state::attachments::Asked::ZoomShown(id))));
+        actions.push(editor(Editing::Attachment(Attaching::ZoomShown(id))));
+    }
+    if let Some(id) = shown.placed {
+        actions.push(editor(Editing::Attachment(Attaching::Placed(id))));
+    }
+    if shown.pick_image {
+        actions.push(editor(Editing::Attachment(Attaching::PickImage)));
     }
     if let Some(code) = shown.code_paste {
         actions.push(editor(Editing::Convert {
@@ -785,7 +795,7 @@ fn close(session: u64, note: &DisplayNote, editing: &mut EditorView, actions: &m
 
 /// What reaches the window while a note is open: a file dropped, an image pasted. A text pasted
 /// is the field's.
-fn arrivals(ui: &Ui, actions: &mut Actions) {
+fn arrivals(ui: &Ui, place: Place, actions: &mut Actions) {
     use crate::state::attachments::Asked;
     let (dropped, pasted) = ui.input(|input| {
         let dropped: Vec<_> = input.raw.dropped_files.iter().map(|file| file.path().to_path_buf()).collect();
@@ -800,10 +810,10 @@ fn arrivals(ui: &Ui, actions: &mut Actions) {
         (dropped, pasted)
     });
     if !dropped.is_empty() {
-        actions.push(editor(Editing::Attachment(Asked::Dropped(dropped))));
+        actions.push(editor(Editing::Attachment(Asked::Dropped(dropped, place))));
     }
     for image in pasted {
-        actions.push(editor(Editing::Attachment(Asked::Pasted(image))));
+        actions.push(editor(Editing::Attachment(Asked::Pasted(image, place))));
     }
 }
 

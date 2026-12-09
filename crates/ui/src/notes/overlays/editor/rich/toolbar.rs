@@ -1,6 +1,6 @@
 //! The toolbar over a Note (the reference's `TOOLS`): headings, marks and the link, lists and
-//! the quote, the code block and the table; while the caret is in a code block, its language;
-//! in a table, its tools. After a tool the text takes the keys back. Too narrow for one line,
+//! the quote, the code block, the table and an image; while the caret is in a code block, its
+//! language; in a table, its tools. After a tool the text takes the keys back. Too narrow for one line,
 //! a group goes whole to the next one, and the Note's text starts under the last.
 
 use crate::theme::tokens::gap;
@@ -27,6 +27,8 @@ pub(super) enum Tool {
     Quote,
     CodeBlock,
     Table,
+    /// An image from a file, put where the caret is once attached.
+    Image,
     RowAfter,
     ColumnAfter,
     DeleteRow,
@@ -73,6 +75,7 @@ const GROUPS: [&[Entry]; 4] = {
         &[
             (Tool::CodeBlock, "rich-codeBlock", Face::Text("{ }"), words::CODE_BLOCK),
             (Tool::Table, "rich-table", Face::Icon(Icon::Table), words::TABLE),
+            (Tool::Image, "rich-image", Face::Icon(Icon::Image), words::IMAGE),
         ],
     ]
 };
@@ -93,9 +96,16 @@ const TABLE_TOOLS: [(Tool, &str, i18n::Key); 5] = {
 const ONE_LINE: f32 = 40.0;
 const INSIDE: Vec2 = vec2(24.0, 8.0);
 
-/// The bar at the top of the room, as tall as its lines of tools: the rectangle it took.
-pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, drawings: &[DrawingRef], language: Language) -> Rect {
+/// The bar at the top of the room, as tall as its lines of tools: the rectangle it took, and
+/// whether « Insert an image » was clicked.
+pub(super) fn show(
+    ui: &mut Ui,
+    view: &mut RichEditor,
+    drawings: &[DrawingRef],
+    language: Language,
+) -> (Rect, bool) {
     let tr = |key| i18n::translate(language, key, &[]);
+    let mut pick_image = false;
     let whole = ui.max_rect();
     let mut inner = ui.new_child(UiBuilder::new().max_rect(whole.shrink2(INSIDE)));
     let lines = inner.horizontal_wrapped(|ui| {
@@ -107,10 +117,14 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, drawings: &[DrawingRef], 
             widgets::wrap_before(ui, group_width(ui, tools));
             for (tool, author_id, face, key) in *tools {
                 let name = tr(*key);
-                if button(ui, *face, &name, author_id, active(view, *tool)) {
-                    run(view, *tool);
-                    view.refocus = view.link.is_none();
+                if !button(ui, *face, &name, author_id, active(view, *tool)) {
+                    continue;
                 }
+                match tool {
+                    Tool::Image => pick_image = true,
+                    _ => run(view, *tool),
+                }
+                view.refocus = view.link.is_none();
             }
         }
         ui.add_space(gap::INSET);
@@ -135,7 +149,7 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, drawings: &[DrawingRef], 
     let group = widgets::region(ui, bar, "rich-toolbar", Sense::hover());
     let label = tr(keys::editor::rich::TOOLBAR);
     group.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Toolbar, true, &label));
-    bar
+    (bar, pick_image)
 }
 
 /// What a group of tools takes on a line, the gaps between them included.
@@ -276,6 +290,8 @@ pub(super) fn run(view: &mut RichEditor, tool: Tool) {
         Tool::Quote => view.change(Step::Other, edit::toggle_quote),
         Tool::CodeBlock => view.change(Step::Other, edit::toggle_code_block),
         Tool::Table => view.change(Step::Other, table::insert),
+        // The bar asks for the file: the text changes once it is attached.
+        Tool::Image => {}
         Tool::RowAfter => view.change(Step::Other, table::add_row_after),
         Tool::ColumnAfter => view.change(Step::Other, table::add_column_after),
         Tool::DeleteRow => view.change(Step::Other, table::delete_row),

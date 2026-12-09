@@ -63,6 +63,8 @@ Ce que vous saisissez reste avec la note, pour la fois suivante. Pour une valeur
 
 Une note s’écrit directement mise en forme, et s’enregistre en Markdown. La barre d’outils et les raccourcis couvrent l’essentiel ; un bloc de code collé garde son langage.
 
+Une image collée, déposée sur la fenêtre ou choisie avec *Insérer une image* va dans le texte, à la place du curseur : elle est chiffrée et rattachée à la note, et la bande des pièces jointes ne la répète pas. Cliquée, elle se redimensionne par ses coins ou ses tailles et prend une *Description de l’image* ; un double clic la montre à sa taille, et <kbd>Suppr</kbd> la retire du texte et la rend à la bande.
+
 **Mettre en forme une note**
 
 | Touches | Action |
@@ -115,7 +117,7 @@ Un dessin s’exporte (*Exporter en PNG* ou *Exporter en SVG*), et s’insère d
 
 ## Les pièces jointes
 
-Pendant qu’une note est ouverte, déposez un fichier sur la fenêtre, utilisez *+ Fichier*, ou collez une image : elle est chiffrée et rattachée à la note. Un fichier peut peser jusqu’à 10 Mo. La carte en affiche le compte ; un aperçu s’agrandit au clic, et chaque pièce s’ouvre ou s’enregistre ailleurs.
+Pendant qu’une note est ouverte, déposez un fichier sur la fenêtre, utilisez *+ Fichier*, ou collez une image : elle est chiffrée et rattachée à la note. Dans une Note, une image collée ou déposée va dans le texte. Un fichier peut peser jusqu’à 10 Mo. La carte en affiche le compte ; un aperçu s’agrandit au clic, et chaque pièce s’ouvre ou s’enregistre ailleurs.
 
 ## Épingler, prioriser, dater
 
