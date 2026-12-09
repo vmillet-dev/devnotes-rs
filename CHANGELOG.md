@@ -12,6 +12,14 @@ Keep the shape — a `## ` heading per release, `### ` headings for the categori
 bullet per entry — or the entry will not be rendered. It is deliberately untranslated, like
 the release notes the updater hands over.
 
+## [1.4.0] - 2026-12-09
+
+### 🐛 Fixed
+
+- Dessin: the card's preview follows the light theme (#1937)
+- Note editor: every tool is in reach in the side panel (#1936)
+- Note editor: the toolbar wraps instead of being cut in the panel (#1935)
+
 ## [1.3.3] - 2026-12-09
 
 ### 🔧 Changed
