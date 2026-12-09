@@ -1078,6 +1078,26 @@ fn at_the_panels_narrowest_every_tool_is_inside_it_and_the_text_starts_under_the
     }
 }
 
+#[test]
+fn at_the_panels_narrowest_the_link_form_and_its_apply_are_inside_it() {
+    let (mut harness, _) = note("Ship it");
+    harness.state_mut().state.settings.editor_fullscreen = false;
+    harness.set_size(egui::vec2(1_220.0, 900.0));
+    settle(&mut harness);
+
+    click_id(&mut harness, "rich-link");
+
+    let panel = rect_of(&harness, "editor-panel-edge").center().x;
+    let parts =
+        ["rich-link-text", "rich-link-address", "rich-link-apply"].map(|id| (id, rect_of(&harness, id)));
+    for (at, (part, place)) in parts.iter().enumerate() {
+        assert!(place.left() >= panel && place.right() <= 1_220.0, "{part} at {place:?}");
+        for (other, beside) in &parts[at + 1..] {
+            assert!(!place.intersects(*beside), "{part} over {other}");
+        }
+    }
+}
+
 fn rect_of(harness: &Harness<'_>, id: &str) -> egui::Rect {
     harness.get_by(|node| node.author_id() == Some(id)).rect()
 }

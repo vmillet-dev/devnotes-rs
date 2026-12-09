@@ -299,16 +299,24 @@ pub(super) fn link_form(ui: &mut Ui, view: &mut RichEditor, language: Language) 
     inner.spacing_mut().item_spacing.x = gap::CONTROLS;
     let text_name = tr(words::LINK_TEXT);
     let address_name = tr(words::LINK_ADDRESS);
+    let apply = tr(words::LINK_APPLY);
     inner.scope(|ui| {
         ui.set_width(200.0);
         TextField::new(&mut form.text, &text_name, "rich-link-text").compact().show(ui);
     });
-    let address = TextField::new(&mut form.address, &address_name, "rich-link-address")
-        .compact()
-        .hint("https://")
-        .show(&mut inner);
+    // What « Apply » leaves: a field takes all the width it is given.
+    let room = inner.available_width() - Button::width(&inner, &apply) - inner.spacing().item_spacing.x;
+    let address = inner
+        .scope(|ui| {
+            ui.set_width(room);
+            TextField::new(&mut form.address, &address_name, "rich-link-address")
+                .compact()
+                .hint("https://")
+                .show(ui)
+        })
+        .inner;
     let entered = address.lost_focus() && inner.input(|input| input.key_pressed(Key::Enter));
-    let applied = Button::new(&tr(words::LINK_APPLY), "rich-link-apply")
+    let applied = Button::new(&apply, "rich-link-apply")
         .kind(Kind::Filled)
         .show(&mut inner)
         .clicked();

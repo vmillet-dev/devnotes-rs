@@ -91,12 +91,12 @@ impl Rich<'_> {
         self.0.press(Shortcut::TextEnd);
     }
 
-    /// Writes a link at the caret, from its form.
+    /// Writes a link at the caret, from its form and its « Apply ».
     pub fn write_link(&mut self, text: &str, address: &str) {
         self.0.click("rich-link", "the link's button");
         self.0.fill("rich-link-text", "the link's text", text);
         self.0.fill("rich-link-address", "the link's address", address);
-        self.0.press(Shortcut::Enter);
+        self.0.click("rich-link-apply", "the link's « Apply »");
         self.0.until("the link's form closes", |tree| !tree.has("rich-link-apply"));
     }
 
