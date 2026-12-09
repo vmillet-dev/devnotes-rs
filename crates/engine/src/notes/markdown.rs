@@ -1,10 +1,35 @@
 //! What a Note reads as once its Markdown is taken away: a card's preview, a search
 //! excerpt. The rich editor writes the body; nobody reads `**` or `- [ ]` on a card.
 
+use std::collections::BTreeMap;
+
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use super::model::{MapNode, OutlineLine, Presentation};
 use crate::count::saturating_u32;
+
+/// How a Note names an image attached to it, `![alt](<slug>:attachment/<id>?w=50)`: the rich
+/// editor's own, held equal by a test.
+const ATTACHMENT_SOURCE: &str = concat!(brand::slug!(), ":attachment/");
+
+/// The body with each attachment it names under an old id named by its new one: an import and a
+/// copy give the attachments they carry ids of their own.
+pub(crate) fn attachments_renamed(markdown: &str, renamed: &BTreeMap<String, String>) -> String {
+    let mut written = String::with_capacity(markdown.len());
+    let mut rest = markdown;
+    while let Some(at) = rest.find(ATTACHMENT_SOURCE) {
+        let (before, after) = rest.split_at(at + ATTACHMENT_SOURCE.len());
+        let end = after
+            .find(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+            .unwrap_or(after.len());
+        let (id, after_id) = after.split_at(end);
+        written.push_str(before);
+        written.push_str(renamed.get(id).map_or(id, String::as_str));
+        rest = after_id;
+    }
+    written.push_str(rest);
+    written
+}
 
 /// One line per block, list items marked `•`, `1.` or `☐`/`☑`, table cells joined by ` · `.
 pub(crate) fn plain(markdown: &str) -> String {
@@ -228,6 +253,38 @@ mod tests {
     #[test]
     fn the_rich_editor_reads_markdown_with_the_same_options() {
         assert_eq!(OPTIONS, richtext::OPTIONS);
+    }
+
+    #[test]
+    fn the_rich_editor_names_an_attached_image_with_the_same_address() {
+        assert_eq!(ATTACHMENT_SOURCE, richtext::picture::ATTACHMENT_SOURCE);
+    }
+
+    #[test]
+    fn an_attachment_renamed_is_named_anew_wherever_the_body_names_it() {
+        let renamed: BTreeMap<String, String> = [("a-1", "n-1"), ("a", "n")]
+            .map(|(old, new)| (old.to_owned(), new.to_owned()))
+            .into();
+        let body = format!(
+            "![x]({ATTACHMENT_SOURCE}a-1?w=50)\n\n> ![y]({ATTACHMENT_SOURCE}a)\n\n\
+             ![z]({ATTACHMENT_SOURCE}a-12) ![w]({ATTACHMENT_SOURCE}a-1) {ATTACHMENT_SOURCE}"
+        );
+
+        assert_eq!(
+            attachments_renamed(&body, &renamed),
+            format!(
+                "![x]({ATTACHMENT_SOURCE}n-1?w=50)\n\n> ![y]({ATTACHMENT_SOURCE}n)\n\n\
+                 ![z]({ATTACHMENT_SOURCE}a-12) ![w]({ATTACHMENT_SOURCE}n-1) {ATTACHMENT_SOURCE}"
+            )
+        );
+    }
+
+    #[test]
+    fn an_attached_image_reads_as_its_words_alone() {
+        let body =
+            format!("Avant\n\n![le schéma]({ATTACHMENT_SOURCE}9b1c?w=50)\n\n![]({ATTACHMENT_SOURCE}0d2e)");
+
+        assert_eq!(plain(&body), "Avant\nle schéma");
     }
 
     #[test]

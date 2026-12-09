@@ -852,7 +852,8 @@
     "added": "« {{name}} » jointe à la note.",
     "dropHint": "Déposez un fichier ou collez une image (Ctrl+V) pour la joindre, jusqu’à {{limit}} Mo.",
     "zoom": "Agrandir {{name}}",
-    "closeZoom": "Fermer l’image"
+    "closeZoom": "Fermer l’image",
+    "imageMissing": "Image introuvable"
   },
   "undo": {
     "deleted": "{count, plural, one {# note mise} other {# notes mises}} à la corbeille",
@@ -4094,7 +4095,7 @@
     "embed": "Insérer un dessin",
     "embedNone": "Aucun dessin à insérer",
     "embedOwnSize": "Auto",
-    "embedResize": "Redimensionner le dessin (Alt + ← →)",
+    "embedResize": "Redimensionner l’image (Alt + ← →)",
     "missing": "Dessin introuvable",
     "noPicture": "Pas d’aperçu",
     "emptyCard": "Dessin vide",

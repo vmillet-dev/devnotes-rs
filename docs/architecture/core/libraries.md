@@ -286,8 +286,8 @@ profile, not the system's temporary folder: that one is shared with every accoun
   when the data's shape does; a newer one is refused, not half-read.
 - **Import merges, never replaces.** Spaces match by name, case-insensitively; a note whose id
   is taken is skipped, so importing a file twice duplicates nothing. An attachment comes back
-  only with a note that arrived; one the archive names but does not carry is counted
-  (`attachments_missing`).
+  only with a note that arrived, under an id of this library's that a Note's text follows; one
+  the archive names but does not carry is counted (`attachments_missing`).
 - **What arrives is measured, never trusted**: sealed like every other write, its `byte_size`
   the length that arrived. An entry is read under a ceiling (a hundred times its compressed
   size, 64 MiB at least; an attachment up to `MAX_BYTES`).

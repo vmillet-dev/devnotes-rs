@@ -201,6 +201,8 @@ plaintext copy").
   nothing.
 - The strip's preview is capped so it never pushes the editor off screen; a click opens it at its
   size (`overlays::image_lightbox`), from the picture the strip already holds.
+- **An image a Note's text shows is not in the strip**: it is drawn where the text names it
+  (→ "A Note is written formatted, and stored as Markdown").
 - **The file before the record**, the record rolled back with the file on failure; a file without
   a record is swept at the next launch (`attachments::files::sweep_orphan_files`). Purging a note
   collects its file names before the `DELETE`, since the cascade takes the records.

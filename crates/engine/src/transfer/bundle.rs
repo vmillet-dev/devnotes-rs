@@ -125,6 +125,13 @@ pub fn merge(
         }
 
         let folder_mapping = merge_folders(connection, vault, &bundle.folders, &mapping, &mut report)?;
+        // ⚠️ Remapped like a space or a folder: this id came from a file someone was sent, and it
+        // is half of the name joined onto the attachments directory. A Note's images follow it.
+        let mut renamed: BTreeMap<String, String> = bundle
+            .attachments
+            .iter()
+            .map(|record| (record.id.clone(), Uuid::new_v4().to_string()))
+            .collect();
 
         for mut note in bundle.notes {
             let Some(space_id) = mapping.get(&note.space_id) else {
@@ -136,6 +143,9 @@ pub fn merge(
             // Remapped, and dropped when the file did not carry the folder: the id is the
             // sending library's, and a dangling one would fail the foreign key and the import.
             note.folder_id = note.folder_id.as_ref().and_then(|id| folder_mapping.get(id)).cloned();
+            if note.is_rich_text() {
+                note.content = crate::notes::markdown::attachments_renamed(&note.content, &renamed);
+            }
 
             let note = note.normalized();
             if notes::insert_imported_in(connection, vault, &note)? {
@@ -153,7 +163,7 @@ pub fn merge(
         restore_attachments(
             connection,
             vault,
-            bundle.attachments,
+            (bundle.attachments, &mut renamed),
             &arrived,
             payload,
             directory,
@@ -231,7 +241,7 @@ fn merge_folders(
 fn restore_attachments(
     connection: &mut SqliteConnection,
     vault: &Vault,
-    records: Vec<Attachment>,
+    (records, renamed): (Vec<Attachment>, &mut BTreeMap<String, String>),
     arrived: &BTreeSet<String>,
     payload: &mut Payload,
     directory: &Path,
@@ -248,11 +258,10 @@ fn restore_attachments(
             continue;
         };
 
-        // ⚠️ Remapped like a space or a folder: this id came from a file someone was sent, and it
-        // is half of the name joined onto the attachments directory below. The size is what
-        // arrived, never what the file claimed.
-        let record =
-            Attachment { id: Uuid::new_v4().to_string(), byte_size: saturating_u32(bytes.len()), ..record };
+        // Taken once: a file naming one id twice gets a second one rather than a failed import.
+        // The size is what arrived, never what the file claimed.
+        let id = renamed.remove(&record.id).unwrap_or_else(|| Uuid::new_v4().to_string());
+        let record = Attachment { id, byte_size: saturating_u32(bytes.len()), ..record };
 
         sealed::write_sealed(vault, &directory.join(record.stored_name()), &bytes)?;
         attachments::create(connection, vault, &record)?;

@@ -41,8 +41,8 @@ pub enum Action {
     },
     /// A drawing's picture, for the card that just showed it.
     Thumbnail(Stamp),
-    /// A drawing a Note embeds: its large picture, by id.
-    Picture(String),
+    /// A drawing a Note embeds, its large picture, or an image attached to it: by id.
+    Picture(richtext::picture::Source, String),
     /// `None`: every space.
     ChooseSpace(Option<String>),
     /// In its own space, which is then the one shown.

@@ -60,6 +60,10 @@
     "output": "![image]({{drawing}}abc)"
   },
   {
+    "input": "![capture d’écran]({{attachment}}9b1c?w=50)\n\nAprès {{host}}",
+    "output": "![capture d’écran]({{attachment}}9b1c?w=50)\n\nAprès {{host}}"
+  },
+  {
     "input": "---",
     "output": "---"
   },

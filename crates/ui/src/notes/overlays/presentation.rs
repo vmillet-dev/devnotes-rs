@@ -20,7 +20,7 @@ use crate::state::AppState;
 use crate::state::presentation::Presenting;
 use crate::theme::icons::Icon;
 use crate::theme::palette;
-use crate::widgets::rich::RichView;
+use crate::widgets::rich::{Missing, RichView};
 use crate::widgets::{self, Button, IconButton, Kind};
 
 /// The widest a slide's text reads.
@@ -147,14 +147,15 @@ fn stage(
     let scale = (2.2 * vw).clamp(20.0, 30.0) / crate::theme::fonts::BASE;
     let language = state.language;
     let paper = crate::notes::paper(ui.ctx());
-    let pictures = |id: &str| crate::notes::overlays::editor::embedded(state, id, paper);
-    let missing = i18n::translate(language, keys::drawing::MISSING, &[]);
+    let pictures = |source, id: &str| crate::notes::overlays::editor::embedded(state, (source, id), paper);
+    let [drawing, attachment] = crate::notes::overlays::editor::missing_words(language);
+    let missing = Missing { drawing: &drawing, attachment: &attachment };
     let draw = |ui: &mut Ui, factor: f32| {
         ui.set_width(room.width());
         RichView::new(slide)
             .slide(width, scale)
             .scale(scale * factor)
-            .pictures(&pictures, &missing)
+            .pictures(&pictures, missing)
             .show(ui)
     };
     let place = ui
@@ -175,8 +176,8 @@ fn stage(
         ui.ctx().request_repaint();
     }
     let painted = shown.inner;
-    for id in painted.wanted {
-        actions.push(Action::Notes(Asked::Picture(id)));
+    for (source, id) in painted.wanted {
+        actions.push(Action::Notes(Asked::Picture(source, id)));
     }
     if let Some(url) = painted.link {
         actions.push(Action::Notes(Asked::Editor(Editing::OpenLink(url))));

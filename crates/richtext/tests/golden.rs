@@ -1,16 +1,20 @@
 //! A Note read in and written back (`golden/markdown`), and typed text as it is stored
 //! (`golden/markdown-escape`): byte for byte.
 
-use richtext::picture::DRAWING_SOURCE;
+use richtext::picture::{ATTACHMENT_SOURCE, DRAWING_SOURCE};
 use serde_json::Value;
 
 fn cases(json: &str) -> Vec<Value> {
     serde_json::from_str(json).unwrap()
 }
 
-/// A drawing's address is the application's: the cases name it `{{drawing}}`.
+/// A drawing's and an attachment's addresses are the application's: the cases name them
+/// `{{drawing}}` and `{{attachment}}`.
 fn filled(case: &Value, side: &str) -> String {
-    case[side].as_str().unwrap().replace("{{drawing}}", DRAWING_SOURCE)
+    let written = case[side].as_str().unwrap();
+    written
+        .replace("{{drawing}}", DRAWING_SOURCE)
+        .replace("{{attachment}}", ATTACHMENT_SOURCE)
 }
 
 #[test]

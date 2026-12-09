@@ -32,7 +32,11 @@ const SHOWN: [&str; 8] = [
 ];
 
 pub fn is_shown(attachment: &Attachment) -> bool {
-    SHOWN.contains(&attachment.mime_type.as_str())
+    is_shown_type(&attachment.mime_type)
+}
+
+pub(crate) fn is_shown_type(mime: &str) -> bool {
+    SHOWN.contains(&mime)
 }
 
 /// What the strip asks.
@@ -48,6 +52,8 @@ pub enum Asked {
     Remove(String),
     TogglePreview(String),
     Zoom(bool),
+    /// An image the Note's text shows, seen at its size.
+    ZoomShown(String),
 }
 
 /// What is left to attach once the note has a row.
@@ -93,6 +99,10 @@ pub struct AttachmentsState {
     opening: Vec<Pending<PathBuf>>,
     preview: Option<Preview>,
     zoomed: bool,
+    /// The image of the text seen at its size: its picture is the text's.
+    zoomed_shown: Option<String>,
+    /// Removed since the last frame, for what is shown of them to go.
+    removed: Vec<String>,
 }
 
 impl AttachmentsState {
@@ -114,6 +124,23 @@ impl AttachmentsState {
             Image::Shown(texture) => Some(texture),
             _ => None,
         }
+    }
+
+    /// The image of the Note's text the lightbox shows, by id, and its name.
+    pub fn zoomed_shown(&self) -> Option<(&str, &str)> {
+        let id = self.zoomed_shown.as_deref()?;
+        let attachment = self.list.iter().find(|attachment| attachment.id == id)?;
+        Some((id, attachment.file_name.as_str()))
+    }
+
+    /// The lightbox is open, on the strip's image or the text's.
+    pub fn is_zoomed(&self) -> bool {
+        self.zoomed().is_some() || self.zoomed_shown().is_some()
+    }
+
+    /// The attachments removed since the last call.
+    pub fn take_removed(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.removed)
     }
 
     /// The name and image the lightbox shows.
@@ -150,7 +177,11 @@ impl AttachmentsState {
                 self.removing.push((id, removal));
             }
             Asked::TogglePreview(id) => self.toggle_preview(backend, id),
-            Asked::Zoom(on) => self.zoomed = on,
+            Asked::Zoom(on) => {
+                self.zoomed = on;
+                self.zoomed_shown = None;
+            }
+            Asked::ZoomShown(id) => self.zoomed_shown = Some(id),
         }
     }
 
@@ -204,6 +235,7 @@ impl AttachmentsState {
         self.list.clear();
         self.preview = None;
         self.zoomed = false;
+        self.zoomed_shown = None;
         self.reading = None;
         self.load(backend);
     }
@@ -293,6 +325,7 @@ impl AttachmentsState {
             }
             self.load(backend);
             reports.revision.bump();
+            self.removed.push(id);
         }
     }
 
@@ -378,7 +411,7 @@ pub(crate) fn decode(uri: &str) -> Option<ColorImage> {
 }
 
 /// The bytes of an image of type `mime`, as pixels; `None` for anything else.
-fn picture(mime: &str, bytes: &[u8]) -> Option<ColorImage> {
+pub(crate) fn picture(mime: &str, bytes: &[u8]) -> Option<ColorImage> {
     if mime == "image/svg+xml" {
         return decode_svg(bytes);
     }

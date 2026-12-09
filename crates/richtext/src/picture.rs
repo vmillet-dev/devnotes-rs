@@ -1,5 +1,6 @@
-//! The drawing a Note embeds: an image whose source is the drawing's id, and the part of the
-//! text's width it takes, `<slug>:drawing/<id>?w=50`. Without one it is at its own size.
+//! The images a Note shows of the application's own, by id: a drawing, `<slug>:drawing/<id>`, or
+//! an image attached to the note, `<slug>:attachment/<id>`; and the part of the text's width one
+//! takes, `?w=50`. Without one it is at its own size.
 
 use crate::edit;
 use crate::model::{Block, Document, Position, Selection};
@@ -7,6 +8,15 @@ use crate::tree;
 
 /// How a Note names a drawing.
 pub const DRAWING_SOURCE: &str = concat!(brand::slug!(), ":drawing/");
+/// How a Note names an image attached to it.
+pub const ATTACHMENT_SOURCE: &str = concat!(brand::slug!(), ":attachment/");
+
+/// What an image of the application's own is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Source {
+    Drawing,
+    Attachment,
+}
 
 /// The narrowest and the widest a drawing is, in percent of the text's width.
 pub const NARROWEST: u8 = 10;
@@ -16,15 +26,33 @@ pub const WIDEST: u8 = 100;
 pub const STOPS: [u8; 4] = [25, 50, 75, 100];
 const NEAR: f32 = 3.0;
 
-/// The drawing an image embeds, whatever its query says.
-pub fn drawing_id(src: &str) -> Option<&str> {
-    let id = src.strip_prefix(DRAWING_SOURCE)?;
-    Some(id.split_once('?').map_or(id, |(id, _)| id))
+/// The application's own image a source names, and its id, whatever its query says.
+pub fn source(src: &str) -> Option<(Source, &str)> {
+    let (source, id) = match src.strip_prefix(DRAWING_SOURCE) {
+        Some(id) => (Source::Drawing, id),
+        None => (Source::Attachment, src.strip_prefix(ATTACHMENT_SOURCE)?),
+    };
+    Some((source, id.split_once('?').map_or(id, |(id, _)| id)))
+}
+
+/// The attachments the Note's images show, in the text's order.
+pub fn attachments(document: &Document) -> Vec<String> {
+    let images = edit::units(document).into_iter().filter(|(_, leaf)| !leaf);
+    let sources = images.filter_map(|(unit, _)| match tree::block(document, &unit)? {
+        Block::Image { src, .. } => Some(src.as_str()),
+        _ => None,
+    });
+    sources
+        .filter_map(|src| match source(src)? {
+            (Source::Attachment, id) => Some(id.to_owned()),
+            (Source::Drawing, _) => None,
+        })
+        .collect()
 }
 
 /// A source as written: the image's own, and its width. Any other query is left in it.
 pub(crate) fn read(src: String) -> (String, Option<u8>) {
-    let width = drawing_id(&src).and_then(|_| {
+    let width = source(&src).and_then(|_| {
         let (_, written) = src.split_once("?w=")?;
         let width: u8 = written.parse().ok()?;
         (NARROWEST..=WIDEST).contains(&width).then_some(width)
@@ -69,13 +97,13 @@ pub fn width(document: &Document, path: &[usize]) -> Option<u8> {
     }
 }
 
-/// Only a drawing has a width; whether it has another one now.
+/// Only an image of the application's own has a width; whether it has another one now.
 pub fn set_width(document: &mut Document, path: &[usize], to: Option<u8>) -> bool {
     let Some((blocks, index)) = tree::siblings_mut(document, path) else {
         return false;
     };
     match &mut blocks[index] {
-        Block::Image { src, width, .. } if drawing_id(src).is_some() && *width != to => {
+        Block::Image { src, width, .. } if source(src).is_some() && *width != to => {
             *width = to;
             true
         }
@@ -185,16 +213,38 @@ mod tests {
     }
 
     #[test]
-    fn a_drawing_is_found_whatever_its_query() {
-        for (src, id) in [
-            (format!("{DRAWING_SOURCE}a1"), Some("a1")),
-            (format!("{DRAWING_SOURCE}a1?w=large"), Some("a1")),
-            (format!("{DRAWING_SOURCE}a1?x=1?w=2"), Some("a1")),
+    fn an_image_of_the_application_s_own_is_found_whatever_its_query() {
+        for (src, found) in [
+            (format!("{DRAWING_SOURCE}a1"), Some((Source::Drawing, "a1"))),
+            (format!("{DRAWING_SOURCE}a1?w=large"), Some((Source::Drawing, "a1"))),
+            (format!("{DRAWING_SOURCE}a1?x=1?w=2"), Some((Source::Drawing, "a1"))),
+            (format!("{ATTACHMENT_SOURCE}b2?w=50"), Some((Source::Attachment, "b2"))),
             ("https://a.fr/a.png".to_owned(), None),
             (String::new(), None),
         ] {
-            assert_eq!(drawing_id(&src), id, "{src}");
+            assert_eq!(source(&src), found, "{src}");
         }
+    }
+
+    #[test]
+    fn an_attached_image_keeps_its_width_as_a_drawing_does() {
+        let written = format!("![capture]({ATTACHMENT_SOURCE}b2?w=75)");
+        let mut document = read_note(&written);
+
+        assert_eq!(width(&document, &[0]), Some(75));
+        assert_eq!(write(&document), written);
+        assert!(set_width(&mut document, &[0], Some(25)));
+        assert_eq!(write(&document), format!("![capture]({ATTACHMENT_SOURCE}b2?w=25)"));
+    }
+
+    #[test]
+    fn the_attachments_shown_are_listed_in_the_text_s_order_wherever_they_are() {
+        let document = read_note(&format!(
+            "![a]({ATTACHMENT_SOURCE}one?w=50)\n\n> ![b]({ATTACHMENT_SOURCE}two)\n\n\
+             - ![c]({DRAWING_SOURCE}three)\n\n![d](https://a.fr/four.png)\n\n[e]({ATTACHMENT_SOURCE}five)"
+        ));
+
+        assert_eq!(attachments(&document), ["one", "two"]);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 //! An image at its size, over everything (the reference's `image-lightbox`). It reads nothing:
-//! the picture is the one the strip already holds.
+//! the picture is the one the strip or the Note's text already holds.
 
 use crate::theme::tokens::{font, gap};
 use egui::{Id, RichText, Sense, Ui, Vec2};
@@ -18,7 +18,11 @@ use crate::widgets::{self, IconButton};
 const ROOM: f32 = 0.9;
 
 pub(in crate::notes) fn show(ui: &Ui, state: &AppState, actions: &mut Actions) {
-    let Some((name, texture)) = state.attachments.zoomed() else {
+    let in_text = || {
+        let (id, name) = state.attachments.zoomed_shown()?;
+        Some((name, state.caches.images.texture(id)?))
+    };
+    let Some((name, texture)) = state.attachments.zoomed().or_else(in_text) else {
         return;
     };
     let p = palette(ui.ctx());

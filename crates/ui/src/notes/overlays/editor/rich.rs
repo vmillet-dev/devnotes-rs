@@ -16,7 +16,7 @@ use text::{Direction, Unit};
 use crate::state::AppState;
 use crate::theme::palette;
 use crate::widgets;
-use crate::widgets::rich::{Embedded, Laid, LaidImage, RichView};
+use crate::widgets::rich::{Embedded, Laid, LaidImage, Missing, RichView};
 
 const PADDING: egui::Vec2 = egui::vec2(gap::PAGE, gap::PANEL);
 
@@ -24,7 +24,7 @@ const PADDING: egui::Vec2 = egui::vec2(gap::PAGE, gap::PANEL);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
     Typing,
-    /// A drawing made larger or smaller, from where it was taken to where it is let go.
+    /// An image made larger or smaller, from where it was taken to where it is let go.
     Sizing,
     Other,
 }
@@ -58,9 +58,20 @@ pub(super) struct RichEditor {
     /// The text takes the keys back after a tool: the caret stays where it was.
     refocus: bool,
     search: super::search_bar::SearchBar,
+    /// The attachments the text shows, which the strip leaves out: taken again at each change.
+    shown_attachments: Vec<String>,
 }
 
 impl RichEditor {
+    pub(super) fn shown_attachments(&self) -> &[String] {
+        &self.shown_attachments
+    }
+
+    /// After a change: what the text shows of the note's attachments.
+    pub(super) fn find_shown_attachments(&mut self) {
+        self.shown_attachments = picture::attachments(&self.document);
+    }
+
     pub(super) fn of(markdown: &str) -> Self {
         let mut document = richtext::read(markdown);
         // A new Note is empty: it still has a line to type on.
@@ -69,6 +80,7 @@ impl RichEditor {
         }
         let first = tree::leaves(&document).into_iter().next().unwrap_or_default();
         Self {
+            shown_attachments: picture::attachments(&document),
             document,
             selection: Selection::caret(Position { path: first, offset: 0 }),
             history: History::default(),
@@ -390,8 +402,10 @@ pub(super) struct Shown {
     pub(super) link: Option<String>,
     /// Code pasted into the empty Note: it becomes a snippet in the language detected.
     pub(super) code_paste: Option<String>,
-    /// The embedded drawings whose picture is to be read.
-    pub(super) wanted: Vec<String>,
+    /// The drawings and attached images whose picture is to be read.
+    pub(super) wanted: Vec<(picture::Source, String)>,
+    /// The attached image double-clicked, to be seen at its size.
+    pub(super) zoomed: Option<String>,
 }
 
 pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Shown {
@@ -433,8 +447,9 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
     let caret = view.caret_rect();
     let found = search::lit(view, &view.search);
     let paper = crate::notes::paper(ui.ctx());
-    let pictures = |id: &str| embedded(state, id, paper);
-    let missing = i18n::translate(language, keys::drawing::MISSING, &[]);
+    let pictures = |source, id: &str| embedded(state, (source, id), paper);
+    let [drawing, attachment] = missing_words(language);
+    let missing = Missing { drawing: &drawing, attachment: &attachment };
     let scrolled = egui::ScrollArea::vertical()
         .id_salt("rich-scroll")
         .auto_shrink([false, false])
@@ -446,7 +461,7 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
                     let painted = RichView::new(&view.document)
                         .editing(&view.selection)
                         .found(&found)
-                        .pictures(&pictures, &missing)
+                        .pictures(&pictures, missing)
                         .show(ui);
                     if reveal && let Some(caret) = caret {
                         ui.scroll_to_rect(caret.expand(PADDING.y), None);
@@ -464,6 +479,7 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
         view.refocus = true;
     }
     shown.wanted = painted.wanted;
+    shown.zoomed = painted.zoomed;
     if let Some(link) = painted.link {
         shown.link = Some(link);
     }
@@ -496,14 +512,22 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
     shown
 }
 
-/// What stands where the Note embeds drawing `id`: its large picture on `paper`, read by id once
-/// shown.
+/// What a drawing and an attached image say once gone.
+pub(in crate::notes) fn missing_words(language: Language) -> [String; 2] {
+    [keys::drawing::MISSING, keys::attachments::IMAGE_MISSING].map(|key| i18n::translate(language, key, &[]))
+}
+
+/// What stands where the Note shows drawing or attached image `id`, read by id once shown: a
+/// drawing's large picture on `paper`, an image as its file holds it.
 pub(in crate::notes) fn embedded(
     state: &AppState,
-    id: &str,
+    (source, id): (picture::Source, &str),
     paper: engine::notes::drawing::Paper,
 ) -> Option<Embedded> {
     use crate::state::drawing_pictures::{Thumbnail, Thumbnails};
+    if source == picture::Source::Attachment {
+        return state.caches.images.get(id);
+    }
     match state.caches.pictures.get(&Thumbnails::embedded(id, paper)) {
         Thumbnail::Unknown => None,
         Thumbnail::Waiting => Some(Embedded::Waiting),

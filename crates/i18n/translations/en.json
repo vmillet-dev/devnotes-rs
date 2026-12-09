@@ -852,7 +852,8 @@
     "added": "“{{name}}” attached to the note.",
     "dropHint": "Drop a file, or paste an image (Ctrl+V), to attach it — up to {{limit}} MB.",
     "zoom": "Enlarge {{name}}",
-    "closeZoom": "Close the image"
+    "closeZoom": "Close the image",
+    "imageMissing": "Image not found"
   },
   "undo": {
     "deleted": "{count, plural, one {# note} other {# notes}} moved to the trash",
@@ -4094,7 +4095,7 @@
     "embed": "Insert a drawing",
     "embedNone": "No drawing to insert",
     "embedOwnSize": "Auto",
-    "embedResize": "Resize the drawing (Alt + ← →)",
+    "embedResize": "Resize the image (Alt + ← →)",
     "missing": "Drawing not found",
     "noPicture": "No preview",
     "emptyCard": "Empty drawing",

@@ -121,7 +121,7 @@ pub(crate) use json_view::Layout as ExplorerLayout;
 /// What the history leaves the body, unfolded.
 const BODY_FLOOR: f32 = 96.0;
 pub(crate) use drawing::{paper, picture_palette};
-pub(in crate::notes) use rich::embedded;
+pub(in crate::notes) use rich::{embedded, missing_words};
 
 /// The editor in `room`: beside the cards, or the whole area once expanded. `None` while no
 /// note is open.
@@ -158,7 +158,7 @@ pub(crate) fn show(
     let typing = ctx.data(|data| data.get_temp::<bool>(typing_id).unwrap_or(false));
     // A menu of the editor closes on Escape first.
     let overlaid = state.overlay_open()
-        || state.attachments.zoomed().is_some()
+        || state.attachments.is_zoomed()
         || state.presentation.shown().is_some()
         || egui::Popup::is_any_open(&ctx);
     empty_panel(ui, room);
@@ -364,8 +364,11 @@ fn rich_body(
     actions: &mut Actions,
 ) -> bool {
     let shown = rich::show(ui, view, state);
-    for id in shown.wanted {
-        actions.push(Action::Notes(Asked::Picture(id)));
+    for (source, id) in shown.wanted {
+        actions.push(Action::Notes(Asked::Picture(source, id)));
+    }
+    if let Some(id) = shown.zoomed {
+        actions.push(editor(Editing::Attachment(crate::state::attachments::Asked::ZoomShown(id))));
     }
     if let Some(code) = shown.code_paste {
         actions.push(editor(Editing::Convert {
@@ -375,10 +378,11 @@ fn rich_body(
         }));
     }
     // Written only on a frame that changed it: the whole Note, a few ms past a few thousand lines.
-    if shown.changed
-        && let Some(markdown) = view.markdown()
-    {
-        *body = markdown;
+    if shown.changed {
+        view.find_shown_attachments();
+        if let Some(markdown) = view.markdown() {
+            *body = markdown;
+        }
     }
     if let Some(url) = shown.link {
         actions.push(editor(Editing::OpenLink(url)));

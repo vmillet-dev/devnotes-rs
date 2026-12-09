@@ -1,5 +1,6 @@
 //! What the interface remembers between frames, apart from the drawing.
 
+pub mod attached_images;
 pub mod attachments;
 pub mod backups;
 pub mod board;
@@ -92,6 +93,8 @@ pub struct LibraryCaches {
     pub thumbnails: drawing_pictures::Thumbnails,
     /// The large pictures Notes embed.
     pub pictures: drawing_pictures::Thumbnails,
+    /// The images Notes show of their attachments.
+    pub images: attached_images::AttachedImages,
     /// Where notes were last moved, the latest first.
     pub recent_moves: Vec<Destination>,
 }
@@ -110,6 +113,7 @@ impl Default for LibraryCaches {
         Self {
             thumbnails: drawing_pictures::Thumbnails::default(),
             pictures: drawing_pictures::Thumbnails::large(),
+            images: attached_images::AttachedImages::default(),
             recent_moves: Vec::new(),
         }
     }
@@ -363,6 +367,9 @@ impl AppState {
         };
         self.attachments
             .update(ctx, backend, self.editor.open_id(), &self.opener, &mut reports);
+        for id in self.attachments.take_removed() {
+            self.caches.images.forget(&id);
+        }
         self.explored.update(backend);
         for saved in self.formatting.update() {
             self.editor.save_body(backend, saved.session, saved.id, saved.body);
@@ -382,6 +389,7 @@ impl AppState {
         }
         self.caches.thumbnails.update(ctx, backend);
         self.caches.pictures.update(ctx, backend);
+        self.caches.images.update(ctx, backend);
         let notifiers = (&mut self.status, &mut self.errors);
         let mut moved = self.spaces.update(backend, &mut self.revision, notifiers);
         if moved {
@@ -443,7 +451,7 @@ impl AppState {
             (Layer::App, "folder-name-prompt", self.folders.naming()),
             (Layer::Fields, "placeholder-form", self.fill.is_open()),
             (Layer::Palette, "palette", self.palette.is_open()),
-            (Layer::Zoom, "image-lightbox", self.attachments.zoomed().is_some()),
+            (Layer::Zoom, "image-lightbox", self.attachments.is_zoomed()),
             (Layer::Presentation, "presentation", self.presentation.shown().is_some()),
             (Layer::App, "http-close-dialog", http.tabs().closing().is_some()),
             (Layer::App, "http-code-dialog", http.code().key().is_some()),

@@ -441,6 +441,25 @@ fn an_attachment_comes_in_with_its_note_under_a_new_id() {
     }
 }
 
+/// The id is the new library's: a Note that shows the image names it by that one.
+#[test]
+fn a_note_s_image_follows_its_attachment_under_its_new_id() {
+    let source = richtext::picture::ATTACHMENT_SOURCE;
+    let mut shipment = shipment(None, true);
+    let sent = &mut shipment.read.as_mut().unwrap().0.bundle.notes[0];
+    sent.kind = engine::notes::kind::NoteKind::Note;
+    sent.content = format!("Avant\n\n![capture]({source}a-1?w=50)\n\n![ailleurs]({source}a-9)");
+
+    land(&mut shipment);
+
+    let note = notes::all(&mut shipment.destination, None).unwrap().remove(0);
+    let record = attachments::list(&mut shipment.destination, &note.id).unwrap().remove(0);
+    assert_eq!(
+        note.content,
+        format!("Avant\n\n![capture]({source}{}?w=50)\n\n![ailleurs]({source}a-9)", record.id)
+    );
+}
+
 /// The only thing that says why a thumbnail will never load.
 #[test]
 fn an_attachment_the_file_does_not_carry_is_counted_missing() {

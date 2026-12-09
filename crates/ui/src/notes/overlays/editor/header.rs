@@ -48,7 +48,8 @@ pub(super) fn bands(
         placement(ui, state, (session, note), editing, actions);
     });
     band(ui, gap::margin(gap::PANEL, gap::CONTROLS), true, |ui| {
-        super::attachments::show(ui, state, (&mut editing.removing, true), actions);
+        let in_text = editing.rich.as_ref().map_or(&[][..], |rich| rich.shown_attachments());
+        super::attachments::show(ui, state, (&mut editing.removing, true, in_text), actions);
     });
 }
 
@@ -369,7 +370,8 @@ fn detail_sections(
         deadline(ui, state, at, actions);
     });
     section(ui, state, details::ATTACHMENTS, |ui| {
-        super::attachments::show(ui, state, (&mut editing.removing, false), actions);
+        let in_text = editing.rich.as_ref().map_or(&[][..], |rich| rich.shown_attachments());
+        super::attachments::show(ui, state, (&mut editing.removing, false, in_text), actions);
     });
 }
 
