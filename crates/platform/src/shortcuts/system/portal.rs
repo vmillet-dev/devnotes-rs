@@ -47,13 +47,13 @@ pub(super) fn open(on_pressed: Listener) -> zbus::Result<Session> {
     Ok(Session { connection, handle: None, requests: 0 })
 }
 
-/// Names us `devnotes` (the menu entry's name) before any other call on this connection, so the
+/// Names us by the slug (the menu entry's name) before any other call on this connection, so the
 /// desktop remembers what the person accepted across launches, from a terminal too. Only recent
 /// portals have it; the others find the name in the launch's systemd scope, or not at all.
 fn register(connection: &Connection) {
     let registered =
         Proxy::new(connection, DESKTOP, PATH, "org.freedesktop.host.portal.Registry").and_then(|registry| {
-            registry.call::<_, _, ()>("Register", &("devnotes", HashMap::<&str, Value<'_>>::new()))
+            registry.call::<_, _, ()>("Register", &(brand::SLUG, HashMap::<&str, Value<'_>>::new()))
         });
     if let Err(error) = registered {
         log::info!("The portal took no application name: {error}");
@@ -74,7 +74,7 @@ impl Session {
                 "CreateSession",
                 &(HashMap::from([
                     ("handle_token", Value::from(token.as_str())),
-                    ("session_handle_token", Value::from("devnotes")),
+                    ("session_handle_token", Value::from(brand::SLUG)),
                 ]),),
             )
         })?;
@@ -125,7 +125,7 @@ impl Session {
 
     fn token(&mut self) -> String {
         self.requests += 1;
-        format!("devnotes{}", self.requests)
+        format!("{}{}", brand::SLUG, self.requests)
     }
 
     /// Calls the portal, then waits for the request's one answer: 0 granted, 1 cancelled by the

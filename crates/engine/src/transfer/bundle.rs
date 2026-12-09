@@ -316,7 +316,7 @@ mod tests {
             attachments: vec![hostile],
         };
 
-        let path = profile.join("crafted.devnotes").to_string_lossy().to_string();
+        let path = profile.join("crafted.archive").to_string_lossy().to_string();
         file::write(&path, &bundle, &sending_files, &vault, None).unwrap();
 
         let mut receiving = open_in_memory().unwrap();

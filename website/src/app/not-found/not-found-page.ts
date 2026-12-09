@@ -4,12 +4,13 @@ import { RouterLink } from '@angular/router';
 import { Lang, french, homePath } from '../core/lang';
 import { Language } from '../core/language';
 import { Seo } from '../core/seo';
+import { NAME } from '../core/site';
 import { docPath } from '../docs/doc-index';
 
 const FR = {
-  title: 'Page introuvable · DevNotes',
+  title: `Page introuvable · ${NAME}`,
   label: 'Page introuvable',
-  description: "Cette page n'existe pas. La documentation et le téléchargement de DevNotes sont toujours là.",
+  description: `Cette page n'existe pas. La documentation et le téléchargement de ${NAME} sont toujours là.`,
   heading: "Cette page n'existe pas.",
   lede: "L'adresse a peut-être changé. La documentation et le téléchargement sont toujours là.",
   home: "Revenir à l'accueil",
@@ -17,9 +18,9 @@ const FR = {
 };
 
 const EN: typeof FR = {
-  title: 'Page not found · DevNotes',
+  title: `Page not found · ${NAME}`,
   label: 'Page not found',
-  description: 'This page does not exist. The DevNotes documentation and download are still there.',
+  description: `This page does not exist. The ${NAME} documentation and download are still there.`,
   heading: 'This page does not exist.',
   lede: 'The address may have changed. The documentation and the download are still there.',
   home: 'Back to the home page',

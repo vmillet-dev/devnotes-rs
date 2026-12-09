@@ -19,7 +19,7 @@ use crate::services::errors::ErrorNotifier;
 use crate::services::status::StatusNotifier;
 
 /// What the gate's controls ask, applied at the end of the frame.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Action {
     Submit,
     ToggleReveal,

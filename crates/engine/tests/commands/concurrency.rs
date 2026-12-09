@@ -184,7 +184,7 @@ fn a_large_export_holds_back_no_other_command() {
         let path = source.to_string_lossy().to_string();
         session.wait(|e| attach_file(e, note, path)).unwrap();
     }
-    let path = scratch.path().join("all.devnotes").to_string_lossy().to_string();
+    let path = scratch.path().join("all.archive").to_string_lossy().to_string();
 
     let exporting =
         session

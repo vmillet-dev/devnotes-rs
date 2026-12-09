@@ -7,21 +7,21 @@ use std::sync::Arc;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use super::DevNotesApp;
+use super::App;
 use super::tests::{click, open_library, present, settle, startup};
 use crate::services::updates::UpdateState;
 use crate::services::updates::fake::FakeUpdater;
 
 /// A library made, then the window launched again over it: the unlock card, the launch's
 /// check answered by `fake` while it is shown.
-fn at_the_gate(directory: &Path, fake: Arc<FakeUpdater>) -> Harness<'static, DevNotesApp> {
+fn at_the_gate(directory: &Path, fake: Arc<FakeUpdater>) -> Harness<'static, App> {
     let first = open_library(directory);
     crate::testing::close_library(first.state().backend());
     drop(first);
     let startup = startup(directory);
     let mut harness = Harness::builder()
         .with_size(egui::vec2(1100.0, 720.0))
-        .build_eframe(|cc| DevNotesApp::new(cc, startup).unwrap());
+        .build_eframe(|cc| App::new(cc, startup).unwrap());
     harness
         .ctx
         .set_missing_glyph_policy(egui::epaint::text::MissingGlyphPolicy::Tofu);
@@ -33,7 +33,7 @@ fn at_the_gate(directory: &Path, fake: Arc<FakeUpdater>) -> Harness<'static, Dev
     harness
 }
 
-fn focused(harness: &Harness<'_, DevNotesApp>) -> Option<String> {
+fn focused(harness: &Harness<'_, App>) -> Option<String> {
     let node = harness.query_by(|node| node.is_focused() && node.author_id().is_some())?;
     node.accesskit_node().author_id().map(str::to_owned)
 }

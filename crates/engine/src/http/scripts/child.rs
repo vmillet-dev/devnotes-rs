@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::engine::{Engine, Host};
 use super::model::{FailureKind, Job, LogEntry, Outcome, ScriptFailure};
 
-pub const ARG: &str = "--devnotes-script-host";
+pub const ARG: &str = "--script-host";
 
 /// The thread `QuickJS` runs on: a script that recurses meets its own limit long before the
 /// thread's end.

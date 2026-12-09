@@ -1,5 +1,4 @@
-//! The `devnotes` binary: a request-script host when relaunched as one, the application
-//! otherwise.
+//! The binary: a request-script host when relaunched as one, the application otherwise.
 
 // Prevents an additional console window on Windows in release.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -46,7 +45,7 @@ fn main() -> ExitCode {
         .map(Locations::inside)
         .or_else(|| Locations::installed(paths::DEFAULT_PROFILE))
     else {
-        eprintln!("devnotes: the system names no directory for the profile");
+        eprintln!("{}: the system names no directory for the profile", brand::SLUG);
         return ExitCode::FAILURE;
     };
     // Before the log: a second launch writes nothing of its own.
@@ -55,11 +54,12 @@ fn main() -> ExitCode {
         Ok(Claim::Taken) => return hand_over(&locations.profile, arguments.action),
         Err(error) => {
             // Fails closed: a second writer would make the index silently wrong.
-            eprintln!("devnotes: the profile could not be claimed: {error}");
+            eprintln!("{}: the profile could not be claimed: {error}", brand::SLUG);
             return ExitCode::FAILURE;
         }
     };
     let _logger = logging::start(&locations.logs);
+    logging::reveal_in_development();
     #[cfg(feature = "profiling")]
     let _profiler = profiler();
 
@@ -116,7 +116,7 @@ fn hand_over(profile: &Path, action: Option<String>) -> ExitCode {
     match instance::send(profile, &message) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("devnotes: the running instance did not answer: {error}");
+            eprintln!("{}: the running instance did not answer: {error}", brand::SLUG);
             ExitCode::FAILURE
         }
     }
@@ -149,11 +149,11 @@ fn run(locations: Locations, instance: Instance) -> eframe::Result {
         METADATA.name,
         options(restored),
         #[cfg(not(feature = "e2e"))]
-        Box::new(move |cc| Ok(Box::new(ui::DevNotesApp::new(cc, startup())?))),
+        Box::new(move |cc| Ok(Box::new(ui::App::new(cc, startup())?))),
         #[cfg(feature = "e2e")]
         Box::new(move |cc| {
             unpainted::attach(&cc.egui_ctx);
-            let app = ui::DevNotesApp::new(cc, startup())?;
+            let app = ui::App::new(cc, startup())?;
             pointer::attach(&cc.egui_ctx);
             Ok(Box::new(sight::Watched::new(app)))
         }),
@@ -173,7 +173,7 @@ fn profiler() -> Option<puffin_http::Server> {
 fn options(restored: Option<Geometry>) -> eframe::NativeOptions {
     let viewport = egui::ViewportBuilder::default()
         .with_title(METADATA.name)
-        .with_app_id("devnotes")
+        .with_app_id(brand::SLUG)
         .with_inner_size([1_100.0, 720.0])
         .with_min_inner_size([640.0, 480.0])
         .with_visible(false);

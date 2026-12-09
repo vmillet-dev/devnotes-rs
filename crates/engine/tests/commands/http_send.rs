@@ -835,7 +835,7 @@ fn a_send_that_fails_says_why_by_a_code() {
     let plain = format!("https://127.0.0.1:{}/", plain_over_tls());
     for (url, expected) in [
         ("ftp://example.com", ErrorCode::HttpInvalidUrl),
-        ("http://devnotes.invalid/", ErrorCode::HttpUnresolved),
+        ("http://example.invalid/", ErrorCode::HttpUnresolved),
         (&closed, ErrorCode::HttpRefused),
         (&plain, ErrorCode::HttpTls),
     ] {

@@ -4,7 +4,7 @@
 //!
 //! ```
 //! CARGO_PROFILE_DEV_OPT_LEVEL=3 CARGO_PROFILE_DEV_DEBUG=0 cargo build -p app --features e2e --target-dir target/perf
-//! DEVNOTES_E2E_BIN=target/perf/debug/devnotes DEVNOTES_E2E_GPU=1 DEVNOTES_E2E_PAINT_ALL=1 \
+//! DEVNOTES_E2E_BIN=target/perf/debug/<slug> DEVNOTES_E2E_GPU=1 DEVNOTES_E2E_PAINT_ALL=1 \
 //!   cargo run -p e2e --example footprint -- <profile> [new]
 //! ```
 //!

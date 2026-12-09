@@ -228,7 +228,7 @@ pub fn open_in_memory() -> Result<Library, StorageError> {
         connection,
         vault: Arc::new(test_vault()?),
         // Named, never created: a test writing beside the library fails loudly.
-        directory: std::env::temp_dir().join(format!("devnotes-in-memory-{}", uuid::Uuid::new_v4())),
+        directory: std::env::temp_dir().join(format!("in-memory-library-{}", uuid::Uuid::new_v4())),
         number: next_number(),
     })
 }

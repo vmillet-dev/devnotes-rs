@@ -406,7 +406,7 @@ fn shipment(passphrase: Option<&str>, file_present: bool) -> Shipment {
         sealed::write_sealed(vault, &source_files.join(record.stored_name()), b"pixels").unwrap();
     }
     let bundle = of(&mut source, &ExportScope::Library).unwrap();
-    let export = scratch.path().join("notes.devnotes").to_string_lossy().to_string();
+    let export = scratch.path().join("notes.archive").to_string_lossy().to_string();
     file::write(&export, &bundle, &source_files, &source.shared_vault(), passphrase).unwrap();
     let (destination, attachments) = library_at("destination");
     let read = file::read(&export, passphrase).unwrap();

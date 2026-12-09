@@ -24,7 +24,7 @@ use crate::services::errors::ErrorNotifier;
 use crate::services::preferences::Preferences;
 
 /// In the library's preferences: which requests were open, and which one was in front.
-pub const TABS_KEY: &str = "devnotes.notes.http.tabs";
+pub const TABS_KEY: &str = "notes.http.tabs";
 
 /// What a tab edits.
 #[derive(Debug, Clone, PartialEq, Eq)]

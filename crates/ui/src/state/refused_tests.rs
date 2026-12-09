@@ -352,3 +352,23 @@ fn a_menu_that_is_refused_is_said() {
         l.held.apply(Action::Menu(Menu::OpenPreferences));
     });
 }
+
+#[test]
+fn drawings_that_cannot_be_listed_are_logged_by_their_code() {
+    let heard = testing::listen();
+    let mut library = library();
+    library.held.notes(Notes::NewNote(Some(engine::notes::kind::NoteKind::Note)));
+    let session = library.held.state.editor.opened().unwrap().session;
+    let edit = crate::state::editor::Edit { title: Some("Plan".to_owned()), ..Default::default() };
+    library.held.notes(Notes::Editor(Editing::Save { session, edit }));
+    library.held.close_library();
+
+    library.held.state.revision.bump();
+    library.held.settle();
+
+    let warned = heard.here("ui::state::apply_notes");
+    let listed = |(level, text): &(log::Level, String)| {
+        *level == log::Level::Warn && text.starts_with("The drawings were not listed: Locked")
+    };
+    assert!(warned.iter().any(listed), "{warned:?}");
+}

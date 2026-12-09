@@ -3,7 +3,7 @@ import { DOCUMENT, Injectable, inject, signal } from '@angular/core';
 export type Theme = 'light' | 'dark';
 
 /** Read before the first paint by the inline script in index.html: keep both in step. */
-const STORAGE_KEY = 'devnotes-site-theme';
+const STORAGE_KEY = 'site-theme';
 
 function stored(): Theme | null {
   try {

@@ -5,6 +5,12 @@ description: >-
   into `out`.
 
 inputs:
+  name:
+    description: The application's display name (`scripts/names.mjs`), which names the bundle.
+    required: true
+  slug:
+    description: The application's slug (`scripts/names.mjs`), which names its binary and its files.
+    required: true
   version:
     description: The version the packages carry.
     required: true
@@ -26,11 +32,12 @@ runs:
       env:
         CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ inputs.private-key }}
         CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ inputs.password }}
+        NAME: ${{ inputs.name }}
       run: |
         for attempt in 1 2 3; do
           cargo packager -p app --release -f app,dmg -o "$GITHUB_WORKSPACE/target/packages/dmg" && exit 0
           echo "attempt $attempt failed"
-          hdiutil detach /Volumes/DevNotes -force > /dev/null 2>&1 || true
+          hdiutil detach "/Volumes/$NAME" -force > /dev/null 2>&1 || true
           rm -rf target/packages/dmg
           sleep 15
         done
@@ -41,36 +48,45 @@ runs:
       working-directory: target/packages/dmg
       env:
         VERSION: ${{ inputs.version }}
+        NAME: ${{ inputs.name }}
+        SLUG: ${{ inputs.slug }}
       run: |
         arch=$([ "$RUNNER_ARCH" = ARM64 ] && echo aarch64 || echo x64)
         for ending in dmg dmg.sig; do
-          mv "DevNotes_${VERSION}_$arch.$ending" "devnotes_${VERSION}_$arch.$ending"
+          mv "${NAME}_${VERSION}_$arch.$ending" "${SLUG}_${VERSION}_$arch.$ending"
         done
         for ending in app.tar.gz app.tar.gz.sig; do
-          mv "DevNotes.$ending" "devnotes_${VERSION}_$arch.$ending"
+          mv "$NAME.$ending" "${SLUG}_${VERSION}_$arch.$ending"
         done
 
     - name: It is signed ad hoc
       shell: bash
-      run: codesign --verify --deep --strict target/packages/dmg/DevNotes.app
+      env:
+        NAME: ${{ inputs.name }}
+      run: codesign --verify --deep --strict "target/packages/dmg/$NAME.app"
 
     - name: It holds the application alone
       shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        SLUG: ${{ inputs.slug }}
       run: |
         archived=$(tar -tzf target/packages/dmg/*.app.tar.gz | grep '/Contents/MacOS/.' | xargs -n1 basename)
         echo "archive: $archived"
-        test "$archived" = devnotes
+        test "$archived" = "$SLUG"
         mounted="$RUNNER_TEMP/image"
         { yes 2> /dev/null || true; } | PAGER='cat' hdiutil attach -nobrowse -readonly -mountpoint "$mounted" target/packages/dmg/*.dmg > /dev/null
-        imaged=$(ls "$mounted/DevNotes.app/Contents/MacOS")
+        imaged=$(ls "$mounted/$NAME.app/Contents/MacOS")
         hdiutil detach "$mounted" > /dev/null
         echo "image: $imaged"
-        test "$imaged" = devnotes
+        test "$imaged" = "$SLUG"
 
     - name: It carries the icon
       shell: bash
+      env:
+        NAME: ${{ inputs.name }}
       run: |
-        app=target/packages/dmg/DevNotes.app/Contents
+        app="target/packages/dmg/$NAME.app/Contents"
         icon=$(plutil -extract CFBundleIconFile raw "$app/Info.plist")
         test -e "$app/Resources/$icon"
         grep -q "/Contents/Resources/$icon$" <<< "$(tar -tzf target/packages/dmg/*.app.tar.gz)"

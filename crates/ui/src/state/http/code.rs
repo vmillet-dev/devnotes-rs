@@ -22,7 +22,7 @@ pub enum Switch {
 }
 
 /// What the dialog asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
 pub enum Asked {
     /// On the tab it was opened from.
     Open(String),

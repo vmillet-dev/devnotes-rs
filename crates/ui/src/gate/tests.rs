@@ -199,7 +199,7 @@ fn a_library_whose_key_is_missing_is_set_aside() {
 #[test]
 fn a_damaged_library_is_set_aside_and_its_phrase_opens_a_new_one() {
     let profile = testing::locked();
-    let file = file_named(profile.path(), "devnotes.sqlite3");
+    let file = file_named(profile.path(), &format!("{}.sqlite3", brand::SLUG));
     let mut bytes = std::fs::read(&file).unwrap();
     for byte in bytes.iter_mut().skip(100) {
         *byte = 0x5a;

@@ -201,7 +201,7 @@ fn a_link_is_written_from_its_form_and_undo_and_redo_step_through_it() {
     harness.step();
     harness
         .get_by(|node| node.author_id() == Some("rich-link-address"))
-        .type_text("https://devnotes.fr");
+        .type_text("https://example.org");
     settle(&mut harness);
     click_id(&mut harness, "rich-link-apply");
     assert_eq!(surface_text(&harness), "Voir le site");
@@ -210,7 +210,7 @@ fn a_link_is_written_from_its_form_and_undo_and_redo_step_through_it() {
     assert_eq!(surface_text(&harness), "Voir ");
     press(&mut harness, Modifiers::COMMAND, Key::Y);
     click_id(&mut harness, "editor-close");
-    assert_eq!(stored(&harness, &id), "Voir [le site](https://devnotes.fr)");
+    assert_eq!(stored(&harness, &id), "Voir [le site](https://example.org)");
 }
 
 #[test]
@@ -298,10 +298,10 @@ fn a_page_pasted_keeps_its_bold_and_its_link() {
     paste(
         &mut harness,
         "Voir zqcopie et là",
-        Some("<p>Voir <strong>zqcopie</strong> et <a href=\"https://devnotes.fr\">là</a></p>"),
+        Some("<p>Voir <strong>zqcopie</strong> et <a href=\"https://example.org\">là</a></p>"),
     );
     click_id(&mut harness, "editor-close");
-    assert_eq!(stored(&harness, &id), "Voir **zqcopie** et [là](https://devnotes.fr)");
+    assert_eq!(stored(&harness, &id), "Voir **zqcopie** et [là](https://example.org)");
 }
 
 #[test]
@@ -374,7 +374,8 @@ fn png_uri(side: u32) -> String {
     format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
-/// A Note of `content`, `{}` its drawing's id, open once the drawing's picture is read.
+/// A Note of `content`, `{source}` a drawing's address and `{}` its id, open once the drawing's
+/// picture is read.
 fn embedding(content: &str) -> (Harness<'static>, String) {
     let (backend, profile) = testing::unlocked();
     let seed = testing::note(&backend, "seed");
@@ -397,7 +398,9 @@ fn embedding(content: &str) -> (Harness<'static>, String) {
     })
     .unwrap();
     let space = seed.space_id.clone();
-    let content = content.replace("{}", &drawing);
+    let content = content
+        .replace("{source}", richtext::picture::DRAWING_SOURCE)
+        .replace("{}", &drawing);
     let id = engine::db::run_here(backend.engine(), move |engine| {
         let draft = engine::notes::model::NoteDraft {
             kind: NoteKind::Note,
@@ -437,13 +440,13 @@ fn said(harness: &Harness<'_>) -> Vec<String> {
 
 #[test]
 fn an_embedded_drawing_shows_its_picture_and_a_lost_one_says_so() {
-    let (mut harness, _) = embedding("![le schéma](devnotes:drawing/{})\n\n![perdu](devnotes:drawing/nope)");
+    let (mut harness, _) = embedding("![le schéma]({source}{})\n\n![perdu]({source}nope)");
     crate::notes::bench::until(&mut harness, "both read", |harness| {
         said(harness) == ["le schéma", "Drawing not found"]
     });
 }
 
-const EMBEDDING: &str = "avant\n\n![le schéma](devnotes:drawing/{})\n\naprès";
+const EMBEDDING: &str = "avant\n\n![le schéma]({source}{})\n\naprès";
 
 fn drawn(harness: &Harness<'_>) -> egui::Rect {
     harness
@@ -462,7 +465,7 @@ fn reference(harness: &mut Harness<'_>, id: &str) -> String {
     click_id(harness, "editor-close");
     settle(harness);
     let content = stored(harness, id);
-    let (_, reference) = content.split_once("devnotes:drawing/").unwrap();
+    let (_, reference) = content.split_once(richtext::picture::DRAWING_SOURCE).unwrap();
     reference.split_once(')').unwrap().0.to_owned()
 }
 

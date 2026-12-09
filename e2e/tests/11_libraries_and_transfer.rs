@@ -12,6 +12,12 @@ const SPACE: &str = "Travel";
 const FOLDER: &str = "Perf";
 const FILED: &str = "Slow query";
 const LOOSE: &str = "Nightly dump";
+/// The files notes leave by, under the extension the export proposes.
+const SEALED_FILE: &str = concat!("sealed.", brand::file_extension!());
+const EVERYTHING_FILE: &str = concat!("everything.", brand::file_extension!());
+const SPACE_FILE: &str = concat!("space.", brand::file_extension!());
+const SELECTION_FILE: &str = concat!("selection.", brand::file_extension!());
+const NONE_FILE: &str = concat!("none.", brand::file_extension!());
 
 #[test]
 fn libraries_and_transfer() {
@@ -118,28 +124,26 @@ fn leaving(app: &mut App) {
 
     step("everything is exported, under a phrase and in the clear", || {
         app.transfer().expect_selection_waiting("a selection's entries wait for one");
-        app.files().answer("sealed.devnotes");
+        app.files().answer(SEALED_FILE);
         app.transfer().export_sealed(Export::Everything, FILE_PHRASE);
-        app.transfer().expect_reported("sealed.devnotes", "the report names the file");
+        app.transfer().expect_reported(SEALED_FILE, "the report names the file");
         app.files()
-            .expect("sealed.devnotes", |bytes| !holds(bytes, FILED), "nothing is read in it");
-        app.files().answer("everything.devnotes");
+            .expect(SEALED_FILE, |bytes| !holds(bytes, FILED), "nothing is read in it");
+        app.files().answer(EVERYTHING_FILE);
         app.transfer().export(Export::Everything);
-        app.transfer()
-            .expect_reported("everything.devnotes", "the report names the file");
+        app.transfer().expect_reported(EVERYTHING_FILE, "the report names the file");
         app.files()
-            .expect("everything.devnotes", |bytes| bytes.starts_with(b"PK"), "it is an archive");
+            .expect(EVERYTHING_FILE, |bytes| bytes.starts_with(b"PK"), "it is an archive");
     });
 
     step("a space is exported under a phrase, and a selection in the clear", || {
-        app.files().answer("space.devnotes");
+        app.files().answer(SPACE_FILE);
         app.transfer().export_sealed(Export::Space, FILE_PHRASE);
-        app.transfer().expect_reported("space.devnotes", "the report names the file");
+        app.transfer().expect_reported(SPACE_FILE, "the report names the file");
         app.selection().tick(LOOSE);
-        app.files().answer("selection.devnotes");
+        app.files().answer(SELECTION_FILE);
         app.transfer().export(Export::Selection);
-        app.transfer()
-            .expect_reported("selection.devnotes", "the report names the file");
+        app.transfer().expect_reported(SELECTION_FILE, "the report names the file");
     });
 
     step("*Copy selection as Markdown* copies the note with all that says it", || {
@@ -152,16 +156,16 @@ fn leaving(app: &mut App) {
     });
 
     step("an export given up, or of nothing, asks nothing more and leaves no file", || {
-        app.files().answer("none.devnotes");
+        app.files().answer(NONE_FILE);
         app.transfer().ask(Export::Everything);
         app.transfer().give_up();
-        app.files().expect_none("none.devnotes", "nothing was written");
+        app.files().expect_none(NONE_FILE, "nothing was written");
         app.rail().new_space("Empty");
         app.transfer().ask(Export::Space);
         app.transfer()
             .expect_reported("this space has no notes", "an empty space is said to be");
         app.expect_still(|s| !s.file_phrase_asked(), "no phrase is asked");
-        app.files().expect_none("none.devnotes", "nothing was written");
+        app.files().expect_none(NONE_FILE, "nothing was written");
     });
 }
 
@@ -170,7 +174,7 @@ fn coming_in(app: &mut App) {
         app.libraries().open();
         app.libraries().switch_to(SECOND);
         app.gate().unlock(SECOND_PHRASE);
-        app.files().answer("space.devnotes");
+        app.files().answer(SPACE_FILE);
         app.transfer().import();
         app.transfer().try_phrase("not the file's phrase");
         app.expect(|s| !s.file_phrase_problem().is_empty(), "another phrase is refused");
@@ -204,7 +208,7 @@ fn coming_in(app: &mut App) {
     });
 
     step("everything comes in, spaces merged by name", || {
-        app.files().answer("everything.devnotes");
+        app.files().answer(EVERYTHING_FILE);
         app.transfer().import();
         app.transfer().expect_reported(
             "6 notes imported",
@@ -215,7 +219,7 @@ fn coming_in(app: &mut App) {
             1,
             "the space is the same one",
         );
-        app.files().answer("selection.devnotes");
+        app.files().answer(SELECTION_FILE);
         app.transfer().import();
         app.transfer()
             .expect_reported("Nothing to import", "the selection was here already");

@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { Lang, accessibilityPath, downloadPath, french } from '../core/lang';
 import { Language } from '../core/language';
 import { VERSION } from '../core/release';
-import { CHANGELOG, LICENSE, REPOSITORY } from '../core/site';
+import { CHANGELOG, LICENSE, NAME, REPOSITORY } from '../core/site';
 import { docPath } from '../docs/doc-index';
 import { Logo } from './logo';
 
@@ -49,7 +49,7 @@ const TEXT: Readonly<Record<Lang, typeof FR>> = { fr: french(FR), en: EN };
     <footer class="site-foot sec">
       <div class="cells foot-grid">
         <div class="cell foot-brand">
-          <span class="brand"><app-logo />DevNotes</span>
+          <span class="brand"><app-logo />{{ name }}</span>
           <p>{{ t().about }}</p>
           <p class="version">{{ t().version }} {{ version }}</p>
         </div>
@@ -153,6 +153,7 @@ const TEXT: Readonly<Record<Lang, typeof FR>> = { fr: french(FR), en: EN };
 })
 export class SiteFooter {
   private readonly language = inject(Language);
+  protected readonly name = NAME;
   protected readonly repository = REPOSITORY;
   protected readonly changelog = CHANGELOG;
   protected readonly license = LICENSE;

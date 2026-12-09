@@ -573,7 +573,7 @@ mod tests {
             ]
             .join("\r\n")
         );
-        assert!(contact("", "", "", "DevNotes").unwrap().contains("N:;;;;\r\nFN:DevNotes"));
+        assert!(contact("", "", "", "Notebook").unwrap().contains("N:;;;;\r\nFN:Notebook"));
     }
 
     #[test]
@@ -597,7 +597,7 @@ mod tests {
 
     #[test]
     fn the_path_covers_every_dark_module_inside_the_margin() {
-        let drawn = drawn(&request(text("DevNotes"), QrCorrection::Low)).unwrap();
+        let drawn = drawn(&request(text("Notebook"), QrCorrection::Low)).unwrap();
         let path = drawn.path();
 
         let covered: usize = path
@@ -612,7 +612,7 @@ mod tests {
 
     #[test]
     fn the_svg_file_is_the_preview_on_white() {
-        let drawn = drawn(&request(text("DevNotes"), QrCorrection::Low)).unwrap();
+        let drawn = drawn(&request(text("Notebook"), QrCorrection::Low)).unwrap();
         let file = svg(&drawn);
 
         assert!(file.contains(r#"viewBox="0 0 29 29" width="232" height="232""#));
@@ -622,7 +622,7 @@ mod tests {
 
     #[test]
     fn the_png_is_ten_pixels_a_module_with_its_margin_white() {
-        let drawn = drawn(&request(text("DevNotes"), QrCorrection::Low)).unwrap();
+        let drawn = drawn(&request(text("Notebook"), QrCorrection::Low)).unwrap();
         let bytes = png(&drawn).unwrap();
 
         let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
@@ -639,7 +639,7 @@ mod tests {
     #[test]
     fn a_margin_is_capped_and_zero_is_allowed() {
         let side = |margin| {
-            let request = QrRequest { margin, ..request(text("DevNotes"), QrCorrection::Low) };
+            let request = QrRequest { margin, ..request(text("Notebook"), QrCorrection::Low) };
             match describe(&request) {
                 QrAnswer::Code { side, .. } => side,
                 other => panic!("a code, not {other:?}"),
@@ -653,7 +653,7 @@ mod tests {
     fn saving_writes_the_chosen_format_and_says_its_size() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("qr.svg").to_string_lossy().into_owned();
-        let code = request(text("DevNotes"), QrCorrection::Low);
+        let code = request(text("Notebook"), QrCorrection::Low);
 
         let saved = save(&code, QrFormat::Svg, &path);
 
@@ -665,7 +665,7 @@ mod tests {
 
     #[test]
     fn the_clipboard_gets_opaque_rgba_at_the_png_scale() {
-        let (pixels, rgba) = rgba(&request(text("DevNotes"), QrCorrection::Low)).unwrap();
+        let (pixels, rgba) = rgba(&request(text("Notebook"), QrCorrection::Low)).unwrap();
 
         assert_eq!(pixels, 290);
         assert_eq!(rgba.len(), 290 * 290 * 4);

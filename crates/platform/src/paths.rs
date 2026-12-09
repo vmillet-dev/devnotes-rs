@@ -2,9 +2,9 @@
 
 use std::path::PathBuf;
 
-/// The installed profile, named after the packages' identifier (`[package.metadata.packager]`).
-/// Until 1.0.0 it was `com.devnotes.app.dev`, kept apart from the Angular application (D16).
-pub const DEFAULT_PROFILE: &str = "com.devnotes.app";
+/// The installed profile, named after the packages' identifier (D36). Until 1.0.0 it was the
+/// identifier with `.dev`, kept apart from the Angular application (D16).
+pub const DEFAULT_PROFILE: &str = brand::IDENTIFIER;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Locations {

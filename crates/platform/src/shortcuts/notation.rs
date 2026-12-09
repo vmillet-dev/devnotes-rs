@@ -181,9 +181,6 @@ mod tests {
     #[test]
     fn a_printed_list_reads_back() {
         assert!(gvariant_list("@as []\n").is_empty());
-        assert_eq!(
-            gvariant_list("['/a/custom0/', '/a/devnotes-palette/']\n"),
-            ["/a/custom0/", "/a/devnotes-palette/"]
-        );
+        assert_eq!(gvariant_list("['/a/custom0/', '/a/app-palette/']\n"), ["/a/custom0/", "/a/app-palette/"]);
     }
 }

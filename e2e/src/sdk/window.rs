@@ -62,19 +62,19 @@ impl Window<'_> {
         self.0.driver.settle_out_of_sight();
     }
 
-    /// Closes the window as its close button does, DevNotes staying in the tray.
+    /// Closes the window as its close button does, the application staying in the tray.
     pub fn close_to_tray(&mut self) {
         self.0.put_away = self.times_put_away();
         self.0.driver.hand_over(Some("close"));
         self.0.driver.settle_out_of_sight();
     }
 
-    /// Starts DevNotes a second time while it runs.
+    /// Starts the application a second time while it runs.
     pub fn start_again(&mut self) {
         self.0.launch_again();
     }
 
-    /// Closes the window, DevNotes ending with it: by its control, or as macOS' own does.
+    /// Closes the window, the application ending with it: by its control, or as macOS' own does.
     pub fn close_for_good(&mut self) {
         if cfg!(target_os = "macos") {
             self.0.driver.hand_over(Some("close"));
@@ -146,7 +146,7 @@ impl Screen {
         self.0.text("window-maximize")
     }
 
-    /// Whether the window has controls of DevNotes' own; the system draws them otherwise.
+    /// Whether the window has controls of the application's own; the system draws them otherwise.
     pub fn own_window_controls(&self) -> bool {
         self.0.has("window-maximize") || self.0.has("window-close")
     }

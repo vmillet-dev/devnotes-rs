@@ -1,5 +1,5 @@
 {
-  "name": "devnotes",
+  "name": "notes",
   "version": "0.3.3",
   "private": true,
   "scripts": { "build": "ng build" }

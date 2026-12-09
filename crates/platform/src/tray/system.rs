@@ -134,7 +134,7 @@ mod native {
 
     impl ksni::Tray for Item {
         fn id(&self) -> String {
-            "devnotes".to_owned()
+            brand::SLUG.to_owned()
         }
 
         fn title(&self) -> String {
