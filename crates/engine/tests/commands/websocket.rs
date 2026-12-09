@@ -72,6 +72,7 @@ fn request(url: &str) -> WebsocketRequest {
 fn self_signed_echo() -> u16 {
     let certified = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).unwrap();
     let key = rustls::pki_types::PrivateKeyDer::Pkcs8(certified.signing_key.serialize_der().into());
+    #[expect(deprecated, reason = "ring has no post-quantum key exchange")]
     let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
