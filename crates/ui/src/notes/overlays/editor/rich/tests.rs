@@ -550,6 +550,82 @@ fn what_is_typed_while_a_drawing_is_picked_goes_after_it() {
     assert!(stored(&harness, &id).ends_with("\n\net après"));
 }
 
+/// A Note that shows its image « la capture », names one it no longer has, and keeps another
+/// file beside its text.
+fn with_images() -> (Harness<'static>, String) {
+    let (backend, profile) = testing::unlocked();
+    let space = testing::note(&backend, "seed").space_id.clone();
+    let id = engine::db::run_here(backend.engine(), move |engine| {
+        let draft = engine::notes::model::NoteDraft {
+            kind: NoteKind::Note,
+            language: Language::Txt,
+            content: "avant".to_owned(),
+            ..testing::snippet(space, "Standup".to_owned())
+        };
+        let id = engine::notes::create_note(engine, draft)?.id.clone();
+        let shown = engine::attachments::attach_image(engine, id.clone(), "capture", (40, 20), &[255; 3200])?;
+        engine::attachments::attach_image(engine, id.clone(), "beside", (2, 2), &[0; 16])?;
+        let source = richtext::picture::ATTACHMENT_SOURCE;
+        let content = format!("avant\n\n![la capture]({source}{})\n\n![perdue]({source}nope)", shown.id);
+        let patch = engine::notes::model::NotePatch {
+            content: Some(content),
+            ..engine::notes::model::NotePatch::default()
+        };
+        engine::notes::update_note(engine, &id, &patch)?;
+        Ok::<_, engine::error::AppError>(id)
+    })
+    .unwrap();
+    let mut harness = expanded_area(backend, profile);
+    harness.get_by(|node| node.author_id() == Some("search-input")).focus();
+    harness.step();
+    harness
+        .get_by(|node| node.author_id() == Some("search-input"))
+        .type_text("Standup");
+    crate::notes::bench::until(&mut harness, "the Note alone", |harness| {
+        crate::notes::bench::cards(harness) == 1
+    });
+    click_id(&mut harness, "note-card-open");
+    crate::notes::bench::until(&mut harness, "both images read", |harness| {
+        said(harness) == ["la capture", "Image not found"]
+    });
+    settle(&mut harness);
+    (harness, id)
+}
+
+#[test]
+fn an_attached_image_is_drawn_in_the_text_and_left_out_of_the_strip() {
+    let (harness, _) = with_images();
+
+    assert!((drawn(&harness).width() - 40.0).abs() < 1.0, "at its own size");
+    let strip: Vec<String> = harness
+        .query_all_by(|node| node.author_id() == Some("attachment-open"))
+        .map(|node| node.accesskit_node().label().unwrap_or_default())
+        .collect();
+    assert_eq!(strip, ["Open beside.png"]);
+}
+
+#[test]
+fn an_attached_image_double_clicked_is_seen_at_its_size_and_takes_a_width() {
+    let (mut harness, id) = with_images();
+    let at = drawn(&harness).center();
+    clicks(&mut harness, at, 2, Modifiers::NONE);
+    assert!(present(&harness, "lightbox-image"));
+    assert!(harness.query_by_label("capture.png").is_some());
+    press(&mut harness, Modifiers::NONE, Key::Escape);
+    assert!(!present(&harness, "lightbox-image"));
+
+    let image = harness
+        .query_all_by(|node| node.author_id() == Some("rich-embed"))
+        .next()
+        .unwrap();
+    image.click();
+    settle(&mut harness);
+    click_id(&mut harness, "rich-embed-size-50");
+    click_id(&mut harness, "editor-close");
+    settle(&mut harness);
+    assert!(stored(&harness, &id).contains("?w=50)\n\n![perdue]"));
+}
+
 #[test]
 fn a_fence_in_a_language_the_editor_does_not_know_stays_code_and_keeps_its_word() {
     let written = "Avant\n\n```mermaid\ngraph TD\n  A-->B\n```";

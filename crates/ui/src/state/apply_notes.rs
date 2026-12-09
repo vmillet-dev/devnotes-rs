@@ -8,6 +8,7 @@ use crate::api;
 use crate::backend::Backend;
 use crate::notes::destinations::Destination;
 use engine::folders::board::PreviewLines;
+use richtext::picture::Source;
 
 impl AppState {
     /// The board, when it is what the canvas shows: the space's, or the open folder's when it
@@ -326,10 +327,11 @@ impl AppState {
                 self.notes.set_items(backend, id, items);
             }
             Notes::Thumbnail(stamp) => self.caches.thumbnails.ask(backend, stamp),
-            Notes::Picture(id) => {
+            Notes::Picture(Source::Drawing, id) => {
                 let stamp = drawing_pictures::Thumbnails::embedded(&id, crate::notes::paper(ctx));
                 self.caches.pictures.ask(backend, stamp);
             }
+            Notes::Picture(Source::Attachment, id) => self.caches.images.ask(backend, id),
             place @ (Notes::ChooseSpace(_)
             | Notes::ChooseFolder(_)
             | Notes::CountSpace(_)

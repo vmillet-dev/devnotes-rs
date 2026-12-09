@@ -13,7 +13,7 @@ use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Galley, Pos2, Rect, Sense, Stroke, StrokeKind,
     TextFormat, Ui, Vec2, pos2, vec2,
 };
-use richtext::picture::drawing_id;
+use richtext::picture::{Source, source};
 use richtext::{Block, Document, Inline, Item, ListKind, Marks, Selection};
 
 use crate::theme::palette;
@@ -42,11 +42,13 @@ pub struct Painted {
     pub ticked: Option<(Vec<usize>, usize)>,
     /// Read: clicked; edited: clicked with Ctrl.
     pub link: Option<String>,
-    /// The drawings whose picture was never asked for.
-    pub wanted: Vec<String>,
+    /// The images of the application's own never asked for.
+    pub wanted: Vec<(Source, String)>,
     /// Edited: every image, and the one clicked.
     pub images: Vec<LaidImage>,
     pub picked: Option<Vec<usize>>,
+    /// Edited: the attached image double-clicked, by id, to be seen at its size.
+    pub zoomed: Option<String>,
 }
 
 /// An image as this frame laid it out.
@@ -57,16 +59,24 @@ pub struct LaidImage {
     pub whole: Option<f32>,
 }
 
-/// What stands where a Note embeds a drawing.
+/// What stands where a Note shows a drawing or an image attached to it.
 pub enum Embedded {
     Waiting,
-    /// The drawing is gone, or has no picture yet: said in words.
+    /// The drawing or the file is gone, or shows nothing: said in words.
     Missing,
     Shown(egui::TextureHandle),
 }
 
-/// A drawing's picture by its id; `None` when it was never asked for.
-pub type Pictures<'a> = &'a dyn Fn(&str) -> Option<Embedded>;
+/// An image of the application's own by what it is and its id; `None` when it was never asked
+/// for.
+pub type Pictures<'a> = &'a dyn Fn(Source, &str) -> Option<Embedded>;
+
+/// What a missing image says, by what it is.
+#[derive(Clone, Copy)]
+pub struct Missing<'a> {
+    pub drawing: &'a str,
+    pub attachment: &'a str,
+}
 
 /// A match the find bar lights: the leaf it is in and its `char` range there.
 pub type Found = (Vec<usize>, std::ops::Range<usize>);
@@ -75,8 +85,8 @@ pub struct RichView<'a> {
     document: &'a Document,
     scale: f32,
     found: &'a [Found],
-    /// The embedded drawings' pictures, and what a missing one says.
-    pictures: Option<(Pictures<'a>, &'a str)>,
+    /// The pictures of the images of the application's own, and what a missing one says.
+    pictures: Option<(Pictures<'a>, Missing<'a>)>,
     /// Edited: the selection painted, links followed with Ctrl alone.
     selection: Option<&'a Selection>,
     slide: Option<Slide>,
@@ -94,7 +104,7 @@ struct Slide {
 struct Frame<'a> {
     size: f32,
     slide: Option<Slide>,
-    pictures: Option<(Pictures<'a>, &'a str)>,
+    pictures: Option<(Pictures<'a>, Missing<'a>)>,
     selection: Option<&'a Selection>,
     found: &'a [Found],
     painted: Painted,
@@ -113,9 +123,10 @@ impl<'a> RichView<'a> {
         self
     }
 
-    /// The pictures of the drawings the Note embeds; without them, each one's name.
+    /// The pictures of the drawings and attached images the Note shows; without them, each one's
+    /// name.
     #[must_use]
-    pub fn pictures(mut self, pictures: Pictures<'a>, missing: &'a str) -> Self {
+    pub fn pictures(mut self, pictures: Pictures<'a>, missing: Missing<'a>) -> Self {
         self.pictures = Some((pictures, missing));
         self
     }
@@ -211,6 +222,13 @@ fn draw_block(ui: &mut Ui, block: &Block, path: &mut Vec<usize>, frame: &mut Fra
             if frame.selection.is_some() {
                 if laid.clicked() {
                     frame.painted.picked = Some(path.clone());
+                }
+                // Only once drawn: a placeholder has nothing to show larger.
+                if laid.response.double_clicked()
+                    && laid.whole.is_some()
+                    && let Some((Source::Attachment, id)) = source(src)
+                {
+                    frame.painted.zoomed = Some(id.to_owned());
                 }
                 frame.painted.images.push(LaidImage {
                     path: path.clone(),
@@ -741,26 +759,33 @@ fn placeholder(ui: &mut Ui, words: &str, frame: &Frame<'_>) -> Drawn {
     Drawn { response, whole: None }
 }
 
-/// A drawing embedded by `<slug>:drawing/<id>`, its picture read by id where it is shown; any
-/// other image as it was written: a Note never fetches an address.
+/// A drawing (`<slug>:drawing/<id>`) or an image attached to the note (`<slug>:attachment/<id>`),
+/// its picture read by id where it is shown; any other image as it was written: a Note never
+/// fetches an address.
 fn image(ui: &mut Ui, alt: &str, (src, width): (&str, Option<u8>), frame: &mut Frame<'_>) -> Drawn {
-    let id = drawing_id(src);
-    let embedded = id
+    let own = source(src);
+    let embedded = own
         .zip(frame.pictures)
-        .map(|(id, (pictures, missing))| (id, pictures(id), missing));
-    if let Some((id, picture, missing)) = embedded {
+        .map(|((kind, id), (pictures, missing))| (kind, id, pictures(kind, id), missing));
+    if let Some((kind, id, picture, missing)) = embedded {
         match picture {
             Some(Embedded::Shown(texture)) => {
                 return picture_of(ui, &texture, (alt, width), frame);
             }
-            Some(Embedded::Missing) => return placeholder(ui, missing, frame),
+            Some(Embedded::Missing) => {
+                let words = match kind {
+                    Source::Drawing => missing.drawing,
+                    Source::Attachment => missing.attachment,
+                };
+                return placeholder(ui, words, frame);
+            }
             Some(Embedded::Waiting) => {}
-            None => frame.painted.wanted.push(id.to_owned()),
+            None => frame.painted.wanted.push((kind, id.to_owned())),
         }
         return placeholder(ui, "", frame);
     }
     let written = format!("![{alt}]({src})");
-    let words = if id.is_some() { alt } else { written.as_str() };
+    let words = if own.is_some() { alt } else { written.as_str() };
     placeholder(ui, words, frame)
 }
 

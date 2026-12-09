@@ -25,26 +25,32 @@ fn ask(actions: &mut Actions, asked: Asked) {
     actions.push(super::editor(Editing::Attachment(asked)));
 }
 
-/// `titled`: the band says what it is; the details column names it above instead.
+/// `titled`: the band says what it is; the details column names it above instead. What the Note's
+/// text shows is in the text, not here.
 pub(super) fn show(
     ui: &mut Ui,
     state: &AppState,
-    (confirming, titled): (&mut Option<String>, bool),
+    (confirming, titled, in_text): (&mut Option<String>, bool, &[String]),
     actions: &mut Actions,
 ) {
     let language = state.language;
     let p = palette(ui.ctx());
     let attachments = &state.attachments;
+    let listed: Vec<&Attachment> = attachments
+        .list()
+        .iter()
+        .filter(|attachment| !in_text.contains(&attachment.id))
+        .collect();
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::splat(gap::SNUG);
         if titled {
             let title = i18n::translate(language, keys::attachments::TITLE, &[]);
             ui.label(RichText::new(title).size(font::META).color(p.text_2));
         }
-        for attachment in attachments.list() {
+        for attachment in &listed {
             item(ui, state, attachment, confirming, actions);
         }
-        if attachments.list().is_empty() {
+        if listed.is_empty() {
             let hint =
                 i18n::translate(language, keys::attachments::DROP_HINT, &[("limit", MAX_MEGABYTES.into())]);
             let response = ui.label(RichText::new(hint).size(font::META).color(p.text_2));

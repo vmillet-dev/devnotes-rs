@@ -1,5 +1,6 @@
-//! An image of a Note picked, in the caret's place: a drawing is resized by its corners, by the
-//! sizes over it or by `Alt` and an arrow; the keys of the text go past it or take it away.
+//! An image of a Note picked, in the caret's place: a drawing or an attached image is resized by
+//! its corners, by the sizes over it or by `Alt` and an arrow; the keys of the text go past it or
+//! take it away.
 
 use crate::theme::tokens::gap;
 use egui::{CornerRadius, CursorIcon, Key, Modifiers, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
@@ -72,7 +73,7 @@ pub(super) fn key_pressed(view: &mut RichEditor, key: Key, modifiers: Modifiers)
     Some(false)
 }
 
-/// Over the image picked: its outline, and on a drawing the corners to drag and the sizes.
+/// Over the image picked: its outline, and once drawn the corners to drag and the sizes.
 pub(super) fn controls(ui: &mut Ui, view: &mut RichEditor, images: &[LaidImage], language: Language) {
     let Some(laid) = images.iter().find(|laid| Some(&laid.path) == view.picked.as_ref()) else {
         return;

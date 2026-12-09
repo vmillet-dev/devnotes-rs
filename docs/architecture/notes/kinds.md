@@ -153,6 +153,16 @@ lists, tasks, quotes, tables, links, code blocks (their language in the fence). 
   (`richtext::from_html`, `golden/html-paste`), an image becomes an attachment, anything else is
   text. **Typing never changes the kind; a paste into an empty Note can**: code is written as a
   snippet with its language, in one patch.
+- **An image of the Note's own is an attachment of it**, an image whose address is
+  `<slug>:attachment/<id>?w=50`, beside a drawing's `<slug>:drawing/<id>`: `richtext::picture` reads both and their width, and
+  the core holds the same address (`notes::markdown`, a test keeps the two equal). The editor
+  draws it read by id where it is shown (`state::attached_images`, in `LibraryCaches`, from D28's
+  closed list), says so when it is gone, and shows it at its size on a double click. **No column
+  marks it**: the strip leaves out what the text shows (`picture::attachments`, over the editor's
+  document, taken again at each change), so an image taken out of the text is back in the strip
+  until it is removed there, and a revision restored finds its images. ⚠️ An import and a copy
+  give the attachments new ids: `notes::markdown::attachments_renamed` names them anew in the
+  body. A copy as Markdown carries the address as written.
 - **Two copies**: Ctrl+C keeps the blocks' markers and none of the inline marks
   (`richtext::edit::copied`); « Copy as Markdown » (Ctrl+Shift+C) writes the Markdown
   (`copied_markdown`).

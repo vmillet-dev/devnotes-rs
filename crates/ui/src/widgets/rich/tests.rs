@@ -1,6 +1,6 @@
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use richtext::picture::DRAWING_SOURCE;
+use richtext::picture::{ATTACHMENT_SOURCE, DRAWING_SOURCE};
 
 use super::*;
 
@@ -375,21 +375,33 @@ fn embedded(id: &str) -> String {
     format!("![a]({DRAWING_SOURCE}{id})")
 }
 
-/// The drawing as its `pictures` say it, in a room 400 px wide.
-fn embedding(markdown: &str, size: [usize; 2]) -> egui_kittest::Harness<'static, Vec<String>> {
+/// The image attached to the note as `id`, by the address the application writes.
+fn attached(id: &str) -> String {
+    format!("![a]({ATTACHMENT_SOURCE}{id})")
+}
+
+const MISSING: Missing<'static> = Missing { drawing: "Dessin introuvable", attachment: "Image introuvable" };
+
+/// What `pictures` answers for a drawing or an attached image, by its id alone.
+fn picture_of_id(id: &str, texture: &egui::TextureHandle) -> Option<Embedded> {
+    match id {
+        "shown" => Some(Embedded::Shown(texture.clone())),
+        "waiting" => Some(Embedded::Waiting),
+        "gone" => Some(Embedded::Missing),
+        _ => None,
+    }
+}
+
+/// The image as its `pictures` say it, in a room 400 px wide.
+fn embedding(markdown: &str, size: [usize; 2]) -> egui_kittest::Harness<'static, Vec<(Source, String)>> {
     let document = richtext::read(markdown);
     let mut harness = crate::testing::harness().with_size(vec2(800.0, 900.0)).build_ui_state(
-        move |ui, wanted: &mut Vec<String>| {
+        move |ui, wanted: &mut Vec<(Source, String)>| {
             ui.set_width(400.0);
             let pixels = egui::ColorImage::filled(size, Color32::WHITE);
             let texture = ui.ctx().load_texture("drawing", pixels, egui::TextureOptions::LINEAR);
-            let pictures = move |id: &str| match id {
-                "shown" => Some(Embedded::Shown(texture.clone())),
-                "waiting" => Some(Embedded::Waiting),
-                "gone" => Some(Embedded::Missing),
-                _ => None,
-            };
-            let painted = RichView::new(&document).pictures(&pictures, "Dessin introuvable").show(ui);
+            let pictures = move |_, id: &str| picture_of_id(id, &texture);
+            let painted = RichView::new(&document).pictures(&pictures, MISSING).show(ui);
             *wanted = painted.wanted;
         },
         Vec::new(),
@@ -408,7 +420,8 @@ fn embeds<State>(harness: &egui_kittest::Harness<'_, State>) -> Vec<Rect> {
 #[test]
 fn a_picture_never_asked_for_is_wanted_and_one_coming_is_not() {
     for (markdown, wanted) in [
-        (embedded("new"), vec!["new".to_owned()]),
+        (embedded("new"), vec![(Source::Drawing, "new".to_owned())]),
+        (attached("new?w=50"), vec![(Source::Attachment, "new".to_owned())]),
         (embedded("waiting"), Vec::new()),
         (embedded("shown"), Vec::new()),
         ("![a](https://a.fr/b.png)".to_owned(), Vec::new()),
@@ -418,10 +431,12 @@ fn a_picture_never_asked_for_is_wanted_and_one_coming_is_not() {
 }
 
 #[test]
-fn a_drawing_gone_is_said() {
+fn a_drawing_or_an_attached_image_gone_is_said_for_what_it_is() {
     let words = crate::testing::painted(&embedding(&embedded("gone"), [100, 50]));
-
     assert!(words.contains(&"Dessin introuvable".to_owned()), "{words:?}");
+
+    let words = crate::testing::painted(&embedding(&attached("gone"), [100, 50]));
+    assert!(words.contains(&"Image introuvable".to_owned()), "{words:?}");
 }
 
 /// At its own size, never wider than the text; given a width, a part of the text's.
@@ -431,11 +446,59 @@ fn a_drawing_is_drawn_at_its_width_and_keeps_its_shape() {
         (embedded("shown"), [100, 50], vec2(100.0, 50.0)),
         (embedded("shown"), [800, 400], vec2(400.0, 200.0)),
         (embedded("shown?w=50"), [100, 50], vec2(200.0, 100.0)),
+        (attached("shown"), [800, 400], vec2(400.0, 200.0)),
+        (attached("shown?w=25"), [100, 50], vec2(100.0, 50.0)),
     ] {
         let harness = embedding(&markdown, natural);
         let rects = embeds(&harness);
         assert_eq!(rects.len(), 1, "{markdown}");
         assert!((rects[0].size() - drawn).length() < 1.0, "{markdown}: {:?}", rects[0].size());
+    }
+}
+
+/// Only an attached image drawn is seen larger: a drawing opens in its own editor.
+#[test]
+fn an_attached_image_double_clicked_asks_to_be_seen_at_its_size() {
+    for (markdown, zoomed) in
+        [(attached("shown"), Some("shown".to_owned())), (attached("gone"), None), (embedded("shown"), None)]
+    {
+        let document = richtext::read(&markdown);
+        let selection = Selection::default();
+        let mut harness = crate::testing::harness().with_size(vec2(800.0, 900.0)).build_ui_state(
+            move |ui, zoomed: &mut Option<String>| {
+                let pixels = egui::ColorImage::filled([100, 50], Color32::WHITE);
+                let texture = ui.ctx().load_texture("image", pixels, egui::TextureOptions::LINEAR);
+                let pictures = move |_, id: &str| picture_of_id(id, &texture);
+                let painted = RichView::new(&document)
+                    .editing(&selection)
+                    .pictures(&pictures, MISSING)
+                    .show(ui);
+                *zoomed = painted.zoomed.or(zoomed.take());
+            },
+            None,
+        );
+        harness
+            .ctx
+            .options_mut(|options| options.input_options.max_double_click_delay = 0.7);
+        harness.run();
+        let at = embeds(&harness)[0].center();
+        harness.event(egui::Event::PointerMoved(at));
+        harness.step();
+        for _ in 0..2 {
+            for pressed in [true, false] {
+                let button = egui::PointerButton::Primary;
+                harness.event(egui::Event::PointerButton {
+                    pos: at,
+                    button,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+                harness.step();
+            }
+        }
+        harness.run();
+
+        assert_eq!(*harness.state(), zoomed, "{markdown}");
     }
 }
 
