@@ -64,6 +64,7 @@ pub enum Icon {
     Link,
     Table,
     Image,
+    ListTree,
     FileText,
     Type,
     Lock,
@@ -217,6 +218,9 @@ impl Icon {
                 "M7 9a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
                 "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21",
             ],
+            Self::ListTree => {
+                &["M21 12h-8", "M21 6H8", "M21 18h-8", "M3 6v4c0 1.1.9 2 2 2h3", "M3 10v6c0 1.1.9 2 2 2h3"]
+            }
             Self::FileText => &[
                 "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
                 "M14 2v4a2 2 0 0 0 2 2h4",
@@ -408,7 +412,7 @@ fn rasterise(icon: Icon, pixels: u32) -> Option<ColorImage> {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 82] = [
+    const ALL: [Icon; 83] = [
         Icon::ArrowLeftRight,
         Icon::MoveHorizontal,
         Icon::Sidebar,
@@ -451,6 +455,7 @@ mod tests {
         Icon::Link,
         Icon::Table,
         Icon::Image,
+        Icon::ListTree,
         Icon::FileText,
         Icon::Type,
         Icon::Lock,

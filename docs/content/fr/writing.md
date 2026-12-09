@@ -83,6 +83,10 @@ Une image collée, déposée sur la fenêtre ou choisie avec *Insérer une image
 
 Un tableau s’insère depuis la barre d’outils, puis s’agrandit ligne par ligne ou colonne par colonne.
 
+### Le plan d’une note
+
+*Plan*, dans la barre d’outils, liste les titres de la note à côté du texte et éclaire celui où vous êtes. Un clic y mène. Un titre glissé sur un autre de son niveau, ou déplacé par <kbd>Alt ↑</kbd> ou <kbd>Alt ↓</kbd>, emmène sa section entière, sous-titres compris ; <kbd>Ctrl Z</kbd> la remet en place.
+
 ### Présenter une note
 
 *Présenter* montre la Note en plein écran, une section par diapositive : les flèches les parcourent, <kbd>M</kbd> ouvre la carte des titres et <kbd>Échap</kbd> quitte.
