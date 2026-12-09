@@ -387,8 +387,8 @@ fn embedding(content: &str) -> (Harness<'static>, String) {
             ..testing::snippet(space, "Archi".to_owned())
         };
         let id = engine::notes::create_note(engine, draft)?.id.clone();
-        let pictures =
-            engine::notes::drawing::DrawingPictures { thumbnail: png_uri(4), picture: png_uri(40) };
+        let both = engine::notes::drawing::DrawingPictures { thumbnail: png_uri(4), picture: png_uri(40) };
+        let pictures = engine::notes::drawing::ByPaper { dark: both.clone(), light: both };
         let patch = engine::notes::model::NotePatch {
             pictures: Some(pictures),
             ..engine::notes::model::NotePatch::default()

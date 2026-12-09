@@ -1,6 +1,7 @@
-//! A Dessin: its body is the scene the front draws, its two pictures sit in a table of their
-//! own (`drawing_pictures`). Rust reads the scene only for its words; a list opens every body
-//! it searches, so the pictures, which are most of a drawing's bytes, are kept out of it.
+//! A Dessin: its body is the scene the front draws, its pictures sit in a table of their own
+//! (`drawing_pictures`), two on each theme's paper. Rust reads the scene only for its words; a
+//! list opens every body it searches, so the pictures, which are most of a drawing's bytes, are
+//! kept out of it.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -8,13 +9,37 @@ use serde::Deserialize;
 
 use crate::error::ValidationError;
 
-/// The two pictures the front takes of a drawing when it saves it, as PNG data URIs: a small
-/// one for its card, a large one for a Note that embeds it. Both empty: the drawing was emptied,
-/// and has no picture any more.
+/// The two pictures the front takes of a drawing on one paper, as PNG data URIs: a small one
+/// for its card, a large one for a Note that embeds it. Both empty: the drawing was emptied, and
+/// has no picture any more.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DrawingPictures {
     pub thumbnail: String,
     pub picture: String,
+}
+
+/// The paper a picture is taken on, the theme's: a card reads as the screen around it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Paper {
+    Dark,
+    Light,
+}
+
+/// One for each theme's paper: a drawing's pictures are taken on both at once, so a theme
+/// changed later has its own without drawing anything again.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ByPaper<T> {
+    pub dark: T,
+    pub light: T,
+}
+
+impl<T> ByPaper<T> {
+    pub fn on(&self, paper: Paper) -> &T {
+        match paper {
+            Paper::Dark => &self.dark,
+            Paper::Light => &self.light,
+        }
+    }
 }
 
 /// A drawing a Note can embed: what its menu names it by.
@@ -45,15 +70,22 @@ pub(crate) const PICTURE_MAX_BYTES: usize = 4 * 1024 * 1024;
 const PNG: &str = "data:image/png;base64,";
 const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
-impl DrawingPictures {
+impl ByPaper<DrawingPictures> {
     /// Each a PNG, read before anything is locked; `None` for the pictures taken away.
-    pub fn decoded(&self) -> Result<Option<Pictures>, ValidationError> {
-        if self.thumbnail.is_empty() && self.picture.is_empty() {
+    pub fn decoded(&self) -> Result<Option<ByPaper<Pictures>>, ValidationError> {
+        let all = [&self.dark.thumbnail, &self.dark.picture, &self.light.thumbnail, &self.light.picture];
+        if all.iter().all(|uri| uri.is_empty()) {
             return Ok(None);
         }
-        Ok(Some(Pictures {
-            thumbnail: png("pictures.thumbnail", &self.thumbnail)?,
-            picture: png("pictures.picture", &self.picture)?,
+        Ok(Some(ByPaper {
+            dark: Pictures {
+                thumbnail: png("pictures.dark.thumbnail", &self.dark.thumbnail)?,
+                picture: png("pictures.dark.picture", &self.dark.picture)?,
+            },
+            light: Pictures {
+                thumbnail: png("pictures.light.thumbnail", &self.light.thumbnail)?,
+                picture: png("pictures.light.picture", &self.light.picture)?,
+            },
         }))
     }
 }
@@ -129,11 +161,13 @@ mod tests {
         bytes
     }
 
-    fn pictures(thumbnail: &str, picture: &str) -> DrawingPictures {
-        DrawingPictures { thumbnail: thumbnail.into(), picture: picture.into() }
+    /// The same two on both papers.
+    fn pictures(thumbnail: &str, picture: &str) -> ByPaper<DrawingPictures> {
+        let both = DrawingPictures { thumbnail: thumbnail.into(), picture: picture.into() };
+        ByPaper { dark: both.clone(), light: both }
     }
 
-    fn refused_field(pictures: &DrawingPictures) -> &'static str {
+    fn refused_field(pictures: &ByPaper<DrawingPictures>) -> &'static str {
         pictures.decoded().expect_err("refused").field
     }
 
@@ -142,13 +176,16 @@ mod tests {
     }
 
     #[test]
-    fn two_png_pictures_are_decoded_to_their_bytes() {
+    fn two_png_pictures_on_each_paper_are_decoded_to_their_bytes() {
         let small = png_of(16);
         let large = png_of(64);
+        let mut taken = pictures(&uri_of(&small), &uri_of(&large));
+        taken.light.thumbnail = uri_of(&png_of(17));
 
-        let decoded = pictures(&uri_of(&small), &uri_of(&large)).decoded();
+        let decoded = taken.decoded().unwrap().unwrap();
 
-        assert_eq!(decoded, Ok(Some(Pictures { thumbnail: small, picture: large })));
+        assert_eq!(decoded.dark, Pictures { thumbnail: small, picture: large.clone() });
+        assert_eq!(decoded.on(Paper::Light), &Pictures { thumbnail: png_of(17), picture: large });
     }
 
     #[test]
@@ -157,11 +194,14 @@ mod tests {
     }
 
     #[test]
-    fn one_picture_without_the_other_is_refused() {
+    fn one_picture_without_the_others_is_refused() {
         let uri = uri_of(&png_of(16));
+        let mut light_missing = pictures(&uri, &uri);
+        light_missing.light = DrawingPictures::default();
 
-        assert_eq!(refused_field(&pictures(&uri, "")), "pictures.picture");
-        assert_eq!(refused_field(&pictures("", &uri)), "pictures.thumbnail");
+        assert_eq!(refused_field(&pictures(&uri, "")), "pictures.dark.picture");
+        assert_eq!(refused_field(&pictures("", &uri)), "pictures.dark.thumbnail");
+        assert_eq!(refused_field(&light_missing), "pictures.light.thumbnail");
     }
 
     #[test]
@@ -175,8 +215,8 @@ mod tests {
             "data:image/png;base64,***".to_string(),
             uri_of(b"GIF89a, not a PNG"),
         ] {
-            assert_eq!(refused_field(&pictures(&bad, &good)), "pictures.thumbnail", "{bad}");
-            assert_eq!(refused_field(&pictures(&good, &bad)), "pictures.picture", "{bad}");
+            assert_eq!(refused_field(&pictures(&bad, &good)), "pictures.dark.thumbnail", "{bad}");
+            assert_eq!(refused_field(&pictures(&good, &bad)), "pictures.dark.picture", "{bad}");
         }
     }
 
@@ -187,7 +227,7 @@ mod tests {
 
             let decoded = pictures(&uri_of(&png_of(16)), &uri_of(&largest)).decoded();
 
-            assert_eq!(decoded.unwrap().unwrap().picture.len(), size);
+            assert_eq!(decoded.unwrap().unwrap().dark.picture.len(), size);
         }
     }
 
@@ -197,7 +237,7 @@ mod tests {
 
         let refused = pictures(&uri_of(&png_of(16)), &past).decoded().unwrap_err();
 
-        assert_eq!(refused, ValidationError::new("pictures.picture", "too large"));
+        assert_eq!(refused, ValidationError::new("pictures.dark.picture", "too large"));
     }
 
     #[test]
@@ -206,7 +246,7 @@ mod tests {
 
         let refused = pictures(&past, &uri_of(&png_of(16))).decoded().unwrap_err();
 
-        assert_eq!(refused, ValidationError::new("pictures.thumbnail", "too large"));
+        assert_eq!(refused, ValidationError::new("pictures.dark.thumbnail", "too large"));
     }
 
     #[test]

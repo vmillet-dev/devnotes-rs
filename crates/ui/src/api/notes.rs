@@ -1,5 +1,6 @@
 //! Notes: the view the canvas draws.
 
+use engine::notes::drawing::{ByPaper, DrawingPictures, Paper};
 use engine::notes::model::{DisplayNote, NoteDraft, NotePatch, TagUsage};
 use engine::notes::priority::Priority;
 use engine::notes::trash::TrashedNote;
@@ -15,31 +16,33 @@ pub fn query(backend: &Backend, query: NotesQuery) -> Pending<NotesView> {
     backend.db(move |engine| notes::query_notes(engine, &query))
 }
 
-/// A Dessin's small picture as a PNG data URI; `None` when it has none.
-pub fn drawing_thumbnail(backend: &Backend, id: String) -> Pending<Option<String>> {
-    backend.db(move |engine| notes::drawing_thumbnail(engine, &id))
+/// A Dessin's small picture on `paper` as a PNG data URI; `None` when it has none.
+pub fn drawing_thumbnail(backend: &Backend, id: String, paper: Paper) -> Pending<Option<String>> {
+    backend.db(move |engine| notes::drawing_thumbnail(engine, &id, paper))
 }
 
-/// A Dessin's large picture as a PNG data URI, for a Note that embeds it; `None` when it has none.
-pub fn drawing_picture(backend: &Backend, id: String) -> Pending<Option<String>> {
-    backend.db(move |engine| notes::drawing_picture(engine, &id))
+/// A Dessin's large picture on `paper` as a PNG data URI, for a Note that embeds it; `None` when
+/// it has none.
+pub fn drawing_picture(backend: &Backend, id: String, paper: Paper) -> Pending<Option<String>> {
+    backend.db(move |engine| notes::drawing_picture(engine, &id, paper))
 }
 
-/// A drawing's two pictures, taken off the frame; both empty for a scene with nothing on it.
-pub fn picture_drawing(
-    backend: &Backend,
-    content: String,
-    palette: std::sync::Arc<drawing::Palette>,
-) -> Pending<engine::notes::drawing::DrawingPictures> {
+/// A drawing's two pictures on each theme's paper, taken off the frame; all empty for a scene
+/// with nothing on it.
+pub fn picture_drawing(backend: &Backend, content: String) -> Pending<ByPaper<DrawingPictures>> {
     backend.compute(move |_| {
         let fonts = crate::theme::fonts::for_drawings();
-        let taken =
-            drawing::Drawing::read(&content).and_then(|scene| drawing::pictures(&scene, &palette, &fonts));
-        let uri = engine::notes::drawing::uri_of;
-        Ok(engine::notes::drawing::DrawingPictures {
-            thumbnail: taken.as_ref().map_or_else(String::new, |it| uri(&it.thumbnail)),
-            picture: taken.as_ref().map_or_else(String::new, |it| uri(&it.picture)),
-        })
+        let scene = drawing::Drawing::read(&content);
+        let on = |theme: &crate::theme::tokens::Palette| {
+            let palette = crate::notes::picture_palette(theme);
+            let taken = scene.as_ref().and_then(|scene| drawing::pictures(scene, &palette, &fonts));
+            let uri = engine::notes::drawing::uri_of;
+            DrawingPictures {
+                thumbnail: taken.as_ref().map_or_else(String::new, |it| uri(&it.thumbnail)),
+                picture: taken.as_ref().map_or_else(String::new, |it| uri(&it.picture)),
+            }
+        };
+        Ok(ByPaper { dark: on(&crate::theme::tokens::DARK), light: on(&crate::theme::tokens::LIGHT) })
     })
 }
 

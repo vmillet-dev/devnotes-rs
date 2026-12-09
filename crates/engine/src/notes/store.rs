@@ -12,7 +12,7 @@ use uuid::Uuid;
 use chrono::{DateTime, TimeDelta, Utc};
 
 use super::convert::{self, NoteBody};
-use super::drawing::Pictures;
+use super::drawing::{ByPaper, Pictures};
 use super::kind::NoteKind;
 use super::model::{
     Note, NoteDraft, NoteLifecycle, NotePatch, NotePlacement, NotePriority, NoteTag, SampleNote,
@@ -510,7 +510,7 @@ pub fn update_drawn(
     connection: &mut Library,
     id: &str,
     patch: &NotePatch,
-    drawn: Option<Option<&Pictures>>,
+    drawn: Option<Option<&ByPaper<Pictures>>>,
     now: DateTime<Utc>,
 ) -> Result<Note, StorageError> {
     connection.transaction(|connection, vault| {

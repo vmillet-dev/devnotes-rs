@@ -220,8 +220,8 @@ all as tall, so it draws only those in view, and it is as tall from its first fr
 grown from the last frame, it crept up the screen under the pointer (→ "The trash, and undoing a
 deletion").
 
-**A drawing's picture is never in the list**: the card asks for it by `Stamp` (id and
-`updated_at`) the first time it is drawn; `state::drawing_pictures::Thumbnails` reads it on the
+**A drawing's picture is never in the list**: the card asks for it by `Stamp` (id, `updated_at`
+and the paper of the theme shown) the first time it is drawn; `state::drawing_pictures::Thumbnails` reads it on the
 db queue, decodes it on `compute`, uploads it once and keeps the last 256, in `LibraryCaches`.
 
 ## The canvas keyboard

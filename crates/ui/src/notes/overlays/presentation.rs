@@ -146,7 +146,8 @@ fn stage(
     };
     let scale = (2.2 * vw).clamp(20.0, 30.0) / crate::theme::fonts::BASE;
     let language = state.language;
-    let pictures = |id: &str| crate::notes::overlays::editor::embedded(state, id);
+    let paper = crate::notes::paper(ui.ctx());
+    let pictures = |id: &str| crate::notes::overlays::editor::embedded(state, id, paper);
     let missing = i18n::translate(language, keys::drawing::MISSING, &[]);
     let draw = |ui: &mut Ui, factor: f32| {
         ui.set_width(room.width());

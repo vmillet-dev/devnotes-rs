@@ -327,7 +327,7 @@ impl AppState {
             }
             Notes::Thumbnail(stamp) => self.caches.thumbnails.ask(backend, stamp),
             Notes::Picture(id) => {
-                let stamp = drawing_pictures::Thumbnails::embedded(&id);
+                let stamp = drawing_pictures::Thumbnails::embedded(&id, crate::notes::paper(ctx));
                 self.caches.pictures.ask(backend, stamp);
             }
             place @ (Notes::ChooseSpace(_)
@@ -427,8 +427,8 @@ impl AppState {
                 let today = self.clock.now().with_timezone(&chrono::Local).date_naive();
                 self.calc.ask(backend, session, text, today);
             }
-            Editing::Pictures { session, content, palette, missing } => {
-                self.editor.picture(backend, session, (content, palette), missing);
+            Editing::Pictures { session, content, missing } => {
+                self.editor.picture(backend, session, content, missing);
             }
             Editing::Pin(pinned) => {
                 if !self.editor.change_draft(backend, |note| note.pinned = pinned)

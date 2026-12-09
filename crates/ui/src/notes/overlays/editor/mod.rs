@@ -120,7 +120,7 @@ pub(crate) use json_view::Layout as ExplorerLayout;
 
 /// What the history leaves the body, unfolded.
 const BODY_FLOOR: f32 = 96.0;
-pub(crate) use drawing::picture_palette;
+pub(crate) use drawing::{paper, picture_palette};
 pub(in crate::notes) use rich::embedded;
 
 /// The editor in `room`: beside the cards, or the whole area once expanded. `None` while no
@@ -183,8 +183,8 @@ pub(crate) fn show(
         return;
     }
     if closed || escaped || state.closing_editor || state.editor_next.is_some() {
-        pictures(ui, open.session, editing, actions);
-        missing_pictures(ui, open.session, note, editing, actions);
+        pictures(open.session, editing, actions);
+        missing_pictures(open.session, note, editing, actions);
         close(open.session, note, editing, actions);
     }
 }
@@ -284,7 +284,7 @@ fn body(
             export(ui, note, view, format, state, actions);
         }
         if shown.left {
-            pictures(ui, session, editing, actions);
+            pictures(session, editing, actions);
         }
         shown.save
     } else if let Some(sheet) = &mut editing.sheet {
@@ -803,31 +803,21 @@ fn arrivals(ui: &Ui, actions: &mut Actions) {
     }
 }
 
-/// What was drawn since they were last taken: two pictures are dear, so only on leaving.
-fn pictures(ui: &Ui, session: u64, editing: &mut EditorView, actions: &mut Actions) {
+/// What was drawn since they were last taken: the pictures are dear, so only on leaving.
+fn pictures(session: u64, editing: &mut EditorView, actions: &mut Actions) {
     let owed = editing.drawing.as_mut();
     if let Some(content) = owed.and_then(drawing::DrawingView::take_unpictured) {
-        actions.push(editor(Editing::Pictures {
-            session,
-            content,
-            palette: Arc::new(drawing::picture_palette(palette(ui.ctx()))),
-            missing: false,
-        }));
+        actions.push(editor(Editing::Pictures { session, content, missing: false }));
     }
 }
 
 /// A drawing that came by import has its scene and no picture: it takes them on being left,
 /// and no date moves.
-fn missing_pictures(ui: &Ui, session: u64, note: &DisplayNote, editing: &EditorView, actions: &mut Actions) {
+fn missing_pictures(session: u64, note: &DisplayNote, editing: &EditorView, actions: &mut Actions) {
     let drawn = editing.drawing.as_ref();
     let content = drawn.and_then(drawing::DrawingView::content_if_drawn);
     if let Some(content) = content.filter(|_| !note.id.is_empty()) {
-        actions.push(editor(Editing::Pictures {
-            session,
-            content,
-            palette: Arc::new(drawing::picture_palette(palette(ui.ctx()))),
-            missing: true,
-        }));
+        actions.push(editor(Editing::Pictures { session, content, missing: true }));
     }
 }
 

@@ -52,7 +52,7 @@ pub(crate) fn duplicate(
 mod tests {
     use super::*;
     use crate::db::open_in_memory;
-    use crate::notes::drawing::Pictures;
+    use crate::notes::drawing::{ByPaper, Paper, Pictures};
     use crate::notes::fixtures::{NOW, at, note};
     use crate::notes::kind::NoteKind;
     use crate::notes::store::pictures::{self, Which};
@@ -158,17 +158,20 @@ mod tests {
     #[test]
     fn a_copy_of_a_drawing_carries_its_pictures() {
         let mut shelf = shelf(NoteKind::Drawing);
-        let taken = Pictures { thumbnail: b"small".to_vec(), picture: b"large".to_vec() };
+        let dark = Pictures { thumbnail: b"small".to_vec(), picture: b"large".to_vec() };
+        let light = Pictures { thumbnail: b"pale".to_vec(), picture: b"paler".to_vec() };
         let (db, vault) = shelf.library.split();
-        pictures::save(db, vault, "n-1", &taken).unwrap();
+        pictures::save(db, vault, "n-1", &ByPaper { dark, light }).unwrap();
 
         let copy = duplicate(&mut shelf.library, "n-1", "Copy".into(), later()).unwrap();
 
         let (db, vault) = shelf.library.split();
-        assert_eq!(
-            pictures::read(db, vault, &copy.id, Which::Picture).unwrap(),
-            pictures::read(db, vault, "n-1", Which::Picture).unwrap()
-        );
+        for paper in [Paper::Dark, Paper::Light] {
+            assert_eq!(
+                pictures::read(db, vault, &copy.id, (Which::Picture, paper)).unwrap(),
+                pictures::read(db, vault, "n-1", (Which::Picture, paper)).unwrap()
+            );
+        }
     }
 
     #[test]

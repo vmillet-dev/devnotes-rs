@@ -4,10 +4,8 @@
 //! once. The editor's fields are drafts of their own, written when they are left and when the
 //! editor closes; a field that did not move is not sent (the reference's `UNCHANGED`).
 
-use std::sync::Arc;
-
 use engine::notes::checklist::ChecklistItem;
-use engine::notes::drawing::DrawingPictures;
+use engine::notes::drawing::{ByPaper, DrawingPictures, Paper};
 use engine::notes::kind::NoteKind;
 use engine::notes::language::Language;
 use engine::notes::model::{DisplayNote, Note, NoteDraft, NoteLifecycle, NotePatch};
@@ -170,9 +168,9 @@ struct Picturing {
 }
 
 enum PictureStep {
-    Checking { has: Pending<Option<String>>, scene: (String, Arc<drawing::Palette>) },
-    Taking(Pending<DrawingPictures>),
-    Taken(DrawingPictures),
+    Checking { has: Pending<Option<String>>, scene: String },
+    Taking(Pending<ByPaper<DrawingPictures>>),
+    Taken(ByPaper<DrawingPictures>),
 }
 
 /// A draft being written, and what was left while it was: sent once it has an id.
@@ -346,25 +344,20 @@ impl EditorState {
     }
 
     /// The pictures of the drawing left in `session`. `missing` takes them only if it has none.
-    pub fn picture(
-        &mut self,
-        backend: &Backend,
-        session: u64,
-        (content, palette): (String, Arc<drawing::Palette>),
-        missing: bool,
-    ) {
+    pub fn picture(&mut self, backend: &Backend, session: u64, content: String, missing: bool) {
         let id = self
             .open
             .as_ref()
             .filter(|open| open.session == session)
             .and_then(|open| open.id.clone());
         let step = match id.clone().filter(|_| missing) {
+            // The light paper's came last: a drawing that has them has all its pictures.
             Some(id) => PictureStep::Checking {
-                has: api::notes::drawing_thumbnail(backend, id),
-                scene: (content, palette),
+                has: api::notes::drawing_thumbnail(backend, id, Paper::Light),
+                scene: content,
             },
             None if missing => return,
-            None => PictureStep::Taking(api::notes::picture_drawing(backend, content, palette)),
+            None => PictureStep::Taking(api::notes::picture_drawing(backend, content)),
         };
         self.picturing.push(Picturing { session, id, step });
     }
@@ -373,13 +366,11 @@ impl EditorState {
     fn advance_pictures(&mut self, backend: &Backend, errors: &mut ErrorNotifier) {
         let mut writes = Vec::new();
         self.picturing.retain_mut(|entry| {
-            let step = std::mem::replace(&mut entry.step, PictureStep::Taken(DrawingPictures::default()));
+            let step = std::mem::replace(&mut entry.step, PictureStep::Taken(ByPaper::default()));
             entry.step = match step {
                 PictureStep::Checking { mut has, scene } => match has.poll() {
                     None => PictureStep::Checking { has, scene },
-                    Some(Ok(None)) => {
-                        PictureStep::Taking(api::notes::picture_drawing(backend, scene.0, scene.1))
-                    }
+                    Some(Ok(None)) => PictureStep::Taking(api::notes::picture_drawing(backend, scene)),
                     Some(_) => return false,
                 },
                 PictureStep::Taking(mut pending) => match pending.poll() {

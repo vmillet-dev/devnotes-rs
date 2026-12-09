@@ -1,18 +1,18 @@
-//! A Dessin's pictures: the small one for its card, asked for once the card is drawn (a list
-//! carries none), and the large one for a Note that embeds it, asked by its id where it is shown.
-//! Decoded off the UI thread, uploaded once, and kept for the last ones shown.
-//! It is library content: it lives in `LibraryCaches`. A drawing that came with no
-//! picture, as an import leaves it, has its two taken here, the first time it is shown.
+//! A Dessin's pictures on the paper of the theme shown: the small one for its card, asked for
+//! once the card is drawn (a list carries none), and the large one for a Note that embeds it,
+//! asked by its id where it is shown. Decoded off the UI thread, uploaded once, and kept for the
+//! last ones shown. It is library content: it lives in `LibraryCaches`. A drawing with none on
+//! that paper, as an import leaves it or a library from before the light ones, has them all
+//! taken here, the first time it is shown.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use chrono::{DateTime, Utc};
 use egui::{ColorImage, TextureHandle, TextureOptions};
 use engine::error::AppError;
-use engine::notes::drawing::DrawingPictures;
+use engine::notes::drawing::{ByPaper, DrawingPictures, Paper};
 use engine::notes::kind::NoteKind;
 use engine::notes::model::{DisplayNote, NotePatch};
 
@@ -23,11 +23,13 @@ use crate::backend::{Backend, Pending};
 const KEPT: usize = 256;
 const PNG: &str = "data:image/png;base64,";
 
-/// A drawing as it was last saved: the same drawing saved again asks again.
+/// A drawing as it was last saved, on a paper: the same drawing saved again, or shown in the other
+/// theme, asks again.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Stamp {
     pub id: String,
     pub updated_at: DateTime<Utc>,
+    pub paper: Paper,
 }
 
 /// What a card has to draw.
@@ -46,7 +48,7 @@ enum Entry {
     Reading(Pending<Option<String>>),
     /// It has no picture: its scene is read, for one to be taken.
     Scene(Pending<DisplayNote>),
-    Taking(Pending<DrawingPictures>),
+    Taking(Pending<ByPaper<DrawingPictures>>),
     Decoding(Pending<Option<ColorImage>>),
     Empty,
     Missing,
@@ -60,8 +62,8 @@ impl Entry {
 }
 
 /// Which of a drawing's pictures a cache reads.
-type Reader = fn(&Backend, String) -> Pending<Option<String>>;
-/// The same one, of the two just taken.
+type Reader = fn(&Backend, String, Paper) -> Pending<Option<String>>;
+/// The same one, of the two just taken on a paper.
 type Taken = fn(DrawingPictures) -> String;
 
 pub struct Thumbnails {
@@ -93,8 +95,8 @@ impl Thumbnails {
     }
 
     /// An embed's stamp: the id is all a Note holds; a drawing saved again drops it.
-    pub fn embedded(id: &str) -> Stamp {
-        Stamp { id: id.to_owned(), updated_at: DateTime::UNIX_EPOCH }
+    pub fn embedded(id: &str, paper: Paper) -> Stamp {
+        Stamp { id: id.to_owned(), updated_at: DateTime::UNIX_EPOCH, paper }
     }
 
     pub fn get(&self, stamp: &Stamp) -> Thumbnail<'_> {
@@ -111,7 +113,7 @@ impl Thumbnails {
         if self.entries.contains_key(&stamp) {
             return;
         }
-        let reading = (self.reader)(backend, stamp.id.clone());
+        let reading = (self.reader)(backend, stamp.id.clone(), stamp.paper);
         self.entries.insert(stamp, Entry::Reading(reading));
     }
 
@@ -172,19 +174,18 @@ fn advance(
         },
         Entry::Scene(pending) => match pending.poll()? {
             Ok(note) if note.kind == NoteKind::Drawing => {
-                let palette = crate::notes::picture_palette(crate::theme::palette(ctx));
-                let scene = note.content.clone();
-                Entry::Taking(api::notes::picture_drawing(backend, scene, Arc::new(palette)))
+                Entry::Taking(api::notes::picture_drawing(backend, note.content.clone()))
             }
             Ok(_) => Entry::Missing,
             Err(error) => failed(error),
         },
         Entry::Taking(pending) => match pending.poll()? {
-            Ok(pictures) if pictures.thumbnail.is_empty() => Entry::Empty,
+            Ok(pictures) if pictures.dark.thumbnail.is_empty() => Entry::Empty,
             Ok(pictures) => {
-                let patch = NotePatch { pictures: Some(pictures.clone()), ..NotePatch::default() };
+                let shown = taken(pictures.on(stamp.paper).clone());
+                let patch = NotePatch { pictures: Some(pictures), ..NotePatch::default() };
                 writes.push(api::notes::update(backend, stamp.id.clone(), patch));
-                decoding(taken(pictures))
+                decoding(shown)
             }
             Err(error) => failed(error),
         },

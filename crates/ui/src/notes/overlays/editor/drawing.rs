@@ -145,6 +145,15 @@ fn file_name(title: &str, language: Language) -> String {
     name.to_owned()
 }
 
+/// The paper of the theme shown: a drawing's pictures are read on it.
+pub(crate) fn paper(ctx: &egui::Context) -> engine::notes::drawing::Paper {
+    use engine::notes::drawing::Paper;
+    match ctx.theme() {
+        egui::Theme::Dark => Paper::Dark,
+        egui::Theme::Light => Paper::Light,
+    }
+}
+
 /// The colours of the pictures, from the tokens the stage paints with.
 pub(crate) fn picture_palette(p: &Palette) -> drawing::Palette {
     drawing::Palette {
