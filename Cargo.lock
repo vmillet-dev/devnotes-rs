@@ -4754,7 +4754,7 @@ dependencies = [
  "auto-launch",
  "brand",
  "cargo-packager-updater",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "global-hotkey",
  "interprocess",
  "ksni",
