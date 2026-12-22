@@ -192,7 +192,9 @@ plaintext copy").
 
 - **Read one at a time, on demand** (`read_attachment`). `state::attachments` follows the note
   open and holds no bytes but the one image shown, decoded on `compute`, from D28's closed list
-  (`is_shown`); anything else offers « Open ».
+  (`is_shown`); anything else offers « Open ». ⚠️ Any picture from outside goes through its
+  `decode`, which draws it within `LARGEST_SIDE` (4 096 px): a graphics card takes no texture past
+  8 192, and handing it one ends the process.
 - **Three ways in**: the picker, a file dropped on the window (`RawInput::dropped_files`), an image
   pasted into the editor (`Event::PasteImage`, encoded by the core, `attach_image`,
   `model::encode_png`). **Two ways out**: `decrypted_copy` opened by the system's program, or

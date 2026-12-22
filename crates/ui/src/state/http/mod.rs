@@ -34,7 +34,7 @@ use engine::http::settings::Inherited;
 use engine::http::variables::UsedVariable;
 use i18n::{Message, keys};
 
-use super::{QueryCell, Revision};
+use super::{QueryCell, Revision, attachments};
 use crate::api;
 use crate::api::http::Written;
 use crate::backend::{Backend, Pending};
@@ -122,16 +122,6 @@ fn session_of(send_id: &str) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     send_id.hash(&mut hasher);
     hasher.finish()
-}
-
-/// A `data:` URL's picture, or `None` when it holds none that decodes.
-fn decoded(url: &str) -> Option<egui::ColorImage> {
-    use base64::Engine as _;
-    let (_, data) = url.split_once(";base64,")?;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(data).ok()?;
-    let picture = image::load_from_memory(&bytes).ok()?.into_rgba8();
-    let size = [picture.width() as usize, picture.height() as usize];
-    Some(egui::ColorImage::from_rgba_unmultiplied(size, picture.as_raw()))
 }
 
 /// A part of a draft the core rewrites: what it held when asked, so that typing meanwhile wins.
@@ -1041,7 +1031,7 @@ impl HttpState {
                         continue;
                     };
                     *image = match answer.ok().flatten() {
-                        Some(url) => Image::Decoding(backend.compute(move |_| Ok(decoded(&url)))),
+                        Some(url) => Image::Decoding(backend.compute(move |_| Ok(attachments::decode(&url)))),
                         None => Image::Shown(None),
                     };
                 }
