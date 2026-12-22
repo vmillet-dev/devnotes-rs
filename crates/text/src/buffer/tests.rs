@@ -338,10 +338,30 @@ fn every_line_a_selection_touches_moves() {
     let mut buffer = over("a\nb\nc\nd", 2, 6);
 
     buffer.move_lines(Direction::Forward);
-    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("a\nd\nb\nc", (4, 8)));
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("a\nd\nb\nc", (4, 7)));
     buffer.move_lines(Direction::Backward);
     buffer.move_lines(Direction::Backward);
-    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("b\nc\na\nd", (0, 4)));
+    assert_eq!((buffer.text().as_str(), selected(&buffer)), ("b\nc\na\nd", (0, 3)));
+}
+
+/// Its line ending selected with it, a line moved onto the last left the selection past the end of
+/// the text, and the next letter typed panicked.
+#[test]
+fn a_line_selected_whole_and_moved_onto_the_last_keeps_its_selection_in_the_text() {
+    for (text, line, moved, after) in
+        [("a\nbc", 2, "bc\na", (3, 4)), ("a\r\nbc", 3, "bc\r\na", (4, 5)), ("a\n", 2, "\na", (1, 2))]
+    {
+        let mut buffer = over(text, 0, line);
+
+        buffer.move_lines(Direction::Forward);
+        assert_eq!((buffer.text().as_str(), selected(&buffer)), (moved, after));
+
+        buffer.insert("x");
+        assert_eq!(buffer.text(), format!("{}x", &moved[..moved.len() - 1]));
+        buffer.undo();
+        buffer.undo();
+        assert_eq!((buffer.text().as_str(), selected(&buffer)), (text, (0, line)));
+    }
 }
 
 /// Joined with `\n` alone, they left the text with both endings and the caret one character off.

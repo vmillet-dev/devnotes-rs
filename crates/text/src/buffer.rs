@@ -199,7 +199,8 @@ impl Buffer {
         let swapped = [part(lower_start..to), part(upper_end..lower_start), part(from..upper_end)].concat();
         let shifted = |at: usize| match direction {
             Direction::Backward => at.saturating_sub(lower_start - from),
-            Direction::Forward => at + (to - upper_end),
+            // A line selected whole ends past its line ending: the last of the text has none.
+            Direction::Forward => (at + (to - upper_end)).min(self.len()),
         };
         let selection =
             Selection { anchor: shifted(self.selection.anchor), head: shifted(self.selection.head) };
