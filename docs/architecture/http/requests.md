@@ -130,7 +130,9 @@ outside it, and sends with `reqwest` on rustls (the platform's verifier, the sys
 **Reading the answer is Rust's too** (`http/response.rs`, drawn by `http::response`): the body's
 language comes from its `Content-Type`; the cookies are the `Set-Cookie` headers parsed; the
 exchange is the request as composed. JSON is laid out by **re-indenting its tokens**, never by
-re-serialising: `serde_json` would round `12345678901234567890` and write `1.10` as `1.1`.
+re-serialising: `serde_json` would round `12345678901234567890` and write `1.10` as `1.1`. ⚠️ To
+16 MB at most (`LAID_OUT_AT_MOST`), or it is shown as it came: two spaces a level, thousands of
+levels deep, write gigabytes out of a few kilobytes.
 
 | Tab           | Shows                                                                                       |
 | ------------- | ------------------------------------------------------------------------------------------- |

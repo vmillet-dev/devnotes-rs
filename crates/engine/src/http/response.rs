@@ -104,9 +104,13 @@ fn cookie(line: &str) -> Option<Cookie> {
     Some(cookie)
 }
 
+/// The most a JSON is laid out to. Two spaces a level: a few kilobytes of brackets, thousands of
+/// levels deep, would write gigabytes.
+const LAID_OUT_AT_MOST: usize = 16 * 1024 * 1024;
+
 /// Laid out two spaces a level, its tokens copied as they came: re-serialising would round a
 /// number past `f64` (`12345678901234567890`) and write `1.10` as `1.1`. `None` when it does
-/// not read as JSON.
+/// not read as JSON, or would take more than `LAID_OUT_AT_MOST`: it is shown as it came.
 pub fn pretty_json(text: &str) -> Option<String> {
     serde_json::from_str::<serde::de::IgnoredAny>(text).ok()?;
     let mut out = String::with_capacity(text.len() + text.len() / 2);
@@ -117,6 +121,9 @@ pub fn pretty_json(text: &str) -> Option<String> {
         out.extend(std::iter::repeat_n("  ", depth));
     };
     while let Some(c) = chars.next() {
+        if out.len() > LAID_OUT_AT_MOST {
+            return None;
+        }
         match c {
             '"' => {
                 out.push('"');
@@ -268,6 +275,17 @@ mod tests {
         let pretty = pretty_json("[12345678901234567890, 1.10, -0e5]").unwrap();
 
         assert_eq!(pretty, "[\n  12345678901234567890,\n  1.10,\n  -0e5\n]");
+    }
+
+    /// A few kilobytes of brackets, or a megabyte of zeros under them, took all the memory there
+    /// is: past the most it is laid out to, the answer is shown as it came.
+    #[test]
+    fn json_that_would_take_too_much_once_laid_out_is_left_as_it_came() {
+        let under = |levels: usize, held: &str| format!("{}{held}{}", "[".repeat(levels), "]".repeat(levels));
+
+        assert!(pretty_json(&under(1_000, "0")).is_some());
+        assert_eq!(pretty_json(&under(100_000, "0")), None);
+        assert_eq!(pretty_json(&under(200, &vec!["0"; 500_000].join(","))), None);
     }
 
     #[test]
