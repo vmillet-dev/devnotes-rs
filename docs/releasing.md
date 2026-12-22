@@ -200,5 +200,7 @@ install of 1.0.0 on a clean runner, a 1.0.1 altered by one byte refused, and the
 installed through the application's own updater.
 
 **AppImage**: the packager writes `AppRun` with mode 0764, which the current `appimagetool`
-refuses (« some users cannot execute it »). The `appimage` action puts it in the packager's cache
-first, at 0755, from the address the packager reads it from.
+refuses (« some users cannot execute it »). The packager also downloads its other tools unchecked,
+one of them from a release that moves, and `appimagetool` the runtime at the head of the package.
+The `appimage` action puts the four in the packager's cache first, at 0755, each against its
+SHA-256: to move one, its address and its sum change together.
