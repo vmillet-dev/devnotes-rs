@@ -5,7 +5,8 @@ bulk actions, reordering, `{{fields}}`, tags and attachments. [Home](../README.m
 
 **In short**
 
-- The editor's fields are drafts, written when a field is left and on every closing path.
+- The editor's fields are drafts, written when typing rests, when a field is left and on every
+  closing path.
 - A new note writes nothing until it is worth keeping.
 - An edit keeps the body before it (20 a note); deleting is a trip to the trash for 30 days.
 - Batches answer what they changed, and the undo puts back exactly that.
@@ -22,6 +23,12 @@ drawn by kind (`body.rs`): `code.rs`, `rich.rs`, `checklist.rs`, `calc.rs`, `dra
   typing never waits for the core. They are written when the focus leaves and on **every closing
   path** — Escape, the close button, J/K, another area, the window's exit — through one commit.
   `Edit::changed_from` drops a field that did not move.
+- **What is typed is written as it rests** (`AppState::save_typed`, a second after the last key), and
+  at once when the window loses the keyboard or hides: a panic ends the process (D18), so a crash
+  takes a second of typing, not the whole of it. ⚠️ The edit goes on: the note shown stays as it
+  was read until a field is left (`Opened::ahead`), or its fields panel and its history would move
+  the text under the hand; nothing is formatted; a tag half typed is not one; and the language of
+  a first content is read from the whole, once it is left.
 - **Every field goes through one patch** (`state::notes`, a `NotePatch`).
 - **The code is `widgets::editor`**: a `text::Buffer` drawn line by line, only the lines on screen
   laid out, so a 2 MB snippet types like a short one. It owns its undo history, the input method,
@@ -79,6 +86,9 @@ construction: a bundle has no field for a revision.
 - **Taken inside `notes::store::update`**, in the same transaction, **before** the row moves
   (`revision::worth_keeping`). ⚠️ `record` skips a body equal to the newest kept one: one session
   writes the same body several times (blur, close).
+- **One version an edit, not one a write**: an edit written as its typing rests says so
+  (`NotePatch::same_edit`), and keeps the body it started from alone. Twenty pauses would
+  otherwise take the whole history.
 - ⚠️ `content` is **sealed**, like the column it copies.
 - ⚠️ The list orders by **`rowid`**, not `taken_at`: two revisions can share a millisecond.
 - ⚠️ **Going back is irreversible.** The note takes the kept body, and that body and every newer

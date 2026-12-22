@@ -214,10 +214,6 @@ pub struct AppState {
     pub reduced_motion: bool,
 }
 
-pub(crate) fn put_away(ctx: &egui::Context) {
-    ctx.send_viewport_cmd(out_of_sight());
-}
-
 /// For the tray, a key or the Dock to call back: minimised where nothing hides it.
 pub(crate) fn out_of_sight() -> egui::ViewportCommand {
     if platform::window::can_hide() {
@@ -350,6 +346,9 @@ impl AppState {
         let pinned_first = self.settings.show_pinned_first;
         self.palette
             .update(ctx, backend, (self.clock.now(), pinned_first, self.revision));
+        // A window left may be put away, and one put away draws no frame to wait for.
+        let away = ctx.input(|input| input.viewport().focused == Some(false));
+        self.save_typed(backend, if away { f64::INFINITY } else { time });
         self.editor.adopt(backend, &mut self.revision, &mut self.errors);
         self.editor.update(backend, self.revision, &mut self.errors);
         self.exports.update(&mut self.status, &mut self.errors);

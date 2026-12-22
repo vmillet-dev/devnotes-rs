@@ -51,6 +51,23 @@ fn an_edit_of_the_body_keeps_the_body_it_replaced() {
     assert_eq!(bodies(&mut connection, &id), ["select 1"]);
 }
 
+/// Written in part as its typing rests, an edit keeps the body it started from and no other.
+#[test]
+fn an_edit_written_in_several_times_keeps_one_version() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "select 1");
+
+    edit(&mut connection, &id, &["select 1 from"]);
+    for more in ["select 1 from a", "select 1 from a_table"] {
+        let patch = NotePatch { same_edit: true, ..body(more) };
+        update(&mut connection, &id, &patch, t1()).unwrap();
+    }
+    assert_eq!(bodies(&mut connection, &id), ["select 1"]);
+
+    edit(&mut connection, &id, &["select 2"]);
+    assert_eq!(bodies(&mut connection, &id), ["select 1 from a_table", "select 1"]);
+}
+
 /// A step of the edit that wrote the body: no version is kept of it, and no date moves.
 #[test]
 fn a_body_formatted_takes_the_place_of_the_one_typed() {

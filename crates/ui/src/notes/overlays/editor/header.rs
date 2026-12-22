@@ -87,6 +87,9 @@ fn context_field(
     ui.ctx()
         .accesskit_node_builder(response.id, |node| node.set_label(name.clone()));
     widgets::address(ui, &response, "editor-source");
+    if response.changed() {
+        editing.typed(ui);
+    }
     if response.lost_focus() {
         save(session, note, editing, actions);
     }

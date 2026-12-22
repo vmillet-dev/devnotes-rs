@@ -530,7 +530,7 @@ pub fn update_drawn(
         patch.apply(&mut note, now);
 
         // Before the update, in the same transaction: what is kept is the body as it was.
-        if revision::worth_keeping(&before, &note) {
+        if !patch.same_edit && revision::worth_keeping(&before, &note) {
             revisions::record(connection, vault, &note.id, &before.content, now)?;
         }
 

@@ -1,8 +1,9 @@
 use egui_kittest::kittest::{NodeT, Queryable};
 use engine::notes::kind::NoteKind;
+use engine::notes::language::Language;
 use engine::notes::model::DisplayNote;
 
-use crate::notes::bench::{Bench, area, cards, click_id, settle};
+use crate::notes::bench::{Bench, area, cards, click_id, settle, until};
 use crate::testing;
 
 fn stored(harness: &egui_kittest::Harness<'_, Bench>, id: &str) -> DisplayNote {
@@ -53,6 +54,76 @@ fn a_note_opened_edited_and_closed_shows_its_change_on_its_card() {
         .value()
         .unwrap_or_default();
     assert!(snippet.contains("SELECT 2;"), "{snippet}");
+}
+
+/// Where the keys are, then until the core has the whole body: `body`.
+fn type_and_rest(harness: &mut egui_kittest::Harness<'_, Bench>, text: &str, body: &str) {
+    harness.get_by(|node| node.author_id() == Some("editor-body")).type_text(text);
+    until(harness, "what is typed is written", |harness| {
+        let id = harness.state().state.editor.open_id();
+        id.is_some_and(|id| stored(harness, id).content == body)
+    });
+}
+
+/// A crash then takes a second of typing, not the whole of it.
+#[test]
+fn what_is_typed_is_written_as_it_rests_and_keeps_one_version() {
+    let (backend, profile) = testing::unlocked();
+    let id = testing::note(&backend, "psql").id.clone();
+    let mut harness = area(backend, profile);
+    click_id(&mut harness, "note-card-open");
+    click_id(&mut harness, "editor-body");
+
+    type_and_rest(&mut harness, "\nSELECT", "SELECT 1;\nSELECT");
+    type_and_rest(&mut harness, " 2;", "SELECT 1;\nSELECT 2;");
+    let body = harness.get_by(|node| node.author_id() == Some("editor-body"));
+    assert!(body.accesskit_node().is_focused(), "the field keeps the keys");
+    click_id(&mut harness, "editor-close");
+
+    let kept = engine::db::run_here(harness.state().backend.engine(), move |engine| {
+        engine::notes::list_revisions(engine, &id)
+    });
+    assert_eq!(kept.unwrap().len(), 1);
+}
+
+/// The panel stands over the body: shown while it is typed in, it would push the line down.
+#[test]
+fn a_field_typed_has_its_panel_once_the_body_is_left() {
+    let (backend, profile) = testing::unlocked();
+    testing::note(&backend, "psql");
+    let mut harness = area(backend, profile);
+    let panel = |harness: &egui_kittest::Harness<'_, Bench>| {
+        harness
+            .query_by(|node| node.author_id() == Some("placeholder-panel-toggle"))
+            .is_some()
+    };
+    click_id(&mut harness, "note-card-open");
+    click_id(&mut harness, "editor-body");
+
+    type_and_rest(&mut harness, " -- {{host}}", "SELECT 1; -- {{host}}");
+    assert!(!panel(&harness));
+    click_id(&mut harness, "editor-title");
+    assert!(panel(&harness));
+}
+
+/// Read from the first words written, the language would stay theirs.
+#[test]
+fn a_new_snippet_is_written_as_it_is_typed_and_takes_the_language_of_the_whole() {
+    let (backend, profile) = testing::unlocked();
+    testing::note(&backend, "psql");
+    let mut harness = area(backend, profile);
+    click_id(&mut harness, "new-note");
+    click_id(&mut harness, "editor-body");
+
+    type_and_rest(&mut harness, "SEL", "SEL");
+    let whole = "SELECT id, title FROM notes WHERE pinned = 1 ORDER BY title;";
+    type_and_rest(&mut harness, &whole["SEL".len()..], whole);
+    let id = harness.state().state.editor.open_id().unwrap().to_owned();
+    assert_eq!(stored(&harness, &id).language, Language::Txt);
+    click_id(&mut harness, "editor-title");
+
+    assert_eq!(stored(&harness, &id).language, Language::Sql);
+    assert_eq!(written(&harness), 2);
 }
 
 #[test]

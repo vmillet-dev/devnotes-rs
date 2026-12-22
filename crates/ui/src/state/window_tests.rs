@@ -451,6 +451,22 @@ fn a_draft_that_cannot_be_written_says_so_and_stays_a_draft() {
     assert!(held.state.editor.opened().unwrap().is_draft());
 }
 
+/// Refused while it was typed, it is not taken for written: the next save sends it again.
+#[test]
+fn what_is_refused_while_typing_is_said_and_still_to_be_written() {
+    let (mut held, id) = with_a_note();
+    held.notes(Notes::OpenNote(id));
+    held.close_library();
+    let session = held.state.editor.opened().unwrap().session;
+    let edit = super::editor::Edit { title: Some("typed".to_owned()), ..Default::default() };
+    held.state.editor.save_ahead(&held.backend, session, edit);
+    assert!(held.state.editor.is_ahead());
+    held.settle();
+
+    assert!(held.failed().is_some());
+    assert!(!held.state.editor.is_ahead());
+}
+
 #[test]
 fn an_edit_of_a_note_closed_since_or_of_nothing_is_left_alone() {
     let (mut held, id) = with_a_note();

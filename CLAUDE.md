@@ -85,7 +85,7 @@ Principles:
 Read at the `angular-reference` tag; the egui mechanism is in `docs/architecture/` (→ "Backend and events").
 
 - Writes are not optimistic: persist, adopt the answer, bump the revision; nothing reloads a view by hand. Time comes from an injectable clock.
-- Creating a note writes nothing until worth keeping. Editor drafts are keyed on note id and committed on blur and every closing path. → "Creating a note writes nothing".
+- Creating a note writes nothing until worth keeping. Editor drafts are keyed on note id and committed when typing rests, on blur and every closing path. → "Creating a note writes nothing", "Editing a note".
 - No router: areas, list view and board are state; an area keeps its state when not shown. Area keys are read by physical key (AZERTY). → "No router".
 - `null` space = "all spaces". Nothing corpus-wide runs before saying what it touches (count from Rust). Sections are exhaustive and local-day based; search debounce 150 ms; "À trier" ends at `endOfLocalDay`; `pinnedFirst` is the user's choice.
 - Every library operation reports through the status notifier, even when nothing changed.

@@ -173,7 +173,7 @@ lists, tasks, quotes, tables, links, code blocks (their language in the fence). 
   each slide with `widgets::rich`, larger; a slide too tall shrinks to 60 %, then scrolls. ← →
   (and a clicker's keys), Home/End, `M` for the map of headings, Escape out. Full screen is asked
   only when the window was not, and given back only then.
-- The draft is committed when the focus leaves and on every closing path.
+- The draft is committed when typing rests, when the focus leaves and on every closing path.
 
 ## A Dessin: a scene, and its pictures beside it
 

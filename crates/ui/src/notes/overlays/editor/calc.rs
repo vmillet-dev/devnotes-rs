@@ -10,6 +10,7 @@ use egui::{Color32, FontFamily, Rect, Sense, Stroke, Ui, Vec2};
 use engine::notes::calc::{CalcError, CalcLine, CalcSheet, CalcSummary, CalcValue, TokenKind};
 use i18n::{Language, keys};
 
+use super::Shown;
 use crate::action::Actions;
 use crate::api;
 use crate::notes::Editing;
@@ -96,11 +97,6 @@ fn gave_a_value(sheet: &CalcSheet, line: u32) -> bool {
 }
 
 /// What a frame of the sheet did.
-pub(super) struct Shown {
-    pub(super) changed: bool,
-    pub(super) left: bool,
-}
-
 pub(super) fn show(
     ui: &mut Ui,
     view: &mut CalcView,

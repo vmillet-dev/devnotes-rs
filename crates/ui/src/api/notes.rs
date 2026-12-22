@@ -1,7 +1,8 @@
 //! Notes: the view the canvas draws.
 
 use engine::notes::drawing::{ByPaper, DrawingPictures, Paper};
-use engine::notes::model::{DisplayNote, NoteDraft, NotePatch, TagUsage};
+use engine::notes::language::Language;
+use engine::notes::model::{DisplayNote, Note, NoteDraft, NotePatch, TagUsage};
 use engine::notes::priority::Priority;
 use engine::notes::trash::TrashedNote;
 use engine::notes::view::{NotesQuery, NotesView};
@@ -100,6 +101,12 @@ pub fn evaluate_calc(
 /// What a paste into an empty Note is: code makes it a snippet. Direct (D12): a paste is short.
 pub fn detect_language(text: &str) -> engine::notes::language::Language {
     engine::notes::language::from_content(text)
+}
+
+/// The language a snippet's first content tells, `before` being the note without it; `None` when one
+/// was chosen or there was a content already. Direct (D12): detection reads the start of a text.
+pub fn language_of_first_content(before: &Note, content: &str) -> Option<Language> {
+    engine::notes::language::of_first_content(before, content).filter(|_| before.kind.has_language())
 }
 
 /// What the footer says of the lines chosen. Pure (D12).

@@ -18,7 +18,7 @@ Le bouton *+ Nouvelle note* les propose toutes. Chacune a aussi son raccourci, a
 
 Le menu *Type* de l’éditeur transforme une note en une autre sorte, un dessin excepté.
 
-Une note porte un titre, une source (le *Contexte…* d’où elle vient : un outil, une doc, un projet) et des tags. Elle n’est écrite sur le disque qu’une fois qu’elle contient quelque chose : une note ouverte puis refermée vide ne laisse rien derrière elle. <kbd>Échap</kbd> referme l’éditeur en enregistrant.
+Une note porte un titre, une source (le *Contexte…* d’où elle vient : un outil, une doc, un projet) et des tags. Elle n’est écrite sur le disque qu’une fois qu’elle contient quelque chose : une note ouverte puis refermée vide ne laisse rien derrière elle. Ce que vous tapez est ensuite enregistré dès que vous marquez une pause. <kbd>Échap</kbd> referme l’éditeur en enregistrant.
 
 > [!TIP]
 > La sorte proposée par défaut se choisit dans *Préférences… → Général → Type de note par défaut*.
