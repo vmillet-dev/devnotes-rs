@@ -26,8 +26,9 @@ profile, one instance, the window, the tray, the global keys, closing and quitti
    (`com.devnotes.app`, D16): roaming data on Windows, `$XDG_DATA_HOME` and `$XDG_CONFIG_HOME`
    on Linux, the logs under the local data folder.
 4. **The claim** (`platform::instance::claim`), before the log: a second launch writes nothing.
-5. **The log** (→ "The three outputs"), then a check that what winit needs is installed
-   (`libxkbcommon-x11` under X11).
+5. **The log** (→ "The three outputs"), the installed profile closed to the machine's other
+   accounts (`paths::keep_private`, `0700` on Unix: the copy an attachment is opened from is in
+   the clear), then a check that what winit needs is installed (`libxkbcommon-x11` under X11).
 6. **The window**, opened **hidden** at the geometry `platform::window` read back, drawn on the
    first frame. Its creation closure starts the tokio runtime and the `Engine` (D20). eframe's
    persistence stays off: it would write egui's state, text fields included, in clear.

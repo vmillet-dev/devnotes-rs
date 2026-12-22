@@ -76,6 +76,8 @@ La base est vérifiée à chaque ouverture. Si elle est endommagée, {{app}} le 
 | macOS | `~/Library/Application Support/{{identifier}}/` |
 | Linux | `~/.local/share/{{identifier}}/` |
 
+Ce dossier n’est ouvert qu’à votre compte : un autre utilisateur de la machine ne peut pas y entrer.
+
 Chaque bibliothèque vit dans `libraries/<id>/` : la base, `vault.json` (la clé que votre phrase ouvre), les pièces jointes et les copies de sauvegarde.
 
 > [!WARNING]
