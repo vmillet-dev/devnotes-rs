@@ -247,6 +247,8 @@ purge. A `Cookie` header typed by hand wins over the jar for its host.
   `JarCookie::created`, sealed with the rest).
 - **`Expires` is read as RFC 6265 § 5.1.1 reads it** (`cookie_date`); one that does not read lasts
   the session.
+- **A `Max-Age` is cut to 400 days** (`LONGEST_AGE`), as browsers do: a server's number can be past
+  any date, and adding it to now would end the application.
 - **Reading the whole jar was measured**: 0.48 ms at 500 cookies (`benches/commands.rs`), a third of
   an `update_note`.
 - **The manager** (`http::cookie_jar`, from the rail's foot) lists by domain and deletes one, a
