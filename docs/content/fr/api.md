@@ -23,7 +23,7 @@ Chaque requête s’ouvre dans un onglet. <kbd>Ctrl Entrée</kbd> l’envoie (ou
 
 ### La réponse
 
-Le statut, la durée et la taille, puis le corps *Formaté* ou *Brut* ; un JSON se lit aussi en *Graphe* ou en *Arbre*. À côté, les *En-têtes*, les *Cookies* posés et la *Chronologie* de l’échange. Une réponse s’enregistre dans un fichier ou se garde comme une note.
+Le statut, la durée et la taille, puis le corps *Formaté* ou *Brut* ; un JSON se lit aussi en *Graphe* ou en *Arbre*. Une réponse compressée (gzip, deflate, brotli, zstd) est décompressée, et lue dans l’encodage qu’elle annonce. À côté, les *En-têtes*, les *Cookies* posés et la *Chronologie* de l’échange. Une réponse s’enregistre dans un fichier ou se garde comme une note.
 
 ## Collections et dossiers
 
