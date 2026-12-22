@@ -229,8 +229,13 @@ fn a_whole_index_asks_the_lists_again() {
     let (mut harness, _tray, inbox) = super::tests::with_a_tray(directory.path());
     let before = harness.state().state.revision;
 
-    engine::EventSink::emit(&inbox, engine::EngineEvent::IndexReady);
+    engine::EventSink::emit(&inbox, engine::EngineEvent::IndexReady { damaged: false });
     harness.step();
 
     assert_ne!(harness.state().state.revision, before);
+    assert!(harness.state().state.errors.notice().is_none());
+
+    engine::EventSink::emit(&inbox, engine::EngineEvent::IndexReady { damaged: true });
+    harness.step();
+    assert!(harness.state().state.errors.notice().is_some(), "« � » on a card says nothing of a backup");
 }

@@ -21,6 +21,7 @@ mod common;
 mod attachments;
 mod backups;
 mod concurrency;
+mod damage;
 mod folders;
 mod http;
 mod http_cookies;

@@ -318,10 +318,14 @@ impl eframe::App for App {
                 Input::Engine(EngineEvent::IndexProgress { done, total }) => {
                     self.state.gate.index_progress(done, total);
                 }
-                Input::Engine(EngineEvent::IndexReady) => {
+                Input::Engine(EngineEvent::IndexReady { damaged }) => {
                     self.state.gate.index_ready();
                     // What was listed from the first slice is asked again, whole.
                     self.state.revision.bump();
+                    if damaged {
+                        let said = i18n::Message::new(i18n::keys::errors::PARTLY_UNREADABLE);
+                        self.state.errors.notify(said);
+                    }
                 }
                 Input::Engine(EngineEvent::Socket(event)) => self.state.http.receive_socket(event),
                 Input::Engine(EngineEvent::Console(event)) => {

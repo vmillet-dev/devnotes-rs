@@ -68,7 +68,7 @@ impl CollectionRow {
     fn open(self, vault: &Vault) -> Result<HttpCollection, StorageError> {
         Ok(HttpCollection {
             created_at: instant(&self.id, "createdAt", &self.created_at)?,
-            name: vault.open(&self.name)?,
+            name: vault.read(&self.name),
             position: rank(self.position),
             id: self.id,
         })
@@ -76,34 +76,34 @@ impl CollectionRow {
 }
 
 impl FolderRow {
-    fn open(self, vault: &Vault) -> Result<HttpFolder, StorageError> {
-        Ok(HttpFolder {
-            name: vault.open(&self.name)?,
+    fn open(self, vault: &Vault) -> HttpFolder {
+        HttpFolder {
+            name: vault.read(&self.name),
             position: rank(self.position),
             id: self.id,
             collection_id: self.collection_id,
             parent_id: self.parent_id,
-        })
+        }
     }
 }
 
 impl RequestRow {
     /// An unknown kind or method, written by a newer version, degrades to the default rather
     /// than hiding the request.
-    fn summary(&self, vault: &Vault) -> Result<HttpRequestSummary, StorageError> {
-        Ok(HttpRequestSummary {
+    fn summary(&self, vault: &Vault) -> HttpRequestSummary {
+        HttpRequestSummary {
             id: self.id.clone(),
             collection_id: self.collection_id.clone(),
             folder_id: self.folder_id.clone(),
-            name: vault.open(&self.name)?,
+            name: vault.read(&self.name),
             kind: self.kind.parse().unwrap_or_default(),
             method: self.method.parse().unwrap_or_default(),
             position: rank(self.position),
-        })
+        }
     }
 
     fn open(self, vault: &Vault) -> Result<HttpRequest, StorageError> {
-        let summary = self.summary(vault)?;
+        let summary = self.summary(vault);
         let document = serde_json::from_str(&vault.open(&self.document)?)
             .map_err(|_| StorageError::CorruptRow { id: self.id.clone(), field: "document" })?;
         Ok(HttpRequest {
@@ -185,14 +185,14 @@ pub fn tree(connection: &mut Library) -> Result<HttpTree, StorageError> {
 
     let mut nodes: Branches = HashMap::new();
     for row in folders {
-        let folder = row.open(vault)?;
+        let folder = row.open(vault);
         nodes
             .entry((folder.collection_id.clone(), folder.parent_id.clone()))
             .or_default()
             .push((folder.position, 0, folder.id.clone(), Branch::Folder(folder)));
     }
     for row in &requests {
-        let request = row.summary(vault)?;
+        let request = row.summary(vault);
         nodes
             .entry((request.collection_id.clone(), request.folder_id.clone()))
             .or_default()
@@ -223,23 +223,23 @@ pub fn search_candidates(connection: &mut Library) -> Result<Vec<Candidate>, Sto
         .select(CollectionRow::as_select())
         .load(connection)?
         .into_iter()
-        .map(|row| Ok((row.id.clone(), vault.open(&row.name)?)))
-        .collect::<Result<HashMap<_, _>, StorageError>>()?;
+        .map(|row| (row.id.clone(), vault.read(&row.name)))
+        .collect::<HashMap<_, _>>();
     let folders = http_folders::table
         .select(FolderRow::as_select())
         .load(connection)?
         .into_iter()
         .map(|row| {
-            let folder = row.open(vault)?;
-            Ok((folder.id.clone(), (folder.parent_id, folder.name)))
+            let folder = row.open(vault);
+            (folder.id.clone(), (folder.parent_id, folder.name))
         })
-        .collect::<Result<HashMap<_, _>, StorageError>>()?;
+        .collect::<HashMap<_, _>>();
     let requests = http_requests::table.select(RequestRow::as_select()).load(connection)?;
 
     requests
         .iter()
         .map(|row| {
-            let summary = row.summary(vault)?;
+            let summary = row.summary(vault);
             let url = vault
                 .open(&row.document)
                 .ok()
@@ -958,13 +958,13 @@ pub fn inherited(
         HttpOrigin {
             kind: HttpItemKind::Collection,
             id: collection.id.clone(),
-            name: vault.open(&collection.name)?,
+            name: vault.read(&collection.name),
         },
         open_settings(vault, &collection.id, &collection.settings)?,
     )];
     for folder in folders.into_iter().rev() {
         levels.push((
-            HttpOrigin { kind: HttpItemKind::Folder, id: folder.id.clone(), name: vault.open(&folder.name)? },
+            HttpOrigin { kind: HttpItemKind::Folder, id: folder.id.clone(), name: vault.read(&folder.name) },
             open_settings(vault, &folder.id, &folder.settings)?,
         ));
     }

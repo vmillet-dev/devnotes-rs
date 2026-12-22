@@ -4,6 +4,8 @@
 //! is. ⚠️ The nonce is 96 fresh random bits per seal and never the caller's — reusing one
 //! under the same key breaks GCM outright.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use aes_gcm::Aes256Gcm;
 use aes_gcm::aead::{Aead, KeyInit};
 use argon2::{Algorithm, Argon2, Params, Version};
@@ -52,7 +54,12 @@ pub struct Vault {
     /// Expanded once, not per value: a query opens three fields of every note. Wiped on drop
     /// like the key, through `aes-gcm`'s `zeroize` feature; boxed, being the round keys.
     cipher: Box<Aes256Gcm>,
+    /// [`Self::read`] met a value that does not open.
+    damaged: AtomicBool,
 }
+
+/// What a value that no longer opens reads as, where it is read among others.
+pub const UNREADABLE: &str = "\u{FFFD}";
 
 impl std::fmt::Debug for Vault {
     /// Says nothing: a key that reaches a log is a key that is gone.
@@ -79,7 +86,7 @@ impl Vault {
         let cipher = Aes256Gcm::new_from_slice(key.as_ref())
             .map_err(|_| StorageError::Vault("the key is the wrong size".to_string()))?;
 
-        Ok(Self { key, cipher: Box::new(cipher) })
+        Ok(Self { key, cipher: Box::new(cipher), damaged: AtomicBool::new(false) })
     }
 
     /// Seals this key under another one, for the key file to hold.
@@ -157,6 +164,19 @@ impl Vault {
 
         String::from_utf8(self.open_bytes(&raw)?)
             .map_err(|_| StorageError::Vault("a value opened to something that is not text".to_string()))
+    }
+
+    /// [`Self::open`] for a value read among others: one bit wrong on the disk costs that value,
+    /// never the list it is in. ⚠️ Not for a value the answer is written back from.
+    pub fn read(&self, sealed: &str) -> String {
+        self.open(sealed).unwrap_or_else(|_| {
+            self.damaged.store(true, Ordering::Relaxed);
+            UNREADABLE.to_string()
+        })
+    }
+
+    pub fn has_met_damage(&self) -> bool {
+        self.damaged.load(Ordering::Relaxed)
     }
 }
 

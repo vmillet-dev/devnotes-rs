@@ -47,6 +47,8 @@ It is changed in *Preferences… → Security → Change…*: the new one applie
 
 With *Copy the library at launch* (on by default), {{app}} takes a copy at startup, one a day at most, and keeps the last three: the database, the key that opens it and the attachments. Attachments are linked rather than duplicated: a copy costs barely more than the notes.
 
+A text damaged on the disk shows as “�”, and the rest of the library stays readable. {{app}} tells you as it opens, and keeps the oldest copy for as long as that lasts: it is the one that may still hold it.
+
 *Preferences… → Security → Restore…* replaces the whole library with a copy. Nothing is deleted: the current one is set aside, and you are told where.
 
 > [!TIP]

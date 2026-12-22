@@ -140,16 +140,16 @@ pub fn purge_expired(connection: &mut Library, now: DateTime<Utc>) -> Result<usi
     purge(connection, now)
 }
 
-/// Newest first.
+/// Newest first, less what does not open.
 pub fn list(connection: &mut Library) -> Result<Vec<HistoryItem>, StorageError> {
     let (connection, vault) = connection.split();
-    http_history::table
+    Ok(http_history::table
         .select(Row::as_select())
         .order((http_history::sent_at.desc(), http_history::id.desc()))
         .load(connection)?
         .into_iter()
-        .map(|row| row.open(vault))
-        .collect()
+        .filter_map(|row| Row::open(row, vault).ok())
+        .collect())
 }
 
 pub fn entry(connection: &mut Library, id: &str) -> Result<HistoryEntry, StorageError> {

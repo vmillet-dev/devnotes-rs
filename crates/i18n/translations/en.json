@@ -518,6 +518,7 @@
     "wrongPassphrase": "Wrong passphrase.",
     "locked": "The library is locked.",
     "libraryDamaged": "This library is damaged and cannot be opened.",
+    "partlyUnreadable": "Part of this library is damaged and shows as “�”. One of its backups may still hold it.",
     "setAsideFailed": "The library could not be set aside. Nothing was moved.",
     "passphraseRequired": "This file is protected by a passphrase.",
     "updateFailed": "The update failed. {{app}} remains usable on its current version.",

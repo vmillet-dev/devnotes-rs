@@ -29,13 +29,14 @@ fn open(vault: &Vault, id: String, sealed: &str) -> Result<StoredCookie, Storage
     Ok(StoredCookie { id, cookie })
 }
 
+/// One that does not open is left out: its site sets it again.
 fn read(connection: &mut SqliteConnection, vault: &Vault) -> Result<Vec<StoredCookie>, StorageError> {
-    http_cookies::table
+    Ok(http_cookies::table
         .select((http_cookies::id, http_cookies::cookie))
         .load::<(String, String)>(connection)?
         .into_iter()
-        .map(|(id, sealed)| open(vault, id, &sealed))
-        .collect()
+        .filter_map(|(id, sealed)| open(vault, id, &sealed).ok())
+        .collect())
 }
 
 /// The jar, what has expired left out.

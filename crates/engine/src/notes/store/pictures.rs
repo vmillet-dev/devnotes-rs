@@ -86,10 +86,10 @@ pub fn drawings(connection: &mut SqliteConnection, vault: &Vault) -> Result<Vec<
         .filter(notes::deleted_at.is_null())
         .select((notes::id, notes::title))
         .load(connection)?;
-    let mut drawings = rows
+    let mut drawings: Vec<DrawingRef> = rows
         .into_iter()
-        .map(|(id, title)| Ok(DrawingRef { id, title: vault.open(&title)? }))
-        .collect::<Result<Vec<_>, StorageError>>()?;
+        .map(|(id, title)| DrawingRef { id, title: vault.read(&title) })
+        .collect();
     sort_drawings(&mut drawings);
     Ok(drawings)
 }
