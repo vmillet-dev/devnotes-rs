@@ -23,6 +23,10 @@ drawn by kind (`body.rs`): `code.rs`, `rich.rs`, `checklist.rs`, `calc.rs`, `dra
   typing never waits for the core. They are written when the focus leaves and on **every closing
   path** — Escape, the close button, J/K, another area, the window's exit — through one commit.
   `Edit::changed_from` drops a field that did not move.
+- **Closed, a note goes once what it wrote has answered** (`EditorState::close`, `Leaving`): a few
+  milliseconds, or never if the disk refuses it. It then stays on screen with what was typed, as
+  the message says, and what was to come after it is given up. An exit is held back once; asked
+  again with the text still refused, it goes. A note deleted, or a draft let go, waits for nothing.
 - **What is typed is written as it rests** (`AppState::save_typed`, a second after the last key), and
   at once when the window loses the keyboard or hides: a panic ends the process (D18), so a crash
   takes a second of typing, not the whole of it. ⚠️ The edit goes on: the note shown stays as it

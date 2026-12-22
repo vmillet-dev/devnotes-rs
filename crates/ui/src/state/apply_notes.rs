@@ -6,6 +6,7 @@ use super::{
 };
 use crate::api;
 use crate::backend::Backend;
+use crate::notes::EditorView;
 use crate::notes::destinations::Destination;
 use engine::folders::board::PreviewLines;
 
@@ -233,7 +234,7 @@ impl AppState {
         };
         match done {
             Reversible::Convert { id, .. } if *id == open => self.editor.reseed(&open),
-            Reversible::Deletion { ids, .. } if ids.contains(&open) => self.editor.close(),
+            Reversible::Deletion { ids, .. } if ids.contains(&open) => self.editor.let_go(),
             _ => {}
         }
     }
@@ -476,7 +477,7 @@ impl AppState {
             }
             Editing::Delete => match id {
                 Some(id) => self.notes.delete(backend, vec![id]),
-                None => self.editor.close(),
+                None => self.editor.let_go(),
             },
             Editing::Copy => {
                 if let Some(id) = id {
@@ -800,12 +801,36 @@ impl AppState {
         }
     }
 
-    /// Then what was asked while it was open, if anything.
     pub(super) fn close_editor(&mut self) {
         self.editor.close();
-        if let Some(next) = self.editor_next.take() {
+        self.open_next();
+    }
+
+    /// What was asked while a note was open, once it is let go.
+    fn open_next(&mut self) {
+        if !self.editor.is_open()
+            && let Some(next) = self.editor_next.take()
+        {
             self.open_now(next);
         }
+    }
+
+    /// What the note open wrote, answered. Refused as it closed, the note stays on screen with what
+    /// was typed, and what was to come after it is given up — an exit too, the first time: the
+    /// person was told, and one asked again with the text still refused goes.
+    pub(super) fn adopt_editor(&mut self, backend: &Backend) {
+        if self.notes_view.editor.as_ref().is_some_and(EditorView::is_typed_into) {
+            self.editor.stay();
+        }
+        let held_back = self.editor.adopt(backend, &mut self.revision, &mut self.errors);
+        if held_back == Some(editor::HeldBack::Again) && self.closing_editor {
+            self.editor.let_go();
+        } else if held_back.is_some() {
+            self.editor_next = None;
+            self.closing_editor = false;
+            self.quitting = false;
+        }
+        self.open_next();
     }
 
     /// J and K: the note before or after the one open, in the order the cards are shown.
