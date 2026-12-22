@@ -3,7 +3,9 @@
 //! once. A new note is a draft that writes nothing until it is worth keeping, then is created
 //! once. The editor's fields are drafts of their own, written when typing rests, when they are left
 //! and when the editor closes; a field that did not move is not sent (the reference's `UNCHANGED`).
+//! Closed, the note stays on screen until what it wrote has answered: refused, nothing typed is lost.
 
+use engine::error::{AppError, ErrorCode};
 use engine::notes::checklist::ChecklistItem;
 use engine::notes::drawing::{ByPaper, DrawingPictures, Paper};
 use engine::notes::kind::NoteKind;
@@ -150,6 +152,7 @@ pub struct Opened {
     /// The note as last written while the edit goes on. The one shown stays as it was read until a
     /// field is left: read again under the hand, it would move what is being typed.
     ahead: Option<Note>,
+    leaving: Leaving,
     /// A new note, whose title takes the focus. One that exists leaves the keys to J and K.
     pub new: bool,
 }
@@ -168,6 +171,29 @@ impl Opened {
     pub fn is_draft(&self) -> bool {
         self.id.is_none()
     }
+
+    /// Closed, and waiting for what it wrote to answer.
+    pub fn is_closing(&self) -> bool {
+        matches!(self.leaving, Leaving::Closed | Leaving::ClosedAgain)
+    }
+}
+
+/// How far the note open is on its way out: closed, it goes once what it wrote has answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Leaving {
+    No,
+    Closed,
+    /// What it wrote was refused: it stays on screen until it is closed again.
+    HeldBack,
+    ClosedAgain,
+}
+
+/// A write refused as the note open was closing: it stays on screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeldBack {
+    Once,
+    /// Closed again since, and refused again.
+    Again,
 }
 
 /// A drawing's pictures on their way: read to see whether it has any, then taken. They go to
@@ -217,6 +243,7 @@ impl EditorState {
             id: Some(id),
             reseed: false,
             ahead: None,
+            leaving: Leaving::No,
             new: false,
         });
     }
@@ -249,6 +276,7 @@ impl EditorState {
             id: None,
             reseed: false,
             ahead: None,
+            leaving: Leaving::No,
             new: true,
         });
     }
@@ -278,7 +306,40 @@ impl EditorState {
         self.save(backend, self.sessions, edit);
     }
 
+    /// Closed once what it wrote has answered, which is now when it wrote nothing.
     pub fn close(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.leaving = match open.leaving {
+                Leaving::No | Leaving::Closed => Leaving::Closed,
+                Leaving::HeldBack | Leaving::ClosedAgain => Leaving::ClosedAgain,
+            };
+        }
+        self.leave_once_written();
+    }
+
+    fn leave_once_written(&mut self) {
+        let Some(open) = self.open.as_ref().filter(|open| open.is_closing()) else {
+            return;
+        };
+        let writing = self.writes.iter().any(|(session, _)| *session == open.session)
+            || self.creating.iter().any(|creating| creating.session == open.session);
+        if !writing {
+            self.open = None;
+        }
+    }
+
+    /// Typed into while it was closing: it does not close over that.
+    pub fn stay(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.leaving = match open.leaving {
+                Leaving::No | Leaving::Closed => Leaving::No,
+                Leaving::HeldBack | Leaving::ClosedAgain => Leaving::HeldBack,
+            };
+        }
+    }
+
+    /// Closed at once, whatever it wrote: the note is deleted, or the draft is not wanted.
+    pub fn let_go(&mut self) {
         self.open = None;
     }
 
@@ -537,8 +598,15 @@ impl EditorState {
         }
     }
 
-    /// The writes that answered; each one moves the revision.
-    pub fn adopt(&mut self, backend: &Backend, revision: &mut Revision, errors: &mut ErrorNotifier) {
+    /// The writes that answered; each one moves the revision. A refusal that keeps on screen a note
+    /// that was closing is told.
+    pub fn adopt(
+        &mut self,
+        backend: &Backend,
+        revision: &mut Revision,
+        errors: &mut ErrorNotifier,
+    ) -> Option<HeldBack> {
+        let mut held_back = None;
         let mut created = Vec::new();
         self.creating.retain_mut(|creating| match creating.pending.poll() {
             None => true,
@@ -568,7 +636,7 @@ impl EditorState {
                 }
                 Err(error) => {
                     self.picturing.retain(|entry| entry.session != session);
-                    self.write_again(session);
+                    held_back = held_back.or(self.refused(session, &error));
                     errors.report(keys::errors::NOTE_CREATE_FAILED, &error);
                 }
             }
@@ -586,7 +654,7 @@ impl EditorState {
                 false
             }
         });
-        let mut refused = None;
+        let mut refusals = Vec::new();
         self.writes.retain_mut(|(session, pending)| match pending.poll() {
             None => true,
             Some(Ok(_)) => {
@@ -594,21 +662,31 @@ impl EditorState {
                 false
             }
             Some(Err(error)) => {
-                refused = Some(*session);
                 errors.report(keys::errors::NOTE_SAVE_FAILED, &error);
+                refusals.push((*session, error));
                 false
             }
         });
-        if let Some(session) = refused {
-            self.write_again(session);
+        for (session, error) in refusals {
+            held_back = held_back.or(self.refused(session, &error));
         }
+        self.leave_once_written();
+        held_back
     }
 
-    /// What was refused is not written: the next save sends all that differs from the note read.
-    fn write_again(&mut self, session: u64) {
-        if let Some(open) = self.open.as_mut().filter(|open| open.session == session) {
-            open.ahead = None;
-        }
+    /// What was refused is not written: the next save sends all that differs from the note read, and
+    /// the note stays on screen — unless it is gone, which no text can be written to.
+    fn refused(&mut self, session: u64, error: &AppError) -> Option<HeldBack> {
+        let open = self.open.as_mut().filter(|open| open.session == session)?;
+        open.ahead = None;
+        let held_back = match open.leaving {
+            _ if error.code == ErrorCode::NoteNotFound => return None,
+            Leaving::Closed => HeldBack::Once,
+            Leaving::ClosedAgain => HeldBack::Again,
+            Leaving::No | Leaving::HeldBack => return None,
+        };
+        open.leaving = Leaving::HeldBack;
+        Some(held_back)
     }
 }
 

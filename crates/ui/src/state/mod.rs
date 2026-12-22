@@ -349,7 +349,7 @@ impl AppState {
         // A window left may be put away, and one put away draws no frame to wait for.
         let away = ctx.input(|input| input.viewport().focused == Some(false));
         self.save_typed(backend, if away { f64::INFINITY } else { time });
-        self.editor.adopt(backend, &mut self.revision, &mut self.errors);
+        self.adopt_editor(backend);
         self.editor.update(backend, self.revision, &mut self.errors);
         self.exports.update(&mut self.status, &mut self.errors);
         if self.attachments.wants_row() {

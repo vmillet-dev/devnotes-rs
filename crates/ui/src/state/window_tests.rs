@@ -467,6 +467,58 @@ fn what_is_refused_while_typing_is_said_and_still_to_be_written() {
     assert!(!held.state.editor.is_ahead());
 }
 
+/// What the editor sends as it closes, in one frame.
+fn close_with(held: &mut Held, title: &str) {
+    let session = held.state.editor.opened().unwrap().session;
+    let edit = super::editor::Edit { title: Some(title.to_owned()), ..Default::default() };
+    for asked in [Editing::Save { session, edit }, Editing::Close] {
+        held.state.act(Action::Notes(Notes::Editor(asked)), &held.ctx, &held.backend);
+    }
+    held.settle();
+}
+
+#[test]
+fn a_note_closes_once_what_it_wrote_has_answered() {
+    let (mut held, id) = with_a_note();
+    held.notes(Notes::OpenNote(id.clone()));
+
+    close_with(&mut held, "renamed");
+
+    assert!(!held.state.editor.is_open());
+    assert_eq!(held.note(&id).title, "renamed");
+}
+
+/// The text is on screen still, as what is said of it: nothing else opens over it.
+#[test]
+fn a_note_whose_last_save_is_refused_stays_open_and_the_next_one_waits_no_more() {
+    let (mut held, id) = with_a_note();
+    held.notes(Notes::OpenNote(id.clone()));
+    held.notes(Notes::OpenNote("another".to_owned()));
+    held.close_library();
+
+    close_with(&mut held, "an hour of work");
+
+    assert!(held.failed().is_some());
+    assert_eq!(held.state.editor.open_id(), Some(id.as_str()));
+    assert!(held.state.editor_next.is_none());
+}
+
+/// Told once, the person who quits again with the text still refused is let out.
+#[test]
+fn a_quit_is_held_back_once_by_a_refused_save() {
+    let (mut held, id) = with_a_note();
+    held.notes(Notes::OpenNote(id));
+    held.close_library();
+    for stays in [true, false] {
+        held.state.quitting = true;
+        assert!(!held.state.may_close(), "a note open closes first");
+
+        close_with(&mut held, "an hour of work");
+
+        assert_eq!((held.state.editor.is_open(), held.state.quitting), (stays, !stays));
+    }
+}
+
 #[test]
 fn an_edit_of_a_note_closed_since_or_of_nothing_is_left_alone() {
     let (mut held, id) = with_a_note();
