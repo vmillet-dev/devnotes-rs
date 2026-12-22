@@ -227,7 +227,8 @@ leaves a fresh library without a space.
 - a `VACUUM INTO` of the database, its key file, and `attachments/` **hard-linked**
   (`backup::copies::link_files`) — sealed under the key the copied `vault.json` wraps, so nothing
   is re-sealed;
-- at most one a day, the last three kept (`KEEP`).
+- at most one a day, the last three kept (`KEEP`). One dated after now, taken while the clock was
+  wrong, holds no other off and is the first to go.
 
 A link is safe because an attachment is **never rewritten**: a new one is a new id, a purge only
 unlinks. A file system that refuses links (FAT32, exFAT, some shares) gets a copy. ⚠️ A name
