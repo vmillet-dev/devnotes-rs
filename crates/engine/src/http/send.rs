@@ -25,7 +25,7 @@ use super::scripts::model::ScriptsAnswer;
 use super::scripts::process::Killer;
 use super::settings::{HttpOrigin, Inherited, implied_content_type, switches_off};
 use super::transport::{Limit, Limits, SetBy, Transport};
-use super::{variables, websocket};
+use super::{body, variables, websocket};
 use crate::notes::language::Language;
 
 /// What a request says it comes from when it says nothing: many APIs refuse one that is silent.
@@ -1007,12 +1007,19 @@ async fn send(mut outgoing: Outgoing, changes: Arc<Mutex<Vec<Change>>>) -> Resul
         bytes.extend_from_slice(&chunk);
     }
     let millis = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+    let codings: Vec<&str> = headers
+        .iter()
+        .filter(|header| header.key.eq_ignore_ascii_case("content-encoding"))
+        .map(|header| header.value.as_str())
+        .collect();
+    let (bytes, longer) = body::decompressed(bytes, &codings.join(","), KEPT_LIMIT);
+    let incomplete = incomplete || longer;
     let binary = !is_text(content_type.as_deref(), &bytes);
     let shown = if binary {
         String::new()
     } else {
         // Cut on a character, never inside one.
-        let text = String::from_utf8_lossy(&bytes[..bytes.len().min(SHOWN_LIMIT)]).into_owned();
+        let text = body::text(&bytes[..bytes.len().min(SHOWN_LIMIT)], content_type.as_deref());
         text.trim_end_matches('\u{FFFD}').to_string()
     };
     let cut = binary || bytes.len() > SHOWN_LIMIT || incomplete;

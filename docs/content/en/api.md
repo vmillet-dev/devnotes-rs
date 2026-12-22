@@ -23,7 +23,7 @@ Each request opens in a tab. <kbd>Ctrl Enter</kbd> sends it (or connects the Web
 
 ### The response
 
-The status, the duration and the size, then the body *Formatted* or *Raw*; a JSON also reads as a *Graph* or a *Tree*. Beside it, the *Headers*, the *Cookies* set and the *Timeline* of the exchange. A response is saved to a file or kept as a note.
+The status, the duration and the size, then the body *Formatted* or *Raw*; a JSON also reads as a *Graph* or a *Tree*. A compressed response (gzip, deflate, brotli, zstd) is decompressed, and read in the encoding it names. Beside it, the *Headers*, the *Cookies* set and the *Timeline* of the exchange. A response is saved to a file or kept as a note.
 
 ## Collections and folders
 
