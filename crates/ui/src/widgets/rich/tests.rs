@@ -1,6 +1,7 @@
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use richtext::picture::DRAWING_SOURCE;
+use text::highlight::Token;
 
 use super::*;
 
@@ -23,6 +24,26 @@ fn says<T>(harness: &egui_kittest::Harness<'_, T>, words: &str) -> bool {
         .query_all_by(|node| node.label().or_else(|| node.value()).is_some_and(|said| said.contains(words)))
         .next()
         .is_some()
+}
+
+/// An accent is one character and two bytes: taken for bytes, the ranges after one slid.
+#[test]
+fn colours_stay_on_their_words_after_an_accent() {
+    let p = &crate::theme::tokens::DARK;
+    let tokens = vec![(0..4, Token::String), (5..7, Token::Literal)];
+    let mut job = LayoutJob::default();
+
+    append_coloured(&mut job, p, "\"éa\" 12;", Some(&tokens), &FontId::monospace(font::META));
+
+    let drawn: Vec<_> = job
+        .sections
+        .iter()
+        .map(|section| {
+            (&job.text[section.byte_range.start.0..section.byte_range.end.0], section.format.color)
+        })
+        .filter(|(words, _)| !words.is_empty())
+        .collect();
+    assert_eq!(drawn, [("\"éa\"", p.green), (" ", p.text_0), ("12", p.amber_text), (";", p.text_0)]);
 }
 
 #[test]
