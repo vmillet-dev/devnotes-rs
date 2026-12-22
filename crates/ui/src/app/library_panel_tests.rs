@@ -2,6 +2,7 @@
 //! gate it leaves for.
 
 use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::App;
 use super::tests::{click, count, open_library, present, settle, type_into};
@@ -111,6 +112,46 @@ fn a_deletion_is_named_can_be_taken_back_and_then_erases() {
 
     assert_eq!(count(&harness, "library-row"), 1);
     assert!(harness.state().state().status.latest().is_some());
+}
+
+fn open_note(harness: &mut Harness<'_, App>, title: &str) {
+    harness
+        .get_by(|node| node.author_id() == Some("note-card-open") && node.label().as_deref() == Some(title))
+        .click();
+    settle(harness);
+}
+
+fn code(harness: &Harness<'_, App>) -> String {
+    let body = harness.get_by(|node| node.author_id() == Some("editor-body"));
+    body.accesskit_node().value().unwrap_or_default()
+}
+
+/// An answer is found by the number of the editor that asked, and each library counts from one.
+#[test]
+fn a_note_never_takes_the_text_formatted_in_another_library() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut harness = open_library(directory.path());
+    let language = harness.state().state().language;
+    let title = i18n::translate(language, i18n::keys::notes::samples::format::TITLE, &[]);
+    open_note(&mut harness, &title);
+    let sample = code(&harness);
+    harness.state_mut().state.prettier.format_on_save = true;
+    click(&mut harness, "editor-body");
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness
+        .get_by(|node| node.author_id() == Some("editor-body"))
+        .type_text("const  secret='of the first library'");
+    click(&mut harness, "editor-close");
+    settle(&mut harness);
+
+    libraries_panel(&mut harness);
+    type_into(&mut harness, "library-new-name", "Boulot");
+    click(&mut harness, "library-create");
+    settle(&mut harness);
+    first_launch_gate(&mut harness);
+    open_note(&mut harness, &title);
+
+    assert_eq!(code(&harness), sample);
 }
 
 #[test]
