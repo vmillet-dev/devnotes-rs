@@ -148,6 +148,10 @@ lists, tasks, quotes, tables, links, code blocks (their language in the fence). 
   by `golden/markdown-escape`. A general escaper would turn `{{db_host}}` into no field and
   `a -> b` into `a -&gt; b`. ⚠️ A tab starting a line is written `&#9;`, which Markdown would
   otherwise read as code.
+- **⚠️ A mark is written only where it reads back as one** (`richtext::write`, `Sign`). For
+  Markdown, stars between a sign and a letter are stars: the bold of `HOST=` before `localhost`
+  was read back as `**HOST=**localhost`, in full. The sign leaves the mark (`**HOST**=localhost`),
+  as the spaces at a mark's ends do.
 - **A paste reads the clipboard itself**: egui hands the field the text alone, so the editor asks
   `platform::clipboard` for the page's HTML; formatted HTML goes in as blocks
   (`richtext::from_html`, `golden/html-paste`), an image becomes an attachment, anything else is

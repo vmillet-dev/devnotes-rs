@@ -3,9 +3,12 @@
 //! line on each side, a hard break as two spaces, and typed text escaped by `escape`.
 
 use std::cmp::Reverse;
+use std::ops::Range;
+
+use pulldown_cmark::{Event, Parser, Tag};
 
 use crate::escape::escape;
-use crate::inlines::{Mark, normalize, put, wears};
+use crate::inlines::{Mark, normalize, put, set, wears};
 use crate::model::{Block, Cell, Document, Inline, Item, ListKind, Marks};
 
 /// The narrowest column a table writes, as its separator's `---`.
@@ -173,49 +176,122 @@ fn one_line(content: &[Inline]) -> String {
 }
 
 /// Marked runs: a mark is opened before the first run that wears it and closed after the last.
+/// ⚠️ Stars are a mark against a word alone: written so, the bold of `**HOST=**localhost` is read
+/// back as four stars. The char that keeps a delimiter from being one leaves the mark.
 fn inlines(content: &[Inline]) -> String {
-    let runs = unmarked_edges(content);
-    let mut out = String::new();
-    let mut open: Vec<Mark> = Vec::new();
-    for (at, inline) in runs.iter().enumerate() {
-        let Inline::Text { text, marks } = inline else {
-            close(&mut out, &mut open, 0);
-            out.push_str("  \n");
-            continue;
+    let mut runs = unmarked_edges(content);
+    loop {
+        let written = Written::of(&runs);
+        let Some(misread) = written.signs.iter().find(|sign| !sign.is_read(&written.text)) else {
+            return written.text;
         };
-        let still = open.iter().take_while(|mark| wears(marks, mark)).count();
-        close(&mut out, &mut open, still);
-        let starts_line = out.is_empty() || out.ends_with('\n');
-        let mut opening = worn(marks);
-        opening.retain(|mark| !open.contains(mark));
-        opening.sort_by_key(|mark| Reverse(lasts(&runs[at..], mark)));
-        for mark in opening {
-            out.push_str(delimiter(&mark));
-            open.push(mark);
-        }
-        if marks.code {
-            out.push_str(&code_span(text));
-            continue;
-        }
-        let text = escape(text, starts_line);
-        if marks.link.is_some() {
-            out.push_str(&text.replace(']', "\\]"));
-        } else {
-            out.push_str(&text);
-        }
+        set(&mut runs, misread.against.clone(), &misread.mark, false);
     }
-    close(&mut out, &mut open, 0);
-    out
 }
 
-fn close(out: &mut String, open: &mut Vec<Mark>, still: usize) {
-    for mark in open.drain(still..).rev() {
-        if let Mark::Link(Some(href)) = &mark {
-            out.push_str("](");
-            out.push_str(&address(href));
-            out.push(')');
-        } else {
-            out.push_str(delimiter(&mark));
+/// The delimiter of a mark, where it is written, and the chars of the content it holds on to.
+struct Sign {
+    mark: Mark,
+    at: usize,
+    opens: bool,
+    against: Range<usize>,
+}
+
+impl Sign {
+    /// Whether the reader takes it for one: against what is no space, and where that is a sign,
+    /// only if what stands on the other side is no word.
+    fn is_read(&self, text: &str) -> bool {
+        let own = delimiter(&self.mark);
+        let glyph = if self.mark == Mark::Strike { '~' } else { '*' };
+        let before = text[..self.at].trim_end_matches(glyph).chars().next_back();
+        let after = text[self.at + own.len()..].trim_start_matches(glyph).chars().next();
+        let (inside, outside) = if self.opens { (after, before) } else { (before, after) };
+        inside.is_some_and(|inside| {
+            !inside.is_whitespace()
+                && (self.opens && self.mark == Mark::Strike
+                    || outside.is_none_or(|outside| outside.is_whitespace() || is_sign(outside))
+                    || !is_sign(inside))
+        })
+    }
+}
+
+/// Punctuation or a symbol, as the reader has it: its table is its own, so it is asked.
+fn is_sign(glyph: char) -> bool {
+    let bold = |text: &str| Parser::new(text).any(|event| event == Event::Start(Tag::Strong));
+    if glyph.is_ascii() { glyph.is_ascii_punctuation() } else { !bold(&format!("a**{glyph}b**")) }
+}
+
+/// Runs being written: the marks open, and each delimiter given to them.
+#[derive(Default)]
+struct Written {
+    text: String,
+    open: Vec<Mark>,
+    signs: Vec<Sign>,
+    /// The chars the last run ends on, which what closes after it holds on to.
+    edge: Range<usize>,
+}
+
+impl Written {
+    fn of(runs: &[Inline]) -> Self {
+        let mut written = Self::default();
+        let mut chars = 0;
+        for (at, inline) in runs.iter().enumerate() {
+            let run = chars..chars + inline.len();
+            chars = run.end;
+            let Inline::Text { text, marks } = inline else {
+                written.close(0);
+                written.text.push_str("  \n");
+                continue;
+            };
+            let still = written.open.iter().take_while(|mark| wears(marks, mark)).count();
+            written.close(still);
+            let starts_line = written.text.is_empty() || written.text.ends_with('\n');
+            let mut opening = worn(marks);
+            opening.retain(|mark| !written.open.contains(mark));
+            opening.sort_by_key(|mark| Reverse(lasts(&runs[at..], mark)));
+            // A code span is held on to whole: its backticks stand at its ends.
+            let (first, last) = if marks.code {
+                (run.clone(), run)
+            } else {
+                (run.start..run.start + 1, run.end - 1..run.end)
+            };
+            for mark in opening {
+                written.sign(&mark, true, first.clone());
+                written.open.push(mark);
+            }
+            written.edge = last;
+            if marks.code {
+                written.text.push_str(&code_span(text));
+                continue;
+            }
+            let text = escape(text, starts_line);
+            if marks.link.is_some() {
+                written.text.push_str(&text.replace(']', "\\]"));
+            } else {
+                written.text.push_str(&text);
+            }
+        }
+        written.close(0);
+        written
+    }
+
+    fn sign(&mut self, mark: &Mark, opens: bool, against: Range<usize>) {
+        if !matches!(mark, Mark::Link(_)) {
+            self.signs
+                .push(Sign { mark: mark.clone(), at: self.text.len(), opens, against });
+        }
+        self.text.push_str(delimiter(mark));
+    }
+
+    fn close(&mut self, still: usize) {
+        for mark in self.open.split_off(still).into_iter().rev() {
+            if let Mark::Link(Some(href)) = &mark {
+                self.text.push_str("](");
+                self.text.push_str(&address(href));
+                self.text.push(')');
+            } else {
+                self.sign(&mark, false, self.edge.clone());
+            }
         }
     }
 }
@@ -415,6 +491,26 @@ mod tests {
             (vec![run("", "a"), run("b", " "), run("", "b")], "a b"),
         ] {
             assert_eq!(write(&paragraph(content)), expected);
+        }
+    }
+
+    /// Stars against a sign, a letter on the other side, are read as stars.
+    #[test]
+    fn a_sign_between_a_mark_and_a_word_is_written_outside_the_mark() {
+        for (content, expected) in [
+            (vec![run("b", "HOST="), run("", "localhost")], "**HOST**=localhost"),
+            (vec![run("", "f"), run("i", "(x)"), run("", " y")], "f(*x)* y"),
+            (vec![run("b", "Prix :"), run("", " 3")], "**Prix :** 3"),
+            (vec![run("b", "a:"), run("i", "b")], "**a**:*b*"),
+            (vec![run("b", "x "), run("bc", "a"), run("", "b")], "**x** `a`b"),
+            (vec![run("bs", "ab"), run("", "c")], "~~**a**b~~c"),
+            (vec![run("", "a"), run("b", "="), run("", "b")], "a=b"),
+            (vec![run("b", "un →"), run("", "deux")], "**un** →deux"),
+            (vec![run("", "a"), run("s", "(b)"), run("", " c")], "a~~(b)~~ c"),
+        ] {
+            let markdown = write(&paragraph(content));
+            assert_eq!(markdown, expected);
+            assert_eq!(round(&markdown), markdown, "read back");
         }
     }
 
