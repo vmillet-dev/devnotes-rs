@@ -40,6 +40,7 @@ fn main() -> ExitCode {
     }
 
     let arguments = arguments::read(std::env::args_os().skip(1));
+    let installed = arguments.profile.is_none();
     let Some(locations) = arguments
         .profile
         .map(Locations::inside)
@@ -59,6 +60,10 @@ fn main() -> ExitCode {
         }
     };
     let _logger = logging::start(&locations.logs);
+    // A folder named on the command line keeps the rights it was given.
+    if installed && let Err(error) = paths::keep_private(&locations.profile) {
+        log::warn!("The profile is open to the machine's other accounts: {error}");
+    }
     logging::reveal_in_development();
     #[cfg(feature = "profiling")]
     let _profiler = profiler();

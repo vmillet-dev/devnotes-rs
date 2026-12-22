@@ -74,6 +74,8 @@ The database is checked at every opening. If it is damaged, {{app}} says so inst
 | macOS | `~/Library/Application Support/{{identifier}}/` |
 | Linux | `~/.local/share/{{identifier}}/` |
 
+This folder opens to your account alone: another user of the machine cannot enter it.
+
 Each library lives in `libraries/<id>/`: the database, `vault.json` (the key your phrase opens), the attachments and the backup copies.
 
 > [!WARNING]
