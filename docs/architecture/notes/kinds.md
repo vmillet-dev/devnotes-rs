@@ -205,7 +205,9 @@ It has no field, no revision, no copy and no conversion.
 - **The view is the editor's** (`drawing::camera`, `look`): zoom 10–800 %, pan, never in the
   scene. Wheel pans, Ctrl+wheel or a pinch zooms, Space and a drag pans; `F` fits the whole.
 - **`drawing::Editor` holds every gesture**, in the scene's units, with no egui (`press`, `drag`,
-  `release`), each step read from the objects as they were when the gesture began.
+  `release`), each step read from the objects as they were when the gesture began. It holds their
+  places in the list: an undo while a shape is held takes the gesture back alone, and what changes
+  the list (undo, redo, delete) ends it.
 - **The toolbar**: selection, rectangle, ellipse, diamond, arrow, freehand, text (by their
   letters), six swatches, undo, redo, delete; Escape drops the tool, then the selection, then
   leaves. Export as PNG or SVG (`drawing::export`), the whole export on `compute` since the file
