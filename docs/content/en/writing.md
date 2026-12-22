@@ -27,7 +27,7 @@ A note has a title, a source (the *Context…* it comes from: a tool, a doc, a p
 
 A snippet is highlighted by its language: 142 to choose from, from JSON, TypeScript, Python, Rust, Go or SQL to Shell, PowerShell, YAML, TOML or Elixir, plus plain text. The colours are the same on the card as in the editor. The language menu filters from the keyboard: type the first letters, then <kbd>Enter</kbd>.
 
-The code editor numbers its lines, keeps <kbd>Tab</kbd> in the text to indent, and finds with <kbd>Ctrl F</kbd>, replaces with <kbd>Ctrl H</kbd>. Line wrapping is set in the preferences.
+The code editor numbers its lines, keeps <kbd>Tab</kbd> in the text to indent, and finds with <kbd>Ctrl F</kbd>, replaces with <kbd>Ctrl H</kbd>. Line wrapping is set in the preferences; a line over 2,000 characters, a minified file’s for one, goes on under itself either way.
 
 ### Formatting with Prettier
 

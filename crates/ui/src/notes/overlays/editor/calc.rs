@@ -19,7 +19,7 @@ use crate::state::AppState;
 use crate::theme::icons::Icon;
 use crate::theme::palette;
 use crate::theme::tokens::Palette;
-use crate::widgets::editor::{Completion, Editor, EditorView, Row};
+use crate::widgets::editor::{Completion, Editor, EditorView, Row, Stretch};
 use crate::widgets::{self, IconButton};
 
 /// What is computed once the hand pauses.
@@ -153,7 +153,12 @@ struct Field {
 
 fn sheet_field(ui: &mut Ui, view: &mut CalcView, sheet: Option<&CalcSheet>, language: Language) -> Field {
     let p = palette(ui.ctx());
-    let colours = |line: usize, text: &str| colours_of(p, sheet, line, text);
+    // The core's spans count from the line's start: a calculation too long for one stretch, of
+    // two thousand characters, is plain past it.
+    let colours = |stretch: &Stretch| match stretch.columns.start {
+        0 => colours_of(p, sheet, stretch.line, &stretch.text),
+        _ => Vec::new(),
+    };
     let label = i18n::translate(language, keys::calc::editor::LABEL, &[]);
     let hint = i18n::translate(language, keys::calc::editor::PLACEHOLDER, &[]);
     let text = view.text();

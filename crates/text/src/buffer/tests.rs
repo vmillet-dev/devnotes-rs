@@ -201,6 +201,10 @@ fn lines_are_counted_as_an_editor_does() {
     assert_eq!([buffer.line(0), buffer.line(1), buffer.line(2)], ["a", "bé", ""]);
     assert_eq!([0, 1, 2].map(|line| buffer.line_start(line)), [0, 3, 6]);
     assert_eq!([0, 1, 2].map(|line| buffer.line_end(line)), [1, 5, 6]);
+    assert_eq!(
+        [0, 1, 2].map(|line| buffer.line_len(line)),
+        [0, 1, 2].map(|at| buffer.line(at).chars().count())
+    );
     assert_eq!([0, 3, 5, 6, 99].map(|at| buffer.line_of(at)), [0, 1, 1, 2, 2]);
     assert!(Buffer::new("").is_empty() && !buffer.is_empty());
 }
