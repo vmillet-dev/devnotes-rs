@@ -82,6 +82,10 @@ impl EditorView {
         ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(SAVE_AFTER));
     }
 
+    pub(crate) fn is_typed_into(&self) -> bool {
+        self.typed_at.is_some()
+    }
+
     /// What is typed in `session` and not written yet, once it has rested by `now`.
     pub(crate) fn take_typed(&mut self, session: u64, note: &DisplayNote, now: f64) -> Option<Edit> {
         if self.session != session {
@@ -200,6 +204,10 @@ pub(crate) fn show(
     ctx.data_mut(|data| data.insert_temp(typing_id, focused));
     if escaped && state.settings.editor_fullscreen {
         actions.push(editor(Editing::Fullscreen(false)));
+        return;
+    }
+    // Closed already, it waits for what it wrote.
+    if open.is_closing() {
         return;
     }
     if closed || escaped || state.closing_editor || state.editor_next.is_some() {

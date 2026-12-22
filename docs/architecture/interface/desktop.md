@@ -115,7 +115,8 @@ as « Quit » always does (`AppState::quitting`). The preferences say which, and
 shows no icon gets a note (`AppState::tray_shown`, read from the tray each frame).
 
 ⚠️ A hidden window draws nothing, so a close held for a question (requests not saved, the
-editor's draft) brings the window up first.
+editor's draft) brings the window up first. An exit whose note could not be saved stops there once
+(→ "Editing a note").
 
 `App::on_exit`, in this order:
 
