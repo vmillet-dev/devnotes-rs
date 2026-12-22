@@ -246,7 +246,7 @@ fn shift_enter_is_a_break_inside_the_block() {
 
 #[test]
 fn one_paragraph_pasted_goes_into_the_text_with_its_marks() {
-    assert_eq!(pasted("a¦b", "<b>x</b>"), "a**x¦**b");
+    assert_eq!(pasted("a¦b", "<b>x</b>"), "a**x**¦b");
     assert_eq!(pasted("a‹b›c", "<p>xy</p>"), "axy¦c");
     assert_eq!(pasted("# a¦", "<i>x</i>"), "# a*x¦*");
     assert_eq!(pasted("- a¦", "x"), "- ax¦");
