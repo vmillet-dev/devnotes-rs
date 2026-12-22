@@ -377,23 +377,29 @@ pub(crate) fn decode(uri: &str) -> Option<ColorImage> {
     picture(head.strip_prefix("data:")?, &bytes)
 }
 
+/// The side past which a picture is drawn smaller. ⚠️ A graphics card takes no texture past 8 192
+/// px, and handing it one ends the process; an SVG's size is its own word.
+const LARGEST_SIDE: u16 = 4096;
+
 /// The bytes of an image of type `mime`, as pixels; `None` for anything else.
 fn picture(mime: &str, bytes: &[u8]) -> Option<ColorImage> {
     if mime == "image/svg+xml" {
         return decode_svg(bytes);
     }
-    let image = image::load_from_memory(bytes).ok()?.into_rgba8();
+    let mut image = image::load_from_memory(bytes).ok()?;
+    let largest = u32::from(LARGEST_SIDE);
+    if image.width().max(image.height()) > largest {
+        image = image.resize(largest, largest, image::imageops::FilterType::Triangle);
+    }
+    let image = image.into_rgba8();
     let size = [usize::try_from(image.width()).ok()?, usize::try_from(image.height()).ok()?];
     Some(ColorImage::from_rgba_unmultiplied(size, image.as_raw()))
 }
 
-/// The side past which an SVG is drawn smaller: the size it declares is its own word.
-const LARGEST_SIDE: f32 = 4096.0;
-
 fn decode_svg(bytes: &[u8]) -> Option<ColorImage> {
     let tree = resvg::usvg::Tree::from_data(bytes, &resvg::usvg::Options::default()).ok()?;
     let declared = tree.size();
-    let scale = (LARGEST_SIDE / declared.width().max(declared.height())).min(1.0);
+    let scale = (f32::from(LARGEST_SIDE) / declared.width().max(declared.height())).min(1.0);
     let size = declared.scale_by(scale)?.to_int_size();
     let mut pixmap = resvg::tiny_skia::Pixmap::new(size.width(), size.height())?;
     resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
@@ -446,6 +452,22 @@ mod tests {
         let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>"#;
         let uri = format!("data:image/svg+xml;base64,{}", BASE64.encode(svg));
         assert_eq!(decode(&uri).unwrap().size, [4, 3]);
+    }
+
+    /// A whole page captured, or a panorama: past what a graphics card takes, it closed the window.
+    #[test]
+    fn an_image_past_the_largest_side_is_drawn_within_it() {
+        let decoded = |width: u32, height: u32| {
+            let mut png = std::io::Cursor::new(Vec::new());
+            let image = image::RgbImage::new(width, height);
+            image.write_to(&mut png, image::ImageFormat::Png).unwrap();
+            let uri = format!("data:image/png;base64,{}", BASE64.encode(png.into_inner()));
+            decode(&uri).unwrap().size
+        };
+
+        assert_eq!(decoded(80, 8192), [40, 4096]);
+        assert_eq!(decoded(16_384, 3), [4096, 1]);
+        assert_eq!(decoded(4096, 2), [4096, 2]);
     }
 
     #[test]
