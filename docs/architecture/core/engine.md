@@ -160,6 +160,10 @@ restore, a field filled, a priority: none touches it, since the canvas sorts on 
 | `synchronous = NORMAL`                | a power cut can cost the last transaction, never the file                                    |
 | `mmap_size` 1 GiB, 64 MiB once filled | pages read in place; ⚠️ a file truncated under the mapping is a `SIGBUS`, so nothing moves a library's files while it is open |
 
+**A statement binds up to 250 000 values** (`SQLITE_MAX_VARIABLE_NUMBER`, set in
+`.cargo/config.toml` as SQLite is compiled): an action on a whole library binds each note's id, and
+the default, 32 766, refused it past that many notes.
+
 ⚠️ **Every open runs `db::quick_check` before the migrations**: they write, and writing over a
 damaged file is how a salvageable one is lost. A failure is `ErrorCode::LibraryDamaged`, and the
 gate offers to set the library aside (→ "Damaged or forgotten: a library set aside").
