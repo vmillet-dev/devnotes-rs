@@ -31,7 +31,10 @@ key can produce an installable update. Every release has been signed with the sa
   installer and ends the process there and then, so everything is written and the library closed
   before it is called (→ "Closing is not quitting"); under Linux a detached shell waits for the
   process to be gone before starting the new `AppImage`, which beside it would find the profile
-  taken.
+  taken. **What is not installed comes back as it was**, with `--update-failed`
+  (`updater::NOT_INSTALLED`): the window had closed for the installer, and the application says why
+  it is still on its version. That process waits for the profile, ten seconds at most, where a
+  second launch would hand over to the one leaving.
 - **A failed check is silent; a failed install is not.** Offline, behind a proxy, the check at
   launch fails every morning — a banner there would be a daily reproach about something the user
   cannot act on. A check asked from the About menu says all three outcomes, « nothing to do »

@@ -36,6 +36,19 @@ fn with_no_updater_the_menu_offers_no_check() {
     assert!(!present(&harness, "about-check-updates"));
 }
 
+/// The window had closed for the installer: come back as it was, it says why.
+#[test]
+fn an_update_that_was_not_installed_is_said_once_the_application_is_back() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut startup = super::tests::startup(directory.path());
+    startup.update_failed = true;
+    let harness = crate::testing::harness().build_eframe(|cc| App::new(cc, startup).unwrap());
+
+    let state = harness.state().state();
+    let said = state.errors.notice().unwrap().text(state.language);
+    assert!(said.contains(engine::app_info::METADATA.name), "{said}");
+}
+
 #[test]
 fn the_check_says_when_there_is_nothing_new() {
     let directory = tempfile::tempdir().unwrap();
