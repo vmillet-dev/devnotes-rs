@@ -279,7 +279,8 @@ profile, not the system's temporary folder: that one is shared with every accoun
   (version, algorithm, cost, salt) in the clear, and `bundle.sealed` **in place of**
   `bundle.json`, never beside it. Attachments are resealed under the export's key.
 - **⚠️ An unprotected export is still written, in the clear.** The interface asks which one it
-  is about to write (`gate::prompt`) and the report says which it wrote. `export_is_protected`
+  is about to write (`gate::prompt`) and the report says which it wrote, and how many attachments
+  were left out, their file missing or not opened by the key. `export_is_protected`
   lets the import ask for the phrase before it starts; a refused phrase asks again.
 - **Old files still import**: `file::read` sniffs the zip magic and falls back on a whole-file
   JSON, so the import's picker offers `json` beside the extension. `FORMAT_VERSION` moves only

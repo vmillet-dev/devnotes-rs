@@ -128,15 +128,10 @@ fn archive(
     for record in records {
         let name = record.stored_name();
 
-        // A record whose file is missing leaves the export rather than failing it; the import
-        // reports it as `attachments_missing`.
-        let Ok(sealed) = std::fs::read(source.join(&name)) else {
-            continue;
-        };
-
-        // One that cannot be opened is left out and counted: the export is the one copy that
-        // needs no passphrase, and a damaged file must not cost it.
-        let Ok(plain) = library.open_bytes(&sealed) else {
+        // One whose file is missing or does not open is left out and counted: the export is the
+        // one copy that needs no passphrase, and a damaged file must not cost it.
+        let sealed = std::fs::read(source.join(&name)).ok();
+        let Some(plain) = sealed.and_then(|sealed| library.open_bytes(&sealed).ok()) else {
             unreadable += 1;
             continue;
         };
@@ -489,7 +484,7 @@ mod tests {
             write(&scratch.export, &bundle(vec![missing, damaged]), &scratch.attachments, &library(), None)
                 .unwrap();
 
-        assert_eq!((report.attachments, report.attachments_unreadable), (0, 1));
+        assert_eq!((report.attachments, report.attachments_unreadable), (0, 2));
         assert_eq!(entries(&scratch.export), ["bundle.json"]);
     }
 
