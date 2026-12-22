@@ -23,6 +23,9 @@ pub(crate) fn pointer(ui: &Ui, response: &Response, editor: &mut Editor, frame: 
     };
     let at = geometry::hit(ui, &editor.buffer, &editor.lines, pos, frame);
     let shift = ui.input(|input| input.modifiers.shift);
+    // A tap on a touchpad comes whole in one frame: let go of already, it is a click.
+    let pressed = ui.input(|input| input.pointer.primary_pressed())
+        && (response.is_pointer_button_down_on() || response.clicked());
     if response.triple_clicked() {
         let line = editor.buffer.line_of(at);
         let end = if line + 1 < editor.buffer.line_count() {
@@ -41,7 +44,7 @@ pub(crate) fn pointer(ui: &Ui, response: &Response, editor: &mut Editor, frame: 
         editor
             .buffer
             .select(Selection { anchor: start + word.start, head: start + word.end });
-    } else if ui.input(|input| input.pointer.primary_pressed()) && response.is_pointer_button_down_on() {
+    } else if pressed {
         editor.buffer.move_to(at, shift);
         response.request_focus();
     } else if response.dragged() {

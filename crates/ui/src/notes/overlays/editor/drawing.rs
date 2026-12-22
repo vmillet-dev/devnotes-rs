@@ -409,10 +409,11 @@ fn stage(ui: &mut Ui, view: &DrawingView, title: &str, language: Language) -> Re
 }
 
 fn pointer(ui: &Ui, view: &mut DrawingView, stage: &Response) {
-    let (pressed, released, at, shift) = ui.input(|input| {
+    let (pressed, released, down, at, shift) = ui.input(|input| {
         (
             input.pointer.primary_pressed(),
             input.pointer.primary_released(),
+            input.pointer.primary_down(),
             input.pointer.latest_pos(),
             input.modifiers.shift,
         )
@@ -423,6 +424,10 @@ fn pointer(ui: &Ui, view: &mut DrawingView, stage: &Response) {
         leave_text(view);
         stage.request_focus();
         view.editor.press(scene, shift);
+        // A tap on a touchpad comes whole in one frame.
+        if !down {
+            view.editor.release(scene);
+        }
     } else if released {
         view.editor.release(scene);
     } else if stage.is_pointer_button_down_on() {

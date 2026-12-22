@@ -439,6 +439,24 @@ fn a_press_puts_the_caret_on_the_nearer_side_of_the_character() {
     }
 }
 
+/// Pressed and let go in one frame, as a touchpad's tap comes.
+#[test]
+fn a_tap_puts_the_caret_and_gives_the_text_the_keys() {
+    let mut harness = screen("abc\ndef");
+    harness.run();
+    let at = point(&harness, "def", 2, 0.1);
+    harness.event(Event::PointerMoved(at));
+    harness.run();
+    let button = egui::PointerButton::Primary;
+    let tap = [true, false].map(|pressed| Event::PointerButton { pos: at, button, pressed, modifiers: NONE });
+    harness.input_mut().events.extend(tap);
+    harness.run();
+    harness.input_mut().events.push(Event::Text("x".to_owned()));
+    harness.run();
+
+    assert_shows(&harness, "abc\ndex|f", "typed where it was tapped");
+}
+
 #[test]
 fn a_press_with_shift_stretches_the_selection_to_it() {
     let mut harness = opened_at("a|bcdef");
