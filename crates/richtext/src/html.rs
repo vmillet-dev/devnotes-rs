@@ -12,6 +12,7 @@ use html5ever::tokenizer::{
 
 use crate::inlines;
 use crate::model::{Block, Cell, Document, Inline, Item, ListKind, Marks};
+use crate::read::MAX_DEPTH;
 
 /// What the clipboard's page wrote that a Note keeps formatted (the reference's `formatted()`):
 /// emphasis, a link, a heading, a list, a quote or a table — and no code, which pastes as text.
@@ -126,11 +127,19 @@ struct Builder {
     worn: Vec<(String, Marks)>,
     /// Inside `head`, `style` or `script`: nothing shown.
     hidden: u32,
+    /// Quotes and lists opened past `MAX_DEPTH`, read as what is around them.
+    flattened: u32,
 }
 
 impl Default for Builder {
     fn default() -> Self {
-        Self { open: vec![Open::Blocks(Vec::new())], marks: Marks::default(), worn: Vec::new(), hidden: 0 }
+        Self {
+            open: vec![Open::Blocks(Vec::new())],
+            marks: Marks::default(),
+            worn: Vec::new(),
+            hidden: 0,
+            flattened: 0,
+        }
     }
 }
 
@@ -152,6 +161,7 @@ impl Builder {
                 let level = name[1..].parse().unwrap_or(1);
                 self.start(Open::Text { level, content: Vec::new() });
             }
+            "ul" | "ol" | "blockquote" if self.depth() == MAX_DEPTH => self.flattened += 1,
             "ul" | "ol" => {
                 let kind = if name == "ol" { ListKind::Ordered { start: 1 } } else { ListKind::Bullet };
                 self.start(Open::List { kind, items: Vec::new() });
@@ -174,6 +184,11 @@ impl Builder {
             "br" => self.line_break(),
             _ => self.wear(name, href, style),
         }
+    }
+
+    fn depth(&self) -> usize {
+        let nests = |open: &&Open| matches!(open, Open::Quote(_) | Open::List { .. });
+        self.open.iter().filter(nests).count()
     }
 
     /// An inline tag's marks, kept until it closes.
@@ -207,6 +222,7 @@ impl Builder {
     fn close_tag(&mut self, name: &str) {
         match name {
             "head" | "style" | "script" | "title" => self.hidden = self.hidden.saturating_sub(1),
+            "ul" | "ol" | "blockquote" if self.flattened > 0 => self.flattened -= 1,
             "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "li" | "blockquote"
             | "pre" | "table" | "tr" | "td" | "th" => self.close_until(name),
             _ => {
