@@ -1080,6 +1080,35 @@ fn a_redirect_to_another_host_carries_neither_a_cookie_nor_the_authorization() {
     assert_eq!(header_of(&there[1], "cookie"), None);
 }
 
+/// As its `Authorization`: with every hop on the host it was typed for, and no other.
+#[test]
+fn a_redirect_to_another_host_does_not_carry_the_api_key() {
+    let session = Session::open();
+    let (elsewhere, landed) = serve(1, |_, _| response("200 OK", &[], b"there"));
+    let (port, seen) = serve(2, move |seen, _| {
+        let to = if seen.head.starts_with("GET /first ") {
+            "/second".to_owned()
+        } else {
+            format!("http://localhost:{elsewhere}/landing")
+        };
+        response("302 Found", &[("Location", to.as_str())], b"")
+    });
+    let mut sent = request(&format!("http://127.0.0.1:{port}/first"));
+    sent.document.auth = RequestAuth::ApiKey {
+        name: "X-Api-Key".to_string(),
+        value: "s3cret".to_string(),
+        place: KeyPlace::Header,
+    };
+
+    send(&session, sent).unwrap();
+
+    for _ in ["first", "second"] {
+        let here = seen.recv().unwrap();
+        assert_eq!(header_of(&here, "x-api-key").as_deref(), Some("s3cret"));
+    }
+    assert_eq!(header_of(&landed.recv().unwrap(), "x-api-key"), None);
+}
+
 #[test]
 fn the_delay_is_the_whole_chain_s() {
     let session = Session::open();

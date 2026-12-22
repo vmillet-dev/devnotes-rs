@@ -741,7 +741,18 @@ struct Hop {
     url: Url,
     /// Without the jar's `Cookie`, read again for each hop's own URL.
     headers: Vec<(String, String)>,
+    /// Those of them that carry a secret, by name: another host does not get them.
+    secrets: Vec<String>,
     body: OutgoingBody,
+}
+
+/// The API key's header, and any a secret variable is written in.
+fn secret_headers(outgoing: &Outgoing) -> Vec<String> {
+    let carries = |(name, value): &&(String, String)| {
+        outgoing.secrets.contains(&name.to_ascii_lowercase())
+            || variables::hide(value, &outgoing.secret_values) != *value
+    };
+    outgoing.headers.iter().filter(carries).map(|(name, _)| name.clone()).collect()
 }
 
 /// What a redirect to another host does not carry over, as a browser drops them.
@@ -770,8 +781,8 @@ fn referer(from: &Url, to: &Url) -> Option<String> {
 impl Hop {
     /// The request a redirect asks for, or `None` when the answer is not one to follow. The
     /// client's own rules, kept: a 301, 302 or 303 becomes a `GET` without its body, a 307 or
-    /// 308 keeps both; another host gets neither the `Authorization` nor a typed `Cookie`; a
-    /// `Location` is read against the URL that answered.
+    /// 308 keeps both; another host gets neither the `Authorization`, nor a typed `Cookie`, nor a
+    /// header that carries a secret; a `Location` is read against the URL that answered.
     fn after(&self, status: u16, headers: &[KeyValue]) -> Option<Self> {
         let keeps_body = match status {
             301..=303 => false,
@@ -783,8 +794,13 @@ impl Hop {
         if !matches!(url.scheme(), "http" | "https") {
             return None;
         }
-        let mut next =
-            Self { method: self.method.clone(), url, headers: self.headers.clone(), body: self.body.clone() };
+        let mut next = Self {
+            method: self.method.clone(),
+            url,
+            headers: self.headers.clone(),
+            secrets: self.secrets.clone(),
+            body: self.body.clone(),
+        };
         if !keeps_body {
             next.body = OutgoingBody::None;
             without(&mut next.headers, &OF_THE_BODY);
@@ -796,6 +812,7 @@ impl Hop {
             || next.url.port_or_known_default() != self.url.port_or_known_default()
         {
             without(&mut next.headers, &NOT_ACROSS_HOSTS);
+            next.headers.retain(|(name, _)| !self.secrets.contains(name));
         }
         without(&mut next.headers, &["referer"]);
         if let Some(referer) = referer(&self.url, &next.url) {
@@ -958,6 +975,7 @@ async fn send(mut outgoing: Outgoing, changes: Arc<Mutex<Vec<Change>>>) -> Resul
     };
     let hop = Hop {
         method: wire_method(outgoing.method),
+        secrets: secret_headers(&outgoing),
         url: outgoing.url,
         headers: outgoing.headers,
         body: outgoing.body,
@@ -1796,6 +1814,7 @@ mod tests {
                 .iter()
                 .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
                 .collect(),
+            secrets: Vec::new(),
             body: OutgoingBody::Bytes(b"{}".to_vec()),
         }
     }
@@ -1806,6 +1825,22 @@ mod tests {
 
     fn names(hop: &Hop) -> Vec<&str> {
         hop.headers.iter().map(|(name, _)| name.as_str()).collect()
+    }
+
+    /// What a redirect to another host leaves behind, whoever wrote the header.
+    #[test]
+    fn a_header_carries_a_secret_when_it_is_the_key_s_or_has_a_secret_variable_in_it() {
+        let key = RequestAuth::ApiKey {
+            name: "X-Api-Key".to_string(),
+            value: "k3y".to_string(),
+            place: KeyPlace::Header,
+        };
+        let mut held = RequestDocument { auth: key, ..document("https://shop.test/") };
+        held.headers = vec![row("X-Session", "v1 t0k3n"), row("X-Trace", "1")];
+        let mut outgoing = post(&held, &inherit(&[])).unwrap();
+        outgoing.secret_values = vec![("token".to_string(), "t0k3n".to_string())];
+
+        assert_eq!(secret_headers(&outgoing), ["X-Session", "X-Api-Key"]);
     }
 
     /// The client's own rules, kept now that a hop is ours: a 301, 302 or 303 becomes a `GET`

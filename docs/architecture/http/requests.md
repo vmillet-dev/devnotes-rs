@@ -109,8 +109,9 @@ outside it, and sends with `reqwest` on rustls (the platform's verifier, the sys
   `Set-Cookie` goes through the jar's rules as it arrives (`cookies::received`, `cookies::apply`
   on the copy read in the job), and each hop is sent the line the jar gives **for its own URL**.
   `Hop::after` holds what a browser does, one rule a test: 301/302/303 become a `GET` without a
-  body, 307/308 send both again; another host or port gets no `Authorization` nor typed `Cookie`; a
-  `Referer` never goes from `https` to `http`. The delay is the whole chain's.
+  body, 307/308 send both again; another host or port gets no `Authorization`, no typed `Cookie` and
+  no header that carries a secret (`secret_headers`: the API key's, and any a secret variable is
+  written in); a `Referer` never goes from `https` to `http`. The delay is the whole chain's.
 - **A failure is a code** — the variable, the URL, the name not resolving, refused, TLS, timeout,
   too many redirects, an unreadable file, cancelled — read off reqwest's error and its chain of
   causes (`send::cause_of`). ⚠️ `io::Error::source` skips the error it wraps, where rustls puts its
