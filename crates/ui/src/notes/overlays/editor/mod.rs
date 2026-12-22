@@ -66,7 +66,7 @@ pub(crate) struct EditorView {
     fields: fields::FieldsView,
     format: format::FormatView,
     /// The attachment whose cross was clicked once.
-    removing: Option<String>,
+    asked_of_file: Option<attachments::Asking>,
     tag: String,
     /// The title takes the focus at the next frame: a new note, or F2.
     pub(crate) focus_title: bool,
@@ -107,7 +107,7 @@ impl EditorView {
             drawing: (note.kind == NoteKind::Drawing).then(|| drawing::DrawingView::open(&note.content)),
             fields: fields::FieldsView::of(note),
             format: format::FormatView::default(),
-            removing: None,
+            asked_of_file: None,
             tag: String::new(),
             focus_title: open.new,
             confirming_delete: false,
