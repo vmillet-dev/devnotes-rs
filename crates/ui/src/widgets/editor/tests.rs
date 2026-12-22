@@ -238,6 +238,39 @@ fn a_page_goes_as_far_as_the_text_shown() {
     assert!(!harness.state().editor.buffer.selection().is_empty());
 }
 
+/// Keys that one frame hands over, as a slow one does.
+fn pressed_together(harness: &mut Harness<'_, Screen>, keys: [Key; 2]) {
+    let events =
+        keys.map(|key| Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: NONE });
+    harness.input_mut().events.extend(events);
+    harness.run();
+}
+
+/// An arrow reads the lines as the key before it left them.
+#[test]
+fn an_arrow_follows_an_edit_of_the_same_frame() {
+    for (before, edit, arrow, after) in [
+        ("a\nb\n|c", Key::Backspace, Key::ArrowDown, "a\nbc|"),
+        ("[a\nb\nc]", Key::Delete, Key::PageDown, "|"),
+        ("ab|c", Key::Enter, Key::ArrowUp, "|ab\nc"),
+    ] {
+        let mut harness = opened_at(before);
+        pressed_together(&mut harness, [edit, arrow]);
+        assert_shows(&harness, after, "both keys, in their order");
+    }
+}
+
+/// Cut short, a long line has fewer stretches than the last frame drew.
+#[test]
+fn a_page_down_follows_a_long_line_cut_short_in_the_same_frame() {
+    let mut harness = screen(&one_line(9_000));
+    harness.state_mut().wrap = true;
+    focus(&mut harness);
+    select(&mut harness, 100, 9_000);
+    pressed_together(&mut harness, [Key::Delete, Key::PageDown]);
+    assert_eq!(caret(&harness), 100);
+}
+
 /// Ctrl+Z is the text's and Ctrl+S the window's (D14).
 #[test]
 fn a_key_the_text_takes_is_not_left_to_the_window() {

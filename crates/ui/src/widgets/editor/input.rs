@@ -87,6 +87,7 @@ pub(crate) fn keyboard(ui: &Ui, editor: &mut Editor, keys: &Keys<'_>, frame: &Fr
         };
         handled.push(true);
         if let Some(line) = edited {
+            editor.lines.forget_from(line);
             first = Some(first.map_or(line, |first| first.min(line)));
             editor.goal_x = None;
         }
@@ -213,6 +214,8 @@ fn home_or_end(buffer: &text::Buffer, head: usize, direction: Direction) -> usiz
 
 /// Up or down by `dy`, at the column the caret had when it started moving.
 fn vertical(ui: &Ui, editor: &mut Editor, dy: f32, extend: bool, frame: &Frame) {
+    // An edit of the same frame may have come before.
+    editor.lines.measure(&editor.buffer, frame);
     let head = editor.buffer.selection().head;
     let caret = geometry::caret_rect(ui, &editor.buffer, &editor.lines, head, frame);
     let x = *editor.goal_x.get_or_insert(caret.left());

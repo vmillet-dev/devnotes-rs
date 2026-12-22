@@ -386,7 +386,8 @@ impl RichEditor {
         let rect = laid_rect(target);
         let y = y.clamp(rect.top() + 1.0, rect.bottom() - 1.0);
         let offset = target.galley.cursor_from_pos(pos2(x, y) - target.origin).index.0;
-        let head = Position { path: target.path.clone(), offset };
+        // An edit of the same frame may have taken away what the last one laid out.
+        let head = tree::clamp(&self.document, &Position { path: target.path.clone(), offset });
         let goal = self.goal_x;
         self.move_head(head, extend);
         self.goal_x = goal;
@@ -779,7 +780,7 @@ fn line_edge(view: &mut RichEditor, end: bool, modifiers: Modifiers) {
     let caret = laid.galley.pos_from_cursor(CCursor::new(head.offset));
     let x = if end { f32::INFINITY } else { f32::NEG_INFINITY };
     let offset = laid.galley.cursor_from_pos(egui::vec2(x, caret.center().y)).index.0;
-    view.move_head(Position { offset, ..head }, modifiers.shift);
+    view.move_head(tree::clamp(&view.document, &Position { offset, ..head }), modifiers.shift);
 }
 
 /// Tab walks a table's cells, indents code, nests an item under the one above; Shift+Tab goes

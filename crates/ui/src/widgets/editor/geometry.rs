@@ -42,7 +42,8 @@ pub struct Stretch {
 
 /// The `char`s of the `nth` stretch, within its line.
 pub(crate) fn columns(buffer: &Buffer, line: usize, nth: usize) -> Range<usize> {
-    nth * LONGEST..((nth + 1) * LONGEST).min(buffer.line_len(line))
+    let length = buffer.line_len(line);
+    (nth * LONGEST).min(length)..((nth + 1) * LONGEST).min(length)
 }
 
 /// The lines' heights, known or estimated, and where each one starts.

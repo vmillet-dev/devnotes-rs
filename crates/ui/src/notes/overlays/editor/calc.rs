@@ -96,7 +96,6 @@ fn gave_a_value(sheet: &CalcSheet, line: u32) -> bool {
     matches!(row_of(sheet, line), Some(CalcLine::Value { .. }))
 }
 
-/// What a frame of the sheet did.
 pub(super) fn show(
     ui: &mut Ui,
     view: &mut CalcView,
