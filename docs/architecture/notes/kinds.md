@@ -138,6 +138,9 @@ lists, tasks, quotes, tables, links, code blocks (their language in the fence). 
   byte (`golden/markdown`). What the schema does not hold is read as what it shows: raw HTML as
   its text, a bare `https://` address as a link to itself. ⚠️ A Note opened and left is written
   back untouched: the Markdown is rewritten only once something changed.
+- **⚠️ Quotes and lists nest 64 deep at most** (`read::MAX_DEPTH`), from Markdown as from a page's
+  HTML: every walk over the tree is recursive, its drawing included, and the main thread has 1 MB of
+  stack under Windows. What is deeper is read as paragraphs of the last level kept.
 - **Editing is `richtext::edit`'s**, the view `overlays::editor::rich`'s, drawn by `widgets::rich`.
   A caret is a path to a leaf (a paragraph, a heading, a cell, a code block) and a `char` offset.
   Enter in an empty item leaves the list, Backspace at an item's start lifts it, Tab nests it. A

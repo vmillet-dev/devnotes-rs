@@ -44,13 +44,13 @@ struct Reader {
     marks: Marks,
     /// Emphasis can nest in itself: `*a *b* c*`.
     depth: [u32; 3],
-    /// Quotes opened past `MAX_QUOTES`, read as the one around them.
+    /// Quotes, lists and items opened past `MAX_DEPTH`, read as what is around them.
     flattened: usize,
 }
 
-/// Each level is a frame of every walk over the tree, and of its drop: an imported Note
-/// quoted thousands deep would overflow the stack.
-const MAX_QUOTES: usize = 64;
+/// How deep quotes and lists nest. Each level is a frame of every walk over the tree, of its
+/// drawing and of its drop: a Note imported or pasted thousands deep would overflow the stack.
+pub(crate) const MAX_DEPTH: usize = 64;
 
 pub fn read(markdown: &str) -> Document {
     let mut reader =
@@ -76,7 +76,7 @@ impl Reader {
             Event::End(TagEnd::Strikethrough) => self.mark(2, false),
             Event::End(TagEnd::Link) => self.marks.link = None,
             Event::End(TagEnd::HtmlBlock) => self.close(),
-            Event::End(TagEnd::BlockQuote(_)) if self.flattened > 0 => {
+            Event::End(TagEnd::BlockQuote(_) | TagEnd::List(_) | TagEnd::Item) if self.flattened > 0 => {
                 self.end_loose();
                 self.flattened -= 1;
             }
@@ -97,7 +97,7 @@ impl Reader {
             Event::SoftBreak => self.text("\n"),
             Event::HardBreak => self.inline(Inline::HardBreak),
             Event::Rule => self.block(Block::Rule),
-            Event::TaskListMarker(checked) => {
+            Event::TaskListMarker(checked) if self.flattened == 0 => {
                 if let Some(Open::Item(item)) = self.open.last_mut() {
                     item.checked = checked;
                 }
@@ -116,7 +116,11 @@ impl Reader {
         let open = match tag {
             Tag::Paragraph => Open::Paragraph(Vec::new()),
             Tag::Heading { level, .. } => Open::Heading { level: heading_level(level), content: Vec::new() },
-            Tag::BlockQuote(_) if self.quotes() == MAX_QUOTES => {
+            Tag::BlockQuote(_) | Tag::List(_) if self.depth() == MAX_DEPTH => {
+                self.flattened += 1;
+                return;
+            }
+            Tag::Item if self.flattened > 0 => {
                 self.flattened += 1;
                 return;
             }
@@ -150,8 +154,9 @@ impl Reader {
         self.open.push(open);
     }
 
-    fn quotes(&self) -> usize {
-        self.open.iter().filter(|open| matches!(open, Open::Quote(_))).count()
+    fn depth(&self) -> usize {
+        let nests = |open: &&Open| matches!(open, Open::Quote(_) | Open::List { .. });
+        self.open.iter().filter(nests).count()
     }
 
     fn mark(&mut self, which: usize, on: bool) {
@@ -500,7 +505,7 @@ mod tests {
     /// The quotes past the depth kept are read as the one around them.
     #[test]
     fn quotes_nested_too_deep_are_flattened_and_their_text_kept_in_order() {
-        let deep = "> ".repeat(MAX_QUOTES + 5);
+        let deep = "> ".repeat(MAX_DEPTH + 5);
         let mut block = only(&format!("{deep}a\n>\n> b"));
 
         let mut depth = 0;
@@ -514,8 +519,38 @@ mod tests {
             }
             block = inner.into_iter().next().unwrap();
         }
-        assert_eq!(depth, MAX_QUOTES);
+        assert_eq!(depth, MAX_DEPTH);
         assert_eq!(block, Block::Paragraph(vec![Inline::text("a")]));
         assert_eq!(texts, ["b"]);
+    }
+
+    /// The items past it are paragraphs of the last item kept, whose box is its own.
+    #[test]
+    fn lists_nested_too_deep_are_flattened_and_their_text_kept_in_order() {
+        let mut markdown = String::new();
+        for level in 0..MAX_DEPTH + 2 {
+            let indent = "  ".repeat(level);
+            markdown.push_str(&format!("{indent}- [ ] {level}\n"));
+        }
+        let last = "  ".repeat(MAX_DEPTH + 1);
+        let mut block = only(&format!("{markdown}{last}- [x] after"));
+
+        let mut texts = Vec::new();
+        let mut depth = 0;
+        while let Block::List { kind, mut items } = block {
+            assert_eq!((kind, items.len(), items[0].checked), (ListKind::Task, 1, false));
+            depth += 1;
+            texts = items[0].blocks.clone();
+            block = items.remove(0).blocks.pop().unwrap();
+        }
+        assert_eq!(depth, MAX_DEPTH);
+        let said: Vec<String> = texts
+            .iter()
+            .map(|block| match block {
+                Block::Paragraph(content) => crate::inlines::plain(content),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(said, ["63", "64", "65", "after"]);
     }
 }
