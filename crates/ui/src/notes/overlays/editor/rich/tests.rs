@@ -563,12 +563,12 @@ fn a_fence_in_a_language_the_editor_does_not_know_stays_code_and_keeps_its_word(
 
 /// A Note holding a long code block, scrolled: no line of it is painted above the body, over
 /// the toolbar and the header.
-#[test]
-fn a_long_code_block_scrolled_down_paints_nothing_above_the_body() {
-    let code = (0..80).map(|n| format!("let line_{n} = {n};")).collect::<Vec<_>>().join("\n");
-    let (mut harness, _) = note(&format!("# Notes\n\nIntro.\n\n```rust\n{code}\n```\n"));
-    let body = harness.get_by(|node| node.author_id() == Some("editor-rich")).rect();
-    harness.event(egui::Event::PointerMoved(body.center()));
+fn body(harness: &Harness<'_>) -> egui::Rect {
+    harness.get_by(|node| node.author_id() == Some("editor-rich")).rect()
+}
+
+fn scroll_down(harness: &mut Harness<'_>) {
+    harness.event(egui::Event::PointerMoved(body(harness).center()));
     for _ in 0..6 {
         harness.event(egui::Event::MouseWheel {
             unit: egui::MouseWheelUnit::Point,
@@ -579,7 +579,15 @@ fn a_long_code_block_scrolled_down_paints_nothing_above_the_body() {
         });
         harness.step();
     }
-    settle(&mut harness);
+    settle(harness);
+}
+
+#[test]
+fn a_long_code_block_scrolled_down_paints_nothing_above_the_body() {
+    let code = (0..80).map(|n| format!("let line_{n} = {n};")).collect::<Vec<_>>().join("\n");
+    let (mut harness, _) = note(&format!("# Notes\n\nIntro.\n\n```rust\n{code}\n```\n"));
+    let body = body(&harness);
+    scroll_down(&mut harness);
 
     let over: Vec<egui::Rect> = harness
         .output()
@@ -1100,4 +1108,72 @@ fn at_the_panels_narrowest_the_link_form_and_its_apply_are_inside_it() {
 
 fn rect_of(harness: &Harness<'_>, id: &str) -> egui::Rect {
     harness.get_by(|node| node.author_id() == Some(id)).rect()
+}
+
+/// Two hundred headings, each over a paragraph, a rule between two.
+fn long() -> String {
+    let section = |at: usize| format!("## Section {at}\n\nParagraph {at}");
+    (0..200).map(section).collect::<Vec<_>>().join("\n\n---\n\n")
+}
+
+/// The Note's leaves that were laid out: the others stand as the room they took.
+fn laid(harness: &Harness<'_>) -> Vec<String> {
+    let texts = testing::painted(harness).into_iter();
+    texts
+        .filter(|text| text.starts_with("Section ") || text.starts_with("Paragraph "))
+        .collect()
+}
+
+/// Laid out whole at each frame, a Note of 200 KB held it 16 ms.
+#[test]
+fn a_long_note_is_laid_out_where_it_shows_alone() {
+    let (mut harness, id) = note(&long());
+    let at_the_top = laid(&harness);
+    assert!(at_the_top.contains(&"Paragraph 0".to_owned()));
+    assert!(at_the_top.len() < 60, "{} of 400", at_the_top.len());
+
+    at_end(&mut harness);
+    let at_the_bottom = laid(&harness);
+    assert!(at_the_bottom.contains(&"Paragraph 199".to_owned()), "brought into view");
+    assert!(!at_the_bottom.contains(&"Paragraph 100".to_owned()));
+    type_in(&mut harness, " typed");
+    press(&mut harness, Modifiers::COMMAND, Key::Home);
+    type_in(&mut harness, "First ");
+    click_id(&mut harness, "editor-close");
+
+    let written = stored(&harness, &id);
+    assert!(written.starts_with("## First Section 0\n") && written.ends_with("Paragraph 199 typed"));
+}
+
+/// The text above or below is found where it was laid out, past a rule that holds none.
+#[test]
+fn the_arrows_walk_off_the_screen_and_the_text_follows() {
+    let (mut harness, _) = note(&long());
+    click_id(&mut harness, "editor-rich");
+    press(&mut harness, Modifiers::COMMAND, Key::Home);
+    for _ in 0..120 {
+        press(&mut harness, Modifiers::NONE, Key::ArrowDown);
+    }
+    type_in(&mut harness, "here ");
+    assert!(surface_text(&harness).contains("here Section 60\n"));
+    assert!(laid(&harness).contains(&"Paragraph 60".to_owned()));
+
+    for _ in 0..120 {
+        press(&mut harness, Modifiers::NONE, Key::ArrowUp);
+    }
+    press(&mut harness, Modifiers::NONE, Key::Home);
+    type_in(&mut harness, "back ");
+    assert!(surface_text(&harness).starts_with("back Section 0\n"));
+}
+
+#[test]
+fn a_drawing_picked_is_resized_by_the_keys_once_scrolled_out_of_sight() {
+    let (mut harness, id) = embedding(&format!("![le schéma]({{source}}{{}})\n\n{}", long()));
+    click_id(&mut harness, "rich-embed");
+    click_id(&mut harness, "rich-embed-size-25");
+    scroll_down(&mut harness);
+    assert!(drawn(&harness).bottom() < body(&harness).top(), "out of sight");
+
+    press(&mut harness, Modifiers::ALT, Key::ArrowRight);
+    assert!(reference(&mut harness, &id).ends_with("?w=30"));
 }

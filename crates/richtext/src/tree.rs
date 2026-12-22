@@ -98,6 +98,17 @@ fn collect(blocks: &[Block], prefix: &mut Vec<usize>, found: &mut Vec<Vec<usize>
     }
 }
 
+/// Whether the caret can be in a block: a rule and an image hold no text.
+pub fn has_leaf(block: &Block) -> bool {
+    match block {
+        Block::Paragraph(_) | Block::Heading { .. } | Block::CodeBlock { .. } => true,
+        Block::List { items, .. } => items.iter().flat_map(|item| &item.blocks).any(has_leaf),
+        Block::Quote(inner) => inner.iter().any(has_leaf),
+        Block::Table(rows) => rows.iter().any(|cells| !cells.is_empty()),
+        Block::Image { .. } | Block::Rule => false,
+    }
+}
+
 /// The list of blocks a path's block sits in, and its index there: the document's, a quote's
 /// or an item's. `None` for a table's cell.
 pub fn siblings_mut<'a>(document: &'a mut Document, path: &[usize]) -> Option<(&'a mut Vec<Block>, usize)> {

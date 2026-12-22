@@ -3,9 +3,11 @@
 //! stacked in its rhythm; egui's galley cache keeps each block's layout between frames. Read, it
 //! answers a link clicked, `http` and `https` alone (the reference's `createRichViewer`). Edited,
 //! it paints the selection under the text and says where each leaf was laid out, for the editor
-//! to place the caret and read a click.
+//! to place the caret and read a click; the blocks off the screen are not laid out (`OnScreen`).
 
 use crate::theme::tokens::{font, gap, radius};
+use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use egui::text::LayoutJob;
@@ -32,6 +34,46 @@ pub struct Laid {
     pub path: Vec<usize>,
     pub origin: Pos2,
     pub galley: Arc<Galley>,
+}
+
+/// The room each block of a Note takes, by what it holds: a change costs the block changed.
+#[derive(Default)]
+pub struct Heights {
+    /// The count of the changes the keys were read at.
+    read_at: Option<u64>,
+    keys: Vec<u64>,
+    known: HashMap<u64, f32>,
+    /// The width and the pixels a point the heights were measured at, as bits.
+    measured_at: [u32; 2],
+}
+
+impl Heights {
+    fn follow(&mut self, ui: &Ui, blocks: &[Block], changes: u64) {
+        let at = [ui.available_width(), ui.pixels_per_point()].map(f32::to_bits);
+        if self.measured_at != at {
+            self.known.clear();
+            self.measured_at = at;
+        }
+        if self.read_at != Some(changes) || self.keys.len() != blocks.len() {
+            self.read_at = Some(changes);
+            self.keys = blocks.iter().map(key_of).collect();
+            let held: HashSet<u64> = self.keys.iter().copied().collect();
+            self.known.retain(|key, _| held.contains(key));
+        }
+    }
+}
+
+fn key_of(block: &Block) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    block.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// A document laid out where it shows alone: a long one, laid out whole, held every frame.
+struct OnScreen<'a> {
+    heights: &'a mut Heights,
+    changes: u64,
+    kept: &'a [usize],
 }
 
 /// What a frame drew: each leaf, each task's box, and a link clicked.
@@ -79,6 +121,7 @@ pub struct RichView<'a> {
     pictures: Option<(Pictures<'a>, &'a str)>,
     /// Edited: the selection painted, links followed with Ctrl alone.
     selection: Option<&'a Selection>,
+    on_screen: Option<OnScreen<'a>>,
     slide: Option<Slide>,
 }
 
@@ -98,11 +141,21 @@ struct Frame<'a> {
     selection: Option<&'a Selection>,
     found: &'a [Found],
     painted: Painted,
+    /// A drawing of the block awaits its picture: the room it takes is not known yet.
+    waiting: bool,
 }
 
 impl<'a> RichView<'a> {
     pub fn new(document: &'a Document) -> Self {
-        Self { document, scale: 1.0, found: &[], pictures: None, selection: None, slide: None }
+        Self {
+            document,
+            scale: 1.0,
+            found: &[],
+            pictures: None,
+            selection: None,
+            on_screen: None,
+            slide: None,
+        }
     }
 
     /// Presented: text no wider than `widest`, a code block no wider than its code, its lines
@@ -139,6 +192,14 @@ impl<'a> RichView<'a> {
         self
     }
 
+    /// Only the blocks on screen are laid out, and those `kept`; the others stand as the room they
+    /// took. `changes` counts those made to the document: when it moves, the blocks are read again.
+    #[must_use]
+    pub fn on_screen(mut self, heights: &'a mut Heights, changes: u64, kept: &'a [usize]) -> Self {
+        self.on_screen = Some(OnScreen { heights, changes, kept });
+        self
+    }
+
     pub fn show(self, ui: &mut Ui) -> Painted {
         let mut frame = Frame {
             size: BODY * self.scale,
@@ -147,12 +208,43 @@ impl<'a> RichView<'a> {
             selection: self.selection,
             found: self.found,
             painted: Painted::default(),
+            waiting: false,
         };
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
-            blocks(ui, &self.document.blocks, &mut Vec::new(), &mut frame);
+            let whole = &self.document.blocks;
+            match self.on_screen {
+                Some(on_screen) => blocks_on_screen(ui, whole, on_screen, &mut frame),
+                None => blocks(ui, whole, &mut Vec::new(), &mut frame),
+            }
         });
         frame.painted
+    }
+}
+
+fn blocks_on_screen(ui: &mut Ui, blocks: &[Block], on_screen: OnScreen<'_>, frame: &mut Frame<'_>) {
+    let OnScreen { heights, changes, kept } = on_screen;
+    heights.follow(ui, blocks, changes);
+    for (at, block) in blocks.iter().enumerate() {
+        if at > 0 {
+            ui.add_space(gap_before(block, frame.size));
+        }
+        let (key, top) = (heights.keys[at], ui.cursor().top());
+        if !kept.contains(&at)
+            && let Some(height) = heights.known.get(&key)
+        {
+            let screen = ui.clip_rect().y_range();
+            if top > screen.max || top + height < screen.min {
+                ui.add_space(*height);
+                continue;
+            }
+        }
+        frame.waiting = false;
+        // Ids of its own: the automatic ones would follow how many blocks above were drawn.
+        ui.push_id(at, |ui| draw_block(ui, block, &mut vec![at], frame));
+        if !frame.waiting {
+            heights.known.insert(key, ui.cursor().top() - top);
+        }
     }
 }
 
@@ -753,6 +845,7 @@ fn image(ui: &mut Ui, alt: &str, (src, width): (&str, Option<u8>), frame: &mut F
             Some(Embedded::Waiting) => {}
             None => frame.painted.wanted.push(id.to_owned()),
         }
+        frame.waiting = true;
         return placeholder(ui, "", frame);
     }
     let written = format!("![{alt}]({src})");
