@@ -9,6 +9,9 @@ use url::{Host, Url};
 
 use super::model::KeyValue;
 
+/// The longest a `Max-Age` is kept for, as browsers cap it: a server's number can be past any date.
+const LONGEST_AGE: TimeDelta = TimeDelta::days(400);
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JarCookie {
@@ -190,7 +193,7 @@ fn parse(line: &str, url: &Url, now: DateTime<Utc>) -> Option<Change> {
         return None;
     }
     if let Some(seconds) = max_age {
-        cookie.expires = Some(now + TimeDelta::seconds(seconds.max(0)));
+        cookie.expires = Some(now + TimeDelta::seconds(seconds.clamp(0, LONGEST_AGE.num_seconds())));
     }
     Some(if cookie.expired(now) { Change::Remove(cookie) } else { Change::Set(cookie) })
 }
@@ -421,6 +424,28 @@ mod tests {
         for line in ["a=1; Max-Age=0", "a=1; Max-Age=-5", "a=1; Expires=Thu, 01 Jan 2026 00:00:00 GMT"] {
             assert!(matches!(one(line, "https://shop.test/"), Some(Change::Remove(_))), "{line}");
         }
+    }
+
+    /// A server's number, whatever its size: past what a date can hold, adding it panicked, and a
+    /// panic closes the application.
+    #[test]
+    fn a_max_age_past_any_date_is_cut_to_the_longest() {
+        let longest = Some(now() + LONGEST_AGE);
+        let day = 24 * 60 * 60;
+
+        for seconds in [LONGEST_AGE.num_seconds() + 1, 9_999_999_999_999, i64::MAX] {
+            let kept = set(&format!("a=1; Max-Age={seconds}"), "https://shop.test/");
+
+            assert_eq!(kept.expires, longest, "{seconds}");
+        }
+        assert_eq!(
+            set(&format!("a=1; Max-Age={}", 399 * day), "https://shop.test/").expires,
+            Some(now() + TimeDelta::days(399))
+        );
+        assert!(matches!(
+            one(&format!("a=1; Max-Age={}", i64::MIN), "https://shop.test/"),
+            Some(Change::Remove(_))
+        ));
     }
 
     /// Dates as servers write them, read token by token, a two-digit year taken to 1970–2069;
