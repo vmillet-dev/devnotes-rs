@@ -527,13 +527,10 @@ mod tests {
     /// The items past it are paragraphs of the last item kept, whose box is its own.
     #[test]
     fn lists_nested_too_deep_are_flattened_and_their_text_kept_in_order() {
-        let mut markdown = String::new();
-        for level in 0..MAX_DEPTH + 2 {
-            let indent = "  ".repeat(level);
-            markdown.push_str(&format!("{indent}- [ ] {level}\n"));
-        }
+        let item = |level: usize| format!("{}- [ ] {level}", "  ".repeat(level));
+        let items: Vec<String> = (0..MAX_DEPTH + 2).map(item).collect();
         let last = "  ".repeat(MAX_DEPTH + 1);
-        let mut block = only(&format!("{markdown}{last}- [x] after"));
+        let mut block = only(&format!("{}\n{last}- [x] after", items.join("\n")));
 
         let mut texts = Vec::new();
         let mut depth = 0;
