@@ -115,7 +115,7 @@ A drawing is exported (*Export as PNG* or *Export as SVG*), and inserted into a 
 
 ## Attachments
 
-While a note is open, drop a file on the window, use *+ File*, or paste an image: it is encrypted and attached to the note. A file can weigh up to 10 MB. The card shows how many; a preview grows on click, and each attachment opens or is saved elsewhere.
+While a note is open, drop a file on the window, use *+ File*, or paste an image: it is encrypted and attached to the note. A file can weigh up to 10 MB. The card shows how many; a preview grows on click, and each attachment opens or is saved elsewhere. A file of a kind {{app}} does not know may be a program: it opens only after *Open anyway*.
 
 ## Pinning, prioritising, dating
 

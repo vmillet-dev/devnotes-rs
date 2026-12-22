@@ -296,4 +296,21 @@ pub(crate) mod tests {
         assert!(directory.join(kept.stored_name()).exists());
         remove_files(&directory, &["orphan.png".to_string()]);
     }
+
+    /// A record whose name no longer opens still claims its file, under a name nobody can tell.
+    #[test]
+    fn the_sweep_removes_nothing_while_a_name_does_not_open() {
+        use diesel::prelude::*;
+
+        let (_scratch, db, note_id) = a_library_with_a_note();
+        let kept = store_new(note_id, "capture.png".to_string(), b"png", &db).unwrap();
+        let sealed = crate::db::schema::attachments::file_name;
+        diesel::update(crate::db::schema::attachments::table)
+            .set(sealed.eq("no longer sealed"))
+            .execute(lock(&db).unwrap().db())
+            .unwrap();
+
+        assert!(sweep_orphan_files(&db).is_err());
+        assert!(attachments_of(&db).join(kept.stored_name()).exists());
+    }
 }

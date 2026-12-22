@@ -66,7 +66,7 @@ pub(crate) struct EditorView {
     fields: fields::FieldsView,
     format: format::FormatView,
     /// The attachment whose cross was clicked once.
-    removing: Option<String>,
+    asked_of_file: Option<attachments::Asking>,
     tag: String,
     /// The title takes the focus at the next frame: a new note, or F2.
     pub(crate) focus_title: bool,
@@ -80,6 +80,10 @@ impl EditorView {
     fn typed(&mut self, ui: &Ui) {
         self.typed_at = Some(ui.input(|input| input.time));
         ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(SAVE_AFTER));
+    }
+
+    pub(crate) fn is_typed_into(&self) -> bool {
+        self.typed_at.is_some()
     }
 
     /// What is typed in `session` and not written yet, once it has rested by `now`.
@@ -107,7 +111,7 @@ impl EditorView {
             drawing: (note.kind == NoteKind::Drawing).then(|| drawing::DrawingView::open(&note.content)),
             fields: fields::FieldsView::of(note),
             format: format::FormatView::default(),
-            removing: None,
+            asked_of_file: None,
             tag: String::new(),
             focus_title: open.new,
             confirming_delete: false,
@@ -200,6 +204,10 @@ pub(crate) fn show(
     ctx.data_mut(|data| data.insert_temp(typing_id, focused));
     if escaped && state.settings.editor_fullscreen {
         actions.push(editor(Editing::Fullscreen(false)));
+        return;
+    }
+    // Closed already, it waits for what it wrote.
+    if open.is_closing() {
         return;
     }
     if closed || escaped || state.closing_editor || state.editor_next.is_some() {

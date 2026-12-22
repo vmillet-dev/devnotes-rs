@@ -28,7 +28,7 @@ pub const BODY_KEPT: usize = 256 * 1024;
 const MASK: &str = "••••••••";
 
 /// What a list shows, sealed apart from the record so a list opens no body.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistorySummary {
     pub name: String,

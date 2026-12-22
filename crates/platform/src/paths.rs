@@ -1,6 +1,7 @@
 //! Where the application reads and writes, resolved once at launch.
 
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 
 /// The installed profile, named after the packages' identifier (D36). Until 1.0.0 it was the
 /// identifier with `.dev`, kept apart from the Angular application (D16).
@@ -35,10 +36,23 @@ impl Locations {
 
 const WINDOW_FILE: &str = "window.json";
 
+/// Closes the profile to the machine's other accounts: the libraries are sealed, but not the copy
+/// an attachment is opened from, nor the names beside them.
+#[cfg(unix)]
+pub fn keep_private(profile: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    std::fs::set_permissions(profile, std::fs::Permissions::from_mode(0o700))
+}
+
+/// Windows opens a user's folder to that user alone.
+#[cfg(not(unix))]
+pub fn keep_private(_profile: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use super::*;
 
     #[test]
@@ -50,6 +64,21 @@ mod tests {
         assert_eq!(locations.profile, directory);
         assert!(locations.logs.starts_with(&directory));
         assert!(locations.window.starts_with(&directory));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_profile_open_to_every_account_is_closed_to_the_others() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let profile = tempfile::tempdir().unwrap();
+        let mode = || std::fs::metadata(profile.path()).unwrap().permissions().mode() & 0o777;
+        std::fs::set_permissions(profile.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        keep_private(profile.path()).unwrap();
+
+        assert_eq!(mode(), 0o700);
+        assert!(keep_private(&profile.path().join("gone")).is_err());
     }
 
     #[test]

@@ -105,15 +105,20 @@ fn an_unreadable_deadline_fails_the_read_by_its_field() {
     ));
 }
 
-/// A wrong key must stop the read, never hand back plausible emptiness.
+/// It hands back no plausible emptiness, and hides none of what stands beside it.
 #[test]
-fn a_value_that_will_not_open_stops_the_read() {
+fn a_value_that_will_not_open_reads_as_the_mark_of_it() {
     let mut connection = open_in_memory().unwrap();
     let id = note(&mut connection);
+    let whole = get(&mut connection, &id).unwrap();
+    assert!(!connection.vault().has_met_damage());
     set_column(&mut connection, "title", "bm90IHNlYWxlZA==");
 
-    assert!(matches!(get(&mut connection, &id), Err(StorageError::Vault(_))));
-    assert!(matches!(list(&mut connection), Err(StorageError::Vault(_))));
+    let read = get(&mut connection, &id).unwrap();
+
+    assert_eq!(read, Note { title: UNREADABLE.to_owned(), ..whole });
+    assert_eq!(list(&mut connection).unwrap(), [read]);
+    assert!(connection.vault().has_met_damage());
 }
 
 #[test]

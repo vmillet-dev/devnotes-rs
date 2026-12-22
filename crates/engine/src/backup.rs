@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use chrono::{DateTime, Utc};
 
 use crate::Engine;
-use crate::db::{Db, lock};
+use crate::db::{Db, Library, lock};
 use crate::error::{AppError, StorageError};
 use copies::{Backup, list, openable, replace, rotate};
 
@@ -41,6 +41,11 @@ fn copy(db: &Db) {
         Ok(None) => {}
         Err(error) => log::warn!("No backup taken: {error}"),
     }
+}
+
+/// Lets go of the oldest copies, once the library was read through and what it is worth is known.
+pub(crate) fn prune(library: &Library, damaged: bool) {
+    copies::prune(library.directory(), Utc::now(), damaged);
 }
 
 /// The copies that exist, newest first, for the panel that lists them.

@@ -19,6 +19,7 @@ use engine::notes::store::{
 };
 use engine::notes::view::{self, Grouping, NoteFilter, NoteOrder, NotesQuery, NotesView};
 use engine::spaces::store as spaces;
+use engine::vault::key::UNREADABLE;
 use std::collections::BTreeMap;
 
 #[path = "../common/mod.rs"]

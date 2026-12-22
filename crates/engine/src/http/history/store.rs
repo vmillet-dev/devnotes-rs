@@ -10,7 +10,7 @@ use super::{
 use crate::db::schema::http_history;
 use crate::db::{Library, iso8601};
 use crate::error::StorageError;
-use crate::vault::key::Vault;
+use crate::vault::key::{UNREADABLE, Vault};
 
 #[derive(Queryable, Selectable)]
 #[diesel(table_name = http_history, check_for_backend(diesel::sqlite::Sqlite))]
@@ -42,7 +42,18 @@ fn seal_json<T: serde::Serialize>(vault: &Vault, value: &T) -> Result<String, St
 
 impl Row {
     fn open(self, vault: &Vault) -> Result<HistoryItem, StorageError> {
-        let summary: HistorySummary = open_json(vault, &self.id, "summary", &self.summary)?;
+        let summary = open_json(vault, &self.id, "summary", &self.summary)?;
+        self.with(summary)
+    }
+
+    /// Among the others: one that does not open is there at its instant, with nothing to say.
+    fn listed(self, vault: &Vault) -> Result<HistoryItem, StorageError> {
+        let summary = serde_json::from_str(&vault.read(&self.summary))
+            .unwrap_or_else(|_| HistorySummary { url: UNREADABLE.to_string(), ..Default::default() });
+        self.with(summary)
+    }
+
+    fn with(self, summary: HistorySummary) -> Result<HistoryItem, StorageError> {
         let (url_head, url_tail) = url_parts(&summary.url);
         Ok(HistoryItem {
             url_head,
@@ -148,7 +159,7 @@ pub fn list(connection: &mut Library) -> Result<Vec<HistoryItem>, StorageError> 
         .order((http_history::sent_at.desc(), http_history::id.desc()))
         .load(connection)?
         .into_iter()
-        .map(|row| row.open(vault))
+        .map(|row| row.listed(vault))
         .collect()
 }
 
@@ -379,9 +390,10 @@ mod tests {
         }
     }
 
-    /// What does not read is named by its field rather than skipped.
+    /// What does not read is said rather than skipped: marked in the list, named by its field
+    /// where it is asked for.
     #[test]
-    fn an_entry_that_does_not_read_is_named_by_its_field() {
+    fn an_entry_that_does_not_read_is_said_and_leaves_the_others() {
         let mut library = crate::db::open_in_memory().unwrap();
         let id = write(&mut library, "a", None, now());
         let garbage = library.vault().seal("not json").unwrap();
@@ -395,7 +407,9 @@ mod tests {
             .set(http_history::summary.eq(&garbage))
             .execute(library.db())
             .unwrap();
-        assert!(matches!(list(&mut library), Err(StorageError::CorruptRow { field: "summary", .. })));
+        assert!(matches!(entry(&mut library, &id), Err(StorageError::CorruptRow { .. })));
+        let listed = list(&mut library).unwrap();
+        assert_eq!((listed.len(), listed[0].summary.url.as_str()), (1, UNREADABLE));
         let readable = seal_json(library.vault(), &summary("a")).unwrap();
         diesel::update(http_history::table.find(&id))
             .set((http_history::summary.eq(readable), http_history::sent_at.eq("not a date")))

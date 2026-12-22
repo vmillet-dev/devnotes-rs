@@ -10,7 +10,7 @@ use crate::db::schema::http_environments;
 use crate::db::{Library, iso8601};
 use crate::error::StorageError;
 use crate::folders::model::FolderColour;
-use crate::vault::key::Vault;
+use crate::vault::key::{UNREADABLE, Vault};
 
 const GLOBALS: &str = "globals";
 const ENVIRONMENT: &str = "environment";
@@ -32,14 +32,26 @@ impl EnvironmentRow {
 
     fn open(self, vault: &Vault) -> Result<Environment, StorageError> {
         let document = self.document(vault)?;
-        Ok(Environment {
+        Ok(self.with(document))
+    }
+
+    /// Among the others: one that does not open is there empty, for the person to delete.
+    fn listed(self, vault: &Vault) -> Environment {
+        let document = self
+            .document(vault)
+            .unwrap_or_else(|_| EnvironmentDocument { name: UNREADABLE.to_string(), ..Default::default() });
+        self.with(document)
+    }
+
+    fn with(self, document: EnvironmentDocument) -> Environment {
+        Environment {
             name: document.name,
             colour: document.colour,
             protected: document.protected,
             variables: document.variables,
             position: u32::try_from(self.position).unwrap_or(0),
             id: self.id,
-        })
+        }
     }
 }
 
@@ -57,11 +69,11 @@ fn rows(connection: &mut SqliteConnection) -> Result<Vec<EnvironmentRow>, Storag
 }
 
 fn environments(connection: &mut SqliteConnection, vault: &Vault) -> Result<Vec<Environment>, StorageError> {
-    rows(connection)?
+    Ok(rows(connection)?
         .into_iter()
         .filter(|row| row.kind == ENVIRONMENT)
-        .map(|row| row.open(vault))
-        .collect()
+        .map(|row| row.listed(vault))
+        .collect())
 }
 
 fn find(connection: &mut SqliteConnection, id: &str) -> Result<EnvironmentRow, StorageError> {
@@ -91,9 +103,9 @@ pub fn list(connection: &mut Library) -> Result<HttpEnvironments, StorageError> 
     let mut environments = Vec::new();
     for row in rows(connection)? {
         if row.kind == GLOBALS {
-            globals = row.document(vault)?.variables;
+            globals = row.listed(vault).variables;
         } else if row.kind == ENVIRONMENT {
-            environments.push(row.open(vault)?);
+            environments.push(row.listed(vault));
         }
     }
     Ok(HttpEnvironments { globals, environments })

@@ -170,10 +170,10 @@ pub(super) fn adopt(ui: &Ui, state: &AppState, session: u64, editing: &mut Edito
     };
     let now = ui.input(|input| input.time);
     let text = code.text();
-    if answered.quiet {
+    if let Some(saved) = &answered.saved {
         // Formatted on save, and written so: the field follows unless it was typed into since.
         if let Answer::Formatted { text: formatted, .. } = &answered.answer
-            && *formatted != text
+            && *saved == text
             && editing.body == text
         {
             code.editor.replace_all(formatted);

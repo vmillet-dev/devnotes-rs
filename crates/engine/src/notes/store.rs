@@ -70,9 +70,9 @@ impl NoteRow {
             language: row.language.parse().unwrap_or_default(),
             kind: row.kind.parse().unwrap_or_default(),
             priority: row.priority.parse().unwrap_or_default(),
-            title: vault.open(&row.title)?,
-            content: vault.open(&row.content)?,
-            source: vault.open(&row.source)?,
+            title: vault.read(&row.title),
+            content: vault.read(&row.content),
+            source: vault.read(&row.source),
             id: row.id,
             space_id: row.space_id,
             folder_id: row.folder_id,
@@ -164,7 +164,6 @@ impl NoteChanges {
     }
 }
 
-/// Every row or none: a value that will not open stops the read.
 fn open_all(rows: Vec<NoteRow>, vault: &Vault) -> Result<Vec<Note>, StorageError> {
     rows.into_iter().map(|row| NoteRow::open(row, vault)).collect()
 }
@@ -252,13 +251,13 @@ pub(super) fn notes_of_space(
 pub fn global_placeholder_values(connection: &mut Library) -> Result<BTreeMap<String, String>, StorageError> {
     let (db, vault) = connection.split();
 
-    global_placeholders::table
+    Ok(global_placeholders::table
         .select((global_placeholders::name, global_placeholders::value))
         .order(global_placeholders::name.asc())
         .load::<(String, String)>(db)?
         .into_iter()
-        .map(|(name, value)| Ok((name, vault.open(&value)?)))
-        .collect::<Result<BTreeMap<_, _>, StorageError>>()
+        .map(|(name, value)| (name, vault.read(&value)))
+        .collect())
 }
 
 pub fn replace_global_placeholder_values(

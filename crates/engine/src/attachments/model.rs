@@ -36,6 +36,12 @@ impl Attachment {
     pub fn opened_copy(&self) -> PathBuf {
         PathBuf::from(contained(&self.id)).join(copy_name(&self.id, &self.file_name))
     }
+
+    /// Whether opening it may run it: any type that is not a document known here. Read off its
+    /// name, as the system will; the record's own type is what an import wrote.
+    pub fn may_run(&self) -> bool {
+        mime_of(&self.file_name) == UNKNOWN
+    }
 }
 
 /// Past this, the name is cut before its extension: the profile's path comes first.
@@ -108,7 +114,10 @@ pub fn stored_name(id: &str, file_name: &str) -> String {
     }
 }
 
-/// Deliberately short: an unknown type stays attachable, it is simply not previewed.
+const UNKNOWN: &str = "application/octet-stream";
+
+/// Deliberately short: an unknown type stays attachable, it is simply not previewed, and asked
+/// about before it is opened.
 pub fn mime_of(file_name: &str) -> String {
     let mime = match extension_of(file_name).as_deref() {
         Some("png") => "image/png",
@@ -122,7 +131,7 @@ pub fn mime_of(file_name: &str) -> String {
         Some("txt" | "log" | "md") => "text/plain",
         Some("csv") => "text/csv",
         Some("zip") => "application/zip",
-        _ => "application/octet-stream",
+        _ => UNKNOWN,
     };
 
     mime.to_string()
@@ -209,6 +218,18 @@ mod tests {
 
         for (id, file_name, stored) in cases {
             assert_eq!(stored_name(id, file_name), stored, "{file_name}");
+        }
+    }
+
+    /// The type an import wrote changes nothing: the system goes by the name.
+    #[test]
+    fn only_a_document_known_by_its_name_is_opened_without_asking() {
+        for name in ["capture.PNG", "facture.pdf", "notes.md", "data.csv", "logs.zip"] {
+            assert!(!attachment("a-1", name).may_run(), "{name}");
+        }
+        for name in ["facture.pdf.exe", "run.bat", "a.lnk", "page.html", "a.docm", "setup", "photo.png."] {
+            let imported = Attachment { mime_type: "application/pdf".to_string(), ..attachment("a-1", name) };
+            assert!(imported.may_run(), "{name}");
         }
     }
 

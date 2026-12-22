@@ -51,7 +51,8 @@ in place, and wipes its texts when it goes (`zeroize`). Nothing of the index rea
 
 **Filling it.** After an unlock, `index::fill` reads the notes newest first, 2 000 a job of the
 queue (`SLICE`), opens and folds each slice in parallel (rayon), and says `IndexProgress` after
-each and `IndexReady` at the end. ⚠️ A slice is read in the order of `notes_updated_at`
+each and `IndexReady` at the end, with whether a value met no longer opens (→ "What is sealed,
+and what is not"). ⚠️ A slice is read in the order of `notes_updated_at`
 (`store::newest`, a keyset on `updated_at` then `id`): asked to sort, SQLite would read every
 sealed body before the first row. A slice read for a library closed since stops
 (`Library::number`); opening a library or restoring a copy empties the index first.
@@ -159,6 +160,10 @@ restore, a field filled, a priority: none touches it, since the canvas sorts on 
 | `busy_timeout = 5000`                 | SQLite's default is zero: a checkpoint or an antivirus would fail the first write            |
 | `synchronous = NORMAL`                | a power cut can cost the last transaction, never the file                                    |
 | `mmap_size` 1 GiB, 64 MiB once filled | pages read in place; ⚠️ a file truncated under the mapping is a `SIGBUS`, so nothing moves a library's files while it is open |
+
+**A statement binds up to 250 000 values** (`SQLITE_MAX_VARIABLE_NUMBER`, set in
+`.cargo/config.toml` as SQLite is compiled): an action on a whole library binds each note's id, and
+the default, 32 766, refused it past that many notes.
 
 ⚠️ **Every open runs `db::quick_check` before the migrations**: they write, and writing over a
 damaged file is how a salvageable one is lost. A failure is `ErrorCode::LibraryDamaged`, and the

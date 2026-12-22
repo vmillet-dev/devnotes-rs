@@ -56,7 +56,7 @@ fn everything() -> NotesQuery {
     }
 }
 
-fn listed(session: &Session) -> Vec<String> {
+pub(super) fn listed(session: &Session) -> Vec<String> {
     let view = session.call(|e| query_notes(e, &everything())).unwrap();
     let mut titles: Vec<String> = view.cards().map(|card| card.title.clone()).collect();
     titles.sort();

@@ -213,6 +213,39 @@ fn a_request_saved_in_a_folded_collection_unfolds_it() {
     assert!(shown.contains(&"Health"), "{shown:?}");
 }
 
+#[test]
+fn what_is_typed_while_a_new_request_is_written_stays() {
+    let mut area = area();
+    area.ask(Http::NewRequest(RequestKind::Http));
+    let key = area.held.state.http.tabs().active_key().unwrap().to_owned();
+    // The core's queue held: the request is typed in while it is written.
+    let (go, held) = std::sync::mpsc::channel::<()>();
+    let _busy = area.held.backend.db(move |_| {
+        let _ = held.recv();
+        Ok(())
+    });
+    let target = SaveTarget {
+        collection_id: area.api.clone(),
+        folder_id: None,
+        name: "Health".to_owned(),
+        create: ToCreate::Nothing,
+    };
+    let edit = DraftEdit::Url("https://api.test/health".to_owned());
+    for asked in [Http::SaveTo { key: key.clone(), target }, Http::Edit { key, edit }] {
+        area.held.state.apply(Action::Http(asked), &area.held.ctx, &area.held.backend);
+    }
+    go.send(()).unwrap();
+    area.held.settle();
+
+    let tab = area.held.state.http.tabs().active().unwrap();
+    assert!(tab.request_id.is_some());
+    assert_eq!(
+        (tab.draft.name.as_str(), tab.draft.document.url.as_str()),
+        ("Health", "https://api.test/health")
+    );
+    assert!(tab.is_dirty(), "what was typed after is not saved yet");
+}
+
 /// Both requests open, with changes.
 fn modified() -> Area {
     let mut area = area();

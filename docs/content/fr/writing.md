@@ -115,7 +115,7 @@ Un dessin s’exporte (*Exporter en PNG* ou *Exporter en SVG*), et s’insère d
 
 ## Les pièces jointes
 
-Pendant qu’une note est ouverte, déposez un fichier sur la fenêtre, utilisez *+ Fichier*, ou collez une image : elle est chiffrée et rattachée à la note. Un fichier peut peser jusqu’à 10 Mo. La carte en affiche le compte ; un aperçu s’agrandit au clic, et chaque pièce s’ouvre ou s’enregistre ailleurs.
+Pendant qu’une note est ouverte, déposez un fichier sur la fenêtre, utilisez *+ Fichier*, ou collez une image : elle est chiffrée et rattachée à la note. Un fichier peut peser jusqu’à 10 Mo. La carte en affiche le compte ; un aperçu s’agrandit au clic, et chaque pièce s’ouvre ou s’enregistre ailleurs. Un fichier d’un type que {{app}} ne connaît pas peut être un programme : il ne s’ouvre qu’après *Ouvrir quand même*.
 
 ## Épingler, prioriser, dater
 

@@ -72,9 +72,9 @@ mod tests {
         let ctx = egui::Context::default();
         waker.fill(&ctx);
 
-        inbox.emit(EngineEvent::IndexReady);
+        inbox.emit(EngineEvent::IndexReady { damaged: false });
 
-        assert!(matches!(inputs.try_recv(), Ok(Input::Engine(EngineEvent::IndexReady))));
+        assert!(matches!(inputs.try_recv(), Ok(Input::Engine(EngineEvent::IndexReady { .. }))));
         assert!(ctx.has_requested_repaint());
     }
 
@@ -92,6 +92,6 @@ mod tests {
         let (inbox, _waker, inputs) = channel();
         drop(inputs);
 
-        inbox.emit(EngineEvent::IndexReady);
+        inbox.emit(EngineEvent::IndexReady { damaged: false });
     }
 }

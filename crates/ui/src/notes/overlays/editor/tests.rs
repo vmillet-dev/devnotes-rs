@@ -86,6 +86,23 @@ fn what_is_typed_is_written_as_it_rests_and_keeps_one_version() {
     assert_eq!(kept.unwrap().len(), 1);
 }
 
+/// The disk full, or a share gone: what was typed stays where it is, as the message says.
+#[test]
+fn a_note_whose_save_is_refused_stays_open_with_what_was_typed() {
+    let (backend, profile) = testing::unlocked();
+    testing::note(&backend, "psql");
+    let mut harness = area(backend, profile);
+    click_id(&mut harness, "note-card-open");
+    type_into(&mut harness, "editor-body", " -- an hour of work");
+    testing::close_library(&harness.state().backend);
+
+    click_id(&mut harness, "editor-close");
+
+    assert!(is_open(&harness));
+    let view = harness.state().state.notes_view.editor.as_ref().unwrap();
+    assert_eq!(view.code.as_ref().unwrap().text(), "SELECT 1; -- an hour of work");
+}
+
 /// The panel stands over the body: shown while it is typed in, it would push the line down.
 #[test]
 fn a_field_typed_has_its_panel_once_the_body_is_left() {

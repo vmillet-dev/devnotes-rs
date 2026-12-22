@@ -6,7 +6,7 @@ use crate::theme::tokens::{font, gap};
 use std::ops::Range;
 use std::sync::Arc;
 
-use egui::text::{LayoutJob, TextFormat};
+use egui::text::LayoutJob;
 use egui::{FontFamily, FontId, Ui, Vec2};
 use engine::http::send::SentResponse;
 use engine::json::read::StructureFormat;
@@ -15,7 +15,7 @@ use i18n::keys;
 
 use super::super::Action;
 use crate::action::{Action as Asked, Actions};
-use crate::services::highlight::{self, Colouring};
+use crate::services::highlight::Colouring;
 use crate::state::AppState;
 use crate::theme::palette;
 use crate::widgets::json_explorer::{Explorer, ExplorerView, Mode};
@@ -220,7 +220,8 @@ impl TextLines {
                             p.line_no,
                         );
                         let tokens = self.colouring.as_ref().and_then(|colouring| colouring.line(at));
-                        let job = coloured_line(line, tokens, ui);
+                        let mut job = LayoutJob::default();
+                        widgets::append_coloured(&mut job, p, line, tokens, &FontId::monospace(SIZE));
                         let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
                         let (rect, _) =
                             ui.allocate_exact_size(Vec2::new(galley.size().x, LINE), egui::Sense::hover());
@@ -234,26 +235,6 @@ impl TextLines {
         region.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Document, true, &label));
         widgets::address(ui, &region, author_id);
     }
-}
-
-fn coloured_line(line: &str, tokens: Option<&text::highlight::Line>, ui: &Ui) -> LayoutJob {
-    let p = palette(ui.ctx());
-    let font = FontId::new(SIZE, FontFamily::Monospace);
-    let mut job = LayoutJob::default();
-    let mut last = 0;
-    for (range, token) in tokens.into_iter().flatten() {
-        let (start, end) = (range.start.min(line.len()), range.end.min(line.len()));
-        if start < last || !line.is_char_boundary(start) || !line.is_char_boundary(end) {
-            continue;
-        }
-        job.append(&line[last..start], 0.0, TextFormat::simple(font.clone(), p.text_0));
-        let (colour, italics) = highlight::colour(p, *token);
-        let format = TextFormat { italics, ..TextFormat::simple(font.clone(), colour) };
-        job.append(&line[start..end], 0.0, format);
-        last = end;
-    }
-    job.append(&line[last..], 0.0, TextFormat::simple(font, p.text_0));
-    job
 }
 
 /// The graph or the tree of a JSON answer, explored by the core once asked.

@@ -240,6 +240,29 @@ fn a_name_clicked_goes_to_the_desktop_as_a_decrypted_copy() {
     assert_eq!(std::fs::read_to_string(&paths[0]).unwrap(), "step one\n");
 }
 
+/// The system runs a program as it opens a document: the copy carries no mark of where it is from.
+#[test]
+fn a_file_that_may_run_is_opened_once_said_yes_to() {
+    let (mut harness, _, folder) = opened();
+    let path = folder.path().join("invoice.pdf.exe");
+    std::fs::write(&path, "MZ").unwrap();
+    drop_file(&mut harness, &path);
+    let opener = Arc::new(Opened::default());
+    harness.state_mut().state.opener = opener.clone();
+
+    click_id(&mut harness, "attachment-open");
+    settle(&mut harness);
+    click_id(&mut harness, "attachment-keep-closed");
+    assert!(!has(&harness, "attachment-may-run"));
+    assert!(opener.0.lock().unwrap().is_empty());
+
+    click_id(&mut harness, "attachment-open");
+    click_id(&mut harness, "attachment-open-anyway");
+    settle(&mut harness);
+    assert!(!has(&harness, "attachment-may-run"));
+    assert_eq!(opener.0.lock().unwrap().len(), 1);
+}
+
 #[test]
 fn a_file_over_the_limit_is_refused_and_says_so() {
     let (mut harness, id, folder) = opened();
