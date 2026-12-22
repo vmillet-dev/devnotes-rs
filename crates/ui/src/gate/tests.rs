@@ -261,6 +261,27 @@ fn archiving_a_forgotten_library_says_where_and_starts_a_new_one() {
     assert!(harness.state().errors.notice().is_none());
 }
 
+/// Closed before a file moved, the library is shut however the restore ends: still said open, every
+/// call would answer that it is locked.
+#[test]
+fn a_restore_that_fails_says_so_and_asks_for_the_phrase_again() {
+    let (backend, profile) = testing::unlocked();
+    let mut harness = screen(backend, profile);
+    settle(&mut harness);
+    assert!(harness.state().gate.is_open());
+
+    let screen = harness.state_mut();
+    testing::close_library(&screen.backend);
+    let error = engine::error::StorageError::File("disk full".to_owned());
+    let refused = screen.backend.db(move |_| Err(error.into()));
+    screen.gate.leave_for_copy(refused);
+    settle(&mut harness);
+
+    assert!(harness.state().errors.notice().is_some());
+    assert!(!harness.state().gate.is_open());
+    assert!(present(&harness, "vault-passphrase"));
+}
+
 #[test]
 fn opening_another_library_asks_for_its_own_phrase() {
     let profile = testing::locked();

@@ -63,6 +63,9 @@ pub enum StorageError {
     /// A copy whose key file did not travel with it: it opens for nobody.
     #[error("Backup {0} cannot be opened: its key file is missing")]
     BackupUnopenable(String),
+    /// A restore that failed, and part of the library it had set aside in `path` would not come back.
+    #[error("Restore failed: {error}; what it had set aside is still in {path}")]
+    LeftAside { path: String, error: String },
     #[error("File error: {0}")]
     File(String),
     /// Past what an attachment may weigh: the person is told the file and the limit.
@@ -132,6 +135,7 @@ pub enum ErrorCode {
     NothingToSetAside,
     BackupNotFound,
     BackupUnopenable,
+    LeftAside,
     FileAccess,
     /// `name` is the file refused, `limit` the most an attachment may weigh, in megabytes.
     FileTooLarge,
@@ -286,6 +290,7 @@ impl From<StorageError> for AppError {
             }
             StorageError::BackupNotFound(id) => Self::with(ErrorCode::BackupNotFound, detail, "id", &id),
             StorageError::BackupUnopenable(id) => Self::with(ErrorCode::BackupUnopenable, detail, "id", &id),
+            StorageError::LeftAside { path, .. } => Self::with(ErrorCode::LeftAside, detail, "path", &path),
             StorageError::Unavailable => Self::new(ErrorCode::StorageUnavailable, detail),
             StorageError::WrongPassphrase => Self::new(ErrorCode::WrongPassphrase, detail),
             StorageError::PassphraseRequired => Self::new(ErrorCode::PassphraseRequired, detail),
@@ -337,6 +342,7 @@ mod tests {
             (E::NothingToSetAside(text("x")), C::NothingToSetAside, Some("path")),
             (E::BackupNotFound(text("x")), C::BackupNotFound, Some("id")),
             (E::BackupUnopenable(text("x")), C::BackupUnopenable, Some("id")),
+            (E::LeftAside { path: text("x"), error: text("y") }, C::LeftAside, Some("path")),
             (E::File(text("x")), C::FileAccess, None),
             (E::ImportFormat(text("x")), C::ImportFormat, None),
             (E::Damaged(text("x")), C::LibraryDamaged, None),

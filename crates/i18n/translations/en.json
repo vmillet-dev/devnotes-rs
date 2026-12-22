@@ -530,6 +530,7 @@
     "nothingToSetAside": "There is no library here to set aside.",
     "backupGone": "This copy no longer exists.",
     "backupUnopenable": "This copy cannot be opened: its key file was not copied with it.",
+    "leftAside": "That copy could not be restored, and part of your library could not be put back in place. It is in {{path}}.",
     "fileAccess": "The file cannot be reached.",
     "fileTooLarge": "“{{name}}” is over {{limit}} MB: an attachment cannot weigh more.",
     "importFormat": "This file is not a {{app}} export this version can read.",

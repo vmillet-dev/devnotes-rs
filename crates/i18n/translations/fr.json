@@ -530,6 +530,7 @@
     "nothingToSetAside": "Il n’y a pas de bibliothèque à mettre de côté ici.",
     "backupGone": "Cette copie n’existe plus.",
     "backupUnopenable": "Cette copie ne peut pas être ouverte : sa clé n’a pas été copiée avec elle.",
+    "leftAside": "Impossible de restaurer cette copie, et une partie de votre bibliothèque n’a pas pu être remise en place. Elle se trouve dans {{path}}.",
     "fileAccess": "Le fichier est inaccessible.",
     "fileTooLarge": "« {{name}} » dépasse {{limit}} Mo : une pièce jointe ne peut pas être plus lourde.",
     "importFormat": "Ce fichier n’est pas un export {{app}} lisible par cette version.",

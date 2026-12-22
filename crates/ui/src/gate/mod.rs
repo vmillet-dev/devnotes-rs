@@ -210,7 +210,11 @@ impl Gate {
                             self.ask(backend);
                             switched = true;
                         }
-                        Err(error) => errors.report(keys::errors::BACKUP_RESTORE_FAILED, &error),
+                        Err(error) => {
+                            errors.report(keys::errors::BACKUP_RESTORE_FAILED, &error);
+                            // Closed before a file moved, it is shut now, or was never closed.
+                            self.ask(backend);
+                        }
                     }
                 }
             }

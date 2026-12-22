@@ -13,7 +13,7 @@ use chrono::{DateTime, Utc};
 use crate::Engine;
 use crate::db::{Db, lock};
 use crate::error::{AppError, StorageError};
-use copies::{Backup, list, replace, rotate};
+use copies::{Backup, list, openable, replace, rotate};
 
 /// The launch copy, when the person wants them. Never fatal: a library that cannot be copied
 /// still has to open.
@@ -64,6 +64,8 @@ pub fn restore_backup(engine: &Engine, id: &str) -> Result<String, AppError> {
 fn restore(db: &Db, id: &str, now: DateTime<Utc>) -> Result<PathBuf, StorageError> {
     let mut open = db.lock().map_err(|_| StorageError::Unavailable)?;
     let directory = open.as_ref().ok_or(StorageError::Locked)?.directory().to_path_buf();
+    // Refused while the library is open: it stays so.
+    openable(&directory, id)?;
     // Dropped before a single file moves, and the lock held for the whole swap.
     *open = None;
 
