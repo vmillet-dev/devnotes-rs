@@ -11,7 +11,7 @@ pub struct Marks {
     pub link: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Inline {
     Text {
         text: String,
@@ -39,7 +39,7 @@ impl Inline {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ListKind {
     Bullet,
     Ordered {
@@ -49,7 +49,7 @@ pub enum ListKind {
     Task,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Item {
     /// Meaningful in a task list alone.
     pub checked: bool,
@@ -58,7 +58,7 @@ pub struct Item {
 
 pub type Cell = Vec<Inline>;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Block {
     Paragraph(Vec<Inline>),
     Heading {

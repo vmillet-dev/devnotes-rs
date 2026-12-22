@@ -16,7 +16,7 @@ use text::{Direction, Unit};
 use crate::state::AppState;
 use crate::theme::palette;
 use crate::widgets;
-use crate::widgets::rich::{Embedded, Laid, LaidImage, RichView};
+use crate::widgets::rich::{Embedded, Heights, Laid, LaidImage, RichView};
 
 const PADDING: egui::Vec2 = egui::vec2(gap::PAGE, gap::PANEL);
 
@@ -46,8 +46,9 @@ pub(super) struct RichEditor {
     changes: u64,
     /// What the next typed text wears, chosen on a caret.
     stored: Option<Marks>,
-    /// Where each leaf was laid out last frame.
+    /// Where each leaf was laid out last frame: those on screen, and those the keys read.
     laid: Vec<Laid>,
+    heights: Heights,
     images: Vec<LaidImage>,
     /// The image the keys are for, in the caret's place.
     picked: Option<Vec<usize>>,
@@ -77,6 +78,7 @@ impl RichEditor {
             changes: 0,
             stored: None,
             laid: Vec::new(),
+            heights: Heights::default(),
             images: Vec::new(),
             picked: None,
             goal_x: None,
@@ -290,6 +292,29 @@ impl RichEditor {
         matches!(self.document.blocks.as_slice(), [richtext::Block::Paragraph(content)] if content.is_empty())
     }
 
+    /// The blocks the keys read where they are laid out, on screen or not: the caret's, the text
+    /// above and under it, where ↑ and ↓ go, and the image picked.
+    fn read_by_the_keys(&self) -> Vec<usize> {
+        let blocks = &self.document.blocks;
+        let caret = self.selection.head.path.first().copied().unwrap_or_default();
+        let above = blocks.iter().take(caret).rposition(tree::has_leaf);
+        let under = blocks.iter().skip(caret + 1).position(tree::has_leaf);
+        let image = self.picked.as_ref().and_then(|path| path.first().copied());
+        let around = [Some(caret), above, under.map(|past| caret + 1 + past), image];
+        around.into_iter().flatten().collect()
+    }
+
+    /// What a frame laid out. `missed` when the caret had gone to a block off the screen: laid out
+    /// by this frame, it is brought into view by the next.
+    fn laid_out(&mut self, ctx: &egui::Context, leaves: Vec<Laid>, images: Vec<LaidImage>, missed: bool) {
+        self.laid = leaves;
+        self.images = images;
+        if missed && self.caret_rect().is_some() {
+            self.reveal = true;
+            ctx.request_repaint();
+        }
+    }
+
     /// Where a leaf laid out last frame puts the caret, on screen.
     fn caret_rect(&self) -> Option<Rect> {
         let head = &self.selection.head;
@@ -435,6 +460,7 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
     let paper = crate::notes::paper(ui.ctx());
     let pictures = |id: &str| embedded(state, id, paper);
     let missing = i18n::translate(language, keys::drawing::MISSING, &[]);
+    let kept = view.read_by_the_keys();
     let scrolled = egui::ScrollArea::vertical()
         .id_salt("rich-scroll")
         .auto_shrink([false, false])
@@ -445,6 +471,7 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
                     ui.set_width(ui.available_width());
                     let painted = RichView::new(&view.document)
                         .editing(&view.selection)
+                        .on_screen(&mut view.heights, view.changes, &kept)
                         .found(&found)
                         .pictures(&pictures, &missing)
                         .show(ui);
@@ -457,8 +484,7 @@ pub(super) fn show(ui: &mut Ui, view: &mut RichEditor, state: &AppState) -> Show
                 .inner
         });
     let painted = scrolled.inner;
-    view.laid = painted.leaves;
-    view.images = painted.images;
+    view.laid_out(ui.ctx(), painted.leaves, painted.images, reveal && caret.is_none());
     if let Some(image) = painted.picked {
         view.pick(image);
         view.refocus = true;
@@ -522,16 +548,14 @@ fn lock_keys(ui: &Ui, id: egui::Id) {
 /// The surface's node: a text field holding the Note's words, for kittest and a reader.
 fn describe(ui: &Ui, surface: &egui::Response, view: &RichEditor, language: Language) {
     let label = i18n::translate(language, keys::editor::CONTENT_LABEL, &[]);
-    let value: String = tree::leaves(&view.document)
-        .iter()
-        .filter_map(|path| view.leaf_text(path))
-        .collect::<Vec<_>>()
-        .join("\n");
     surface.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, &label));
+    // Read where a reader asks for it alone: the whole text, at each frame.
     ui.ctx().accesskit_node_builder(surface.id, |node| {
+        let leaves = tree::leaves(&view.document);
+        let texts: Vec<String> = leaves.iter().filter_map(|path| view.leaf_text(path)).collect();
         node.set_role(egui::accesskit::Role::MultilineTextInput);
         node.set_label(label.clone());
-        node.set_value(value);
+        node.set_value(texts.join("\n"));
     });
 }
 
