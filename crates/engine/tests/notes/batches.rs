@@ -279,6 +279,17 @@ fn a_pin_answers_the_notes_whose_pin_changed_and_dates_none() {
     assert!(set_pinned_many(&mut desk.connection, &[], true).unwrap().is_empty());
 }
 
+/// More ids than SQLite binds by default: `.cargo/config.toml` raises the limit it is compiled with.
+#[test]
+fn a_batch_takes_every_note_of_a_large_library() {
+    let mut desk = desk();
+    let work = desk.work.clone();
+    let note = desk.note(draft(&work));
+    let ids: Vec<String> = (0..40_000).map(|n| format!("note-{n}")).chain([note.clone()]).collect();
+
+    assert_eq!(set_pinned_many(&mut desk.connection, &ids, true).unwrap(), [note]);
+}
+
 #[test]
 fn a_priority_answers_what_each_note_had_and_its_undo_gives_each_its_own_back() {
     let mut desk = desk();

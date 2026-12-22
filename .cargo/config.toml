@@ -1,0 +1,4 @@
+# The most values a statement binds, read as SQLite is compiled (`libsqlite3-sys`): an action on
+# every note of a library binds each id, and SQLite stops at 32 766 by default.
+[env]
+SQLITE_MAX_VARIABLE_NUMBER = "250000"
