@@ -591,6 +591,7 @@ pub(crate) fn syntax_of(fence: &str) -> Option<&'static str> {
     language.and_then(crate::notes::language::syntax)
 }
 
+/// `line` in the colours of its `tokens`, whose ranges count characters.
 pub(crate) fn append_coloured(
     job: &mut LayoutJob,
     p: &Palette,
@@ -599,25 +600,20 @@ pub(crate) fn append_coloured(
     font: &FontId,
 ) {
     let plain = |colour| TextFormat::simple(font.clone(), colour);
-    let Some(tokens) = tokens else {
-        job.append(line, 0.0, plain(p.text_0));
-        return;
+    // The ranges come in order: the line is walked once, however long.
+    let (mut at, mut rest) = (0, line);
+    let mut up_to = |char: usize| {
+        let mut starts = rest.char_indices().map(|(byte, _)| byte);
+        let (taken, left) = rest.split_at(starts.nth(char.saturating_sub(at)).unwrap_or(rest.len()));
+        (at, rest) = (char.max(at), left);
+        taken
     };
-    let byte = |chars: usize| line.char_indices().nth(chars).map_or(line.len(), |(at, _)| at);
-    let mut from = 0;
-    for (range, token) in tokens {
-        let (start, end) = (byte(range.start), byte(range.end));
-        if start > from {
-            job.append(&line[from..start], 0.0, plain(p.text_0));
-        }
-        let (colour, leans) = crate::services::highlight::colour(p, *token);
-        let format = TextFormat { italics: leans, ..plain(colour) };
-        job.append(&line[start..end.max(start)], 0.0, format);
-        from = end.max(start);
+    for (range, token) in tokens.into_iter().flatten() {
+        let (colour, italics) = crate::services::highlight::colour(p, *token);
+        job.append(up_to(range.start), 0.0, plain(p.text_0));
+        job.append(up_to(range.end), 0.0, TextFormat { italics, ..plain(colour) });
     }
-    if from < line.len() {
-        job.append(&line[from..], 0.0, plain(p.text_0));
-    }
+    job.append(up_to(usize::MAX), 0.0, plain(p.text_0));
 }
 
 fn table(ui: &mut Ui, rows: &[Vec<richtext::Cell>], path: &[usize], frame: &mut Frame<'_>) {
