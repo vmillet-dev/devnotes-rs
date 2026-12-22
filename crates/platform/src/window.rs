@@ -18,6 +18,29 @@ pub struct Geometry {
     pub maximized: bool,
 }
 
+/// One of the machine's screens, in the points of a [`Geometry`].
+#[derive(Debug, Clone, Copy)]
+pub struct Screen {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// What must show of the top of a window for the pointer to take it: a little less than the bar.
+const GRIP: (f32, f32) = (100.0, 24.0);
+
+impl Geometry {
+    /// Whether the window can be seen and moved: enough of its title bar is on one of `screens`.
+    pub fn is_within_reach(&self, screens: &[Screen]) -> bool {
+        screens.iter().any(|screen| {
+            let across = (self.x + self.width).min(screen.x + screen.width) - self.x.max(screen.x);
+            let below = screen.y + screen.height - self.y;
+            across >= GRIP.0 && self.y >= screen.y - GRIP.1 / 2.0 && below >= GRIP.1
+        })
+    }
+}
+
 /// A session with no X server left (D15): winit 0.30 can neither place nor hide a window there.
 pub fn is_native_wayland() -> bool {
     cfg!(target_os = "linux")
@@ -80,6 +103,22 @@ mod tests {
 
         assert_eq!(read(&file), Some(PLACED));
         assert!(!file.with_extension("json.part").exists());
+    }
+
+    #[test]
+    fn a_window_is_within_reach_while_its_bar_shows_on_a_screen() {
+        let laptop = Screen { x: 0.0, y: 0.0, width: 1_440.0, height: 900.0 };
+        let beside = Screen { x: 1_440.0, y: -200.0, width: 1_920.0, height: 1_080.0 };
+        let at = |x: f32, y: f32| Geometry { x, y, ..PLACED };
+
+        for place in [at(40.0, 30.0), at(-8.0, -8.0), at(1_300.0, 700.0), at(-1_000.0, 0.0)] {
+            assert!(place.is_within_reach(&[laptop]), "{place:?}");
+        }
+        for place in [at(1_500.0, 30.0), at(40.0, 890.0), at(40.0, -300.0), at(-1_150.0, 0.0)] {
+            assert!(!place.is_within_reach(&[laptop]), "{place:?}");
+        }
+        assert!(at(1_500.0, -150.0).is_within_reach(&[laptop, beside]));
+        assert!(!at(1_500.0, -150.0).is_within_reach(&[laptop]), "the second screen unplugged");
     }
 
     #[test]
