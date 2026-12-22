@@ -1,8 +1,8 @@
 //! What the notes ask: the canvas and the board, folders, the editor and its overlays.
 
 use super::{
-    AppState, EditorNext, PREVIEW_LINES_KEY, attachments, board, drawing_pictures, editor, placeholder_fill,
-    put_away,
+    AppState, EditorNext, PREVIEW_LINES_KEY, attachments, board, drawing_pictures, editor, out_of_sight,
+    placeholder_fill,
 };
 use crate::api;
 use crate::backend::Backend;
@@ -192,6 +192,10 @@ impl AppState {
     /// The bodies kept beside the note open — none for a draft or a todo list — and a body put
     /// back, which the editor's fields start again from.
     pub(super) fn follow_revisions(&mut self, backend: &Backend) {
+        // Like the rest of what is shown of the note, once the edit under way is over.
+        if self.editor.is_ahead() {
+            return;
+        }
         let kept = self
             .editor
             .opened()
@@ -740,7 +744,7 @@ impl AppState {
             self.palette.close();
         }
         if from_elsewhere {
-            put_away(ctx);
+            self.put_away(ctx, backend);
         }
         if !self.settings.copy_confirmation {
             return;
@@ -885,6 +889,24 @@ impl AppState {
         self.prettier = settings;
         self.library_preferences.set(crate::notes::prettier::KEY, &settings.written());
         drop(api::preferences::write_library(backend, self.library_preferences.clone()));
+    }
+
+    /// What is typed in the note open and has rested by `now` is written, the edit going on: a
+    /// crash takes a second of typing, not the whole of it.
+    pub fn save_typed(&mut self, backend: &Backend, now: f64) {
+        let (Some(open), Some(view)) = (self.editor.opened(), &mut self.notes_view.editor) else {
+            return;
+        };
+        let session = open.session;
+        if let Some(edit) = open.note().and_then(|note| view.take_typed(session, note, now)) {
+            self.editor.save_ahead(backend, session, edit);
+        }
+    }
+
+    /// The window out of sight, what is typed written first.
+    pub(crate) fn put_away(&mut self, ctx: &egui::Context, backend: &Backend) {
+        self.save_typed(backend, f64::INFINITY);
+        ctx.send_viewport_cmd(out_of_sight());
     }
 
     /// Written as it was typed, then formatted over it when the library asks: Prettier takes its

@@ -193,8 +193,8 @@ columns of cards, drawn and clickable, the open one lit.
   the focus on Escape before the frame is drawn, so the editor remembers whether a field had it.
 - **The note is read whole by id** through a `QueryCell` keyed on the revision, so a pin or an undo
   made anywhere shows at once. Title, context, body and the tag being typed are drafts keyed on the
-  opening, written when a field is left and on every closing path (`Edit::changed_from` drops a
-  field that did not move) (→ "Creating a note writes nothing").
+  opening, written when typing rests, when a field is left and on every closing path
+  (`Edit::changed_from` drops a field that did not move) (→ "Creating a note writes nothing").
 - ⚠️ The split between cards and panel is on a whole point: on a fraction the header's measure of
   itself drifted each frame. The panel keeps its place while the next note is read.
 

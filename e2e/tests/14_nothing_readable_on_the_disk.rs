@@ -1,7 +1,7 @@
 //! Journey 14, « Nothing readable on the disk »: something of every kind the application seals is
 //! written, and the whole profile is read from outside, as anyone holding the machine would read it
 //! — the database and its copies, the logs, the preferences. An attachment opened is the one plain
-//! copy, and it goes with the application, even after a crash.
+//! copy, and it goes with the application, even after a crash; what was being typed then is kept.
 
 use e2e::{App, Area, Body, Method, PASSPHRASE, Screen, Shortcut, Spot, step};
 
@@ -24,6 +24,7 @@ const FILE: &str = "larkspur-file.txt";
 const BYTES: &str = "larkspur-bytes";
 const GLOBAL: &str = "larkspur-global";
 const SEARCHED: &str = "larkspur-searched";
+const TYPED: &str = "larkspur-typed";
 const COLLECTION: &str = "larkspur-collection";
 const REQUEST: &str = "larkspur-request";
 const ADDRESS: &str = "larkspur-address";
@@ -149,6 +150,18 @@ fn after_a_crash(app: &mut App) {
         app.gate().unlock(PASSPHRASE);
         app.notes().open(SNIPPET);
         app.attachments().expect(1, "the file is still attached, sealed");
+        app.editor().close();
+    });
+    step("what was being typed as it crashed is there, sealed like the rest", || {
+        app.notes().open(SNIPPET);
+        app.editor().add_to_code(TYPED);
+        let saved = |s: &Screen| s.card(SNIPPET).is_some_and(|card| card.says(TYPED));
+        app.expect(saved, "the card shows what is typed, its field not left");
+        app.crash_and_launch_again();
+        app.disk().expect_nowhere(&[TYPED], "what was typed is not read on the disk");
+        app.gate().unlock(PASSPHRASE);
+        app.notes().open(SNIPPET);
+        app.editor().expect_code_holding(TYPED, "what was typed is there");
         app.editor().close();
     });
 }

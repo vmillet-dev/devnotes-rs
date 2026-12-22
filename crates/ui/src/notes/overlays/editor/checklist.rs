@@ -1,7 +1,7 @@
 //! A todo list's items (the reference's `checklist-editor`): ticked, typed, split by Enter,
 //! joined by Backspace, pasted line by line, and reordered by the grip — dragged with the pointer
 //! or moved by Alt+↑/↓, which every drag has as its twin. Every change but typing is written at
-//! once; typing is written when the row is left.
+//! once; typing is written when it rests and when the row is left.
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::text::{CCursor, CCursorRange};
@@ -29,6 +29,8 @@ pub(super) struct ChecklistView {
     focus: Option<(usize, usize)>,
     /// Expanded: the tasks shown — all, those left to do, or those done.
     shown: Shown,
+    /// A row was typed into since this was last taken.
+    pub(super) typed: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -253,6 +255,7 @@ fn row(
     );
     ui.ctx().accesskit_node_builder(field.id, |node| node.set_label(label.clone()));
     address(ui, &field, "checklist-text");
+    view.typed |= field.changed();
     if done {
         strike(ui, &field, &view.items[index].text);
     }

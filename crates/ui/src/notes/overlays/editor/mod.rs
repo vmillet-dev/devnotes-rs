@@ -1,8 +1,8 @@
 //! The note editor, in a panel beside the cards or over the whole area once expanded: the
 //! toolbar with the title, the header's bands — or their summary, folded — the body, and the
 //! footer. Every field
-//! is a draft of this view, keyed on the opening's session, and written when it is left and on
-//! every closing path, none of which leaves a field on its own.
+//! is a draft of this view, keyed on the opening's session, and written when typing rests, when it
+//! is left and on every closing path, none of which leaves a field on its own.
 
 mod attachments;
 mod body;
@@ -40,6 +40,8 @@ use crate::widgets::{self, Button, ChoiceMenu, IconButton, Kind};
 const LABELS_FROM: f32 = 1_000.0;
 /// Under it, the toolbar takes two lines and keeps what is seldom used in ⋯.
 const STACKED_UNDER: f32 = 700.0;
+/// How long typing rests before it is written, in seconds: longer than between two words.
+const SAVE_AFTER: f64 = 1.0;
 
 /// What is being typed, for the opening it began in.
 #[derive(Default)]
@@ -70,9 +72,26 @@ pub(crate) struct EditorView {
     pub(crate) focus_title: bool,
     /// Two steps rather than a dialog: the second click deletes.
     confirming_delete: bool,
+    /// When a field last moved, until it is written.
+    typed_at: Option<f64>,
 }
 
 impl EditorView {
+    fn typed(&mut self, ui: &Ui) {
+        self.typed_at = Some(ui.input(|input| input.time));
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(SAVE_AFTER));
+    }
+
+    /// What is typed in `session` and not written yet, once it has rested by `now`.
+    pub(crate) fn take_typed(&mut self, session: u64, note: &DisplayNote, now: f64) -> Option<Edit> {
+        if self.session != session {
+            return None;
+        }
+        self.typed_at.take_if(|at| now >= *at + SAVE_AFTER)?;
+        // A tag is one only once it is entered.
+        Some(Edit { tags: None, ..self.edit(note) })
+    }
+
     fn of(open: &Opened, note: &DisplayNote) -> Self {
         Self {
             session: open.session,
@@ -92,6 +111,7 @@ impl EditorView {
             tag: String::new(),
             focus_title: open.new,
             confirming_delete: false,
+            typed_at: None,
         }
     }
 
@@ -236,10 +256,7 @@ fn panel(
     // In a small window the bands leave it little: what does not fit stops at its edge.
     body_ui.set_clip_rect(body_ui.clip_rect().intersect(body_rect));
     let previewing = editing.fields.previewing;
-    let left = body(&mut body_ui, state, (session, note), (editing, layout), previewing, actions);
-    if left {
-        save(session, note, editing, actions);
-    }
+    body(&mut body_ui, state, (session, note), (editing, layout), previewing, actions);
     format::notice(ui, state, body_rect, editing);
     under_body(ui, state, note, editing, (body_rect, history), actions);
     ui.advance_cursor_after_rect(whole);
@@ -263,7 +280,14 @@ fn header(
     }
 }
 
-/// The note's body, by its kind — or, `previewing`, the snippet filled. `true` once it is left.
+/// What a frame did to a body.
+#[derive(Default)]
+struct Shown {
+    changed: bool,
+    left: bool,
+}
+
+/// The note's body, by its kind — or, `previewing`, the snippet filled —, written once it is left.
 fn body(
     ui: &mut Ui,
     state: &AppState,
@@ -271,13 +295,30 @@ fn body(
     (editing, layout): (&mut EditorView, &mut ExplorerLayout),
     previewing: bool,
     actions: &mut Actions,
-) -> bool {
+) {
+    let shown = body_of_kind(ui, state, (session, note), (editing, layout), previewing, actions);
+    if shown.changed {
+        editing.typed(ui);
+    }
+    if shown.left {
+        save(session, note, editing, actions);
+    }
+}
+
+fn body_of_kind(
+    ui: &mut Ui,
+    state: &AppState,
+    (session, note): (u64, &DisplayNote),
+    (editing, layout): (&mut EditorView, &mut ExplorerLayout),
+    previewing: bool,
+    actions: &mut Actions,
+) -> Shown {
     let expanded = state.settings.editor_fullscreen;
     let filled = state.fill.preview(session).filter(|_| previewing);
     if let Some(filled) = filled {
         let lines: Vec<&str> = filled.lines().collect();
         widgets::code_viewer(ui, "editor-preview", &lines);
-        false
+        Shown::default()
     } else if let Some(view) = &mut editing.drawing {
         let shown = drawing::show(ui, view, (&note.title, state.language), expanded);
         if let Some(format) = shown.export {
@@ -286,13 +327,13 @@ fn body(
         if shown.left {
             pictures(session, editing, actions);
         }
-        shown.save
+        Shown { changed: false, left: shown.save }
     } else if let Some(sheet) = &mut editing.sheet {
         let shown = calc::show(ui, sheet, state, session, actions);
         if shown.changed {
             editing.body = sheet.text();
         }
-        shown.left
+        shown
     } else if let Some(code) = &mut editing.code {
         let shown = match &mut editing.exploring {
             Some(exploring) => {
@@ -305,14 +346,15 @@ fn body(
             editing.format.typed();
             editing.body = code.text();
         }
-        shown.left
+        shown
     } else if let Some(view) = &mut editing.rich {
         rich_body(ui, state, (session, view), &mut editing.body, actions)
     } else if note.kind == NoteKind::Checklist {
-        egui::ScrollArea::vertical()
+        let left = egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| checklist::show(ui, &mut editing.checklist, state.language, expanded))
-            .inner
+            .inner;
+        Shown { changed: std::mem::take(&mut editing.checklist.typed), left }
     } else {
         body::show(ui, state, note, &mut editing.body)
     }
@@ -355,14 +397,14 @@ fn under_body(
 }
 
 /// A Note's body: its Markdown kept once it changed, a link followed, code pasted into it empty
-/// made a snippet. `true` once it is left.
+/// made a snippet.
 fn rich_body(
     ui: &mut Ui,
     state: &AppState,
     (session, view): (u64, &mut rich::RichEditor),
     body: &mut String,
     actions: &mut Actions,
-) -> bool {
+) -> Shown {
     let shown = rich::show(ui, view, state);
     for id in shown.wanted {
         actions.push(Action::Notes(Asked::Picture(id)));
@@ -383,7 +425,7 @@ fn rich_body(
     if let Some(url) = shown.link {
         actions.push(editor(Editing::OpenLink(url)));
     }
-    shown.left
+    Shown { changed: shown.changed, left: shown.left }
 }
 
 /// A strip of the editor, a soft line under it.
@@ -590,6 +632,9 @@ fn title(
     if std::mem::take(&mut editing.focus_title) {
         response.request_focus();
     }
+    if response.changed() {
+        editing.typed(ui);
+    }
     if response.lost_focus() {
         save(session, note, editing, actions);
     }
@@ -684,7 +729,7 @@ fn copy(
     ui: &mut Ui,
     state: &AppState,
     (session, note): (u64, &DisplayNote),
-    editing: &EditorView,
+    editing: &mut EditorView,
     labelled: bool,
     actions: &mut Actions,
 ) {
@@ -767,7 +812,8 @@ fn footer(ui: &mut Ui, state: &AppState, note: &DisplayNote, editing: &EditorVie
 }
 
 /// The fields as they are, written: on blur, before a copy, a fold or a conversion.
-pub(super) fn save(session: u64, note: &DisplayNote, editing: &EditorView, actions: &mut Actions) {
+pub(super) fn save(session: u64, note: &DisplayNote, editing: &mut EditorView, actions: &mut Actions) {
+    editing.typed_at = None;
     actions.push(editor(Editing::Save { session, edit: editing.edit(note) }));
 }
 

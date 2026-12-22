@@ -10,7 +10,7 @@ use i18n::keys;
 
 use super::{
     EditorView, ExplorerLayout, band, body, close_button, copy, drawing, editor, expand_button, fields,
-    format, header, json_view, language_menu, more_menu, pin, revisions, save, title,
+    format, header, json_view, language_menu, more_menu, pin, revisions, title,
 };
 use crate::action::Actions;
 use crate::notes::Editing;
@@ -126,10 +126,7 @@ fn main_column(
     let mut body_ui = ui.new_child(UiBuilder::new().max_rect(inner));
     body_ui.set_clip_rect(body_ui.clip_rect().intersect(body_rect));
     let typed = editing.body.clone();
-    let left = body(&mut body_ui, state, (session, note), (editing, layout), false, actions);
-    if left {
-        save(session, note, editing, actions);
-    }
+    body(&mut body_ui, state, (session, note), (editing, layout), false, actions);
     format::notice(ui, state, body_rect, editing);
     if filled {
         let rect = Rect::from_min_max(pos2(whole.left(), code_bottom), pos2(whole.right(), bottom));

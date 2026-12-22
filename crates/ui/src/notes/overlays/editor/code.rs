@@ -8,6 +8,7 @@ use engine::notes::language::Language;
 use i18n::{Language as Locale, keys};
 use text::highlight::Token;
 
+use super::Shown;
 use super::go_to_line::{self, GoToLine};
 use super::search_bar::{self, SearchBar};
 use crate::api;
@@ -64,12 +65,6 @@ fn fields(text: &str) -> Vec<Decoration> {
         .into_iter()
         .map(|range| Decoration { range, mark: Mark::Field })
         .collect()
-}
-
-/// What a frame of the code did.
-pub(super) struct Shown {
-    pub(super) changed: bool,
-    pub(super) left: bool,
 }
 
 pub(super) fn show(

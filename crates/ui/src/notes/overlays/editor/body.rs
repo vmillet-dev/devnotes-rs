@@ -7,6 +7,7 @@ use engine::notes::kind::NoteKind;
 use engine::notes::model::DisplayNote;
 use i18n::{Language, keys};
 
+use super::Shown;
 use crate::state::AppState;
 use crate::state::editor::Body;
 use crate::theme::palette;
@@ -27,10 +28,10 @@ pub(super) fn body_of(note: &DisplayNote, text: &str, items: &[ChecklistItem]) -
     }
 }
 
-/// The field for the note's kind; `true` once it is left.
-pub(super) fn show(ui: &mut Ui, state: &AppState, note: &DisplayNote, body: &mut String) -> bool {
+/// The field for the note's kind.
+pub(super) fn show(ui: &mut Ui, state: &AppState, note: &DisplayNote, body: &mut String) -> Shown {
     if note.kind == NoteKind::Drawing {
-        return false;
+        return Shown::default();
     }
     let p = palette(ui.ctx());
     let language = state.language;
@@ -58,7 +59,7 @@ pub(super) fn show(ui: &mut Ui, state: &AppState, note: &DisplayNote, body: &mut
     ui.ctx()
         .accesskit_node_builder(response.id, |node| node.set_label(label.clone()));
     widgets::address(ui, &response, "editor-body");
-    response.lost_focus()
+    Shown { changed: response.changed(), left: response.lost_focus() }
 }
 
 /// The footer's words: tasks done, words, or the language, lines, bytes and line ending.

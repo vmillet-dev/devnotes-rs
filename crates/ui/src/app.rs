@@ -23,8 +23,8 @@ use crate::services::autostart::AutostartState;
 use crate::services::global_keys::GlobalKeys;
 use crate::services::preferences::Preferences;
 use crate::services::updates::UpdateState;
+use crate::state::AppState;
 use crate::state::Area;
-use crate::state::{AppState, put_away};
 use crate::theme;
 use crate::{api, banners, gate, http, keys, notes, titlebar, tools};
 
@@ -269,7 +269,7 @@ impl App {
     fn close_asked(&mut self, ctx: &egui::Context) {
         if self.hides_on_close() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            put_away(ctx);
+            self.state.put_away(ctx, &self.backend);
             return;
         }
         if self.state.may_close() {
@@ -284,7 +284,7 @@ impl App {
     fn follow_the_minimize(&mut self, viewport: &egui::ViewportInfo, ctx: &egui::Context) {
         let minimized = viewport.minimized == Some(true);
         if minimized && !self.was_minimized && self.state.settings.minimize_to_tray && self.tray.exists() {
-            put_away(ctx);
+            self.state.put_away(ctx, &self.backend);
         }
         self.was_minimized = minimized;
     }
@@ -430,6 +430,8 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self) {
+        // A session that ends may not ask the window to close: the editor is still open then.
+        self.state.save_typed(&self.backend, f64::INFINITY);
         self.state.http.leaving(&self.backend);
         drop(api::attachments::sweep_copies(&self.backend));
         drop(api::libraries::wipe_index(&self.backend));

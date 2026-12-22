@@ -18,7 +18,7 @@ The *+ New note* button offers each of them. Each also has its shortcut, active 
 
 The editor’s *Kind* menu turns a note into another kind, a drawing excepted.
 
-A note has a title, a source (the *Context…* it comes from: a tool, a doc, a project) and tags. It is written to disk only once it holds something: a note opened then closed empty leaves nothing behind. <kbd>Esc</kbd> closes the editor, saving.
+A note has a title, a source (the *Context…* it comes from: a tool, a doc, a project) and tags. It is written to disk only once it holds something: a note opened then closed empty leaves nothing behind. What you type is then saved whenever you pause. <kbd>Esc</kbd> closes the editor, saving.
 
 > [!TIP]
 > The kind offered by default is chosen in *Preferences… → General → Default note type*.

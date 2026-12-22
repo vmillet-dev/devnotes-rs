@@ -119,11 +119,12 @@ editor's draft) brings the window up first.
 
 `App::on_exit`, in this order:
 
-1. the HTTP sends cancelled;
-2. the plain copies of attachments swept, the index wiped;
-3. the db queue drained (D19, 30 s at most);
-4. the global keys released, the tray removed;
-5. the geometry written;
-6. last, an update installed. ⚠️ Under Windows the update client ends the process there, so
+1. what is typed and not written yet: a session that ends may not ask the window to close;
+2. the HTTP sends cancelled;
+3. the plain copies of attachments swept, the index wiped;
+4. the db queue drained (D19, 30 s at most);
+5. the global keys released, the tray removed;
+6. the geometry written;
+7. last, an update installed. ⚠️ Under Windows the update client ends the process there, so
    nothing may follow; under Linux a detached shell waits for the process to be gone before
    starting the new `AppImage`, which would otherwise find the profile taken.
