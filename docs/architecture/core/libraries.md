@@ -56,6 +56,13 @@ type and size; each request's kind and method; when each send was made and from 
 (not to where, nor how it ended). And everywhere the **length** of each sealed value: AES-GCM
 hides none. `docs/security.md` says it to the people deciding what to keep here.
 
+⚠️ **One bit wrong on the disk costs the value it is in, whole**, and `quick_check` does not see
+it. A value read among others therefore goes through `Vault::read`: one that does not open reads as
+« ⚠️ » (`UNREADABLE`) rather than vanish, the list it is in still answers, and the interface says it
+once the index has read the library. `Vault::open` stays for what the answer is written back from,
+and for the names the attachments' sweep deletes by. A `NotePatch` writes only what changed: a mark
+read is not saved.
+
 ⚠️ `http_requests.kind` and `.method` are plain for no query (the tree is read whole and ordered
 in Rust). Sealing them means moving them into `document` by a pass over every request at unlock,
 since SQL holds no key. Left as it is, deliberately: they give away « four `POST`s and a
@@ -227,8 +234,11 @@ leaves a fresh library without a space.
 - a `VACUUM INTO` of the database, its key file, and `attachments/` **hard-linked**
   (`backup::copies::link_files`) — sealed under the key the copied `vault.json` wraps, so nothing
   is re-sealed;
-- at most one a day, the last three kept (`KEEP`). One dated after now, taken while the clock was
-  wrong, holds no other off and is the first to go.
+- at most one a day, the last three kept (`KEEP`), let go of once the index has read the library
+  (`backup::prune`). One dated after now, taken while the clock was wrong, holds no other off and
+  is the first to go. ⚠️ While the library holds a value that no longer opens, the oldest copy
+  stays in place of the third: each launch copies the damage, and three days of them would let go
+  of the last copy taken before it.
 
 A link is safe because an attachment is **never rewritten**: a new one is a new id, a purge only
 unlinks. A file system that refuses links (FAT32, exFAT, some shares) gets a copy. ⚠️ A name

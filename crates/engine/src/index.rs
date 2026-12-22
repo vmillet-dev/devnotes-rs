@@ -404,15 +404,19 @@ pub async fn fill(engine: Arc<Engine>) {
             if !more {
                 library.map_less()?;
             }
+            let damaged = library.vault().has_met_damage();
+            if index.is_complete() {
+                crate::backup::prune(&library, damaged);
+            }
             let done = u32::try_from(index.len()).unwrap_or(u32::MAX);
-            Ok((more, done, index.is_complete()))
+            Ok((more, done, index.is_complete().then_some(damaged)))
         })
         .await;
         match read {
             Ok((true, done, _)) => engine.emit(EngineEvent::IndexProgress { done, total }),
             Ok((false, _, complete)) => {
-                if complete {
-                    engine.emit(EngineEvent::IndexReady);
+                if let Some(damaged) = complete {
+                    engine.emit(EngineEvent::IndexReady { damaged });
                 }
                 return;
             }

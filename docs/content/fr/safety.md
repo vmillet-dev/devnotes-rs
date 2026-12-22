@@ -47,6 +47,8 @@ Elle se change dans *Préférences… → Sécurité → Changer…* : la nouvel
 
 Avec *Copier la bibliothèque au lancement* (activé par défaut), {{app}} prend une copie au démarrage, une par jour au plus, et garde les trois dernières : la base, la clé qui l’ouvre et les pièces jointes. Les pièces jointes sont liées plutôt que dupliquées : une copie coûte à peine plus que les notes.
 
+Un texte abîmé sur le disque s’affiche « ⚠️ », et le reste de la bibliothèque reste lisible. {{app}} vous le dit à l’ouverture, et garde la plus ancienne copie tant que c’est le cas : c’est elle qui a une chance de l’avoir encore.
+
 *Préférences… → Sécurité → Restaurer…* remplace la bibliothèque entière par une copie. Rien n’est supprimé : l’actuelle est mise de côté, et son emplacement vous est donné.
 
 > [!TIP]

@@ -518,6 +518,7 @@
     "wrongPassphrase": "Phrase de passe incorrecte.",
     "locked": "La bibliothèque est verrouillée.",
     "libraryDamaged": "Cette bibliothèque est endommagée et ne peut pas être ouverte.",
+    "partlyUnreadable": "Une partie de cette bibliothèque est abîmée et s’affiche « ⚠️ ». L’une de ses copies de sauvegarde l’a peut-être encore.",
     "setAsideFailed": "La bibliothèque n’a pas pu être mise de côté. Rien n’a été déplacé.",
     "passphraseRequired": "Ce fichier est protégé par une phrase de passe.",
     "updateFailed": "La mise à jour a échoué. {{app}} reste utilisable dans sa version actuelle.",

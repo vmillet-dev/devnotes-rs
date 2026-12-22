@@ -54,7 +54,7 @@ pub fn list(
     rows(connection, note_id)?
         .into_iter()
         .map(|row| {
-            let content = vault.open(&row.content)?;
+            let content = vault.read(&row.content);
             let taken_at = iso8601::parse(&row.taken_at)
                 .map_err(|_| StorageError::CorruptRow { id: row.id.clone(), field: "takenAt" })?;
 
@@ -106,7 +106,7 @@ pub fn compare(
         return Ok(None);
     };
 
-    Ok(Some((vault.open(&current)?, version)))
+    Ok(Some((vault.read(&current), version)))
 }
 
 /// Forgets `revision_id` and every body kept after it, in insertion order.
@@ -148,7 +148,7 @@ pub fn record(
         .first(connection)
         .optional()?;
     if let Some(newest) = newest
-        && vault.open(&newest)? == content
+        && vault.read(&newest) == content
     {
         return Ok(());
     }

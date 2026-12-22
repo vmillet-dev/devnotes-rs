@@ -39,8 +39,8 @@ fn existing(directory: &Path) -> Vec<PathBuf> {
     taken.into_iter().map(|(_, path)| path).collect()
 }
 
-/// Takes one if the newest is older than a day, then prunes to [`KEEP`]. One dated after `now` was
-/// taken under a wrong clock: it holds no other off, and is the first to go.
+/// Takes one if the newest is older than a day. One dated after `now` was taken under a wrong
+/// clock: it holds no other off.
 ///
 /// ⚠️ The key file travels with the database: without `vault.json` the copy is a sealed file
 /// nobody can ever open. The attachments are linked as they are, sealed under that same key.
@@ -82,14 +82,23 @@ pub(crate) fn rotate(
         StorageError::File(format!("{ATTACHMENTS}: {error}"))
     })?;
 
-    let mut copies = existing(&directory);
+    Ok(Some(target))
+}
+
+/// Keeps the newest [`KEEP`]; one dated after `now` is the first to go. ⚠️ While the library is
+/// `damaged` the oldest stays, in place of the third: each launch copies the damage, and three
+/// days of them would let go of the last copy taken before it.
+pub(crate) fn prune(library: &Path, now: DateTime<Utc>, damaged: bool) {
+    let mut copies = existing(&library.join(BACKUPS));
     copies.sort_by_key(|copy| taken_at(copy) > Some(now));
-    for old in copies.into_iter().skip(KEEP) {
+    let oldest = copies.iter().rfind(|copy| taken_at(copy) <= Some(now)).cloned();
+    let spared = oldest.filter(|_| damaged);
+    let kept = if spared.is_some() { KEEP - 1 } else { KEEP };
+
+    for old in copies.into_iter().skip(kept).filter(|copy| Some(copy) != spared.as_ref()) {
         // Best effort: a copy that resists deletion is not worth failing a launch over.
         let _ = std::fs::remove_dir_all(old);
     }
-
-    Ok(Some(target))
 }
 
 /// Hard links, copied only where the file system refuses one: an attachment is never rewritten
@@ -473,6 +482,7 @@ mod tests {
         for day in [0, 24, 48] {
             assert!(rotate(scratch.path(), &mut connection, at(day)).unwrap().is_some(), "hour {day}");
             assert!(rotate(scratch.path(), &mut connection, at(day + 1)).unwrap().is_none(), "once a day");
+            prune(scratch.path(), at(day), false);
         }
 
         assert_eq!(ids(scratch.path()), [at(48), at(24), at(0)].map(layout::stamp));
@@ -501,9 +511,25 @@ mod tests {
 
         for day in 0..5 {
             rotate(scratch.path(), &mut connection, at(24 * day)).unwrap();
+            prune(scratch.path(), at(24 * day), false);
         }
 
         let kept: Vec<String> = [4, 3, 2].iter().map(|day| layout::stamp(at(24 * day))).collect();
+        assert_eq!(ids(scratch.path()), kept);
+    }
+
+    /// Damaged from the fourth day on: the oldest copy is one taken before.
+    #[test]
+    fn the_copy_taken_before_the_damage_stays_while_the_library_is_damaged() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+
+        for day in 0..9 {
+            rotate(scratch.path(), &mut connection, at(24 * day)).unwrap();
+            prune(scratch.path(), at(24 * day), day > 2);
+        }
+
+        let kept: Vec<String> = [8, 7, 0].iter().map(|day| layout::stamp(at(24 * day))).collect();
         assert_eq!(ids(scratch.path()), kept);
     }
 

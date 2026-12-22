@@ -34,7 +34,7 @@ impl FolderRow {
         Ok(Folder {
             created_at: iso8601::parse(&self.created_at)
                 .map_err(|_| StorageError::CorruptRow { id: self.id.clone(), field: "createdAt" })?,
-            name: vault.open(&self.name)?,
+            name: vault.read(&self.name),
             // Degrades like `notes.language`: a folder is worth more than its swatch.
             colour: self.colour.parse().unwrap_or_default(),
             id: self.id,
