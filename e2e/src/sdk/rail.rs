@@ -44,6 +44,8 @@ impl Rail<'_> {
     pub fn pin_space(&mut self, name: &str) {
         self.open_space_panel(name);
         self.0.click("space-pin", "« Pin »");
+        // It goes to the head of the list, and its « ⋯ » with it.
+        self.0.until("the space is pinned", |tree| tree.is_on("space-pin"));
         self.close_space_panel(name);
     }
 
