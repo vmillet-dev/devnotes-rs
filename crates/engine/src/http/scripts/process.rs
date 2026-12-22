@@ -10,6 +10,8 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use tokio::sync::watch;
+
 use super::child::{self, FromHost, read_line, write_line};
 use super::model::{FailureKind, Job, LogEntry, Outcome, ScriptFailure};
 
@@ -47,8 +49,15 @@ impl Refusal {
 
 /// What the scripts of a request reach through the host.
 pub trait Services {
-    /// `kind` with its JSON payload, as the prelude asked; `Ok` is what its `ok` carries.
-    fn call(&mut self, kind: &str, payload: &str) -> Result<serde_json::Value, Refusal>;
+    /// `kind` with its JSON payload, as the prelude asked; `Ok` is what its `ok` carries. ⚠️ Once
+    /// `stopped` holds `true` the host is gone, and nobody waits for the answer: what takes time
+    /// ends there.
+    fn call(
+        &mut self,
+        kind: &str,
+        payload: &str,
+        stopped: &mut watch::Receiver<bool>,
+    ) -> Result<serde_json::Value, Refusal>;
     fn log(&mut self, entry: LogEntry);
 }
 
@@ -57,14 +66,13 @@ pub trait Services {
 pub struct Killer {
     child: Arc<Mutex<Child>>,
     killed: Arc<AtomicBool>,
+    stopped: watch::Sender<bool>,
 }
 
 impl Killer {
     pub fn kill(&self) {
         self.killed.store(true, Ordering::SeqCst);
-        if let Ok(mut child) = self.child.lock() {
-            let _ = child.kill();
-        }
+        stop(&self.child, &self.stopped);
     }
 
     #[must_use]
@@ -73,11 +81,20 @@ impl Killer {
     }
 }
 
+fn stop(child: &Mutex<Child>, stopped: &watch::Sender<bool>) {
+    stopped.send_replace(true);
+    if let Ok(mut child) = child.lock() {
+        let _ = child.kill();
+    }
+}
+
 pub struct ScriptProcess {
     child: Arc<Mutex<Child>>,
     input: Option<ChildStdin>,
     output: BufReader<ChildStdout>,
     killed: Arc<AtomicBool>,
+    /// Cancelled, or past its time: a call it made is waiting for nobody.
+    stopped: watch::Sender<bool>,
 }
 
 fn host_failure(message: &str) -> Outcome {
@@ -119,12 +136,22 @@ impl ScriptProcess {
         let missing = || std::io::Error::other("the script host has no standard streams");
         let input = child.stdin.take().ok_or_else(missing)?;
         let output = BufReader::new(child.stdout.take().ok_or_else(missing)?);
-        Ok(Self { child: Arc::new(Mutex::new(child)), input: Some(input), output, killed: Arc::default() })
+        Ok(Self {
+            child: Arc::new(Mutex::new(child)),
+            input: Some(input),
+            output,
+            killed: Arc::default(),
+            stopped: watch::Sender::new(false),
+        })
     }
 
     #[must_use]
     pub fn killer(&self) -> Killer {
-        Killer { child: Arc::clone(&self.child), killed: Arc::clone(&self.killed) }
+        Killer {
+            child: Arc::clone(&self.child),
+            killed: Arc::clone(&self.killed),
+            stopped: self.stopped.clone(),
+        }
     }
 
     /// One phase, within `time`, its calls answered by `services`.
@@ -139,20 +166,30 @@ impl ScriptProcess {
         }
 
         let (finished, watched) = mpsc::channel::<()>();
-        let child = Arc::clone(&self.child);
+        let (child, stopping) = (Arc::clone(&self.child), self.stopped.clone());
         let started = Instant::now();
         let watchdog = std::thread::spawn(move || {
-            if watched.recv_timeout(time + GRACE) == Err(RecvTimeoutError::Timeout)
-                && let Ok(mut child) = child.lock()
-            {
-                let _ = child.kill();
+            if watched.recv_timeout(time + GRACE) == Err(RecvTimeoutError::Timeout) {
+                stop(&child, &stopping);
             }
         });
+        let mut stopped = self.stopped.subscribe();
+        // A host that no longer answers was stopped for its time, or fell.
+        let gone = |message: &str| {
+            if started.elapsed() < time {
+                return host_failure(message);
+            }
+            Outcome::failed(ScriptFailure {
+                kind: FailureKind::Timeout,
+                message: format!("The scripts ran past {millis} ms"),
+                ..ScriptFailure::default()
+            })
+        };
 
         let outcome = loop {
             match read_line::<_, FromHost>(&mut self.output) {
                 Some(FromHost::Call { id, kind, payload }) => {
-                    let answer = match services.call(&kind, &payload) {
+                    let answer = match services.call(&kind, &payload, &mut stopped) {
                         Ok(ok) => serde_json::json!({ "ok": ok }),
                         Err(refusal) => {
                             serde_json::json!({ "error": refusal.message, "code": refusal.code })
@@ -160,19 +197,12 @@ impl ScriptProcess {
                     };
                     let reply = child::ToHost::Reply { id, answer: answer.to_string() };
                     if self.input.as_mut().is_none_or(|input| write_line(input, &reply).is_err()) {
-                        break host_failure("The script host cannot be reached");
+                        break gone("The script host cannot be reached");
                     }
                 }
                 Some(FromHost::Log { entry }) => services.log(entry),
                 Some(FromHost::Done { outcome }) => break *outcome,
-                None if started.elapsed() >= time => {
-                    break Outcome::failed(ScriptFailure {
-                        kind: FailureKind::Timeout,
-                        message: format!("The scripts ran past {millis} ms"),
-                        ..ScriptFailure::default()
-                    });
-                }
-                None => break host_failure("The script host stopped"),
+                None => break gone("The script host stopped"),
             }
         };
         let _ = finished.send(());
