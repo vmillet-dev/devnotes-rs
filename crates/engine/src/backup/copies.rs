@@ -149,12 +149,8 @@ pub(crate) fn list(library: &Path) -> Vec<Backup> {
         .collect()
 }
 
-/// Puts a copy back in place of the live library, and answers where the live one went.
-///
-/// Moved aside into `replaced/`, never deleted, and `vault.json` with it: the copy brings its
-/// own, and a database and a key from two wrappings open nothing. `attachments/` goes too, and
-/// the copy's is linked back: an attachment added since is kept aside, not lost.
-pub(crate) fn replace(library: &Path, id: &str, now: DateTime<Utc>) -> Result<PathBuf, StorageError> {
+/// The copy `id`, which has all it takes to be opened.
+pub(crate) fn openable(library: &Path, id: &str) -> Result<PathBuf, StorageError> {
     // ⚠️ Matched against the listing, never joined: the id comes from the front end, and
     // `../2026-01-01_00-00-00` joins to a path outside `backups/` that still parses as a stamp.
     let copy = existing(&library.join(BACKUPS))
@@ -166,6 +162,17 @@ pub(crate) fn replace(library: &Path, id: &str, now: DateTime<Utc>) -> Result<Pa
         return Err(StorageError::BackupUnopenable(id.to_string()));
     }
 
+    Ok(copy)
+}
+
+/// Puts a copy back in place of the live library, and answers where the live one went.
+///
+/// Moved aside into `replaced/`, never deleted, and `vault.json` with it: the copy brings its
+/// own, and a database and a key from two wrappings open nothing. `attachments/` goes too, and
+/// the copy's is linked back: an attachment added since is kept aside, not lost.
+pub(crate) fn replace(library: &Path, id: &str, now: DateTime<Utc>) -> Result<PathBuf, StorageError> {
+    let copy = openable(library, id)?;
+
     let aside = library.join(REPLACED).join(layout::stamp(now));
     std::fs::create_dir_all(&aside).context(aside.display())?;
 
@@ -174,8 +181,7 @@ pub(crate) fn replace(library: &Path, id: &str, now: DateTime<Utc>) -> Result<Pa
         let from = library.join(name);
         let to = aside.join(name);
         if let Err(error) = std::fs::rename(&from, &to) {
-            put_back(&moved, &aside);
-            return Err(StorageError::File(format!("{}: {error}", from.display())));
+            return Err(put_back(&moved, &aside, format!("{}: {error}", from.display())));
         }
         moved.push((from, to));
     }
@@ -188,11 +194,7 @@ pub(crate) fn replace(library: &Path, id: &str, now: DateTime<Utc>) -> Result<Pa
         }
     }
 
-    if let Err(error) = copy_back(&copy, library) {
-        // Back where they were: a failed restore must never leave no library at all.
-        put_back(&moved, &aside);
-        return Err(StorageError::File(error));
-    }
+    copy_back(&copy, library).map_err(|error| put_back(&moved, &aside, error))?;
 
     Ok(aside)
 }
@@ -207,12 +209,20 @@ fn copy_back(copy: &Path, library: &Path) -> Result<(), String> {
         .map_err(|error| format!("{ATTACHMENTS}: {error}"))
 }
 
-fn put_back(moved: &[(PathBuf, PathBuf)], aside: &Path) {
+/// What was set aside goes back where it was: a failed restore must never leave no library at all.
+/// ⚠️ What cannot go back — a file another program holds — stays aside, the only one there is, and
+/// the answer says where.
+fn put_back(moved: &[(PathBuf, PathBuf)], aside: &Path, error: String) -> StorageError {
+    let mut left = false;
     for (from, to) in moved {
         let _ = if from.is_dir() { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) };
-        let _ = std::fs::rename(to, from);
+        left |= std::fs::rename(to, from).is_err();
     }
-    let _ = std::fs::remove_dir_all(aside);
+    if left {
+        return StorageError::LeftAside { path: aside.display().to_string(), error };
+    }
+    let _ = std::fs::remove_dir(aside);
+    StorageError::File(error)
 }
 
 /// What [`rewrap`] managed. `left` is counted rather than failed: a locked backup must not
@@ -386,12 +396,50 @@ mod tests {
         std::fs::create_dir_all(directory.join(ATTACHMENTS)).unwrap();
         std::fs::write(directory.join(ATTACHMENTS).join("from-the-copy.png"), b"half").unwrap();
 
-        put_back(&moved, &aside);
+        let answer = put_back(&moved, &aside, "disk full".to_string());
 
+        assert!(matches!(answer, StorageError::File(error) if error == "disk full"));
         assert_eq!(std::fs::read(directory.join(KEY_FILE)).unwrap(), b"live key");
         assert!(directory.join(ATTACHMENTS).join("a-1.png").is_file());
         assert!(!directory.join(ATTACHMENTS).join("from-the-copy.png").exists());
         assert!(!aside.exists());
+    }
+
+    /// Here its place is gone; on Windows, a program holds the file. It was erased with the folder
+    /// it had been set aside in, the only copy of what the day had written.
+    #[test]
+    fn what_cannot_be_put_back_stays_aside_and_the_answer_says_where() {
+        let scratch = tempfile::tempdir().unwrap();
+        let directory = scratch.path();
+        let aside = directory.join(REPLACED).join(layout::stamp(at(0)));
+        std::fs::create_dir_all(&aside).unwrap();
+        std::fs::write(aside.join(KEY_FILE), b"live key").unwrap();
+        std::fs::write(aside.join(layout::DATABASE), b"live").unwrap();
+        let held = directory.join("gone").join(layout::DATABASE);
+        let moved = [(held, aside.join(layout::DATABASE)), (directory.join(KEY_FILE), aside.join(KEY_FILE))];
+
+        let answer = put_back(&moved, &aside, "disk full".to_string());
+
+        let said = aside.display().to_string();
+        assert!(matches!(answer, StorageError::LeftAside { path, .. } if path == said));
+        assert_eq!(std::fs::read(aside.join(layout::DATABASE)).unwrap(), b"live");
+        assert_eq!(std::fs::read(directory.join(KEY_FILE)).unwrap(), b"live key");
+    }
+
+    /// The database is already aside when the key file cannot follow it.
+    #[test]
+    fn a_restore_that_fails_leaves_the_library_where_it_was() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (mut connection, _) = library(scratch.path());
+        rotate(scratch.path(), &mut connection, at(0)).unwrap();
+        drop(connection);
+        let taken = scratch.path().join(REPLACED).join(layout::stamp(at(1))).join(KEY_FILE);
+        std::fs::create_dir_all(taken.join("already there")).unwrap();
+
+        let refused = replace(scratch.path(), &layout::stamp(at(0)), at(1));
+
+        assert!(matches!(refused, Err(StorageError::File(_))), "{refused:?}");
+        assert_eq!(titles_in(scratch.path(), PHRASE), ["Kept"]);
     }
 
     /// A half-written copy would be the newest, and hold the next rotation off.

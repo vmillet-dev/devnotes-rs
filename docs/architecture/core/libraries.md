@@ -242,7 +242,9 @@ offered (`openable`).
 
 - ⚠️ `restore_backup` empties the connection `Mutex` and the index **before a file moves**.
 - ⚠️ The live database, `vault.json` and `attachments/` go into `replaced/<timestamp>/`, and come
-  back if the copy fails: a failed restore never leaves no library. Nothing is deleted.
+  back if the copy fails: a failed restore never leaves no library. Nothing is deleted: what will
+  not come back (a file another program holds) stays there, and the answer says where
+  (`LeftAside`). The gate then asks again, the library being closed.
 - ⚠️ `vault.json` travels with the copy (unlike a library set aside): a database from one
   wrapping with a key from another opens nothing.
 - The id is matched against the listing, never joined onto `backups/` (`../…` would escape it).
