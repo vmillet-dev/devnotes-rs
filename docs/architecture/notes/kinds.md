@@ -138,6 +138,9 @@ lists, tasks, quotes, tables, links, code blocks (their language in the fence). 
   byte (`golden/markdown`). What the schema does not hold is read as what it shows: raw HTML as
   its text, a bare `https://` address as a link to itself. ⚠️ A Note opened and left is written
   back untouched: the Markdown is rewritten only once something changed.
+- **⚠️ Quotes and lists nest 64 deep at most** (`read::MAX_DEPTH`), from Markdown as from a page's
+  HTML: every walk over the tree is recursive, its drawing included, and the main thread has 1 MB of
+  stack under Windows. What is deeper is read as paragraphs of the last level kept.
 - **Editing is `richtext::edit`'s**, the view `overlays::editor::rich`'s, drawn by `widgets::rich`.
   A caret is a path to a leaf (a paragraph, a heading, a cell, a code block) and a `char` offset.
   Enter in an empty item leaves the list, Backspace at an item's start lifts it, Tab nests it. A
@@ -148,6 +151,10 @@ lists, tasks, quotes, tables, links, code blocks (their language in the fence). 
   by `golden/markdown-escape`. A general escaper would turn `{{db_host}}` into no field and
   `a -> b` into `a -&gt; b`. ⚠️ A tab starting a line is written `&#9;`, which Markdown would
   otherwise read as code.
+- **⚠️ A mark is written only where it reads back as one** (`richtext::write`, `Sign`). For
+  Markdown, stars between a sign and a letter are stars: the bold of `HOST=` before `localhost`
+  was read back as `**HOST=**localhost`, in full. The sign leaves the mark (`**HOST**=localhost`),
+  as the spaces at a mark's ends do.
 - **A paste reads the clipboard itself**: egui hands the field the text alone, so the editor asks
   `platform::clipboard` for the page's HTML; formatted HTML goes in as blocks
   (`richtext::from_html`, `golden/html-paste`), an image becomes an attachment, anything else is
@@ -173,7 +180,7 @@ lists, tasks, quotes, tables, links, code blocks (their language in the fence). 
   each slide with `widgets::rich`, larger; a slide too tall shrinks to 60 %, then scrolls. ← →
   (and a clicker's keys), Home/End, `M` for the map of headings, Escape out. Full screen is asked
   only when the window was not, and given back only then.
-- The draft is committed when the focus leaves and on every closing path.
+- The draft is committed when typing rests, when the focus leaves and on every closing path.
 
 ## A Dessin: a scene, and its pictures beside it
 

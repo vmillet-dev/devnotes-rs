@@ -201,6 +201,10 @@ fn lines_are_counted_as_an_editor_does() {
     assert_eq!([buffer.line(0), buffer.line(1), buffer.line(2)], ["a", "bé", ""]);
     assert_eq!([0, 1, 2].map(|line| buffer.line_start(line)), [0, 3, 6]);
     assert_eq!([0, 1, 2].map(|line| buffer.line_end(line)), [1, 5, 6]);
+    assert_eq!(
+        [0, 1, 2].map(|line| buffer.line_len(line)),
+        [0, 1, 2].map(|at| buffer.line(at).chars().count())
+    );
     assert_eq!([0, 3, 5, 6, 99].map(|at| buffer.line_of(at)), [0, 1, 1, 2, 2]);
     assert!(Buffer::new("").is_empty() && !buffer.is_empty());
 }
@@ -603,4 +607,65 @@ fn what_was_redone_is_undone_again_and_typing_after_it_is_a_step_of_its_own() {
 #[test]
 fn a_step_by_word_goes_over_a_carriage_return_alone() {
     assert_eq!(Buffer::new("a\r b").step(1, Direction::Forward, Unit::Word), 4);
+}
+
+// ── Random sequences ──
+
+/// Throws that are the same at each run: a sequence that fails, fails again.
+struct Dice(u64);
+
+impl Dice {
+    fn throw(&mut self, sides: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 % 1_000_003).unwrap() % sides
+    }
+
+    fn pick<T: Copy>(&mut self, among: &[T]) -> T {
+        among[self.throw(among.len())]
+    }
+}
+
+/// Whatever is asked, in whatever order, as a person's keys and clicks do: the selection stays in
+/// the text, and what was done is undone to the text opened, then done again.
+#[test]
+fn any_sequence_of_edits_keeps_the_selection_in_the_text_and_undoes_to_its_start() {
+    const TYPED: [&str; 10] = ["a", "\n", "\t", "  ", "word", "x y", "{{x}}", "// ", "(", "é"];
+    for seed in 1..=4_000 {
+        let mut dice = Dice(seed);
+        let opened: String = (0..dice.throw(7)).map(|_| dice.pick(&TYPED)).collect();
+        let mut buffer = Buffer::new(&opened);
+        let mut asked = Vec::new();
+        for _ in 0..dice.throw(12) {
+            let way = dice.pick(&[Direction::Backward, Direction::Forward]);
+            let unit = dice.pick(&[Unit::Grapheme, Unit::Word, Unit::Line]);
+            let (anchor, head) = (dice.throw(buffer.len() + 1), dice.throw(buffer.len() + 1));
+            let bit = dice.pick(&TYPED);
+            let step = dice.throw(10);
+            asked.push((step, way, unit, anchor, head, bit));
+            match step {
+                0 | 1 => drop(buffer.insert(bit)),
+                2 => drop(buffer.delete(way, unit)),
+                3 | 4 => buffer.select(Selection { anchor, head }),
+                5 => drop(buffer.indent("  ")),
+                6 => drop(buffer.outdent("  ")),
+                7 => drop(buffer.move_lines(way)),
+                8 => drop(buffer.toggle_comment("//")),
+                _ => drop(buffer.undo()),
+            }
+            let Selection { anchor, head } = buffer.selection();
+            assert!(anchor.max(head) <= buffer.len(), "{opened:?}, then {asked:?}");
+        }
+        let left = buffer.text();
+        let mut steps = 0;
+        while buffer.undo().is_some() {
+            steps += 1;
+        }
+        assert_eq!(buffer.text(), opened, "{opened:?}, then {asked:?}, undone");
+        for _ in 0..steps {
+            buffer.redo();
+        }
+        assert_eq!(buffer.text(), left, "{opened:?}, then {asked:?}, undone and done again");
+    }
 }

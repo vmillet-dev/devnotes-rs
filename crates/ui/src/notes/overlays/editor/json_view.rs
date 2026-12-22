@@ -13,7 +13,8 @@ use engine::json::read::StructureFormat;
 use engine::notes::model::DisplayNote;
 use i18n::{Language, keys};
 
-use super::code::{CodeView, Shown};
+use super::Shown;
+use super::code::CodeView;
 use crate::action::Actions;
 use crate::api;
 use crate::notes::Editing;
@@ -219,7 +220,7 @@ pub(super) fn body(
     let mode = exploring.mode();
     let beside = mode.is_some() && layout.side_by_side && fits && !layout.code_hidden;
     let explored = state.explored.of(session);
-    let mut shown = Shown { changed: false, left: false };
+    let mut shown = Shown::default();
     match mode {
         None => {
             let drawn = super::code::show(ui, code, note.language, (state.language, &state.settings));

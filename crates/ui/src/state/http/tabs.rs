@@ -173,6 +173,7 @@ pub struct SaveTarget {
 /// A draft on its way to its first write.
 struct Creating {
     key: String,
+    sent: Draft,
     pending: Pending<HttpRequest>,
     then_close: bool,
 }
@@ -477,16 +478,18 @@ impl Tabs {
     /// The answer to that question: one write for the request and what it lacks.
     pub fn save_to(&mut self, backend: &Backend, key: &str, target: SaveTarget) {
         let then_close = self.asking_place.take().is_some_and(|(_, then_close)| then_close);
-        let Some(tab) = self.find(key) else {
+        let Some(tab) = self.find_mut(key) else {
             return;
         };
+        tab.draft.name = target.name;
+        let sent = tab.draft.clone();
         let draft = HttpRequestDraft {
             collection_id: target.collection_id,
             folder_id: target.folder_id,
-            name: target.name,
-            kind: tab.draft.kind,
-            method: tab.draft.method,
-            document: tab.draft.document.clone(),
+            name: sent.name.clone(),
+            kind: sent.kind,
+            method: sent.method,
+            document: sent.document.clone(),
         };
         let create = match target.create {
             ToCreate::Nothing => None,
@@ -495,6 +498,7 @@ impl Tabs {
         };
         self.creating.push(Creating {
             key: key.to_owned(),
+            sent,
             pending: api::http::create_request_in(backend, draft, create),
             then_close,
         });
@@ -508,17 +512,24 @@ impl Tabs {
                 return true;
             };
             match answer {
-                Ok(request) => created.push((creating.key.clone(), request, creating.then_close)),
+                Ok(request) => {
+                    created.push((creating.key.clone(), creating.sent.clone(), request, creating.then_close));
+                }
                 Err(error) => errors.report(i18n::keys::http::FAILED, &error),
             }
             false
         });
-        for (key, request, then_close) in created {
+        for (key, sent, request, then_close) in created {
             let new_key = request.id.clone();
             let Some(tab) = self.find_mut(&key) else {
                 continue;
             };
+            // Typing during the write keeps what was typed, as when a saved request is written.
+            let typed = (tab.draft != sent).then(|| tab.draft.clone());
             *tab = Tab::of(&request);
+            if let Some(typed) = typed {
+                tab.draft = typed;
+            }
             answered.rekeyed.push((key.clone(), tab.clone()));
             if let Some(left) = self.bodies_left.remove(&key) {
                 self.bodies_left.insert(new_key.clone(), left);

@@ -2,6 +2,7 @@
 //! checklist's (`docs/recette/recette.html`).
 
 use std::cell::Cell;
+use std::ffi::OsString;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -9,7 +10,7 @@ use cargo_packager_updater::semver::Version;
 use cargo_packager_updater::url::Url;
 use cargo_packager_updater::{Config, Error, Update, UpdaterBuilder};
 
-use super::{AvailableUpdate, DownloadError, NoUpdater, Updater};
+use super::{AvailableUpdate, DownloadError, NOT_INSTALLED, NoUpdater, Updater};
 
 /// Where the releases are, and who signs them.
 #[derive(Clone, Copy)]
@@ -80,37 +81,56 @@ impl Updater for System {
             return;
         };
         match update.install(bytes) {
-            Ok(()) => come_back(),
-            Err(error) => log::error!("The update was not installed: {error}"),
+            Ok(()) => come_back(true),
+            Err(error) => {
+                log::error!("The update was not installed: {error}");
+                come_back(false);
+            }
         }
     }
 }
 
-/// The installer relaunches under Windows (`/R`), and the process has ended by now.
+/// What the application was started with, and whether it comes back as it was.
+fn arguments(installed: bool) -> impl Iterator<Item = OsString> {
+    std::env::args_os()
+        .skip(1)
+        .filter(|argument| argument != NOT_INSTALLED)
+        .chain((!installed).then(|| NOT_INSTALLED.into()))
+}
+
+/// The installer relaunches under Windows (`/R`), and the process has ended by now: this is for
+/// one that did not start. The new process waits for this one to be gone.
 #[cfg(not(unix))]
-fn come_back() {}
+fn come_back(installed: bool) {
+    let started = std::env::current_exe()
+        .and_then(|exe| std::process::Command::new(exe).args(arguments(installed)).spawn());
+    if let Err(error) = started {
+        log::error!("The application was not started again: {error}");
+    }
+}
 
 #[cfg(target_os = "linux")]
-fn come_back() {
+fn come_back(installed: bool) {
     if let Some(image) = std::env::var_os("APPIMAGE") {
-        start_once_gone(std::iter::once(image).chain(std::env::args_os().skip(1)));
+        start_once_gone(std::iter::once(image).chain(arguments(installed)));
     }
 }
 
 #[cfg(target_os = "macos")]
-fn come_back() {
+fn come_back(installed: bool) {
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
     if let Some(bundle) = bundle_of(&exe) {
-        start_once_gone(["open".into(), bundle.as_os_str().to_owned()]);
+        let open = ["open".into(), bundle.as_os_str().to_owned(), "--args".into()];
+        start_once_gone(open.into_iter().chain(arguments(installed)));
     }
 }
 
 /// Started only once this process is gone: one that came up beside it would find the profile
 /// taken, hand over to it, and leave nothing running.
 #[cfg(unix)]
-fn start_once_gone(command: impl IntoIterator<Item = std::ffi::OsString>) {
+fn start_once_gone(command: impl IntoIterator<Item = OsString>) {
     const AFTER_US: &str = r#"while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; shift; exec "$@""#;
     let started = std::process::Command::new("sh")
         .args(["-c", AFTER_US, "sh"])

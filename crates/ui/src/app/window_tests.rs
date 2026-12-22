@@ -5,7 +5,7 @@ use egui_kittest::Harness;
 use platform::tray;
 
 use super::App;
-use super::tests::{commands, startup, startup_with, with_a_tray};
+use super::tests::{click, commands, open_library, settle, startup, startup_with, type_into, with_a_tray};
 use crate::action::{Action, GlobalAction};
 use crate::inputs::Input;
 use crate::state::out_of_sight;
@@ -31,6 +31,27 @@ fn with_a_tray_the_close_button_hides_the_window() {
     press_the_close_button(&mut harness);
 
     assert!(hidden_and_held(&commands(&harness)));
+}
+
+/// Out of sight, the window draws no frame to wait for the typing to rest.
+#[test]
+fn what_is_typed_is_written_as_the_window_hides_or_loses_the_keyboard() {
+    let loses_the_keyboard = |harness: &mut Harness<'_, App>| {
+        viewport(harness).focused = Some(false);
+        harness.step();
+    };
+    for leaves in [press_the_close_button as fn(&mut Harness<'_, App>), loses_the_keyboard] {
+        let directory = tempfile::tempdir().unwrap();
+        let mut harness = open_library(directory.path());
+        click(&mut harness, "new-note");
+        type_into(&mut harness, "editor-title", "typed");
+        assert!(harness.state().state.editor.opened().unwrap().is_draft(), "not at rest yet");
+
+        leaves(&mut harness);
+        settle(&mut harness);
+
+        assert!(!harness.state().state.editor.opened().unwrap().is_draft());
+    }
 }
 
 #[test]
@@ -208,8 +229,13 @@ fn a_whole_index_asks_the_lists_again() {
     let (mut harness, _tray, inbox) = super::tests::with_a_tray(directory.path());
     let before = harness.state().state.revision;
 
-    engine::EventSink::emit(&inbox, engine::EngineEvent::IndexReady);
+    engine::EventSink::emit(&inbox, engine::EngineEvent::IndexReady { damaged: false });
     harness.step();
 
     assert_ne!(harness.state().state.revision, before);
+    assert!(harness.state().state.errors.notice().is_none());
+
+    engine::EventSink::emit(&inbox, engine::EngineEvent::IndexReady { damaged: true });
+    harness.step();
+    assert!(harness.state().state.errors.notice().is_some(), "« ⚠️ » on a card says nothing of a backup");
 }

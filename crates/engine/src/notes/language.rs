@@ -159,20 +159,20 @@ pub fn for_draft(draft: &NoteDraft) -> Language {
     if draft.language == Language::default() { from_content(&draft.content) } else { draft.language }
 }
 
+pub fn after_patch(before: &Note, patch: &NotePatch) -> Option<Language> {
+    if patch.language.is_some() {
+        return None;
+    }
+
+    of_first_content(before, patch.content.as_ref()?)
+}
+
 /// A snippet's first content, when nothing was chosen: creation sees no content if the title
 /// came first, the paste after. The refusals keep detection from becoming a correction.
-pub fn after_patch(before: &Note, patch: &NotePatch) -> Option<Language> {
-    if patch.language.is_some() || before.language != Language::default() || !before.content.trim().is_empty()
-    {
-        return None;
-    }
+pub fn of_first_content(before: &Note, content: &str) -> Option<Language> {
+    let first = before.language == Language::default() && before.content.trim().is_empty();
 
-    let content = patch.content.as_ref()?;
-    if content.trim().is_empty() {
-        return None;
-    }
-
-    Some(from_content(content))
+    (first && !content.trim().is_empty()).then(|| from_content(content))
 }
 
 /// What one marker is worth. Three tiers and no more: a marker declares how much it proves,

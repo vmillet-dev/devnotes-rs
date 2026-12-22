@@ -31,7 +31,7 @@ impl AttachmentRow {
 
         Ok(Attachment {
             byte_size: saturating_u32(row.byte_size),
-            file_name: vault.open(&row.file_name)?,
+            file_name: vault.read(&row.file_name),
             id: row.id,
             note_id: row.note_id,
             mime_type: row.mime_type,
@@ -131,7 +131,8 @@ pub fn for_notes(connection: &mut Library, note_ids: &[String]) -> Result<Vec<At
         .collect()
 }
 
-/// ⚠️ Collected before a purge: the cascade takes the records, never the files.
+/// ⚠️ Collected before a purge: the cascade takes the records, never the files. A name that does
+/// not open leaves its file to the next launch's sweep.
 pub fn stored_names_of(connection: &mut Library, note_ids: &[String]) -> Result<Vec<String>, StorageError> {
     if note_ids.is_empty() {
         return Ok(Vec::new());
@@ -139,15 +140,16 @@ pub fn stored_names_of(connection: &mut Library, note_ids: &[String]) -> Result<
 
     let (db, vault) = connection.split();
 
-    attachments::table
+    Ok(attachments::table
         .filter(attachments::note_id.eq_any(note_ids))
         .select((attachments::id, attachments::file_name))
         .load::<(String, String)>(db)?
         .iter()
-        .map(|(id, file_name)| Ok(model::stored_name(id, &vault.open(file_name)?)))
-        .collect::<Result<Vec<_>, StorageError>>()
+        .map(|(id, file_name)| model::stored_name(id, &vault.read(file_name)))
+        .collect())
 }
 
+/// ⚠️ All or none: the sweep deletes every file it is not told of.
 pub fn all_stored_names(connection: &mut Library) -> Result<Vec<String>, StorageError> {
     let (db, vault) = connection.split();
 

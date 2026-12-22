@@ -1,5 +1,6 @@
 //! The note's files (the reference's `attachment-strip`): each with its name and size, what can
-//! be done with it, and under them the one image shown. The first click on a cross arms it.
+//! be done with it, and under them the one image shown. The first click on a cross arms it, and
+//! the first on the name of a file that may run asks.
 
 use crate::theme::tokens::{font, gap, radius};
 use egui::{CornerRadius, Rect, RichText, Sense, Stroke, Ui, Vec2};
@@ -21,6 +22,13 @@ const NAME_WIDTH: f32 = 220.0;
 /// Height-bounded: a full-size screenshot would push the editor off screen.
 const PREVIEW_HEIGHT: f32 = 220.0;
 
+/// What a first click asked about a file, by its id, and a second one answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Asking {
+    Removal(String),
+    Opening(String),
+}
+
 fn ask(actions: &mut Actions, asked: Asked) {
     actions.push(super::editor(Editing::Attachment(asked)));
 }
@@ -29,7 +37,7 @@ fn ask(actions: &mut Actions, asked: Asked) {
 pub(super) fn show(
     ui: &mut Ui,
     state: &AppState,
-    (confirming, titled): (&mut Option<String>, bool),
+    (asking, titled): (&mut Option<Asking>, bool),
     actions: &mut Actions,
 ) {
     let language = state.language;
@@ -42,7 +50,7 @@ pub(super) fn show(
             ui.label(RichText::new(title).size(font::META).color(p.text_2));
         }
         for attachment in attachments.list() {
-            item(ui, state, attachment, confirming, actions);
+            item(ui, state, attachment, asking, actions);
         }
         if attachments.list().is_empty() {
             let hint =
@@ -57,14 +65,42 @@ pub(super) fn show(
             ask(actions, Asked::Pick);
         }
     });
+    opening(ui, state, asking, actions);
     preview(ui, state, actions);
+}
+
+/// The question under the strip: the system runs a program without one, the copy being its own.
+fn opening(ui: &mut Ui, state: &AppState, asking: &mut Option<Asking>, actions: &mut Actions) {
+    let Some(Asking::Opening(id)) = asking.clone() else {
+        return;
+    };
+    let Some(attachment) = state.attachments.list().iter().find(|file| file.id == id) else {
+        return;
+    };
+    let tr = |key| i18n::translate(state.language, key, &[("name", attachment.file_name.as_str().into())]);
+    ui.add_space(gap::SNUG);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::splat(gap::SNUG);
+        let words = RichText::new(tr(keys::attachments::MAY_RUN)).size(font::META);
+        let said = ui.label(words.color(palette(ui.ctx()).text_1));
+        widgets::address(ui, &said, "attachment-may-run");
+        let (open, cancel) = (tr(keys::attachments::OPEN_ANYWAY), tr(keys::attachments::KEEP_CLOSED));
+        let open = Button::new(&open, "attachment-open-anyway").kind(Kind::Destructive);
+        if open.show(ui).clicked() {
+            *asking = None;
+            ask(actions, Asked::Open(id));
+        }
+        if Button::new(&cancel, "attachment-keep-closed").show(ui).clicked() {
+            *asking = None;
+        }
+    });
 }
 
 fn item(
     ui: &mut Ui,
     state: &AppState,
     attachment: &Attachment,
-    confirming: &mut Option<String>,
+    asking: &mut Option<Asking>,
     actions: &mut Actions,
 ) {
     let language = state.language;
@@ -87,7 +123,11 @@ fn item(
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap::TIGHT;
                 if name_button(ui, state, attachment).clicked() {
-                    ask(actions, Asked::Open(id.clone()));
+                    if attachment.may_run() {
+                        *asking = Some(Asking::Opening(id.clone()));
+                    } else {
+                        ask(actions, Asked::Open(id.clone()));
+                    }
                 }
                 if is_shown(attachment) {
                     let words = tr(keys::attachments::OPEN_PREVIEW);
@@ -103,7 +143,8 @@ fn item(
                 if IconButton::new(Icon::ArrowDown, &words, "attachment-save").show(ui).clicked() {
                     ask(actions, Asked::Save(id.clone()));
                 }
-                let armed = confirming.as_deref() == Some(id.as_str());
+                let removal = Some(Asking::Removal(id.clone()));
+                let armed = *asking == removal;
                 let words = tr(keys::attachments::REMOVE);
                 if IconButton::new(Icon::X, &words, "attachment-remove")
                     .pressed(armed)
@@ -111,10 +152,10 @@ fn item(
                     .clicked()
                 {
                     if armed {
-                        *confirming = None;
+                        *asking = None;
                         ask(actions, Asked::Remove(id.clone()));
                     } else {
-                        *confirming = Some(id.clone());
+                        *asking = removal;
                     }
                 }
             });

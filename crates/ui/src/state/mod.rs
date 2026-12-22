@@ -214,10 +214,6 @@ pub struct AppState {
     pub reduced_motion: bool,
 }
 
-pub(crate) fn put_away(ctx: &egui::Context) {
-    ctx.send_viewport_cmd(out_of_sight());
-}
-
 /// For the tray, a key or the Dock to call back: minimised where nothing hides it.
 pub(crate) fn out_of_sight() -> egui::ViewportCommand {
     if platform::window::can_hide() {
@@ -350,7 +346,10 @@ impl AppState {
         let pinned_first = self.settings.show_pinned_first;
         self.palette
             .update(ctx, backend, (self.clock.now(), pinned_first, self.revision));
-        self.editor.adopt(backend, &mut self.revision, &mut self.errors);
+        // A window left may be put away, and one put away draws no frame to wait for.
+        let away = ctx.input(|input| input.viewport().focused == Some(false));
+        self.save_typed(backend, if away { f64::INFINITY } else { time });
+        self.adopt_editor(backend);
         self.editor.update(backend, self.revision, &mut self.errors);
         self.exports.update(&mut self.status, &mut self.errors);
         if self.attachments.wants_row() {
@@ -679,42 +678,34 @@ impl AppState {
         drop(api::preferences::write_application(backend, self.preferences.clone()));
     }
 
-    /// What reloading the page did in the reference: another library is open, so nothing of
-    /// the previous one may stay — its preferences, the caches, and every widget's state egui
-    /// keeps (a text field's undo history holds what was typed). The settings stay.
+    /// What reloading the page did in the reference: another library is open, so nothing of the
+    /// previous one may stay, nor any widget's state egui keeps (a text field's undo history holds
+    /// what was typed). ⚠️ The state is made anew and only what is the application's is named: a
+    /// field forgotten here is emptied, where it would have shown one library in the next.
     pub fn reset_library_scope(&mut self, ctx: &egui::Context, backend: &Backend) {
-        self.library_preferences = Preferences::default();
-        self.prettier = crate::notes::prettier::PrettierSettings::default();
-        self.preview_lines = PreviewLines::default();
+        self.presentation.close(ctx);
+        let anew = Self::new(std::mem::take(&mut self.preferences), self.reduced_motion);
+        let left = std::mem::replace(self, anew);
+        self.gate = left.gate;
+        self.gate_view = left.gate_view;
+        self.settings = left.settings;
+        self.language = left.language;
+        self.revision = left.revision;
+        self.quitting = left.quitting;
+        self.tray_shown = left.tray_shown;
+        self.help = left.help;
+        self.updates = left.updates;
+        self.global_keys = left.global_keys;
+        self.autostart = left.autostart;
+        self.status = left.status;
+        self.errors = left.errors;
+        self.notifier = left.notifier;
+        self.dialog = left.dialog;
+        self.opener = left.opener;
+        self.clipboard = left.clipboard;
+        self.clock = left.clock;
         // A library left for the gate has nothing to read until it is unlocked.
         self.library_preferences_read = self.gate.is_open().then(|| api::preferences::library(backend));
-        self.seeding = None;
-        self.presentation.close(ctx);
-        self.caches = LibraryCaches::default();
-        self.notes_query = NotesQueryState::default();
-        self.spaces = spaces::SpacesState::default();
-        self.folders = folders::FoldersState::default();
-        self.board = board::BoardState::default();
-        self.editor = editor::EditorState::default();
-        self.revisions = note_revisions::RevisionsState::default();
-        self.drawing_choices = QueryCell::default();
-        self.selection = selection::SelectionState::default();
-        self.undo = undo::UndoState::default();
-        self.trash = trash::TrashState::default();
-        self.tags = tags::TagsState::default();
-        self.fill = placeholder_fill::FillState::default();
-        self.palette = palette::PaletteState::default();
-        self.notes_view = crate::notes::View::default();
-        self.http = http::HttpState::default();
-        self.http_view = crate::http::View::default();
-        self.tools = tools::ToolsState::read(&self.preferences);
-        self.tools_view = crate::tools::View::default();
-        self.transfer = transfer::TransferState::default();
-        self.libraries = libraries::LibrariesState::default();
-        self.security = security::SecurityState::default();
-        self.backups = backups::BackupsState::default();
-        self.titlebar_view = crate::titlebar::View::default();
-        self.dialogs = crate::widgets::DialogStack::default();
         self.revision.bump();
         ctx.memory_mut(|memory| memory.data.clear());
         self.apply_look(ctx);
@@ -768,6 +759,22 @@ mod tests {
         assert_eq!(theme::spacing(&ctx), &theme::tokens::COMPACT);
         assert!(theme::motion::reduced(&ctx));
         assert_ne!(state.revision, before);
+    }
+
+    /// Closing, asked in the library left, would have taken the next one's note with it.
+    #[test]
+    fn a_switch_leaves_nothing_waiting_on_the_note_that_was_open() {
+        let (backend, _profile) = testing::unlocked();
+        let ctx = egui::Context::default();
+        let mut state = AppState::new(compact(), true);
+        state.closing_editor = true;
+        state.editor_next = Some(EditorNext::Note("of the library left".to_owned()));
+        state.quitting = true;
+
+        state.reset_library_scope(&ctx, &backend);
+
+        assert!(!state.closing_editor && state.editor_next.is_none());
+        assert!(state.quitting, "the application's stays");
     }
 
     /// The library's, not the application's: read when it opens, written into its own file.

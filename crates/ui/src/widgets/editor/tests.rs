@@ -238,6 +238,39 @@ fn a_page_goes_as_far_as_the_text_shown() {
     assert!(!harness.state().editor.buffer.selection().is_empty());
 }
 
+/// Keys that one frame hands over, as a slow one does.
+fn pressed_together(harness: &mut Harness<'_, Screen>, keys: [Key; 2]) {
+    let events =
+        keys.map(|key| Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: NONE });
+    harness.input_mut().events.extend(events);
+    harness.run();
+}
+
+/// An arrow reads the lines as the key before it left them.
+#[test]
+fn an_arrow_follows_an_edit_of_the_same_frame() {
+    for (before, edit, arrow, after) in [
+        ("a\nb\n|c", Key::Backspace, Key::ArrowDown, "a\nbc|"),
+        ("[a\nb\nc]", Key::Delete, Key::PageDown, "|"),
+        ("ab|c", Key::Enter, Key::ArrowUp, "|ab\nc"),
+    ] {
+        let mut harness = opened_at(before);
+        pressed_together(&mut harness, [edit, arrow]);
+        assert_shows(&harness, after, "both keys, in their order");
+    }
+}
+
+/// Cut short, a long line has fewer stretches than the last frame drew.
+#[test]
+fn a_page_down_follows_a_long_line_cut_short_in_the_same_frame() {
+    let mut harness = screen(&one_line(9_000));
+    harness.state_mut().wrap = true;
+    focus(&mut harness);
+    select(&mut harness, 100, 9_000);
+    pressed_together(&mut harness, [Key::Delete, Key::PageDown]);
+    assert_eq!(caret(&harness), 100);
+}
+
 /// Ctrl+Z is the text's and Ctrl+S the window's (D14).
 #[test]
 fn a_key_the_text_takes_is_not_left_to_the_window() {
@@ -406,6 +439,24 @@ fn a_press_puts_the_caret_on_the_nearer_side_of_the_character() {
     }
 }
 
+/// Pressed and let go in one frame, as a touchpad's tap comes.
+#[test]
+fn a_tap_puts_the_caret_and_gives_the_text_the_keys() {
+    let mut harness = screen("abc\ndef");
+    harness.run();
+    let at = point(&harness, "def", 2, 0.1);
+    harness.event(Event::PointerMoved(at));
+    harness.run();
+    let button = egui::PointerButton::Primary;
+    let tap = [true, false].map(|pressed| Event::PointerButton { pos: at, button, pressed, modifiers: NONE });
+    harness.input_mut().events.extend(tap);
+    harness.run();
+    harness.input_mut().events.push(Event::Text("x".to_owned()));
+    harness.run();
+
+    assert_shows(&harness, "abc\ndex|f", "typed where it was tapped");
+}
+
 #[test]
 fn a_press_with_shift_stretches_the_selection_to_it() {
     let mut harness = opened_at("a|bcdef");
@@ -530,6 +581,89 @@ fn a_long_text_lays_out_only_what_is_on_screen() {
     assert_eq!(harness.state().changed, [19_999]);
 }
 
+/// The digits, over and over on one line: each `char` says where it stands.
+fn one_line(length: usize) -> String {
+    "0123456789".repeat(length / 10)
+}
+
+/// How many `char`s of the text were laid out.
+fn painted(harness: &Harness<'_, Screen>) -> usize {
+    let shapes = harness.output().shapes.iter();
+    let texts = shapes.filter_map(|clipped| match &clipped.shape {
+        egui::Shape::Text(text) => Some(text.galley.text().chars().count()),
+        _ => None,
+    });
+    texts.sum()
+}
+
+/// A minified file is one line: whole, it was laid out again at each frame.
+#[test]
+fn a_very_long_line_is_laid_out_where_it_shows_alone() {
+    for wrap in [false, true] {
+        let mut harness = screen(&one_line(100_000));
+        harness.state_mut().wrap = wrap;
+        focus(&mut harness);
+        assert!(painted(&harness) < 40_000, "wrap {wrap}: {}", painted(&harness));
+
+        press(&mut harness, CTRL, Key::End);
+        harness.get_by(|node| node.author_id() == Some("code")).type_text("!");
+        harness.run();
+
+        assert!(text(&harness).ends_with("89!"));
+        assert_eq!(caret(&harness), 100_001);
+        assert!(painted(&harness) < 40_000, "wrap {wrap}, at the end: {}", painted(&harness));
+    }
+}
+
+/// Where the line is cut, and on either side of it: a press on the caret leaves it there, and a
+/// key goes on from it as anywhere else.
+#[test]
+fn the_caret_crosses_a_cut_in_a_long_line_as_any_two_characters() {
+    for wrap in [false, true] {
+        let mut harness = screen(&one_line(5_000));
+        harness.state_mut().wrap = wrap;
+        focus(&mut harness);
+        for at in [1_999, 2_000, 2_001, 3_999, 4_000, 5_000] {
+            harness.state_mut().editor.select(at..at);
+            harness.run();
+            let drawn = harness.output().platform_output.ime.unwrap().cursor_rect;
+            click(&mut harness, drawn.center(), NONE);
+            assert_eq!(caret(&harness), at, "wrap {wrap}");
+        }
+        select(&mut harness, 2_001, 2_001);
+        for (key, at) in [(Key::ArrowLeft, 2_000), (Key::ArrowLeft, 1_999), (Key::ArrowRight, 2_000)] {
+            press(&mut harness, NONE, key);
+            assert_eq!(caret(&harness), at, "wrap {wrap}, {key:?}");
+        }
+        select(&mut harness, 2_003, 2_003);
+        press(&mut harness, NONE, Key::ArrowUp);
+        assert!(caret(&harness) < 2_000);
+        press(&mut harness, NONE, Key::ArrowDown);
+        assert_eq!(caret(&harness), 2_003, "wrap {wrap}: down again, at the same place");
+    }
+}
+
+/// A line's own end alone is lit past its last character.
+#[test]
+fn a_long_line_selected_whole_is_lit_on_each_of_its_stretches() {
+    let mut harness = screen(&format!("{}\nend", one_line(4_000)));
+    focus(&mut harness);
+    press(&mut harness, CTRL, Key::A);
+    let fill = harness.ctx.global_style().visuals.selection.bg_fill;
+    let lit = |harness: &Harness<'_, Screen>| -> Vec<f32> {
+        let shapes = harness.output().shapes.iter();
+        let rects = shapes.filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Rect(rect) if rect.fill == fill => Some(rect.rect.width()),
+            _ => None,
+        });
+        rects.collect()
+    };
+    let widths = lit(&harness);
+
+    assert_eq!(widths.len(), 3, "two stretches, and the last line");
+    assert!(widths[1] > widths[0], "{widths:?}");
+}
+
 #[test]
 fn wrapped_rows_hang_under_their_line_s_indent() {
     let long = format!("    {}", "word ".repeat(60));
@@ -547,7 +681,7 @@ fn wrapped_rows_hang_under_their_line_s_indent() {
     };
     let mut galley = None;
     let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
-        galley = Some(geometry::galley(ui, &harness.state().editor.buffer, 0, &frame, None));
+        galley = Some(geometry::galley(ui, &harness.state().editor.buffer, (0, 0), &frame, None));
     });
     let galley = galley.unwrap();
     assert!(galley.rows.len() > 1);

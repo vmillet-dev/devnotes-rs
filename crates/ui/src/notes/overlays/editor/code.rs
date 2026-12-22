@@ -8,13 +8,14 @@ use engine::notes::language::Language;
 use i18n::{Language as Locale, keys};
 use text::highlight::Token;
 
+use super::Shown;
 use super::go_to_line::{self, GoToLine};
 use super::search_bar::{self, SearchBar};
 use crate::api;
 use crate::notes::language;
 use crate::services::highlight::{self, Colouring};
 use crate::theme::palette;
-use crate::widgets::editor::{Decoration, Editor, EditorView, Mark};
+use crate::widgets::editor::{Decoration, Editor, EditorView, Mark, Stretch};
 
 /// The code being edited, and what is drawn over it.
 pub(super) struct CodeView {
@@ -66,12 +67,6 @@ fn fields(text: &str) -> Vec<Decoration> {
         .collect()
 }
 
-/// What a frame of the code did.
-pub(super) struct Shown {
-    pub(super) changed: bool,
-    pub(super) left: bool,
-}
-
 pub(super) fn show(
     ui: &mut Ui,
     code: &mut CodeView,
@@ -115,11 +110,13 @@ pub(super) fn show(
         colouring.window(&rope, code.editor.visible_lines());
         &*colouring
     });
-    let colours = |line: usize, _: &str| -> Vec<(std::ops::Range<usize>, Color32)> {
-        window
-            .and_then(|colouring| colouring.line(line))
-            .map(|tokens| tokens.iter().map(|(range, token)| (range.clone(), tint(p, *token))).collect())
-            .unwrap_or_default()
+    let colours = |stretch: &Stretch| -> Vec<(std::ops::Range<usize>, Color32)> {
+        let tokens = window.map(|colouring| colouring.within(stretch.line, stretch.columns.clone()));
+        tokens
+            .into_iter()
+            .flatten()
+            .map(|(range, token)| (range, tint(p, token)))
+            .collect()
     };
     let label = i18n::translate(locale, keys::editor::CONTENT_LABEL, &[]);
     let hint = i18n::translate(locale, keys::editor::EMPTY_BODY, &[]);

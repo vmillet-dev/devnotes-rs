@@ -18,7 +18,7 @@ Le bouton *+ Nouvelle note* les propose toutes. Chacune a aussi son raccourci, a
 
 Le menu *Type* de l’éditeur transforme une note en une autre sorte, un dessin excepté.
 
-Une note porte un titre, une source (le *Contexte…* d’où elle vient : un outil, une doc, un projet) et des tags. Elle n’est écrite sur le disque qu’une fois qu’elle contient quelque chose : une note ouverte puis refermée vide ne laisse rien derrière elle. <kbd>Échap</kbd> referme l’éditeur en enregistrant.
+Une note porte un titre, une source (le *Contexte…* d’où elle vient : un outil, une doc, un projet) et des tags. Elle n’est écrite sur le disque qu’une fois qu’elle contient quelque chose : une note ouverte puis refermée vide ne laisse rien derrière elle. Ce que vous tapez est ensuite enregistré dès que vous marquez une pause. <kbd>Échap</kbd> referme l’éditeur en enregistrant.
 
 > [!TIP]
 > La sorte proposée par défaut se choisit dans *Préférences… → Général → Type de note par défaut*.
@@ -27,7 +27,7 @@ Une note porte un titre, une source (le *Contexte…* d’où elle vient : un ou
 
 Un snippet est coloré selon son langage : 142 au choix, de JSON, TypeScript, Python, Rust, Go ou SQL à Shell, PowerShell, YAML, TOML ou Elixir, plus le texte brut. Les couleurs sont les mêmes sur la carte que dans l’éditeur. Le menu du langage se filtre au clavier : tapez les premières lettres, puis <kbd>Entrée</kbd>.
 
-L’éditeur de code numérote les lignes, garde <kbd>Tab</kbd> dans le texte pour indenter, et cherche ou remplace avec <kbd>Ctrl F</kbd>. Le retour à la ligne automatique se règle dans les préférences.
+L’éditeur de code numérote les lignes, garde <kbd>Tab</kbd> dans le texte pour indenter, et cherche ou remplace avec <kbd>Ctrl F</kbd>. Le retour à la ligne automatique se règle dans les préférences ; une ligne de plus de 2 000 caractères, celle d’un fichier minifié par exemple, continue sous elle-même dans tous les cas.
 
 ### Formater avec Prettier
 
@@ -115,7 +115,7 @@ Un dessin s’exporte (*Exporter en PNG* ou *Exporter en SVG*), et s’insère d
 
 ## Les pièces jointes
 
-Pendant qu’une note est ouverte, déposez un fichier sur la fenêtre, utilisez *+ Fichier*, ou collez une image : elle est chiffrée et rattachée à la note. Un fichier peut peser jusqu’à 10 Mo. La carte en affiche le compte ; un aperçu s’agrandit au clic, et chaque pièce s’ouvre ou s’enregistre ailleurs.
+Pendant qu’une note est ouverte, déposez un fichier sur la fenêtre, utilisez *+ Fichier*, ou collez une image : elle est chiffrée et rattachée à la note. Un fichier peut peser jusqu’à 10 Mo. La carte en affiche le compte ; un aperçu s’agrandit au clic, et chaque pièce s’ouvre ou s’enregistre ailleurs. Un fichier d’un type que {{app}} ne connaît pas peut être un programme : il ne s’ouvre qu’après *Ouvrir quand même*.
 
 ## Épingler, prioriser, dater
 

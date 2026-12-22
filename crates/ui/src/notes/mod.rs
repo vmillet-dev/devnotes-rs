@@ -11,7 +11,7 @@ pub mod prettier;
 pub mod sidebar;
 pub mod ui;
 
-pub(crate) use overlays::editor::{paper, picture_palette};
+pub(crate) use overlays::editor::{EditorView, paper, picture_palette};
 pub(crate) use overlays::undo_bar::layer as undo_bar_layer;
 
 use egui::{Rect, Ui, UiBuilder};
@@ -349,7 +349,7 @@ pub struct View {
     /// Asked by `Ctrl+K`: the search takes the focus on the next frame.
     pub(crate) focus_search: bool,
     header: header::HeaderView,
-    pub(crate) editor: Option<overlays::editor::EditorView>,
+    pub(crate) editor: Option<EditorView>,
     presentation: overlays::presentation::PresentationView,
     explorer_layout: overlays::editor::ExplorerLayout,
     trash: overlays::trash_panel::TrashView,

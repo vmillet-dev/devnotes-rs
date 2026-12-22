@@ -26,8 +26,9 @@ profile, one instance, the window, the tray, the global keys, closing and quitti
    (`com.devnotes.app`, D16): roaming data on Windows, `$XDG_DATA_HOME` and `$XDG_CONFIG_HOME`
    on Linux, the logs under the local data folder.
 4. **The claim** (`platform::instance::claim`), before the log: a second launch writes nothing.
-5. **The log** (→ "The three outputs"), then a check that what winit needs is installed
-   (`libxkbcommon-x11` under X11).
+5. **The log** (→ "The three outputs"), the installed profile closed to the machine's other
+   accounts (`paths::keep_private`, `0700` on Unix: the copy an attachment is opened from is in
+   the clear), then a check that what winit needs is installed (`libxkbcommon-x11` under X11).
 6. **The window**, opened **hidden** at the geometry `platform::window` read back, drawn on the
    first frame. Its creation closure starts the tokio runtime and the `Engine` (D20). eframe's
    persistence stays off: it would write egui's state, text fields included, in clear.
@@ -115,15 +116,17 @@ as « Quit » always does (`AppState::quitting`). The preferences say which, and
 shows no icon gets a note (`AppState::tray_shown`, read from the tray each frame).
 
 ⚠️ A hidden window draws nothing, so a close held for a question (requests not saved, the
-editor's draft) brings the window up first.
+editor's draft) brings the window up first. An exit whose note could not be saved stops there once
+(→ "Editing a note").
 
 `App::on_exit`, in this order:
 
-1. the HTTP sends cancelled;
-2. the plain copies of attachments swept, the index wiped;
-3. the db queue drained (D19, 30 s at most);
-4. the global keys released, the tray removed;
-5. the geometry written;
-6. last, an update installed. ⚠️ Under Windows the update client ends the process there, so
+1. what is typed and not written yet: a session that ends may not ask the window to close;
+2. the HTTP sends cancelled;
+3. the plain copies of attachments swept, the index wiped;
+4. the db queue drained (D19, 30 s at most);
+5. the global keys released, the tray removed;
+6. the geometry written;
+7. last, an update installed. ⚠️ Under Windows the update client ends the process there, so
    nothing may follow; under Linux a detached shell waits for the process to be gone before
    starting the new `AppImage`, which would otherwise find the profile taken.

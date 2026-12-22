@@ -99,9 +99,16 @@ egui draws the whole window every frame it repaints, so a frame costs what is on
   the canvas (`notes::canvas::rows`: the view flattened into rows of one height — a heading, then
   a row of cards), the code (`widgets::editor`), the HTTP history, console and socket log, the
   runner's results, the diffs. 30 000 rows draw fewer than twenty.
+- ⚠️ **A minified file is one row**: a line longer than 2 000 characters (`editor::LONGEST`) is cut
+  in stretches drawn one under another, in the editor as in an HTTP answer, wrapped or not. Laid
+  out whole, 50 KB on one line took 200 ms a frame; a megabyte takes 3.
 - **What is costly to lay out is kept**: a `LayoutJob` in egui's galley cache, a card's
   highlighted lines in its frame cache, a drawing's picture as a texture in `LibraryCaches`
   (bounded, emptied with the library scope, D17).
+- **A Note being edited lays out the blocks on screen** (`RichView::on_screen`); the others stand as
+  the room they took, found by what each holds, so an edit costs its own block. ⚠️ The keys find a
+  leaf by where it was laid out: the caret's block, the text above and under it and the image picked
+  are laid out wherever they are.
 - **Nothing costly runs in the frame**: highlighting a long text, formatting, a picture, a Calcul
   sheet and a JSON document are computed on `compute` or a thread of their own, and the frame
   draws the last answer meanwhile.

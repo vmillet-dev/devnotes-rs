@@ -5,6 +5,7 @@
 use std::fmt::Write as _;
 
 use chrono::Utc;
+use tokio::sync::watch;
 use url::Url;
 
 use super::model::{LogEntry, ScriptCookie, ScriptRequest, ScriptResponse, ScriptRow};
@@ -71,7 +72,11 @@ impl Network {
         }
     }
 
-    fn send(&mut self, payload: &str) -> Result<serde_json::Value, Refusal> {
+    fn send(
+        &mut self,
+        payload: &str,
+        stopped: &mut watch::Receiver<bool>,
+    ) -> Result<serde_json::Value, Refusal> {
         #[derive(serde::Deserialize)]
         struct Asked {
             #[serde(flatten)]
@@ -114,7 +119,12 @@ impl Network {
         outgoing.jar = self.jar.clone().filter(|_| self.transport.use_cookies);
         let exchange = send::exchange(&outgoing);
         let started = Utc::now();
-        let (answer, changes) = self.runtime.block_on(send::alone(outgoing));
+        let (answer, changes) = self.runtime.block_on(async {
+            tokio::select! {
+                answered = send::alone(outgoing) => answered,
+                _ = stopped.wait_for(|stopped| *stopped) => (Err(SendError::Cancelled), Vec::new()),
+            }
+        });
         if let Some(jar) = self.jar.as_mut() {
             cookies::apply(jar, &changes);
         }
@@ -235,9 +245,14 @@ pub fn response_of(response: &SentResponse) -> ScriptResponse {
 }
 
 impl Services for Network {
-    fn call(&mut self, kind: &str, payload: &str) -> Result<serde_json::Value, Refusal> {
+    fn call(
+        &mut self,
+        kind: &str,
+        payload: &str,
+        stopped: &mut watch::Receiver<bool>,
+    ) -> Result<serde_json::Value, Refusal> {
         match kind {
-            "send" => self.send(payload),
+            "send" => self.send(payload, stopped),
             _ if kind.starts_with("jar") => self.jar(kind, payload),
             _ => Err(Refusal::new(format!("Nothing answers {kind}"), None)),
         }

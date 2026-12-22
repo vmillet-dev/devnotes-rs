@@ -13,7 +13,7 @@ use i18n::keys;
 
 use crate::services::highlight::{self, Colouring};
 use crate::theme::palette;
-use crate::widgets::editor::{Editor, EditorView};
+use crate::widgets::editor::{Editor, EditorView, Stretch};
 use crate::widgets::{self, Button, MenuItem, Segmented};
 
 const CODE_HEIGHT: f32 = 240.0;
@@ -330,16 +330,13 @@ fn code(
         colouring.window(&rope, visible);
         &*colouring
     });
-    let colours = |line: usize, _: &str| -> Vec<(Range<usize>, Color32)> {
-        window
-            .and_then(|colouring| colouring.line(line))
-            .map(|tokens| {
-                tokens
-                    .iter()
-                    .map(|(range, token)| (range.clone(), highlight::colour(p, *token).0))
-                    .collect()
-            })
-            .unwrap_or_default()
+    let colours = |stretch: &Stretch| -> Vec<(Range<usize>, Color32)> {
+        let tokens = window.map(|colouring| colouring.within(stretch.line, stretch.columns.clone()));
+        tokens
+            .into_iter()
+            .flatten()
+            .map(|(range, token)| (range, highlight::colour(p, token).0))
+            .collect()
     };
     let (label, hint) = (tr(phase_name(phase)), tr(placeholder(phase)));
     let mut inside = ui.new_child(

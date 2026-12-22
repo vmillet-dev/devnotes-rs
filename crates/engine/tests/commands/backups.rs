@@ -132,4 +132,5 @@ fn a_copy_not_there_is_not_put_back() {
 
     assert_eq!(code(answer), ErrorCode::BackupNotFound);
     assert!(!directory.join("replaced").exists());
+    assert_eq!(session.call(vault_state).unwrap(), VaultState::Unlocked, "nothing was closed for it");
 }

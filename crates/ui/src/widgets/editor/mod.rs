@@ -19,7 +19,8 @@ use text::{Buffer, Selection};
 use crate::theme::palette;
 
 pub use bubbles::Completion;
-pub use geometry::Lines;
+pub(crate) use geometry::LONGEST;
+pub use geometry::{Lines, Stretch};
 
 /// How far the text sits from the gutter, and the gutter from its numbers.
 const PADDING: f32 = gap::INSET;
@@ -34,7 +35,8 @@ pub struct Decoration {
     pub mark: Mark,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The strongest last: a match in a field shows as a match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Mark {
     /// A `{{field}}`: amber on a faint amber.
     Field,
@@ -44,8 +46,8 @@ pub enum Mark {
     CurrentMatch,
 }
 
-/// A line's colours as the caller reads them: `char` ranges within the line.
-pub type Colours<'a> = &'a dyn Fn(usize, &str) -> Vec<(Range<usize>, Color32)>;
+/// A stretch's colours as the caller reads them: `char` ranges within it.
+pub type Colours<'a> = &'a dyn Fn(&Stretch) -> Vec<(Range<usize>, Color32)>;
 
 /// What lives between frames: the text, its selection and history, and where things are.
 #[derive(Debug, Default)]
@@ -453,37 +455,39 @@ fn paint(ui: &Ui, editor: &mut Editor, frame: &geometry::Frame, visible: Rect, s
     editor.visible = first..last + 1;
     let gutter_left = frame.text_left - PADDING - style.gutter;
     let selection_fill = ui.visuals().selection.bg_fill;
+    let between = egui::Rangef::new(visible.top() - frame.top, visible.bottom() - frame.top);
     for line in first..=last {
-        let galley = geometry::galley(ui, &editor.buffer, line, frame, Some(&style.paint));
-        let height = galley.rect.height().max(frame.row_height);
-        editor.lines.set_height(line, height);
-        let at = geometry::origin(&editor.lines, line, frame);
-        if style.focused && selected.is_empty() && line == head_line {
-            let row =
-                Rect::from_min_size(Pos2::new(visible.left(), at.y), Vec2::new(visible.width(), height));
-            painter.rect_filled(row, 0.0, p.bg_2);
-        }
-        if style.lit.contains(&line) {
-            let row =
-                Rect::from_min_size(Pos2::new(visible.left(), at.y), Vec2::new(visible.width(), height));
-            painter.rect_filled(row, 0.0, p.blue.gamma_multiply(0.1));
-            let bar = Rect::from_min_size(row.min, Vec2::new(3.0, height));
-            painter.rect_filled(bar, 0.0, p.blue);
-        }
-        if style.gutter > 0.0 {
-            gutter_cell(&painter, (line, line == head_line), at.y, gutter_left, style, frame);
-        }
         let start = editor.buffer.line_start(line);
-        let length = editor.buffer.line(line).chars().count();
-        if !selected.is_empty() && selected.start <= start + length && selected.end >= start {
-            let from = selected.start.max(start) - start;
-            let to = selected.end.min(start + length) - start;
-            let past_end = selected.end > start + length;
-            for rect in selection_rects(&galley, from..to, past_end, frame.char_width) {
-                painter.rect_filled(rect.translate(at.to_vec2()), 2.0, selection_fill);
+        for (nth, top) in editor.lines.shown(line, between) {
+            let galley = geometry::galley(ui, &editor.buffer, (line, nth), frame, Some(&style.paint));
+            let height = galley.rect.height().max(frame.row_height);
+            editor.lines.set_height(line, nth, height);
+            let at = Pos2::new(frame.text_left, frame.top + top);
+            let row =
+                Rect::from_min_size(Pos2::new(visible.left(), at.y), Vec2::new(visible.width(), height));
+            if style.focused && selected.is_empty() && line == head_line {
+                painter.rect_filled(row, 0.0, p.bg_2);
             }
+            if style.lit.contains(&line) {
+                painter.rect_filled(row, 0.0, p.blue.gamma_multiply(0.1));
+                let bar = Rect::from_min_size(row.min, Vec2::new(3.0, height));
+                painter.rect_filled(bar, 0.0, p.blue);
+            }
+            if style.gutter > 0.0 && nth == 0 {
+                gutter_cell(&painter, (line, line == head_line), at.y, gutter_left, style, frame);
+            }
+            let columns = geometry::columns(&editor.buffer, line, nth);
+            let (from, to) = (start + columns.start, start + columns.end);
+            if !selected.is_empty() && selected.start <= to && selected.end >= from {
+                let range = selected.start.max(from) - from..selected.end.min(to) - from;
+                // The line's own end: a stretch that ends before goes on under this one.
+                let past_end = selected.end > to && columns.end == editor.buffer.line_len(line);
+                for rect in selection_rects(&galley, range, past_end, frame.char_width) {
+                    painter.rect_filled(rect.translate(at.to_vec2()), 2.0, selection_fill);
+                }
+            }
+            painter.galley(at, galley, p.text_0);
         }
-        painter.galley(at, galley, p.text_0);
     }
     if editor.buffer.is_empty() && !style.hint.is_empty() {
         let family = frame.font.family.clone();

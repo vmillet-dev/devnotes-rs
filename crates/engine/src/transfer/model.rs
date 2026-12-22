@@ -60,9 +60,9 @@ pub struct ExportReport {
     pub notes: u32,
     pub spaces: u32,
     pub folders: u32,
-    /// What went into the archive; a record whose file is missing is left out.
+    /// What went into the archive.
     pub attachments: u32,
-    /// Present but not opened under the library's key: left out, and said.
+    /// Missing, or not opened under the library's key: left out, and said.
     pub attachments_unreadable: u32,
     /// `false` means readable by anyone who has the file: the interface says which it wrote.
     pub protected: bool,

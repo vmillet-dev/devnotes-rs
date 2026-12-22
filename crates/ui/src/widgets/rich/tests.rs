@@ -1,6 +1,7 @@
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use richtext::picture::DRAWING_SOURCE;
+use text::highlight::Token;
 
 use super::*;
 
@@ -23,6 +24,26 @@ fn says<T>(harness: &egui_kittest::Harness<'_, T>, words: &str) -> bool {
         .query_all_by(|node| node.label().or_else(|| node.value()).is_some_and(|said| said.contains(words)))
         .next()
         .is_some()
+}
+
+/// An accent is one character and two bytes: taken for bytes, the ranges after one slid.
+#[test]
+fn colours_stay_on_their_words_after_an_accent() {
+    let p = &crate::theme::tokens::DARK;
+    let tokens = vec![(0..4, Token::String), (5..7, Token::Literal)];
+    let mut job = LayoutJob::default();
+
+    append_coloured(&mut job, p, "\"éa\" 12;", Some(&tokens), &FontId::monospace(font::META));
+
+    let drawn: Vec<_> = job
+        .sections
+        .iter()
+        .map(|section| {
+            (&job.text[section.byte_range.start.0..section.byte_range.end.0], section.format.color)
+        })
+        .filter(|(words, _)| !words.is_empty())
+        .collect();
+    assert_eq!(drawn, [("\"éa\"", p.green), (" ", p.text_0), ("12", p.amber_text), (";", p.text_0)]);
 }
 
 #[test]
@@ -437,6 +458,54 @@ fn a_drawing_is_drawn_at_its_width_and_keeps_its_shape() {
         assert_eq!(rects.len(), 1, "{markdown}");
         assert!((rects[0].size() - drawn).length() < 1.0, "{markdown}: {:?}", rects[0].size());
     }
+}
+
+// Where it shows alone
+
+/// One block of each kind, twenty times over.
+fn long() -> Document {
+    let section = "## Titre\n\nUn texte.\n\n- un\n  - deux\n\n> cité\n\n```rust\nfn a() {}\n```\n\n\
+                   | a | b |\n| --- | --- |\n| 1 | 2 |\n\n![alt](https://exemple.fr/i.png)\n\n---\n\n";
+    richtext::read(&section.repeat(20))
+}
+
+/// The leaves of `document` scrolled down 2 000 points: laid out whole, then where it shows alone.
+fn both_ways(document: Document, kept: &'static [usize]) -> (Vec<Laid>, Vec<Laid>) {
+    let mut heights = Heights::default();
+    let selection = Selection::default();
+    let mut harness = crate::testing::harness().with_size(vec2(700.0, 400.0)).build_ui_state(
+        move |ui, (whole, alone): &mut (Vec<Laid>, Vec<Laid>)| {
+            let room = Rect::from_min_size(pos2(0.0, -2_000.0), vec2(700.0, 9_000.0));
+            let page = |salt| egui::UiBuilder::new().id_salt(salt).max_rect(room);
+            let view = || RichView::new(&document).editing(&selection);
+            *whole = view().show(&mut ui.new_child(page("whole"))).leaves;
+            let on_screen = view().on_screen(&mut heights, 0, kept);
+            *alone = on_screen.show(&mut ui.new_child(page("alone"))).leaves;
+        },
+        (Vec::new(), Vec::new()),
+    );
+    harness.run();
+    std::mem::take(harness.state_mut())
+}
+
+#[test]
+fn a_block_out_of_sight_takes_the_room_it_takes_drawn() {
+    let (whole, alone) = both_ways(long(), &[]);
+
+    assert!(!alone.is_empty() && alone.len() < whole.len() / 4, "{} of {}", alone.len(), whole.len());
+    for leaf in &alone {
+        let same = whole.iter().find(|each| each.path == leaf.path).unwrap();
+        assert!(same.origin.distance(leaf.origin) < 0.5, "{:?}", leaf.path);
+        assert!(leaf.origin.y < 400.0 && leaf.origin.y + leaf.galley.size().y > -100.0, "{:?}", leaf.path);
+    }
+}
+
+#[test]
+fn a_block_kept_is_laid_out_out_of_sight() {
+    let (_, alone) = both_ways(long(), &[0]);
+
+    assert_eq!(alone[0].path, [0]);
+    assert!(alone[0].origin.y < -1_900.0);
 }
 
 // A slide

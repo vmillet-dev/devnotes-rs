@@ -24,11 +24,12 @@ compile_error!("the profiling flavour is never a release build");
 
 use std::path::Path;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use engine::app_info::METADATA;
 use platform::instance::{self, Claim, Instance, Message};
 use platform::paths::{self, Locations};
-use platform::window::Geometry;
+use platform::window::{Geometry, Screen};
 use ui::Preferences;
 
 fn main() -> ExitCode {
@@ -40,6 +41,8 @@ fn main() -> ExitCode {
     }
 
     let arguments = arguments::read(std::env::args_os().skip(1));
+    let update_failed = arguments.update_failed;
+    let installed = arguments.profile.is_none();
     let Some(locations) = arguments
         .profile
         .map(Locations::inside)
@@ -49,7 +52,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     // Before the log: a second launch writes nothing of its own.
-    let instance = match instance::claim(&locations.profile) {
+    let instance = match claim(&locations.profile, update_failed) {
         Ok(Claim::First(instance)) => instance,
         Ok(Claim::Taken) => return hand_over(&locations.profile, arguments.action),
         Err(error) => {
@@ -59,6 +62,10 @@ fn main() -> ExitCode {
         }
     };
     let _logger = logging::start(&locations.logs);
+    // A folder named on the command line keeps the rights it was given.
+    if installed && let Err(error) = paths::keep_private(&locations.profile) {
+        log::warn!("The profile is open to the machine's other accounts: {error}");
+    }
     logging::reveal_in_development();
     #[cfg(feature = "profiling")]
     let _profiler = profiler();
@@ -67,11 +74,25 @@ fn main() -> ExitCode {
         log::error!("The window did not open: {library} is not installed.");
         return ExitCode::FAILURE;
     }
-    match run(locations, instance) {
+    match run(locations, instance, update_failed) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             log::error!("{}", not_opened(&error));
             ExitCode::FAILURE
+        }
+    }
+}
+
+/// The profile taken, or found taken. ⚠️ After an update that was not installed, the process that
+/// leaves may hold it still: it is waited for, where a second launch would hand over to it.
+fn claim(profile: &Path, update_failed: bool) -> std::io::Result<Claim> {
+    let waits_until = Instant::now() + Duration::from_secs(10);
+    loop {
+        match instance::claim(profile)? {
+            Claim::Taken if update_failed && Instant::now() < waits_until => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            claimed => return Ok(claimed),
         }
     }
 }
@@ -122,7 +143,7 @@ fn hand_over(profile: &Path, action: Option<String>) -> ExitCode {
     }
 }
 
-fn run(locations: Locations, instance: Instance) -> eframe::Result {
+fn run(locations: Locations, instance: Instance, update_failed: bool) -> eframe::Result {
     let restored = platform::window::read(&locations.window);
     let preferences = Preferences::read(&locations.profile.join(engine::layout::PREFERENCES));
     let language = ui::Settings::read(&preferences).locale.language();
@@ -138,6 +159,7 @@ fn run(locations: Locations, instance: Instance) -> eframe::Result {
         paths: engine::Paths { profile: locations.profile },
         window_file: locations.window,
         geometry: restored,
+        update_failed,
         reduced_motion: platform::motion::system_prefers_reduced(),
         preferences,
         inbox,
@@ -149,9 +171,13 @@ fn run(locations: Locations, instance: Instance) -> eframe::Result {
         METADATA.name,
         options(restored),
         #[cfg(not(feature = "e2e"))]
-        Box::new(move |cc| Ok(Box::new(ui::App::new(cc, startup())?))),
+        Box::new(move |cc| {
+            bring_within_reach(cc, restored);
+            Ok(Box::new(ui::App::new(cc, startup())?))
+        }),
         #[cfg(feature = "e2e")]
         Box::new(move |cc| {
+            bring_within_reach(cc, restored);
             unpainted::attach(&cc.egui_ctx);
             let app = ui::App::new(cc, startup())?;
             pointer::attach(&cc.egui_ctx);
@@ -203,6 +229,32 @@ fn options(restored: Option<Geometry>) -> eframe::NativeOptions {
     }
 }
 
+/// The screen the window was left on may be gone: with its title bar on none, it could be neither
+/// seen nor moved. It goes to the middle of the main one, while it is still hidden.
+fn bring_within_reach(cc: &eframe::CreationContext<'_>, restored: Option<Geometry>) {
+    let (Some(window), Some(restored)) = (cc.winit_window(), restored) else {
+        return;
+    };
+    let screens: Vec<Screen> = window
+        .available_monitors()
+        .map(|monitor| {
+            // The screens share one plane of pixels, but on macOS, where each has points of its own.
+            let of = if cfg!(target_os = "macos") { monitor.scale_factor() } else { window.scale_factor() };
+            let (at, size) = (monitor.position().to_logical(of), monitor.size().to_logical(of));
+            Screen { x: at.x, y: at.y, width: size.width, height: size.height }
+        })
+        .collect();
+    let main = window.primary_monitor().or_else(|| window.available_monitors().next());
+    let Some(main) = main.filter(|_| !restored.is_within_reach(&screens)) else {
+        return;
+    };
+    let middle = |room: u32, taken: u32| i32::try_from(room.saturating_sub(taken) / 2).unwrap_or_default();
+    let (mut at, room, taken) = (main.position(), main.size(), window.outer_size());
+    at.x += middle(room.width, taken.width);
+    at.y += middle(room.height, taken.height);
+    window.set_outer_position(at);
+}
+
 /// The application's bar is the title bar (`ui::titlebar`): no system's above it. macOS keeps
 /// its three buttons, drawn over the bar's left end, the content under a transparent title bar.
 #[cfg(target_os = "macos")]
@@ -249,7 +301,6 @@ fn event_loop() -> Option<eframe::EventLoopBuilderHook> {
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc;
-    use std::time::Duration;
 
     use super::*;
 

@@ -319,7 +319,7 @@ last screen and the application's log, from `debug` up (→ "The three outputs")
 | `11_libraries_and_transfer`       | several libraries, exports and imports                                      |
 | `12_looking_after_the_library`    | the phrase, the copies, a damaged file, a forgotten phrase                  |
 | `13_making_it_mine`               | the preferences, the keys, the areas, the window, an update                 |
-| `14_nothing_readable_on_the_disk` | every sealed kind written, the profile read from outside, a plain copy gone |
+| `14_nothing_readable_on_the_disk` | every sealed kind written, the profile read from outside, a plain copy gone, a crash while typing |
 
 One file per journey, one `#[test]` of named steps (`e2e::step`):
 `cargo test -p e2e --test 01_first_day` runs one, `cargo test -p e2e` all of them, one file after

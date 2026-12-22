@@ -1,9 +1,11 @@
 //! The note open in the editor. An existing note is read whole by id, never from a preview, and
 //! read again whenever the revision moves: a pin, a filing or an undo made elsewhere shows at
 //! once. A new note is a draft that writes nothing until it is worth keeping, then is created
-//! once. The editor's fields are drafts of their own, written when they are left and when the
-//! editor closes; a field that did not move is not sent (the reference's `UNCHANGED`).
+//! once. The editor's fields are drafts of their own, written when typing rests, when they are left
+//! and when the editor closes; a field that did not move is not sent (the reference's `UNCHANGED`).
+//! Closed, the note stays on screen until what it wrote has answered: refused, nothing typed is lost.
 
+use engine::error::{AppError, ErrorCode};
 use engine::notes::checklist::ChecklistItem;
 use engine::notes::drawing::{ByPaper, DrawingPictures, Paper};
 use engine::notes::kind::NoteKind;
@@ -67,6 +69,14 @@ impl Edit {
         ];
         let parts: Vec<&str> = named.into_iter().flatten().collect();
         if parts.is_empty() { "nothing to write".to_owned() } else { parts.join(", ") }
+    }
+
+    /// The language the body tells, when it is the first content of `before` and none was chosen.
+    fn first_language(&self, before: &Note) -> Option<Language> {
+        match &self.body {
+            Some(Body::Content(content)) => api::notes::language_of_first_content(before, content),
+            _ => None,
+        }
     }
 
     /// Only what differs from `note`: a field left as it was makes no round trip.
@@ -139,6 +149,10 @@ pub struct Opened {
     id: Option<String>,
     /// A body put back: the fields start again from the next read.
     reseed: bool,
+    /// The note as last written while the edit goes on. The one shown stays as it was read until a
+    /// field is left: read again under the hand, it would move what is being typed.
+    ahead: Option<Note>,
+    leaving: Leaving,
     /// A new note, whose title takes the focus. One that exists leaves the keys to J and K.
     pub new: bool,
 }
@@ -157,6 +171,29 @@ impl Opened {
     pub fn is_draft(&self) -> bool {
         self.id.is_none()
     }
+
+    /// Closed, and waiting for what it wrote to answer.
+    pub fn is_closing(&self) -> bool {
+        matches!(self.leaving, Leaving::Closed | Leaving::ClosedAgain)
+    }
+}
+
+/// How far the note open is on its way out: closed, it goes once what it wrote has answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Leaving {
+    No,
+    Closed,
+    /// What it wrote was refused: it stays on screen until it is closed again.
+    HeldBack,
+    ClosedAgain,
+}
+
+/// A write refused as the note open was closing: it stays on screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeldBack {
+    Once,
+    /// Closed again since, and refused again.
+    Again,
 }
 
 /// A drawing's pictures on their way: read to see whether it has any, then taken. They go to
@@ -178,6 +215,8 @@ struct Creating {
     session: u64,
     pending: Pending<DisplayNote>,
     waiting: Edit,
+    /// Written while typing rested: what waits is of the same edit.
+    ahead: bool,
 }
 
 #[derive(Default)]
@@ -185,7 +224,8 @@ pub struct EditorState {
     open: Option<Opened>,
     sessions: u64,
     creating: Vec<Creating>,
-    writes: Vec<Pending<DisplayNote>>,
+    /// The notes on their way, by the opening that wrote them.
+    writes: Vec<(u64, Pending<DisplayNote>)>,
     picturing: Vec<Picturing>,
     /// Pictures being written, by note.
     pictured: Vec<(String, Pending<DisplayNote>)>,
@@ -202,6 +242,8 @@ impl EditorState {
             read: QueryCell::default(),
             id: Some(id),
             reseed: false,
+            ahead: None,
+            leaving: Leaving::No,
             new: false,
         });
     }
@@ -233,6 +275,8 @@ impl EditorState {
             read: QueryCell::default(),
             id: None,
             reseed: false,
+            ahead: None,
+            leaving: Leaving::No,
             new: true,
         });
     }
@@ -262,7 +306,40 @@ impl EditorState {
         self.save(backend, self.sessions, edit);
     }
 
+    /// Closed once what it wrote has answered, which is now when it wrote nothing.
     pub fn close(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.leaving = match open.leaving {
+                Leaving::No | Leaving::Closed => Leaving::Closed,
+                Leaving::HeldBack | Leaving::ClosedAgain => Leaving::ClosedAgain,
+            };
+        }
+        self.leave_once_written();
+    }
+
+    fn leave_once_written(&mut self) {
+        let Some(open) = self.open.as_ref().filter(|open| open.is_closing()) else {
+            return;
+        };
+        let writing = self.writes.iter().any(|(session, _)| *session == open.session)
+            || self.creating.iter().any(|creating| creating.session == open.session);
+        if !writing {
+            self.open = None;
+        }
+    }
+
+    /// Typed into while it was closing: it does not close over that.
+    pub fn stay(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.leaving = match open.leaving {
+                Leaving::No | Leaving::Closed => Leaving::No,
+                Leaving::HeldBack | Leaving::ClosedAgain => Leaving::HeldBack,
+            };
+        }
+    }
+
+    /// Closed at once, whatever it wrote: the note is deleted, or the draft is not wanted.
+    pub fn let_go(&mut self) {
         self.open = None;
     }
 
@@ -284,6 +361,7 @@ impl EditorState {
         if let Some(open) = self.open.as_mut().filter(|open| open.id() == Some(id)) {
             self.sessions += 1;
             open.session = self.sessions;
+            open.ahead = None;
         }
     }
 
@@ -291,37 +369,77 @@ impl EditorState {
     pub fn reseed_when_read(&mut self, id: &str) {
         if let Some(open) = self.open.as_mut().filter(|open| open.id() == Some(id)) {
             open.reseed = true;
+            open.ahead = None;
         }
     }
 
-    /// The fields left in `session`. A draft takes them here, and is written once they make
-    /// it worth keeping; a field that did not move is dropped.
-    pub fn save(&mut self, backend: &Backend, session: u64, edit: Edit) {
+    /// The fields left in `session`: the edit is over. A draft takes them here, and is written
+    /// once they make it worth keeping; a field that did not move is dropped.
+    pub fn save(&mut self, backend: &Backend, session: u64, mut edit: Edit) {
         if edit.is_empty() {
             return;
         }
+        let open = self.open.as_mut().filter(|open| open.session == session);
+        let ahead = open.and_then(|open| open.ahead.take());
+        let open = self.open.as_ref().filter(|open| open.session == session);
+        let shown = open.and_then(Opened::note);
+        // The core reads a language from the first content written, here a part of it.
+        let told = ahead.as_ref().and(shown).and_then(|note| edit.first_language(&note.note));
         if let Some(creating) = self.creating.iter_mut().find(|creating| creating.session == session) {
+            edit.language = edit.language.or(told);
             creating.waiting.merge(edit);
             return;
         }
-        let Some(open) = self.open.as_mut().filter(|open| open.session == session) else {
+        let (Some(open), Some(note)) = (open, shown) else {
             return;
         };
-        if open.id.is_none()
-            && let Some(draft) = &open.draft
-        {
-            let mut note = draft.note.clone();
+        let Some(id) = open.id.clone() else {
+            let mut note = note.note.clone();
             edit.apply_to(&mut note);
             self.keep_draft(backend, note);
             return;
+        };
+        let mut edit = edit.changed_from(ahead.as_ref().unwrap_or(&note.note));
+        edit.language = edit.language.or(told);
+        if !edit.is_empty() {
+            let patch = NotePatch { same_edit: ahead.is_some(), ..edit.into_patch() };
+            self.writes.push((session, api::notes::update(backend, id, patch)));
         }
-        let (Some(id), Some(note)) = (open.id.clone(), open.note()) else {
+    }
+
+    /// What is typed in `session` so far, written while it rests: the edit goes on, and nothing
+    /// shown moves.
+    pub fn save_ahead(&mut self, backend: &Backend, session: u64, edit: Edit) {
+        let Some(open) = self.open.as_mut().filter(|open| open.session == session) else {
             return;
         };
-        let edit = edit.changed_from(&note.note);
-        if !edit.is_empty() {
-            self.writes.push(api::notes::update(backend, id, edit.into_patch()));
+        let Some(written) = open.ahead.as_ref().or(open.note().map(|note| &note.note)) else {
+            return;
+        };
+        let mut note = written.clone();
+        let edit = edit.changed_from(written);
+        if edit.is_empty() {
+            return;
         }
+        edit.clone().apply_to(&mut note);
+        if let Some(creating) = self.creating.iter_mut().find(|creating| creating.session == session) {
+            creating.waiting.merge(edit);
+        } else if let Some(id) = open.id.clone() {
+            let patch = NotePatch { same_edit: open.ahead.is_some(), ..edit.into_patch() };
+            self.writes.push((session, api::notes::update(backend, id, patch)));
+        } else if worth_keeping(&note) {
+            let pending = api::notes::create(backend, new_note(&note));
+            self.creating
+                .push(Creating { session, pending, waiting: Edit::default(), ahead: true });
+        } else {
+            return;
+        }
+        open.ahead = Some(note);
+    }
+
+    /// An edit written in part goes on: what is shown of the note is from before it.
+    pub fn is_ahead(&self) -> bool {
+        self.open.as_ref().is_some_and(|open| open.ahead.is_some())
     }
 
     /// What `save` will write of `edit`, by part: only what differs from the note as read.
@@ -417,7 +535,8 @@ impl EditorState {
         let writing = self.creating.iter().any(|it| it.session == session);
         if let (Some(draft), false) = (&open.draft, writing) {
             let pending = api::notes::create(backend, new_note(&draft.note));
-            self.creating.push(Creating { session, pending, waiting: Edit::default() });
+            self.creating
+                .push(Creating { session, pending, waiting: Edit::default(), ahead: false });
         }
     }
 
@@ -446,8 +565,9 @@ impl EditorState {
         let writing = self.creating.iter().any(|creating| creating.session == open.session);
         if worth_keeping(&note) && !writing {
             let pending = api::notes::create(backend, new_note(&note));
+            let session = open.session;
             self.creating
-                .push(Creating { session: open.session, pending, waiting: Edit::default() });
+                .push(Creating { session, pending, waiting: Edit::default(), ahead: false });
         }
         open.draft = Some(api::notes::decorate(note));
     }
@@ -456,7 +576,9 @@ impl EditorState {
         if let Some(open) = &mut self.open
             && let Some(id) = &open.id
         {
-            open.read.want((id.clone(), revision));
+            if open.ahead.is_none() {
+                open.read.want((id.clone(), revision));
+            }
             let read = open.read.update(|(id, _)| api::notes::get(backend, id.clone()));
             if read && std::mem::take(&mut open.reseed) {
                 // A session number of its own, past every one given: `sessions` follows below.
@@ -476,24 +598,32 @@ impl EditorState {
         }
     }
 
-    /// The writes that answered; each one moves the revision.
-    pub fn adopt(&mut self, backend: &Backend, revision: &mut Revision, errors: &mut ErrorNotifier) {
+    /// The writes that answered; each one moves the revision. A refusal that keeps on screen a note
+    /// that was closing is told.
+    pub fn adopt(
+        &mut self,
+        backend: &Backend,
+        revision: &mut Revision,
+        errors: &mut ErrorNotifier,
+    ) -> Option<HeldBack> {
+        let mut held_back = None;
         let mut created = Vec::new();
         self.creating.retain_mut(|creating| match creating.pending.poll() {
             None => true,
             Some(answer) => {
-                created.push((creating.session, std::mem::take(&mut creating.waiting), answer));
+                let waiting = (std::mem::take(&mut creating.waiting), creating.ahead);
+                created.push((creating.session, waiting, answer));
                 false
             }
         });
-        for (session, waiting, answer) in created {
+        for (session, (waiting, same_edit), answer) in created {
             match answer {
                 Ok(note) => {
                     revision.bump();
                     let waiting = waiting.changed_from(&note.note);
                     if !waiting.is_empty() {
-                        self.writes
-                            .push(api::notes::update(backend, note.id.clone(), waiting.into_patch()));
+                        let patch = NotePatch { same_edit, ..waiting.into_patch() };
+                        self.writes.push((session, api::notes::update(backend, note.id.clone(), patch)));
                     }
                     for entry in &mut self.picturing {
                         if entry.session == session {
@@ -506,6 +636,7 @@ impl EditorState {
                 }
                 Err(error) => {
                     self.picturing.retain(|entry| entry.session != session);
+                    held_back = held_back.or(self.refused(session, &error));
                     errors.report(keys::errors::NOTE_CREATE_FAILED, &error);
                 }
             }
@@ -523,7 +654,8 @@ impl EditorState {
                 false
             }
         });
-        self.writes.retain_mut(|pending| match pending.poll() {
+        let mut refusals = Vec::new();
+        self.writes.retain_mut(|(session, pending)| match pending.poll() {
             None => true,
             Some(Ok(_)) => {
                 revision.bump();
@@ -531,9 +663,30 @@ impl EditorState {
             }
             Some(Err(error)) => {
                 errors.report(keys::errors::NOTE_SAVE_FAILED, &error);
+                refusals.push((*session, error));
                 false
             }
         });
+        for (session, error) in refusals {
+            held_back = held_back.or(self.refused(session, &error));
+        }
+        self.leave_once_written();
+        held_back
+    }
+
+    /// What was refused is not written: the next save sends all that differs from the note read, and
+    /// the note stays on screen — unless it is gone, which no text can be written to.
+    fn refused(&mut self, session: u64, error: &AppError) -> Option<HeldBack> {
+        let open = self.open.as_mut().filter(|open| open.session == session)?;
+        open.ahead = None;
+        let held_back = match open.leaving {
+            _ if error.code == ErrorCode::NoteNotFound => return None,
+            Leaving::Closed => HeldBack::Once,
+            Leaving::ClosedAgain => HeldBack::Again,
+            Leaving::No | Leaving::HeldBack => return None,
+        };
+        open.leaving = Leaving::HeldBack;
+        Some(held_back)
     }
 }
 

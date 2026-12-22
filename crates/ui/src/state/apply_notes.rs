@@ -1,11 +1,12 @@
 //! What the notes ask: the canvas and the board, folders, the editor and its overlays.
 
 use super::{
-    AppState, EditorNext, PREVIEW_LINES_KEY, attachments, board, drawing_pictures, editor, placeholder_fill,
-    put_away,
+    AppState, EditorNext, PREVIEW_LINES_KEY, attachments, board, drawing_pictures, editor, out_of_sight,
+    placeholder_fill,
 };
 use crate::api;
 use crate::backend::Backend;
+use crate::notes::EditorView;
 use crate::notes::destinations::Destination;
 use engine::folders::board::PreviewLines;
 
@@ -192,6 +193,10 @@ impl AppState {
     /// The bodies kept beside the note open — none for a draft or a todo list — and a body put
     /// back, which the editor's fields start again from.
     pub(super) fn follow_revisions(&mut self, backend: &Backend) {
+        // Like the rest of what is shown of the note, once the edit under way is over.
+        if self.editor.is_ahead() {
+            return;
+        }
         let kept = self
             .editor
             .opened()
@@ -229,7 +234,7 @@ impl AppState {
         };
         match done {
             Reversible::Convert { id, .. } if *id == open => self.editor.reseed(&open),
-            Reversible::Deletion { ids, .. } if ids.contains(&open) => self.editor.close(),
+            Reversible::Deletion { ids, .. } if ids.contains(&open) => self.editor.let_go(),
             _ => {}
         }
     }
@@ -472,7 +477,7 @@ impl AppState {
             }
             Editing::Delete => match id {
                 Some(id) => self.notes.delete(backend, vec![id]),
-                None => self.editor.close(),
+                None => self.editor.let_go(),
             },
             Editing::Copy => {
                 if let Some(id) = id {
@@ -740,7 +745,7 @@ impl AppState {
             self.palette.close();
         }
         if from_elsewhere {
-            put_away(ctx);
+            self.put_away(ctx, backend);
         }
         if !self.settings.copy_confirmation {
             return;
@@ -796,12 +801,36 @@ impl AppState {
         }
     }
 
-    /// Then what was asked while it was open, if anything.
     pub(super) fn close_editor(&mut self) {
         self.editor.close();
-        if let Some(next) = self.editor_next.take() {
+        self.open_next();
+    }
+
+    /// What was asked while a note was open, once it is let go.
+    fn open_next(&mut self) {
+        if !self.editor.is_open()
+            && let Some(next) = self.editor_next.take()
+        {
             self.open_now(next);
         }
+    }
+
+    /// What the note open wrote, answered. Refused as it closed, the note stays on screen with what
+    /// was typed, and what was to come after it is given up — an exit too, the first time: the
+    /// person was told, and one asked again with the text still refused goes.
+    pub(super) fn adopt_editor(&mut self, backend: &Backend) {
+        if self.notes_view.editor.as_ref().is_some_and(EditorView::is_typed_into) {
+            self.editor.stay();
+        }
+        let held_back = self.editor.adopt(backend, &mut self.revision, &mut self.errors);
+        if held_back == Some(editor::HeldBack::Again) && self.closing_editor {
+            self.editor.let_go();
+        } else if held_back.is_some() {
+            self.editor_next = None;
+            self.closing_editor = false;
+            self.quitting = false;
+        }
+        self.open_next();
     }
 
     /// J and K: the note before or after the one open, in the order the cards are shown.
@@ -885,6 +914,24 @@ impl AppState {
         self.prettier = settings;
         self.library_preferences.set(crate::notes::prettier::KEY, &settings.written());
         drop(api::preferences::write_library(backend, self.library_preferences.clone()));
+    }
+
+    /// What is typed in the note open and has rested by `now` is written, the edit going on: a
+    /// crash takes a second of typing, not the whole of it.
+    pub fn save_typed(&mut self, backend: &Backend, now: f64) {
+        let (Some(open), Some(view)) = (self.editor.opened(), &mut self.notes_view.editor) else {
+            return;
+        };
+        let session = open.session;
+        if let Some(edit) = open.note().and_then(|note| view.take_typed(session, note, now)) {
+            self.editor.save_ahead(backend, session, edit);
+        }
+    }
+
+    /// The window out of sight, what is typed written first.
+    pub(crate) fn put_away(&mut self, ctx: &egui::Context, backend: &Backend) {
+        self.save_typed(backend, f64::INFINITY);
+        ctx.send_viewport_cmd(out_of_sight());
     }
 
     /// Written as it was typed, then formatted over it when the library asks: Prettier takes its

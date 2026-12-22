@@ -18,7 +18,7 @@ The *+ New note* button offers each of them. Each also has its shortcut, active 
 
 The editor’s *Kind* menu turns a note into another kind, a drawing excepted.
 
-A note has a title, a source (the *Context…* it comes from: a tool, a doc, a project) and tags. It is written to disk only once it holds something: a note opened then closed empty leaves nothing behind. <kbd>Esc</kbd> closes the editor, saving.
+A note has a title, a source (the *Context…* it comes from: a tool, a doc, a project) and tags. It is written to disk only once it holds something: a note opened then closed empty leaves nothing behind. What you type is then saved whenever you pause. <kbd>Esc</kbd> closes the editor, saving.
 
 > [!TIP]
 > The kind offered by default is chosen in *Preferences… → General → Default note type*.
@@ -27,7 +27,7 @@ A note has a title, a source (the *Context…* it comes from: a tool, a doc, a p
 
 A snippet is highlighted by its language: 142 to choose from, from JSON, TypeScript, Python, Rust, Go or SQL to Shell, PowerShell, YAML, TOML or Elixir, plus plain text. The colours are the same on the card as in the editor. The language menu filters from the keyboard: type the first letters, then <kbd>Enter</kbd>.
 
-The code editor numbers its lines, keeps <kbd>Tab</kbd> in the text to indent, and finds with <kbd>Ctrl F</kbd>, replaces with <kbd>Ctrl H</kbd>. Line wrapping is set in the preferences.
+The code editor numbers its lines, keeps <kbd>Tab</kbd> in the text to indent, and finds with <kbd>Ctrl F</kbd>, replaces with <kbd>Ctrl H</kbd>. Line wrapping is set in the preferences; a line over 2,000 characters, a minified file’s for one, goes on under itself either way.
 
 ### Formatting with Prettier
 
@@ -115,7 +115,7 @@ A drawing is exported (*Export as PNG* or *Export as SVG*), and inserted into a 
 
 ## Attachments
 
-While a note is open, drop a file on the window, use *+ File*, or paste an image: it is encrypted and attached to the note. A file can weigh up to 10 MB. The card shows how many; a preview grows on click, and each attachment opens or is saved elsewhere.
+While a note is open, drop a file on the window, use *+ File*, or paste an image: it is encrypted and attached to the note. A file can weigh up to 10 MB. The card shows how many; a preview grows on click, and each attachment opens or is saved elsewhere. A file of a kind {{app}} does not know may be a program: it opens only after *Open anyway*.
 
 ## Pinning, prioritising, dating
 

@@ -10,6 +10,7 @@ use egui::{Color32, FontFamily, Rect, Sense, Stroke, Ui, Vec2};
 use engine::notes::calc::{CalcError, CalcLine, CalcSheet, CalcSummary, CalcValue, TokenKind};
 use i18n::{Language, keys};
 
+use super::Shown;
 use crate::action::Actions;
 use crate::api;
 use crate::notes::Editing;
@@ -18,7 +19,7 @@ use crate::state::AppState;
 use crate::theme::icons::Icon;
 use crate::theme::palette;
 use crate::theme::tokens::Palette;
-use crate::widgets::editor::{Completion, Editor, EditorView, Row};
+use crate::widgets::editor::{Completion, Editor, EditorView, Row, Stretch};
 use crate::widgets::{self, IconButton};
 
 /// What is computed once the hand pauses.
@@ -95,12 +96,6 @@ fn gave_a_value(sheet: &CalcSheet, line: u32) -> bool {
     matches!(row_of(sheet, line), Some(CalcLine::Value { .. }))
 }
 
-/// What a frame of the sheet did.
-pub(super) struct Shown {
-    pub(super) changed: bool,
-    pub(super) left: bool,
-}
-
 pub(super) fn show(
     ui: &mut Ui,
     view: &mut CalcView,
@@ -157,7 +152,12 @@ struct Field {
 
 fn sheet_field(ui: &mut Ui, view: &mut CalcView, sheet: Option<&CalcSheet>, language: Language) -> Field {
     let p = palette(ui.ctx());
-    let colours = |line: usize, text: &str| colours_of(p, sheet, line, text);
+    // The core's spans count from the line's start: a calculation too long for one stretch, of
+    // two thousand characters, is plain past it.
+    let colours = |stretch: &Stretch| match stretch.columns.start {
+        0 => colours_of(p, sheet, stretch.line, &stretch.text),
+        _ => Vec::new(),
+    };
     let label = i18n::translate(language, keys::calc::editor::LABEL, &[]);
     let hint = i18n::translate(language, keys::calc::editor::PLACEHOLDER, &[]);
     let text = view.text();

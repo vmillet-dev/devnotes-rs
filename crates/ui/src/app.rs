@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crossbeam_channel::Receiver;
+use engine::app_info::METADATA;
 use engine::{EngineEvent, Paths};
 use platform::autostart::{Autostart, NoAutostart};
 use platform::clipboard::{Clipboard, NoClipboard};
@@ -23,8 +24,8 @@ use crate::services::autostart::AutostartState;
 use crate::services::global_keys::GlobalKeys;
 use crate::services::preferences::Preferences;
 use crate::services::updates::UpdateState;
+use crate::state::AppState;
 use crate::state::Area;
-use crate::state::{AppState, put_away};
 use crate::theme;
 use crate::{api, banners, gate, http, keys, notes, titlebar, tools};
 
@@ -37,6 +38,8 @@ pub struct Startup {
     pub window_file: PathBuf,
     /// The geometry the window was opened at, kept as the last known one.
     pub geometry: Option<Geometry>,
+    /// Started again after an update that was not installed.
+    pub update_failed: bool,
     /// Whether the system asks for less motion.
     pub reduced_motion: bool,
     /// The application's `preferences.json`, read before the window existed.
@@ -103,6 +106,10 @@ impl App {
         state.clipboard = startup.desktop.clipboard;
         state.opener = startup.desktop.opener;
         state.updates = UpdateState::with(startup.desktop.updater);
+        if startup.update_failed {
+            let said = i18n::Message::new(i18n::keys::errors::UPDATE_FAILED);
+            state.errors.notify(said.with("app", METADATA.name));
+        }
         state.apply_look(&cc.egui_ctx);
         // The grammars take a few hundred milliseconds to load: never on the frame, which is
         // drawn again once they are in.
@@ -269,7 +276,7 @@ impl App {
     fn close_asked(&mut self, ctx: &egui::Context) {
         if self.hides_on_close() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            put_away(ctx);
+            self.state.put_away(ctx, &self.backend);
             return;
         }
         if self.state.may_close() {
@@ -284,7 +291,7 @@ impl App {
     fn follow_the_minimize(&mut self, viewport: &egui::ViewportInfo, ctx: &egui::Context) {
         let minimized = viewport.minimized == Some(true);
         if minimized && !self.was_minimized && self.state.settings.minimize_to_tray && self.tray.exists() {
-            put_away(ctx);
+            self.state.put_away(ctx, &self.backend);
         }
         self.was_minimized = minimized;
     }
@@ -318,10 +325,14 @@ impl eframe::App for App {
                 Input::Engine(EngineEvent::IndexProgress { done, total }) => {
                     self.state.gate.index_progress(done, total);
                 }
-                Input::Engine(EngineEvent::IndexReady) => {
+                Input::Engine(EngineEvent::IndexReady { damaged }) => {
                     self.state.gate.index_ready();
                     // What was listed from the first slice is asked again, whole.
                     self.state.revision.bump();
+                    if damaged {
+                        let said = i18n::Message::new(i18n::keys::errors::PARTLY_UNREADABLE);
+                        self.state.errors.notify(said);
+                    }
                 }
                 Input::Engine(EngineEvent::Socket(event)) => self.state.http.receive_socket(event),
                 Input::Engine(EngineEvent::Console(event)) => {
@@ -430,6 +441,8 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self) {
+        // A session that ends may not ask the window to close: the editor is still open then.
+        self.state.save_typed(&self.backend, f64::INFINITY);
         self.state.http.leaving(&self.backend);
         drop(api::attachments::sweep_copies(&self.backend));
         drop(api::libraries::wipe_index(&self.backend));
@@ -516,6 +529,7 @@ mod tests {
             paths: Paths { profile: directory.to_path_buf() },
             window_file: directory.join("window.json"),
             geometry: None,
+            update_failed: false,
             reduced_motion: false,
             preferences: Preferences::default(),
             inbox,

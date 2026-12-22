@@ -109,8 +109,9 @@ outside it, and sends with `reqwest` on rustls (the platform's verifier, the sys
   `Set-Cookie` goes through the jar's rules as it arrives (`cookies::received`, `cookies::apply`
   on the copy read in the job), and each hop is sent the line the jar gives **for its own URL**.
   `Hop::after` holds what a browser does, one rule a test: 301/302/303 become a `GET` without a
-  body, 307/308 send both again; another host or port gets no `Authorization` nor typed `Cookie`; a
-  `Referer` never goes from `https` to `http`. The delay is the whole chain's.
+  body, 307/308 send both again; another host or port gets no `Authorization`, no typed `Cookie` and
+  no header that carries a secret (`secret_headers`: the API key's, and any a secret variable is
+  written in); a `Referer` never goes from `https` to `http`. The delay is the whole chain's.
 - **A failure is a code** — the variable, the URL, the name not resolving, refused, TLS, timeout,
   too many redirects, an unreadable file, cancelled — read off reqwest's error and its chain of
   causes (`send::cause_of`). ⚠️ `io::Error::source` skips the error it wraps, where rustls puts its
@@ -133,7 +134,9 @@ most, then read in the charset the type names (`http/body.rs`). The client asks 
 none: it would take the header away, and the headers are shown as received. The body's
 language comes from its `Content-Type`; the cookies are the `Set-Cookie` headers parsed; the
 exchange is the request as composed. JSON is laid out by **re-indenting its tokens**, never by
-re-serialising: `serde_json` would round `12345678901234567890` and write `1.10` as `1.1`.
+re-serialising: `serde_json` would round `12345678901234567890` and write `1.10` as `1.1`. ⚠️ To
+16 MB at most (`LAID_OUT_AT_MOST`), or it is shown as it came: two spaces a level, thousands of
+levels deep, write gigabytes out of a few kilobytes.
 
 | Tab           | Shows                                                                                       |
 | ------------- | ------------------------------------------------------------------------------------------- |

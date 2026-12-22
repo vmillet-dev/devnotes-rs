@@ -380,6 +380,41 @@ fn a_host_killed_from_another_thread_ends_its_phase_at_once() {
     assert!(killer.killed());
 }
 
+/// A server that takes the connection and never answers.
+fn silent() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        let held: Vec<_> = listener.incoming().collect();
+        drop(held);
+    });
+    port
+}
+
+/// The send has thirty seconds of its own: neither a cancel nor the phase's time waits for them.
+#[test]
+fn a_send_a_script_waits_for_ends_with_the_host() {
+    let waiting = format!("await pm.sendRequest('http://127.0.0.1:{}/');", silent());
+    let job = job(Phase::Before, &waiting);
+
+    let (_runtime, mut network) = network();
+    let mut cancelled = host();
+    let killer = cancelled.killer();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(300));
+        killer.kill();
+    });
+    let started = Instant::now();
+    let outcome = cancelled.run(&job, SECONDS, &mut network);
+    assert_eq!(outcome.failure.unwrap().kind, FailureKind::Host);
+    assert!(started.elapsed() < Duration::from_secs(5));
+
+    let started = Instant::now();
+    let outcome = host().run(&job, Duration::from_millis(300), &mut network);
+    assert_eq!(outcome.failure.unwrap().kind, FailureKind::Timeout);
+    assert!(started.elapsed() < Duration::from_secs(8));
+}
+
 #[test]
 fn a_host_that_cannot_start_is_said_as_such() {
     assert!(ScriptProcess::start_at(Path::new("this/does/not/exist")).is_err());

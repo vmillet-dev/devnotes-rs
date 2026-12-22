@@ -578,6 +578,11 @@ impl Editor {
 
     /// A pointer pressed. `adding` is Shift: an object joins the selection or leaves it.
     pub fn press(&mut self, at: Point, adding: bool) {
+        // Let go out of the window, the last gesture never ended: what it did is a step like
+        // another, or no undo would take it back.
+        if self.gesture.take().is_some() {
+            self.settle();
+        }
         match self.tool {
             Tool::Select => self.press_selecting(at, adding),
             Tool::Pen => self.gesture = Some(Gesture::Pen(vec![at])),

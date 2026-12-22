@@ -102,6 +102,8 @@ pub struct NotePatch {
     pub items: Option<Vec<ChecklistItem>>,
     /// A Dessin's pictures on each paper, taken as it is saved; written beside the body, not in it.
     pub pictures: Option<drawing::ByPaper<drawing::DrawingPictures>>,
+    /// Of an edit written in part already: the body in place is its own, and no version to go back to.
+    pub same_edit: bool,
 }
 
 impl NoteDraft {
