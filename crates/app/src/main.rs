@@ -227,11 +227,10 @@ fn bring_within_reach(cc: &eframe::CreationContext<'_>, restored: Option<Geometr
         return;
     };
     let middle = |room: u32, taken: u32| i32::try_from(room.saturating_sub(taken) / 2).unwrap_or_default();
-    let (at, room, taken) = (main.position(), main.size(), window.outer_size());
-    window.set_outer_position(winit::dpi::PhysicalPosition::new(
-        at.x + middle(room.width, taken.width),
-        at.y + middle(room.height, taken.height),
-    ));
+    let (mut at, room, taken) = (main.position(), main.size(), window.outer_size());
+    at.x += middle(room.width, taken.width);
+    at.y += middle(room.height, taken.height);
+    window.set_outer_position(at);
 }
 
 /// The application's bar is the title bar (`ui::titlebar`): no system's above it. macOS keeps
