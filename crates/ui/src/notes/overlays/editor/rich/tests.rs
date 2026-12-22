@@ -911,6 +911,26 @@ abcd|ef"
     );
 }
 
+/// A slow frame hands over several keys: an arrow goes nowhere the key before it took away.
+#[test]
+fn an_arrow_follows_an_edit_of_the_same_frame() {
+    let (mut harness, _) = note("a\n\nb\n\nc");
+    click_id(&mut harness, "editor-rich");
+    press(&mut harness, Modifiers::COMMAND, Key::A);
+    let pressed = |key| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    let keys = [pressed(Key::Delete), pressed(Key::ArrowDown), egui::Event::Text("x".to_owned())];
+    harness.input_mut().events.extend(keys);
+    settle(&mut harness);
+
+    assert_eq!(surface_text(&harness), "x");
+}
+
 /// The whole of `content` selected, then the keys; what is stored.
 fn formatted(content: &str, modifiers: Modifiers, key: Key) -> String {
     let (mut harness, id) = note(content);
