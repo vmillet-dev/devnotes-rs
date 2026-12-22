@@ -210,7 +210,8 @@ fn drive(ctx: &Ctx<'_>, job: &Job, deadline: Instant, time: Duration) -> Outcome
         Err(error) => return failed(&error),
     };
     loop {
-        while Instant::now() < deadline && ctx.execute_pending_job() {}
+        // One that throws ends the drain, not those after it; a chain without end is interrupted.
+        while Instant::now() < deadline && ctx.drain_jobs().is_err() {}
         match promise.state() {
             PromiseState::Resolved => {
                 return match promise.result::<String>() {
@@ -1315,6 +1316,26 @@ mod tests {
 
             assert_eq!(engine.run(&before(""), SECONDS).failure, None);
         });
+    }
+
+    /// The engine runs them all in one go: its own interrupt alone ends a chain without end.
+    #[test]
+    fn promises_that_never_end_stop_at_the_deadline() {
+        for source in [
+            "while (true) await null;",
+            "const again = () => Promise.resolve().then(again); await again();",
+            "const again = () => Promise.reject(new Error('no')).catch(again); again(); await new Promise(() => {});",
+        ] {
+            hosted(move || {
+                let (engine, _) = engine();
+                let started = Instant::now();
+                let outcome = engine.run(&before(source), Duration::from_millis(300));
+                assert_eq!(outcome.failure.unwrap().kind, FailureKind::Timeout, "{source}");
+                assert!(started.elapsed() < Duration::from_secs(3), "{source}");
+
+                assert_eq!(engine.run(&before(""), SECONDS).failure, None, "{source}");
+            });
+        }
     }
 
     #[test]
