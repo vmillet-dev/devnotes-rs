@@ -187,6 +187,16 @@ pub fn update(backend: &Backend, id: String, patch: NotePatch) -> Pending<Displa
     backend.db(move |engine| notes::update_note(engine, &id, &patch))
 }
 
+/// `formatted` over the body `typed`; `None` when the note holds another one by now.
+pub fn write_formatted(
+    backend: &Backend,
+    id: String,
+    typed: String,
+    formatted: String,
+) -> Pending<Option<DisplayNote>> {
+    backend.db(move |engine| notes::write_formatted(engine, &id, &typed, &formatted))
+}
+
 /// The first launch's samples, unless the library already has a space (a library emptied of
 /// its notes is not a new one). Answers whether it seeded.
 pub fn seed_samples(backend: &Backend, samples: Samples) -> Pending<bool> {
