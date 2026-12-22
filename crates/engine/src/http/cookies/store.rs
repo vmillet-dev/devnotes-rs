@@ -9,7 +9,7 @@ use super::{Change, JarCookie};
 use crate::db::schema::http_cookies;
 use crate::db::{Library, iso8601};
 use crate::error::StorageError;
-use crate::vault::key::Vault;
+use crate::vault::key::{UNREADABLE, Vault};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredCookie {
@@ -23,19 +23,24 @@ pub struct CookieDomain {
     pub cookies: Vec<StoredCookie>,
 }
 
-fn open(vault: &Vault, id: String, sealed: &str) -> Result<StoredCookie, StorageError> {
-    let cookie = serde_json::from_str(&vault.open(sealed)?)
-        .map_err(|_| StorageError::CorruptRow { id: id.clone(), field: "cookie" })?;
-    Ok(StoredCookie { id, cookie })
+/// One that does not open is there for the person to remove: of a domain no site has, it is
+/// sent nowhere.
+fn open(vault: &Vault, id: String, sealed: &str) -> StoredCookie {
+    let cookie = serde_json::from_str(&vault.read(sealed)).unwrap_or_else(|_| JarCookie {
+        name: UNREADABLE.to_string(),
+        domain: UNREADABLE.to_string(),
+        ..JarCookie::default()
+    });
+    StoredCookie { id, cookie }
 }
 
 fn read(connection: &mut SqliteConnection, vault: &Vault) -> Result<Vec<StoredCookie>, StorageError> {
-    http_cookies::table
+    Ok(http_cookies::table
         .select((http_cookies::id, http_cookies::cookie))
         .load::<(String, String)>(connection)?
         .into_iter()
         .map(|(id, sealed)| open(vault, id, &sealed))
-        .collect()
+        .collect())
 }
 
 /// The jar, what has expired left out.
@@ -274,17 +279,21 @@ mod tests {
         assert_eq!(count(&mut library).unwrap(), 0);
     }
 
-    /// A cookie that does not read fails the jar rather than vanishing from it.
+    /// Rather than vanish from the jar, or fail every send that reads it.
     #[test]
-    fn a_cookie_that_does_not_read_is_named_as_such() {
+    fn a_cookie_that_does_not_read_is_listed_as_such_and_can_be_removed() {
         let mut library = library_with(&[cookie("a", "shop.test", "/")]);
-        let garbage = library.vault().seal("not json").unwrap();
         diesel::update(http_cookies::table)
-            .set(http_cookies::cookie.eq(garbage))
+            .set(http_cookies::cookie.eq("no longer sealed"))
             .execute(library.db())
             .unwrap();
+        apply(&mut library, &[Change::Set(cookie("b", "shop.test", "/"))], now()).unwrap();
 
-        assert!(matches!(jar(&mut library, now()), Err(StorageError::CorruptRow { field: "cookie", .. })));
+        let domains = by_domain(&mut library).unwrap();
+        let named: Vec<&str> = domains.iter().map(|each| each.domain.as_str()).collect();
+        assert_eq!(named, ["shop.test", UNREADABLE]);
+        assert_eq!(delete_domain(&mut library, UNREADABLE).unwrap(), 1);
+        assert_eq!(jar(&mut library, now()).unwrap().len(), 1);
     }
 
     /// Sealed whole: neither a name nor a value, nor its domain, is in the database in the clear.

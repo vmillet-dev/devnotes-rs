@@ -124,7 +124,7 @@ fn all_items(
         grouped
             .entry(note_id)
             .or_default()
-            .push(ChecklistItem { text: vault.open(&text)?, done });
+            .push(ChecklistItem { text: vault.read(&text), done });
     }
 
     Ok(grouped)
@@ -135,14 +135,14 @@ pub fn items_of(
     vault: &Vault,
     note_id: &str,
 ) -> Result<Vec<ChecklistItem>, StorageError> {
-    note_items::table
+    Ok(note_items::table
         .filter(note_items::note_id.eq(note_id))
         .select((note_items::text, note_items::done))
         .order(note_items::position.asc())
         .load::<(String, bool)>(connection)?
         .into_iter()
-        .map(|(text, done)| Ok(ChecklistItem { text: vault.open(&text)?, done }))
-        .collect()
+        .map(|(text, done)| ChecklistItem { text: vault.read(&text), done })
+        .collect())
 }
 
 /// Wiped then reinserted: the position is part of the key, which refuses duplicates halfway
@@ -217,7 +217,7 @@ fn all_placeholder_values(
 
     let mut grouped: HashMap<String, BTreeMap<String, String>> = HashMap::new();
     for (note_id, name, value) in query.load::<(String, String, String)>(connection)? {
-        grouped.entry(note_id).or_default().insert(name, vault.open(&value)?);
+        grouped.entry(note_id).or_default().insert(name, vault.read(&value));
     }
 
     Ok(grouped)
@@ -228,13 +228,13 @@ pub fn placeholder_values_of(
     vault: &Vault,
     note_id: &str,
 ) -> Result<BTreeMap<String, String>, StorageError> {
-    note_placeholders::table
+    Ok(note_placeholders::table
         .filter(note_placeholders::note_id.eq(note_id))
         .select((note_placeholders::name, note_placeholders::value))
         .load::<(String, String)>(connection)?
         .into_iter()
-        .map(|(name, value)| Ok((name, vault.open(&value)?)))
-        .collect::<Result<BTreeMap<_, _>, StorageError>>()
+        .map(|(name, value)| (name, vault.read(&value)))
+        .collect())
 }
 
 pub fn replace_placeholder_values(

@@ -37,18 +37,18 @@ struct SpaceRow {
 }
 
 impl SpaceRow {
-    fn open(self, vault: &Vault) -> Result<Space, StorageError> {
-        Ok(Space { name: vault.open(&self.name)?, id: self.id, pinned: self.pinned })
+    fn open(self, vault: &Vault) -> Space {
+        Space { name: vault.read(&self.name), id: self.id, pinned: self.pinned }
     }
 }
 
 fn all(connection: &mut SqliteConnection, vault: &Vault) -> Result<Vec<Space>, StorageError> {
-    spaces::table
+    Ok(spaces::table
         .select(SpaceRow::as_select())
         .load::<SpaceRow>(connection)?
         .into_iter()
         .map(|row| row.open(vault))
-        .collect()
+        .collect())
 }
 
 /// An empty list is valid: it is the state of the first launch.
@@ -74,7 +74,6 @@ fn find(connection: &mut SqliteConnection, vault: &Vault, id: &str) -> Result<Sp
         .first::<SpaceRow>(connection)
         .optional()?
         .map(|row| row.open(vault))
-        .transpose()?
         .ok_or_else(|| StorageError::SpaceNotFound(id.to_string()))
 }
 

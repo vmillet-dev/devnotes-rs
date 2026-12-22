@@ -26,7 +26,10 @@ pub enum EngineEvent {
         done: u32,
         total: u32,
     },
-    IndexReady,
+    /// Every note is read; `damaged` when a value met on the way no longer opens.
+    IndexReady {
+        damaged: bool,
+    },
     /// A send answered, but what it writes after — its history, its cookies, what its scripts
     /// set — could not be kept: the answer alone would let it pass unseen.
     SendNotKept,

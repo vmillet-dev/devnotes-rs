@@ -12,7 +12,7 @@ use super::model::KeyValue;
 /// The longest a `Max-Age` is kept for, as browsers cap it: a server's number can be past any date.
 const LONGEST_AGE: TimeDelta = TimeDelta::days(400);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JarCookie {
     pub name: String,

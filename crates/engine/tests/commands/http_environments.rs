@@ -7,6 +7,7 @@ use engine::http::{
     create_http_environment, delete_http_environment, duplicate_http_environment, http_environments,
     save_http_environment, save_http_globals,
 };
+use engine::vault::key::UNREADABLE;
 
 use super::{Session, code};
 
@@ -179,11 +180,12 @@ fn an_environment_is_sealed_whole() {
     }
 }
 
-/// A set whose sealed document does not read fails the list rather than vanishing from it.
+/// A set whose sealed document does not read is marked in the list rather than vanish from it;
+/// nothing is sent with it.
 #[test]
-fn a_set_that_does_not_read_fails_the_list() {
+fn a_set_that_does_not_read_is_listed_as_such_and_answers_no_send() {
     let session = Session::open();
-    create(&session, "Prod");
+    let id = create(&session, "Prod");
     {
         let mut db = session.engine.db().lock().unwrap();
         let library = db.as_mut().unwrap();
@@ -194,5 +196,8 @@ fn a_set_that_does_not_read_fails_the_list() {
             .unwrap();
     }
 
-    assert_eq!(code(session.call(http_environments)), ErrorCode::Storage);
+    let listed = session.call(http_environments).unwrap().environments;
+    assert_eq!((listed[0].name.as_str(), listed[0].variables.len()), (UNREADABLE, 0));
+    let mut library = session.engine.db().lock().unwrap();
+    assert!(engine::http::environments::store::get(library.as_mut().unwrap(), &id).is_err());
 }

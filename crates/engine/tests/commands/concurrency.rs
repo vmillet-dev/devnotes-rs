@@ -156,7 +156,7 @@ fn the_index_fills_after_an_unlock_and_empties_when_another_library_opens() {
             .heard
             .events()
             .iter()
-            .any(|event| matches!(event, engine::EngineEvent::IndexReady))
+            .any(|event| matches!(event, engine::EngineEvent::IndexReady { damaged: false }))
     );
 
     session.call(|e| open_library(e, &other.id)).unwrap();

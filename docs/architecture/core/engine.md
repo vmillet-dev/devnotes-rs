@@ -51,7 +51,8 @@ in place, and wipes its texts when it goes (`zeroize`). Nothing of the index rea
 
 **Filling it.** After an unlock, `index::fill` reads the notes newest first, 2 000 a job of the
 queue (`SLICE`), opens and folds each slice in parallel (rayon), and says `IndexProgress` after
-each and `IndexReady` at the end. ⚠️ A slice is read in the order of `notes_updated_at`
+each and `IndexReady` at the end, with whether a value met no longer opens (→ "What is sealed,
+and what is not"). ⚠️ A slice is read in the order of `notes_updated_at`
 (`store::newest`, a keyset on `updated_at` then `id`): asked to sort, SQLite would read every
 sealed body before the first row. A slice read for a library closed since stops
 (`Library::number`); opening a library or restoring a copy empties the index first.
