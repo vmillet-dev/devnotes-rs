@@ -1361,3 +1361,96 @@ fn the_eraser_tells_what_it_would_take_by_its_frame() {
     assert_eq!((frame.centre, frame.width, frame.height), (at(150.0, 130.0), 102.0, 62.0));
     assert!(editor.erasable(at(0.0, 0.0)).is_none());
 }
+
+/// The release is lost where the pointer is let go out of the window.
+#[test]
+fn a_shape_whose_release_was_lost_is_a_step_of_the_history() {
+    let mut editor = editor();
+    editor.set_tool(Tool::Rectangle);
+    editor.press(at(0.0, 0.0), false);
+    editor.drag(at(100.0, 50.0));
+
+    editor.set_tool(Tool::Pen);
+    editor.press(at(200.0, 200.0), false);
+    editor.release(at(200.0, 200.0));
+    assert_eq!(editor.shapes(), 1);
+    editor.undo();
+
+    assert_eq!(editor.shapes(), 0);
+    assert!(!editor.can_undo());
+}
+
+/// Throws that are the same at each run: a sequence that fails, fails again.
+struct Dice(u64);
+
+impl Dice {
+    fn throw(&mut self, sides: u32) -> u32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        u32::try_from(self.0 % 1_000_003).unwrap() % sides
+    }
+
+    fn pick<T: Copy>(&mut self, among: &[T]) -> T {
+        among[self.throw(u32::try_from(among.len()).unwrap()) as usize]
+    }
+}
+
+/// A key can come in the middle of any gesture, and a gesture end anywhere: nothing falls, what is
+/// stored is what is read back, and what was done is undone to the drawing opened.
+#[test]
+fn any_sequence_of_gestures_is_stored_as_read_and_undoes_to_its_start() {
+    const TOOLS: [Tool; 10] = [
+        Tool::Select,
+        Tool::Select,
+        Tool::Select,
+        Tool::Rectangle,
+        Tool::Ellipse,
+        Tool::Diamond,
+        Tool::Arrow,
+        Tool::Pen,
+        Tool::Eraser,
+        Tool::Text,
+    ];
+    let fonts = Arc::new(fonts());
+    for seed in 1..=3_000 {
+        let mut dice = Dice(seed);
+        let mut editor = Editor::open("", Arc::clone(&fonts));
+        let opened = editor.body();
+        let mut asked = Vec::new();
+        // Fewer than the history keeps.
+        for _ in 0..dice.throw(48) {
+            let point = at(f64::from(dice.throw(300)) - 50.0, f64::from(dice.throw(300)) - 50.0);
+            let (step, tool, adding) = (dice.throw(16), dice.pick(&TOOLS), dice.throw(5) == 0);
+            asked.push((step, tool, adding, point));
+            match step {
+                0 | 1 => editor.set_tool(tool),
+                2..=4 => {
+                    editor.leave_text();
+                    editor.press(point, adding);
+                }
+                5 | 6 => editor.drag(point),
+                7 | 8 => editor.release(point),
+                9 => editor.undo(),
+                10 => editor.redo(),
+                11 => drop(editor.remove_selection()),
+                12 => editor.set_text(dice.pick(&["", "a", "deux mots\n\nét", "🙂🙂🙂"])),
+                13 => editor.leave_text(),
+                14 => editor.set_hue(Hue::Red),
+                _ => drop(editor.deselect()),
+            }
+            // What each frame asks, whatever the gesture is at.
+            let _ = (editor.frame(), editor.arrow_ends(), editor.attaching(point), editor.erasable(point));
+            let _ = (editor.marquee(), editor.pen_line(), editor.editing());
+        }
+        editor.release(at(0.0, 0.0));
+        editor.leave_text();
+        let stored = editor.body();
+        let read = Drawing::read(&stored).map(|drawing| drawing.write());
+        assert_eq!(read.as_ref(), Some(&stored), "{asked:?}");
+        while editor.can_undo() {
+            editor.undo();
+        }
+        assert_eq!(editor.body(), opened, "{asked:?}, undone");
+    }
+}
