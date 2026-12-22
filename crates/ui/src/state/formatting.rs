@@ -13,8 +13,9 @@ pub struct Answered {
     pub session: u64,
     pub seq: u64,
     pub answer: Answer,
-    /// Formatted on save: no notice, and nothing to undo but the field's own step.
-    pub quiet: bool,
+    /// The body formatted on save, which the field follows while it holds that text; `None` for
+    /// an answer the editor asked for.
+    pub saved: Option<String>,
 }
 
 /// A body written as it was typed, being formatted.
@@ -64,7 +65,7 @@ impl FormattingState {
         {
             let session = *session;
             self.asked = None;
-            self.answer(session, answer.unwrap_or(Answer::Failed), false);
+            self.answer(session, answer.unwrap_or(Answer::Failed), None);
         }
         for mut saving in std::mem::take(&mut self.saving) {
             let Some(answer) = saving.pending.poll() else {
@@ -75,9 +76,11 @@ impl FormattingState {
             let Ok(Answer::Formatted { text, cursor, changed_lines }) = answer else {
                 continue;
             };
+            let typed = saving.typed.clone();
             self.writes
-                .push(api::notes::write_formatted(backend, saving.id, saving.typed, text.clone()));
-            self.answer(saving.session, Answer::Formatted { text, cursor, changed_lines }, true);
+                .push(api::notes::write_formatted(backend, saving.id, typed, text.clone()));
+            let answer = Answer::Formatted { text, cursor, changed_lines };
+            self.answer(saving.session, answer, Some(saving.typed));
         }
         // One that fails is in the log, by its call: the note holds what was typed.
         self.writes.retain_mut(|writing| match writing.poll() {
@@ -91,9 +94,9 @@ impl FormattingState {
         });
     }
 
-    fn answer(&mut self, session: u64, answer: Answer, quiet: bool) {
+    fn answer(&mut self, session: u64, answer: Answer, saved: Option<String>) {
         self.seq += 1;
-        self.answered = Some(Answered { session, seq: self.seq, answer, quiet });
+        self.answered = Some(Answered { session, seq: self.seq, answer, saved });
     }
 }
 
