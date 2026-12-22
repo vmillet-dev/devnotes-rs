@@ -309,6 +309,23 @@ fn a_body_formatted_is_awaited_until_its_answer_and_no_longer() {
     assert!(held.state.formatting.answered(session).is_some());
 }
 
+/// An exit waits for the writes and not for Prettier, which takes half a second to start.
+#[test]
+fn a_body_left_to_be_formatted_is_written_before_an_exit() {
+    let (mut held, ids) = with_notes(&["psql"]);
+    held.state.prettier.format_on_save = true;
+    held.notes(Notes::OpenNote(ids[0].clone()));
+    let session = held.state.editor.opened().unwrap().session;
+    let save = |edit| Action::Notes(Notes::Editor(Editing::Save { session, edit }));
+    held.apply(save(Edit { language: Some(Language::Ts), ..Edit::default() }));
+
+    let typed = Edit { body: Some(Body::Content("const  b=1".to_owned())), ..Edit::default() };
+    held.state.apply(save(typed), &held.ctx, &held.backend);
+    assert!(held.backend.drain(std::time::Duration::from_secs(30)));
+
+    assert_eq!(held.note(&ids[0]).content, "const  b=1");
+}
+
 // Folders
 
 /// The rail sorts them by name, whatever was made first.

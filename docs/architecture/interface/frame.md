@@ -198,7 +198,9 @@ editor's draft, **in QuickJS** (D1); `golden/format` holds its answers byte for 
 - **The style is the library's** (`notes::prettier`, under `notes.prettier`), set from the
   button's chevron. Its indentation defaults to the Tab key's own level
   (`language::indent_unit`).
-- **Formatting on save** (off by default): a changed body is held back and written once
-  formatted — or as typed if Prettier refuses it — so the revisions keep one body, not two.
+- **Formatting on save** (off by default): a changed body is written as typed, at once, then
+  formatted over it (`notes::write_formatted`): an exit does not wait for Prettier. ⚠️ Only over
+  the text that was formatted: an edit made meanwhile wins. A step of the same edit, so the
+  revisions keep one body, not two.
 - On a language Prettier does not read, the button stays drawn, disabled, its tooltip naming the
   language (`language::formatter`).

@@ -364,9 +364,7 @@ impl AppState {
         self.attachments
             .update(ctx, backend, self.editor.open_id(), &self.opener, &mut reports);
         self.explored.update(backend);
-        for saved in self.formatting.update() {
-            self.editor.save_body(backend, saved.session, saved.id, saved.body);
-        }
+        self.formatting.update(backend, &mut self.revision);
         self.presentation.update(ctx, &mut self.errors);
         for (note, sheet) in self.calc.update(&mut self.errors) {
             let text = crate::notes::calc::copy_text(&note.content, &sheet, self.calc_format());

@@ -197,6 +197,30 @@ pub fn update_note(engine: &Engine, id: &str, patch: &NotePatch) -> Result<Displ
     Ok(answer)
 }
 
+/// A body formatted once it was written, over the one typed and no other: an edit made since wins,
+/// and answers `None`.
+pub fn write_formatted(
+    engine: &Engine,
+    id: &str,
+    typed: &str,
+    formatted: &str,
+) -> Result<Option<DisplayNote>, AppError> {
+    let answer = engine.write(|db| {
+        let mut connection = lock(db)?;
+        let Some(note) = store::write_formatted(&mut connection, id, typed, formatted)? else {
+            return Ok((None, Changed::default()));
+        };
+
+        let answer = display(&mut connection, note)?;
+        let changed = Changed::notes([id.to_owned()]);
+        Ok((Some(answer), changed))
+    })?;
+    if answer.is_some() {
+        log::info!("formatted {id}");
+    }
+    Ok(answer)
+}
+
 /// The note rewritten as `into`, with the body it had: its undo is that body written back.
 pub fn convert_note(
     engine: &Engine,

@@ -1,8 +1,11 @@
 //! Prettier's answers, computed off the frame: the one the editor asked for, which it applies
-//! through its own history, and the bodies formatted on their way to the core.
+//! through its own history, and the bodies formatted on save, written over the ones typed.
 
+use engine::notes::model::DisplayNote;
 use text::format::{Answer, Request};
 
+use super::Revision;
+use crate::api;
 use crate::backend::{Backend, Pending};
 
 /// An answer for the opening `session`; `seq` tells the editor it has not applied it yet.
@@ -14,19 +17,12 @@ pub struct Answered {
     pub quiet: bool,
 }
 
-/// A body held back until it is formatted: it is written once, not typed then formatted.
+/// A body written as it was typed, being formatted.
 struct Saving {
     session: u64,
     id: String,
     typed: String,
     pending: Pending<Answer>,
-}
-
-/// What a body formatted on save comes back as.
-pub struct Saved {
-    pub session: u64,
-    pub id: String,
-    pub body: String,
 }
 
 #[derive(Default)]
@@ -35,6 +31,7 @@ pub struct FormattingState {
     answered: Option<Answered>,
     seq: u64,
     saving: Vec<Saving>,
+    writes: Vec<Pending<Option<DisplayNote>>>,
 }
 
 impl FormattingState {
@@ -50,7 +47,7 @@ impl FormattingState {
         self.answered.as_ref().filter(|each| each.session == session)
     }
 
-    /// A body to format before it is written, by `id` if the editor is closed by then.
+    /// A body to format once it is written: by `id`, the editor may be closed by then.
     pub fn save(&mut self, backend: &Backend, session: u64, id: String, request: Request) {
         self.saving.push(Saving {
             session,
@@ -60,8 +57,8 @@ impl FormattingState {
         });
     }
 
-    /// Once a frame: the answer asked for, and the bodies formatted on save, to be written.
-    pub fn update(&mut self) -> Vec<Saved> {
+    /// Once a frame: the answer asked for, and the bodies formatted on save, on to the core.
+    pub fn update(&mut self, backend: &Backend, revision: &mut Revision) {
         if let Some((session, pending)) = &mut self.asked
             && let Some(answer) = pending.poll()
         {
@@ -69,25 +66,29 @@ impl FormattingState {
             self.asked = None;
             self.answer(session, answer.unwrap_or(Answer::Failed), false);
         }
-        let mut saved = Vec::new();
         for mut saving in std::mem::take(&mut self.saving) {
-            match saving.pending.poll() {
-                None => self.saving.push(saving),
-                Some(answer) => {
-                    let body = match answer {
-                        Ok(Answer::Formatted { text, cursor, changed_lines }) => {
-                            let answer = Answer::Formatted { text: text.clone(), cursor, changed_lines };
-                            self.answer(saving.session, answer, true);
-                            text
-                        }
-                        // Refused or unchanged, the body is written as it was typed.
-                        _ => saving.typed,
-                    };
-                    saved.push(Saved { session: saving.session, id: saving.id, body });
-                }
-            }
+            let Some(answer) = saving.pending.poll() else {
+                self.saving.push(saving);
+                continue;
+            };
+            // Refused or unchanged, the body stays as it was typed.
+            let Ok(Answer::Formatted { text, cursor, changed_lines }) = answer else {
+                continue;
+            };
+            self.writes
+                .push(api::notes::write_formatted(backend, saving.id, saving.typed, text.clone()));
+            self.answer(saving.session, Answer::Formatted { text, cursor, changed_lines }, true);
         }
-        saved
+        // One that fails is in the log, by its call: the note holds what was typed.
+        self.writes.retain_mut(|writing| match writing.poll() {
+            None => true,
+            Some(answer) => {
+                if let Ok(Some(_)) = answer {
+                    revision.bump();
+                }
+                false
+            }
+        });
     }
 
     fn answer(&mut self, session: u64, answer: Answer, quiet: bool) {

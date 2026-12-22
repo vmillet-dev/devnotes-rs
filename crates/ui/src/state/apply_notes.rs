@@ -887,9 +887,9 @@ impl AppState {
         drop(api::preferences::write_library(backend, self.library_preferences.clone()));
     }
 
-    /// Formatted first when the library asks for it: the body is held back and written once,
-    /// formatted or, refused, as it was typed. A draft never written is saved as it is.
-    pub(super) fn save_formatted(&mut self, backend: &Backend, session: u64, mut edit: editor::Edit) {
+    /// Written as it was typed, then formatted over it when the library asks: Prettier takes its
+    /// time, and an exit does not wait for it. A draft never written is not formatted.
+    pub(super) fn save_formatted(&mut self, backend: &Backend, session: u64, edit: editor::Edit) {
         let note = self.editor.opened().and_then(editor::Opened::note);
         let asked = note.filter(|_| self.prettier.format_on_save).and_then(|note| {
             let parser = crate::notes::language::formatter(note.language)?;
@@ -908,10 +908,9 @@ impl AppState {
                 (note.id.clone(), request)
             })
         });
+        self.editor.save(backend, session, edit);
         if let Some((id, request)) = asked {
-            edit.body = None;
             self.formatting.save(backend, session, id, request);
         }
-        self.editor.save(backend, session, edit);
     }
 }

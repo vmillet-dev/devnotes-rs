@@ -1,7 +1,7 @@
 use super::*;
 use engine::notes::revision::{KEEP, Revision};
 use engine::notes::store::revisions::{compare, content_of, discard_from, list};
-use engine::notes::store::{convert, restore_revision};
+use engine::notes::store::{convert, restore_revision, write_formatted};
 
 fn body(content: &str) -> NotePatch {
     NotePatch { content: Some(content.to_string()), ..NotePatch::default() }
@@ -49,6 +49,42 @@ fn an_edit_of_the_body_keeps_the_body_it_replaced() {
     assert_eq!(revisions[0].taken_at, t1());
     assert_eq!(revisions[0].characters, 8);
     assert_eq!(bodies(&mut connection, &id), ["select 1"]);
+}
+
+/// A step of the edit that wrote the body: no version is kept of it, and no date moves.
+#[test]
+fn a_body_formatted_takes_the_place_of_the_one_typed() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "select 1");
+    update(&mut connection, &id, &body("select  2"), t1()).unwrap();
+
+    write_formatted(&mut connection, &id, "select  2", "select 2").unwrap().unwrap();
+
+    let note = get(&mut connection, &id).unwrap();
+    assert_eq!((note.content.as_str(), note.updated_at), ("select 2", t1()));
+    assert_eq!(bodies(&mut connection, &id), ["select 1"]);
+}
+
+/// Formatting answers late: what was typed or deleted meanwhile stays so.
+#[test]
+fn a_body_changed_since_or_a_note_gone_is_not_formatted_over() {
+    let mut connection = open_in_memory().unwrap();
+    let id = written(&mut connection, "select  1");
+    update(&mut connection, &id, &body("select  2"), t1()).unwrap();
+
+    assert!(
+        write_formatted(&mut connection, &id, "select  1", "select 1")
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(get(&mut connection, &id).unwrap().content, "select  2");
+
+    trash(&mut connection, &id, t1());
+    assert!(
+        write_formatted(&mut connection, &id, "select  2", "select 2")
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]

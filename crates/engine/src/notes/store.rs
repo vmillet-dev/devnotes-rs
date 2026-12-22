@@ -561,6 +561,29 @@ pub fn update_drawn(
     })
 }
 
+/// `formatted` over `typed`, the body an edit just wrote. A step of that edit: no version is kept
+/// of it, and no date moves. `None`, nothing written, for a body changed since or a note gone.
+pub fn write_formatted(
+    connection: &mut Library,
+    id: &str,
+    typed: &str,
+    formatted: &str,
+) -> Result<Option<Note>, StorageError> {
+    connection.transaction(|connection, vault| {
+        let Some(mut note) = find(connection, vault, id)?.filter(|note| note.content == typed) else {
+            return Ok(None);
+        };
+
+        diesel::update(notes::table.find(id))
+            .set(notes::content.eq(vault.seal(formatted)?))
+            .execute(connection)?;
+
+        formatted.clone_into(&mut note.content);
+
+        Ok(Some(note))
+    })
+}
+
 /// Rewrites the note as `into`, in one transaction, and answers it with the body it had. The
 /// body a conversion replaces goes into the history like any edit's: a todo list keeps none, so
 /// converting into one keeps the text it was made from.

@@ -37,6 +37,16 @@ fn stored(harness: &Harness<'_>, id: &str) -> String {
         .clone()
 }
 
+/// How many bodies the history of `id` keeps.
+fn versions(harness: &Harness<'_>, id: &str) -> usize {
+    let id = id.to_owned();
+    engine::db::run_here(harness.state().backend.engine(), move |engine| {
+        engine::notes::list_revisions(engine, &id)
+    })
+    .unwrap()
+    .len()
+}
+
 fn notice(harness: &Harness<'_>) -> Option<String> {
     harness
         .query_by(|node| node.author_id() == Some("editor-format-notice"))
@@ -168,6 +178,7 @@ fn the_library_settings_apply_at_once_and_are_kept() {
 #[test]
 fn a_body_left_is_formatted_on_save_when_the_library_asks() {
     let (mut harness, id) = snippet("a", Language::Ts);
+    let before = versions(&harness, &id);
     click_id(&mut harness, "editor-format-settings");
     click_id(&mut harness, "prettier-formatOnSave");
     harness.key_press(Key::Escape);
@@ -181,6 +192,7 @@ fn a_body_left_is_formatted_on_save_when_the_library_asks() {
     settle(&mut harness);
     click_id(&mut harness, "editor-close");
     until(&mut harness, "written formatted", |harness| stored(harness, &id) == "const b = 1;");
+    assert_eq!(versions(&harness, &id), before + 1, "typed then formatted, one edit keeps one version");
 }
 
 #[test]
