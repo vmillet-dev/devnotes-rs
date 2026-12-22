@@ -93,9 +93,10 @@ framework, cancelling a db job that has begun, a parallel read path no measure a
 - **`Revision`**: bumped after every write the interface adopts, and part of the parameters of
   every query that reads notes, so the list and the board ask again together.
 - **`LibraryCaches`**: the one field holding every cache of a library's content (D17).
-  `AppState::reset_library_scope` empties it and **egui's whole widget memory** (a text field's
-  undo history holds what was typed), then puts the application's look back. Not wiped byte by
-  byte: the threat model says why.
+  `AppState::reset_library_scope` makes the state anew when the library changes, keeping only the
+  fields it names, the application's: one it does not name goes with the library. It empties
+  **egui's whole widget memory** (a text field's undo history holds what was typed), then puts the
+  look back. Not wiped byte by byte: the threat model says why.
 
 ## A frame, its actions and its keys
 
