@@ -278,6 +278,33 @@ fn every_method_leaves_as_itself() {
     }
 }
 
+/// A request copied from a browser asks for the compressions a browser reads, and an old server
+/// answers in the charset it names.
+#[test]
+fn an_answer_is_read_through_its_compression_and_its_charset() {
+    let session = Session::open();
+    // `{"said":"déjà vu"}` in Latin-1, by zlib.
+    let deflated = [
+        0x78, 0x9c, 0xab, 0x56, 0x2a, 0x4e, 0xcc, 0x4c, 0x51, 0xb2, 0x52, 0x4a, 0x79, 0x99, 0xf5, 0x40, 0xa1,
+        0xac, 0x54, 0xa9, 0x16, 0x00, 0x3f, 0x9f, 0x06, 0xfe,
+    ];
+    let (port, _seen) = serve(1, move |_, _| {
+        let headers =
+            [("Content-Type", "application/json; charset=iso-8859-1"), ("Content-Encoding", "deflate")];
+        response("200 OK", &headers, &deflated)
+    });
+
+    let answer = send(&session, request(&format!("http://127.0.0.1:{port}/"))).unwrap();
+
+    assert_eq!(answer.body, "{\"said\":\"déjà vu\"}");
+    assert_eq!(answer.pretty.as_deref(), Some("{\n  \"said\": \"déjà vu\"\n}"));
+    let coding = answer
+        .headers
+        .iter()
+        .find(|header| header.key.eq_ignore_ascii_case("content-encoding"));
+    assert_eq!(coding.unwrap().value, "deflate", "the headers are shown as received");
+}
+
 #[test]
 fn an_answer_says_its_status_its_body_laid_out_and_its_cookies() {
     let session = Session::open();

@@ -1,6 +1,7 @@
 //! The HTTP client's collections: they belong to the library, not to a space, and are sealed
 //! like the notes. A collection travels in a file of its own, never in the library export.
 
+mod body;
 pub mod codegen;
 mod collection_run;
 pub mod console;

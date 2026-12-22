@@ -127,7 +127,10 @@ outside it, and sends with `reqwest` on rustls (the platform's verifier, the sys
   (`widgets::split_handle`: a drag, the arrows, Home/End; `httpRequestShare`, the area's, 0 for
   automatic).
 
-**Reading the answer is Rust's too** (`http/response.rs`, drawn by `http::response`): the body's
+**Reading the answer is Rust's too** (`http/response.rs`, drawn by `http::response`): its bytes are
+undone of the compressions `Content-Encoding` lists (gzip, deflate, br, zstd), to `KEPT_LIMIT` at
+most, then read in the charset the type names (`http/body.rs`). The client asks for none and undoes
+none: it would take the header away, and the headers are shown as received. The body's
 language comes from its `Content-Type`; the cookies are the `Set-Cookie` headers parsed; the
 exchange is the request as composed. JSON is laid out by **re-indenting its tokens**, never by
 re-serialising: `serde_json` would round `12345678901234567890` and write `1.10` as `1.1`.

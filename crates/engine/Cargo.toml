@@ -47,6 +47,10 @@ pulldown-cmark.workspace = true
 deunicode.workspace = true
 url.workspace = true
 reqwest.workspace = true
+flate2.workspace = true
+brotli-decompressor.workspace = true
+ruzstd.workspace = true
+encoding_rs.workspace = true
 rustls.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "macros", "time"] }
 tokio-tungstenite.workspace = true
