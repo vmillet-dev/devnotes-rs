@@ -112,6 +112,29 @@ fn a_tool_draws_on_the_stage_and_the_close_writes_it_with_its_pictures() {
     assert!(dark.is_some() && light.is_some() && dark != light, "one on each paper");
 }
 
+/// Pressed and let go in one frame, as a touchpad's tap comes: the shape went on under the pointer
+/// until the next click, wherever that was.
+#[test]
+fn a_tap_with_a_shape_tool_gives_the_size_a_click_gives() {
+    let (mut harness, id) = opened("");
+    click_id(&mut harness, "drawing-tool-rectangle");
+    let at = point(&harness, 40.0, 40.0);
+    harness.event(Event::PointerMoved(at));
+    harness.run_steps(1);
+    let tap = [true, false].map(|pressed| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    });
+    harness.input_mut().events.extend(tap);
+    harness.run_steps(2);
+    close(&mut harness);
+
+    let content = stored(&harness, &id).content.clone();
+    assert!(content.contains(r#""width":140,"height":80"#), "{content}");
+}
+
 #[test]
 fn the_card_shows_the_picture_taken_after_the_body_was_written() {
     let (mut harness, _) = opened("");
