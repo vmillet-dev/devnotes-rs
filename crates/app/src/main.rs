@@ -24,6 +24,7 @@ compile_error!("the profiling flavour is never a release build");
 
 use std::path::Path;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use engine::app_info::METADATA;
 use platform::instance::{self, Claim, Instance, Message};
@@ -40,6 +41,7 @@ fn main() -> ExitCode {
     }
 
     let arguments = arguments::read(std::env::args_os().skip(1));
+    let update_failed = arguments.update_failed;
     let Some(locations) = arguments
         .profile
         .map(Locations::inside)
@@ -49,7 +51,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     // Before the log: a second launch writes nothing of its own.
-    let instance = match instance::claim(&locations.profile) {
+    let instance = match claim(&locations.profile, update_failed) {
         Ok(Claim::First(instance)) => instance,
         Ok(Claim::Taken) => return hand_over(&locations.profile, arguments.action),
         Err(error) => {
@@ -67,11 +69,25 @@ fn main() -> ExitCode {
         log::error!("The window did not open: {library} is not installed.");
         return ExitCode::FAILURE;
     }
-    match run(locations, instance) {
+    match run(locations, instance, update_failed) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             log::error!("{}", not_opened(&error));
             ExitCode::FAILURE
+        }
+    }
+}
+
+/// The profile taken, or found taken. ⚠️ After an update that was not installed, the process that
+/// leaves may hold it still: it is waited for, where a second launch would hand over to it.
+fn claim(profile: &Path, update_failed: bool) -> std::io::Result<Claim> {
+    let waits_until = Instant::now() + Duration::from_secs(10);
+    loop {
+        match instance::claim(profile)? {
+            Claim::Taken if update_failed && Instant::now() < waits_until => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            claimed => return Ok(claimed),
         }
     }
 }
@@ -122,7 +138,7 @@ fn hand_over(profile: &Path, action: Option<String>) -> ExitCode {
     }
 }
 
-fn run(locations: Locations, instance: Instance) -> eframe::Result {
+fn run(locations: Locations, instance: Instance, update_failed: bool) -> eframe::Result {
     let restored = platform::window::read(&locations.window);
     let preferences = Preferences::read(&locations.profile.join(engine::layout::PREFERENCES));
     let language = ui::Settings::read(&preferences).locale.language();
@@ -138,6 +154,7 @@ fn run(locations: Locations, instance: Instance) -> eframe::Result {
         paths: engine::Paths { profile: locations.profile },
         window_file: locations.window,
         geometry: restored,
+        update_failed,
         reduced_motion: platform::motion::system_prefers_reduced(),
         preferences,
         inbox,
@@ -249,7 +266,6 @@ fn event_loop() -> Option<eframe::EventLoopBuilderHook> {
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc;
-    use std::time::Duration;
 
     use super::*;
 

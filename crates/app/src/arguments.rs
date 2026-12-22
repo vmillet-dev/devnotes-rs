@@ -10,6 +10,8 @@ pub(crate) struct Arguments {
     /// A global action for the running instance (`palette`, `capture`, `new-note`, `quit`):
     /// what a shortcut of the desktop's runs, and a scenario's way to press a global key.
     pub(crate) action: Option<String>,
+    /// Started again after an update that was not installed.
+    pub(crate) update_failed: bool,
 }
 
 /// What is not understood is left alone: a shortcut or an autostart entry may carry more.
@@ -21,6 +23,8 @@ pub(crate) fn read(arguments: impl IntoIterator<Item = OsString>) -> Arguments {
             read.profile = arguments.next().map(PathBuf::from);
         } else if argument == "--action" {
             read.action = arguments.next().and_then(|name| name.into_string().ok());
+        } else if argument == platform::updater::NOT_INSTALLED {
+            read.update_failed = true;
         }
     }
     read
@@ -48,6 +52,15 @@ mod tests {
     #[test]
     fn an_action_is_read_after_its_flag() {
         assert_eq!(of(&["--action", "palette"]).action, Some("palette".to_string()));
+    }
+
+    #[test]
+    fn an_update_that_was_not_installed_is_read_beside_the_profile() {
+        let read = of(&["--profile", "p", platform::updater::NOT_INSTALLED]);
+
+        assert!(read.update_failed);
+        assert_eq!(read.profile, Some(PathBuf::from("p")));
+        assert!(!of(&["--profile", "p"]).update_failed);
     }
 
     #[test]

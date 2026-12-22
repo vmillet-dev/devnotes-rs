@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crossbeam_channel::Receiver;
+use engine::app_info::METADATA;
 use engine::{EngineEvent, Paths};
 use platform::autostart::{Autostart, NoAutostart};
 use platform::clipboard::{Clipboard, NoClipboard};
@@ -37,6 +38,8 @@ pub struct Startup {
     pub window_file: PathBuf,
     /// The geometry the window was opened at, kept as the last known one.
     pub geometry: Option<Geometry>,
+    /// Started again after an update that was not installed.
+    pub update_failed: bool,
     /// Whether the system asks for less motion.
     pub reduced_motion: bool,
     /// The application's `preferences.json`, read before the window existed.
@@ -103,6 +106,10 @@ impl App {
         state.clipboard = startup.desktop.clipboard;
         state.opener = startup.desktop.opener;
         state.updates = UpdateState::with(startup.desktop.updater);
+        if startup.update_failed {
+            let said = i18n::Message::new(i18n::keys::errors::UPDATE_FAILED);
+            state.errors.notify(said.with("app", METADATA.name));
+        }
         state.apply_look(&cc.egui_ctx);
         // The grammars take a few hundred milliseconds to load: never on the frame, which is
         // drawn again once they are in.
@@ -518,6 +525,7 @@ mod tests {
             paths: Paths { profile: directory.to_path_buf() },
             window_file: directory.join("window.json"),
             geometry: None,
+            update_failed: false,
             reduced_motion: false,
             preferences: Preferences::default(),
             inbox,

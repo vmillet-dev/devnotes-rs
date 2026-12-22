@@ -12,6 +12,9 @@ mod tests;
 pub use scenario::system as from_scenario;
 pub use system::{Source, system};
 
+/// What the application is started again with when an update was not installed: it says so.
+pub const NOT_INSTALLED: &str = "--update-failed";
+
 /// Where a scenario serves the `latest.json` the `e2e` flavour asks for.
 pub const E2E_UPDATES: &str = "DEVNOTES_E2E_UPDATES";
 
@@ -39,7 +42,8 @@ pub trait Updater {
     /// The version last found, checked and kept. `progress` in percent, when the size is known.
     fn download(&self, progress: &dyn Fn(u32)) -> Result<(), DownloadError>;
     /// ⚠️ The very last thing the process does: under Windows it ends there and then, so
-    /// everything is written and the library closed before this is called.
+    /// everything is written and the library closed before this is called. What is not installed
+    /// comes back all the same, as it was, with [`NOT_INSTALLED`].
     fn install_and_relaunch(&self);
 }
 
