@@ -48,7 +48,7 @@ pub(super) fn bands(
         placement(ui, state, (session, note), editing, actions);
     });
     band(ui, gap::margin(gap::PANEL, gap::CONTROLS), true, |ui| {
-        super::attachments::show(ui, state, (&mut editing.removing, true), actions);
+        super::attachments::show(ui, state, (&mut editing.asked_of_file, true), actions);
     });
 }
 
@@ -372,7 +372,7 @@ fn detail_sections(
         deadline(ui, state, at, actions);
     });
     section(ui, state, details::ATTACHMENTS, |ui| {
-        super::attachments::show(ui, state, (&mut editing.removing, false), actions);
+        super::attachments::show(ui, state, (&mut editing.asked_of_file, false), actions);
     });
 }
 

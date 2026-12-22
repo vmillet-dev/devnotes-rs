@@ -212,7 +212,9 @@ plaintext copy").
 - **Three ways in**: the picker, a file dropped on the window (`RawInput::dropped_files`), an image
   pasted into the editor (`Event::PasteImage`, encoded by the core, `attach_image`,
   `model::encode_png`). **Two ways out**: `decrypted_copy` opened by the system's program, or
-  `save_attachment` where the person asks.
+  `save_attachment` where the person asks. ⚠️ A file whose name is not that of a document known
+  (`Attachment::may_run`) is asked about first: the copy carries no mark of where it came from, so
+  the system would run a program received in an import without a word.
 - A file waits until the note has a row: the draft is written for it, a dialog cancelled writes
   nothing.
 - The strip's preview is capped so it never pushes the editor off screen; a click opens it at its
