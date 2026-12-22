@@ -27,7 +27,7 @@ Une note porte un titre, une source (le *Contexte…* d’où elle vient : un ou
 
 Un snippet est coloré selon son langage : 142 au choix, de JSON, TypeScript, Python, Rust, Go ou SQL à Shell, PowerShell, YAML, TOML ou Elixir, plus le texte brut. Les couleurs sont les mêmes sur la carte que dans l’éditeur. Le menu du langage se filtre au clavier : tapez les premières lettres, puis <kbd>Entrée</kbd>.
 
-L’éditeur de code numérote les lignes, garde <kbd>Tab</kbd> dans le texte pour indenter, et cherche ou remplace avec <kbd>Ctrl F</kbd>. Le retour à la ligne automatique se règle dans les préférences.
+L’éditeur de code numérote les lignes, garde <kbd>Tab</kbd> dans le texte pour indenter, et cherche ou remplace avec <kbd>Ctrl F</kbd>. Le retour à la ligne automatique se règle dans les préférences ; une ligne de plus de 2 000 caractères, celle d’un fichier minifié par exemple, continue sous elle-même dans tous les cas.
 
 ### Formater avec Prettier
 

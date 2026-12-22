@@ -101,7 +101,15 @@ impl Buffer {
 
     /// Where the line's text ends, before its line ending.
     pub fn line_end(&self, line: usize) -> usize {
-        self.line_start(line) + self.line(line).chars().count()
+        self.line_start(line) + self.line_len(line)
+    }
+
+    /// The line's `char`s without its ending, none of the others read: a line can be the whole text.
+    pub fn line_len(&self, line: usize) -> usize {
+        let line = self.rope.line(line);
+        let length = line.len_chars();
+        let ending = line.chars_at(length).reversed().take_while(|c| matches!(c, '\n' | '\r'));
+        length - ending.count()
     }
 
     pub fn selection(&self) -> Selection {

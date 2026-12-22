@@ -530,6 +530,89 @@ fn a_long_text_lays_out_only_what_is_on_screen() {
     assert_eq!(harness.state().changed, [19_999]);
 }
 
+/// The digits, over and over on one line: each `char` says where it stands.
+fn one_line(length: usize) -> String {
+    "0123456789".repeat(length / 10)
+}
+
+/// How many `char`s of the text were laid out.
+fn painted(harness: &Harness<'_, Screen>) -> usize {
+    let shapes = harness.output().shapes.iter();
+    let texts = shapes.filter_map(|clipped| match &clipped.shape {
+        egui::Shape::Text(text) => Some(text.galley.text().chars().count()),
+        _ => None,
+    });
+    texts.sum()
+}
+
+/// A minified file is one line: whole, it was laid out again at each frame.
+#[test]
+fn a_very_long_line_is_laid_out_where_it_shows_alone() {
+    for wrap in [false, true] {
+        let mut harness = screen(&one_line(100_000));
+        harness.state_mut().wrap = wrap;
+        focus(&mut harness);
+        assert!(painted(&harness) < 40_000, "wrap {wrap}: {}", painted(&harness));
+
+        press(&mut harness, CTRL, Key::End);
+        harness.get_by(|node| node.author_id() == Some("code")).type_text("!");
+        harness.run();
+
+        assert!(text(&harness).ends_with("89!"));
+        assert_eq!(caret(&harness), 100_001);
+        assert!(painted(&harness) < 40_000, "wrap {wrap}, at the end: {}", painted(&harness));
+    }
+}
+
+/// Where the line is cut, and on either side of it: a press on the caret leaves it there, and a
+/// key goes on from it as anywhere else.
+#[test]
+fn the_caret_crosses_a_cut_in_a_long_line_as_any_two_characters() {
+    for wrap in [false, true] {
+        let mut harness = screen(&one_line(5_000));
+        harness.state_mut().wrap = wrap;
+        focus(&mut harness);
+        for at in [1_999, 2_000, 2_001, 3_999, 4_000, 5_000] {
+            harness.state_mut().editor.select(at..at);
+            harness.run();
+            let drawn = harness.output().platform_output.ime.unwrap().cursor_rect;
+            click(&mut harness, drawn.center(), NONE);
+            assert_eq!(caret(&harness), at, "wrap {wrap}");
+        }
+        select(&mut harness, 2_001, 2_001);
+        for (key, at) in [(Key::ArrowLeft, 2_000), (Key::ArrowLeft, 1_999), (Key::ArrowRight, 2_000)] {
+            press(&mut harness, NONE, key);
+            assert_eq!(caret(&harness), at, "wrap {wrap}, {key:?}");
+        }
+        select(&mut harness, 2_003, 2_003);
+        press(&mut harness, NONE, Key::ArrowUp);
+        assert!(caret(&harness) < 2_000);
+        press(&mut harness, NONE, Key::ArrowDown);
+        assert_eq!(caret(&harness), 2_003, "wrap {wrap}: down again, at the same place");
+    }
+}
+
+/// A line's own end alone is lit past its last character.
+#[test]
+fn a_long_line_selected_whole_is_lit_on_each_of_its_stretches() {
+    let mut harness = screen(&format!("{}\nend", one_line(4_000)));
+    focus(&mut harness);
+    press(&mut harness, CTRL, Key::A);
+    let fill = harness.ctx.global_style().visuals.selection.bg_fill;
+    let lit = |harness: &Harness<'_, Screen>| -> Vec<f32> {
+        let shapes = harness.output().shapes.iter();
+        let rects = shapes.filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Rect(rect) if rect.fill == fill => Some(rect.rect.width()),
+            _ => None,
+        });
+        rects.collect()
+    };
+    let widths = lit(&harness);
+
+    assert_eq!(widths.len(), 3, "two stretches, and the last line");
+    assert!(widths[1] > widths[0], "{widths:?}");
+}
+
 #[test]
 fn wrapped_rows_hang_under_their_line_s_indent() {
     let long = format!("    {}", "word ".repeat(60));
@@ -547,7 +630,7 @@ fn wrapped_rows_hang_under_their_line_s_indent() {
     };
     let mut galley = None;
     let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
-        galley = Some(geometry::galley(ui, &harness.state().editor.buffer, 0, &frame, None));
+        galley = Some(geometry::galley(ui, &harness.state().editor.buffer, (0, 0), &frame, None));
     });
     let galley = galley.unwrap();
     assert!(galley.rows.len() > 1);

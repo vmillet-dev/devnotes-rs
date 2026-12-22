@@ -18,6 +18,7 @@ use crate::action::{Action as Asked, Actions};
 use crate::services::highlight::Colouring;
 use crate::state::AppState;
 use crate::theme::palette;
+use crate::widgets::editor::LONGEST;
 use crate::widgets::json_explorer::{Explorer, ExplorerView, Mode};
 use crate::widgets::{self, Segmented};
 
@@ -73,14 +74,23 @@ impl BodyView {
 /// A text read by lines: cut once, drawn by rows, coloured window by window.
 pub(crate) struct TextLines {
     text: Arc<str>,
-    lines: Vec<Range<usize>>,
+    rows: Vec<Row>,
     rope: text::Rope,
     colouring: Option<Colouring>,
 }
 
+/// A line, or a part of one too long to be laid out at once: a minified answer is one line.
+struct Row {
+    line: usize,
+    /// Its `char`s within the line.
+    columns: Range<usize>,
+    /// Its bytes in the text.
+    bytes: Range<usize>,
+}
+
 impl Default for TextLines {
     fn default() -> Self {
-        Self { text: Arc::from(""), lines: Vec::new(), rope: text::Rope::new(), colouring: None }
+        Self { text: Arc::from(""), rows: Vec::new(), rope: text::Rope::new(), colouring: None }
     }
 }
 
@@ -88,7 +98,7 @@ impl TextLines {
     pub(crate) fn new(ui: &Ui, text: &str, syntax: Option<&str>) -> Self {
         Self {
             text: Arc::from(text),
-            lines: lines_of(text),
+            rows: rows_of(text),
             rope: text::Rope::from_str(text),
             colouring: syntax.and_then(|syntax| Colouring::new(ui.ctx(), syntax)),
         }
@@ -106,6 +116,25 @@ fn lines_of(text: &str) -> Vec<Range<usize>> {
     }
     lines.push(start..text.len());
     lines
+}
+
+fn rows_of(text: &str) -> Vec<Row> {
+    let mut rows = Vec::new();
+    for (line, bytes) in lines_of(text).into_iter().enumerate() {
+        let (mut start, mut column) = (bytes.start, 0);
+        loop {
+            let rest = &text[start..bytes.end];
+            let length = rest.char_indices().nth(LONGEST).map_or(rest.len(), |(byte, _)| byte);
+            let columns = column..column + rest[..length].chars().count();
+            column = columns.end;
+            rows.push(Row { line, columns, bytes: start..start + length });
+            start += length;
+            if start == bytes.end {
+                break;
+            }
+        }
+    }
+    rows
 }
 
 pub(super) fn show(
@@ -184,8 +213,8 @@ const LABEL_UP_TO: usize = 2_000;
 impl TextLines {
     pub(crate) fn show(&mut self, ui: &mut Ui, author_id: &str, coloured: bool) {
         let p = palette(ui.ctx());
-        let count = self.lines.len();
-        let digits = count.max(1).ilog10() + 1;
+        let lines = self.rows.last().map_or(0, |row| row.line + 1);
+        let digits = lines.max(1).ilog10() + 1;
         let gutter =
             widgets::text(ui, &"8".repeat(digits as usize), SIZE, 400.0, FontFamily::Monospace, p.line_no)
                 .size()
@@ -196,32 +225,37 @@ impl TextLines {
         let shown = egui::ScrollArea::both()
             .id_salt(("http-response-lines", author_id))
             .auto_shrink([false, false])
-            .show_rows(ui, LINE, count, |ui, range| {
-                if coloured && let Some(colouring) = self.colouring.as_mut() {
-                    colouring.window(&self.rope, range.clone());
+            .show_rows(ui, LINE, self.rows.len(), |ui, range| {
+                let rows = &self.rows[range];
+                if coloured
+                    && let Some(colouring) = self.colouring.as_mut()
+                    && let (Some(first), Some(last)) = (rows.first(), rows.last())
+                {
+                    colouring.window(&self.rope, first.line..last.line + 1);
                 }
                 ui.spacing_mut().interact_size.y = LINE;
-                for at in range {
-                    let line = &self.text[self.lines[at].clone()];
+                for row in rows {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
-                        let number = widgets::text(
-                            ui,
-                            &(at + 1).to_string(),
-                            SIZE,
-                            400.0,
-                            FontFamily::Monospace,
-                            p.line_no,
-                        );
+                        // The number is the line's: said once, on its first row.
+                        let number = match row.columns.start {
+                            0 => (row.line + 1).to_string(),
+                            _ => String::new(),
+                        };
+                        let number =
+                            widgets::text(ui, &number, SIZE, 400.0, FontFamily::Monospace, p.line_no);
                         let (cell, _) = ui.allocate_exact_size(Vec2::new(gutter, LINE), egui::Sense::hover());
                         ui.painter().galley(
                             egui::pos2(cell.right() - 10.0 - number.size().x, cell.top() + 1.0),
                             number,
                             p.line_no,
                         );
-                        let tokens = self.colouring.as_ref().and_then(|colouring| colouring.line(at));
+                        let colouring = self.colouring.as_ref();
+                        let tokens =
+                            colouring.map(|known| known.within(row.line, row.columns.clone()).collect());
                         let mut job = LayoutJob::default();
-                        widgets::append_coloured(&mut job, p, line, tokens, &FontId::monospace(SIZE));
+                        let (text, font) = (&self.text[row.bytes.clone()], FontId::monospace(SIZE));
+                        widgets::append_coloured(&mut job, p, text, tokens.as_ref(), &font);
                         let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
                         let (rect, _) =
                             ui.allocate_exact_size(Vec2::new(galley.size().x, LINE), egui::Sense::hover());
@@ -297,6 +331,26 @@ mod row_tests {
     use super::TextLines;
     use crate::testing;
     use crate::theme::tokens::gap;
+
+    /// A minified answer is one line of a megabyte: laid out whole, it held each frame.
+    #[test]
+    fn a_very_long_line_goes_on_under_itself_with_one_number() {
+        let text = format!("{}\nshort", "é123456789".repeat(1_000));
+        let rows = super::rows_of(&text);
+
+        let cut: Vec<_> = rows.iter().map(|row| (row.line, row.columns.clone())).collect();
+        let whole = (0..5).map(|nth| (0, nth * 2_000..(nth + 1) * 2_000));
+        assert_eq!(cut, whole.chain([(1, 0..5)]).collect::<Vec<_>>());
+        let joined: String = rows[..5].iter().map(|row| &text[row.bytes.clone()]).collect();
+        assert_eq!(joined, text.lines().next().unwrap());
+        assert_eq!(super::rows_of("").len(), 1);
+
+        let harness = testing::harness().with_size(egui::vec2(600.0, 400.0)).build_ui(move |ui| {
+            TextLines::new(ui, &text, None).show(ui, "lines", false);
+        });
+        let numbers = testing::painted(&harness).into_iter().filter(|said| said.len() < 3);
+        assert_eq!(numbers.filter(|said| !said.is_empty()).collect::<Vec<_>>(), ["1", "2"]);
+    }
 
     /// Drawn closer than they are counted, the rows in view left the end of the pane empty.
     #[test]

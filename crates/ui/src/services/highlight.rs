@@ -147,6 +147,18 @@ impl Colouring {
     pub fn line(&self, line: usize) -> Option<&Line> {
         self.lines.get(&line).map(AsRef::as_ref)
     }
+
+    /// Those between two `columns` of the line, counted from the first.
+    pub fn within(&self, line: usize, columns: Range<usize>) -> impl Iterator<Item = (Range<usize>, Token)> {
+        let tokens = self.line(line).map_or(&[][..], Vec::as_slice);
+        let first = tokens.partition_point(|(range, _)| range.end <= columns.start);
+        tokens[first..]
+            .iter()
+            .take_while(move |(range, _)| range.start < columns.end)
+            .map(move |(range, token)| {
+                (range.start.saturating_sub(columns.start)..range.end - columns.start, *token)
+            })
+    }
 }
 
 /// The parser's thread: the latest window asked, its states built a step at a time so a newer
@@ -218,6 +230,22 @@ mod tests {
             std::thread::yield_now();
         }
         false
+    }
+
+    /// A long line is drawn by parts: each takes its own tokens, counted from its first column.
+    #[test]
+    fn the_colours_of_a_part_of_a_line_are_counted_from_its_start() {
+        text::highlight::warm();
+        let ctx = egui::Context::default();
+        let rope = text::Rope::from_str("let a = \"one two\"; // end");
+        let mut colouring = Colouring::new(&ctx, "JavaScript").unwrap();
+        assert!(coloured(&mut colouring, &rope, 0..1));
+
+        let part: Vec<_> = colouring.within(0, 10..20).collect();
+        assert_eq!(part.first(), Some(&(0..7, Token::String)), "{part:?}");
+        assert_eq!(part.last().map(|(range, token)| (range.start, *token)), Some((9, Token::Comment)));
+        assert!(colouring.within(0, 100..200).next().is_none());
+        assert!(colouring.within(7, 0..10).next().is_none());
     }
 
     #[test]
