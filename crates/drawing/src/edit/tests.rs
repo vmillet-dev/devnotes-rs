@@ -689,6 +689,112 @@ fn what_is_undone_while_a_text_is_typed_into_leaves_it() {
     assert!(editor.editing().is_none());
 }
 
+/// Pressed, dragged, and not let go.
+fn hold(editor: &mut Editor, from: Point, to: Point) {
+    editor.press(from, false);
+    editor.drag(to);
+}
+
+/// The first shape of `joined()`, clicked, then held by one of its handles.
+fn hold_by(editor: &mut Editor, grip: Grip, to: Point) {
+    drag(editor, at(10.0, 10.0), at(10.0, 10.0));
+    let from = editor.frame().unwrap().grip(grip);
+    hold(editor, from, to);
+}
+
+/// Every gesture that holds an object, on `joined()`, whose arrow is selected.
+const HOLDS: [fn(&mut Editor); 4] = [
+    |editor| hold(editor, at(350.0, 10.0), at(350.0, 110.0)),
+    |editor| hold(editor, at(299.0, 30.0), at(250.0, 200.0)),
+    |editor| hold_by(editor, Grip::BottomRight, at(200.0, 200.0)),
+    |editor| hold_by(editor, Grip::Rotate, at(200.0, 30.0)),
+];
+
+/// The scene is `before` again, and what is left of the gesture changes nothing.
+fn assert_undone_alone(editor: &mut Editor, before: &str) {
+    editor.undo();
+    assert_eq!(editor.body(), before);
+
+    editor.drag(at(20.0, 20.0));
+    editor.release(at(20.0, 20.0));
+    assert_eq!(editor.body(), before);
+    assert!(!editor.can_redo());
+}
+
+/// It held places in the list the undo had replaced: the next move panicked.
+#[test]
+fn a_shape_held_is_put_back_by_an_undo_and_nothing_before_it() {
+    for holds in HOLDS {
+        let mut editor = joined();
+        let before = editor.body();
+
+        holds(&mut editor);
+
+        assert_undone_alone(&mut editor, &before);
+    }
+}
+
+#[test]
+fn what_a_tool_was_doing_is_undone_and_nothing_before_it() {
+    for tool in [Tool::Rectangle, Tool::Arrow, Tool::Pen, Tool::Eraser] {
+        let mut editor = joined();
+        let before = editor.body();
+
+        editor.set_tool(tool);
+        hold(&mut editor, at(350.0, 10.0), at(500.0, 40.0));
+
+        assert_undone_alone(&mut editor, &before);
+    }
+}
+
+#[test]
+fn what_is_redone_ends_the_gesture_under_way() {
+    let mut editor = with_a_rectangle();
+    drag(&mut editor, at(150.0, 130.0), at(250.0, 130.0));
+    editor.undo();
+
+    hold(&mut editor, at(150.0, 130.0), at(150.0, 230.0));
+    editor.redo();
+    editor.drag(at(0.0, 0.0));
+    editor.release(at(0.0, 0.0));
+
+    assert_eq!(object(&editor, 0).centre(), at(250.0, 130.0));
+}
+
+#[test]
+fn what_is_removed_while_it_is_held_leaves_nothing_to_move_and_comes_back_where_it_stood() {
+    for holds in HOLDS {
+        let mut editor = joined();
+        let before = editor.body();
+
+        holds(&mut editor);
+        assert!(editor.remove_selection());
+        editor.drag(at(20.0, 20.0));
+        editor.release(at(20.0, 20.0));
+        assert_eq!(editor.shapes(), 2);
+
+        editor.undo();
+        assert_eq!(editor.body(), before);
+    }
+}
+
+/// Let go with the eraser in hand, the marquee selected a shape the next click took away: its
+/// handles were still asked for.
+#[test]
+fn a_tool_taken_while_a_marquee_is_drawn_leaves_nothing_selected() {
+    let mut editor = with_a_rectangle();
+    hold(&mut editor, at(0.0, 0.0), at(300.0, 300.0));
+
+    editor.set_tool(Tool::Eraser);
+    assert!(editor.marquee().is_none());
+    editor.release(at(300.0, 300.0));
+    assert!(editor.selected.is_empty());
+
+    drag(&mut editor, at(150.0, 130.0), at(150.0, 130.0));
+    assert_eq!(editor.shapes(), 0);
+    assert!(editor.arrow_ends().is_none() && editor.frame().is_none());
+}
+
 #[test]
 fn a_change_drops_what_was_undone() {
     let mut editor = with_a_rectangle();

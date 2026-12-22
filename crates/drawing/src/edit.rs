@@ -333,10 +333,12 @@ impl Editor {
         std::mem::take(&mut self.unsaved)
     }
 
-    /// Taking a tool drops the selection; Escape puts it back on the way to leaving.
+    /// Taking a tool drops the selection, and the one a marquee was making; Escape puts it back
+    /// on the way to leaving.
     pub fn set_tool(&mut self, tool: Tool) {
         if self.tool == Tool::Select && tool != Tool::Select {
             self.kept = std::mem::take(&mut self.selected);
+            self.gesture.take_if(|gesture| matches!(gesture, Gesture::Marquee { .. }));
         }
         self.tool = tool;
     }
@@ -358,6 +360,7 @@ impl Editor {
         if self.selected.is_empty() || self.editing.is_some() {
             return false;
         }
+        self.gesture = None;
         let gone = std::mem::take(&mut self.selected);
         self.take_out(gone);
         self.keep();
@@ -424,11 +427,15 @@ impl Editor {
         had
     }
 
+    /// A gesture under way is in no state of the history yet: it alone is undone.
     pub fn undo(&mut self) {
-        if self.can_undo() {
+        if self.gesture.is_none() {
+            if !self.can_undo() {
+                return;
+            }
             self.at -= 1;
-            self.restore();
         }
+        self.restore();
     }
 
     pub fn redo(&mut self) {
@@ -438,7 +445,9 @@ impl Editor {
         }
     }
 
+    /// ⚠️ A gesture holds places in the list of objects: it ends with the list it was started on.
     fn restore(&mut self) {
+        self.gesture = None;
         if let Some(drawing) = Drawing::read(&self.history[self.at]) {
             self.drawing = drawing;
         }

@@ -241,6 +241,33 @@ fn undo_and_redo_by_their_keys_and_buttons_and_delete_removes_the_selection() {
     assert_eq!(shapes(&harness), "0");
 }
 
+/// The keys answer while the button is down; what is left of the drag then moves nothing.
+#[test]
+fn a_shape_held_is_put_back_by_ctrl_z_and_removed_by_delete() {
+    let (mut harness, id) = opened("");
+    draw_rectangle(&mut harness);
+    let drawn = rectangle(&mut harness, &id);
+    let pressed_while_held = |harness: &mut Harness, key: Key, modifiers: Modifiers| {
+        let (from, to) = (point(harness, 90.0, 70.0), point(harness, 200.0, 200.0));
+        harness.event(Event::PointerMoved(from));
+        pointer(harness, from, true);
+        harness.run_steps(1);
+        harness.event(Event::PointerMoved(to));
+        harness.run_steps(1);
+        press(harness, key, modifiers);
+        harness.event(Event::PointerMoved(from));
+        harness.run_steps(1);
+        pointer(harness, from, false);
+        harness.run_steps(2);
+    };
+
+    pressed_while_held(&mut harness, Key::Z, Modifiers::COMMAND);
+    assert_eq!(rectangle(&mut harness, &id), drawn);
+
+    pressed_while_held(&mut harness, Key::Delete, Modifiers::NONE);
+    assert_eq!(shapes(&harness), "0");
+}
+
 #[test]
 fn a_hue_paints_what_is_selected() {
     let (mut harness, id) = opened("");
